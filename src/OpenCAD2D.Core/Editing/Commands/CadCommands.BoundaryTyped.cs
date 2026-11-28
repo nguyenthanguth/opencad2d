@@ -15,9 +15,9 @@ namespace OpenCAD2D
         /// <summary>
         /// -BOUNDARY: "Specify internal point or [Advanced options]:", each point's area made as BOUNDARY makes it, until
         /// Enter; Advanced options asks "Enter an option [Island detection/Object type]:" until Enter. The settings are the
-        /// session's, shared with BOUNDARY: island detection on and polylines as AutoCAD starts. The candidate set of
-        /// AutoCAD's Boundary set (everything visible, or objects selected anew) is not built: the area is found among all
-        /// the objects of the space.
+        /// session's, shared with BOUNDARY: island detection on and polylines as AutoCAD starts. The area is found among
+        /// everything visible, as AutoCAD's default Boundary set: the objects that have any part in the view, each taken whole,
+        /// or all those of the space where no view is shown; a set of objects selected anew is not built.
         /// </summary>
         private static IEnumerable<CadPrompt> BoundaryTyped(CadCommandContext c) => BoundaryPoints(c, true);
 

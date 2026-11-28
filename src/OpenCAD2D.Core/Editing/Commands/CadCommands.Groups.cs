@@ -100,10 +100,16 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>UNGROUP: "Select group or [Name]:", the groups of the object picked, or the group named, exploded.</summary>
+        /// <summary>
+        /// UNGROUP: "Select group or [Name]:", the group of the object picked, or the group named, exploded. An object picked
+        /// that is in more than one group asks "Object is a member of more than one group [Accept/Next] &lt;Accept&gt;", as AutoCAD
+        /// 2021 does (checked in accoreconsole: with the line in A and B, Accept exploded A alone): Next goes on to the next
+        /// group, round again, and Accept explodes the one reached.
+        /// </summary>
         private static IEnumerable<CadPrompt> Ungroup(CadCommandContext c)
         {
             var groups = new List<string>();
+            bool onePicked = false;
 
             if (c.PreSelected.Count > 0)
             {
@@ -129,6 +135,7 @@ namespace OpenCAD2D
                 else if (c.Input.Kind == CadInputKind.Selection)
                 {
                     groups.AddRange(GroupsHolding(c, c.Input.Handles));
+                    onePicked = c.Input.Handles.Count == 1;
                 }
                 else
                 {
@@ -140,6 +147,34 @@ namespace OpenCAD2D
             {
                 c.Write("Object is not a member of any group.");
                 yield break;
+            }
+
+            if (groups.Count > 1 && onePicked)
+            {
+                int at = 0;
+
+                while (true)
+                {
+                    yield return CadPrompt.ForKeyword(
+                        "Object is a member of more than one group",
+                        new[] { "Accept", "Next" },
+                        "Accept"
+                    );
+
+                    if (c.Input.Is("Next"))
+                    {
+                        at = (at + 1) % groups.Count;
+                        continue;
+                    }
+
+                    if (c.Input.Is("Accept") || c.Input.IsNone)
+                    {
+                        groups = new List<string> { groups[at] };
+                        break;
+                    }
+
+                    yield break;
+                }
             }
 
             c.ClearsSelection = true;

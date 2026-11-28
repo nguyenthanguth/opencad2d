@@ -44,6 +44,35 @@ namespace OpenCAD2D.UnitTest
             return CadDocument.From(database, "regions.dxf");
         }
 
+        [Fact]
+        public void Region_OfAnOpenHeavyPolylineAndTwoLinesThatCloseIt_MakesOneRegionOfTheWholeSquare()
+        {
+            var database = new DxfDatabase("AC1027");
+            var points = new List<GeoPoint3>
+            {
+                new GeoPoint3(0, 0, 0),
+                new GeoPoint3(100, 0, 0),
+                new GeoPoint3(100, 100, 0),
+            };
+            var heavy = new DxfPolyline2d(DxfPoly2dType.SimplePoly, points, 0.0, false, 0, 0, new double[3]);
+            database.ModelSpace.AppendEntity(heavy);
+            var top = new DxfLine(new GeoPoint3(100, 100, 0), new GeoPoint3(0, 100, 0));
+            var left = new DxfLine(new GeoPoint3(0, 100, 0), new GeoPoint3(0, 0, 0));
+            database.ModelSpace.AppendEntity(top);
+            database.ModelSpace.AppendEntity(left);
+            CadDocument document = CadDocument.From(database, "heavy.dxf");
+
+            CadCommandSession session = Start(
+                document,
+                "REGION",
+                new[] { heavy.Handle, top.Handle, left.Handle },
+                Enter
+            );
+
+            Assert.Contains("1 loop extracted.", session.History);
+            Assert.Single(Regions(document));
+        }
+
         private static List<DxfUnknownEntity> Regions(CadDocument document) =>
             document.ModelSpace.Block.OfType<DxfUnknownEntity>().Where(e => e.DxfName == "REGION").ToList();
 

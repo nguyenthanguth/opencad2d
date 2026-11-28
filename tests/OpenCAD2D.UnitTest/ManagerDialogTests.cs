@@ -231,6 +231,59 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void BattmanRenamingATag_WithApplyChangesToExistingReferences_KeepsTheValueOfEveryInsert()
+        {
+            CadDocument document = Bubbles();
+            CadCommandSession session = Answering(document, "BATTMAN", e =>
+            {
+                var request = (CadAttributeManagerRequest)e.Payload;
+                request.Settings.ApplyToExistingReferences = true;
+                request.Rows[0].Tag = "axis";
+                request.Action = CadDialogAction.Ok;
+                return true;
+            });
+
+            Run(session, "BATTMAN");
+
+            Assert.Equal(new[] { "AXIS", "LEVEL", "REV" }, Definitions(document).Select(d => d.Tag));
+            DxfBlockReference[] inserts = All<DxfBlockReference>(document.ModelSpace)
+                .Where(r => r.Name == "GB")
+                .ToArray();
+            Assert.Equal(new[] { "AXIS", "LEVEL" }, inserts[0].AttributeCollection.Select(a => a.Tag));
+            Assert.Equal(new[] { "B", "L2" }, inserts[0].AttributeCollection.Select(a => a.TextString));
+            Assert.Equal(new[] { "C", "L3" }, inserts[1].AttributeCollection.Select(a => a.TextString));
+            DxfBlockReference nested = document.Database.BlockTable["PAIR"].OfType<DxfBlockReference>().Single();
+            Assert.Equal(new[] { "AXIS", "LEVEL" }, nested.AttributeCollection.Select(a => a.Tag));
+            Assert.Equal(new[] { "D", "L4" }, nested.AttributeCollection.Select(a => a.TextString));
+        }
+
+        [Fact]
+        public void BattmanRenamingTwoTagsOfPlaces_AndMovingOne_KeepsEachInsertsValueWithItsDefinition()
+        {
+            CadDocument document = Bubbles();
+            CadCommandSession session = Answering(document, "BATTMAN", e =>
+            {
+                var request = (CadAttributeManagerRequest)e.Payload;
+                request.Settings.ApplyToExistingReferences = true;
+                request.Rows[0].Tag = "LEVEL";
+                request.Rows[1].Tag = "GRID";
+                CadAttributeDefinitionRow moved = request.Rows[0];
+                request.Rows.RemoveAt(0);
+                request.Rows.Insert(1, moved);
+                request.Action = CadDialogAction.Ok;
+                return true;
+            });
+
+            Run(session, "BATTMAN");
+
+            Assert.Equal(new[] { "GRID", "LEVEL", "REV" }, Definitions(document).Select(d => d.Tag));
+            Assert.Equal(new[] { "L1", "A", "0" }, Definitions(document).Select(d => d.TextString));
+            DxfBlockReference first = FirstInsert(document);
+            Assert.Equal(new[] { "GRID", "LEVEL" }, first.AttributeCollection.Select(a => a.Tag));
+            Assert.Equal(new[] { "L2", "B" }, first.AttributeCollection.Select(a => a.TextString));
+        }
+
+        [Fact]
         public void BattmanCancel_WritesNothing_SelectBlockShowsTheBlockPicked_AndATagOfTwoWordsIsRefused()
         {
             CadDocument document = Bubbles();

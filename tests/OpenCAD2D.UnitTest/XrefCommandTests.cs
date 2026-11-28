@@ -357,6 +357,59 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void UndoOfUnload_LoadsTheReferenceAgain_AndRedoUnloadsIt_AsAutoCadsUDoes()
+        {
+            string grid = Grid();
+            CadDocument document = Host();
+            CadCommandSession session = Session(document);
+            Run(session, "-XR", "A", grid, P(0, 0), Enter, Enter, Enter);
+            Assert.Single(Items<DisplayArc2>(document));
+
+            Run(session, "-XREF", "U", "grid");
+            Assert.Equal(CadReferenceStatus.Unloaded, Assert.Single(document.Xrefs.GetReferences()).Status);
+            Assert.Empty(Items<DisplayArc2>(document));
+
+            Assert.True(document.Undo());
+            Assert.Equal(CadReferenceStatus.Loaded, Assert.Single(document.Xrefs.GetReferences()).Status);
+            Assert.True(document.Database.LayerTable["grid|GRID"].IsResolved);
+            Assert.Single(Items<DisplayArc2>(document));
+
+            Assert.True(document.Redo());
+            Assert.Equal(CadReferenceStatus.Unloaded, Assert.Single(document.Xrefs.GetReferences()).Status);
+            Assert.Empty(Items<DisplayArc2>(document));
+        }
+
+        [Fact]
+        public void UndoOfUnload_OfAReferenceWithNoLayers_LoadsItAgainToo()
+        {
+            string bare = Path.Combine(_folder, "xref", "bare.dxf");
+            CadTemplate.CreateMetric().Save(bare);
+            CadDocument document = Host();
+            CadCommandSession session = Session(document);
+            Run(session, "-XR", "A", bare, P(0, 0), Enter, Enter, Enter);
+
+            Run(session, "-XREF", "U", "bare");
+            Assert.Equal(CadReferenceStatus.Unloaded, Assert.Single(document.Xrefs.GetReferences()).Status);
+            Assert.True(document.Undo());
+
+            Assert.Equal(CadReferenceStatus.Loaded, Assert.Single(document.Xrefs.GetReferences()).Status);
+        }
+
+        [Fact]
+        public void ADrawingIsNotAttachedToItself_AsAutoCadRefusesIt()
+        {
+            CadDocument document = Host();
+            CadCommandSession session = Session(document);
+            string start = document.Database.ToText();
+
+            Run(session, "-XR", "A", document.FileName);
+
+            Assert.Contains("Possible circular reference to current drawing.", session.History);
+            Assert.False(session.IsRunning);
+            Assert.Equal(start, document.Database.ToText());
+        }
+
+        [Fact]
         public void ADrawingThatReferencesItself_IsDrawnOnce()
         {
             string loop = Path.Combine(_folder, "xref", "loop.dxf");

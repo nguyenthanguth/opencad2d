@@ -432,6 +432,27 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void HatchEditTyped_Origin_DefaultToBoundaryExtents_BoxesTheArcsOfALoopPastItsCorners()
+        {
+            var database = new DxfDatabase("AC1027");
+
+            // A circle of radius 10 about the origin drawn as a closed polyline of two half circles: its corners are (-10, 0) and (10, 0).
+            var round = new DxfPolyline();
+            round.AddVertexAt(0, new GeoPoint2(-10, 0), 1.0, 0.0, 0.0);
+            round.AddVertexAt(1, new GeoPoint2(10, 0), 1.0, 0.0, 0.0);
+            round.Closed = true;
+            database.ModelSpace.AppendEntity(round);
+            CadDocument document = CadDocument.From(database, "round.dxf");
+            Run(Fresh(document), "HATCH", P(0, 0), Enter);
+            DxfHatch hatch = Assert.Single(Hatches(document));
+
+            Edit(document, hatch, "O", "Default", "E");
+
+            Assert.Equal(-10.0, CadHatchOrigin.Of(hatch).X, 6);
+            Assert.Equal(10.0, CadHatchOrigin.Of(hatch).Y, 6);
+        }
+
+        [Fact]
         public void HatchEditTyped_ColorLayerAndTransparency_ChangeTheHatchAlone_NotTheNextHatchsSettings()
         {
             CadDocument document = Plate(out DxfHatch hatch, out _);

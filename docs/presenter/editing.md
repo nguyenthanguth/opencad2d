@@ -719,7 +719,7 @@ in the drawing does not stop it. With the object type Region, -BOUNDARY and BOUN
 spline still refuses. AutoCAD's Boundary set is not built for -BOUNDARY.
 
 REGION asks `Select objects:` and makes a region of every closed loop the objects make: a circle, a whole ellipse and a closed
-polyline each alone, and lines, arcs, elliptical arcs and open polylines whose ends meet two and two (four LINEs round a
+polyline each alone, and lines, arcs, elliptical arcs and open polylines (the old heavy 2D POLYLINE too) whose ends meet two and two (four LINEs round a
 rectangle are one loop). It says `5 loops extracted.` and `5 Regions created.` as AutoCAD 2021 does of eight objects (a
 rectangle, two circles, four lines and a polyline of bulges), the regions made as one undo step on the current layer; a
 circle inside a rectangle is a region of its own, not a hole (SUBTRACT makes one). Lines that meet three at
@@ -3529,7 +3529,9 @@ solids MASSPROP also takes are not part of the presenter.
 rows (---) <1>:`, `Enter number of columns (|||) <1>:`, `Enter distance between rows or specify unit cell (---):` and `Specify distance between
 columns (|||):`. A unit cell given by two corners gives both distances at once, with one row or one column its distance is not asked, and
 a negative distance lays the array the other way. It makes one MINSERT entity (`DxfMInsertBlock`) that draws, picks and plots as the block at
-each cell, saved and read in DXF and DWG. A block with attributes is not placed. EXPLODE refuses a MINSERT as AutoCAD 2021's does:
+each cell, saved and read in DXF and DWG. A block with attributes is placed too: its values are asked once, after the distances
+(`Enter attribute values`), and belong to the whole array, as AutoCAD 2021's MINSERT asks them. The corners of a unit cell, like the
+opposite corner INSERT takes for its scale, are measured along the UCS axes. EXPLODE refuses a MINSERT as AutoCAD 2021's does:
 `1 was minserted.`
 
 **DIMINSPECT** picks the dimensions (`Select dimensions:`; those selected before are taken) and shows the Inspection Dimension dialog (the

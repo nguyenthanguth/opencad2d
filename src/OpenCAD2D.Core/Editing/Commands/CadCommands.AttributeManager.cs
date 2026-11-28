@@ -228,6 +228,9 @@ namespace OpenCAD2D
                 return;
             }
 
+            // The tag each definition kept has before the rows are written, so that the INSERTs find their attributes under it.
+            List<string> formerTags = null;
+
             if (written)
             {
                 CadEditResult result = c.Apply(
@@ -241,6 +244,8 @@ namespace OpenCAD2D
                         List<DxfAttributeDefinition> now = block.OfType<DxfAttributeDefinition>().ToList();
                         DxfAttributeDefinition Find(string handle) =>
                             now.First(d => string.Equals(d.Handle, handle, StringComparison.OrdinalIgnoreCase));
+
+                        formerTags = kept.Select(Find).Where(d => !d.Constant).Select(d => d.Tag).ToList();
 
                         foreach (KeyValuePair<CadAttributeDefinitionRow, CadAttributeDefinitionRow> pair in changed)
                         {
@@ -280,7 +285,7 @@ namespace OpenCAD2D
 
             if (sync && (written || InsertsOf(c.Database, name).Count > 0))
             {
-                SyncAttributes(c, name);
+                SyncAttributes(c, name, formerTags);
             }
 
             c.CloseUndoStep();

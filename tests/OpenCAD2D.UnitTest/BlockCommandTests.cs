@@ -214,6 +214,26 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void InsertsOppositeCorner_IsMeasuredAlongTheUcsAxes_SoAUcsTurnedAQuarterStillGivesScaleTwoByThree()
+        {
+            CadDocument document = Plan();
+            CadCommandSession session = Start(document, "UCS", "Z", "90");
+
+            Run(session, "-INSERT", "BOX", "0,0");
+            Assert.Equal("Enter X scale factor, specify opposite corner, or [Corner/XYZ] <1>:", session.PromptText);
+            Run(session, "2,3");
+            Assert.Equal("Specify rotation angle <0>:", session.PromptText);
+            Run(session, "0");
+
+            Assert.False(session.IsRunning);
+            DxfBlockReference insert = All<DxfBlockReference>(document.ModelSpace).Last();
+            Assert.Equal(2.0, insert.ScaleFactors.X, 9);
+            Assert.Equal(3.0, insert.ScaleFactors.Y, 9);
+            Assert.Equal(2.0, insert.ScaleFactors.Z, 9);
+            Assert.Equal(Math.PI / 2.0, insert.Rotation, 12);
+        }
+
+        [Fact]
         public void InsertWithAttreqZero_GivesEachAttributeItsDefault_WithoutAsking()
         {
             CadDocument document = WithGridBubble();

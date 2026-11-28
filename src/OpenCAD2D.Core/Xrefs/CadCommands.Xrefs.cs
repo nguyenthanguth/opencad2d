@@ -729,18 +729,26 @@ namespace OpenCAD2D
                 xrefs.SetUnloaded(block.Name, true);
                 string unloaded = block.Name;
 
-                // Its layers and linetypes flagged 16, no longer resolved, as AutoCAD 2021 flags them.
-                if (CadXrefLayers.Unresolve(c.Database, unloaded, false))
-                {
-                    c.OpenUndoStep();
-                    c.Apply(
-                        new[]
+                // Its layers and linetypes flagged 16, no longer resolved, as AutoCAD 2021 flags them; one undo step with the
+                // reference's own state, which U takes back (checked in accoreconsole: U after -XREF Unload loads it again).
+                c.OpenUndoStep();
+                c.Apply(
+                    new[]
+                    {
+                        new CadEditRecord(CadEditRecordKind.TableChanged, null, "Unload xref", null, unloaded),
+                        new CadEditRecord(
+                            CadEditRecordKind.SettingChanged,
+                            null,
+                            CadDocument.XrefUnloadProperty,
+                            "0",
+                            "1"
+                        )
                         {
-                            new CadEditRecord(CadEditRecordKind.TableChanged, null, "Unload xref", null, unloaded),
+                            Replay = (document, forward) => document.Xrefs.SetUnloaded(unloaded, forward),
                         },
-                        s => CadXrefLayers.Unresolve(s.Database, unloaded, true)
-                    );
-                }
+                    },
+                    s => CadXrefLayers.Unresolve(s.Database, unloaded, true)
+                );
 
                 c.Write("\"" + block.Name + "\" is unloaded.");
 
@@ -1140,6 +1148,14 @@ namespace OpenCAD2D
                 yield break;
             }
 
+            // AutoCAD refuses the drawing open as a reference of itself (checked in accoreconsole: "Possible circular
+            // reference to current drawing.").
+            if (IsThisDrawing(c.Document, request.FileName))
+            {
+                c.Write("Possible circular reference to current drawing.");
+                yield break;
+            }
+
             string name = request.Name;
 
             if (!IsBlockName(name) || name.IndexOf('|') >= 0)
@@ -1247,6 +1263,28 @@ namespace OpenCAD2D
                     insert.Rotation = angle;
                 }
             );
+        }
+
+        /// <summary>Whether a file is the file the document was opened from or saved to.</summary>
+        private static bool IsThisDrawing(CadDocument document, string file)
+        {
+            if (string.IsNullOrEmpty(file) || string.IsNullOrEmpty(document.FileName))
+            {
+                return false;
+            }
+
+            try
+            {
+                return string.Equals(
+                    Path.GetFullPath(file),
+                    Path.GetFullPath(document.FileName),
+                    StringComparison.OrdinalIgnoreCase
+                );
+            }
+            catch (Exception e) when (e is ArgumentException || e is NotSupportedException || e is IOException)
+            {
+                return false;
+            }
         }
 
         /// <summary>Where an external reference is placed, given or asked, and whether it was.</summary>

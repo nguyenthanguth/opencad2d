@@ -8,6 +8,9 @@ namespace OpenCAD2D
         /// <summary>The name of the step and of the setting the records of a change of the user coordinate systems carry.</summary>
         internal const string UcsProperty = "UCS";
 
+        /// <summary>The setting the records of -XREF Unload carry: the reference unloaded or loaded again, put back by U and REDO with the drawing left to its state.</summary>
+        internal const string XrefUnloadProperty = "XREFUNLOAD";
+
         private CadUcsManager _ucs;
 
         /// <summary>
@@ -28,7 +31,7 @@ namespace OpenCAD2D
             {
                 CadEditRecord record = records[undo ? records.Count - 1 - k : k];
 
-                if (record.Replay != null && record.Property == UcsProperty)
+                if (record.Replay != null && (record.Property == UcsProperty || record.Property == XrefUnloadProperty))
                 {
                     record.Replay(this, !undo);
                 }

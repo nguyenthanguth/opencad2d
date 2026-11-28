@@ -497,20 +497,24 @@ namespace OpenCAD2D
                 if (within.HasValue && within.Value.Width > 0.0 && within.Value.Height > 0.0)
                 {
                     DisplayBox box = within.Value;
+                    bool shown = false;
 
-                    for (int i = raws.Count - 1; i >= before; i--)
+                    // An object with any part in the view is taken whole, as AutoCAD takes the objects it shows: a closed
+                    // polyline whose far side is off the screen still closes.
+                    for (int i = before; i < raws.Count && !shown; i++)
                     {
                         Raw raw = raws[i];
-
-                        if (
+                        shown = !(
                             raw.MaxX < box.MinX - tol
                             || raw.MinX > box.MaxX + tol
                             || raw.MaxY < box.MinY - tol
                             || raw.MinY > box.MaxY + tol
-                        )
-                        {
-                            raws.RemoveAt(i);
-                        }
+                        );
+                    }
+
+                    if (!shown)
+                    {
+                        raws.RemoveRange(before, raws.Count - before);
                     }
                 }
             }
@@ -1548,31 +1552,60 @@ namespace OpenCAD2D
                 return _nodes.Count - 1;
             }
 
-            /// <summary>Drops, again and again, the pieces with an end no other piece meets: they close nothing.</summary>
+            /// <summary>
+            /// Drops, again and again, the pieces with an end no other piece meets: they close nothing. A work queue of the
+            /// corners with one piece left, so that a chain of N pieces hanging from a wall goes in N steps and not N passes
+            /// over every piece.
+            /// </summary>
             private void Prune()
             {
                 var degree = new int[_nodes.Count];
+                var at = new List<int>[_nodes.Count];
 
-                foreach (Piece piece in _pieces)
+                for (int i = 0; i < _pieces.Count; i++)
                 {
+                    Piece piece = _pieces[i];
                     degree[piece.A]++;
                     degree[piece.B]++;
+                    (at[piece.A] ?? (at[piece.A] = new List<int>())).Add(i);
+
+                    if (piece.B != piece.A)
+                    {
+                        (at[piece.B] ?? (at[piece.B] = new List<int>())).Add(i);
+                    }
                 }
 
-                bool changed = true;
+                var loose = new Queue<int>();
 
-                while (changed)
+                for (int n = 0; n < degree.Length; n++)
                 {
-                    changed = false;
-
-                    foreach (Piece piece in _pieces)
+                    if (degree[n] == 1)
                     {
-                        if (!piece.Removed && (degree[piece.A] < 2 || degree[piece.B] < 2))
+                        loose.Enqueue(n);
+                    }
+                }
+
+                while (loose.Count > 0)
+                {
+                    int node = loose.Dequeue();
+
+                    foreach (int index in at[node])
+                    {
+                        Piece piece = _pieces[index];
+
+                        if (piece.Removed)
                         {
-                            piece.Removed = true;
-                            degree[piece.A]--;
-                            degree[piece.B]--;
-                            changed = true;
+                            continue;
+                        }
+
+                        piece.Removed = true;
+                        degree[piece.A]--;
+                        degree[piece.B]--;
+                        int other = piece.A == node ? piece.B : piece.A;
+
+                        if (degree[other] == 1)
+                        {
+                            loose.Enqueue(other);
                         }
                     }
                 }

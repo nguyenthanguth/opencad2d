@@ -12,8 +12,9 @@ namespace OpenCAD2D
     /// "Enter distance between rows or specify unit cell (---):" and "Specify distance between columns (|||):" (a unit cell
     /// given by two corners gives both distances at once; with one row, or one column, its distance is not asked). The
     /// distances are not scaled by the block's scale, and a negative one lays the array the other way. A block that has
-    /// attributes is not placed: AutoCAD's MINSERT does not take one either. EXPLODE refuses a MINSERT with "1 was minserted.",
-    /// as AutoCAD's does.
+    /// attributes is placed too, its values asked once after the distances ("Enter attribute values"), as AutoCAD's MINSERT
+    /// asks them (checked in accoreconsole: a block with one attribute, 2 rows by 2 columns, asked "PR &lt;DV&gt;:" once), and the
+    /// one set of values belongs to the whole array. EXPLODE refuses a MINSERT with "1 was minserted.", as AutoCAD's does.
     /// </summary>
     internal static partial class CadCommands
     {
@@ -51,12 +52,6 @@ namespace OpenCAD2D
             }
 
             name = c.Database.BlockTable[name].Name;
-
-            if (Definitions(c.Database.BlockTable[name]).Count > 0)
-            {
-                c.Write("Block \"" + name + "\" has attributes: MINSERT does not place it.");
-                yield break;
-            }
 
             var placing = new Placing { Scale = new GeoVector3(1.0, 1.0, 1.0), Array = true };
 
@@ -148,8 +143,10 @@ namespace OpenCAD2D
                         yield break;
                     }
 
-                    rowSpacing = c.Input.Point.Y - corner.Y;
-                    columnSpacing = c.Input.Point.X - corner.X;
+                    // The unit cell's sides are read along the UCS axes, the way INSERT reads its corner.
+                    GeoVector2 cell = c.Session.Ucs.ToUcs(c.Input.Point - corner);
+                    rowSpacing = cell.Y;
+                    columnSpacing = cell.X;
                     unitCell = true;
                 }
                 else if (
