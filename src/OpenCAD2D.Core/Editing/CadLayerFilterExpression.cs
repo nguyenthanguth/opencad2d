@@ -85,7 +85,7 @@ namespace OpenCAD2D
         /// <returns>
         /// Whether the text is an expression. An empty text is one, with no alternative. A text that comes to more than 10 000
         /// alternatives once AND is distributed over OR (fourteen groups of two joined by AND) or nests brackets deeper than 64 is
-        /// not one.
+        /// not one, nor is one that comes to more than 100 000 rules over all its alternatives.
         /// </returns>
         public static bool TryParse(string text, out CadLayerExpression expression)
         {
@@ -259,6 +259,9 @@ namespace OpenCAD2D
         /// </summary>
         private const int MaxAlternatives = 10000;
 
+        /// <summary>The most rules, counted over all the alternatives, an expression may come to: a long chain of ANDs over a long run of ORs repeats the chain in each alternative.</summary>
+        private const int MaxRules = 100000;
+
         /// <summary>The deepest the brackets of an expression may nest; a text nested deeper is not an expression.</summary>
         private const int MaxDepth = 64;
 
@@ -317,7 +320,7 @@ namespace OpenCAD2D
                 {
                     List<List<CadLayerRule>> next = Primary();
 
-                    if (next == null || (long)result.Count * next.Count > MaxAlternatives)
+                    if (next == null || !FitsCaps(result, next))
                     {
                         return null;
                     }
@@ -339,6 +342,30 @@ namespace OpenCAD2D
                 }
 
                 return result;
+            }
+
+            /// <summary>Whether ANDing two lists of alternatives stays within <see cref="MaxAlternatives"/> and <see cref="MaxRules"/>: the rules of the product are those of each pair, as many as the alternatives of one times the rules of the other.</summary>
+            private static bool FitsCaps(List<List<CadLayerRule>> left, List<List<CadLayerRule>> right)
+            {
+                if ((long)left.Count * right.Count > MaxAlternatives)
+                {
+                    return false;
+                }
+
+                long leftRules = 0;
+                long rightRules = 0;
+
+                foreach (List<CadLayerRule> alternative in left)
+                {
+                    leftRules += alternative.Count;
+                }
+
+                foreach (List<CadLayerRule> alternative in right)
+                {
+                    rightRules += alternative.Count;
+                }
+
+                return leftRules * right.Count + rightRules * left.Count <= MaxRules;
             }
 
             private List<List<CadLayerRule>> Primary()

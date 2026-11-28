@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading.Tasks;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using OpenCAD2D.Wpf;
@@ -142,6 +143,55 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(normal, Pdf(document, layout));
         }
 
+        [Fact]
+        public void ThePlotAreaOfAMaximizedLayout_IsThatOfTheLayoutAsItWas()
+        {
+            CadDocument document = WithViewports(out CadCommandSession session, out string first, out _);
+            CadSpace layout = document.CurrentSpace;
+            var settings = new CadPlotSettings { Area = CadPlotArea.Extents, FitToPaper = true };
+            DisplayBox normal = CadPlotPage.Compute(document, layout, settings, DisplayBox.Empty).Area;
+            Run(session, "VPMAX", (object)new[] { first });
+
+            DisplayBox whileMaximized = CadPlotPage.Compute(document, layout, settings, DisplayBox.Empty).Area;
+
+            Assert.Equal(normal.MinX, whileMaximized.MinX, 6);
+            Assert.Equal(normal.MaxX, whileMaximized.MaxX, 6);
+            Assert.Equal(normal.MinY, whileMaximized.MinY, 6);
+            Assert.Equal(normal.MaxY, whileMaximized.MaxY, 6);
+            Assert.Equal(first, document.MaximizedViewportHandle);
+        }
+
+        [Fact]
+        public async Task HoldsTakenOnWorkerThreads_NestInsideTheOneTheWindowTook_AndTheLayoutIsMaximizedAgainAfterTheLast()
+        {
+            CadDocument document = WithViewports(out CadCommandSession session, out string first, out string second);
+            Run(session, "VPMAX", (object)new[] { first });
+
+            using (document.MinimizedForOutput())
+            {
+                await Task.WhenAll(
+                    Enumerable
+                        .Range(0, 16)
+                        .Select(_ =>
+                            Task.Run(() =>
+                            {
+                                for (int i = 0; i < 200; i++)
+                                {
+                                    using (document.MinimizedForOutput()) { }
+                                }
+                            })
+                        )
+                        .ToArray()
+                );
+
+                Assert.Equal(200.0, Entity<DxfViewport>(document, first).Width, 9);
+                Assert.True(Entity<DxfViewport>(document, second).On);
+            }
+
+            Assert.True(Entity<DxfViewport>(document, first).Width > 300.0);
+            Assert.False(Entity<DxfViewport>(document, second).On);
+            Assert.Equal(first, document.MaximizedViewportHandle);
+        }
         #endregion
 
         #region Viewport overrides kept when a layout is deleted or copied
@@ -215,6 +265,28 @@ namespace OpenCAD2D.UnitTest
             DxfLayerTableRecord dim = target.Database.LayerTable["DIM"];
             Assert.True(dim.HasViewportOverrides(copied));
             Assert.Equal(1, dim.GetViewportOverrides(copied).Color.ColorIndex);
+        }
+
+        [Theory]
+        [InlineData("Layout1")]
+        [InlineData("Layout2")]
+        public void ADeletedLayout_TakesTheOverridesOfItsOwnViewportsWithIt(string deleted)
+        {
+            CadDocument document = TwoLayouts(out CadCommandSession session, out string viewport);
+
+            if (deleted == "Layout1")
+            {
+                // The overrides are Layout1's alone: Layout2's viewport has none, Layout1 gets a viewport with one.
+                Assert.True(CadViewportLayerEditor.RemoveOverrides(document, new[] { "DIM" }, viewport).Succeeded);
+                document.CurrentSpace = document.Spaces.Single(s => s.Name == "Layout1");
+                Run(session, "MV", P(10, 10), P(110, 70));
+                string made = All<DxfViewport>(document.CurrentSpace).Last(v => v.Number > 1).Handle;
+                Assert.True(CadViewportLayerEditor.SetColor(document, made, "DIM", Red).Succeeded);
+            }
+
+            Run(session, "-LAYOUT", "D", deleted);
+
+            Assert.False(document.Database.LayerTable["DIM"].HasOverrides);
         }
 
         /// <summary>How many viewports the overrides of a layer name, as far as the layer's own viewport list shows.</summary>

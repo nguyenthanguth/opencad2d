@@ -334,12 +334,35 @@ namespace OpenCAD2D
                 return;
             }
 
+            ForgetOverrides(database, block);
             database.LayoutDictionary.Remove(layout.LayoutName);
             block.Remove();
 
             if (!database.Layouts.Any(l => !string.Equals(l.LayoutName, "Model", StringComparison.OrdinalIgnoreCase)))
             {
                 AddLayout(database, "Layout1");
+            }
+        }
+
+        /// <summary>Takes the overrides of layers in the viewports of a block out of the layers, as a block is taken out of the drawing: a layer keeps them by the viewport's handle and nothing else takes them out.</summary>
+        private static void ForgetOverrides(DxfDatabase database, DxfBlockTableRecord block)
+        {
+            List<DxfLayerTableRecord> layers = database.LayerTable.Where(l => l.HasOverrides).ToList();
+
+            if (layers.Count == 0)
+            {
+                return;
+            }
+
+            foreach (DxfViewport viewport in block.OfType<DxfViewport>().ToList())
+            {
+                foreach (DxfLayerTableRecord layer in layers)
+                {
+                    if (layer.HasViewportOverrides(viewport))
+                    {
+                        layer.RemoveViewportOverrides(viewport);
+                    }
+                }
             }
         }
 

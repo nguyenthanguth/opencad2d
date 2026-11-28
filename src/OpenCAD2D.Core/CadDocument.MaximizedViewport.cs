@@ -186,6 +186,9 @@ namespace OpenCAD2D
         /// <summary>How many outputs hold the layouts minimized now; the layouts are maximized again when the last lets go.</summary>
         private int _minimizedHolds;
 
+        /// <summary>Guards the hold count and what the first and the last hold do, which a publish on a worker thread reaches too.</summary>
+        private readonly object _minimizedLock = new object();
+
         /// <summary>The ways back from the viewports <see cref="MinimizedForOutput"/> put as they were before VPMAX.</summary>
         private readonly List<Action> _maximizedAgain = new List<Action>();
 
@@ -200,15 +203,18 @@ namespace OpenCAD2D
         /// <returns>The hold, to dispose when the output is written.</returns>
         internal IDisposable MinimizedForOutput()
         {
-            if (_minimizedHolds++ == 0)
+            lock (_minimizedLock)
             {
-                foreach (CadSpace space in AllSpaces)
+                if (_minimizedHolds++ == 0)
                 {
-                    CadMaximizedViewport state = MaximizedOf(space);
-
-                    if (state != null)
+                    foreach (CadSpace space in AllSpaces)
                     {
-                        MinimizeRaw(space, state);
+                        CadMaximizedViewport state = MaximizedOf(space);
+
+                        if (state != null)
+                        {
+                            MinimizeRaw(space, state);
+                        }
                     }
                 }
             }
@@ -270,17 +276,20 @@ namespace OpenCAD2D
         /// <summary>Lets go of one <see cref="MinimizedForOutput"/>; the last maximizes the layouts again.</summary>
         private void MaximizeAgain()
         {
-            if (--_minimizedHolds > 0)
+            lock (_minimizedLock)
             {
-                return;
-            }
+                if (--_minimizedHolds > 0)
+                {
+                    return;
+                }
 
-            foreach (Action again in _maximizedAgain)
-            {
-                again();
-            }
+                foreach (Action again in _maximizedAgain)
+                {
+                    again();
+                }
 
-            _maximizedAgain.Clear();
+                _maximizedAgain.Clear();
+            }
         }
 
         /// <summary>One hold of the layouts minimized for an output; disposed once.</summary>

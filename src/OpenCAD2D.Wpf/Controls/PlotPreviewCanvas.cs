@@ -97,7 +97,11 @@ namespace OpenCAD2D.Wpf
                         );
                     }
 
-                    _renderer.RenderPlot(canvas, model.Document, model.Space, page, model.Settings, m);
+                    // A viewport VPMAX has maximized is shown as the plot will have it: as the layout was before.
+                    using (model.Document.MinimizedForOutput())
+                    {
+                        _renderer.RenderPlot(canvas, model.Document, model.Space, page, model.Settings, m);
+                    }
 
                     if (_from.HasValue && model.Mode == PlotPreviewMode.ZoomWindow)
                     {
