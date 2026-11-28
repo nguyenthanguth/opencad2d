@@ -41,6 +41,7 @@ namespace OpenCAD2D.Lisp
         private int _chunkStart;
         private int _initgetBits;
         private IReadOnlyList<string> _initgetKeywords = Array.Empty<string>();
+        private IReadOnlyList<string> _initgetAbbreviations = Array.Empty<string>();
 
         /// <summary>Gets whether an evaluation is waiting for the user: a get function, <c>entsel</c> or <c>ssget</c> asked and nobody has answered.</summary>
         internal bool IsWaiting => _waiting != null;
@@ -288,9 +289,11 @@ namespace OpenCAD2D.Lisp
                 Message = message,
                 Flags = _initgetBits,
                 Keywords = _initgetKeywords,
+                Abbreviations = _initgetAbbreviations,
             };
             _initgetBits = 0;
             _initgetKeywords = Array.Empty<string>();
+            _initgetAbbreviations = Array.Empty<string>();
             return ask;
         }
 
@@ -454,10 +457,12 @@ namespace OpenCAD2D.Lisp
         /// <summary>Keeps what <c>initget</c> said for the next ask.</summary>
         /// <param name="bits">The bits.</param>
         /// <param name="keywords">The keywords, as written.</param>
-        internal void SetInitget(int bits, IReadOnlyList<string> keywords)
+        /// <param name="abbreviations">For each keyword, the shortest start of it that is enough; null for none.</param>
+        internal void SetInitget(int bits, IReadOnlyList<string> keywords, IReadOnlyList<string> abbreviations = null)
         {
             _initgetBits = bits;
             _initgetKeywords = keywords ?? Array.Empty<string>();
+            _initgetAbbreviations = abbreviations ?? Array.Empty<string>();
         }
     }
 }

@@ -782,6 +782,9 @@ lines too. `(initget [bits] [string])`, the two in either order, gives `nil`. Th
 The string is the keywords, separated by spaces, with capitals marking the shortest form: `"Yes No"` takes `y`, `ye` and `yes`
 for `Yes`; `"Def"` takes `d`, `de` and `def`. A keyword is typed in any case, and the function gives it as written in the
 string.
+A comma in a keyword gives its abbreviation: `"LTYPE,LT"` is the one keyword `LTYPE`, which `lt`, `lty`, `ltyp` and `ltype` all
+name, and the function gives `"LTYPE"`. The part after the comma is no keyword of its own, and where it is no start of the keyword
+(`"Linetype,LT"`) it is not taken, as in AutoCAD 2021.
 
 ```text
 Command: (initget "Yes No")
@@ -1113,6 +1116,14 @@ a group of 60 to 79 or 270 to 289 is a short whole number (`(71 . 100000)` is `-
 `; error: bad DXF group: (70 . "x")` with the group; a second marker, a `0` or a `999` makes `nil`. A DICTIONARY made with entries
 (`(3 . "k") (350 . ename)`) lists them by name and takes their objects for its own. A list that makes an entity AutoCAD makes from
 several calls (a POLYLINE, a block reference with attributes, a BLOCK) gives `nil` with `entmakex`.
+
+A string with a line break, a tab or another control character in group 1 or 3 or in 300 to 309 (the words of a TEXT or an MTEXT, an
+XRECORD's text) is written to the drawing in the caret form of a DXF, `"a
+b"` as `a^Jb`, a tab as `^I` and a literal caret as `^` and a space, and
+`entget` gives it back as the characters, as AutoCAD 2021 does. A name or another string group with a control character makes
+`entmake`, `entmakex` and `entmod` give `nil`. A layer name the drawing refuses (`"A<B>C"`) or a colour outside 0 to 256 gives `nil`
+too, a real that is infinite or not a number gives `nil`, a lineweight (`370`) that is not a standard one is stored as `-3`, and
+`entmake` of a CIRCLE with a negative radius writes `Invalid circle radius (-5.0000) defaulted to 1.0000.` and makes radius 1.
 
 `entmod` of an XRECORD adds the groups after its `(100 . "AcDbXrecord")` to its data, as AutoCAD 2021 does, and never replaces or
 removes any: `(entmod (subst (cons 1 "b") (assoc 1 r) r))` of a record of `(1 . "a") (70 . 5)` leaves `(1 . "a") (70 . 5) (1 . "b") (70 . 5)`,

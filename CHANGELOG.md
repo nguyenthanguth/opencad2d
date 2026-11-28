@@ -4,6 +4,22 @@ Older versions, from 2.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** A string with a line break, a tab or another control character, given to AutoLISP `entmod` or `entmakex` for a text, no
+  longer breaks the drawing: it is written in the caret form of a DXF (`a^Jb`, a literal caret as `^` and a space) and `entget` gives
+  `"a\nb"` back, as AutoCAD 2021 does. Before, `(entmod ... (1 . "a\nb"))` on a TEXT kept `"a"` and a drawing saved after it could
+  not be opened again (`line 745 should be a group code`); the same for an XRECORD from `entmakex` with `(1 . "line1\nline2")`.
+  `entmake` of a TEXT with a line break keeps it too (it gave `"x y"`), and `entmod` of a name with a control character gives nil.
+- **FIXED.** AutoLISP `entmake` of an INSERT takes a whole number for its scales and turn: `(41 . 2)` and `(50 . 1)` made scale 1
+  and turn 0, and now give `(41 . 2.0)` and `(50 . 1.0)` as AutoCAD does.
+- **FIXED.** AutoLISP `initget` reads a comma as AutoCAD does: `"LTYPE,LT"` is the one keyword LTYPE, typed as LT, LTY, LTYP or
+  LTYPE, and the get function gives `"LTYPE"`; before, LT was a keyword of its own and LTY was refused.
+- **FIXED.** AutoLISP `entmake` and `entmod` give nil, as AutoCAD does, for a layer name the drawing refuses (`"A<B>C"`; `entmod`
+  ended the routine with `internal error`, `entmake` made the layer), and for a colour outside 0 to 256; `entmake` of a CIRCLE with a
+  radius of -5 makes radius 1 and writes `Invalid circle radius (-5.0000) defaulted to 1.0000.`; a lineweight that is none of the
+  standard ones (`(370 . 7)`) is stored as -3. A real that is infinite or not a number (`(exp 1000)`) gives nil, so a saved drawing
+  never holds `Infinity` or `NaN`.
+- **FIXED.** AutoLISP `wcmatch` and the `ssget` filter no longer freeze on a pattern with many stars: `"*a*a*a*a*a*a*b"` on 44
+  letters took 227 ms and each star or letter more multiplied it (100 letters and 8 stars took hours); it is now answered at once.
 - **FIXED.** The Intersection snap no longer shows at the sample points of a spline or an ellipse: two pieces of one curve drawn
   in pieces that meet end to end are not a crossing (an ellipse 200 by 100 gave Intersection at any of its 180 sample points
   under the cursor). A spline that crosses itself still gives Intersection at the crossing, and so does any other object

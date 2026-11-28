@@ -149,6 +149,27 @@ namespace OpenCAD2D.Lisp
             (code >= 10 && code <= 18) || (code >= 110 && code <= 112) || code == 210 || (code >= 1010 && code <= 1013);
 
         /// <summary>
+        /// Whether a code holds the words of a text, 1 and 3 (the words of a TEXT or an MTEXT and its chunks) and 300 to 309 (any
+        /// text a record keeps): a file writes these in caret form, <c>a^Jb</c> for a line break, a tab <c>^I</c>, and a caret as
+        /// <c>^</c> and a space, and AutoCAD's list gives them back as the characters.
+        /// </summary>
+        private static bool IsText(int code) => code == 1 || code == 3 || (code >= 300 && code <= 309);
+
+        /// <summary>Whether a text has a control character, which no group that is not text can hold in one line of a file.</summary>
+        private static bool HasControl(string text)
+        {
+            foreach (char c in text)
+            {
+                if (c < ' ')
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
         /// Whether the angles of a type, its groups 50 to 58, are written in degrees by the file and given in radians by
         /// <c>entget</c>: ARC, TEXT, ATTRIB, ATTDEF, INSERT, DIMENSION and HATCH (its pattern angle 52, the angle of each pattern
         /// line 53 and the angles 50 and 51 of the arcs of its boundary; AutoCAD 2021, console, l2p pc). An MTEXT's rotation is in
@@ -385,7 +406,7 @@ namespace OpenCAD2D.Lisp
                 case Kind.Pointer:
                     return new LispEntityName(text.Trim());
                 default:
-                    return text;
+                    return IsText(code) ? DxfReader.Carets(text) : text;
             }
         }
 
@@ -1622,7 +1643,7 @@ namespace OpenCAD2D.Lisp
 
             if (IsPointStart(code))
             {
-                return value is double[];
+                return value is double[] point && Array.TrueForAll(point, IsFinite);
             }
 
             switch (KindOf(code))
@@ -1630,13 +1651,17 @@ namespace OpenCAD2D.Lisp
                 case Kind.Whole:
                     return value is int;
                 case Kind.Real:
-                    return value is double || value is int;
+                    return value is int || (value is double real && IsFinite(real));
                 case Kind.Pointer:
                     return value is LispEntityName || value is string;
                 default:
-                    return value is string;
+                    // A text may hold a line break (it is written in caret form); a name or other string may not.
+                    return value is string text && (IsText(code) || !HasControl(text));
             }
         }
+
+        /// <summary>Whether a real is a number a file can hold: not infinite and not NaN.</summary>
+        private static bool IsFinite(double value) => !double.IsNaN(value) && !double.IsInfinity(value);
 
         /// <summary>
         /// The groups of a list written as a record holds them: <paramref name="pairs"/> as codes and the text of their values, a
@@ -1693,7 +1718,10 @@ namespace OpenCAD2D.Lisp
                         groups.Add(new KeyValuePair<int, string>(code, name.Handle));
                         break;
                     default:
-                        groups.Add(new KeyValuePair<int, string>(code, LispPrinter.Store((string)pair.Value)));
+                        string words = LispPrinter.Store((string)pair.Value);
+                        groups.Add(
+                            new KeyValuePair<int, string>(code, IsText(code) ? DxfReader.InCaretForm(words) : words)
+                        );
                         break;
                 }
             }

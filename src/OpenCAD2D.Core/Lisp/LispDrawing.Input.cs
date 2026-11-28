@@ -381,8 +381,9 @@ namespace OpenCAD2D.Lisp
 
         /// <summary>
         /// <c>(initget [bits] [keywords])</c>, the two in either order: the bits and the keywords that hold for the next get
-        /// function, <c>entsel</c>, <c>nentsel</c> or interactive <c>ssget</c> only. Keywords are separated by spaces or
-        /// commas.
+        /// function, <c>entsel</c>, <c>nentsel</c> or interactive <c>ssget</c> only. Keywords are separated by spaces. A comma in
+        /// a keyword gives its abbreviation, as AutoCAD reads it: <c>"LTYPE,LT"</c> is the keyword LTYPE, typed as LT, LTY, LTYP or
+        /// LTYPE, and a get function gives <c>"LTYPE"</c>.
         /// </summary>
         private static object Initget(LispInterpreter lisp, object[] a)
         {
@@ -408,12 +409,26 @@ namespace OpenCAD2D.Lisp
                 }
             }
 
-            lisp.SetInitget(
-                bits,
-                keywords == null
+            var names = new List<string>();
+            var abbreviations = new List<string>();
+
+            foreach (
+                string word in keywords == null
                     ? Array.Empty<string>()
-                    : keywords.Split(new[] { ' ', ',' }, StringSplitOptions.RemoveEmptyEntries)
-            );
+                    : keywords.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries)
+            )
+            {
+                int comma = word.IndexOf(',');
+                string name = comma < 0 ? word : word.Substring(0, comma);
+
+                if (name.Length > 0)
+                {
+                    names.Add(name);
+                    abbreviations.Add(comma < 0 ? null : word.Substring(comma + 1));
+                }
+            }
+
+            lisp.SetInitget(bits, names, abbreviations);
             return null;
         }
 

@@ -84,6 +84,13 @@ namespace OpenCAD2D.Lisp
         /// <summary>Gets or sets the keywords <c>initget</c> gave, as written (<c>Yes</c> is typed as Y, YE or YES).</summary>
         internal IReadOnlyList<string> Keywords { get; set; } = Array.Empty<string>();
 
+        /// <summary>
+        /// Gets or sets, for each of <see cref="Keywords"/> in the same order, the shortest start of it that <c>initget</c> said
+        /// is enough (<c>"LTYPE,LT"</c> is the keyword LTYPE, typed from LT on); null for a keyword that gave none. Empty where no
+        /// keyword did.
+        /// </summary>
+        internal IReadOnlyList<string> Abbreviations { get; set; } = Array.Empty<string>();
+
         /// <summary>Gets or sets, for a <see cref="LispAskKind.Pause"/>, whether the routine waits until the command ends, as <c>command-s</c> does, and not only until it asks its next prompt, as <c>PAUSE</c> does; Esc then gives the routine nil, not <c>Function cancelled</c>.</summary>
         internal bool UntilEnd { get; set; }
 

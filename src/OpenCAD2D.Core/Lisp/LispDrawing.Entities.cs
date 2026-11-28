@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text;
 using GeometryHelper;
@@ -748,7 +749,7 @@ namespace OpenCAD2D.Lisp
             }
 
             List<KeyValuePair<int, object>> record = LispEntityData.Read(item.Groups, item.Type);
-            List<KeyValuePair<int, object>> changes = ChangesOf(given);
+            List<KeyValuePair<int, object>> changes = EntityChangesOf(given);
 
             if (!Fits(document, item.Type, changes))
             {
@@ -871,19 +872,117 @@ namespace OpenCAD2D.Lisp
             return changes;
         }
 
+        /// <summary>
+        /// The groups of a list that change an entity, as <see cref="ChangesOf"/> gives them, with a lineweight that is none of the
+        /// standard ones made the default, as AutoCAD stores (370 . 7) of an entity as (370 . -3). A table record keeps its own.
+        /// </summary>
+        private static List<KeyValuePair<int, object>> EntityChangesOf(List<KeyValuePair<int, object>> given)
+        {
+            List<KeyValuePair<int, object>> changes = ChangesOf(given);
+
+            for (int i = 0; i < changes.Count; i++)
+            {
+                if (changes[i].Key == 370 && changes[i].Value is int weight && Array.IndexOf(Lineweights, weight) < 0)
+                {
+                    changes[i] = new KeyValuePair<int, object>(370, -3);
+                }
+            }
+
+            return changes;
+        }
+
+        /// <summary>The lineweights an entity can have, in hundredths of a millimetre, and ByLayer, ByBlock and the default (-1, -2, -3).</summary>
+        private static readonly int[] Lineweights =
+        {
+            -3,
+            -2,
+            -1,
+            0,
+            5,
+            9,
+            13,
+            15,
+            18,
+            20,
+            25,
+            30,
+            35,
+            40,
+            50,
+            53,
+            60,
+            70,
+            80,
+            90,
+            100,
+            106,
+            120,
+            140,
+            158,
+            200,
+            211,
+        };
+
+        /// <summary>
+        /// Whether a name can be the name of a layer: something, with no space at either end and none of the control characters
+        /// or the characters &lt; &gt; / \ " : ; ? * | = and ` the drawing refuses in a name.
+        /// </summary>
+        private static bool IsLayerName(string name)
+        {
+            if (string.IsNullOrEmpty(name) || name.Trim().Length != name.Length)
+            {
+                return false;
+            }
+
+            foreach (char c in name)
+            {
+                if (c < ' ' || "<>/\\\":;?*|=`".IndexOf(c) >= 0)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// Whether the layer and colour a list gives are ones AutoCAD takes: a layer that is in the drawing or has a name a layer can
+        /// have, a colour from 0 (ByBlock) to 256 (ByLayer). AutoCAD gives nil for any other, where the drawing would raise an error.
+        /// </summary>
+        private static bool FitsLook(DxfDatabase database, List<KeyValuePair<int, object>> changes)
+        {
+            foreach (KeyValuePair<int, object> pair in changes)
+            {
+                if (
+                    pair.Key == 8
+                    && !(pair.Value is string layer && (database.LayerTable.Has(layer) || IsLayerName(layer)))
+                )
+                {
+                    return false;
+                }
+
+                if (pair.Key == 62 && !(pair.Value is int colour && colour >= 0 && colour <= 256))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
         /// <summary>Whether the layer, linetype and text style a list names are in the drawing (a layer that is not is made later, as AutoCAD makes one); false for a linetype or a text style that is not.</summary>
         private static bool Fits(CadDocument document, string type, List<KeyValuePair<int, object>> changes)
         {
             DxfDatabase database = document.Database;
 
+            if (!FitsLook(database, changes))
+            {
+                return false;
+            }
+
             foreach (KeyValuePair<int, object> pair in changes)
             {
                 string text = pair.Value as string;
-
-                if (pair.Key == 8 && (text == null || text.Length == 0))
-                {
-                    return false;
-                }
 
                 if (
                     pair.Key == 6
@@ -1117,10 +1216,31 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
-            List<KeyValuePair<int, object>> groups = ChangesOf(given);
+            List<KeyValuePair<int, object>> groups = EntityChangesOf(given);
             CompletePoints(type, groups);
             LispEntityData.TurnMText(type, new List<KeyValuePair<int, object>>(), groups);
             TakeLinetypeAndColour(session.Document.Database, groups);
+
+            // A circle with a radius below nought is made with the radius 1, as AutoCAD makes it, and says so.
+            if (type == "CIRCLE")
+            {
+                int radiusAt = groups.FindIndex(p => p.Key == 40);
+                double radius =
+                    radiusAt < 0 ? 0.0
+                    : groups[radiusAt].Value is double real ? real
+                    : groups[radiusAt].Value is int whole ? whole
+                    : 0.0;
+
+                if (radius < 0.0)
+                {
+                    lisp.Write(
+                        "Invalid circle radius ("
+                            + radius.ToString("F4", CultureInfo.InvariantCulture)
+                            + ") defaulted to 1.0000.\n"
+                    );
+                    groups[radiusAt] = new KeyValuePair<int, object>(40, 1.0);
+                }
+            }
 
             // A text left on its baseline has no second point: AutoCAD keeps group 11 of its list at 0,0,0 whatever the list gave.
             if (
@@ -1445,9 +1565,18 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
-            double Scale(int code) => groups.Find(p => p.Key == code).Value is double d ? d : 1.0;
+            // A whole number given for a scale or the turn is the real it is, as for every other real group.
+            double Real(int code, double otherwise)
+            {
+                object found = groups.Find(p => p.Key == code).Value;
+                return found is double d ? d
+                    : found is int i ? i
+                    : otherwise;
+            }
 
-            double rotation = groups.Find(p => p.Key == 50).Value is double r ? r : 0.0;
+            double Scale(int code) => Real(code, 1.0);
+
+            double rotation = Real(50, 0.0);
 
             // The linetype (6) and colour (62) groups, which TakeLinetypeAndColour settled: a linetype the drawing has or ByBlock, a
             // colour 1 to 255 or ByBlock (0).
