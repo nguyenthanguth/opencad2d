@@ -4,6 +4,24 @@ Older versions, from 2.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Windows logging off, shutting down or restarting no longer ends OpenCAD2D with no question: the app asks
+  "Save changes to ...?" for the drawings with changes, as AutoCAD does, and Cancel stops the logoff or shutdown. Before, 9 minutes
+  of work since the last autosave were lost to a Windows Update restart.
+- **FIXED.** A drawing double-clicked in Explorer while the first start still shows a startup question (a plugin outside the
+  trusted folders) no longer ends in "Object reference not set to an instance of an object" with the drawing never opened: it is
+  kept and opens once the window runs.
+- **FIXED.** A pan with the middle button no longer sticks on when Alt+Tab, the Windows key or a prompt of another program takes the
+  mouse away: the view stopped following the mouse with no button held. Esc ends a pan too, and a box or a grip press that loses
+  the mouse is dropped.
+- **FIXED.** A fault that comes back while the "An error occurred" box is up (a timer or a render pass raising it again) is written
+  to crash.log but no longer stacks a second box on the first. A fatal error is written once, not twice, and an out of memory error
+  first saves the autosave copies of the drawings with changes and says so in its box. A crash log path the system refuses
+  (`C:\a:b`) no longer throws from the log.
+- **FIXED.** `(getfiled "Pick" "" "dwg|dxf" 0)` opens the dialog (with `dwg;dxf` as the filter) instead of "internal error".
+- **FIXED.** Esc closes the Blocks palette, Load/Unload Applications and the Geometric Tolerance Symbol and Material Condition
+  pickers; Enter in the "Save changes to ...?" question answers Save, as in AutoCAD.
+- **FIXED.** DRAWINGRECOVERY shows one Drawing Recovery palette, brought to the front and given the new list, not another palette
+  on top each time it is typed.
 - **FIXED.** The Intersection snap no longer shows at the sample points of a spline or an ellipse: two pieces of one curve drawn
   in pieces that meet end to end are not a crossing (an ellipse 200 by 100 gave Intersection at any of its 180 sample points
   under the cursor). A spline that crosses itself still gives Intersection at the crossing, and so does any other object

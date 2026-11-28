@@ -1,9 +1,11 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Security;
 using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
@@ -96,7 +98,12 @@ namespace OpenCAD2D.Wpf
                 return path;
             }
             catch (Exception ex)
-                when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException)
+                when (ex is IOException
+                    || ex is UnauthorizedAccessException
+                    || ex is ArgumentException
+                    || ex is NotSupportedException
+                    || ex is SecurityException
+                )
             {
                 GeometryHelperLog.Warn("CadCrashLog: the crash log could not be written.", ex);
                 return null;
@@ -160,7 +167,10 @@ namespace OpenCAD2D.Wpf
             };
 
         /// <summary>What the message box says of an exception of the window's thread.</summary>
-        internal static string Message(Exception exception, string path)
+        /// <param name="exception">The exception.</param>
+        /// <param name="path">The crash log the entry was written to; null where it could not be written.</param>
+        /// <param name="copies">How many autosave copies were written before the app ends; 0 for none.</param>
+        internal static string Message(Exception exception, string path, int copies = 0)
         {
             string where =
                 path == null
@@ -171,7 +181,12 @@ namespace OpenCAD2D.Wpf
                     + exception.Message
                     + ". "
                     + where
-                    + " The app cannot go on and will close; the drawings are not saved."
+                    + " The app cannot go on and will close; "
+                    + (
+                        copies > 0
+                            ? "the changes of " + copies + " drawing(s) were saved in autosave copies beside them."
+                            : "the drawings are not saved."
+                    )
                 : "An error occurred: "
                     + exception.Message.TrimEnd('.')
                     + ". "
@@ -179,49 +194,144 @@ namespace OpenCAD2D.Wpf
                     + " The drawing is kept; save your work.";
         }
 
+        /// <summary>The fatal exception the window's handler wrote last, so that the domain handler does not write it again.</summary>
+        private static Exception _lastFatal;
+
         /// <summary>
-        /// Puts the handlers in: the window's thread (written, shown, handled), any other thread (written) and a task whose
-        /// exception nobody observed (written and observed).
+        /// Set while the message box of an exception of the window's thread is up. The box runs a message loop of its own, in
+        /// which a timer or a render pass can raise the same fault again; that one is written but gets no box of its own.
         /// </summary>
-        /// <param name="application">The application whose dispatcher is watched.</param>
+        [ThreadStatic]
+        private static bool _showing;
+
+        /// <summary>
+        /// What the window's thread does with an exception nobody caught: writes it, shows the box (one at a time: a fault that
+        /// comes back while a box is up is written only), and says whether the app goes on. An out of memory error first tries
+        /// <paramref name="autosave"/>, so that the changes of the drawings are kept in their copies beside them; a native fault
+        /// does not, as the memory it would read may be broken.
+        /// </summary>
+        /// <param name="path">The log file.</param>
         /// <param name="appName">The name in the title of the message box.</param>
+        /// <param name="exception">The exception.</param>
         /// <param name="lastCommand">Says the command run last, for the log; null for none.</param>
-        /// <param name="path">The log file; null for <see cref="DefaultPath"/>.</param>
-        internal static void Install(
-            Application application,
+        /// <param name="autosave">Writes the autosave copies and gives them; null for none.</param>
+        /// <param name="show">Shows the message box: its text, then its title.</param>
+        /// <returns>Whether the exception is handled and the app goes on: false after a fatal one.</returns>
+        internal static bool OnDispatcherException(
+            string path,
             string appName,
+            Exception exception,
             Func<string> lastCommand,
-            string path = null
+            Func<IReadOnlyList<string>> autosave,
+            Action<string, string> show
         )
         {
-            path = path ?? DefaultPath;
+            string written = Record(path, exception, "Application.DispatcherUnhandledException", lastCommand);
+            bool fatal = IsFatal(exception);
 
-            application.DispatcherUnhandledException += (s, e) =>
+            if (fatal)
             {
-                string written = Record(path, e.Exception, "Application.DispatcherUnhandledException", lastCommand);
+                _lastFatal = exception;
+            }
+
+            if (_showing)
+            {
+                return !fatal;
+            }
+
+            _showing = true;
+
+            try
+            {
+                int copies = 0;
+
+                if (exception is OutOfMemoryException && autosave != null)
+                {
+                    try
+                    {
+                        copies = autosave()?.Count ?? 0;
+                    }
+                    catch (Exception ex)
+                    {
+                        GeometryHelperLog.Warn("CadCrashLog: the autosave before the end could not be written.", ex);
+                    }
+                }
 
                 try
                 {
-                    MessageBox.Show(Message(e.Exception, written), appName, MessageBoxButton.OK, MessageBoxImage.Error);
+                    show(Message(exception, written, copies), appName);
                 }
                 catch (Exception ex)
                 {
                     GeometryHelperLog.Warn("CadCrashLog: the message box could not be shown.", ex);
                 }
+            }
+            finally
+            {
+                _showing = false;
+            }
 
-                e.Handled = !IsFatal(e.Exception);
-            };
+            return !fatal;
+        }
+
+        /// <summary>
+        /// What any other thread does with an exception nobody caught: writes it, unless the window's handler has written this
+        /// very exception already (a fatal one goes on to end the app and arrives here too).
+        /// </summary>
+        /// <param name="path">The log file.</param>
+        /// <param name="exceptionObject">What was thrown.</param>
+        /// <param name="isTerminating">Whether the runtime ends the app after it.</param>
+        /// <param name="lastCommand">Says the command run last, for the log; null for none.</param>
+        internal static void OnDomainException(
+            string path,
+            object exceptionObject,
+            bool isTerminating,
+            Func<string> lastCommand
+        )
+        {
+            if (exceptionObject != null && ReferenceEquals(exceptionObject, _lastFatal))
+            {
+                return;
+            }
+
+            Record(
+                path,
+                exceptionObject as Exception
+                    ?? new InvalidOperationException(Convert.ToString(exceptionObject, CultureInfo.InvariantCulture)),
+                "AppDomain.UnhandledException (terminating: " + isTerminating + ")",
+                lastCommand
+            );
+        }
+
+        /// <summary>
+        /// Puts the handlers in: the window's thread (written, shown one box at a time, handled), any other thread (written) and
+        /// a task whose exception nobody observed (written and observed).
+        /// </summary>
+        /// <param name="application">The application whose dispatcher is watched.</param>
+        /// <param name="appName">The name in the title of the message box.</param>
+        /// <param name="lastCommand">Says the command run last, for the log; null for none.</param>
+        /// <param name="path">The log file; null for <see cref="DefaultPath"/>.</param>
+        /// <param name="autosave">
+        /// Writes the autosave copies of the drawings with changes and gives them; tried before the app ends on an out of
+        /// memory error. Null for none.
+        /// </param>
+        internal static void Install(
+            Application application,
+            string appName,
+            Func<string> lastCommand,
+            string path = null,
+            Func<IReadOnlyList<string>> autosave = null
+        )
+        {
+            path = path ?? DefaultPath;
+
+            application.DispatcherUnhandledException += (s, e) =>
+                e.Handled = OnDispatcherException(path, appName, e.Exception, lastCommand, autosave, (text, title) =>
+                    MessageBox.Show(text, title, MessageBoxButton.OK, MessageBoxImage.Error)
+                );
 
             AppDomain.CurrentDomain.UnhandledException += (s, e) =>
-                Record(
-                    path,
-                    e.ExceptionObject as Exception
-                        ?? new InvalidOperationException(
-                            Convert.ToString(e.ExceptionObject, CultureInfo.InvariantCulture)
-                        ),
-                    "AppDomain.UnhandledException (terminating: " + e.IsTerminating + ")",
-                    lastCommand
-                );
+                OnDomainException(path, e.ExceptionObject, e.IsTerminating, lastCommand);
 
             TaskScheduler.UnobservedTaskException += (s, e) =>
             {

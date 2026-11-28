@@ -172,6 +172,9 @@ deleted any more, and the Drawing Recovery Manager still lists and opens them, a
 The user's file itself is never written. A drawing with a command running, or with no file yet, is left for the next time,
 and the copies are not listed in the file list.
 
+Windows logging off, shutting down or restarting does not close the window by its x, so the app asks about the drawings with changes
+not saved at that moment too, once for all of them, as AutoCAD does: Save, Don't save, or Cancel, which stops the logoff or shutdown.
+
 ## Opening a drawing
 
 The app's window opens a drawing in the background (`MainViewModel.OpensInBackground`, set by the window; `OpenAsync`
@@ -1019,7 +1022,9 @@ folder) the message box says so.
 | The window's thread (a click, a key, a command) | The entry is written and a message box says `An error occurred: <message>. Details were written to <path>. The drawing is kept; save your work.`; the app goes on and the drawings stay open |
 | Another thread | The entry is written; the process ends, as .NET ends it |
 | A task nobody awaited | The entry is written and the exception is marked observed, so the app goes on |
-| Out of memory, an access violation or another fault of native code, on the window's thread | The entry is written, the box says the app cannot go on, and it closes: after these the process can no longer be trusted to hold the drawings |
+| Out of memory, an access violation or another fault of native code, on the window's thread | The entry is written (once), the box says the app cannot go on, and it closes: after these the process can no longer be trusted to hold the drawings. After out of memory the app first tries to write the [autosave](#autosave) copies of the drawings with changes, and the box says so when it did |
+
+One box is up at a time: a fault that comes back while it is open (a timer raising it every minute, say) is written to the log but gets no box of its own.
 
 A stack overflow cannot be caught by any handler: .NET ends the process at once and nothing is written, so a crash with no
 entry in the log and no message is one of those. `OpenCAD2D.App` and any other host built on `CadAppHost` install the

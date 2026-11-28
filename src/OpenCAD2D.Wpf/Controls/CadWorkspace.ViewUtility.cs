@@ -29,11 +29,25 @@ namespace OpenCAD2D.Wpf
             model.ShowCheckSpelling = dialog => CheckSpellingWindow.Show(Window.GetWindow(this), dialog);
             model.ShowBoundaryCreation = dialog => BoundaryCreationWindow.Show(Window.GetWindow(this), dialog);
             TilesView.Attach(model, CanvasView.Options);
-            model.TilesChanged += (s, e) => LayOutTiles();
+            model.TilesChanged += OnTilesChanged;
             model.PropertyChanged += OnViewUtilityChanged;
-            TilesView.SizeChanged += (s, e) => LayOutTiles();
+
+            // The view is the workspace's own, and one handler serves every model it has had.
+            TilesView.SizeChanged -= OnTilesSizeChanged;
+            TilesView.SizeChanged += OnTilesSizeChanged;
             LayOutTiles();
         }
+
+        /// <summary>Lets go of the subscriptions <see cref="AttachViewUtility"/> made on a view model the workspace leaves.</summary>
+        private void DetachViewUtility(MainViewModel model)
+        {
+            model.TilesChanged -= OnTilesChanged;
+            model.PropertyChanged -= OnViewUtilityChanged;
+        }
+
+        private void OnTilesChanged(object sender, EventArgs e) => LayOutTiles();
+
+        private void OnTilesSizeChanged(object sender, SizeChangedEventArgs e) => LayOutTiles();
 
         private void OnViewUtilityChanged(object sender, PropertyChangedEventArgs e)
         {
