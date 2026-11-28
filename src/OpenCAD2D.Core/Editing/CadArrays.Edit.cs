@@ -567,7 +567,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Follows an edit: an array whose INSERT was moved, turned or scaled has its transformation kept in the body (where
-        /// a path array is disassociated, as its items stand on the path and not on the INSERT); one whose INSERT or path
+        /// a path array is disassociated, as its items stand on the path and not on the INSERT, unless its path was moved with it, which
+        /// writes the items again on the path where it is and puts the INSERT back to the origin); one whose INSERT or path
         /// curve was erased is taken out of the network; one whose path curve was changed is written again from the
         /// curve as it is now. Returns the records of the INSERTs it changed, for the edit's step.
         /// </summary>
@@ -652,7 +653,11 @@ namespace OpenCAD2D
                 if (
                     erased.Contains(record.InsertHandle)
                     || (record.PathHandle != null && erased.Contains(record.PathHandle))
-                    || (record.PathHandle != null && moved.Contains(record.InsertHandle))
+                    || (
+                        record.PathHandle != null
+                        && moved.Contains(record.InsertHandle)
+                        && !moved.Contains(record.PathHandle)
+                    )
                 )
                 {
                     Release(document, record);
@@ -666,6 +671,12 @@ namespace OpenCAD2D
 
                 if (record.PathHandle != null && moved.Contains(record.PathHandle))
                 {
+                    // Moved with its path, the INSERT goes back to the origin its items are written from.
+                    if (moved.Contains(record.InsertHandle))
+                    {
+                        insert.TransformBy(insert.BlockTransform.Inverse());
+                    }
+
                     CadAssocArray array = ReadArray(document, record, out _);
 
                     if (array != null)

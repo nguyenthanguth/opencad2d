@@ -121,7 +121,7 @@ namespace OpenCAD2D
                                         firstPick,
                                         second,
                                         pick,
-                                        c.Database.Filletrad,
+                                        input.Shift ? 0.0 : c.Database.Filletrad,
                                         c.Remembered("trimmode", 1.0) != 0.0,
                                         preview
                                     )
@@ -159,7 +159,7 @@ namespace OpenCAD2D
                             firstPick,
                             second,
                             secondPick,
-                            c.Database.Filletrad,
+                            c.Input.Shift ? 0.0 : c.Database.Filletrad,
                             c.Remembered("trimmode", 1.0) != 0.0
                         )
                     );
@@ -294,6 +294,13 @@ namespace OpenCAD2D
                         .Previewing(CadPreview.Making(c, input => Cornered(c, input, false, (second, pick, preview) =>
                                 {
                                     ChamferDistances(c, out double d1, out double d2, out double angle);
+                                    if (input.Shift)
+                                    {
+                                        d1 = 0.0;
+                                        d2 = 0.0;
+                                        angle = double.NaN;
+                                    }
+
                                     return Cut(
                                         c,
                                         first,
@@ -332,6 +339,14 @@ namespace OpenCAD2D
                 if (Cornerable(c, second, false))
                 {
                     ChamferDistances(c, out double d1, out double d2, out double angle);
+
+                    if (c.Input.Shift)
+                    {
+                        d1 = 0.0;
+                        d2 = 0.0;
+                        angle = double.NaN;
+                    }
+
                     Marked(c, marks, () =>
                         Cut(
                             c,

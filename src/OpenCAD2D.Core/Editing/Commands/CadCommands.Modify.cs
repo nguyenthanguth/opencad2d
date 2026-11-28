@@ -1873,8 +1873,9 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Puts the pieces kept of a curve in its place, one undo record: a line, an arc or a ray keeps its handle with the
-        /// first piece where that is of its kind, as AutoCAD keeps the object; otherwise it is erased and the pieces added.
+        /// Puts the pieces kept of a curve in its place, one undo record: a line, an arc, a ray, a polyline, an elliptical arc or
+        /// a spline keeps its handle with the first piece where that is of its kind, as AutoCAD keeps the object, and the other
+        /// pieces are new; any other curve is erased and the pieces added.
         /// </summary>
         private static bool Replace(CadCommandContext c, string handle, List<DxfCurve> kept, string how)
         {
@@ -1883,7 +1884,14 @@ namespace OpenCAD2D
             bool inPlace =
                 kept.Count > 0
                 && kept[0].GetType() == entity.GetType()
-                && (entity is DxfLine || entity is DxfArc || entity is DxfRay);
+                && (
+                    entity is DxfLine
+                    || entity is DxfArc
+                    || entity is DxfRay
+                    || entity is DxfPolyline
+                    || entity is DxfEllipse
+                    || entity is DxfSpline
+                );
             var planned = new[]
             {
                 new CadEditRecord(
@@ -1912,6 +1920,25 @@ namespace OpenCAD2D
                         case DxfRay ray:
                             ray.BasePoint = ((DxfRay)kept[0]).BasePoint;
                             break;
+                        case DxfPolyline polyline:
+                            Rewrite(polyline, (DxfPolyline)kept[0]);
+                            break;
+                        case DxfEllipse ellipse:
+                            ellipse.StartAngle = ((DxfEllipse)kept[0]).StartAngle;
+                            ellipse.EndAngle = ((DxfEllipse)kept[0]).EndAngle;
+                            break;
+                        case DxfSpline spline:
+                            var piece = (DxfSpline)kept[0];
+                            spline.SetNurbsData(
+                                piece.Degree,
+                                piece.IsRational,
+                                piece.Closed,
+                                piece.IsPeriodic,
+                                piece.ControlPoints,
+                                piece.Knots,
+                                piece.IsRational ? piece.Weights : null
+                            );
+                            break;
                     }
                 }
                 else
@@ -1924,6 +1951,38 @@ namespace OpenCAD2D
                     s.Append(space, kept[i]);
                 }
             }).Succeeded;
+        }
+
+        /// <summary>Gives a polyline the vertices, bulges and widths of another, and its closing, keeping its own handle and properties.</summary>
+        private static void Rewrite(DxfPolyline polyline, DxfPolyline piece)
+        {
+            int count = piece.NumberOfVertices;
+
+            while (polyline.NumberOfVertices > count)
+            {
+                polyline.RemoveVertexAt(polyline.NumberOfVertices - 1);
+            }
+
+            while (polyline.NumberOfVertices < count)
+            {
+                polyline.AddVertexAt(
+                    polyline.NumberOfVertices,
+                    piece.GetPoint2dAt(polyline.NumberOfVertices),
+                    0.0,
+                    0.0,
+                    0.0
+                );
+            }
+
+            for (int i = 0; i < count; i++)
+            {
+                polyline.SetPointAt(i, piece.GetPoint2dAt(i));
+                polyline.SetBulgeAt(i, piece.GetBulgeAt(i));
+                polyline.SetStartWidthAt(i, piece.GetStartWidthAt(i));
+                polyline.SetEndWidthAt(i, piece.GetEndWidthAt(i));
+            }
+
+            polyline.Closed = piece.Closed;
         }
 
         /// <summary>

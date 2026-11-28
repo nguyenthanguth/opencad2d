@@ -198,7 +198,7 @@ namespace OpenCAD2D
             }
             else
             {
-                DxfSpline spline = FitSpline(c, stroke, 0, 0.0, null, null, false);
+                DxfSpline spline = FitSpline(c, stroke, 0, Kept(c.Session, SketchToleranceKey, 0.5), null, null, false);
 
                 if (spline != null)
                 {

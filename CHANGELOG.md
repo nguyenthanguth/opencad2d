@@ -4,6 +4,32 @@ Older versions, from 2.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** OVERKILL missed a duplicate of a near-vertical line that leans the other way: a line (100, 0)-(100, 50) and one
+  (100, 0)-(99.9999999, 50), 1E-7 apart at the far end and under the default tolerance of 1E-6, were left as two ("0 duplicate(s)
+  deleted") while the same pair leaning right was found. A line a hair either side of vertical is now compared with the ones across
+  the wrap of its direction.
+- **FIXED.** FILLET and CHAMFER now apply a sharp corner when the second object is picked with Shift held, as AutoCAD 2021 does
+  ("Select second object or shift-select to apply corner"): the two lines are cut or run to their corner whatever FILLETRAD or the
+  chamfer distances say, in the preview too, and the radius and distances stay as they were set.
+- **FIXED.** LENGTHEN (shortening), TRIM and BREAK keep the handle of a polyline, an elliptical arc and a spline as they do a line
+  and an arc: the object is changed in place, with the first piece kept, and only the other pieces are new objects. Before, they
+  were erased and drawn again under new handles, so a group, an associative dimension or hatch, or a Remote client that held the
+  handle lost the object. (A POLYLINE of the old kind and a 3D polyline are still drawn again.)
+- **FIXED.** REVERSE of a closed old-style POLYLINE of straight and arc segments puts its first vertex last, as it does a
+  LWPOLYLINE: a closed triangle (0, 0), (10, 0), (10, 10) is (10, 10), (10, 0), (0, 0) afterwards.
+- **FIXED.** ARRAYEDIT Replace (Source objects) on a polar array put the replacement at twice the radius: its base point was
+  counted twice. A circle of radius 3 picked with its own centre as base point now stands where the radius-5 circles of an array
+  of 6 about (0, 0) at radius 60 stood, at radius 60.
+- **FIXED.** MOVE, ROTATE, SCALE and the grips no longer turn a path array into a plain block when its path is in the same
+  selection: the array stays associative and its items follow the path to where it is now. Moved on its own, the array is still
+  made plain.
+- **FIXED.** MLSTYLE Save of a bare file name (`walls`) wrote it in the folder the app was started from, and Load could not find it.
+  A name with no folder is now looked for in the support folders and else taken beside the drawing (the app's folder where the
+  drawing has none yet) by Save and Load alike, and Save says the full path it wrote.
+- **FIXED.** A SKETCH of type Spline writes SKTOLERANCE as the spline's fit tolerance; it was always 0.
+- **FIXED.** POLYGON with a typed radius lays its bottom side along the UCS X axis, as AutoCAD does, not the world's: in a UCS
+  turned 30 degrees the square of radius 10 is turned 30 degrees too.
+
 ## 2.1.0 (2026-11-28)
 
 - **NEW.** SHAREDOWNLOAD and the From Share button (Manage tab, Applications) show Download from Share: paste a tool's link

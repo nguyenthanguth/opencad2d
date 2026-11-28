@@ -559,5 +559,22 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(1E-6, session.Overkill.Tolerance);
             Assert.False(document.CanUndo);
         }
+
+        [Fact]
+        public void TwoNearVerticalLinesLeaningEitherSideOfVertical_AreDuplicates_WhicheverWayTheyLean()
+        {
+            // B2 ends 1E-7 off B1, under the tolerance of 1E-6, leaning left; B4 ends 1E-7 off B3, leaning right.
+            CadDocument document = Drawing(
+                TestDrawings.Line(100, 0, 100, 50, handle: "B1"),
+                TestDrawings.Line(100, 0, 99.9999999, 50, handle: "B2"),
+                TestDrawings.Line(200, 0, 200, 50, handle: "B3"),
+                TestDrawings.Line(200, 0, 200.0000001, 50, handle: "B4")
+            );
+
+            CadCommandSession session = Kill(document, 4);
+
+            Assert.Contains("2 duplicate(s) deleted", session.History);
+            Assert.Equal(2, Lines(document).Count);
+        }
     }
 }

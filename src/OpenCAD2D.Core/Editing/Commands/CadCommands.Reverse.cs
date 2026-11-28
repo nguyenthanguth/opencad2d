@@ -103,6 +103,35 @@ namespace OpenCAD2D
                 light.RemoveVertexAt(0);
                 light.AddVertexAt(light.NumberOfVertices, at, bulge, start, end);
             }
+
+            // The same for a closed POLYLINE of straight and arc segments: each vertex takes what the next one holds, the first
+            // vertex's data going last, every vertex record keeping its handle.
+            if (curve is DxfPolyline2d simple && simple.Closed && simple.PolyType == DxfPoly2dType.SimplePoly)
+            {
+                List<DxfVertex2d> vertices = simple.ToList();
+
+                if (vertices.Count > 2)
+                {
+                    var held = vertices
+                        .Select(v => new
+                        {
+                            v.Position,
+                            v.Bulge,
+                            v.StartWidth,
+                            v.EndWidth,
+                        })
+                        .ToList();
+
+                    for (int i = 0; i < vertices.Count; i++)
+                    {
+                        var next = held[(i + 1) % vertices.Count];
+                        vertices[i].Position = next.Position;
+                        vertices[i].Bulge = next.Bulge;
+                        vertices[i].StartWidth = next.StartWidth;
+                        vertices[i].EndWidth = next.EndWidth;
+                    }
+                }
+            }
         }
     }
 }

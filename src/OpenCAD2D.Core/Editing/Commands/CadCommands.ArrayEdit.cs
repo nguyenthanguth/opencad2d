@@ -662,10 +662,9 @@ namespace OpenCAD2D
 
                 if (model.Kind != CadArrayKind.Path)
                 {
-                    // Held in the frame of the INSERT: the replacement objects' base point lands on the array's.
-                    GeoPoint3 there = world.Transform(
-                        model.Kind == CadArrayKind.Polar ? model.BasePoint : GeoPoint3.Origin
-                    );
+                    // Held in the frame of the INSERT: the replacement objects' base point lands on the array's, which is
+                    // the origin of the source block for a polar array as it is for a rectangular one.
+                    GeoPoint3 there = world.Transform(GeoPoint3.Origin);
                     into =
                         world.Inverse()
                         * GeoTransform3.Translation(
