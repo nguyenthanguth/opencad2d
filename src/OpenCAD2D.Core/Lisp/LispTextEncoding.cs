@@ -13,12 +13,17 @@ namespace OpenCAD2D.Lisp
     /// </summary>
     internal static class LispTextEncoding
     {
-        private static readonly Lazy<Encoding> s_ansiWithEscapes = new Lazy<Encoding>(() =>
-            Encoding.GetEncoding(Encoding.Default.CodePage, new EscapeFallback(), DecoderFallback.ReplacementFallback)
+        // The ANSI page is the system's (GetACP), not Encoding.Default, which is UTF-8 on .NET 8.
+        private static readonly Lazy<Encoding> s_ansi = new Lazy<Encoding>(() =>
+            CadCodePages.System() ?? Encoding.Default
         );
 
-        /// <summary>Gets the system's ANSI code page, what a file is read as when it is not UTF-8.</summary>
-        internal static Encoding Ansi => Encoding.Default;
+        private static readonly Lazy<Encoding> s_ansiWithEscapes = new Lazy<Encoding>(() =>
+            Encoding.GetEncoding(Ansi.CodePage, new EscapeFallback(), DecoderFallback.ReplacementFallback)
+        );
+
+        /// <summary>Gets the system's ANSI code page (1252 on a Western system, 1258 on a Vietnamese one), what a file is read as when it is not UTF-8.</summary>
+        internal static Encoding Ansi => s_ansi.Value;
 
         /// <summary>
         /// Chooses how to read the bytes of a file when the routine named no encoding: a UTF-8 byte order mark, or a UTF-16

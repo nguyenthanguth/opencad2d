@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using Xunit;
@@ -32,10 +33,21 @@ namespace OpenCAD2D.UnitTest
 
         // ----- 1: a save is atomic, and keeps the old file as the .bak -----
 
+        /// <summary>A session whose ISAVEBAK is the one the window keeps in Global settings: the variable a command reads.</summary>
+        private static CadCommandSession WithIsavebak(CadDocument document, bool on)
+        {
+            CadCommandSession session = Session(document);
+            bool keep = on;
+            session.Registry.AddVariable(
+                CadSystemVariable.Integer("ISAVEBAK", 0, 1, () => keep ? 1 : 0, v => keep = v != 0)
+            );
+            return session;
+        }
+
         [Theory]
         [InlineData(".dxf")]
         [InlineData(".dwg")]
-        public void ASaveOverAFile_KeepsTheOldOneAsTheBak_AndLeavesNoTemporaryFile(string extension)
+        public void QsaveWithIsavebak1_KeepsTheOldFileAsTheBak_AndLeavesNoTemporaryFile(string extension)
         {
             string folder = NewFolder();
             string path = Path.Combine(folder, "plan" + extension);
@@ -43,9 +55,9 @@ namespace OpenCAD2D.UnitTest
             document.SaveAs(path);
             byte[] first = File.ReadAllBytes(path);
             Assert.DoesNotContain("plan.bak", Files(folder));
+            CadCommandSession session = WithIsavebak(document, true);
 
-            Run(Session(document), "CIRCLE", P(500, 500), "30");
-            document.SaveAs(path);
+            Run(session, "CIRCLE", P(500, 500), "30", "QSAVE");
 
             Assert.Equal(first, File.ReadAllBytes(Path.Combine(folder, "plan.bak")));
             Assert.NotEqual(first, File.ReadAllBytes(path));
@@ -56,23 +68,56 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void WithIsavebak0_ASaveKeepsNoBak()
+        public void TheSaveCommandsFollowIsavebak_ButThePublicSaveApiKeepsNoBak()
         {
             string folder = NewFolder();
             string path = Path.Combine(folder, "plan.dxf");
             CadDocument document = OneLine();
-            CadCommandSession session = Session(document);
-            Run(session, "ISAVEBAK", "0");
             document.SaveAs(path);
-            Run(session, "CIRCLE", P(500, 500), "30");
+            CadCommandSession session = WithIsavebak(document, false);
 
-            document.SaveAs(path);
-
+            Run(session, "CIRCLE", P(500, 500), "30", "QSAVE");
             Assert.Equal(new[] { "plan.dxf" }, Files(folder));
-            Run(session, "ISAVEBAK", "1");
-            Run(session, "CIRCLE", P(900, 500), "30");
-            document.SaveAs(path);
+
+            Run(session, "ISAVEBAK", "1", "CIRCLE", P(900, 500), "30");
+            document.Save();
+            Assert.Equal(new[] { "plan.dxf" }, Files(folder));
+
+            Run(session, "CIRCLE", P(300, 300), "30", "QSAVE");
             Assert.Equal(new[] { "plan.bak", "plan.dxf" }, Files(folder));
+
+            // A session with no ISAVEBAK (no window) keeps none, as the public Save does.
+            File.Delete(Path.Combine(folder, "plan.bak"));
+            CadCommandSession bare = Session(document);
+            Run(bare, "CIRCLE", P(100, 300), "30", "QSAVE");
+            Assert.Equal(new[] { "plan.dxf" }, Files(folder));
+        }
+
+        [Fact]
+        public void TypedSaveAsOntoTheOwnFile_WithIsavebak1_KeepsTheBak()
+        {
+            string folder = NewFolder();
+            string path = Path.Combine(folder, "plan.dxf");
+            CadDocument document = OneLine();
+            document.SaveAs(path);
+            CadCommandSession session = WithIsavebak(document, true);
+            Run(session, "FILEDIA", "0", "CIRCLE", P(500, 500), "30");
+
+            Run(session, "SAVEAS", Enter, Enter, path);
+
+            Assert.False(session.IsRunning);
+            Assert.Equal(new[] { "plan.bak", "plan.dxf" }, Files(folder));
+        }
+
+        [Fact]
+        public void GlobalSettings_KeepTheBakSetting_OnByDefault_AndWriteItToTheFile()
+        {
+            string path = Path.Combine(NewFolder(), "settings.json");
+            Assert.True(new GlobalSettings().SaveBackup);
+
+            new GlobalSettings { SaveBackup = false }.Save(path);
+
+            Assert.False(GlobalSettings.Load(path).SaveBackup);
         }
 
         [Fact]
@@ -175,14 +220,14 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = OneLine();
             CadCommandSession session = TypedSession(document);
 
-            Run(session, "DXFOUT", other);
+            Run(session, "DXFOUT", other, Enter);
 
             Assert.StartsWith("Do you want to replace it? <N>", session.PromptText, StringComparison.Ordinal);
             Run(session, "N");
             Assert.Equal("precious", File.ReadAllText(other));
             Assert.False(session.IsRunning);
 
-            Run(session, "DXFOUT", other, "Y", Enter);
+            Run(session, "DXFOUT", other, Enter, "Y");
 
             Assert.False(session.IsRunning);
             Assert.DoesNotContain(session.History, line =>
@@ -493,6 +538,31 @@ namespace OpenCAD2D.UnitTest
             double length = Math.Sqrt((l[2] - l[0]) * (l[2] - l[0]) + (l[3] - l[1]) * (l[3] - l[1]));
             double across = Math.Abs((l[2] - l[0]) * (offset - l[1]) - (l[3] - l[1]) * (offset - l[0])) / length;
             Assert.Equal(5.0, across, 3);
+        }
+
+        [Fact]
+        public void AGcHorizontalCorrectionOfATenthOfAMillimetre_ATwoPointThreeBillionOut_IsApplied()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+            double y = 2.3E9;
+            Run(session, "LINE", P(5E8, y), P(5E8 + 10, y + 0.1), Enter);
+
+            Run(session, "GCHORIZONTAL", P(5E8 + 5, y + 0.05));
+
+            DxfLine line = All<DxfLine>(document.ModelSpace).Single();
+            Assert.Equal(y, line.StartPoint.Y, 3);
+            Assert.Equal(y, line.EndPoint.Y, 3);
+            Assert.Equal(5E8 + 10, line.EndPoint.X, 3);
+        }
+
+        [Fact]
+        public void TheSolutionsDifference_IsATenthOfAMillimetre_FarFromTheOrigin_AndRoundingIsNone()
+        {
+            Assert.True(CadConstraintShapes.Differ(new[] { 2.3E9 }, new[] { 2.3E9 + 0.1 }));
+            Assert.False(CadConstraintShapes.Differ(new[] { 2.3E9 }, new[] { 2.3E9 + 2E-7 }));
+            Assert.False(CadConstraintShapes.Differ(new[] { 10.0 }, new[] { 10.0 + 1E-12 }));
         }
     }
 }

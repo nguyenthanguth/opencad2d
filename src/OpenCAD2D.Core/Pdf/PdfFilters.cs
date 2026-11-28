@@ -112,13 +112,19 @@ namespace OpenCAD2D
             int colors = Whole(parameters, "Colors", 1);
             int bits = Whole(parameters, "BitsPerComponent", 8);
             int columns = Whole(parameters, "Columns", 1);
-            int bytesPerPixel = Math.Max(1, (colors * bits + 7) / 8);
-            int row = (colors * bits * columns + 7) / 8;
 
-            if (row <= 0)
+            // The row is worked out in long: the three numbers are the file's, and their product can pass an int. A row that is
+            // none, or longer than the data the stream inflated to, is no row of this data: it is left undecoded, as the predictor
+            // of a stream that does not fit its parameters, and nothing is allocated of its size.
+            long rowLong = ((long)colors * bits * columns + 7) / 8;
+
+            if (colors <= 0 || bits <= 0 || columns <= 0 || rowLong <= 0 || rowLong > data.Length)
             {
                 return data;
             }
+
+            int row = (int)rowLong;
+            int bytesPerPixel = (int)Math.Max(1L, ((long)colors * bits + 7) / 8);
 
             if (predictor == 2.0)
             {
@@ -129,6 +135,46 @@ namespace OpenCAD2D
                         for (int i = bytesPerPixel; i < row; i++)
                         {
                             data[start + i] = (byte)(data[start + i] + data[start + i - bytesPerPixel]);
+                        }
+                    }
+                }
+                else if (bits == 16)
+                {
+                    // Samples of 16 bits, the high byte first: each is stored as its difference from the one a pixel before.
+                    for (int start = 0; start + row <= data.Length; start += row)
+                    {
+                        for (int i = bytesPerPixel; i + 1 < row; i += 2)
+                        {
+                            int now = (data[start + i] << 8) | data[start + i + 1];
+                            int before = (data[start + i - bytesPerPixel] << 8) | data[start + i - bytesPerPixel + 1];
+                            int sum = (now + before) & 0xFFFF;
+                            data[start + i] = (byte)(sum >> 8);
+                            data[start + i + 1] = (byte)sum;
+                        }
+                    }
+                }
+                else if (bits == 1 || bits == 2 || bits == 4)
+                {
+                    // Samples packed from the top of each byte; the first pixel of a row is kept as it is.
+                    long samples = (long)colors * columns;
+                    int mask = (1 << bits) - 1;
+
+                    for (int start = 0; start + row <= data.Length; start += row)
+                    {
+                        for (long j = colors; j < samples; j++)
+                        {
+                            long now = j * bits;
+                            long before = (j - colors) * bits;
+                            int shiftNow = 8 - bits - (int)(now & 7);
+                            int shiftBefore = 8 - bits - (int)(before & 7);
+                            int sum =
+                                (
+                                    ((data[start + (now >> 3)] >> shiftNow) & mask)
+                                    + ((data[start + (before >> 3)] >> shiftBefore) & mask)
+                                ) & mask;
+                            data[start + (now >> 3)] = (byte)(
+                                (data[start + (now >> 3)] & ~(mask << shiftNow)) | (sum << shiftNow)
+                            );
                         }
                     }
                 }
@@ -200,7 +246,9 @@ namespace OpenCAD2D
         }
 
         private static int Whole(PdfDict dictionary, string key, int fallback) =>
-            dictionary.TryGetValue(key, out object value) && value is double number ? (int)number : fallback;
+            dictionary.TryGetValue(key, out object value) && value is double number && !double.IsNaN(number)
+                ? (int)Math.Max(int.MinValue, Math.Min(int.MaxValue, number))
+                : fallback;
 
         private static byte[] Lzw(byte[] data, bool early)
         {

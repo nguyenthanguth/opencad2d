@@ -1055,6 +1055,13 @@ namespace OpenCAD2D
             set => _autosaveFormat = OneOf(value, AutosaveFormats, nameof(AutosaveFormat));
         }
 
+        /// <summary>
+        /// Gets or sets whether QSAVE, SAVEAS and SAVE keep the file they replace as the .bak of the same name beside it (<c>plan.bak</c>
+        /// for <c>plan.dxf</c> and <c>plan.dwg</c>), as AutoCAD's ISAVEBAK does and keeps it for every drawing and session: true by
+        /// default; the ISAVEBAK variable sets it, 1 or 0.
+        /// </summary>
+        public bool SaveBackup { get; set; } = true;
+
         /// <summary>Gets or sets how a model drawing's DXF is laid out (D10): LayoutAndViewports, the default, or SheetInModelSpace.</summary>
         /// <exception cref="ArgumentException">Thrown when the value is not one of <see cref="ExportLayouts"/>.</exception>
         public string ExportLayout
@@ -1210,6 +1217,11 @@ namespace OpenCAD2D
             {
                 byte[] bytes = File.ReadAllBytes(path);
 
+                if (!CadSettingsFile.IsWhole(bytes))
+                {
+                    throw new XmlException("The file ends before its objects and arrays close.");
+                }
+
                 using (
                     XmlDictionaryReader reader = JsonReaderWriterFactory.CreateJsonReader(
                         bytes,
@@ -1225,9 +1237,11 @@ namespace OpenCAD2D
                     || exception is UnauthorizedAccessException
                     || exception is XmlException
                     || exception is ArgumentException
+                    || exception is InvalidOperationException
                 )
             {
                 GeometryHelperLog.Warn("GlobalSettings: " + path + " does not read; the defaults are used.", exception);
+                CadSettingsFile.KeepAside(path);
                 return settings;
             }
 
@@ -1249,7 +1263,7 @@ namespace OpenCAD2D
 
             string folder = Path.GetDirectoryName(Path.GetFullPath(path));
             Directory.CreateDirectory(folder);
-            File.WriteAllText(path, ToJson(), new UTF8Encoding(false));
+            CadSettingsFile.Write(path, ToJson(), new UTF8Encoding(false));
             GeometryHelperLog.Info("GlobalSettings: saved to " + path + ".");
         }
 
@@ -1449,6 +1463,7 @@ namespace OpenCAD2D
             w.Value("saveFolder", _saveFolder);
             w.Value("autosaveMinutes", _autosaveMinutes);
             w.Value("autosaveFormat", _autosaveFormat);
+            w.Value("saveBackup", SaveBackup);
             w.Value("exportLayout", _exportLayout);
             w.Value("openAfterExport", OpenAfterExport);
             w.Close();
@@ -1665,6 +1680,7 @@ namespace OpenCAD2D
                 Text("saveAndExport", "saveFolder", v => _s.SaveFolder = v);
                 Number("saveAndExport", "autosaveMinutes", v => _s.AutosaveMinutes = Whole(v));
                 Text("saveAndExport", "autosaveFormat", v => _s.AutosaveFormat = v);
+                Flag("saveAndExport", "saveBackup", v => _s.SaveBackup = v);
                 Text("saveAndExport", "exportLayout", v => _s.ExportLayout = v);
                 Flag("saveAndExport", "openAfterExport", v => _s.OpenAfterExport = v);
                 Flag("remote", "allowRemoteConnections", v => _s.AllowRemoteConnections = v);

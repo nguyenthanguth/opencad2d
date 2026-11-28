@@ -362,14 +362,7 @@ namespace OpenCAD2D.Lisp
                 case LispVlaKind.Collection:
                     return RecordsOf(target.Key).Count;
                 case LispVlaKind.Block:
-                    int count = 0;
-
-                    foreach (DxfItem _ in LispDrawing.Items(BlockOf(target)))
-                    {
-                        count++;
-                    }
-
-                    return count;
+                    return LispDrawing.IndexOf(BlockOf(target)).Live.Count;
                 default:
                     return LiveHandles(SetOf(target)).Count;
             }
@@ -429,6 +422,31 @@ namespace OpenCAD2D.Lisp
             {
                 List<DxfSymbolTableRecord> records = RecordsOf(target.Key);
                 return at < records.Count ? WrapRecord(records[at]) : throw past;
+            }
+
+            if (target.Kind == LispVlaKind.Block)
+            {
+                // The member by its place in the list the block's index keeps, and only that one wrapped: a loop over the index
+                // reads each in no time that grows with the block.
+                List<DxfItem> live = LispDrawing.IndexOf(BlockOf(target)).Live;
+                return at < live.Count ? WrapEntity(live[at]) : throw past;
+            }
+
+            if (target.Kind == LispVlaKind.SelectionSet)
+            {
+                List<string> handles = LiveHandles(SetOf(target));
+
+                if (at >= handles.Count)
+                {
+                    throw past;
+                }
+
+                LispVlaObject member = Wrap(handles[at]);
+
+                if (member != null)
+                {
+                    return member;
+                }
             }
 
             List<LispVlaObject> items = ItemsOfCollection(target);

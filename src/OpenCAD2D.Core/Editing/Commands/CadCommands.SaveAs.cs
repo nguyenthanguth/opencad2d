@@ -251,7 +251,7 @@ namespace OpenCAD2D
 
             try
             {
-                c.Document.SaveAs(choice.File, choice.Version, null);
+                c.Document.SaveAs(choice.File, choice.Version, null, KeepsBackup(c));
             }
             catch (Exception exception)
                 when (exception is IOException
@@ -314,7 +314,7 @@ namespace OpenCAD2D
 
             try
             {
-                c.Document.SaveAsTemplate(file, description, metric, null);
+                c.Document.SaveAsTemplate(file, description, metric, null, KeepsBackup(c));
             }
             catch (Exception exception)
                 when (exception is IOException
@@ -374,6 +374,17 @@ namespace OpenCAD2D
             string file = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"') : string.Empty;
             file = file.Length == 0 ? offered : file;
             choice.File = file.EndsWith(".dxf", StringComparison.OrdinalIgnoreCase) ? file : file + ".dxf";
+            foreach (CadPrompt prompt in DxfSettings(c, choice))
+            {
+                yield return prompt;
+            }
+
+            if (choice.Version == null)
+            {
+                yield break;
+            }
+
+            // AutoCAD 2021 (accoreconsole, FILEDIA 0) asks it after the settings: the file, the places of accuracy, then this.
             var replace = new Ref<bool>();
 
             foreach (CadPrompt prompt in AskToReplace(c, choice.File, false, replace))
@@ -381,17 +392,7 @@ namespace OpenCAD2D
                 yield return prompt;
             }
 
-            if (!replace.Value)
-            {
-                yield break;
-            }
-
-            foreach (CadPrompt prompt in DxfSettings(c, choice))
-            {
-                yield return prompt;
-            }
-
-            if (choice.Version != null)
+            if (replace.Value)
             {
                 WriteCopy(c, choice);
             }
@@ -535,6 +536,16 @@ namespace OpenCAD2D
             c.Write("A drawing with this name already exists.");
             yield return CadPrompt.ForString("Do you want to replace it?", "N");
             replace.Value = Typed(c, "N").StartsWith("Y", StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// Whether a save by a command keeps the file it replaces as the .bak beside it: ISAVEBAK, which the window keeps in Global
+        /// settings and so every drawing and session follows, is 1. With no window there is no such variable, and none is kept.
+        /// </summary>
+        internal static bool KeepsBackup(CadCommandContext c)
+        {
+            CadSystemVariable variable = c.Session.Registry.FindVariable("ISAVEBAK");
+            return variable != null && variable.GetValue(c.Session) == "1";
         }
 
         /// <summary>Whether an answer names a word of the prompt: whole, or by its first letters, of either case.</summary>

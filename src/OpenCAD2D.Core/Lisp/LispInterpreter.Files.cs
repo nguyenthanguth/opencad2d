@@ -606,8 +606,54 @@ namespace OpenCAD2D.Lisp
                     return null;
                 }
 
-                File.Delete(target);
-                File.Move(source, target);
+                // A target that is read-only is not replaced. The old target is moved aside, not deleted, until the move has worked: a
+                // move that fails (the source is open, or it cannot be moved), or an aside that cannot be deleted, gives nil with
+                // the target as it was, as AutoCAD does.
+                string aside = null;
+
+                if (File.Exists(target))
+                {
+                    aside = full + ".~ren";
+
+                    if ((File.GetAttributes(target) & FileAttributes.ReadOnly) != 0 || File.Exists(aside))
+                    {
+                        return null;
+                    }
+
+                    File.Move(target, aside);
+                }
+
+                bool moved = false;
+                bool done = false;
+
+                try
+                {
+                    File.Move(source, target);
+                    moved = true;
+
+                    if (aside != null)
+                    {
+                        File.Delete(aside);
+                    }
+
+                    done = true;
+                }
+                finally
+                {
+                    if (!done)
+                    {
+                        if (moved)
+                        {
+                            File.Move(target, source);
+                        }
+
+                        if (aside != null)
+                        {
+                            File.Move(aside, target);
+                        }
+                    }
+                }
+
                 return _true;
             }
             catch (Exception exception) when (IoFailure(exception))

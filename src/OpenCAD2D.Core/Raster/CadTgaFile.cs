@@ -83,9 +83,13 @@ namespace OpenCAD2D
 
             if (d[1] == 1)
             {
-                map = new int[Math.Max(256, mapStart + mapLength)];
+                // A true colour or grey picture with a colour map (legal) has the map skipped, not looked its pixels up in.
+                if (type == 1 || type == 9)
+                {
+                    map = new int[Math.Max(256, mapStart + mapLength)];
+                }
 
-                for (int i = 0; i < mapLength && at + (i + 1) * mapEntry <= d.Length; i++)
+                for (int i = 0; map != null && i < mapLength && at + (i + 1) * mapEntry <= d.Length; i++)
                 {
                     map[mapStart + i] = Colour(d, at + i * mapEntry, mapBits);
                 }

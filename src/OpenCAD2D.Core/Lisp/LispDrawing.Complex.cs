@@ -150,7 +150,7 @@ namespace OpenCAD2D.Lisp
         )
         {
             CadDocument document = session.Document;
-            List<KeyValuePair<int, object>> groups = ChangesOf(given);
+            List<KeyValuePair<int, object>> groups = EntityChangesOf(given);
             CompletePoints(type, groups);
             TakeLinetypeAndColour(document.Database, groups);
 
@@ -250,7 +250,7 @@ namespace OpenCAD2D.Lisp
             List<KeyValuePair<int, object>> given
         )
         {
-            List<KeyValuePair<int, object>> groups = ChangesOf(given);
+            List<KeyValuePair<int, object>> groups = EntityChangesOf(given);
             CompletePoints("ATTRIB", groups);
             TakeLinetypeAndColour(document.Database, groups);
 
@@ -260,6 +260,11 @@ namespace OpenCAD2D.Lisp
                 {
                     return null;
                 }
+            }
+
+            if (!FitsLook(document.Database, groups))
+            {
+                return null;
             }
 
             try

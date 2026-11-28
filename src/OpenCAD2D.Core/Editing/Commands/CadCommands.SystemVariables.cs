@@ -349,18 +349,6 @@ namespace OpenCAD2D
                     (c, v) => c.Remember("filedia", v)
                 )
             );
-
-            // Whether a save over a file keeps the file it replaces as plan.bak beside it (1) or not (0), kept by the drawing.
-            registry.AddVariable(
-                CadSystemVariable.Whole(
-                    "ISAVEBAK",
-                    false,
-                    0,
-                    1,
-                    s => s.Document.SaveBackup ? 1 : 0,
-                    (c, v) => c.Document.SaveBackup = v != 0
-                )
-            );
             registry.AddVariable(
                 CadSystemVariable.Whole(
                     "CMDDIA",

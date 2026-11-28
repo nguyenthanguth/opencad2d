@@ -509,10 +509,7 @@ namespace OpenCAD2D.Lisp
                 scale *= 10L;
             }
 
-            long perDegree =
-                precision == 0 ? 1L
-                : precision <= 2 ? 60L
-                : 3600L * scale;
+            long perDegree = UnitsPerDegree(precision);
             long total = (long)Math.Round(degrees * perDegree, MidpointRounding.AwayFromZero) % (360L * perDegree);
 
             if (precision == 0)
@@ -544,19 +541,68 @@ namespace OpenCAD2D.Lisp
                 + "\"";
         }
 
-        /// <summary>A bearing: N or S, degrees from it, E or W; or one letter for east, north, west or south.</summary>
-        private static string Surveyor(double degrees, int precision)
+        /// <summary>The whole units of the last place a degree holds at a precision: 1 for 0, 60 for 1 and 2 (minutes), 3600 times ten to the places of the seconds beyond.</summary>
+        private static long UnitsPerDegree(int precision)
         {
-            double quarters = Math.Round(degrees / 90.0);
-
-            if (Math.Abs(degrees - quarters * 90.0) < 1E-9)
+            if (precision == 0)
             {
-                return "ENWS"[(int)quarters % 4].ToString();
+                return 1L;
             }
 
+            if (precision <= 2)
+            {
+                return 60L;
+            }
+
+            long scale = 1L;
+
+            for (int i = 0; i < Math.Min(precision - 4, SecondPlaces); i++)
+            {
+                scale *= 10L;
+            }
+
+            return 3600L * scale;
+        }
+
+        /// <summary>
+        /// A bearing: N or S, degrees from it, E or W; or one letter for east, north, west or south. From precision 1 on the letter
+        /// stands where the bearing, rounded to the places the precision shows, is the quarter itself, as AutoCAD 2021 writes it:
+        /// 0.0001 degrees above east is <c>E</c> to the second (<c>N 89d59'59.6" E</c> from precision 5), and 0.001 degrees is
+        /// <c>N 89d59'56" E</c>; 0.0087 radians at precision 2 is <c>N 89d30' E</c>. Precision 0 keeps the letter for the exact
+        /// quarters (the 1E-9 degrees of rounding): AutoCAD's own whole-degree bearings near a quarter follow no rule of rounding
+        /// (0 degrees is <c>N 90d E</c> there, and 0.49 degrees <c>E</c>).
+        /// </summary>
+        private static string Surveyor(double degrees, int precision)
+        {
             bool north = degrees < 180.0;
             bool east = degrees < 90.0 || degrees > 270.0;
             double from = north ? Math.Abs(90.0 - degrees) : Math.Abs(270.0 - degrees);
+
+            if (precision > 0)
+            {
+                long perDegree = UnitsPerDegree(precision);
+                long units = (long)Math.Round(from * perDegree, MidpointRounding.AwayFromZero);
+
+                if (units == 0L)
+                {
+                    return north ? "N" : "S";
+                }
+
+                if (units == 90L * perDegree)
+                {
+                    return east ? "E" : "W";
+                }
+            }
+            else
+            {
+                double quarters = Math.Round(degrees / 90.0);
+
+                if (Math.Abs(degrees - quarters * 90.0) < 1E-9)
+                {
+                    return "ENWS"[(int)quarters % 4].ToString();
+                }
+            }
+
             return (north ? "N " : "S ") + Degrees(from, precision) + (east ? " E" : " W");
         }
     }

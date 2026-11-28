@@ -201,7 +201,8 @@ area is being fixed.
       Core: blocks, attributes, hatches (Blocks, BlockAuthoring, BlockEditor, Att*, AttributeManager, MInsert,
       Burst, RefEdit, Groups*, DesignCenter, CadDynamicBlocks, Hatch*, Boundary*, Regions, RegionBooleans,
       Hatching/, Xrefs/, XClip).
-- [ ] R5 Core: layers, layouts, views and output (Layer*, CadLayerEditor*, LayoutTemplates, Viewports*, Views,
+- [x] R5 DONE 2026-11-29 (R5 + R5b: 16 faults fixed in three review rounds; a maximized viewport never reaches a
+      file, plot, publish or Remote copy; CTB pens by colour index). Core: layers, layouts, views and output (Layer*, CadLayerEditor*, LayoutTemplates, Viewports*, Views,
       ViewUtility, CadNamedViews, CadZoom, Plotting/, Pdf/, Export/, ImageOut, Wmf, SheetSets/, Ucs/, Raster/).
 - [ ] R6 Core: AutoLISP and DCL (Lisp/, Dcl/, CadCommandSession.Lisp*).
 - [ ] R7 Core: the document and the rest of Editing (CadDocument.*, CadEditor*, CadEdits, undo, Recover, SaveAs,
@@ -227,6 +228,11 @@ area is being fixed.
     UCS (confirmed in accoreconsole, .claude/tmp/r4probe/a7.out); BATTMAN Apply with sync off then Sync loses renamed
     values; hatch origin on a pattern that is not built in; DesignCenter stale copy; Block Editor grip count needs a
     GeometryHelper API; GROUPEDIT with an object in several groups.
+  - R5: the plot dialog and preview now lay the minimized layout under a hold (3-7 ms when maximized); named views,
+    sheet-set layout references and ActiveViewport after a layout delete not checked; LAYWALK group-taken-back
+    fallback untested; the publish window's copy path untested in a window.
+  - R5b: the bitonal TIFF check on display reads the whole file (needs a streaming TIFF directory reader); the PDF
+    writer (fonts, subsetting, images), the PLOT/PAGESETUP prompts, CCITT and TiffPixels not reviewed.
 - [ ] R15 The rest: tests (quality, flakiness, leaks into %AppData%), .github workflows, installer, docs against the
       code, CLAUDE.md and README.
 

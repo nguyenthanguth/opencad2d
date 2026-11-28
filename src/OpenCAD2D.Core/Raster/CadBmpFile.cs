@@ -95,6 +95,12 @@ namespace OpenCAD2D
                 return false;
             }
 
+            // The height of a bitmap from the top is negative, and the smallest int has no positive of it.
+            if (height == int.MinValue)
+            {
+                return false;
+            }
+
             bool topDown = height < 0;
             height = Math.Abs(height);
 

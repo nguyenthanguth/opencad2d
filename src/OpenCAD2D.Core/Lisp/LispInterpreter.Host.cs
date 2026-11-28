@@ -41,6 +41,7 @@ namespace OpenCAD2D.Lisp
         private int _chunkStart;
         private int _initgetBits;
         private IReadOnlyList<string> _initgetKeywords = Array.Empty<string>();
+        private IReadOnlyList<string> _initgetAbbreviations = Array.Empty<string>();
 
         /// <summary>Gets whether an evaluation is waiting for the user: a get function, <c>entsel</c> or <c>ssget</c> asked and nobody has answered.</summary>
         internal bool IsWaiting => _waiting != null;
@@ -288,9 +289,11 @@ namespace OpenCAD2D.Lisp
                 Message = message,
                 Flags = _initgetBits,
                 Keywords = _initgetKeywords,
+                Abbreviations = _initgetAbbreviations,
             };
             _initgetBits = 0;
             _initgetKeywords = Array.Empty<string>();
+            _initgetAbbreviations = Array.Empty<string>();
             return ask;
         }
 
@@ -391,31 +394,40 @@ namespace OpenCAD2D.Lisp
 
             int ran = 0;
 
-            while (_reactions.Count > 0)
+            try
             {
-                if (ran == MaxReactionsPerDrain)
+                while (_reactions.Count > 0)
                 {
-                    int dropped = _reactions.Count;
-                    _reactions.Clear();
-                    GeometryHelperLog.Warn(
-                        "LispInterpreter: reactor cascade stopped after "
-                            + MaxReactionsPerDrain
-                            + " callbacks; "
-                            + dropped
-                            + " dropped."
-                    );
-                    WriteFreshLine();
-                    _output.Append("; error: reactor cascade stopped\n");
-                    return;
-                }
+                    if (ran == MaxReactionsPerDrain)
+                    {
+                        int dropped = _reactions.Count;
+                        _reactions.Clear();
+                        GeometryHelperLog.Warn(
+                            "LispInterpreter: reactor cascade stopped after "
+                                + MaxReactionsPerDrain
+                                + " callbacks; "
+                                + dropped
+                                + " dropped."
+                        );
+                        WriteFreshLine();
+                        _output.Append("; error: reactor cascade stopped\n");
+                        return;
+                    }
 
-                LispReactionCall call = _reactions.Dequeue();
-                ran++;
+                    LispReactionCall call = _reactions.Dequeue();
+                    ran++;
 
-                if (call.Reactor.Added)
-                {
-                    RunReaction(call);
+                    if (call.Reactor.Added)
+                    {
+                        RunReaction(call);
+                    }
                 }
+            }
+            catch (LispException error) when (error.IsHard)
+            {
+                // A hard error ends the evaluation; the callbacks still queued go with it, and are not run later inside another.
+                _reactions.Clear();
+                throw;
             }
         }
 
@@ -442,6 +454,7 @@ namespace OpenCAD2D.Lisp
                 // routine defined it, else "; error: message" follows what the callback wrote; the event's command goes on and the
                 // reactor stays (AutoCAD 2021, probe m1).
                 Report(error);
+                WriteFreshLine();
                 _depth = depth;
             }
             finally
@@ -454,10 +467,12 @@ namespace OpenCAD2D.Lisp
         /// <summary>Keeps what <c>initget</c> said for the next ask.</summary>
         /// <param name="bits">The bits.</param>
         /// <param name="keywords">The keywords, as written.</param>
-        internal void SetInitget(int bits, IReadOnlyList<string> keywords)
+        /// <param name="abbreviations">For each keyword, the shortest start of it that is enough; null for none.</param>
+        internal void SetInitget(int bits, IReadOnlyList<string> keywords, IReadOnlyList<string> abbreviations = null)
         {
             _initgetBits = bits;
             _initgetKeywords = keywords ?? Array.Empty<string>();
+            _initgetAbbreviations = abbreviations ?? Array.Empty<string>();
         }
     }
 }

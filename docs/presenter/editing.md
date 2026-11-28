@@ -1040,7 +1040,7 @@ AutoCAD 2021 leaves a drawing one; the tabs left keep their numbers (Layout1 1, 
 layout takes the number after the highest. The sheet whose block is `*Paper_Space`, drawn in the ENTITIES section, cannot just go: a
 DXF without that block is refused by AutoCAD 2021 ("Missing Default entry *Paper_Space in SymbolTable:BLOCK_RECORD"), so the layout
 that follows it (the last one where there is none) is moved into its place, with its page settings and everything in its sheet,
-under its own name.
+under its own name, its viewports keeping the colour, linetype, lineweight, transparency and plot style a layer is overridden to in them (Copy gives its copies the same).
 Model is refused by Copy, Delete and Rename (`May not delete Model tab.`), and a name with one of the characters < > / \ " : ; ? * | , = or a backtick in it, or
 longer than 255 letters, by New, Rename and Copy. Each option is one undo step.
 
@@ -4056,8 +4056,8 @@ and set where the presenter keeps it, listed in [`CadCommandRegistry.Variables`]
 | the window's lineweight toggle | LWDISPLAY | at once, no undo step; written into the drawing |
 | read only | DIMSTYLE, EXTMIN, EXTMAX, UCSNAME, UCSORG, DWGNAME, DWGPREFIX, DATE, CDATE, TDCREATE, TDUCREATE, TDUPDATE, TDUUPDATE, TDINDWG, TDUSRTIMER | |
 | the header of the drawing, too | LUNITS, LUPREC, AUNITS, AUPREC, ANGBASE, ANGDIR, INSUNITS, MEASUREMENT, UNITMODE, PLINEWID, PLINEGEN, FILLMODE, ELEVATION, THICKNESS, LIMCHECK, SPLFRAME, QTEXTMODE, ATTMODE, SPLINETYPE, SPLINESEGS, USERI1 to USERI5, USERR1 to USERR5, SKETCHINC | one undo step |
-| the document or the session, too | ISAVEBAK (1, the start, keeps the file a save replaces as `plan.bak`; 0 keeps none), HPNAME, HPSCALE, HPANG, HPLAYER, HPASSOC, HPDOUBLE, HPGAPTOL, HPISLANDDETECTION, HPORIGINMODE, HPDLGMODE, HPBOUNDRETAIN (the hatch settings), DIMLAYER, TEXTLAYER, CIRCLERAD, POLYSIDES, TRIMEXTENDMODE, CMDECHO, EXPERT, HIGHLIGHT, PICKAUTO, PICKDRAG, OSNAPZ, ARRAYASSOCIATIVITY, LASTPOINT, SKPOLY, SKTOLERANCE, USRTIMER | at once, no undo step |
-| the window's Global settings, too | SAVETIME, ZOOMFACTOR | at once, no undo step; kept in the settings file |
+| the document or the session, too | HPNAME, HPSCALE, HPANG, HPLAYER, HPASSOC, HPDOUBLE, HPGAPTOL, HPISLANDDETECTION, HPORIGINMODE, HPDLGMODE, HPBOUNDRETAIN (the hatch settings), DIMLAYER, TEXTLAYER, CIRCLERAD, POLYSIDES, TRIMEXTENDMODE, CMDECHO, EXPERT, HIGHLIGHT, PICKAUTO, PICKDRAG, OSNAPZ, ARRAYASSOCIATIVITY, LASTPOINT, SKPOLY, SKTOLERANCE, USRTIMER | at once, no undo step |
+| the window's Global settings, too | SAVETIME, ZOOMFACTOR, ISAVEBAK (1, the start, keeps the file QSAVE, SAVEAS and SAVE replace as `plan.bak`; 0 keeps none) | at once, no undo step; kept in the settings file |
 | read only, too | DISTANCE, AREA, PERIMETER | |
 
 The units variables are the header's and what UNITS sets, so that LUPREC 2 writes the points of Recent Input to two places;
@@ -4586,7 +4586,9 @@ under the number of the tile that was alone. The tile left alone is numbered 3 w
 other (CVPORT), as AutoCAD 2021's console numbers it.
 Each is one undo step, and an undo of VPMAX puts the viewport back (`CadDocument.IsViewportMaximized` and
 `MaximizedViewportHandle` say whether one is maximized). The sheet's other objects stay drawn behind the viewport, and a
-drawing saved while a viewport is maximized is saved so; AutoCAD takes the maximizing back when the layout is changed,
+drawing saved, copied with DXFOUT, autosaved, plotted, printed, published, previewed or handed out by Remote while a viewport is maximized is written as the layout
+was before VPMAX (the frame and view of the viewport, the others on), the maximizing being a view and not saved; the drawing in
+the window stays maximized after the write, and VPMIN still takes it back. AutoCAD takes the maximizing back when the layout is changed,
 which the presenter does not.
 
 ### Clipping a viewport
@@ -5256,7 +5258,7 @@ override.
 VPLAYER asks `Enter an option [?/Freeze/Thaw/Reset/Newfrz/Vpvisdflt]:` until Enter, all one undo step. Freeze, Thaw and
 Reset take layer names, with commas and wild cards (`D*,TEXT`), or on Enter the layers of objects selected, then the
 viewports: `[All/Select/Current/Except current] <Current>:`, All being those of the layout shown; on the Model tab every
-viewport of every layout. Reset sets each layer as its New VP Freeze says; Newfrz adds layers frozen in all viewports;
+viewport of every layout. Reset sets each layer as its New VP Freeze says; Newfrz adds layers frozen in all viewports (a name with a character a layer cannot hold says `Invalid layer name.` and the command goes on with the next);
 Vpvisdflt sets New VP Freeze; `?` lists the layers frozen in a viewport. LAYVPI, through a viewport, freezes the layer of
 each object picked in every other viewport, of all layouts or of the current one (Settings), and Undo thaws the last again.
 

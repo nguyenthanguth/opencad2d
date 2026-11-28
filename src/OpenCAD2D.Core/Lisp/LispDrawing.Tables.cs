@@ -560,6 +560,12 @@ namespace OpenCAD2D.Lisp
             }
 
             length = RealOf(rest, 40, length);
+
+            if (!LispEntityData.CanWrite("LTYPE", withKinds))
+            {
+                return null;
+            }
+
             List<KeyValuePair<int, string>> groups = LispEntityData.ToGroups("LTYPE", withKinds);
             return s =>
             {
@@ -612,6 +618,11 @@ namespace OpenCAD2D.Lisp
             {
                 AddMissing(groups, 281, 0);
                 AddMissing(groups, 72, 0);
+            }
+
+            if (!LispEntityData.CanWrite(table, groups))
+            {
+                return null;
             }
 
             List<KeyValuePair<int, string>> text = LispEntityData.ToGroups(table, groups);

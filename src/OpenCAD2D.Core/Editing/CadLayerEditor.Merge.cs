@@ -19,7 +19,8 @@ namespace OpenCAD2D
         /// <returns>
         /// What came of it; refused, nothing changed, where a layer is not in the drawing, is the target itself, is layer 0 or
         /// Defpoints, the current layer or a layer of an external reference, or no layer is given. Failed, the drawing taken back,
-        /// where a layer cannot be deleted after its objects are moved, as one a viewport of a layout freezes.
+        /// where a layer cannot be deleted after its objects are moved. A layer a viewport of a layout freezes is thawed there in
+        /// the same step, which one undo takes back.
         /// </returns>
         /// <exception cref="ArgumentNullException">Thrown when the document, the names or the target is null.</exception>
         public static CadEditResult Merge(CadDocument document, IReadOnlyCollection<string> names, string target)
@@ -75,6 +76,7 @@ namespace OpenCAD2D
             }
 
             string[] merged = sources.Select(s => s.Name).ToArray();
+            planned.AddRange(CadViewportLayerEditor.ThawRecords(document, merged, out List<string> frozenIn));
             return document.ApplyEdit("LAYMRG", planned, s =>
             {
                 foreach (DxfEntity entity in moved)
@@ -84,6 +86,8 @@ namespace OpenCAD2D
                         entity.Layer = targetName;
                     }
                 }
+
+                CadViewportLayerEditor.ThawIn(s, frozenIn, merged);
 
                 foreach (string name in merged)
                 {
@@ -103,7 +107,8 @@ namespace OpenCAD2D
         /// <returns>
         /// What came of it; refused, nothing changed, where a layer is not in the drawing, is layer 0 or Defpoints, the current
         /// layer or a layer of an external reference, or no layer is given. Failed, the drawing taken back, where a layer cannot
-        /// be deleted after its objects are erased, as one a viewport of a layout freezes.
+        /// be deleted after its objects are erased. A layer a viewport of a layout freezes is thawed there in the same step, which
+        /// one undo takes back.
         /// </returns>
         /// <exception cref="ArgumentNullException">Thrown when the document or the names are null.</exception>
         public static CadEditResult DeleteWithObjects(CadDocument document, IReadOnlyCollection<string> names)
@@ -134,6 +139,7 @@ namespace OpenCAD2D
             }
 
             string[] deleted = sources.Select(s => s.Name).ToArray();
+            planned.AddRange(CadViewportLayerEditor.ThawRecords(document, deleted, out List<string> frozenIn));
             return document.ApplyEdit("LAYDEL", planned, s =>
             {
                 foreach (DxfEntity entity in erased)
@@ -144,6 +150,8 @@ namespace OpenCAD2D
                         entity.Erase();
                     }
                 }
+
+                CadViewportLayerEditor.ThawIn(s, frozenIn, deleted);
 
                 foreach (string name in deleted)
                 {

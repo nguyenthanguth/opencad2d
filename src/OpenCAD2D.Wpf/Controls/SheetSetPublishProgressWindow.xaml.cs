@@ -71,8 +71,13 @@ namespace OpenCAD2D.Wpf
                     TaskScheduler.Default
                 );
             };
-            window.ShowDialog();
-            return run.GetAwaiter().GetResult();
+            // A drawing with a viewport VPMAX has maximized is published from a copy made here, on this thread, of the layout as it
+            // was before; the worker never touches the live drawing, and no hold stays open while the window goes on.
+            using (list.UsingMinimizedCopies())
+            {
+                window.ShowDialog();
+                return run.GetAwaiter().GetResult();
+            }
         }
 
         private void OnHeaderDown(object sender, MouseButtonEventArgs e)

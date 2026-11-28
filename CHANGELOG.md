@@ -4,13 +4,18 @@ Older versions, from 2.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
-- **FIXED.** A save no longer writes over the drawing in place: the file is written to `plan.dxf.tmp` (or `plan.dwg.tmp`) and put in
-  the place of the old one only when whole, so that a disk that fills, a share that drops or a crash part way leaves the old file as it
-  was (the old way left a truncated file and no other copy). The old file is kept as `plan.bak` beside it, for a DXF and a DWG, as AutoCAD
-  does; the new ISAVEBAK variable (1 at the start, 0 for no backup) says whether. QSAVE, SAVEAS, Save, DXFOUT, the autosave copy and the
-  other drawing writers (WBLOCK, the transmittal) all go through it.
+- **FIXED.** A save no longer writes over the drawing in place: the file is written to a temporary file beside it (`plan.dxf.<guid>.tmp`)
+  and put in the place of the old one only when whole, so that a disk that fills, a share that drops or a crash part way leaves the old
+  file as it was (the old way left a truncated file and no other copy). Where the replace is refused (a file another program holds) the
+  finished file is copied over, as a plain write would, so a save never fails where the old way worked; a drawing that is a symbolic link
+  is written where it leads. QSAVE, SAVEAS and SAVE keep the old file as `plan.bak` beside it, for a DXF and a DWG, as AutoCAD does with
+  ISAVEBAK 1 (a read-only `plan.bak` is cleared and replaced; one another program holds is left and the save made without a backup,
+  said in the log). **NEW.** ISAVEBAK (1 at the start, 0 for no backup) is kept in Global settings (`saveBackup`), as AutoCAD keeps it in
+  its registry, so every drawing and session follows it; the API `CadDocument.SaveAs`/`Save` used by MCP and Remote keeps no `.bak`.
+  DXFOUT, the autosave copy and the other drawing writers (WBLOCK, the transmittal) are atomic too.
 - **FIXED.** A typed SAVEAS (FILEDIA 0 or no window), QSAVE of a drawing with no file, and DXFOUT onto a file that is there now ask
-  "A drawing with this name already exists." and "Do you want to replace it? <N>:" and write only on Yes, as AutoCAD does; the file was
+  "A drawing with this name already exists." and "Do you want to replace it? <N>:" and write only on Yes, as AutoCAD 2021 does (checked in
+  accoreconsole: SAVEAS asks after the file, DXFOUT after the settings, and a SAVEAS to the drawing's own file does not ask); the file was
   replaced without a word, and a script written for AutoCAD that answers Y had its answer read as a command (`Unknown command "Y"`).
 - **FIXED.** RECOVER opens a DWG: it is read by the DWG reader and audited with its errors fixed, as a drawing of no file "plan.dwg
   (recovered)"; a sound DWG was read as DXF text and gave "Nothing could be recovered".
@@ -24,11 +29,66 @@ Older versions, from 2.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 - **FIXED.** A tangent, parallel or other constraint solves far from the origin: a drawing in millimetres on a national grid
   (X near 5E8, Y near 2.3E9) answered "Constraints cannot be satisfied" or left the objects not tangent, as the solver's steps and
   tolerances were those of a drawing near the origin. Drawings within 1E6 mm of the origin are solved as before, bit for bit.
+- **FIXED.** A constraint correction of 0.1 mm at 2.3E9 mm from the origin is written to the object: the solution was taken for rounding
+  where it differed by less than 1E-10 of the number (0.23 mm there); the threshold stops growing at 1E6 (1E-4 mm).
 - **FIXED.** A save writes the editing time and the user's timer into the file (`$TDINDWG`, `$TDUSRTIMER`, `$USRTIMER`), as AutoCAD does,
   so TIME's total editing time and the timer carry on from the earlier sessions; they went back to what the file held when it was opened.
   The clocks of TIME now start when the drawing is opened, not when TIME is first used.
 - **FIXED.** PASTECLIP of viewports copied on a layout into model space no longer puts VIEWPORT objects there: they are left out and
   said, and the other objects pasted.
+- **FIXED.** In the app (.NET 8) AutoLISP `open`, `load` and `load_dialog` read a file that is not UTF-8 as UTF-8 and wrote with
+  no encoding named as UTF-8: an ANSI `.lsp` or `.dcl` with `é` came out as `caf?`, and `(write-line "café Ā" f)` wrote UTF-8 bytes
+  (`C3 A9`) where AutoCAD writes `E9 20 5C 55 2B 30 31 30 30` (the system's ANSI page, `\U+0100` for a letter it lacks). The page
+  is now the system's (1252, 1258 ...), not `Encoding.Default`, which is UTF-8 there; a CSV read for a data link had the same fault.
+- **FIXED.** `vl-file-rename` no longer loses the target when the move fails: with `src.txt` open in the routine,
+  `(vl-file-rename "src.txt" "dst.txt")` gave nil and had already deleted `dst.txt`; it now gives nil and `dst.txt` keeps its text. A
+  read-only target is not replaced (nil), and a target moved aside that cannot be deleted puts everything back.
+- **FIXED.** The `vlax-curve-*` functions take an entity of a block definition (the name `nentsel`, `tblsearch` with -2 or `entnext`
+  gives), as AutoCAD does: `(vlax-curve-getEndPoint nl)` of a line (0,0)-(10,0) in a block gave `bad argument value: AcDbCurve 259`
+  and now gives `(10.0 0.0 0.0)`. An erased entity is still refused.
+- **FIXED.** After a hard error in a reactor's callback, all the callbacks still queued are dropped; they ran later
+  inside the next unrelated evaluation (a `(getvar "CLAYER")` ran the second reactor's callback). The `; error: ...` line a callback's
+  error writes now ends with a line end, so what comes next is no longer glued to it (`; error: divide by zero1`).
+- **FIXED.** `(vlr-notification reactor)` of a reactor that never set one gives the symbol `ACTIVE-DOCUMENT-ONLY`, so
+  `(eq (vlr-notification r) 'active-document-only)` is T.
+- **FIXED.** `vla-Item` of a block called in a loop no longer wraps every member of the block for each call: 1000 calls over a model
+  space of 20 000 lines took 15 s, and take under a second.
+- **FIXED.** `angtos` in mode 4 (surveyor's units) writes the letter alone near an axis as AutoCAD does where the bearing rounds to the
+  quarter at the precision: `(angtos 1e-7 4 2)` is `"E"` (it was `"N 90d0' E"`), `(angtos 0.0087 4 2)` `"N 89d30' E"`, 89.9999 degrees at precision 4
+  `"N"`; checked against 1477 values of AutoCAD 2021 for precision 1 to 8. Precision 0 keeps its old result.
+- **FIXED.** A string with a line break, a tab or another control character, given to AutoLISP `entmod` or `entmakex` for a text, no
+  longer breaks the drawing: it is written in the caret form of a DXF (`a^Jb`, a literal caret as `^` and a space) and `entget` gives
+  `"a\nb"` back, as AutoCAD 2021 does. Before, `(entmod ... (1 . "a\nb"))` on a TEXT kept `"a"` and a drawing saved after it could
+  not be opened again (`line 745 should be a group code`); the same for an XRECORD from `entmakex` with `(1 . "line1\nline2")`.
+  `entmake` of a TEXT with a line break keeps it too (it gave `"x y"`), and a control character in a name, or in a group that holds a
+  path (an IMAGEDEF's file, a DIMENSION's style), gives nil in `entmod`, `entmake` and `entmakex` (an XRECORD too); the groups 1 and 3 of those
+  records keep a `^` as it is. A line break in a 1000 string of extended data is written in caret form too, as AutoCAD writes it (`a^Jb^ c`).
+- **FIXED.** AutoLISP `entmake` of an INSERT takes a whole number for its scales and turn: `(41 . 2)` and `(50 . 1)` made scale 1
+  and turn 0, and now give `(41 . 2.0)` and `(50 . 1.0)` as AutoCAD does.
+- **FIXED.** AutoLISP `initget` reads a comma as AutoCAD does: `"LTYPE,LT"` is the one keyword LTYPE, typed as LT, LTY, LTYP or
+  LTYPE, and the get function gives `"LTYPE"`; before, LT was a keyword of its own and LTY was refused.
+- **FIXED.** AutoLISP `entmake` and `entmod` give nil, as AutoCAD does, for a layer name the drawing refuses (`"A<B>C"`; `entmod`
+  ended the routine with `internal error`, `entmake` made the layer), and for a colour outside 0 to 256; `entmake` of a CIRCLE with a
+  radius of -5 makes radius 1 and writes `Invalid circle radius (-5.0000) defaulted to 1.0000.`; a lineweight that is none of the
+  standard ones (`(370 . 7)`) is stored as -3. A real that is infinite or not a number (`(exp 1000)`) gives nil, also in an XRECORD from `entmakex` and in
+  extended data (1010 to 1013, 1040 to 1042), so a saved drawing never holds `Infinity` or `NaN`.
+- **FIXED.** AutoLISP `wcmatch` and the `ssget` filter no longer freeze on a pattern with many stars: `"*a*a*a*a*a*a*b"` on 44
+  letters took 227 ms and each star or letter more multiplied it (100 letters and 8 stars took hours); it is now answered at once.
+- **FIXED.** A JSON text nested more than 256 levels deep (a Remote message, a `plugin.json`, a `share.json`, the answer of
+  the Share site, a standards file) is refused with a plain error where it ended the whole app on a stack overflow, with every
+  unsaved drawing; a `plugin.json` of that kind in the Plugins folder no longer ends the app at every start.
+- **FIXED.** The settings file, the plugin startup list and trusted folders, and the tool palettes are written to a temporary
+  file that replaces the old one when whole, so a crash or a power cut inside a save leaves the old file; one that does not read
+  (cut off) is copied beside it as `settings.json.bad` before the defaults are used, so the next save no longer writes
+  them over the user's settings for good (an empty file is not copied: it holds nothing to keep). An empty settings file no
+  longer stops the start with an error. A settings file or workbook that is a symbolic link is written where the link leads,
+  and a file another program holds open so that it cannot be replaced is still written (over, as before).
+- **FIXED.** A Remote message that declares a length of up to 512 MiB no longer makes the app reserve that much memory before
+  one byte of it arrives; the message is read in as it comes.
+- **FIXED.** A workbook (`.xlsx`) with a cell beyond Excel's sheet (past row 1 048 576 or column XFD, as `A2000000000`) is read
+  with that cell passed over, where a data link to it failed with an out-of-memory error.
+- **FIXED.** Writing cells back into a workbook goes through a copy that replaces the workbook when whole, so a failure (a text
+  with a control character no XML part can hold) leaves the workbook as it was, with its sheet.
 - **FIXED.** The Intersection snap no longer shows at the sample points of a spline or an ellipse: two pieces of one curve drawn
   in pieces that meet end to end are not a crossing (an ellipse 200 by 100 gave Intersection at any of its 180 sample points
   under the cursor). A spline that crosses itself still gives Intersection at the crossing, and so does any other object
@@ -146,6 +206,44 @@ Older versions, from 2.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   PICKSTYLE taking groups whole a group that holds only members the pick added is not offered.
 - **FIXED.** Object Grouping's Rename, Description, Selectable and Re-Order said they were made when the edit was refused; the
   dialog now shows why.
+- **FIXED.** A drawing saved, copied with DXFOUT, autosaved, plotted, printed, published, previewed or handed out by Remote (the
+  copy MCP and Python save, plot and export from) while a viewport is maximized (VPMAX)
+  now has the layout as it was before: before, the viewport was written 392 wide instead of 200, the other viewports of the
+  layout off, and a drawing reopened could not be put back with VPMIN ("No viewport is currently maximized."). The drawing in the
+  window stays maximized after the write.
+- **FIXED.** Deleting the layout that holds `*Paper_Space` (the first tab, normally) keeps the layer overrides (colour, linetype,
+  lineweight, transparency, plot style) of the viewports of the layout moved into its place, a deleted layout takes the overrides of its
+  own viewports with it (they stayed in the layer), and -LAYOUT Copy and the Template
+  layouts give the viewports they copy the overrides of the originals; before, a layer DIM overridden red in a viewport lost the
+  override on the move and the copy showed it in its own colour.
+- **FIXED.** VPLAYER Newfrz with a name a layer cannot have (`A<B`) says `Invalid layer name.` and goes on; before it took the
+  whole command back, the Freeze options before it among them, after the raw text of an exception.
+- **FIXED.** LAYDEL, LAYMRG, the Layer manager's Delete and LAYWALK's Purge Layers delete a layer frozen in a viewport, thawing it
+  there in the same undo step (which one undo takes back), as LAYTRANS does; before they failed with "The layer TMP is pointed at by
+  an object of the file", and in LAYWALK the failure took back the layers purged before it and the walk's own switches.
+- **FIXED.** A layer filter expression is no expression where it comes to more than 10 000 alternatives once AND is distributed
+  over OR (fourteen groups of two joined by AND), to more than 100 000 rules counted over all its alternatives (fifty-one chains of
+  2 000 ANDs joined by OR), or where its brackets nest deeper than 64: thirty groups `(NAME=="a" OR NAME=="b") AND ...` from a crafted
+  DXF needed over a billion lists and froze the Layer manager.
+- **FIXED.** `CadViewportLayerEditor.SetColor` and `SetTransparency` throw `ArgumentNullException` for a null drawing, as their
+  documentation says, instead of refusing it as one older than AutoCAD 2004.
+- **FIXED.** A plot style table (.ctb) is read by the object's colour index, not by the index nearest its RGB: colours 10, 50, 90, 130,
+  170, 210 and 255, which have the RGB of colours 1 to 7, plotted with the style of 1 to 7 (a table giving colour 1 0.13 mm and colour 10
+  0.50 mm plotted a colour 10 line at 0.13 mm). PLOT, EXPORTPDF, PUBLISH and the image plot now carry the index of the object, its
+  layer's or its block's resolved as the display does; a true colour still takes the index nearest it.
+- **FIXED.** Walking a drawing to its shapes (the drawing JSON, graph and diff of the MCP server and Python) places no more than
+  2 000 000 entities through block references: blocks nested a few deep with many references each (40 in each of four levels is 102
+  million lines) filled the memory. Each reference it refuses stays as one INSERT and is named in the `refused` list of the report.
+- **FIXED.** A TIFF in one strip or tile too big for an array, over about 2 GiB unpacked (40 000 by 20 000 pixels of RGB in one strip; a one-strip scan of 19 000 by 19 000 is still read) is refused, as a picture
+  that cannot be read, where it threw an overflow error out of the reader (IMAGEADJUST crashed); a BMP of the smallest height an
+  `int` holds is no picture, not an error that dropped the whole image from the display; a PDF stream whose predictor columns passed
+  an `int` is left undecoded, not decoded to wrong bytes or allocated at hundreds of megabytes; a PDF picture with a soft mask of
+  millions of rows is kept; the TIFF predictor of a PDF picture works for 16 and 1, 2 and 4 bit samples; a true colour TGA with a
+  colour map is read by its own pixels.
+- **FIXED.** A plot stamp file (.pss) with NaN for an offset or the text height keeps the stamp's own, and a user field that ends in
+  a brace is read back whole with the fields after it.
+- **FIXED.** The transmittal zip is written through a temporary file with a name of its own, so a file `<zip>.tmp` beside it is no
+  longer overwritten and deleted (and a sheet set drawing saved as DWG likewise).
 
 ## 2.1.0 (2026-11-28)
 

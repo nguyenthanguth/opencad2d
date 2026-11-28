@@ -318,7 +318,10 @@ namespace OpenCAD2D.SheetSets
             var changes = new List<string>();
             string work = IoPath.Combine(IoPath.GetTempPath(), "OpenCAD2D-transmittal-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(work);
-            string temp = full + ".tmp";
+            string temp = IoPath.Combine(
+                folder,
+                IoPath.GetFileName(full) + "." + Guid.NewGuid().ToString("N") + ".tmp"
+            );
 
             try
             {

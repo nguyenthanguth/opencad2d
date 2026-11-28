@@ -267,7 +267,7 @@ namespace OpenCAD2D
         /// <param name="document">The document.</param>
         /// <param name="layer">The name.</param>
         /// <param name="name">The name of the undo step.</param>
-        /// <returns>What came of it; refused where the drawing has a layer of the name, either case.</returns>
+        /// <returns>What came of it; refused where the name holds a character a layer's cannot (<c>Invalid layer name.</c>) and where the drawing has a layer of the name, either case.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the document is null.</exception>
         public static CadEditResult AddFrozenInAllViewports(CadDocument document, string layer, string name = "LAYER")
         {
@@ -282,6 +282,11 @@ namespace OpenCAD2D
             }
 
             string trimmed = layer.Trim();
+
+            if (!CadLayerEditor.IsLayerName(trimmed))
+            {
+                return CadEditResult.Refuse("Invalid layer name.");
+            }
 
             if (document.Database.LayerTable.Has(trimmed))
             {
@@ -332,6 +337,11 @@ namespace OpenCAD2D
         /// <exception cref="ArgumentNullException">Thrown when the document is null.</exception>
         public static CadEditResult SetColor(CadDocument document, string viewport, string layer, DxfColor color)
         {
+            if (document == null)
+            {
+                throw new ArgumentNullException(nameof(document));
+            }
+
             if (color == null || (!color.IsByAci && !color.IsByColor))
             {
                 return CadEditResult.Refuse(
@@ -339,7 +349,7 @@ namespace OpenCAD2D
                 );
             }
 
-            if (color.IsByColor && string.CompareOrdinal(document?.Database.Version, "AC1018") < 0)
+            if (color.IsByColor && string.CompareOrdinal(document.Database.Version, "AC1018") < 0)
             {
                 return CadEditResult.Refuse(
                     "A drawing older than AutoCAD 2004 has no true colours: pick a colour of the index."
@@ -448,12 +458,17 @@ namespace OpenCAD2D
             DxfTransparency transparency
         )
         {
+            if (document == null)
+            {
+                throw new ArgumentNullException(nameof(document));
+            }
+
             if (!transparency.IsByAlpha)
             {
                 return CadEditResult.Refuse("A layer's transparency in a viewport is from 0 to 90 per cent.");
             }
 
-            if (string.CompareOrdinal(document?.Database.Version, "AC1018") < 0)
+            if (string.CompareOrdinal(document.Database.Version, "AC1018") < 0)
             {
                 return CadEditResult.Refuse("A drawing older than AutoCAD 2004 has no transparency.");
             }
@@ -573,6 +588,89 @@ namespace OpenCAD2D
                     }
                 }
             });
+        }
+
+        /// <summary>
+        /// The records of thawing layers in every viewport that freezes any of them, so that the layers can be erased: a layer a
+        /// viewport freezes is pointed at by it and the library refuses to erase it. One record for each such viewport, in the
+        /// order of the layout tabs and of each layout's block, its list of frozen layers before and after; none where no
+        /// viewport freezes any of them. The edit that erases the layers puts the thaw in its own step with
+        /// <see cref="ThawIn"/>, so that one undo brings the freeze back.
+        /// </summary>
+        /// <param name="document">The document.</param>
+        /// <param name="layers">The names of the layers, as the table has them.</param>
+        /// <param name="handles">The handles of the viewports that freeze any of them, in the order of the records.</param>
+        /// <returns>The records, a new list.</returns>
+        internal static List<CadEditRecord> ThawRecords(
+            CadDocument document,
+            IReadOnlyCollection<string> layers,
+            out List<string> handles
+        )
+        {
+            var names = new List<string>(layers);
+            var records = new List<CadEditRecord>();
+            handles = new List<string>();
+
+            foreach (CadSpace space in document.Spaces)
+            {
+                if (space.IsModel || space.Block == null)
+                {
+                    continue;
+                }
+
+                foreach (DxfEntity entity in space.Block)
+                {
+                    if (!(entity is DxfViewport viewport) || viewport.IsErased)
+                    {
+                        continue;
+                    }
+
+                    bool frozen = false;
+
+                    foreach (string layer in names)
+                    {
+                        frozen |= viewport.IsLayerFrozenInViewport(document.Database.LayerTable[layer]);
+                    }
+
+                    if (frozen)
+                    {
+                        handles.Add(viewport.Handle);
+                        records.Add(
+                            new CadEditRecord(
+                                CadEditRecordKind.PropertyChanged,
+                                viewport.Handle,
+                                "VP Freeze",
+                                Frozen(viewport),
+                                Joined(Planned(viewport, names, false))
+                            )
+                        );
+                    }
+                }
+            }
+
+            return records;
+        }
+
+        /// <summary>Thaws layers in the viewports <see cref="ThawRecords"/> found, inside the edit that erases the layers.</summary>
+        /// <param name="scope">The edit's scope.</param>
+        /// <param name="handles">The handles of the viewports.</param>
+        /// <param name="layers">The names of the layers.</param>
+        internal static void ThawIn(CadEditScope scope, IEnumerable<string> handles, IEnumerable<string> layers)
+        {
+            var picked = new List<DxfLayerTableRecord>();
+
+            foreach (string layer in layers)
+            {
+                picked.Add(scope.Database.LayerTable[layer]);
+            }
+
+            foreach (string handle in handles)
+            {
+                if (!scope.IsHandled(handle))
+                {
+                    ((DxfViewport)scope.Document.FindEntity(handle)).ThawLayersInViewport(picked);
+                }
+            }
         }
 
         /// <summary>The names of a viewport's frozen layers, joined by commas in its order.</summary>

@@ -82,7 +82,12 @@ namespace OpenCAD2D
         /// </summary>
         /// <param name="text">The text.</param>
         /// <param name="expression">The expression; null where the text is not one.</param>
-        /// <returns>Whether the text is an expression. An empty text is one, with no alternative.</returns>
+        /// <returns>
+        /// Whether the text is an expression. An empty text is one, with no alternative. A text is not one that comes to more than
+        /// 10 000 alternatives once AND is distributed over OR (fourteen groups of two joined by AND are 16 384), or to more than
+        /// 100 000 rules counted over all its alternatives (fifty-one alternatives of 2 000 rules each), or that nests brackets
+        /// deeper than 64.
+        /// </returns>
         public static bool TryParse(string text, out CadLayerExpression expression)
         {
             expression = null;
@@ -248,11 +253,25 @@ namespace OpenCAD2D
         // A comma between patterns is "or" in wcmatch; AutoCAD's filter matches the comma as it is.
         private static string EscapeCommas(string pattern) => pattern.Replace(",", "`,");
 
+        /// <summary>
+        /// The most alternatives an expression may come to: AND is distributed over OR, so ten groups of two
+        /// (<c>(a OR b) AND (c OR d) AND ...</c>) are 1 024 alternatives and thirty are over a billion. A text that comes to more is
+        /// not an expression.
+        /// </summary>
+        private const int MaxAlternatives = 10000;
+
+        /// <summary>The most rules, counted over all the alternatives, an expression may come to: a long chain of ANDs over a long run of ORs repeats the chain in each alternative.</summary>
+        private const int MaxRules = 100000;
+
+        /// <summary>The deepest the brackets of an expression may nest; a text nested deeper is not an expression.</summary>
+        private const int MaxDepth = 64;
+
         /// <summary>A recursive-descent reader of the text: or-of-and, brackets, rules.</summary>
         private sealed class Reader
         {
             private readonly string _text;
             private int _at;
+            private int _depth;
 
             internal Reader(string text)
             {
@@ -278,12 +297,20 @@ namespace OpenCAD2D
                 }
 
                 List<List<CadLayerRule>> result = Conjunction();
+                long rules = result == null ? 0 : RulesOf(result);
 
                 while (result != null && Word("OR"))
                 {
                     List<List<CadLayerRule>> more = Conjunction();
 
                     if (more == null)
+                    {
+                        return null;
+                    }
+
+                    rules += RulesOf(more);
+
+                    if (result.Count + more.Count > MaxAlternatives || rules > MaxRules)
                     {
                         return null;
                     }
@@ -302,7 +329,7 @@ namespace OpenCAD2D
                 {
                     List<List<CadLayerRule>> next = Primary();
 
-                    if (next == null)
+                    if (next == null || !FitsCaps(result, next))
                     {
                         return null;
                     }
@@ -326,6 +353,30 @@ namespace OpenCAD2D
                 return result;
             }
 
+            /// <summary>Whether ANDing two lists of alternatives stays within <see cref="MaxAlternatives"/> and <see cref="MaxRules"/>: the rules of the product are those of each pair, as many as the alternatives of one times the rules of the other.</summary>
+            private static bool FitsCaps(List<List<CadLayerRule>> left, List<List<CadLayerRule>> right)
+            {
+                if ((long)left.Count * right.Count > MaxAlternatives)
+                {
+                    return false;
+                }
+
+                return RulesOf(left) * right.Count + RulesOf(right) * left.Count <= MaxRules;
+            }
+
+            /// <summary>How many rules a list of alternatives holds in all.</summary>
+            private static long RulesOf(List<List<CadLayerRule>> alternatives)
+            {
+                long rules = 0;
+
+                foreach (List<CadLayerRule> alternative in alternatives)
+                {
+                    rules += alternative.Count;
+                }
+
+                return rules;
+            }
+
             private List<List<CadLayerRule>> Primary()
             {
                 Skip();
@@ -333,7 +384,14 @@ namespace OpenCAD2D
                 if (_at < _text.Length && _text[_at] == '(')
                 {
                     _at++;
+
+                    if (++_depth > MaxDepth)
+                    {
+                        return null;
+                    }
+
                     List<List<CadLayerRule>> inner = Alternatives();
+                    _depth--;
                     Skip();
 
                     if (inner == null || inner.Count == 0 || _at >= _text.Length || _text[_at] != ')')

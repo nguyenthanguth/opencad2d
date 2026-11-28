@@ -13,6 +13,17 @@ namespace OpenCAD2D
     /// </summary>
     internal static class CadTiffFile
     {
+        /// <summary>
+        /// The most bytes one band of strips or tiles may unpack to: the longest array .NET makes of bytes (0x7FFFFFC7) less the
+        /// 4096 the LZW decoder adds, a little under 2 GiB. A bigger band is refused, as an array of it could not be made; a one-strip
+        /// LZW or Flate scan of 19 000 by 19 000 pixels of RGB (1.08 thousand million bytes) is read.
+        /// </summary>
+        private const long MostBandBytes = 0x7FFFFFC7L - 4096;
+
+        /// <summary>Whether a band of strips or tiles, <paramref name="rows"/> rows of <paramref name="rowBytes"/> bytes in each of <paramref name="chunks"/> chunks, and a row of <paramref name="width"/> pixels fit in an array each.</summary>
+        internal static bool BandFits(long rows, long rowBytes, long chunks, int width) =>
+            rows * rowBytes * chunks <= MostBandBytes && (long)width * 4 <= MostBandBytes;
+
         /// <summary>Whether the bytes begin a TIFF: "II" and 42, or "MM" and 42.</summary>
         internal static bool LooksLikeTiff(byte[] d) =>
             d.Length >= 8
@@ -140,7 +151,16 @@ namespace OpenCAD2D
             int down = (height + tileLength - 1) / tileLength;
             int planes = planar == 2 ? samples : 1;
             int chunkSamples = planar == 2 ? 1 : samples;
-            int chunkRowBytes = (int)(((long)tileWidth * chunkSamples * bits + 7) / 8);
+            long chunkRowBytesLong = ((long)tileWidth * chunkSamples * bits + 7) / 8;
+
+            // One band of strips or tiles is unpacked whole, so a strip or a row too big for an array is refused, not thrown.
+            if (!BandFits(tileLength, chunkRowBytesLong, (long)across * planes, width))
+            {
+                raster = null;
+                return false;
+            }
+
+            int chunkRowBytes = (int)chunkRowBytesLong;
             long[] offsets = tiff.Many(tags, tiled ? 324 : 273);
             long[] counts = tiff.Many(tags, tiled ? 325 : 279);
             long[] colourMap = tiff.Many(tags, 320);
@@ -320,6 +340,7 @@ namespace OpenCAD2D
                     || exception is IndexOutOfRangeException
                     || exception is ArgumentException
                     || exception is IOException
+                    || exception is OverflowException
                 )
             {
                 // A strip that cannot be unpacked is left blank; the others are still shown.

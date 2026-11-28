@@ -381,7 +381,6 @@ namespace OpenCAD2D.UnitTest
                     "IMAGEFRAME",
                     "INSBASE",
                     "INSUNITS",
-                    "ISAVEBAK",
                     "LASTPOINT",
                     "LEGACYCODESEARCH",
                     "LIMCHECK",

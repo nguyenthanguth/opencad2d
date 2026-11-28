@@ -1003,14 +1003,20 @@ namespace OpenCAD2D
         /// <summary>Saves the drawing to the file it was opened from or last saved as.</summary>
         /// <exception cref="InvalidOperationException">Thrown when the drawing has no file yet (it was opened from a stream or
         /// given in memory) or a group of edits is open; use <see cref="SaveAs(string)"/>.</exception>
-        public void Save()
+        public void Save() => Save(false);
+
+        /// <summary>
+        /// Saves the drawing to its file as <see cref="Save()"/> does, the file it replaces kept as the .bak beside it where
+        /// <paramref name="keepBackup"/> is set: QSAVE with ISAVEBAK 1.
+        /// </summary>
+        internal void Save(bool keepBackup)
         {
             if (!_hasPath)
             {
                 throw new InvalidOperationException("The drawing has no file yet: save it with SaveAs.");
             }
 
-            SaveAs(FileName);
+            SaveAs(FileName, SaveVersionFor(FileName), null, keepBackup);
         }
 
         /// <summary>
@@ -1066,8 +1072,9 @@ namespace OpenCAD2D
         /// was last saved as (<see cref="SaveVersion"/>) where the DWG writer writes it, else of AutoCAD 2018, what the DWG writer
         /// does not write yet left out and said in <see cref="LeftOutOfDwg"/>; else a DXF, in the version the drawing was last
         /// saved as, its own where it was not.
-        /// The file is written to <c>path.tmp</c> and put in the place of the one there only when whole, so that a save that fails
-        /// part way leaves the old file as it was, and the old file is kept as the .bak beside it (<c>plan.bak</c>) unless ISAVEBAK is 0.
+        /// The file is written to a temporary file beside it and put in the place of the one there only when whole, so that a save
+        /// that fails part way leaves the old file as it was. The old file is not kept as a .bak by this method; QSAVE, SAVEAS and SAVE
+        /// keep it as <c>plan.bak</c> where ISAVEBAK is 1.
         /// The editing time and the user's timer are written into the file (<c>$TDINDWG</c>, <c>$TDUSRTIMER</c>, <c>$USRTIMER</c>).
         /// </summary>
         /// <param name="path">The path of the file.</param>
@@ -1084,12 +1091,22 @@ namespace OpenCAD2D
         /// <param name="progress">What is told how far it has got, on this thread; null for nothing.</param>
         /// <exception cref="ArgumentNullException">Thrown when the path is null.</exception>
         /// <exception cref="InvalidOperationException">Thrown when a group of edits is open.</exception>
-        public void SaveAs(string path, IProgress<double> progress) =>
-            SaveAs(
-                path,
-                CadDrawingFile.IsDwgName(path) && !CadDrawingFile.IsDwgVersion(SaveVersion) ? null : SaveVersion,
-                progress
-            );
+        public void SaveAs(string path, IProgress<double> progress) => SaveAs(path, progress, false);
+
+        /// <summary>Saves the drawing as <see cref="SaveAs(string, IProgress{double})"/> does, the file it replaces kept as the .bak beside it where <paramref name="keepBackup"/> is set.</summary>
+        internal void SaveAs(string path, IProgress<double> progress, bool keepBackup)
+        {
+            if (path == null)
+            {
+                throw new ArgumentNullException(nameof(path));
+            }
+
+            SaveAs(path, SaveVersionFor(path), progress, keepBackup);
+        }
+
+        /// <summary>The version a save to a name is written as: the one the drawing was last saved as, where the name is no DWG's or the DWG writer writes it; else null, AutoCAD 2018.</summary>
+        private string SaveVersionFor(string path) =>
+            CadDrawingFile.IsDwgName(path) && !CadDrawingFile.IsDwgVersion(SaveVersion) ? null : SaveVersion;
 
         /// <summary>
         /// Saves the drawing to a file in a version of AutoCAD, as AutoCAD 2021's Save Drawing As does with the type chosen: a DWG
@@ -1108,7 +1125,11 @@ namespace OpenCAD2D
         /// <exception cref="NotSupportedException">Thrown when the drawing is of R12 to R14 and the version is not its own, or a version
         /// is given for a DWG that the DWG writer does not write.</exception>
         /// <exception cref="InvalidOperationException">Thrown when a group of edits is open.</exception>
-        public void SaveAs(string path, string version, IProgress<double> progress)
+        public void SaveAs(string path, string version, IProgress<double> progress) =>
+            SaveAs(path, version, progress, false);
+
+        /// <summary>Saves the drawing as <see cref="SaveAs(string, string, IProgress{double})"/> does, the file it replaces kept as the .bak beside it where <paramref name="keepBackup"/> is set.</summary>
+        internal void SaveAs(string path, string version, IProgress<double> progress, bool keepBackup)
         {
             if (path == null)
             {
@@ -1133,15 +1154,19 @@ namespace OpenCAD2D
 
             try
             {
-                LeftOutOfDwg = CadDrawingFile.Save(
-                    Database,
-                    full,
-                    version,
-                    said,
-                    progress,
-                    CadDrawingFile.IsTemplateName(full) ? TemplateDescription : null,
-                    SaveBackup
-                );
+                // A viewport VPMAX has maximized is written as it was before: the maximizing is a view and not saved.
+                using (MinimizedForOutput())
+                {
+                    LeftOutOfDwg = CadDrawingFile.Save(
+                        Database,
+                        full,
+                        version,
+                        said,
+                        progress,
+                        CadDrawingFile.IsTemplateName(full) ? TemplateDescription : null,
+                        keepBackup
+                    );
+                }
             }
             finally
             {
@@ -1182,7 +1207,17 @@ namespace OpenCAD2D
         /// <param name="progress">What is told how far it has got, on this thread; null for nothing.</param>
         /// <exception cref="ArgumentNullException">Thrown when the path is null.</exception>
         /// <exception cref="InvalidOperationException">Thrown when a group of edits is open.</exception>
-        public void SaveAsTemplate(string path, string description, bool metric, IProgress<double> progress)
+        public void SaveAsTemplate(string path, string description, bool metric, IProgress<double> progress) =>
+            SaveAsTemplate(path, description, metric, progress, false);
+
+        /// <summary>Saves the drawing as a template as <see cref="SaveAsTemplate(string, string, bool, IProgress{double})"/> does, the file it replaces kept as the .bak beside it where <paramref name="keepBackup"/> is set.</summary>
+        internal void SaveAsTemplate(
+            string path,
+            string description,
+            bool metric,
+            IProgress<double> progress,
+            bool keepBackup
+        )
         {
             if (path == null)
             {
@@ -1202,7 +1237,7 @@ namespace OpenCAD2D
 
             try
             {
-                SaveAs(file, null, progress);
+                SaveAs(file, null, progress, keepBackup);
             }
             catch
             {
@@ -1222,7 +1257,7 @@ namespace OpenCAD2D
         /// Writes a copy of the drawing as a DXF of a version, as AutoCAD's <c>DXFOUT</c> does: the drawing keeps its file, its
         /// <see cref="SaveVersion"/> and whether it has changes not saved, and the copy is not the file it is known by.
         /// The objects ISOLATEOBJECTS and HIDEOBJECTS hid for the session are written shown, as a save writes them, and the file is
-        /// written to <c>path.tmp</c> first and put in place when whole, with no .bak of the file it replaces.
+        /// written to a temporary file first and put in place when whole, with no .bak of the file it replaces.
         /// </summary>
         /// <param name="path">The path of the copy.</param>
         /// <param name="version">The version, as AC1024; null for the drawing's own.</param>
@@ -1252,6 +1287,7 @@ namespace OpenCAD2D
             try
             {
                 using (var stream = new MemoryStream())
+                using (MinimizedForOutput())
                 {
                     IReadOnlyList<string> said = Array.Empty<string>();
 
@@ -1281,13 +1317,6 @@ namespace OpenCAD2D
                 }
             }
         }
-
-        /// <summary>
-        /// Gets or sets whether a save over a file keeps the file it replaces as the .bak of the same name beside it
-        /// (<c>plan.bak</c> beside <c>plan.dxf</c> or <c>plan.dwg</c>), as AutoCAD's ISAVEBAK 1 does; true until set, as
-        /// AutoCAD starts. A copy (DXFOUT) and an autosave copy keep none.
-        /// </summary>
-        internal bool SaveBackup { get; set; } = true;
 
         /// <summary>
         /// Gets the version the drawing was last saved as by <see cref="SaveAs(string, string, IProgress{double})"/> and is saved

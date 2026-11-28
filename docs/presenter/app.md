@@ -284,12 +284,17 @@ The presenter opens a DWG of AutoCAD 2000 to 2018 as it opens a DXF, read by the
 - DXFOUT writes a DXF copy of the drawing and leaves the drawing as it was (its file, its version, whether it has changes not
   saved): the window's Create DXF File dialog listing the DXF types (`CadDocument.SaveCopy(path, version)`), or with FILEDIA 0
   "Enter DXF file name &lt;Drawing1&gt;:" then the settings as above, Enter taking the drawing's own version (2018 for a drawing that is a DWG).
-- A save writes the file to `plan.dxf.tmp` first and puts it in the place of the old one only when it is whole, so that a save that
-  fails part way (a disk that fills, a share that drops) leaves the old file as it was; every save of a drawing does, DXFOUT and the
-  autosave copy too. Where a file is replaced, QSAVE, SAVEAS and Save keep the old one as `plan.bak` beside it (for `plan.dxf` and for
-  `plan.dwg`), as AutoCAD does with ISAVEBAK 1, its start; ISAVEBAK 0 keeps none. A typed SAVEAS, QSAVE of a drawing with no file and
-  DXFOUT, FILEDIA 0 or no window, say "A drawing with this name already exists." and ask "Do you want to replace it? &lt;N&gt;:" where the
-  file is there, and write only on Yes (the dialogs ask it themselves); a SAVEAS to the drawing's own file does not ask. A save also
+- A save writes the file to a temporary file beside it (`plan.dxf.<guid>.tmp`) first and puts it in the place of the old one only
+  when it is whole, so that a save that fails part way (a disk that fills, a share that drops) leaves the old file as it was; every save
+  of a drawing does, DXFOUT and the autosave copy too. Where the replace is refused (a file another program holds) the finished file is
+  copied over it, and a drawing that is a symbolic link is written where it leads. QSAVE, SAVEAS and SAVE keep the file they replace as
+  `plan.bak` beside it (for `plan.dxf` and for `plan.dwg`), as AutoCAD does with ISAVEBAK 1, its start; ISAVEBAK 0 keeps none. ISAVEBAK
+  is kept in Global settings (`saveBackup` in the settings file; the dialog has no box for it yet), so every drawing and session
+  follows it. A `.bak` that is read-only is cleared and replaced; one another program holds is left, and the save is made without a
+  backup. The API `CadDocument.SaveAs` and `Save`, which MCP and Remote use, keep no `.bak`. A typed SAVEAS and QSAVE of a drawing with no
+  file ask, FILEDIA 0 or no window, "A drawing with this name already exists." and "Do you want to replace it? &lt;N&gt;:" where the file
+  is there, and DXFOUT asks it after its settings; only Y writes (the dialogs ask it themselves). A SAVEAS to the drawing's own file does
+  not ask, as AutoCAD 2021's does not. A save also
   writes the editing time and the user's timer into the file, which TIME then counts on from.
 - What the version could not hold is said after "Saved plan.dxf.", a sentence each (`CadDocument.LeftOutOfDxf`): "Left out of
   the drawing, which AC1015 cannot hold as it is: 3DSOLID 2, VISUALSTYLE 24." or "Replaced by the block each is drawn with,
