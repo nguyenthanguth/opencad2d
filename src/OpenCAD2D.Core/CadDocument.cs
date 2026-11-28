@@ -367,7 +367,7 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Opens a DWG or DXF file: a DWG of AutoCAD 2000 to 2018 read by <see cref="GeometryHelper.Dwg.DwgReader"/>, as
-        /// <see cref="CadDrawingFile.Open(string)"/> reads it, so that <see cref="Save"/> writes it back as a DWG of AutoCAD 2018.
+        /// <see cref="CadDrawingFile.Open(string)"/> reads it, so that <see cref="Save()"/> writes it back as a DWG of AutoCAD 2018.
         /// A DXF whose header leaves out MEASUREMENT, the dimension variables, DIMSTYLE or CELTYPE reads them as AutoCAD does
         /// (MEASUREMENT 0, the dimension style Standard with DIMASZ 0.18, CELTYPE <c>Continuous</c>), and writes them into its
         /// header; a drawing made by <see cref="From"/> keeps the library's own.

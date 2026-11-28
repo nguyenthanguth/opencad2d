@@ -272,7 +272,7 @@ namespace OpenCAD2D
         /// SAVEAS Template, typed: "Save drawing as &lt;Drawing1.dwt&gt;:", the file given the extension .dwt where it ends
         /// otherwise, then the two questions of AutoCAD's Template Options dialog, "Enter template description:" (Enter for none)
         /// and "Enter measurement [English/Metric] &lt;Metric&gt;:" (the drawing's own offered). The file is handed to the window
-        /// to save as a template, or saved here with no window (<see cref="CadDocument.SaveAsTemplate"/>), a DWG of AutoCAD 2018
+        /// to save as a template, or saved here with no window (<see cref="CadDocument.SaveAsTemplate(string, string, bool, IProgress{double})"/>), a DWG of AutoCAD 2018
         /// with the description in its template section; the drawing is then known by that file.
         /// </summary>
         private static IEnumerable<CadPrompt> SaveAsTemplateTyped(CadCommandContext c, string offered)

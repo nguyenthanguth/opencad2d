@@ -1248,7 +1248,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Gets the description of the template the drawing was last saved as by <see cref="SaveAsTemplate"/>, written again when
+        /// Gets the description of the template the drawing was last saved as by <see cref="SaveAsTemplate(string, string, bool, IProgress{double})"/>, written again when
         /// it is saved to a file ending in .dwt; empty where it was not.
         /// </summary>
         public string TemplateDescription { get; private set; } = string.Empty;
