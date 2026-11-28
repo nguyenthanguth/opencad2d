@@ -198,7 +198,8 @@ of keep the library's extents.
 
 The app writes them with the core's own `CadFlatten.Walk` (block references, nested ones and arrays of them included, walked down to
 the shapes they draw, in world coordinates, with the path of blocks and the transformation of each), `CadDrawingJson.Write` and
-`CadDrawingGraph.Build`; a program that holds a `CadDocument` calls them directly. The request is `export`, and a layout the drawing
+`CadDrawingGraph.Build`; a program that holds a `CadDocument` calls them directly. A walk places at most 2 000 000 entities: a block
+reference that would pass that is left as one entity and named in the report's `refused` list, as one nested more than 64 deep is. The request is `export`, and a layout the drawing
 lacks, or a tolerance or a cap that is not above nought, is refused in words. The JSON is described by
 [`docs/schemas/opencad2d-drawing-v1.schema.json`](https://github.com/nguyenthanguth/OpenCAD2D/blob/main/docs/schemas/opencad2d-drawing-v1.schema.json),
 and Python's `drawing.flatten()`, `to_json()`, `to_dict()` and `to_graph()` ([the guide](../python.md#preparing-real-drawings-for-ai-flatten-json-and-graph))

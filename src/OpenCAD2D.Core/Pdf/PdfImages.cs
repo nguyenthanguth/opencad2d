@@ -87,7 +87,7 @@ namespace OpenCAD2D
 
             double[] decode = file.Numbers(Get(file, dictionary, "Decode", "D"));
             var rgba = new byte[width * height * 4];
-            int rowBytes = (width * n * bits + 7) / 8;
+            long rowBytes = ((long)width * n * bits + 7) / 8;
             double max = Math.Pow(2.0, bits) - 1.0;
             bool indexed = space.IsIndexed;
             var sample = new double[n];
@@ -95,7 +95,7 @@ namespace OpenCAD2D
 
             for (int y = 0; y < height; y++)
             {
-                int rowStart = y * rowBytes;
+                long rowStart = y * rowBytes;
 
                 for (int x = 0; x < width; x++)
                 {
@@ -118,7 +118,7 @@ namespace OpenCAD2D
 
                     for (int c = 0; c < n; c++)
                     {
-                        int raw = BitAt(data, rowStart, x * n + c, bits);
+                        int raw = BitAt(data, rowStart, (long)x * n + c, bits);
                         key = (key << 16) ^ raw;
                         double d0 = decode != null && 2 * c + 1 < decode.Length ? decode[2 * c] : 0.0;
                         double d1 =
@@ -161,7 +161,7 @@ namespace OpenCAD2D
         private static object Get(PdfFile file, PdfDict dictionary, string key, string shortKey) =>
             file.Get(dictionary, key) ?? file.Get(dictionary, shortKey);
 
-        private static int BitAt(byte[] data, int rowStart, int index, int bits)
+        private static int BitAt(byte[] data, long rowStart, long index, int bits)
         {
             switch (bits)
             {
@@ -172,15 +172,15 @@ namespace OpenCAD2D
                         ? (data[rowStart + 2 * index] << 8) | data[rowStart + 2 * index + 1]
                         : 0;
                 default:
-                    int bit = index * bits;
-                    int at = rowStart + bit / 8;
+                    long bit = index * bits;
+                    long at = rowStart + bit / 8;
 
                     if (at >= data.Length)
                     {
                         return 0;
                     }
 
-                    int shift = 8 - bits - bit % 8;
+                    int shift = 8 - bits - (int)(bit % 8);
                     return (data[at] >> shift) & ((1 << bits) - 1);
             }
         }
@@ -225,16 +225,16 @@ namespace OpenCAD2D
 
                 double[] decode = file.Numbers(file.Get(d, "Decode"));
                 bool reversed = decode != null && decode.Length >= 2 && decode[0] > decode[1];
-                int rowBytes = (mw * bits + 7) / 8;
+                long rowBytes = ((long)mw * bits + 7) / 8;
                 double max = Math.Pow(2.0, bits) - 1.0;
 
                 for (int y = 0; y < height; y++)
                 {
-                    int my = Math.Min(mh - 1, y * mh / height);
+                    int my = (int)Math.Min(mh - 1, (long)y * mh / height);
 
                     for (int x = 0; x < width; x++)
                     {
-                        int mx = Math.Min(mw - 1, x * mw / width);
+                        int mx = (int)Math.Min(mw - 1, (long)x * mw / width);
                         int raw = BitAt(bytes, my * rowBytes, mx, bits);
                         double v = raw / max;
 

@@ -60,7 +60,9 @@ namespace OpenCAD2D
     /// </summary>
     /// <remarks>
     /// <para>
-    /// A colour that is not one of AutoCAD's 255 (a true colour) takes the style of the index nearest it, and plots in its
+    /// An item of a colour of the index takes the style of that index, as the display item carries it (resolved ByLayer and
+    /// ByBlock as the display does): colour 10 has the RGB of colour 1 (255, 0, 0) and plots with its own style, 0.50 mm where
+    /// the table gives colour 1 0.13 mm. A colour that is not one of AutoCAD's 255 (a true colour) takes the style of the index nearest it, and plots in its
     /// own colour where the style's colour is the object's. An object's white (colour 7 on a dark screen, or within 2 per
     /// cent of it) plots black where the style's colour is the object's, as on the white sheet; a colour the style sets
     /// plots as it is set, white too.
@@ -152,7 +154,7 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(item));
             }
 
-            return PenFor(item.Style.Rgb, item.Layer, item.Handle);
+            return PenFor(item.Style.Rgb, item.Style.ColorIndex, item.Layer, item.Handle);
         }
 
         /// <summary>Gets the pen of an object of a colour, a layer and an entity.</summary>
@@ -160,7 +162,10 @@ namespace OpenCAD2D
         /// <param name="layer">The layer it is drawn on; null for none.</param>
         /// <param name="handle">The handle of its entity, or of the outermost block reference it is in; null for none.</param>
         /// <returns>The pen.</returns>
-        public CadPlotPen PenFor(int rgb, string layer, string handle)
+        public CadPlotPen PenFor(int rgb, string layer, string handle) => PenFor(rgb, 0, layer, handle);
+
+        /// <summary>The pen of an object of a colour with the colour index it was set by (0: none, a true colour, which takes the index nearest its colour), a layer and an entity.</summary>
+        private CadPlotPen PenFor(int rgb, int colorIndex, string layer, string handle)
         {
             rgb &= 0xFFFFFF;
 
@@ -187,7 +192,11 @@ namespace OpenCAD2D
 
             if (style == null)
             {
-                style = _sheet.IsNamed ? _sheet.Styles[0] : _sheet.StyleForColorIndex(IndexOf(rgb));
+                style = _sheet.IsNamed
+                    ? _sheet.Styles[0]
+                    : _sheet.StyleForColorIndex(
+                        colorIndex >= 1 && colorIndex <= CadPlotStyleSheet.ColorCount ? colorIndex : IndexOf(rgb)
+                    );
             }
 
             if (!_pens.TryGetValue(style, out Dictionary<int, CadPlotPen> byColor))

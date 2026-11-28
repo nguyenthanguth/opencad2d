@@ -112,7 +112,7 @@ namespace OpenCAD2D
             double ox = m.X(at.X, at.Y);
             double oy = m.Y(at.X, at.Y);
             double flip = backward ? -scale : scale;
-            DisplayStyle plain = PlainStyleOf(style.Rgb, style.LineWeight);
+            DisplayStyle plain = PlainStyleOf(style.Rgb, style.LineWeight, style.ColorIndex);
 
             if (text.BackgroundFill || text.ShowBorders)
             {
@@ -177,7 +177,11 @@ namespace OpenCAD2D
                         layerRgb.HasValue && last.ColorIndex >= 256 && !last.TrueColor.HasValue
                             ? layerRgb.Value
                             : RgbOf(last, style, layerName);
-                    lastStyle = rgb == style.Rgb ? plain : PlainStyleOf(rgb, style.LineWeight);
+                    int index = IndexOfRun(last, style, layerName, layerRgb);
+                    lastStyle =
+                        rgb == style.Rgb && index == style.ColorIndex
+                            ? plain
+                            : PlainStyleOf(rgb, style.LineWeight, index);
                 }
 
                 double x = piece.X * flip;
@@ -250,7 +254,11 @@ namespace OpenCAD2D
                         layerRgb.HasValue && last.ColorIndex >= 256 && !last.TrueColor.HasValue
                             ? layerRgb.Value
                             : RgbOf(last, style, layerName);
-                    lastStyle = rgb == style.Rgb ? plain : PlainStyleOf(rgb, style.LineWeight);
+                    int index = IndexOfRun(last, style, layerName, layerRgb);
+                    lastStyle =
+                        rgb == style.Rgb && index == style.ColorIndex
+                            ? plain
+                            : PlainStyleOf(rgb, style.LineWeight, index);
                 }
 
                 double x0 = stroke.X0 * flip;
@@ -275,6 +283,33 @@ namespace OpenCAD2D
             }
 
             return parts;
+        }
+
+        /// <summary>The colour index an MTEXT run is set by, as <see cref="RgbOf"/> finds its colour: nought for a true colour, and where an editor gives the layer's colour in place of the layer's own.</summary>
+        private int IndexOfRun(CadMTextLook look, DisplayStyle style, string layerName, int? layerRgb)
+        {
+            if (look.TrueColor.HasValue)
+            {
+                return 0;
+            }
+
+            if (!look.ColorIndex.HasValue || look.ColorIndex.Value == 0)
+            {
+                return style.ColorIndex;
+            }
+
+            if (look.ColorIndex.Value >= 256)
+            {
+                if (layerRgb.HasValue)
+                {
+                    return 0;
+                }
+
+                LayerState layer = LayerNamed(layerName ?? "0");
+                return layer != null ? layer.ColorIndex : style.ColorIndex;
+            }
+
+            return IndexOfColor(DxfColor.FromColorIndex(DxfColorMethod.ByAci, (short)look.ColorIndex.Value));
         }
 
         /// <summary>The colour of a run: its true colour or colour of the index, ByLayer the layer's and ByBlock the MTEXT's; the MTEXT's where it gives none.</summary>

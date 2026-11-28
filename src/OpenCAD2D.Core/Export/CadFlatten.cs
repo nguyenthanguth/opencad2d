@@ -125,7 +125,7 @@ namespace OpenCAD2D
         /// <summary>
         /// Gets the block references the walk could not go into, each as <c>NAME: why</c>, left as one entity each: a block the
         /// drawing has not, one that places itself, one nested more than 64 deep, one that would give more than the 2 000 000
-        /// entities the reader places.
+        /// entities the reader places, one met after the walk holds that many.
         /// </summary>
         public IReadOnlyCollection<string> Refused => _refused;
 
@@ -298,6 +298,9 @@ namespace OpenCAD2D
         /// Walks the spaces of a drawing. The entities come in the order of their handles, hexadecimal numbers taken as numbers
         /// (handle 9 before 1A), the pieces of one block reference after each other in the order of <see cref="CadFlatEntity.IndexPath"/>;
         /// the drawing is not changed and no entity of it is.
+        /// A walk places at most 2 000 000 entities: a block reference that would pass that is left as one entity and named in
+        /// <see cref="CadFlatReport.Refused"/>, as one nested more than 64 deep is, so that blocks nested a few deep with many
+        /// references each (40 references in each of four levels is 102 million lines) cannot fill the memory.
         /// </summary>
         /// <param name="document">The drawing.</param>
         /// <param name="layout">The name of the layout to walk (<c>Model</c> for model space), compared in capitals; null for
@@ -305,7 +308,11 @@ namespace OpenCAD2D
         /// <returns>The entities, the layouts and what was left alone.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the drawing is null.</exception>
         /// <exception cref="ArgumentException">Thrown when the drawing has no layout of that name.</exception>
-        public static CadFlatDrawing Walk(CadDocument document, string layout)
+        public static CadFlatDrawing Walk(CadDocument document, string layout) =>
+            WalkAtMost(document, layout, MostEntities);
+
+        /// <summary>Walks as <see cref="Walk"/>, placing at most <paramref name="most"/> entities before a block reference is refused.</summary>
+        internal static CadFlatDrawing WalkAtMost(CadDocument document, string layout, long most)
         {
             if (document == null)
             {
@@ -329,7 +336,7 @@ namespace OpenCAD2D
             {
                 double scale = space.IsModel ? modelScale : CadUnitScale.OfPaper(space.Layout);
                 layouts.Add(new CadFlatLayout(space.Name, space.IsModel, scale, !space.IsModel || normalised));
-                var walker = new Walker(document.Database, space.Name, scale, report, found);
+                var walker = new Walker(document.Database, space.Name, scale, report, found, most);
 
                 foreach (DxfEntity entity in space.Block)
                 {
@@ -414,6 +421,7 @@ namespace OpenCAD2D
             private readonly double _scale;
             private readonly CadFlatReport _report;
             private readonly List<CadFlatEntity> _found;
+            private readonly long _most;
             private readonly Dictionary<string, bool> _maybeDynamic = new Dictionary<string, bool>(
                 StringComparer.Ordinal
             );
@@ -425,9 +433,11 @@ namespace OpenCAD2D
                 string layout,
                 double scale,
                 CadFlatReport report,
-                List<CadFlatEntity> found
+                List<CadFlatEntity> found,
+                long most
             )
             {
+                _most = most;
                 _database = database;
                 _layout = layout;
                 _scale = scale;
@@ -502,6 +512,12 @@ namespace OpenCAD2D
                 return block.Name;
             }
 
+            /// <summary>Why a reference is refused once the walk holds the entities it places.</summary>
+            private string TooMany() =>
+                "the walk already holds the "
+                + _most.ToString("N0", CultureInfo.InvariantCulture).Replace(',', ' ')
+                + " entities it places";
+
             /// <summary>One reference as a single entity, where it cannot be walked.</summary>
             private void Leaf(DxfBlockReference insert, string handle, List<string> path, List<int> index, Look look)
             {
@@ -559,6 +575,13 @@ namespace OpenCAD2D
                     return;
                 }
 
+                if (_found.Count >= _most)
+                {
+                    _report.Refuse(name, TooMany());
+                    Leaf(insert, handle, path, index, look);
+                    return;
+                }
+
                 bool clipped = false;
 
                 try
@@ -607,6 +630,13 @@ namespace OpenCAD2D
                     )
                 {
                     _report.Refuse(name, exception.Message);
+                    Leaf(insert, handle, path, index, look);
+                    return;
+                }
+
+                if (_found.Count + (long)parts.Count > _most)
+                {
+                    _report.Refuse(name, TooMany());
                     Leaf(insert, handle, path, index, look);
                     return;
                 }

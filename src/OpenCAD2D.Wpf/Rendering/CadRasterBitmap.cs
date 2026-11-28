@@ -71,6 +71,7 @@ namespace OpenCAD2D.Wpf
                     || exception is NotSupportedException
                     || exception is InvalidOperationException
                     || exception is OutOfMemoryException
+                    || exception is OverflowException
                 )
             {
                 GeometryHelperLog.Debug("CadRasterBitmap: " + path + " was not read (" + exception.Message + ").");

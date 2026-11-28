@@ -13,6 +13,9 @@ namespace OpenCAD2D
     /// </summary>
     internal static class CadTiffFile
     {
+        /// <summary>The most bytes one band of strips or tiles may unpack to, 1 GiB: a bigger one is refused, as an array of it could not be made.</summary>
+        private const long MostBandBytes = 1L << 30;
+
         /// <summary>Whether the bytes begin a TIFF: "II" and 42, or "MM" and 42.</summary>
         internal static bool LooksLikeTiff(byte[] d) =>
             d.Length >= 8
@@ -140,7 +143,19 @@ namespace OpenCAD2D
             int down = (height + tileLength - 1) / tileLength;
             int planes = planar == 2 ? samples : 1;
             int chunkSamples = planar == 2 ? 1 : samples;
-            int chunkRowBytes = (int)(((long)tileWidth * chunkSamples * bits + 7) / 8);
+            long chunkRowBytesLong = ((long)tileWidth * chunkSamples * bits + 7) / 8;
+
+            // One band of strips or tiles is unpacked whole, so a strip or a row too big for an array is refused, not thrown.
+            if (
+                (long)tileLength * chunkRowBytesLong * across * planes > MostBandBytes
+                || (long)width * 4 > MostBandBytes
+            )
+            {
+                raster = null;
+                return false;
+            }
+
+            int chunkRowBytes = (int)chunkRowBytesLong;
             long[] offsets = tiff.Many(tags, tiled ? 324 : 273);
             long[] counts = tiff.Many(tags, tiled ? 325 : 279);
             long[] colourMap = tiff.Many(tags, 320);
@@ -320,6 +335,7 @@ namespace OpenCAD2D
                     || exception is IndexOutOfRangeException
                     || exception is ArgumentException
                     || exception is IOException
+                    || exception is OverflowException
                 )
             {
                 // A strip that cannot be unpacked is left blank; the others are still shown.

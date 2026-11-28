@@ -180,7 +180,8 @@ namespace OpenCAD2D
             {
                 string line = raw.Trim().TrimEnd('\r');
 
-                if (line.EndsWith("{", StringComparison.Ordinal))
+                // A block opens on a line of its name alone: a value that ends in a brace (key=text{) is a value.
+                if (line.EndsWith("{", StringComparison.Ordinal) && line.IndexOf('=') < 0)
                 {
                     path.Add(line.Substring(0, line.Length - 1).Trim());
                     continue;
@@ -284,6 +285,7 @@ namespace OpenCAD2D
             if (
                 v.TryGetValue(key, out List<string> list)
                 && double.TryParse(list[0].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double value)
+                && !double.IsNaN(value)
                 && !double.IsInfinity(value)
             )
             {

@@ -36,6 +36,14 @@ namespace OpenCAD2D
         /// <summary>Gets how far along the dash pattern an item starts, in drawing units; nought for an item that starts the pattern.</summary>
         internal double DashPhase { get; }
 
+        /// <summary>
+        /// Gets or sets the colour index (1 to 255) the style's colour was set by, which a colour-dependent plot style table is
+        /// read by: colours 10, 50, 90, 130, 170, 210 and 255 have the same RGB as 1 to 7 and are told apart only by it. Nought
+        /// for a colour that is not one of the index (a true colour, a gradient's middle), which takes the index nearest its
+        /// RGB. Set once, where the style is made, before any item holds it.
+        /// </summary>
+        internal int ColorIndex { get; set; }
+
         /// <summary>Gets or sets how the colour is turned where the item belongs to an underlay (fade, contrast, monochrome, colours adjusted for the background); null for every other item.</summary>
         internal DisplayUnderlayLook Underlay { get; set; }
 
