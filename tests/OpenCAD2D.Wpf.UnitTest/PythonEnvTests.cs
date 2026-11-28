@@ -412,6 +412,62 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Empty(_asked);
         }
 
+        [Theory]
+        [InlineData("demo-pkg --no-binary demo-pkg\n")]
+        [InlineData("demo-pkg --no-binary=:all:\n")]
+        [InlineData("demo-pkg>=1.0 --no-binary demo-pkg\n")]
+        [InlineData("demo-pkg[x] ; python_version >= \"3\" --no-binary demo-pkg\n")]
+        [InlineData("demo-pkg --config-settings x=y --no-binary demo-pkg\n")]
+        public void AnOptionAfterTheName_CannotLetPipBuild_AndNothingIsBuilt(string requirements)
+        {
+            // pip reads every word from the first that starts with '-' as options, and --no-binary overrides --only-binary :all:.
+            string wheelhouse = Path.Combine(_root, "option-after-name");
+            string built = Path.Combine(_root, "built.txt");
+            SourceArchive(wheelhouse, "demo-pkg", "1.0", built);
+            PythonEnvironments asking = Environments(_root, wheelhouse);
+            asking.Confirm = Yes;
+
+            PythonEnvironment environment = asking.Prepare(Tool(_root, "Tool", requirements), MachinePython);
+
+            Assert.False(environment.IsReady);
+            Assert.Equal("requirements.txt line 1: options are not taken", environment.Error);
+            Assert.False(File.Exists(built));
+            Assert.Empty(_asked);
+        }
+
+        [Fact]
+        public void AVariableInTheFile_CannotPointPipAtAFolderToBuild_AndNothingIsBuilt()
+        {
+            string wheelhouse = Path.Combine(_root, "variable");
+            string built = Path.Combine(_root, "built.txt");
+            SourceArchive(wheelhouse, "demo-pkg", "1.0", built);
+            PythonEnvironments asking = Environments(_root, wheelhouse);
+            asking.Confirm = Yes;
+
+            PythonEnvironment environment = asking.Prepare(Tool(_root, "Tool", "${DEMO_FOLDER}\n"), MachinePython);
+
+            Assert.False(environment.IsReady);
+            Assert.Equal("requirements.txt line 1: a ${variable} is not taken", environment.Error);
+            Assert.False(File.Exists(built));
+        }
+
+        [Fact]
+        public void AFileWithAByteOrderMark_IsReadAsTheFileWithoutIt()
+        {
+            string tool = Tool(_root, "Tool", "demo-pkg==1.0\n");
+            File.WriteAllBytes(
+                Path.Combine(tool, "requirements.txt"),
+                new byte[] { 0xEF, 0xBB, 0xBF }
+                    .Concat(System.Text.Encoding.ASCII.GetBytes("demo-pkg==1.0\n"))
+                    .ToArray()
+            );
+
+            PythonEnvironment environment = _environments.Prepare(tool, MachinePython);
+
+            Assert.True(environment.IsReady, environment.Error);
+            Assert.Equal("1.0", Version(environment));
+        }
+
         [Fact]
         public void AFailureThatIsNotAMissingWheel_DoesNotSayWheelsOnly()
         {

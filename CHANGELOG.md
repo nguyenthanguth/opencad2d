@@ -12,9 +12,13 @@ Older versions, from 2.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   link or a path is not taken, only the names of packages`.
 - **CHANGED.** A Python tool's packages install as wheels only, before the question and after it: a package, or a dependency of
   one, that has only a source archive is refused (`A tool's packages come as wheels only`) where pip used to build it. To use such
-  code, put it in the tool's own folder (the tool imports from there) or ask the package's author for a wheel; a link or a path in
-  `requirements.txt` is refused too. A line with a control character (a form feed, a line separator, which pip would split the
-  line at) is refused with its line number.
+  code, put it in the tool's own folder (the tool imports from there) or ask the package's author for a wheel; and a line of
+  `requirements.txt` is kept only where all of it is a package requirement in plain ASCII: a name, optional `[extras]`, optional
+  version clauses (`>=1.26,<2`, `==1.0.*`, `~=1.4`), an optional `; marker` of letters, digits, spaces, quotes, dots, brackets and
+  comparison signs, then a comment. Anything else is refused with its line number: a word that starts with `-` (pip reads it, and
+  the rest of the line, as options: `evil --no-binary evil` made it build the package), ``, a link or a path, a name that ends
+  as an archive does, a character that is not ASCII (a byte order mark only as the first character of the file), a control
+  character or line break pip splits at, and a line that ends in a backslash.
 - **FIXED.** A DCL dialog is modal to the whole app, as AutoCAD's are: a floating palette (Tool Palettes, Design Center and the
   rest) takes no input and the taskbar cannot close the window while a routine waits in `start_dialog`, where only the window
   under the dialog was switched off and a palette tool could start a command under the suspended routine. Each window has its

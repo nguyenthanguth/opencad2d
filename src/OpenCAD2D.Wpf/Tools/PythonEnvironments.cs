@@ -189,7 +189,7 @@ namespace OpenCAD2D.Wpf
 
             byte[] written = File.ReadAllBytes(requirementsPath);
             IReadOnlyList<PythonRequirement> requirements = PythonRequirement.Read(
-                new UTF8Encoding(false).GetString(written).TrimStart('﻿'),
+                new UTF8Encoding(false).GetString(written),
                 out string refused
             );
 

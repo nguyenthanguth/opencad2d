@@ -747,13 +747,18 @@ The venv is made at the tool's first command, off the window's thread, while the
   (`--only-binary :all:`), so a version that would have to be built from source is not taken: `numpy>=2.0` on
   Python 3.14 has no `2.0.0` wheel, the pinned try fails in 1.2 s, and the line as written takes the `cp314` wheel (about 3 s
   for the list); pinned without that, pip built numpy 2.0.0 for 150 s and the import failed. Any other form (`~=`, `<`, `*`, `>=1.26,<2`) goes to pip as written. `requirements.txt`
-  names packages only: a line that starts with `-` (`-r`, `-e`, `--index-url`) is refused, `requirements.txt line 3: options are not taken`,
-  and so is a line that says where a package is rather than which one (`name @ https://host/pkg.tar.gz`, `git+https://...`, a URL,
-  a folder such as `./pkg` or `C:\pkg`, a `.whl`, `.zip` or `.tar.gz` file), `requirements.txt line 3: a link or a path is not taken,
-  only the names of packages`: pip would fetch and build it, which runs its code. A line with a control character (a form
-  feed, a line separator: pip splits the file at more breaks than a new line, so the rest could be an option) is refused,
-  `requirements.txt line 3: a control character is not taken`. Code that is not on the index as a wheel goes in the tool's own folder, or
-  the author is asked for a wheel.
+  names packages only, and a line is kept only where all of it is one, in plain ASCII: a name (`zope.interface`), optional
+  `[extras]`, optional version clauses (`>=1.26,<2`, `==1.0.*`, `~=1.4`, `===1.0`) and an optional `; marker` of letters, digits, spaces,
+  quotes, dots, brackets and comparison signs (`; python_version >= "3.11" and sys_platform == "win32"`), then a comment (`#` at the
+  start or after a space) that may say anything. Anything else is refused with its line number, because pip reads a line in more
+  ways than one: a word that starts with `-` makes the rest of the line pip's options, so `evil --no-binary evil` would let pip
+  build (`requirements.txt line 3: options are not taken`); `${NAME}` is replaced by a variable's value (`a ${variable} is not
+  taken`); a link or a path (`name @ https://host/pkg.tar.gz`, `git+https://...`, a URL, `./pkg`, `C:\pkg`, a name that ends as an
+  archive does, `.whl`, `.zip`, `.tar.gz`, `.tar.xz`, with or without `[extras]`) is fetched and built (`a link or a path is not
+  taken, only the names of packages`); a character that is not ASCII (a byte order mark is dropped only as the first character of the
+  file), a control character, a line break pip splits at (a form feed, U+2028) or a line that ends in a backslash makes a second line
+  for pip (`a control character is not taken`, `only ASCII characters are taken`). Code that is not on the index as a wheel goes in the
+  tool's own folder, or the author is asked for a wheel.
 - **Errors say what to do.** A version that does not exist, two lines that clash, or no network give pip's own `ERROR:` lines,
   then `Stairs was not installed. If this computer is offline, connect and try again, or run: "<python>" -m pip --python
   "<venv>\Scripts\python.exe" install -r "<folder>\requirements.txt"`; where the venv is not made yet, the command that makes it
