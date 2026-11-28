@@ -49,7 +49,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                texts = TextsOf(c, c.Input.Handles);
+                texts = TextsOf(c, c.Input.Handles, false);
                 break;
             }
 
@@ -103,6 +103,9 @@ namespace OpenCAD2D
                 : ((DxfDBText)first.Entity).TextStyleName;
             double turn = first.Entity is DxfMText turned ? turned.Rotation : ((DxfDBText)first.Entity).Rotation;
             string layer = first.Entity.Layer;
+            double elevation = first.Entity is DxfMText atMText
+                ? atMText.Location.Z
+                : ((DxfDBText)first.Entity).Position.Z;
             string words = string.Join(
                 paragraphs ? "\\P" : " ",
                 ordered.Select(p => ContentsOf(p.Entity, paragraphs)).Where(w => w.Length > 0)
@@ -133,7 +136,7 @@ namespace OpenCAD2D
 
                 var combined = new DxfMText
                 {
-                    Location = new GeoPoint3(corner.X, corner.Y, 0.0),
+                    Location = new GeoPoint3(corner.X, corner.Y, elevation),
                     TextHeight = height > 0.0 ? height : TextSize(c),
                     Width = width,
                     Attachment = DxfAttachmentPoint.TopLeft,
@@ -177,7 +180,11 @@ namespace OpenCAD2D
             public GeoPoint2? TopLeft { get; set; }
         }
 
-        /// <summary>The words of a text as MTEXT writes them: a backslash and a brace as their codes, an MTEXT's own codes kept; its lines run together by spaces where the paragraphs are not kept.</summary>
+        /// <summary>
+        /// The words of a text as MTEXT writes them: a backslash and a brace as their codes, a TEXT's <c>%%u</c> and <c>%%o</c>
+        /// toggles as <c>\L \l</c> and <c>\O \o</c> (one left open closed at the end) and its <c>%%nnn</c> as the character, an
+        /// MTEXT's own codes kept; its lines run together by spaces where the paragraphs are not kept.
+        /// </summary>
         private static string ContentsOf(DxfEntity entity, bool paragraphs)
         {
             if (entity is DxfMText mtext)
@@ -187,15 +194,54 @@ namespace OpenCAD2D
             }
 
             var plain = new StringBuilder();
+            string text = ((DxfDBText)entity).TextString ?? string.Empty;
+            bool underlined = false;
+            bool overlined = false;
 
-            foreach (char letter in ((DxfDBText)entity).TextString)
+            for (int i = 0; i < text.Length; i++)
             {
+                char letter = text[i];
+
+                if (letter == '%' && i + 2 < text.Length && text[i + 1] == '%')
+                {
+                    char code = char.ToLowerInvariant(text[i + 2]);
+
+                    if (code == 'u' || code == 'o')
+                    {
+                        bool on = code == 'u' ? (underlined = !underlined) : (overlined = !overlined);
+                        plain.Append('\\').Append(code == 'u' ? (on ? 'L' : 'l') : (on ? 'O' : 'o'));
+                        i += 2;
+                        continue;
+                    }
+
+                    if (
+                        i + 4 < text.Length
+                        && (text[i + 2] >= '0' && text[i + 2] <= '9')
+                        && (text[i + 3] >= '0' && text[i + 3] <= '9')
+                        && (text[i + 4] >= '0' && text[i + 4] <= '9')
+                    )
+                    {
+                        letter = (char)((text[i + 2] - '0') * 100 + (text[i + 3] - '0') * 10 + (text[i + 4] - '0'));
+                        i += 4;
+                    }
+                }
+
                 if (letter == '\\' || letter == '{' || letter == '}')
                 {
                     plain.Append('\\');
                 }
 
                 plain.Append(letter);
+            }
+
+            if (underlined)
+            {
+                plain.Append("\\l");
+            }
+
+            if (overlined)
+            {
+                plain.Append("\\o");
             }
 
             return plain.ToString();

@@ -629,11 +629,12 @@ is on, `abc` with "def" typed after it becoming `abcDEF`, and leaves the words a
 asks for a `.txt` or `.rtf` file (32 KB at most, as AutoCAD 2021 asks: a larger file is refused with "Import Text: The
 file is over 32 KB" in the command line's history) and puts its words in at the caret, over the selection, as one step of
 the editor's undo ([`CadMTextImport`](xref:OpenCAD2D.CadMTextImport)). A text file is read by its byte
-order mark, else as UTF-8 where it is valid UTF-8, else as Latin-1, each line a paragraph, in the look of the letters typed
-there. An RTF (told by its start, whatever its name) keeps the font where it is not the document's default, bold, italic,
+order mark, else as UTF-8 where it is valid UTF-8, else in the system's ANSI code page (1252 on a Western system, 1258 on a
+Vietnamese one, as AutoCAD reads it), each line a paragraph, in the look of the letters typed there. An RTF (told by its start, whatever its name) keeps the font where it is not the document's default, bold, italic,
 underline, strikethrough, the colour (as a true colour) and the size (the MTEXT's height times its ratio to the size of
 the first letters, 24 half-points and 48 making 2.5 and 5), the paragraphs of `\par` and `\line`, tabs, the quotes,
-dashes and bullet, and the letters of `\'hh` and `\uN`. It drops the paragraph formatting (alignment, indents, tab stops,
+dashes and bullet, and the letters of `\uN` and of `\'hh`, the second read in the code page of the font they are written in (its
+`\fcharsetN`, so Cyrillic, Greek, Vietnamese and Central European letters come out right) or the document's `\ansicpgN`. It drops the paragraph formatting (alignment, indents, tab stops,
 spacing, lists), tables, pictures and objects, headers, footers and footnotes, hyperlinks (their words stay) and every
 other character effect (small capitals, superscripts, highlight, spacing).
 

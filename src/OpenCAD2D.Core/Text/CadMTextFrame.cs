@@ -98,7 +98,7 @@ namespace OpenCAD2D
             }
 
             double gutter = Math.Max(0.0, text.ColumnGutterWidth);
-            int count = Math.Max(1, text.ColumnCount);
+            int count = CadMTextLayout.ColumnsOf(text.ColumnCount);
 
             if (type == DxfColumnType.StaticColumns)
             {

@@ -193,7 +193,8 @@ area is being fixed.
 - [x] R2 DONE 2026-11-29 (R2 + R2b: 10 faults fixed; review follow-ups: handles kept through HandOverTo, linear again). Core: draw and modify commands (Draw*, Modify*, Edit, Offset, Fillet, Blend, Stretch, Mirror*, Array*,
       PathArray, Pedit*, Spline*, Rectangle, Revcloud*, Sketch, Trace, Mline*, Wipeout, Reverse, Overkill, Construction,
       XLineOffset, Copy modes, Oops, Multiple).
-- [ ] R3 Core: annotation (Dimension*, Dim*, Leader, MLeader*, Text*, DrawText, Txt2Mtxt, ScaleText, JustifyText,
+- [x] R3 DONE 2026-11-29 (R3 + R3b: 15 faults fixed, 64 tests; table formula references move as AutoCAD's, checked
+      in accoreconsole). Core: annotation (Dimension*, Dim*, Leader, MLeader*, Text*, DrawText, Txt2Mtxt, ScaleText, JustifyText,
       Table*, CadTable*, Tolerance, Annotative/CadAnnotationScale, CenterMarks, Fields/, Text/).
 - [ ] R4 Core: blocks, attributes, hatches (Blocks, BlockAuthoring, BlockEditor, Att*, AttributeManager, MInsert,
       Burst, RefEdit, Groups*, DesignCenter, CadDynamicBlocks, Hatch*, Boundary*, Regions, RegionBooleans,
@@ -212,6 +213,14 @@ area is being fixed.
 - [ ] R12 Wpf: Controls M-Z, Controls/Dcl, Themes, Tools, Plugins, Rendering, the App.
 - [ ] R13 Mcp, Remote (client), Rendering (headless).
 - [ ] R14 Python: src/python, tools/OpenCAD2D.PyStubs, tools/python, examples.
+- Parked from the review (each with its finding file under .claude/tmp/review):
+  - R1: Recent Input feeds back the rounded value (AutoCAD check needed).
+  - R2: OFFSET Through on an arc, FILLET Polyline duplicate vertices, CHANGE with ORTHOMODE in a UCS, WIPEOUT from a
+    heavy or elevated polyline (AutoCAD checks); in-place TRIM for old-style POLYLINE, 3D polyline, circle to arc.
+  - R3: the other DIESEL error strings (unknown function, too few or non-numeric arguments: AutoCAD gives $(NAME,??),
+    ours empty); Encoding.Default in LispTextEncoding.Ansi and CadCsvFile (UTF-8 on .NET 8); CadDataLinks row and
+    column edits do not move formula references; DeleteCellStyle leaves cells on a reused style id; exponent literals
+    (3e9) in AcExpr and table formulas.
 - [ ] R15 The rest: tests (quality, flakiness, leaks into %AppData%), .github workflows, installer, docs against the
       code, CLAUDE.md and README.
 

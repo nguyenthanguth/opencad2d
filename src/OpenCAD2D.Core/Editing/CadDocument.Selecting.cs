@@ -42,8 +42,9 @@ namespace OpenCAD2D
         /// <summary>
         /// Gets or sets ANNOAUTOSCALE, as AutoCAD's: whether the annotative objects of model space are shown at the scale CANNOSCALE is
         /// changed to, which they are given as OBJECTSCALE gives it. Positive switches it on, negative off, and the size says which
-        /// objects (probed on AutoCAD 2021, texts on layers that are on, locked and off): 1 those on layers that are on, thawed and
-        /// not locked, 2 those on locked layers too, 4 those on layers that are off or frozen too. -4, the default, adds nothing.
+        /// objects (probed on AutoCAD 2021, texts on layers that are on, locked, frozen and off): 1 those on layers that are on, thawed and
+        /// not locked, 2 those on layers that are on and thawed (locked too), 3 those on layers that are not locked (off or frozen
+        /// too), 4 all of them. -4, the default, adds nothing.
         /// Kept by the presenter, not in the drawing, as AutoCAD keeps it in the registry; the variable ANNOAUTOSCALE sets it.
         /// </summary>
         public int AnnoAutoScale { get; set; } = -4;

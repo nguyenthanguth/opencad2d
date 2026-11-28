@@ -83,7 +83,10 @@ namespace OpenCAD2D
             }
 
             LinearPoints(dimension, out GeoPoint2 q1, out GeoPoint2 q2);
-            GeoVector2 along = (q2 - q1) / (q2 - q1).Length;
+            double span = (q2 - q1).Length;
+
+            // Two points on the same spot give no direction, and a NaN would be written into the jog's extended data.
+            GeoVector2 along = span > 0.0 ? (q2 - q1) / span : new GeoVector2(1.0, 0.0);
             GeoPoint2 on = Foot(at, q1, along, 0.0);
             ChangeDimensions(c, only, "Jog", Values(on.X, on.Y), d =>
                 d.XData = new[]
@@ -137,6 +140,12 @@ namespace OpenCAD2D
         {
             LinearPoints(dimension, out GeoPoint2 q1, out GeoPoint2 q2);
             double length = (q2 - q1).Length;
+
+            if (!(length > 0.0))
+            {
+                return q1;
+            }
+
             GeoVector2 along = (q2 - q1) / length;
             List<DxfEntity> picture = dimension.DimBlock?.ToList() ?? new List<DxfEntity>();
             DxfMText words = picture.OfType<DxfMText>().FirstOrDefault();

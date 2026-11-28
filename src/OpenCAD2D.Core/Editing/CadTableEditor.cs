@@ -375,7 +375,11 @@ namespace OpenCAD2D
                 below ? "Insert Below" : "Insert Above",
                 null,
                 (row + 1).ToString(CultureInfo.InvariantCulture),
-                t => t.InsertRowsAndInherit(at, row, 1)
+                t =>
+                {
+                    t.InsertRowsAndInherit(at, row, 1);
+                    MoveFormulas(t, true, at, 1);
+                }
             );
         }
 
@@ -400,8 +404,10 @@ namespace OpenCAD2D
             }
 
             return Edit(document, handle, "Delete Rows", (row + 1).ToString(CultureInfo.InvariantCulture), null, t =>
-                t.DeleteRows(row, count)
-            );
+            {
+                t.DeleteRows(row, count);
+                MoveFormulas(t, true, row, -count);
+            });
         }
 
         /// <summary>Puts in a column left or right of a column, of its look, as Insert Left and Insert Right do.</summary>
@@ -429,8 +435,10 @@ namespace OpenCAD2D
             }
 
             return Edit(document, handle, right ? "Insert Right" : "Insert Left", null, ColumnName(column), t =>
-                t.InsertColumnsAndInherit(at, column, 1)
-            );
+            {
+                t.InsertColumnsAndInherit(at, column, 1);
+                MoveFormulas(t, false, at, 1);
+            });
         }
 
         /// <summary>Takes out columns, as Delete Column(s) does; refused where no column would be left.</summary>
@@ -454,8 +462,10 @@ namespace OpenCAD2D
             }
 
             return Edit(document, handle, "Delete Columns", ColumnName(column), null, t =>
-                t.DeleteColumns(column, count)
-            );
+            {
+                t.DeleteColumns(column, count);
+                MoveFormulas(t, false, column, -count);
+            });
         }
 
         /// <summary>Merges the cells of a range into one, as Merge All does: its text that of its top left cell.</summary>

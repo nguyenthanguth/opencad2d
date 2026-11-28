@@ -51,6 +51,40 @@ Older versions, from 2.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 - **FIXED.** A SKETCH of type Spline writes SKTOLERANCE as the spline's fit tolerance; it was always 0.
 - **FIXED.** POLYGON with a typed radius lays its bottom side along the UCS X axis, as AutoCAD does, not the world's: in a UCS
   turned 30 degrees the square of radius 10 is turned 30 degrees too.
+- **FIXED.** A table formula that reads its own cell, directly (`=Sum(B3:B5)` in B5) or through other formulas, grew at every
+  regen, save, open and plot (B3 = 4 and B4 = 6 gave 20, then 40, then 60). The cells of such a loop now show `#####`, as
+  AutoCAD 2021 shows an error for them, and stay the same at every update; a formula that reads one shows `#####` too.
+- **FIXED.** Rows and columns put in or taken out of a table now move the references of its formulas, as AutoCAD 2021 does
+  (checked in its console): `=Sum(A3:A5)` with a row put in above row 4 becomes `=Sum(A3:A6)`, with row 4 taken out
+  `=Sum(A3:A4)`; a `$` anchor moves too; a reference to a cell taken out becomes `#ERR`, which shows `#####`.
+- **FIXED.** A formula over a range typed far past the table (`=Sum(A1:ZZ99999)`, 6 seconds; `A1:ZZZ999999`, half an hour) is
+  cut to the table before it is worked out, the result the same.
+- **FIXED.** A field format with a number too long for an int (`%pr99999999999`) or written in non-ASCII digits made
+  opening, saving or regenerating the drawing throw: the number is now read as ASCII digits and clamped, and a field that
+  cannot be worked out is skipped without stopping the fields after it.
+- **FIXED.** A DIESEL field with an argument out of range (`$(index,1e20,abc)`, `$(edtime,1e12,YYYY)`) threw while the drawing
+  opened. A negative index, a division by nought and a date past what a date holds now give AutoCAD's error text
+  (` $(INDEX,??) `, ` $(/,??) `, ` $(EDTIME,??) `); an index past the list gives nothing, as before. An expression that
+  evaluates itself (a file name `$(eval,$(getvar,dwgname))`) ends after 256 levels, and a formula nested more than about 128 brackets deep (each bracket counts twice) is no formula, instead of
+  overflowing the stack.
+- **FIXED.** A field, a table or a drawing whose fields could not be worked out and was skipped is written to `crash.log` (not fatal, "Caught by: GeometryHelperLog.Err"), not only to the trace; the code pages Import Text and TABLEEXPORT need are registered by the engine itself, in the MCP server and the Python wheel as in the app.
+- **FIXED.** The Angle field of a line that points down is between 0 and 2 pi, as AutoCAD's (a line from (30, 40) to (0, 0)
+  shows 233.13 degrees, not -126.87).
+- **FIXED.** ANNOAUTOSCALE 3 gives the scale to the objects on layers that are not locked, off and frozen ones too, and not to
+  those on locked layers (checked in AutoCAD 2021's console: 1 on, thawed and unlocked; 2 on and thawed, locked or not;
+  3 unlocked; 4 all). It had it the other way round.
+- **FIXED.** An AcExpr field whose whole result is beyond a 32-bit integer (`3000000000`, `2147483647+1`) shows `####`, as AutoCAD
+  shows it, instead of a number saved as -2147483648.
+- **FIXED.** TABLEEXPORT writes the file in the system's ANSI code page on .NET 8 as it did on .NET Framework (it wrote UTF-8
+  without a mark there), and Import Text reads a text file that is not UTF-8 in that page too.
+- **FIXED.** Import Text reads the letters of an RTF's `\'hh` in the code page of their font's `\fcharset` or the document's
+  `\ansicpg`: a Cyrillic, Greek, Vietnamese or Japanese RTF written that way imports as its letters, not as Latin-1 ones.
+- **FIXED.** TXT2MTXT leaves attribute definitions alone ("1 was filtered out.") instead of erasing them and putting their
+  default value into the MTEXT; a TEXT's `%%u` and `%%o` become the MTEXT's `\L \l` and `\O \o` and `%%nnn` its character; the
+  MTEXT keeps the elevation of the first text.
+- **FIXED.** An MTEXT with static columns and a column count of billions, from a damaged DXF, is laid out in at most 1000
+  columns instead of hanging or running out of memory.
+- **FIXED.** DIMJOGLINE on a linear dimension whose two points coincide no longer writes NaN into the jog's extended data.
 
 ## 2.1.0 (2026-11-28)
 

@@ -11,7 +11,12 @@ namespace OpenCAD2D
     internal sealed class CadFieldFormula
     {
         private readonly string _text;
+
+        /// <summary>How deep brackets, signs and powers may nest in a formula.</summary>
+        private const int MaxDepth = 256;
+
         private int _at;
+        private int _depth;
         private bool _real;
 
         private CadFieldFormula(string text)
@@ -124,30 +129,57 @@ namespace OpenCAD2D
 
         private double Power()
         {
-            double value = Unary();
+            Nest();
 
-            if (Take('^'))
+            try
             {
-                _real = true;
-                return Math.Pow(value, Power());
-            }
+                double value = Unary();
 
-            return value;
+                if (Take('^'))
+                {
+                    _real = true;
+                    return Math.Pow(value, Power());
+                }
+
+                return value;
+            }
+            finally
+            {
+                _depth--;
+            }
         }
 
         private double Unary()
         {
-            if (Take('-'))
-            {
-                return -Unary();
-            }
+            Nest();
 
-            if (Take('+'))
+            try
             {
-                return Unary();
-            }
+                if (Take('-'))
+                {
+                    return -Unary();
+                }
 
-            return Atom();
+                if (Take('+'))
+                {
+                    return Unary();
+                }
+
+                return Atom();
+            }
+            finally
+            {
+                _depth--;
+            }
+        }
+
+        /// <summary>Counts one more level of brackets, signs or powers; a formula nested deeper than <see cref="MaxDepth"/> is no formula, not a stack overflow.</summary>
+        private void Nest()
+        {
+            if (++_depth > MaxDepth)
+            {
+                throw new FormatException("A formula is nested too deep.");
+            }
         }
 
         private double Atom()

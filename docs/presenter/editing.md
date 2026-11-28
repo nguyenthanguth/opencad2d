@@ -2135,7 +2135,7 @@ first empty, a field with a comma, a double quote or a line break put in double 
 two rows holding `Name`, `Qty`, `Nut, M8` and `12` gives `Name,Qty` and `"Nut, M8",12`. AutoCAD 2021's console says `Select a table:` and
 `Object selected is not a table.` just so, but ends the command after the pick with no file question (FILEDIA 0 too) and writes
 nothing, so the layout of its file is still the documentation's. The file is written in the
-system's code page, `.csv` added to a name with none; a file that cannot be written says `Can't  open file.` (two spaces,
+system's ANSI code page (named outright, so the same on .NET Framework and .NET 8; UTF-8 where the system gives none), `.csv` added to a name with none; a file that cannot be written says `Can't  open file.` (two spaces,
 as AutoCAD 2021 spells it), and nothing is said when it is written. The drawing is not changed, so there is no undo step.
 The table menu's Table Style items stay grey: Save as New Table Style and Set As Table in Current Table Style keep a
 starting table in the style, which the library's table style does not hold.
@@ -2255,10 +2255,13 @@ Insert › Formula (Sum, Average, Count, Cell, Equation) runs EDITTABLECELL, whi
 corners of the range (`Select first corner of table cell range:`, `Select second corner of table cell range:`) or the cell
 or the words of the equation, and writes `=Sum(A3:B4)`, `=B2` or `=A1*B1+2` as AutoCAD 2021 writes a formula (a field of the
 evaluator AcExpr). The cell shows what the formula comes to (a whole number where every number in it is whole, as `=2*3+1`
-is 7), and every formula and field of the table is worked out again after each edit of it, in the order they read one
-another's cells, in the same undo step, and when the drawing is opened or saved by FIELDEVAL; a cell of words in a formula, or a
-division by nought, shows `#####`. Sum, Average and Count take ranges and cells (`Sum(A1:A3, C1)`); an empty cell counts nought
-in a sum and is left out of an average and a count.
+is 7), and every formula and field of the table is worked out again after each edit of it (in passes, until none changes a cell, so a formula that reads another's result follows it; the cells of a
+loop are found first), in the same undo step, and when the drawing is opened or saved by FIELDEVAL; a cell of words in a formula, or a
+division by nought, shows `#####`, and so does a formula that reads its own cell, directly or through other formulas (AutoCAD 2021
+does not go round again, so it is the same at every update). Sum, Average and Count take ranges and cells (`Sum(A1:A3, C1)`); an empty cell counts nought
+in a sum and is left out of an average and a count; a range typed past the table is cut to it. Rows and columns put in or taken out of the table
+move the references of its formulas as AutoCAD 2021 moves them: with a row put in above row 4, `=Sum(A3:A5)` becomes `=Sum(A3:A6)`, with row 4
+taken out `=Sum(A3:A4)`, a `$` anchor going along, and a reference to a cell taken out becoming `#ERR` (`#####`).
 
 MLEADERSTYLE (MLS), and the last item of the multileader style box of the Annotate tab, show the Multileader Style
 Manager ([`CadMLeaderStyleEditor`](xref:OpenCAD2D.CadMLeaderStyleEditor)): Set Current, New…, Modify…
@@ -4004,8 +4007,8 @@ third of the way round the angle where the words fit between the extension lines
 AutoCAD 2021 does: its factors 50 for 1 at 1:50, a context of 1:50, and each attribute a context at its point. A HATCH made by the Hatch dialog or HATCHEDIT with its Annotative box ticked is annotative as
 -HATCH ANnotative makes it; HATCHEDIT laying the pattern again of an annotative hatch gives it back the scales it had. ANNOAUTOSCALE
 (-4 to 4, kept by the presenter, -4 by default) adds the scale CANNOSCALE is set to to the annotative objects of model space, as
-AutoCAD 2021 does when it is positive: 1 to those on layers that are on, thawed and not locked, 2 to those on locked layers too and
-4 to those on layers that are off or frozen too. Delete takes a scale from an object and the next context becomes its default; the
+AutoCAD 2021 does when it is positive: 1 to those on layers that are on, thawed and not locked, 2 to those on layers that are on and thawed
+(locked ones too), 3 to those on layers that are not locked (off or frozen ones too) and 4 to all of them. Delete takes a scale from an object and the next context becomes its default; the
 next context added is named one more than the highest number the object has held (after `*A2` was deleted, `*A3`).
 
 The display draws an annotative TEXT, MTEXT or hatch of a space at the annotation scale of the space: CANNOSCALE in model

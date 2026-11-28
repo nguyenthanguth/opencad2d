@@ -246,6 +246,9 @@ namespace OpenCAD2D.Wpf
             // An exception nobody catches is written to crash.log; one of the window's thread is shown and the app goes on.
             CadCrashLog.Install(app, AppName, () => model.Session?.LastCommandName);
 
+            // What the engine could not work out and went on without (a field that threw) is written to crash.log too, not fatal.
+            GeometryHelperLog.Writer = CadCrashLog.LogWriter(null, () => model.Session?.LastCommandName);
+
             if (WindowIcon != null)
             {
                 window.Icon = WindowIcon;

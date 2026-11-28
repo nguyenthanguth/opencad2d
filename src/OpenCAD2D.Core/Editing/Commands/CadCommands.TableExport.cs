@@ -19,8 +19,9 @@ namespace OpenCAD2D
         /// <summary>
         /// TABLEEXPORT: "Select a table:", asked again with "Object selected is not a table." for any other object; then the
         /// file, by the window's Export Data dialog or, with no window or FILEDIA 0, "Enter file name &lt;file&gt;:", and the
-        /// table written to it (<see cref="CadTableCsv"/>), ".csv" added to a name with no extension, in the system's code page
-        /// as AutoCAD writes it. Nothing is said when it is written and the drawing is not changed, so there is no undo step;
+        /// table written to it (<see cref="CadTableCsv"/>), ".csv" added to a name with no extension, in the system's ANSI code page
+        /// (<see cref="CadCodePages.System"/>; UTF-8 without a mark where the system has none to give), as AutoCAD writes it. Nothing is said when it is written and the drawing is not changed,
+        /// so there is no undo step;
         /// a file that cannot be written gives "Can't  open file.", in AutoCAD's own two spaces.
         /// </summary>
         private static IEnumerable<CadPrompt> TableExport(CadCommandContext c)
@@ -89,7 +90,7 @@ namespace OpenCAD2D
 
             try
             {
-                File.WriteAllText(file, CadTableCsv.Of(table), Encoding.Default);
+                File.WriteAllText(file, CadTableCsv.Of(table), CadCodePages.System() ?? new UTF8Encoding(false));
             }
             catch (Exception exception)
                 when (exception is IOException
