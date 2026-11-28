@@ -4,6 +4,8 @@ Older versions, from 2.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **CHANGED.** `AttachReferenceViewModel.Close(CadDialogAction)` (OpenCAD2D.Wpf) now returns `bool`, false where OK was refused
+  (a scale typed as 0) and the dialog must stay open; it returned nothing before. Callers that ignore the result compile as they did.
 - **FIXED.** The Attach PDF Underlay dialog no longer rounds the scale the Unit box sets to two places: millimetres in a drawing
   of metres gave `0.00`, which OK read as scale 1 (an underlay 1000 times too big), and inches in metres gave 0.03 for 0.0254.
   The box shows four places and OK keeps the exact factor until the box is edited; the point, scale and rotation of the xref and

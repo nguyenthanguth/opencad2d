@@ -108,7 +108,7 @@ the picture has it. With no settings applied, as in a test, the style's DIMTXT a
 
 The dialog edits a copy of the window's settings, with Reset to defaults, Cancel, Apply and OK. Apply gives them to the
 window at once, OK applies and saves them to the file, and Cancel drops them. A value the settings refuse shows why and is not
-taken, and a shortcut that clashes shows with whom; Apply and OK wait until every one is put right. Applied at once are the
+taken, and a shortcut that clashes shows with whom; Apply and OK wait until every one is put right. The recent files, command uses and plugin values that Remote, MCP or a tool record while the dialog is open are kept on Apply and OK, not put back as the dialog found them. Applied at once are the
 snaps, the grid, the coordinates of the status bar, and the aliases and keys of every command line open; the canvas takes
 the rest.
 

@@ -60,6 +60,7 @@ namespace OpenCAD2D.Wpf
         private readonly SheetSetDialogOptions _options;
         private string _error;
         private string _notice;
+        private readonly string _staleNotice;
 
         /// <summary>Makes the view model over a set.</summary>
         /// <param name="file">The sheet set's file.</param>
@@ -77,7 +78,7 @@ namespace OpenCAD2D.Wpf
             catch (Exception e) when (e is FormatException || e is IOException || e is UnauthorizedAccessException)
             {
                 // The file is half written, or held by another program: the dialog shows the set as it was last read, and says so.
-                _notice =
+                _staleNotice =
                     "The sheet set file could not be read again, so this is the set as it was last read: " + Words(e);
             }
         }
@@ -111,10 +112,13 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets whether the red line shows.</summary>
         public bool HasError => _error != null;
 
-        /// <summary>Gets the yellow line, a notice that does not stop OK; null where there is none.</summary>
+        /// <summary>Gets the yellow line, a notice that does not stop OK; null where there is none. The note that the file could not be read again, where it could not, stays above what a dialog sets.</summary>
         public string Notice
         {
-            get => _notice;
+            get =>
+                _staleNotice == null ? _notice
+                : _notice == null ? _staleNotice
+                : _staleNotice + " " + _notice;
             protected set
             {
                 if (Set(ref _notice, value))
@@ -125,7 +129,7 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Gets whether the yellow line shows.</summary>
-        public bool HasNotice => _notice != null;
+        public bool HasNotice => Notice != null;
 
         /// <summary>Gets whether OK is live: the set is not locked, no value is refused and the dialog has what it needs.</summary>
         public virtual bool CanApply => !IsReadOnly && !HasError && IsComplete;

@@ -1204,7 +1204,8 @@ namespace OpenCAD2D.Wpf
 
                 Refuse(string.Empty);
                 Request.Point = new GeoPoint3(Read(_x, _shownX, 0.0), Read(_y, _shownY, 0.0), Read(_z, _shownZ, 0.0));
-                Request.Scale = new GeoVector3(x == 0.0 ? 1.0 : x, y == 0.0 ? x : y, z == 0.0 ? x : z);
+                double fx = x == 0.0 ? 1.0 : x;
+                Request.Scale = new GeoVector3(fx, y == 0.0 ? fx : y, z == 0.0 ? fx : z);
                 Request.Rotation =
                     _angle == _shownAngle.Text ? _shownAngle.Value
                     : BlockNumbers.TryRead(_angle, out double degrees) ? degrees * Math.PI / 180.0

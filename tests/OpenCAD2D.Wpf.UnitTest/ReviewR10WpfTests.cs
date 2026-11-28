@@ -292,5 +292,59 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.Equal("A-101", dialog.Row("Number").Text);
             }
         }
+
+        [Fact]
+        public void SheetSetDialog_TheNoticeOfAFileNotReadAgain_StaysWhereADialogSetsItsOwn()
+        {
+            using (var kit = new SheetSetDialogKit())
+            {
+                CadSheetSetFile file = kit.Make();
+                CadSheetSetSheet sheet = kit.Sheet("A-101");
+                File.WriteAllText(
+                    kit.Dst,
+                    "this is not a sheet set data file, and it is longer than the one it replaced"
+                );
+
+                var dialog = new SheetSetRenameViewModel(file, sheet);
+                dialog.LayoutName = "Another name";
+
+                Assert.True(dialog.HasNotice);
+                Assert.StartsWith("The sheet set file could not be read again", dialog.Notice);
+            }
+        }
+
+        [Fact]
+        public void FindAndReplace_ARowClickedAfterFindWhatChanged_IsOfTheOldSearch_SoReplaceSearchesAgain()
+        {
+            FindReplaceViewModel find = Finding(out CadDocument document, "A1 B2", "C3");
+            find.FindWhat = "A1";
+            Assert.True(find.FindNext());
+            FindResultRowViewModel old = find.Current;
+
+            find.FindWhat = "C3";
+            Assert.Empty(find.Results);
+            find.Current = old;
+            find.ReplaceWith = "ZZ";
+            Assert.True(find.Replace().Succeeded);
+
+            Assert.Equal(new[] { "A1 B2", "ZZ" }, document.ModelSpace.Block.OfType<DxfMText>().Select(t => t.Contents));
+        }
+
+        [Fact]
+        public void AttachDialog_AScaleTypedAsZeroWithTheScaleAskedOnScreen_IsOneAlongEveryAxis_AsBefore()
+        {
+            var request = new CadAttachRequest(DocumentIn(DxfUnits.Millimeters), CadAttachKind.Xref)
+            {
+                SpecifyScaleOnScreen = true,
+                UniformScale = false,
+            };
+            var dialog = new AttachReferenceViewModel(request);
+            dialog.ScaleX = "0";
+            dialog.ScaleY = "0";
+            dialog.ScaleZ = "abc";
+
+            Assert.True(dialog.Close(CadDialogAction.Ok));
+            Assert.Equal(new GeoVector3(1, 1, 1), request.Scale);
+        }
     }
 }
