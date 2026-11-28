@@ -62,6 +62,14 @@ namespace OpenCAD2D
 
         private CadMTextLayout() { }
 
+        /// <summary>The most columns a layout lays out: a drawing that names more (a DXF with a column count of 2 147 483 647) is laid out in this many, not looped over.</summary>
+        internal const int MaxColumns = 1000;
+
+        /// <summary>How many columns an MTEXT of static columns or columns of their own heights is laid out in: its column count, 1 at least and <see cref="MaxColumns"/> at most.</summary>
+        /// <param name="columnCount">The MTEXT's column count.</param>
+        /// <returns>The count.</returns>
+        internal static int ColumnsOf(int columnCount) => Math.Min(MaxColumns, Math.Max(1, columnCount));
+
         /// <summary>The runs of letters, each where its pen starts on its baseline.</summary>
         internal IReadOnlyList<Piece> Pieces => _pieces;
 
@@ -1453,8 +1461,8 @@ namespace OpenCAD2D
 
                 // Columns of their own heights are as many as are set, and one more, as high as its lines, takes what they do not hold.
                 int fixedCount =
-                    type == DxfColumnType.StaticColumns ? Math.Max(1, _text.ColumnCount)
-                    : manual ? Math.Max(1, _text.ColumnCount) + 1
+                    type == DxfColumnType.StaticColumns ? ColumnsOf(_text.ColumnCount)
+                    : manual ? ColumnsOf(_text.ColumnCount) + 1
                     : int.MaxValue;
                 int column = 0;
                 Line before = null;

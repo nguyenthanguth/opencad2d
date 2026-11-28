@@ -290,9 +290,11 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Works out again the formulas and fields of the cells of a table, in the order they depend on one another: each formula
-        /// from the cells it reads, a field from the drawing, the words written into the cell and the formula or field kept.
-        /// A formula that cannot be worked out shows <c>#####</c>. Nothing is written where a cell shows its result already.
+        /// Works out again the formulas and fields of the cells of a table: each formula from the cells it reads (in passes, until
+        /// none changes, so one that reads another's result follows it), a field from the drawing, the words written into the cell
+        /// and the formula or field kept. A formula that cannot be worked out shows <c>#####</c>, and so does one that reads its
+        /// own cell, directly or through other formulas, as AutoCAD 2021 shows it (it does not go round again), so that it is the
+        /// same at every regen, save and open. Nothing is written where a cell shows its result already.
         /// </summary>
         /// <param name="document">The document the fields are worked out against; null to work out formulas alone.</param>
         /// <param name="table">The table.</param>
@@ -309,6 +311,7 @@ namespace OpenCAD2D
 
             var changed = new HashSet<int>();
             int columns = table.NumColumns;
+            HashSet<int> circular = CircularFormulas(table);
 
             // Each pass works every cell out from the values the last left; the passes stop when none changes a cell, or after
             // as many as there are cells, which a cell reading itself through the others never settles in.
@@ -318,7 +321,9 @@ namespace OpenCAD2D
 
                 foreach (DxfCellRange cell in cells)
                 {
-                    object result = WorkOut(document, table, cell.TopRow, cell.LeftColumn, reason);
+                    object result = circular.Contains(cell.TopRow * columns + cell.LeftColumn)
+                        ? CadTableFormula.Error
+                        : WorkOut(document, table, cell.TopRow, cell.LeftColumn, reason);
 
                     if (result == null)
                     {
@@ -344,6 +349,165 @@ namespace OpenCAD2D
             return changed.Count;
         }
 
+        /// <summary>
+        /// Moves the references of every formula of a table after rows or columns were put in or taken out, as AutoCAD 2021
+        /// does (see <see cref="CadTableFormula.Move"/>): the formula in B6 reading A3:A5, with a row put in above row 4, now in
+        /// B7, reads A3:A6.
+        /// </summary>
+        private static void MoveFormulas(DxfTable table, bool rows, int at, int count)
+        {
+            foreach (DxfCellRange cell in new List<DxfCellRange>(table.GetFieldCells()))
+            {
+                string formula = table.GetFormula(cell.TopRow, cell.LeftColumn, 0);
+
+                if (formula == null)
+                {
+                    continue;
+                }
+
+                string moved = CadTableFormula.Move(formula, rows, at, count);
+
+                if (!string.Equals(moved, formula, StringComparison.Ordinal))
+                {
+                    table.SetFormula(cell.TopRow, cell.LeftColumn, 0, moved);
+                }
+            }
+        }
+
+        /// <summary>
+        /// The formula cells that read themselves, directly or through other formulas, as the row times the number of columns plus
+        /// the column: the cells of a loop of the graph of which formula reads which, found with Tarjan's walk (no recursion, so a
+        /// long chain of formulas cannot overflow the stack).
+        /// </summary>
+        private static HashSet<int> CircularFormulas(DxfTable table)
+        {
+            var found = new HashSet<int>();
+            int columns = table.NumColumns;
+            var rows = new List<int>();
+            var texts = new List<string>();
+            var at = new Dictionary<int, int>();
+
+            foreach (DxfCellRange cell in table.GetFieldCells())
+            {
+                string formula = table.GetFormula(cell.TopRow, cell.LeftColumn, 0);
+
+                if (formula != null && at.ContainsKey(cell.TopRow * columns + cell.LeftColumn) == false)
+                {
+                    at.Add(cell.TopRow * columns + cell.LeftColumn, texts.Count);
+                    rows.Add(cell.TopRow * columns + cell.LeftColumn);
+                    texts.Add(formula);
+                }
+            }
+
+            int n = texts.Count;
+            var edges = new List<int>[n];
+            var itself = new bool[n];
+
+            for (int i = 0; i < n; i++)
+            {
+                edges[i] = new List<int>();
+
+                foreach (int[] block in CadTableFormula.Reads(texts[i]))
+                {
+                    int bottom = Math.Min(block[2], table.NumRows - 1);
+                    int right = Math.Min(block[3], columns - 1);
+
+                    for (int r = Math.Max(block[0], 0); r <= bottom; r++)
+                    {
+                        for (int c = Math.Max(block[1], 0); c <= right; c++)
+                        {
+                            if (at.TryGetValue(r * columns + c, out int j))
+                            {
+                                edges[i].Add(j);
+                                itself[i] |= i == j;
+                            }
+                        }
+                    }
+                }
+            }
+
+            var order = new int[n];
+            var low = new int[n];
+            var next = new int[n];
+            var onStack = new bool[n];
+            var stack = new Stack<int>();
+            var call = new Stack<int>();
+            int counter = 0;
+
+            for (int i = 0; i < n; i++)
+            {
+                order[i] = -1;
+            }
+
+            for (int start = 0; start < n; start++)
+            {
+                if (order[start] >= 0)
+                {
+                    continue;
+                }
+
+                order[start] = low[start] = counter++;
+                stack.Push(start);
+                onStack[start] = true;
+                call.Push(start);
+
+                while (call.Count > 0)
+                {
+                    int v = call.Peek();
+
+                    if (next[v] < edges[v].Count)
+                    {
+                        int w = edges[v][next[v]++];
+
+                        if (order[w] < 0)
+                        {
+                            order[w] = low[w] = counter++;
+                            stack.Push(w);
+                            onStack[w] = true;
+                            call.Push(w);
+                        }
+                        else if (onStack[w])
+                        {
+                            low[v] = Math.Min(low[v], order[w]);
+                        }
+
+                        continue;
+                    }
+
+                    call.Pop();
+
+                    if (low[v] == order[v])
+                    {
+                        var loop = new List<int>();
+                        int w;
+
+                        do
+                        {
+                            w = stack.Pop();
+                            onStack[w] = false;
+                            loop.Add(w);
+                        } while (w != v);
+
+                        if (loop.Count > 1 || itself[v])
+                        {
+                            foreach (int member in loop)
+                            {
+                                found.Add(rows[member]);
+                            }
+                        }
+                    }
+
+                    if (call.Count > 0)
+                    {
+                        int parent = call.Peek();
+                        low[parent] = Math.Min(low[parent], low[v]);
+                    }
+                }
+            }
+
+            return found;
+        }
+
         private static bool SameResult(object now, object result)
         {
             if (result is string text)
@@ -367,6 +531,8 @@ namespace OpenCAD2D
                     formula.Substring(1),
                     (r, c) => NumberOf(table, r, c),
                     (r, c) => r >= 0 && c >= 0 && r < table.NumRows && c < table.NumColumns && !table.IsEmpty(r, c),
+                    table.NumRows,
+                    table.NumColumns,
                     out double value,
                     out bool whole
                 );

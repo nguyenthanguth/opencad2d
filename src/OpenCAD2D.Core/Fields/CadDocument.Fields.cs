@@ -23,7 +23,7 @@ namespace OpenCAD2D
             {
                 return CadFields.UpdateAll(this, reason);
             }
-            catch (Exception exception) when (exception is InvalidOperationException || exception is ArgumentException)
+            catch (Exception exception) when (!(exception is OutOfMemoryException))
             {
                 GeometryHelperLog.Warn("CadDocument: the fields were not updated.", exception);
                 return 0;

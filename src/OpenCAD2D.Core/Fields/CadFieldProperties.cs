@@ -63,14 +63,7 @@ namespace OpenCAD2D
             switch (entity)
             {
                 case DxfLine _:
-                    own.Add(
-                        P("Angle", CadFieldKind.Angle, e =>
-                            Math.Atan2(
-                                ((DxfLine)e).EndPoint.Y - ((DxfLine)e).StartPoint.Y,
-                                ((DxfLine)e).EndPoint.X - ((DxfLine)e).StartPoint.X
-                            )
-                        )
-                    );
+                    own.Add(P("Angle", CadFieldKind.Angle, e => LineAngle((DxfLine)e)));
                     own.Add(
                         P("Delta", CadFieldKind.Point, e => new GeoPoint3(
                             ((DxfLine)e).Delta.X,
@@ -171,6 +164,13 @@ namespace OpenCAD2D
             }
 
             return null;
+        }
+
+        /// <summary>The angle of a line as AutoCAD's AcDbLine gives it, from 0 up to but not including 2 pi: a line from (30, 40) to (0, 0) is 4.068888 (233.13 degrees), not -2.214297.</summary>
+        private static double LineAngle(DxfLine line)
+        {
+            double angle = Math.Atan2(line.EndPoint.Y - line.StartPoint.Y, line.EndPoint.X - line.StartPoint.X);
+            return angle < 0.0 ? angle + 2.0 * Math.PI : angle;
         }
 
         private static CadFieldProperty P(string name, CadFieldKind kind, Func<DxfEntity, object> read) =>

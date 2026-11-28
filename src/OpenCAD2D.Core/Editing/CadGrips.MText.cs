@@ -225,7 +225,10 @@ namespace OpenCAD2D
 
                 CadMTextEdit.Axes(text, out GeoVector2 along, out GeoVector2 up);
                 CadMTextEdit.Place(text, out int column, out int row);
-                int count = type == DxfColumnType.StaticColumns ? Math.Max(1, text.ColumnCount) : layout.ColumnCount;
+                int count =
+                    type == DxfColumnType.StaticColumns
+                        ? CadMTextLayout.ColumnsOf(text.ColumnCount)
+                        : layout.ColumnCount;
                 double total = (count * text.ColumnWidth) + ((count - 1) * Math.Max(0.0, text.ColumnGutterWidth));
                 columns = new MTextColumns
                 {

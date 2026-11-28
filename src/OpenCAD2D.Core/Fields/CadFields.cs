@@ -567,7 +567,8 @@ namespace OpenCAD2D
                         changed++;
                     }
                 }
-                catch (InvalidOperationException exception)
+                // One text that cannot be worked out (a bad format, a DIESEL call out of range) is skipped; the rest go on.
+                catch (Exception exception) when (!(exception is OutOfMemoryException))
                 {
                     GeometryHelperLog.Warn("CadFields: the fields of " + handle + " were not updated.", exception);
                 }
@@ -586,8 +587,7 @@ namespace OpenCAD2D
                             changed++;
                         }
                     }
-                    catch (Exception exception)
-                        when (exception is InvalidOperationException || exception is ArgumentException)
+                    catch (Exception exception) when (!(exception is OutOfMemoryException))
                     {
                         GeometryHelperLog.Warn(
                             "CadFields: the fields of the table " + handle + " were not updated.",
@@ -1391,7 +1391,11 @@ namespace OpenCAD2D
                 Math.Max(0, (switchAt < 0 ? code.Length : switchAt) - "\\AcExpr ".Length)
             );
 
-            if (!CadFieldFormula.TryEvaluate(expression, out double value, out bool whole))
+            // AutoCAD works whole numbers in 32 bits: 3000000000 and 2147483647+1 show #### there, 3000000000.0 and 3e9 do not.
+            if (
+                !CadFieldFormula.TryEvaluate(expression, out double value, out bool whole)
+                || (whole && (value > int.MaxValue || value < int.MinValue))
+            )
             {
                 Fail(field, format, 8, 0, 43);
                 return;

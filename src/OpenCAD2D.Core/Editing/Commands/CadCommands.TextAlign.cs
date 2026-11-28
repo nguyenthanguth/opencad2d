@@ -203,8 +203,12 @@ namespace OpenCAD2D
         /// <summary>Whether an object is a TEXT or an MTEXT.</summary>
         private static bool IsText(DxfEntity entity) => entity is DxfDBText || entity is DxfMText;
 
-        /// <summary>The TEXT and MTEXT among the handles not on a locked layer, saying how many were not texts and how many were locked.</summary>
-        private static List<string> TextsOf(CadCommandContext c, IReadOnlyList<string> handles)
+        /// <summary>The TEXT and MTEXT among the handles not on a locked layer (an ATTDEF too unless <paramref name="attributeDefinitions"/> is false, as TXT2MTXT takes none), saying how many were not texts and how many were locked.</summary>
+        private static List<string> TextsOf(
+            CadCommandContext c,
+            IReadOnlyList<string> handles,
+            bool attributeDefinitions = true
+        )
         {
             var texts = new List<string>();
             int others = 0;
@@ -219,7 +223,7 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                if (!IsText(entity))
+                if (!IsText(entity) || (!attributeDefinitions && entity is DxfAttributeDefinition))
                 {
                     others++;
                 }

@@ -10,13 +10,18 @@ namespace OpenCAD2D
     /// <c>$(if,$(&gt;,2,1),yes,no)</c> is <c>yes</c>, <c>$(substr,hello,2,3)</c> is <c>ell</c>, <c>$(/,7,2)</c> is 3.5. It knows
     /// the functions +, -, *, /, =, &lt;, &gt;, &lt;=, &gt;=, !=, and, or, xor, eq, if, upper, strlen, substr, fix, rtos, angtos,
     /// edtime, getvar, index and eval; a function it does not know, or one given too few arguments, gives an empty text, as
-    /// AutoCAD's DIESEL does.
+    /// AutoCAD's DIESEL does. A division by nought, a negative index and a date no DateTime holds give the error text AutoCAD's
+    /// DIESEL writes, <c>$(/,??)</c>, <c>$(INDEX,??)</c> or <c>$(EDTIME,??)</c> with a space each side; no argument can make it throw.
     /// </summary>
     internal sealed class CadDiesel
     {
         private readonly Func<string, string> _variable;
         private readonly DateTime _now;
         private readonly CultureInfo _culture;
+        private int _depth;
+
+        /// <summary>How deep expressions may nest, an <c>eval</c> of a text that evaluates itself again counting each time; beyond it the text is empty.</summary>
+        private const int MaxDepth = 256;
 
         /// <summary>Makes an evaluator.</summary>
         /// <param name="variable">Gives the value of a system variable as text, empty where it is none.</param>
@@ -33,6 +38,25 @@ namespace OpenCAD2D
         /// <param name="text">The expression.</param>
         /// <returns>The text with each function in it worked out.</returns>
         internal string Evaluate(string text)
+        {
+            if (_depth >= MaxDepth)
+            {
+                return string.Empty;
+            }
+
+            _depth++;
+
+            try
+            {
+                return Run(text);
+            }
+            finally
+            {
+                _depth--;
+            }
+        }
+
+        private string Run(string text)
         {
             var result = new StringBuilder();
             int at = 0;
@@ -191,6 +215,9 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>What AutoCAD's DIESEL writes where a function cannot be worked out: <c>$(INDEX,??)</c> with a space each side, the name in capitals.</summary>
+        private static string Error(string name) => " $(" + name.ToUpperInvariant() + ",??) ";
+
         private static bool Number(string text, out double value) =>
             double.TryParse(text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out value);
 
@@ -235,7 +262,7 @@ namespace OpenCAD2D
                     default:
                         if (next == 0.0)
                         {
-                            return string.Empty;
+                            return Error(name);
                         }
 
                         total /= next;
@@ -347,18 +374,27 @@ namespace OpenCAD2D
         /// <summary>The date AutoCAD's DATE gives: the days since 30 December 1899 counted from 2 415 019.</summary>
         internal static double Julian(DateTime date) => 2415019.0 + (date - new DateTime(1899, 12, 30)).TotalDays;
 
+        private static readonly double MinDays = (DateTime.MinValue - new DateTime(1899, 12, 30)).TotalDays;
+        private static readonly double MaxDays = (DateTime.MaxValue - new DateTime(1899, 12, 30)).TotalDays;
+
         /// <summary>The time of a Julian date, as <see cref="Julian"/> gives one.</summary>
         internal static DateTime FromJulian(double julian) => new DateTime(1899, 12, 30).AddDays(julian - 2415019.0);
 
         private static string Index(List<string> args)
         {
-            if (args.Count < 2 || !Number(args[0], out double at) || at < 0.0)
+            if (args.Count < 2 || !Number(args[0], out double at))
             {
                 return string.Empty;
             }
 
+            if (at < 0.0)
+            {
+                return Error("index");
+            }
+
+            // Compared as a double: (int)1e20 is int.MinValue, which passes a test against the length and then indexes the array.
             string[] items = args[1].Split(',');
-            return (int)at < items.Length ? items[(int)at] : string.Empty;
+            return at < items.Length ? items[(int)at] : string.Empty;
         }
 
         /// <summary>
@@ -367,6 +403,14 @@ namespace OpenCAD2D
         /// </summary>
         private string EdTime(double julian, string picture)
         {
+            // A date DateTime cannot hold (AutoCAD writes year -4712 and month 00 for one) is an error here, not an exception.
+            double days = julian - 2415019.0;
+
+            if (!(days >= MinDays && days <= MaxDays))
+            {
+                return Error("edtime");
+            }
+
             DateTime time = FromJulian(julian);
             string[] tokens =
             {

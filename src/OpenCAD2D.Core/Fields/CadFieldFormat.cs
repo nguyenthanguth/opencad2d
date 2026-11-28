@@ -77,15 +77,25 @@ namespace OpenCAD2D
                 int number = at + 3;
                 int digits = number;
 
-                while (digits < text.Length && char.IsDigit(text[digits]))
+                // Ascii digits only (char.IsDigit takes Arabic-Indic ones too), and a run too long for an int is the largest int.
+                while (digits < text.Length && text[digits] >= '0' && text[digits] <= '9')
                 {
                     digits++;
                 }
 
-                int value =
-                    digits > number
-                        ? int.Parse(text.Substring(number, digits - number), CultureInfo.InvariantCulture)
-                        : -1;
+                int value = -1;
+
+                if (digits > number)
+                {
+                    value = int.TryParse(
+                        text.Substring(number, digits - number),
+                        NumberStyles.None,
+                        CultureInfo.InvariantCulture,
+                        out int parsed
+                    )
+                        ? parsed
+                        : int.MaxValue;
+                }
                 string bracket = null;
 
                 if (digits < text.Length && text[digits] == '[')
@@ -143,13 +153,13 @@ namespace OpenCAD2D
                     break;
                 case "ds":
                     IsNumeric = true;
-                    Decimal = value > 0 ? (char)value : '.';
+                    Decimal = value > 0 && value <= char.MaxValue ? (char)value : '.';
                     break;
                 case "th":
                     IsNumeric = true;
                     Thousands =
                         value == 1 ? ','
-                        : value > 1 ? (char)value
+                        : value > 1 && value <= char.MaxValue ? (char)value
                         : '\0';
                     break;
                 case "zs":

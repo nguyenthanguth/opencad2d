@@ -17,7 +17,7 @@ namespace OpenCAD2D
     /// than the document's default), <c>\cfN</c> (a colour of the colour table, written as a true colour), <c>\fsN</c> (a
     /// size other than that of the first letters, in drawing units the MTEXT's height times the ratio), <c>\par</c> and
     /// <c>\line</c> (a new paragraph), <c>\tab</c>, the quotes, dashes and bullet, and the letters of <c>\'hh</c> and
-    /// <c>\uN</c>. What is dropped: paragraph formatting (alignment, indents, tab stops, spacing, lists), tables, pictures
+    /// <c>\uN</c> (a <c>\'hh</c> is read in the code page of its font's <c>\fcharsetN</c>, else the document's <c>\ansicpgN</c>). What is dropped: paragraph formatting (alignment, indents, tab stops, spacing, lists), tables, pictures
     /// and objects, headers and footers, footnotes, hyperlinks (their words stay), and every other character effect (small
     /// capitals, sub- and superscripts, highlight, spacing, shadow). A run that has none of the rest is <see cref="CadMTextLook.Plain"/>,
     /// and <see cref="CadMTextEditor.InsertContent"/> gives it the look of the letters typed there.
@@ -187,7 +187,7 @@ namespace OpenCAD2D
                 && bytes[at + 4] == (byte)'f';
         }
 
-        /// <summary>The letters of a text file: by its byte order mark, else UTF-8 where it is valid UTF-8, else Latin-1.</summary>
+        /// <summary>The letters of a text file: by its byte order mark, else UTF-8 where it is valid UTF-8, else the system's ANSI code page (Windows-1252 where there is none).</summary>
         private static string Decode(byte[] bytes)
         {
             if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
@@ -211,6 +211,14 @@ namespace OpenCAD2D
             }
             catch (ArgumentException)
             {
+                // Not UTF-8: in the system's ANSI code page, as AutoCAD reads it (Windows-1252 where the system gives none).
+                Encoding ansi = CadCodePages.System();
+
+                if (ansi != null)
+                {
+                    return ansi.GetString(bytes);
+                }
+
                 var letters = new StringBuilder(bytes.Length);
 
                 foreach (byte b in bytes)
@@ -254,6 +262,10 @@ namespace OpenCAD2D
             private readonly StringBuilder _word = new StringBuilder();
             private readonly Stack<Format> _stack = new Stack<Format>();
             private Format _format = new Format { Size = 24 };
+            private readonly Dictionary<int, int> _fontCharsets = new Dictionary<int, int>();
+            private readonly List<byte> _bytes = new List<byte>();
+            private int _bytesPage;
+            private int _ansiPage = 1252;
             private int _defaultFont;
             private int _baseSize;
             private int _tableFont = -1;
@@ -339,7 +351,7 @@ namespace OpenCAD2D
                                 )
                             )
                             {
-                                Letter(code >= 0x80 && code <= 0x9F ? Windows1252[code - 0x80] : (char)code);
+                                Raw((byte)code);
                                 return i + 2;
                             }
 
@@ -417,6 +429,9 @@ namespace OpenCAD2D
                     case "deff":
                         _defaultFont = number;
                         return;
+                    case "ansicpg":
+                        _ansiPage = number > 0 ? number : 1252;
+                        return;
                 }
 
                 if (Skipped.Contains(word))
@@ -446,6 +461,10 @@ namespace OpenCAD2D
                     if (word == "f")
                     {
                         _tableFont = number;
+                    }
+                    else if (word == "fcharset" && _tableFont >= 0)
+                    {
+                        _fontCharsets[_tableFont] = number;
                     }
 
                     return;
@@ -553,9 +572,108 @@ namespace OpenCAD2D
                 }
             }
 
+            /// <summary>
+            /// A byte of <c>\'hh</c>, a letter of the code page of the font it is written in (the page of the font's
+            /// <c>\fcharsetN</c>, else the document's <c>\ansicpgN</c>; Windows-1252 where the page is not there to be had). The
+            /// bytes of a double-byte page (Japanese, Chinese, Korean) come in pairs, so they are kept to be read together.
+            /// </summary>
+            private void Raw(byte b)
+            {
+                int page = PageOf(_format.Font >= 0 ? _format.Font : _defaultFont);
+                Encoding encoding = page == 1252 ? null : CadCodePages.Get(page);
+
+                if (encoding == null)
+                {
+                    FlushBytes();
+                    Letter(b >= 0x80 && b <= 0x9F ? Windows1252[b - 0x80] : (char)b);
+                    return;
+                }
+
+                if (_bytes.Count > 0 && _bytesPage != page)
+                {
+                    FlushBytes();
+                }
+
+                _bytes.Add(b);
+                _bytesPage = page;
+
+                if (!IsDoubleByte(page))
+                {
+                    FlushBytes();
+                }
+            }
+
+            private static bool IsDoubleByte(int page) =>
+                page == 932 || page == 936 || page == 949 || page == 950 || page == 1361;
+
+            private void FlushBytes()
+            {
+                if (_bytes.Count == 0)
+                {
+                    return;
+                }
+
+                string letters = CadCodePages.Get(_bytesPage).GetString(_bytes.ToArray());
+                _bytes.Clear();
+
+                foreach (char letter in letters)
+                {
+                    Letter(letter);
+                }
+            }
+
+            /// <summary>The code page of a font: that of its charset, the document's ANSI page for the charsets that name none.</summary>
+            private int PageOf(int font)
+            {
+                if (!_fontCharsets.TryGetValue(font, out int charset))
+                {
+                    return _ansiPage;
+                }
+
+                switch (charset)
+                {
+                    case 77:
+                        return 10000;
+                    case 128:
+                        return 932;
+                    case 129:
+                        return 949;
+                    case 130:
+                        return 1361;
+                    case 134:
+                        return 936;
+                    case 136:
+                        return 950;
+                    case 161:
+                        return 1253;
+                    case 162:
+                        return 1254;
+                    case 163:
+                        return 1258;
+                    case 177:
+                        return 1255;
+                    case 178:
+                        return 1256;
+                    case 186:
+                        return 1257;
+                    case 204:
+                        return 1251;
+                    case 222:
+                        return 874;
+                    case 238:
+                        return 1250;
+                    case 254:
+                        return 437;
+                    default:
+                        return _ansiPage;
+                }
+            }
+
             /// <summary>A letter of the text: of a font name or a colour table where one is being read.</summary>
             private void Letter(char c)
             {
+                FlushBytes();
+
                 // The one letter after \uN that older readers show in its place is not the text.
                 if (_skipLetters > 0)
                 {
@@ -611,6 +729,8 @@ namespace OpenCAD2D
             /// <summary>Ends the run being read: its letters in the look the format gives.</summary>
             private void Flush()
             {
+                FlushBytes();
+
                 if (_text.Length == 0)
                 {
                     return;

@@ -12,9 +12,9 @@ namespace OpenCAD2D
     {
         /// <summary>
         /// Sets CANNOSCALE and, where <paramref name="autoScale"/> is above nought, gives the annotative objects of model space the
-        /// scale: those on layers that are on, thawed and not locked from 1, those on locked layers from 2, and those on layers
-        /// that are off or frozen from 4. An object that cannot be shown at the scale (a kind the presenter lays out at one scale
-        /// only) is left, and one shown at it already.
+        /// scale: with 1 those on layers that are on, thawed and not locked, with 2 those on layers that are on and thawed (locked
+        /// ones too), with 3 those on layers that are not locked (off and frozen ones too), and with 4 all of them. An object
+        /// that cannot be shown at the scale (a kind the presenter lays out at one scale only) is left, and one shown at it already.
         /// </summary>
         /// <param name="database">The drawing.</param>
         /// <param name="name">The name of a scale of the drawing's list.</param>
@@ -90,12 +90,21 @@ namespace OpenCAD2D
 
             DxfLayerTableRecord record = database.LayerTable[layer];
 
-            if (record.IsOff || record.IsFrozen)
-            {
-                return autoScale >= 4;
-            }
+            bool hidden = record.IsOff || record.IsFrozen;
 
-            return record.IsLocked ? autoScale >= 2 : autoScale >= 1;
+            // As AutoCAD 2021's console gave them: 1 takes layers on, thawed and unlocked; 2 those on and thawed, locked or not;
+            // 3 those unlocked, off or frozen or not; 4 and above all.
+            switch (autoScale)
+            {
+                case 1:
+                    return !hidden && !record.IsLocked;
+                case 2:
+                    return !hidden;
+                case 3:
+                    return !record.IsLocked;
+                default:
+                    return autoScale >= 4;
+            }
         }
     }
 }
