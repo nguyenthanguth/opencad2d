@@ -555,6 +555,11 @@ pick says (the square of 100 cut by the edge (120, -30)-(95, 20) and the line x 
 nearer end on to the nearest edge every element meets. A multiline is a cutting or boundary edge for other objects by its
 elements. OFFSET says `Cannot offset that object.`, FILLET `Fillet requires 2 lines, arcs, or circles.`, CHAMFER `Chamfer
 requires 2 lines.`, LENGTHEN `Cannot LENGTHEN this object.` and BREAK `Object can't be broken` and asks again, AutoCAD's words.
+FILLET and CHAMFER take a second object picked with Shift held as "shift-select to apply corner": both objects are cut or run
+to their corner whatever FILLETRAD or the chamfer distances say, in the preview too, and the radius and distances stay as set.
+LENGTHEN (shortening), TRIM and BREAK keep the handle of a line, an arc, a ray, a LWPOLYLINE, an elliptical arc and a spline: the
+first piece kept is that object (its extension dictionary and extended data stay), and the other pieces are new objects; an
+old-style POLYLINE, a 3D polyline and a circle made an arc are erased and drawn again.
 Esc in the middle of MLINE makes nothing: AutoCAD 2021 adds the multiline to the drawing only when the command ends (its
 drawing holds no entity while MLINE asks the next point), and the presenter does the same; the console cannot send Esc, so this
 is read from that and not seen.
@@ -584,7 +589,9 @@ the start and end (10 to 170). Modify asks the same of a style of the drawing; S
 have only their description changed, as the dialog allows. Rename, Delete, Load and Save are the dialog's buttons as questions:
 Rename asks the style (the current one on Enter) and `Enter new name for WALLS:`, its multilines named anew (STANDARD is `The
 STANDARD multiline style cannot be renamed.`); Delete removes a style that is not STANDARD, current or drawn by a multiline;
-Load asks `Enter name of multiline style file <acad.mln>:` (looked for as a support file) and `Enter name of style to load or
+Load asks `Enter name of multiline style file <acad.mln>:` (looked for as a support file; a name with no folder is looked for in the
+support folders and else beside the drawing, in Documents where the drawing has no file yet, and Save writes it there and says the
+full path) and `Enter name of style to load or
 [?]:`, the question mark listing the file's styles; Save asks the style and the file and writes it as acad.mln is written,
 the file's other styles kept and one of the same name written over.
 
@@ -3226,7 +3233,8 @@ from its end, Divide, Align items off, the Vector and Normal tangents, and circl
 items made again from the parameters were equal to AutoCAD's to a millionth). EXPLODE of an array breaks it into the source objects
 of each item, put where the item stands, and takes the objects out of the network; ERASE does the same; MOVE, ROTATE and SCALE of
 the INSERT keep the array (the matrix of the INSERT that the body keeps follows it; a path array moved on its own is made plain,
-as its items stand on the path); the path curve moved or stretched writes the array again along it; COPY and MIRROR make an array
+as its items stand on the path, and one turned, scaled or mirrored together with its path too, while one moved together with its
+path by a translation stays an array, its items written again on the path where it is); the path curve moved or stretched writes the array again along it; COPY and MIRROR make an array
 of its own, with blocks of its own, so that a change of the one leaves the other (a copy of a path array keeps its picture but is
 no longer tied to the path).
 

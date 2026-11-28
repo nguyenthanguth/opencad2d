@@ -1905,7 +1905,14 @@ namespace OpenCAD2D
             {
                 DxfEntity target = s.Document.FindEntity(handle);
 
-                if (inPlace)
+                if (inPlace && !(target is DxfLine || target is DxfArc || target is DxfRay))
+                {
+                    // A polyline, an elliptical arc or a spline: the first piece takes the object's place whole, in one
+                    // writing of the drawing, as AutoCAD's HandOverTo does, so that the handle, the extension dictionary and
+                    // the extended data stay and nothing the piece holds (a spline's fit data, a polyline's widths) is lost.
+                    target.HandOverTo(kept[0], true, true);
+                }
+                else if (inPlace)
                 {
                     switch (target)
                     {
@@ -1920,25 +1927,6 @@ namespace OpenCAD2D
                         case DxfRay ray:
                             ray.BasePoint = ((DxfRay)kept[0]).BasePoint;
                             break;
-                        case DxfPolyline polyline:
-                            Rewrite(polyline, (DxfPolyline)kept[0]);
-                            break;
-                        case DxfEllipse ellipse:
-                            ellipse.StartAngle = ((DxfEllipse)kept[0]).StartAngle;
-                            ellipse.EndAngle = ((DxfEllipse)kept[0]).EndAngle;
-                            break;
-                        case DxfSpline spline:
-                            var piece = (DxfSpline)kept[0];
-                            spline.SetNurbsData(
-                                piece.Degree,
-                                piece.IsRational,
-                                piece.Closed,
-                                piece.IsPeriodic,
-                                piece.ControlPoints,
-                                piece.Knots,
-                                piece.IsRational ? piece.Weights : null
-                            );
-                            break;
                     }
                 }
                 else
@@ -1951,38 +1939,6 @@ namespace OpenCAD2D
                     s.Append(space, kept[i]);
                 }
             }).Succeeded;
-        }
-
-        /// <summary>Gives a polyline the vertices, bulges and widths of another, and its closing, keeping its own handle and properties.</summary>
-        private static void Rewrite(DxfPolyline polyline, DxfPolyline piece)
-        {
-            int count = piece.NumberOfVertices;
-
-            while (polyline.NumberOfVertices > count)
-            {
-                polyline.RemoveVertexAt(polyline.NumberOfVertices - 1);
-            }
-
-            while (polyline.NumberOfVertices < count)
-            {
-                polyline.AddVertexAt(
-                    polyline.NumberOfVertices,
-                    piece.GetPoint2dAt(polyline.NumberOfVertices),
-                    0.0,
-                    0.0,
-                    0.0
-                );
-            }
-
-            for (int i = 0; i < count; i++)
-            {
-                polyline.SetPointAt(i, piece.GetPoint2dAt(i));
-                polyline.SetBulgeAt(i, piece.GetBulgeAt(i));
-                polyline.SetStartWidthAt(i, piece.GetStartWidthAt(i));
-                polyline.SetEndWidthAt(i, piece.GetEndWidthAt(i));
-            }
-
-            polyline.Closed = piece.Closed;
         }
 
         /// <summary>

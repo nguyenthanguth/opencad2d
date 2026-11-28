@@ -567,8 +567,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Follows an edit: an array whose INSERT was moved, turned or scaled has its transformation kept in the body (where
-        /// a path array is disassociated, as its items stand on the path and not on the INSERT, unless its path was moved with it, which
-        /// writes the items again on the path where it is and puts the INSERT back to the origin); one whose INSERT or path
+        /// a path array is disassociated, as its items stand on the path and not on the INSERT, unless its path was moved with it by a
+        /// translation alone, which writes the items again on the path where it is and puts the INSERT back to the origin); one whose INSERT or path
         /// curve was erased is taken out of the network; one whose path curve was changed is written again from the
         /// curve as it is now. Returns the records of the INSERTs it changed, for the edit's step.
         /// </summary>
@@ -656,7 +656,7 @@ namespace OpenCAD2D
                     || (
                         record.PathHandle != null
                         && moved.Contains(record.InsertHandle)
-                        && !moved.Contains(record.PathHandle)
+                        && !(moved.Contains(record.PathHandle) && OnlyMoved(document, record.InsertHandle))
                     )
                 )
                 {
@@ -696,6 +696,30 @@ namespace OpenCAD2D
             }
 
             return followed;
+        }
+
+        /// <summary>Whether the INSERT of an array stands as it did but moved: its transformation is a translation, with no turn, scale or mirror.</summary>
+        private static bool OnlyMoved(CadDocument document, string insertHandle)
+        {
+            if (!(document.FindEntity(insertHandle) is DxfBlockReference insert))
+            {
+                return false;
+            }
+
+            GeoTransform3 matrix = insert.BlockTransform;
+
+            for (int row = 0; row < 3; row++)
+            {
+                for (int column = 0; column < 3; column++)
+                {
+                    if (Math.Abs(matrix[row, column] - (row == column ? 1.0 : 0.0)) > 1E-9)
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            return true;
         }
 
         /// <summary>The transformation of the INSERT as the body of the array keeps it, its last 16 numbers by rows; the identity where it has none.</summary>

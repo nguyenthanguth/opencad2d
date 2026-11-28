@@ -20,11 +20,11 @@ Older versions, from 2.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 - **FIXED.** ARRAYEDIT Replace (Source objects) on a polar array put the replacement at twice the radius: its base point was
   counted twice. A circle of radius 3 picked with its own centre as base point now stands where the radius-5 circles of an array
   of 6 about (0, 0) at radius 60 stood, at radius 60.
-- **FIXED.** MOVE, ROTATE, SCALE and the grips no longer turn a path array into a plain block when its path is in the same
-  selection: the array stays associative and its items follow the path to where it is now. Moved on its own, the array is still
-  made plain.
+- **FIXED.** MOVE and the grips no longer turn a path array into a plain block when its path is in the same selection and they
+  only move it: the array stays associative and its items follow the path to where it is now. Moved on its own, or turned, scaled
+  or mirrored with its path, the array is still made plain.
 - **FIXED.** MLSTYLE Save of a bare file name (`walls`) wrote it in the folder the app was started from, and Load could not find it.
-  A name with no folder is now looked for in the support folders and else taken beside the drawing (the app's folder where the
+  A name with no folder is now looked for in the support folders and else taken beside the drawing (in Documents where the
   drawing has none yet) by Save and Load alike, and Save says the full path it wrote.
 - **FIXED.** A SKETCH of type Spline writes SKTOLERANCE as the spline's fit tolerance; it was always 0.
 - **FIXED.** POLYGON with a typed radius lays its bottom side along the UCS X axis, as AutoCAD does, not the world's: in a UCS

@@ -159,5 +159,42 @@ namespace OpenCAD2D.UnitTest
             GeoPoint2 second = square.GetPoint2dAt(0);
             Assert.Equal(Math.PI / 6.0, Math.Atan2(second.Y - first.Y, second.X - first.X), 9);
         }
+
+        private static CadDocument PathArrayWithItsPath(out string insert, out string path)
+        {
+            var database = new DxfDatabase("AC1027");
+            var source = new DxfCircle(new GeoPoint3(0, 5, 0), new GeoVector3(0, 0, 1), 2);
+            var line = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(100, 0, 0));
+            database.ModelSpace.AppendEntity(source);
+            database.ModelSpace.AppendEntity(line);
+            CadDocument document = CadDocument.From(database, "path.dxf");
+            Start(document, "ARRAYPATH", new[] { source.Handle }, Enter, P(50, 0), "AS", "Y", "I", "20", Enter, "X");
+            insert = TheArray(document).Handle;
+            path = line.Handle;
+            return document;
+        }
+
+        [Fact]
+        public void APathArrayScaledWithItsPath_IsMadePlain_AsItsItemsAreNotTheScaledSource()
+        {
+            CadDocument document = PathArrayWithItsPath(out string insert, out string path);
+
+            Start(document, "SCALE", new[] { insert, path }, Enter, P(0, 0), "2");
+
+            Assert.Null(CadArrays.Find(document.Database, TheArray(document)));
+        }
+
+        [Fact]
+        public void APathArrayMirroredWithItsPath_IsMadePlain()
+        {
+            CadDocument document = PathArrayWithItsPath(out string insert, out string path);
+
+            Start(document, "MIRROR", new[] { insert, path }, Enter, P(0, 0), P(0, 10), "Y");
+
+            foreach (DxfBlockReference each in All<DxfBlockReference>(document.ModelSpace))
+            {
+                Assert.Null(CadArrays.Find(document.Database, each));
+            }
+        }
     }
 }

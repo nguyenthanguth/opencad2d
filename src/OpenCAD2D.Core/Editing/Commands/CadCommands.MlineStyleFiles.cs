@@ -166,8 +166,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Where a file of styles is, for Load and Save alike: the path as typed where it is a full path, else the name in the
-        /// support folders where one has it, else beside the drawing, or where the drawing has no folder yet in the folder the
-        /// app runs in; always a full path.
+        /// support folders where one has it, else beside the drawing, or where the drawing has no folder yet in the user's
+        /// Documents folder; always a full path.
         /// </summary>
         private static string MlineStyleFileFor(CadCommandContext c, string file)
         {
@@ -180,9 +180,14 @@ namespace OpenCAD2D
 
             string folder = c.Document.DrawingFolder;
 
+            if (folder == null)
+            {
+                folder = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+            }
+
             try
             {
-                return Path.GetFullPath(folder == null ? file : Path.Combine(folder, file));
+                return Path.GetFullPath(Path.Combine(folder, file));
             }
             catch (Exception e) when (e is ArgumentException || e is NotSupportedException || e is IOException)
             {

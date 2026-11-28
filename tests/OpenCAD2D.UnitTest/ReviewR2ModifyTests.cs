@@ -225,5 +225,41 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(0.0, vertices[0].Bulge, 9);
             Assert.Equal(0.0, vertices[2].Bulge, 9);
         }
+
+        [Fact]
+        public void TrimOfAFitSplineMiddle_KeepsTheFitPointsOfBothPieces_AndTheHandleOfTheFirst()
+        {
+            var spline = new DxfSpline();
+            spline.FitData = new DxfFitData(
+                new[]
+                {
+                    new GeoPoint3(0, 0, 0),
+                    new GeoPoint3(30, 40, 0),
+                    new GeoPoint3(60, 0, 0),
+                    new GeoPoint3(100, 30, 0),
+                },
+                3,
+                0.0
+            );
+            CadDocument document = InModel(
+                spline,
+                new DxfLine(new GeoPoint3(30, -20, 0), new GeoPoint3(30, 60, 0)),
+                new DxfLine(new GeoPoint3(70, -20, 0), new GeoPoint3(70, 60, 0))
+            );
+            string handle = spline.Handle;
+            string start = document.Database.ToText();
+
+            Start(document, "TR", P(60, 0), Enter);
+
+            List<DxfSpline> pieces = All<DxfSpline>(document.ModelSpace);
+            Assert.Equal(2, pieces.Count);
+            DxfSpline first = Entity<DxfSpline>(document, handle);
+            Assert.True(first.HasFitData);
+            Assert.True(pieces.Single(p => p.Handle != handle).HasFitData);
+            Near(new GeoPoint3(0, 0, 0), first.StartPoint, 1E-6);
+            Assert.Equal(30.0, first.EndPoint.X, 6);
+            Assert.True(document.Undo());
+            Assert.Equal(start, document.Database.ToText());
+        }
     }
 }
