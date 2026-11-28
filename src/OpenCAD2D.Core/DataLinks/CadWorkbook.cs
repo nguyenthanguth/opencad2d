@@ -398,13 +398,14 @@ namespace OpenCAD2D
 
             int written = 0;
 
-            // The sheet is put back into a copy and the copy replaces the workbook, so that a fault while it is written never
-            // leaves the user's workbook without its sheet.
-            string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            // The sheet is put back into a copy and the copy replaces the workbook (the file a link leads to, where it is one), so
+            // that a fault while it is written never leaves the user's workbook without its sheet.
+            string target = CadSettingsFile.ResolveLink(Path.GetFullPath(path));
+            string temp = CadSettingsFile.TempName(target);
 
             try
             {
-                File.Copy(path, temp);
+                File.Copy(target, temp);
 
                 using (var file = new FileStream(temp, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
                 using (var archive = new ZipArchive(file, ZipArchiveMode.Update))
@@ -462,18 +463,11 @@ namespace OpenCAD2D
                     Put(archive, part, document);
                 }
 
-                File.Replace(temp, path, null);
+                CadSettingsFile.Replace(temp, target);
             }
-            catch
+            finally
             {
-                try
-                {
-                    File.Delete(temp);
-                }
-                catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
-                { }
-
-                throw;
+                CadSettingsFile.Discard(temp);
             }
 
             return written;

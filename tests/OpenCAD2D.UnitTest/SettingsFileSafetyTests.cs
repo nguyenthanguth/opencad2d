@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text;
 using Xunit;
 
@@ -103,22 +104,71 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void ASaveThatCannotReplaceTheFile_LeavesTheOldFileWhole_AndNoTemporaryFile()
+        public void ASaveWhileAnotherProgramHoldsTheFileWithoutLettingItBeReplaced_StillWritesIt()
         {
             string path = Path.Combine(_folder, "settings.json");
-            new GlobalSettings().Save(path);
-            byte[] before = File.ReadAllBytes(path);
+            File.WriteAllText(path, "{\"old\":1}");
 
-            // Open for reading by someone who shares writing but not deleting: the old way truncated it and wrote on; the
-            // new way writes beside it and cannot replace it.
+            // Open for reading by someone who shares writing but not deleting: the file cannot be replaced, so the finished
+            // temporary file is written over it, as a plain write would.
             using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
             {
-                Assert.Throws<IOException>(() => new GlobalSettings().Save(path));
+                new GlobalSettings().Save(path);
             }
 
-            Assert.Equal(before, File.ReadAllBytes(path));
+            Assert.Equal(new GlobalSettings().ToJson(), File.ReadAllText(path));
             Assert.Equal(new[] { "settings.json" }, Files());
         }
+
+        [Fact]
+        public void AWriteThatFailsBeforeTheReplace_LeavesTheOldFileWhole_AndNoTemporaryFile()
+        {
+            string path = Path.Combine(_folder, "settings.json");
+            File.WriteAllText(path, "{\"old\":1}");
+
+            // A lone surrogate cannot be encoded by a strict UTF-8: the failure comes after the temporary file was started.
+            Assert.ThrowsAny<ArgumentException>(() =>
+                CadSettingsFile.Write(path, "{\"a\":\"\ud800\"}", new UTF8Encoding(false, true))
+            );
+
+            Assert.Equal("{\"old\":1}", File.ReadAllText(path));
+            Assert.Equal(new[] { "settings.json" }, Files());
+        }
+
+        [Fact]
+        public void ASettingsFileThatIsASymbolicLink_IsSavedWhereItLeads_AndTheLinkStays()
+        {
+            string real = Path.Combine(_folder, "real");
+            Directory.CreateDirectory(real);
+            string target = Path.Combine(real, "settings.json");
+            File.WriteAllText(target, "{\"old\":1}");
+            string link = Path.Combine(_folder, "settings.json");
+
+            if (!MakeFileLink(link, target))
+            {
+                // No Developer Mode or privilege to make a link on this machine: nothing to check here.
+                return;
+            }
+
+            new GlobalSettings().Save(link);
+
+            Assert.Equal(new GlobalSettings().ToJson(), File.ReadAllText(target));
+            Assert.NotEqual(0, (int)(File.GetAttributes(link) & FileAttributes.ReparsePoint));
+            Assert.Equal(new[] { "settings.json" }, Directory.GetFiles(real).Select(Path.GetFileName).ToArray());
+            Assert.Equal(new[] { "settings.json" }, Files());
+        }
+
+        /// <summary>Makes a symbolic link to a file; false where this account may not (no Developer Mode, no privilege).</summary>
+        internal static bool MakeFileLink(string link, string target) =>
+            CreateSymbolicLink(
+                link,
+                target,
+                2 /* unprivileged create, a file */
+            );
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.I1)]
+        private static extern bool CreateSymbolicLink(string link, string target, int flags);
 
         [Fact]
         public void ACutOffToolPalettesFile_IsKeptAsBad_BeforeTheNextSaveWritesTheStarterSetOverIt()
@@ -138,18 +188,17 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void AToolPalettesSaveThatCannotReplaceTheFile_LeavesTheOldFileWhole()
+        public void AToolPalettesSaveWhileAnotherProgramHoldsTheFile_StillWritesIt()
         {
             string path = Path.Combine(_folder, "palettes.json");
-            CadToolPalettes.CreateStarter().Save(path);
-            byte[] before = File.ReadAllBytes(path);
+            File.WriteAllText(path, "{\"old\":1}");
 
             using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
             {
-                Assert.Throws<IOException>(() => CadToolPalettes.CreateStarter().Save(path));
+                CadToolPalettes.CreateStarter().Save(path);
             }
 
-            Assert.Equal(before, File.ReadAllBytes(path));
+            Assert.Equal(CadToolPalettes.CreateStarter().ToJson(), File.ReadAllText(path));
             Assert.Equal(new[] { "palettes.json" }, Files());
         }
     }

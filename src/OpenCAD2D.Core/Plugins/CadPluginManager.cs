@@ -1371,7 +1371,14 @@ namespace OpenCAD2D.Plugins
             {
                 Settings settings;
 
-                using (FileStream stream = File.OpenRead(SettingsPath))
+                byte[] bytes = File.ReadAllBytes(SettingsPath);
+
+                if (!CadSettingsFile.IsWhole(bytes))
+                {
+                    throw new System.Xml.XmlException("The file ends before its objects and arrays close.");
+                }
+
+                using (var stream = new MemoryStream(bytes))
                 {
                     settings = (Settings)new DataContractJsonSerializer(typeof(Settings)).ReadObject(stream);
                 }

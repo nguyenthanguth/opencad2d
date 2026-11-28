@@ -24,14 +24,19 @@ namespace OpenCAD2D.Plugins.UnitTest
                 .OrderBy(n => n)
                 .ToArray();
 
-        [Fact]
-        public void ACutOffSettingsFile_IsKeptAsBad_BeforeATrustedFolderIsAddedOverIt()
+        // The file as the manager writes it: the members are "startup" and "trusted".
+        [Theory]
+        [InlineData("{\"startup\":[\"C:/a.dll\"],\"trusted\":[\"C:/Tru\"")]
+        [InlineData("{\"startup\":[\"C:/a.dll\"],\"trusted\":[\"C:/Tru\"]")]
+        [InlineData("{\"startup\":[\"C:/a.dll\"],\"trusted\":[\"C:/Tr")]
+        public void ACutOffSettingsFile_IsKeptAsBad_BeforeATrustedFolderIsAddedOverIt(string cutText)
         {
-            byte[] cut = Encoding.UTF8.GetBytes("{\"Startup\":[\"C:\\a.dll\"],\"Trusted\":[\"C:\\Tru\"");
+            byte[] cut = Encoding.UTF8.GetBytes(cutText);
             File.WriteAllBytes(_files.SettingsPath, cut);
 
             using (CadPluginManager manager = _files.Manager())
             {
+                Assert.Empty(manager.StartupList);
                 Assert.True(manager.AddTrustedFolder(Path.Combine(_files.Root, "trusted")));
             }
 
@@ -41,23 +46,19 @@ namespace OpenCAD2D.Plugins.UnitTest
         }
 
         [Fact]
-        public void AWriteThatCannotReplaceTheFile_LeavesTheOldFileWhole_AndNoTemporaryFile()
+        public void AWriteWhileAnotherProgramHoldsTheFileWithoutLettingItBeReplaced_StillWritesIt()
         {
-            string trusted = Path.Combine(_files.Root, "trusted");
-
             using (CadPluginManager manager = _files.Manager())
             {
-                Assert.True(manager.AddTrustedFolder(trusted));
-                byte[] before = File.ReadAllBytes(_files.SettingsPath);
+                Assert.True(manager.AddTrustedFolder(Path.Combine(_files.Root, "trusted")));
 
                 using (new FileStream(_files.SettingsPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
                 {
-                    manager.AddTrustedFolder(Path.Combine(_files.Root, "other"));
+                    Assert.True(manager.AddTrustedFolder(Path.Combine(_files.Root, "other")));
                 }
-
-                Assert.Equal(before, File.ReadAllBytes(_files.SettingsPath));
             }
 
+            Assert.Contains("other", File.ReadAllText(_files.SettingsPath), StringComparison.Ordinal);
             Assert.Equal(new[] { "plugins.json" }, Files());
         }
     }

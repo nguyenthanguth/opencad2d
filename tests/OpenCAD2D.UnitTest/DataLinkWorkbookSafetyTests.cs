@@ -92,5 +92,69 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Bolt M8", CadWorkbook.Open(path).ReadSheet("Parts")[1, 0].Text);
             Assert.Equal(new[] { "parts.xlsx" }, Directory.GetFiles(_folder).Select(Path.GetFileName).ToArray());
         }
+
+        private static CadSheet OneCell()
+        {
+            var values = new CadSheet("x");
+            values.Set(0, 0, CadSheetCell.OfText("Washer"));
+            return values;
+        }
+
+        private string[] Files() => Directory.GetFiles(_folder).Select(Path.GetFileName).OrderBy(n => n).ToArray();
+
+        [Fact]
+        public void AWriteBackWhileAnotherProgramHoldsTheWorkbookWithoutLettingItBeReplaced_StillWritesIt()
+        {
+            string path = DataLinkSpreadsheetTests.Workbook(_folder);
+
+            using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            {
+                Assert.Equal(1, CadWorkbook.WriteBack(path, "Parts", 1, 1, OneCell()));
+            }
+
+            Assert.Equal("Washer", CadWorkbook.Open(path).ReadSheet("Parts")[1, 1].Text);
+            Assert.Equal(new[] { "parts.xlsx" }, Files());
+        }
+
+        [Fact]
+        public void AWriteBackToAWorkbookThatIsASymbolicLink_WritesWhereItLeads_AndTheLinkStays()
+        {
+            string real = Path.Combine(_folder, "real");
+            Directory.CreateDirectory(real);
+            string target = DataLinkSpreadsheetTests.Workbook(real);
+            string link = Path.Combine(_folder, "link.xlsx");
+
+            if (!SettingsFileSafetyTests.MakeFileLink(link, target))
+            {
+                // No Developer Mode or privilege to make a link on this machine: nothing to check here.
+                return;
+            }
+
+            Assert.Equal(1, CadWorkbook.WriteBack(link, "Parts", 1, 1, OneCell()));
+
+            Assert.Equal("Washer", CadWorkbook.Open(target).ReadSheet("Parts")[1, 1].Text);
+            Assert.NotEqual(0, (int)(File.GetAttributes(link) & FileAttributes.ReparsePoint));
+            Assert.Equal(new[] { "parts.xlsx" }, Directory.GetFiles(real).Select(Path.GetFileName).ToArray());
+            Assert.Equal(new[] { "link.xlsx" }, Files());
+        }
+
+        [Fact]
+        public void AWriteBackToAReadOnlyWorkbook_IsRefused_LeavingItAsItWas_AndNoTemporaryFile()
+        {
+            string path = DataLinkSpreadsheetTests.Workbook(_folder);
+            byte[] before = File.ReadAllBytes(path);
+            File.SetAttributes(path, FileAttributes.ReadOnly);
+
+            try
+            {
+                Assert.Throws<UnauthorizedAccessException>(() => CadWorkbook.WriteBack(path, "Parts", 1, 1, OneCell()));
+                Assert.Equal(before, File.ReadAllBytes(path));
+                Assert.Equal(new[] { "parts.xlsx" }, Files());
+            }
+            finally
+            {
+                File.SetAttributes(path, FileAttributes.Normal);
+            }
+        }
     }
 }
