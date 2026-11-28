@@ -60,6 +60,7 @@ namespace OpenCAD2D.Wpf
         private readonly SheetSetDialogOptions _options;
         private string _error;
         private string _notice;
+        private readonly string _staleNotice;
 
         /// <summary>Makes the view model over a set.</summary>
         /// <param name="file">The sheet set's file.</param>
@@ -69,7 +70,17 @@ namespace OpenCAD2D.Wpf
         {
             File = file ?? throw new ArgumentNullException(nameof(file));
             _options = options ?? new SheetSetDialogOptions();
-            file.ReloadIfChanged();
+
+            try
+            {
+                file.ReloadIfChanged();
+            }
+            catch (Exception e) when (e is FormatException || e is IOException || e is UnauthorizedAccessException)
+            {
+                // The file is half written, or held by another program: the dialog shows the set as it was last read, and says so.
+                _staleNotice =
+                    "The sheet set file could not be read again, so this is the set as it was last read: " + Words(e);
+            }
         }
 
         /// <summary>Gets the sheet set's file.</summary>
@@ -101,10 +112,13 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets whether the red line shows.</summary>
         public bool HasError => _error != null;
 
-        /// <summary>Gets the yellow line, a notice that does not stop OK; null where there is none.</summary>
+        /// <summary>Gets the yellow line, a notice that does not stop OK; null where there is none. The note that the file could not be read again, where it could not, stays above what a dialog sets.</summary>
         public string Notice
         {
-            get => _notice;
+            get =>
+                _staleNotice == null ? _notice
+                : _notice == null ? _staleNotice
+                : _staleNotice + " " + _notice;
             protected set
             {
                 if (Set(ref _notice, value))
@@ -115,7 +129,7 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Gets whether the yellow line shows.</summary>
-        public bool HasNotice => _notice != null;
+        public bool HasNotice => Notice != null;
 
         /// <summary>Gets whether OK is live: the set is not locked, no value is refused and the dialog has what it needs.</summary>
         public virtual bool CanApply => !IsReadOnly && !HasError && IsComplete;
@@ -193,6 +207,20 @@ namespace OpenCAD2D.Wpf
                 File.Change(edit);
             }
         }
+
+        /// <summary>
+        /// Finds the sheet or subset of an ID in the set the change is made to, which is the file as it is now: another copy of
+        /// the dialog or of the app may have taken it out since the dialog opened.
+        /// </summary>
+        /// <typeparam name="T">The kind of part: <see cref="CadSheetSetSheet"/> or <see cref="CadSheetSubset"/>.</typeparam>
+        /// <param name="set">The set.</param>
+        /// <param name="id">The ID.</param>
+        /// <param name="what">What the part is called in the refusal: "sheet" or "subset".</param>
+        /// <returns>The part.</returns>
+        /// <exception cref="InvalidOperationException">Thrown, as a refusal the red line says, where the set has no such part.</exception>
+        private protected static T Part<T>(CadSheetSet set, string id, string what)
+            where T : class =>
+            set.Find(id) as T ?? throw new InvalidOperationException("The " + what + " is no longer in the sheet set.");
 
         /// <summary>Checks the values again after one was edited, and shows the red line or takes it away.</summary>
         protected void Revalidate()

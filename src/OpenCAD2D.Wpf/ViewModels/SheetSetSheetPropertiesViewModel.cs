@@ -232,7 +232,7 @@ namespace OpenCAD2D.Wpf
             Commit(
                 set =>
                 {
-                    var sheet = (CadSheetSetSheet)set.Find(_sheetId);
+                    var sheet = Part<CadSheetSetSheet>(set, _sheetId, "sheet");
                     if (_picked != null)
                     {
                         sheet.Associate(_picked.DrawingFile, _picked.LayoutName);

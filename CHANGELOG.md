@@ -57,6 +57,23 @@ Older versions, from 2.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   with that cell passed over, where a data link to it failed with an out-of-memory error.
 - **FIXED.** Writing cells back into a workbook goes through a copy that replaces the workbook when whole, so a failure (a text
   with a control character no XML part can hold) leaves the workbook as it was, with its sheet.
+- **CHANGED.** `AttachReferenceViewModel.Close(CadDialogAction)` (OpenCAD2D.Wpf) now returns `bool`, false where OK was refused
+  (a scale typed as 0) and the dialog must stay open; it returned nothing before. Callers that ignore the result compile as they did.
+- **FIXED.** The Attach PDF Underlay dialog no longer rounds the scale the Unit box sets to two places: millimetres in a drawing
+  of metres gave `0.00`, which OK read as scale 1 (an underlay 1000 times too big), and inches in metres gave 0.03 for 0.0254.
+  The box shows four places and OK keeps the exact factor until the box is edited; the point, scale and rotation of the xref and
+  image Attach dialogs are kept whole the same way. A scale typed as 0 in an Attach dialog is refused with "Value must be positive
+  and nonzero." and the dialog stays open, where it was silently read as 1.
+- **FIXED.** BLOCK and WBLOCK keep the base point exactly as picked: after Pick point the dialog showed 1234.57, 987.65 for a point
+  at 1234.5678, 987.6543 and the block was made at the rounded point (up to 5 mm off in a drawing in metres). The point is read
+  from the boxes only where one was edited.
+- **FIXED.** FIND's Replace after Find what or an option was changed no longer replaces in the result found for the old text: it
+  searches again first, and with no match it records no undo step and leaves the drawing unmodified.
+- **FIXED.** OK and Apply in Global settings keep the recent files, command uses and plugin setting values recorded while the
+  dialog was open (by Remote, MCP or a tool), instead of putting back those it opened with.
+- **FIXED.** The sheet set dialogs say "The sheet is no longer in the sheet set." (or "subset") on OK when another copy took it out
+  of the file, instead of raising an error, and a sheet set file that cannot be read again as a dialog opens shows the set as it
+  was last read with a yellow notice instead of failing to open.
 - **FIXED.** The Intersection snap no longer shows at the sample points of a spline or an ellipse: two pieces of one curve drawn
   in pieces that meet end to end are not a crossing (an ellipse 200 by 100 gave Intersection at any of its 180 sample points
   under the cursor). A spline that crosses itself still gives Intersection at the crossing, and so does any other object

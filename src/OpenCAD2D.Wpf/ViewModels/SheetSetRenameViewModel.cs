@@ -253,7 +253,7 @@ namespace OpenCAD2D.Wpf
             }
 
             Commit(
-                set => ((CadSheetSetSheet)set.Find(id)).RenameAndRenumber(number, title, layoutName, fileName),
+                set => Part<CadSheetSetSheet>(set, id, "sheet").RenameAndRenumber(number, title, layoutName, fileName),
                 drawings,
                 renamed ? id : null
             );
