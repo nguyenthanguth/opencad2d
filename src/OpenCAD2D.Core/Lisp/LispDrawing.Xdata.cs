@@ -403,6 +403,18 @@ namespace OpenCAD2D.Lisp
                     );
                 }
 
+                // A real that is no number, or a control character in a name or a layer (a 1000 string takes it in caret form): nil.
+                foreach (KeyValuePair<string, List<KeyValuePair<int, object>>> application in applications)
+                {
+                    foreach (KeyValuePair<int, object> entry in application.Value)
+                    {
+                        if (!LispEntityData.IsStorable(string.Empty, entry.Key, entry.Value))
+                        {
+                            return false;
+                        }
+                    }
+                }
+
                 foreach (KeyValuePair<string, List<KeyValuePair<int, object>>> application in applications)
                 {
                     if (!IsRegistered(document, application.Key))

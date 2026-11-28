@@ -148,6 +148,83 @@ namespace OpenCAD2D.Lisp
         internal static bool IsPointStart(int code) =>
             (code >= 10 && code <= 18) || (code >= 110 && code <= 112) || code == 210 || (code >= 1010 && code <= 1013);
 
+        /// <summary>Whether a code can hold the words of a text in some record: 1, 3 and 300 to 309. Whether it does is <see cref="IsText"/>.</summary>
+        private static bool MayHoldText(int code) => code == 1 || code == 3 || (code >= 300 && code <= 309);
+
+        /// <summary>
+        /// Whether a group of a record holds the words of a text, which a file writes in caret form (<c>a^Jb</c> for a line break, a
+        /// tab <c>^I</c>, a caret as <c>^</c> and a space) and AutoCAD's list gives back as the characters: group 1 of a TEXT, an
+        /// ATTRIB, an ATTDEF, a TOLERANCE and an MTEXT (with its chunks, group 3), groups 1, 3 and 300 to 309 of an XRECORD, and the
+        /// strings of extended data (<paramref name="type"/> empty, group 1000). Groups 1 and 3 of the other records hold names and
+        /// paths (an IMAGEDEF's file, a DIMENSION's style, a font file), which are kept as they are.
+        /// </summary>
+        private static bool IsText(string type, int code)
+        {
+            switch (type)
+            {
+                case "":
+                    return code == 1000;
+                case "XRECORD":
+                    return MayHoldText(code);
+                case "MTEXT":
+                    return code == 1 || code == 3;
+                case "TEXT":
+                case "ATTRIB":
+                case "ATTDEF":
+                case "TOLERANCE":
+                    return code == 1;
+                default:
+                    return false;
+            }
+        }
+
+        /// <summary>
+        /// Whether the value of a group can be written to a record of a type as it is: a real that is a number, a string with no
+        /// control character unless the group holds a text (which is written in caret form).
+        /// </summary>
+        internal static bool IsStorable(string type, int code, object value)
+        {
+            switch (value)
+            {
+                case double real:
+                    return IsFinite(real);
+                case double[] point:
+                    return Array.TrueForAll(point, IsFinite);
+                case string text:
+                    return IsText(type ?? string.Empty, code) || !HasControl(text);
+                default:
+                    return true;
+            }
+        }
+
+        /// <summary>Whether every group of a list can be written to a record of a type as it is (<see cref="IsStorable"/>).</summary>
+        internal static bool CanWrite(string type, IEnumerable<KeyValuePair<int, object>> pairs)
+        {
+            foreach (KeyValuePair<int, object> pair in pairs)
+            {
+                if (pair.Key >= 0 && !IsStorable(type, pair.Key, pair.Value))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>Whether a text has a control character, which no group that is not text can hold in one line of a file.</summary>
+        private static bool HasControl(string text)
+        {
+            foreach (char c in text)
+            {
+                if (c < ' ')
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         /// <summary>
         /// Whether the angles of a type, its groups 50 to 58, are written in degrees by the file and given in radians by
         /// <c>entget</c>: ARC, TEXT, ATTRIB, ATTDEF, INSERT, DIMENSION and HATCH (its pattern angle 52, the angle of each pattern
@@ -306,7 +383,7 @@ namespace OpenCAD2D.Lisp
                     continue;
                 }
 
-                pairs.Add(Pair(code, ValueOf(code, text, radians && IsAngle(code))));
+                pairs.Add(Pair(code, ValueOf(type, code, text, radians && IsAngle(code))));
             }
 
             return pairs;
@@ -359,14 +436,14 @@ namespace OpenCAD2D.Lisp
                     continue;
                 }
 
-                current.Add(Pair(code, ValueOf(code, groups[i].Value, false)));
+                current.Add(Pair(code, ValueOf(string.Empty, code, groups[i].Value, false)));
             }
 
             return applications;
         }
 
         /// <summary>The value of a group of a given code read from the text a file prints for it.</summary>
-        internal static object ValueOf(int code, string text, bool radians)
+        internal static object ValueOf(string type, int code, string text, bool radians)
         {
             switch (KindOf(code))
             {
@@ -385,7 +462,7 @@ namespace OpenCAD2D.Lisp
                 case Kind.Pointer:
                     return new LispEntityName(text.Trim());
                 default:
-                    return text;
+                    return IsText(type, code) ? DxfReader.Carets(text) : text;
             }
         }
 
@@ -1622,7 +1699,7 @@ namespace OpenCAD2D.Lisp
 
             if (IsPointStart(code))
             {
-                return value is double[];
+                return value is double[] point && Array.TrueForAll(point, IsFinite);
             }
 
             switch (KindOf(code))
@@ -1630,13 +1707,17 @@ namespace OpenCAD2D.Lisp
                 case Kind.Whole:
                     return value is int;
                 case Kind.Real:
-                    return value is double || value is int;
+                    return value is int || (value is double real && IsFinite(real));
                 case Kind.Pointer:
                     return value is LispEntityName || value is string;
                 default:
-                    return value is string;
+                    // A text may hold a line break (it is written in caret form); a name or other string may not.
+                    return value is string text && (MayHoldText(code) || !HasControl(text));
             }
         }
+
+        /// <summary>Whether a real is a number a file can hold: not infinite and not NaN.</summary>
+        private static bool IsFinite(double value) => !double.IsNaN(value) && !double.IsInfinity(value);
 
         /// <summary>
         /// The groups of a list written as a record holds them: <paramref name="pairs"/> as codes and the text of their values, a
@@ -1693,7 +1774,13 @@ namespace OpenCAD2D.Lisp
                         groups.Add(new KeyValuePair<int, string>(code, name.Handle));
                         break;
                     default:
-                        groups.Add(new KeyValuePair<int, string>(code, LispPrinter.Store((string)pair.Value)));
+                        string words = LispPrinter.Store((string)pair.Value);
+                        groups.Add(
+                            new KeyValuePair<int, string>(
+                                code,
+                                IsText(type, code) ? DxfReader.InCaretForm(words) : words
+                            )
+                        );
                         break;
                 }
             }

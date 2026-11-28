@@ -110,7 +110,17 @@ namespace OpenCAD2D.Lisp
                 throw new LispException("unable to get ObjectID: " + LispInterpreter.Print(value, true));
             }
 
-            if (session.Document.FindEntity(handle) is DxfCurve curve && !(curve is DxfLeader))
+            // An entity of a block definition is a curve too (the name nentsel gives, or entnext from a block's first entity).
+            DxfItem found = FindItem(session.Document, handle);
+
+            // A record of a table has a handle too, and is no entity: its wrapper is the record, not an entity.
+            if (
+                found != null
+                && !found.IsRemoved
+                && (found.Wrapper == null || found.Wrapper is DxfEntity)
+                && DxfEntity.Of(found) is DxfCurve curve
+                && !(curve is DxfLeader)
+            )
             {
                 return curve;
             }

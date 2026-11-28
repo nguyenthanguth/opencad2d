@@ -379,7 +379,8 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Session(Blank());
             Run(session, "(setq r (vlr-command-reactor nil nil))");
 
-            Assert.Equal("active-document-only", Eval(session, "(vlr-notification r)"));
+            // AutoCAD 2021 (console): (vl-prin1-to-string (vlr-notification r)) is "ACTIVE-DOCUMENT-ONLY", (eq ... (quote active-document-only)) T.
+            Assert.Equal("ACTIVE-DOCUMENT-ONLY", Eval(session, "(vlr-notification r)"));
             Run(session, "(vlr-set-notification r 'all-documents)");
             Assert.Equal("ALL-DOCUMENTS", Eval(session, "(vlr-notification r)"));
         }

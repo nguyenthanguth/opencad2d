@@ -460,6 +460,11 @@ namespace OpenCAD2D.Lisp
                 record[at] = LispEntityData.Pair(2, wanted);
             }
 
+            if (!LispEntityData.CanWrite(table, record))
+            {
+                return null;
+            }
+
             List<KeyValuePair<int, string>> groups = LispEntityData.ToGroups(table, record);
             return s =>
             {
