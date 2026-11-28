@@ -139,6 +139,50 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.False(args.Cancel);
         }
 
+        [Fact]
+        public void AfterTheSessionEndWasAnswered_TheWindowsClosingDoesNotAskAgain_AndLetsTheDrawingsGo()
+        {
+            MainViewModel model = ModelWithChanges();
+            int asked = 0;
+            model.AskSaveAll = documents =>
+            {
+                asked++;
+                return CadSaveChoice.DontSave;
+            };
+            SessionEndingCancelEventArgs args = SessionEnding();
+
+            CadAppHost.SessionEndingHandler(model)(null, args);
+            Assert.False(args.Cancel);
+            Assert.True(model.SessionEndAnswered);
+
+            // The shutdown closes the window, whose Closing asks ConfirmExit.
+            Assert.True(model.ConfirmExit());
+
+            Assert.Equal(1, asked);
+            Assert.False(model.HasDocument);
+        }
+
+        [Fact]
+        public void ASessionEndThatIsCancelled_LeavesNoAnswerBehind_SoTheNextCloseAsks()
+        {
+            MainViewModel model = ModelWithChanges();
+            int asked = 0;
+            model.AskSaveAll = documents =>
+            {
+                asked++;
+                return CadSaveChoice.Cancel;
+            };
+            SessionEndingCancelEventArgs args = SessionEnding();
+
+            CadAppHost.SessionEndingHandler(model)(null, args);
+
+            Assert.True(args.Cancel);
+            Assert.False(model.SessionEndAnswered);
+            Assert.False(model.ConfirmExit());
+            Assert.Equal(2, asked);
+            Assert.True(model.HasDocument);
+        }
+
         // ---- M2: a drawing handed over before the app is ready ----
 
         [Fact]
@@ -268,6 +312,28 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Dispatcher.PushFrame(frame);
 
                 Assert.False(((Point?)box.GetValue(canvas)).HasValue);
+            });
+        }
+
+        [Fact]
+        public void ABoxPressWhileTheLeftButtonIsStillHeld_SurvivesAMiddleButtonPanThatEnds()
+        {
+            OnCanvas(canvas =>
+            {
+                FieldInfo box = typeof(CadCanvas).GetField("_boxFrom", BindingFlags.Instance | BindingFlags.NonPublic);
+                canvas.LeftButtonHeld = () => true;
+                CanvasMouseTests.Mouse(canvas, UIElement.MouseMoveEvent, new Point(20, 20));
+                CanvasMouseTests.Mouse(canvas, UIElement.MouseDownEvent, new Point(20, 20));
+                CanvasMouseTests.Mouse(canvas, UIElement.MouseDownEvent, new Point(20, 20), MouseButton.Middle);
+                CanvasMouseTests.Mouse(canvas, UIElement.MouseUpEvent, new Point(20, 20), MouseButton.Middle);
+
+                // The middle button's release of the capture reaches the canvas.
+                LoseCapture(canvas);
+                var frame = new DispatcherFrame();
+                canvas.Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => frame.Continue = false));
+                Dispatcher.PushFrame(frame);
+
+                Assert.True(((Point?)box.GetValue(canvas)).HasValue);
             });
         }
 

@@ -251,6 +251,11 @@ namespace OpenCAD2D.Wpf
             // are asked about here, and the end of the session is stopped where the answer is Cancel, as AutoCAD stops it.
             app.SessionEnding += SessionEndingHandler(model);
 
+            // A session end another program vetoes is not reported: the answer is forgotten when the window is next activated or used.
+            window.Activated += (s, e) => model.SessionEndAnswered = false;
+            window.PreviewKeyDown += (s, e) => model.SessionEndAnswered = false;
+            window.PreviewMouseDown += (s, e) => model.SessionEndAnswered = false;
+
             // What the engine could not work out and went on without (a field that threw) is written to crash.log too, not fatal.
             GeometryHelperLog.Writer = CadCrashLog.LogWriter(null, () => model.Session?.LastCommandName);
 
@@ -432,7 +437,13 @@ namespace OpenCAD2D.Wpf
         /// <param name="model">The view model of the window.</param>
         /// <returns>The handler.</returns>
         internal static SessionEndingCancelEventHandler SessionEndingHandler(MainViewModel model) =>
-            (s, e) => e.Cancel = !model.AskSaveBeforeExit();
+            (s, e) =>
+            {
+                e.Cancel = !model.AskSaveBeforeExit();
+
+                // The shutdown that follows closes the window, whose own question is not asked a second time.
+                model.SessionEndAnswered = !e.Cancel;
+            };
 
         /// <summary>
         /// Brings the window to the front for a drawing handed over: restored if minimized, then activated. The start that

@@ -1671,10 +1671,16 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>A press of the left button that no longer holds the mouse and was not ended by a button-up: dropped.</summary>
+        /// <summary>Says whether the left button is held now; the test of <see cref="DropPressWithoutCapture"/>, replaceable in a test.</summary>
+        internal Func<bool> LeftButtonHeld { get; set; } = () => Mouse.LeftButton == MouseButtonState.Pressed;
+
+        /// <summary>
+        /// A press of the left button that no longer holds the mouse and was not ended by a button-up: dropped. Where the left
+        /// button is still held (the capture went to a middle-button pan that ended) the press goes on.
+        /// </summary>
         private void DropPressWithoutCapture()
         {
-            if (!IsMouseCaptured && (_gripPress.HasValue || (_boxFrom.HasValue && !_boxOpen)))
+            if (!IsMouseCaptured && !LeftButtonHeld() && (_gripPress.HasValue || (_boxFrom.HasValue && !_boxOpen)))
             {
                 CancelGesture();
             }
