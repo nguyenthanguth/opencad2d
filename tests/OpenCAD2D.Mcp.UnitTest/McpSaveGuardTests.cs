@@ -86,5 +86,20 @@ namespace OpenCAD2D.Mcp.UnitTest
             Assert.Contains("full path", open);
             Assert.False(File.Exists(Path.GetFullPath("x.pdf")));
         }
+
+        [Fact]
+        public async Task Save_with_a_path_ending_in_dwt_writes_a_template_that_opens_as_a_drawing()
+        {
+            string folder = TestFolder.Make("savedwt");
+            string path = Drawings.Plate(folder);
+            string template = Path.Combine(folder, "plan.dwt");
+            await using McpHarness harness = await McpHarness.StartAsync(new McpOptions { File = path });
+
+            JsonNode saved = await harness.CallAsync("save", ("path", template));
+
+            Assert.Equal(template, (string)saved["path"]);
+            Assert.Equal(4, CadDocument.Open(template).ModelSpace.Block.Count(e => !e.IsErased));
+            Assert.Equal('A', (char)File.ReadAllBytes(template)[0]);
+        }
     }
 }

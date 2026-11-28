@@ -123,7 +123,7 @@ namespace OpenCAD2D.Mcp
         {
             if (string.IsNullOrWhiteSpace(path))
             {
-                throw new ArgumentException("Give the path of the .dxf or .dwg file to write.");
+                throw new ArgumentException("Give the path of the .dxf, .dwg or .dwt file to write.");
             }
 
             string given = path.Trim();
@@ -136,9 +136,12 @@ namespace OpenCAD2D.Mcp
             else if (
                 !string.Equals(current, ".dxf", StringComparison.OrdinalIgnoreCase)
                 && !string.Equals(current, ".dwg", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(current, ".dwt", StringComparison.OrdinalIgnoreCase)
             )
             {
-                throw new ArgumentException("A drawing is saved as .dxf or .dwg, not " + current + ": " + given + ".");
+                throw new ArgumentException(
+                    "A drawing is saved as .dxf, .dwg or .dwt, not " + current + ": " + given + "."
+                );
             }
 
             string full = FullPath(given);

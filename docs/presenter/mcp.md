@@ -77,7 +77,7 @@ so when it is gone.
 - Files are written by `save` (the drawing's own file, which is in the folder it was opened from, or the path the agent gives
   it), by `save_as`, `plot_pdf`, `export_svg` and `export_to_file` (the path the agent gives; a file that
   is there is refused unless `overwrite` is true), and by `dump_drawing`, which writes only inside the debug folder.
-  `save` with a path is guarded as the others are: only `.dxf` and `.dwg` (`.dxf` is added where there is no extension; a
+  `save` with a path is guarded as the others are: only `.dxf`, `.dwg` and `.dwt` (a template, written as a DWG; `.dxf` is added where there is no extension; a
   `.pdf`, a `.txt` or any other is refused), and a file that is there (the plot of the sheet, another drawing) is refused
   unless `overwrite` is true. The drawing's own file needs no `overwrite`: that is what `save` is for.
 - A path the agent gives is a full path (`C:\plans\A-101.dxf`). A relative one is refused, with a sentence that asks for a
@@ -124,7 +124,7 @@ tools act on handles wherever they are.
 |---|---|
 | `open_drawing(path, discard=)` | opens a DXF or DWG file as the drawing the tools work on |
 | `new_drawing(discard=)` | makes a blank drawing (AutoCAD 2013 format, layer 0 only) |
-| `save(path=, overwrite=)` | saves to the drawing's file, or to the full path `path` (a name ending in `.dwg` is written as a DWG, `.dxf` or no extension as a DXF; any other extension is refused), which it is known by from then on. A file that is there is refused unless `overwrite` is `true`. The only tool that writes the drawing's own file |
+| `save(path=, overwrite=)` | saves to the drawing's file, or to the full path `path` (a name ending in `.dwg` is written as a DWG, `.dwt` as a DWG drawing template, `.dxf` or no extension as a DXF; any other extension is refused), which it is known by from then on. A file that is there is refused unless `overwrite` is `true`. The only tool that writes the drawing's own file |
 | `info(layout=)` | name, file, units, layouts, the box everything of the layout is drawn in, the entity count of each kind |
 | `list_layers`, `list_text_styles`, `list_dimension_styles`, `list_blocks` | the names the drawing has, with their key settings (`list_blocks` gives the blocks an INSERT can place: no layouts, anonymous blocks, external references or `xref\|block` records) |
 | `query_entities(kinds=, layers=, box=, layout=, page=, page_size=)` | handle, kind, layer, key geometry and drawn box of each entity, in the order the drawing draws them |

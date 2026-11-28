@@ -6,7 +6,7 @@ Older versions, from 2.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 - **FIXED.** The MCP `save` with a path no longer replaces any file it is given: `save path "C:\plans\A-101.pdf"` over the plot of
   that sheet wrote DXF text into the PDF, and `save path "...\other.dxf"` replaced another drawing, with no question. It now takes
-  only `.dxf` and `.dwg` (`.dxf` where there is no extension) and refuses a file that is there ("is there already") unless the new
+  only `.dxf`, `.dwg` and `.dwt` (`.dxf` where there is no extension) and refuses a file that is there ("is there already") unless the new
   argument `overwrite` is `true`, as `save_as`, `plot_pdf` and the other writers do; the drawing's own file needs no `overwrite`.
 - **FIXED.** The MCP file tools (`save`, `save_as`, `plot_pdf`, `export_svg`, `export_to_file`, `open_drawing`, `check_standard`,
   `compare_drawings`) refuse a relative path with "Give a full path": it was read from the folder the client started the server in
