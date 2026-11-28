@@ -162,6 +162,49 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void ThePublishListOfAMaximizedDrawing_PlotsACopyOfTheLayoutAsItWas_AndTheLiveDrawingIsLeftAlone()
+        {
+            CadDocument document = WithViewports(out CadCommandSession session, out string first, out string second);
+            CadSpace layout = document.CurrentSpace;
+            var list = new CadPublishList(document);
+            list.AddCurrentDrawing();
+            string normal = Pdf(document, layout);
+            Run(session, "VPMAX", (object)new[] { first });
+            CadUndoStep undo = document.NextUndo;
+            CadPublishSheet sheet = list.Sheets.Single(s => s.LayoutName == layout.Name);
+
+            using (list.UsingMinimizedCopies())
+            {
+                Assert.NotSame(document, sheet.Document);
+                Assert.Equal(layout.Name, sheet.Space.Name);
+                Assert.Equal(normal, Pdf(sheet.Document, sheet.Space));
+
+                // No hold is open on the live drawing: it is maximized, and an edit of it now is not overwritten after.
+                Assert.True(Entity<DxfViewport>(document, first).Width > 300.0);
+                Assert.False(Entity<DxfViewport>(document, second).On);
+            }
+
+            Assert.Same(document, sheet.Document);
+            Assert.Same(layout, sheet.Space);
+            Assert.Same(undo, document.NextUndo);
+            Assert.Equal(first, document.MaximizedViewportHandle);
+            Assert.True(Entity<DxfViewport>(document, first).Width > 300.0);
+        }
+
+        [Fact]
+        public void ThePublishListOfADrawingWithNothingMaximized_KeepsItsSheetsOnTheLiveDrawing()
+        {
+            CadDocument document = WithViewports(out _, out _, out _);
+            var list = new CadPublishList(document);
+            list.AddCurrentDrawing();
+
+            using (list.UsingMinimizedCopies())
+            {
+                Assert.All(list.Sheets, s => Assert.Same(document, s.Document));
+            }
+        }
+
+        [Fact]
         public async Task HoldsTakenOnWorkerThreads_NestInsideTheOneTheWindowTook_AndTheLayoutIsMaximizedAgainAfterTheLast()
         {
             CadDocument document = WithViewports(out CadCommandSession session, out string first, out string second);

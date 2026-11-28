@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
@@ -72,26 +71,12 @@ namespace OpenCAD2D.Wpf
                     TaskScheduler.Default
                 );
             };
-            // The sheets' drawings are held minimized here on the window's thread, before the worker starts and until it is
-            // done, so that the worker only nests inside holds taken: a viewport VPMAX has maximized is published as it was.
-            var holds = new List<IDisposable>();
-
-            try
+            // A drawing with a viewport VPMAX has maximized is published from a copy made here, on this thread, of the layout as it
+            // was before; the worker never touches the live drawing, and no hold stays open while the window goes on.
+            using (list.UsingMinimizedCopies())
             {
-                foreach (CadDocument document in list.Sheets.Select(s => s.Document).Where(d => d != null).Distinct())
-                {
-                    holds.Add(document.MinimizedForOutput());
-                }
-
                 window.ShowDialog();
                 return run.GetAwaiter().GetResult();
-            }
-            finally
-            {
-                foreach (IDisposable hold in holds)
-                {
-                    hold.Dispose();
-                }
             }
         }
 

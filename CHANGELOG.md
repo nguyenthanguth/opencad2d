@@ -41,9 +41,10 @@ Older versions, from 2.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 - **FIXED.** LAYDEL, LAYMRG, the Layer manager's Delete and LAYWALK's Purge Layers delete a layer frozen in a viewport, thawing it
   there in the same undo step (which one undo takes back), as LAYTRANS does; before they failed with "The layer TMP is pointed at by
   an object of the file", and in LAYWALK the failure took back the layers purged before it and the walk's own switches.
-- **FIXED.** A layer filter expression that comes to more than 10 000 alternatives once AND is distributed over OR, or nests
-  brackets deeper than 64, or to more than 100 000 rules in all, is no expression: thirty groups `(NAME=="a" OR NAME=="b") AND ...` from a crafted DXF needed over a billion
-  lists and froze the Layer manager.
+- **FIXED.** A layer filter expression is no expression where it comes to more than 10 000 alternatives once AND is distributed
+  over OR (fourteen groups of two joined by AND), to more than 100 000 rules counted over all its alternatives (fifty-one chains of
+  2 000 ANDs joined by OR), or where its brackets nest deeper than 64: thirty groups `(NAME=="a" OR NAME=="b") AND ...` from a crafted
+  DXF needed over a billion lists and froze the Layer manager.
 - **FIXED.** `CadViewportLayerEditor.SetColor` and `SetTransparency` throw `ArgumentNullException` for a null drawing, as their
   documentation says, instead of refusing it as one older than AutoCAD 2004.
 

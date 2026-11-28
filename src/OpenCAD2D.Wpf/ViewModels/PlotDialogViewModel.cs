@@ -1097,7 +1097,47 @@ namespace OpenCAD2D.Wpf
         public double OrientationAngle => (_settings.Landscape ? 0.0 : 90.0) + (_settings.UpsideDown ? 180.0 : 0.0);
 
         /// <summary>Gets the plot as the dialog lays it on its sheet now.</summary>
-        public CadPlotPage Page => CadPlotPage.Compute(Document, Space, _settings, _job.Display);
+        public CadPlotPage Page
+        {
+            get
+            {
+                if (_pageHolds == 0)
+                {
+                    return CadPlotPage.Compute(Document, Space, _settings, _job.Display);
+                }
+
+                return _heldPage ?? (_heldPage = CadPlotPage.Compute(Document, Space, _settings, _job.Display));
+            }
+        }
+
+        /// <summary>How many refreshes are running; the page is laid once for all of them, as the settings do not change in them, and not kept after.</summary>
+        private int _pageHolds;
+
+        private CadPlotPage _heldPage;
+
+        /// <summary>Runs a refresh with the page laid once: it reads the page a dozen times, each a layout drawn again where a viewport is maximized.</summary>
+        private void WithPageHeld(Action refresh)
+        {
+            _pageHolds++;
+
+            try
+            {
+                refresh();
+            }
+            finally
+            {
+                if (--_pageHolds == 0)
+                {
+                    _heldPage = null;
+                }
+            }
+        }
+
+        private void Refresh() => WithPageHeld(RefreshAll);
+
+        private void RefreshScale() => WithPageHeld(RefreshScaleOnly);
+
+        private void RefreshPicture() => WithPageHeld(RefreshPictureOnly);
 
         /// <summary>Gets whether there is something to plot.</summary>
         public bool CanPlot => !Page.IsEmpty;
@@ -1454,7 +1494,7 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Every field read again from the settings, the offsets and a fitted scale as the sheet now gives them.</summary>
-        private void Refresh()
+        private void RefreshAll()
         {
             RefreshScale();
             CadPlotPage page = Page;
@@ -1496,7 +1536,7 @@ namespace OpenCAD2D.Wpf
             RefreshPicture();
         }
 
-        private void RefreshScale()
+        private void RefreshScaleOnly()
         {
             if (_settings.FitToPaper)
             {
@@ -1519,7 +1559,7 @@ namespace OpenCAD2D.Wpf
             RefreshPicture();
         }
 
-        private void RefreshPicture()
+        private void RefreshPictureOnly()
         {
             Raise(nameof(SheetWidthText));
             Raise(nameof(SheetHeightText));

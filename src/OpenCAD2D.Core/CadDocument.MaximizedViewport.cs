@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -182,6 +183,9 @@ namespace OpenCAD2D
 
             return result;
         }
+
+        /// <summary>Gets whether any layout has a viewport maximized that VPMIN has not taken back.</summary>
+        internal bool HasMaximizedLayout => AllSpaces.Any(s => MaximizedOf(s) != null);
 
         /// <summary>How many outputs hold the layouts minimized now; the layouts are maximized again when the last lets go.</summary>
         private int _minimizedHolds;

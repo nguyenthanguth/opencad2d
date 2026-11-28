@@ -591,6 +591,92 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Points the sheets of a drawing that has a viewport maximized (VPMAX) at a copy of it, for a publish that runs on a worker
+        /// thread: the copy is made here, on the calling thread, as the drawing's text under a short
+        /// <see cref="CadDocument.MinimizedForOutput"/> (the layout as it was before VPMAX), and the hold is let go at once, so
+        /// that the worker never touches the live drawing and no hold stays open while edits of the window or of Remote go on. A
+        /// drawing with no viewport maximized is left as it is. Disposing puts the sheets back on the live drawings.
+        /// </summary>
+        /// <returns>What puts the sheets back.</returns>
+        internal IDisposable UsingMinimizedCopies()
+        {
+            var copies = new Dictionary<CadDocument, CadDocument>();
+            var swapped = new List<Swap>();
+
+            foreach (CadPublishSheet sheet in _sheets)
+            {
+                CadDocument live = sheet.Document;
+
+                if (live == null || sheet.Space == null || !live.HasMaximizedLayout)
+                {
+                    continue;
+                }
+
+                if (!copies.TryGetValue(live, out CadDocument copy))
+                {
+                    using (live.MinimizedForOutput())
+                    {
+                        copy = CadDocument.From(DxfDatabase.Parse(live.Database.ToText()), live.FileName);
+                    }
+
+                    copies[live] = copy;
+                }
+
+                CadSpace space = copy.Spaces.FirstOrDefault(s =>
+                    string.Equals(s.Name, sheet.Space.Name, StringComparison.OrdinalIgnoreCase)
+                );
+
+                if (space != null)
+                {
+                    swapped.Add(new Swap(sheet, live, sheet.Space));
+                    sheet.Document = copy;
+                    sheet.Space = space;
+                }
+            }
+
+            return new SheetsOnCopies(swapped);
+        }
+
+        /// <summary>A sheet and the live drawing and space it was pointed away from.</summary>
+        private sealed class Swap
+        {
+            internal Swap(CadPublishSheet sheet, CadDocument document, CadSpace space)
+            {
+                Sheet = sheet;
+                Document = document;
+                Space = space;
+            }
+
+            internal CadPublishSheet Sheet { get; }
+
+            internal CadDocument Document { get; }
+
+            internal CadSpace Space { get; }
+        }
+
+        /// <summary>The sheets pointed at copies, and the way back to the live drawings.</summary>
+        private sealed class SheetsOnCopies : IDisposable
+        {
+            private readonly List<Swap> _swapped;
+
+            internal SheetsOnCopies(List<Swap> swapped)
+            {
+                _swapped = swapped;
+            }
+
+            public void Dispose()
+            {
+                foreach (Swap swap in _swapped)
+                {
+                    swap.Sheet.Document = swap.Document;
+                    swap.Sheet.Space = swap.Space;
+                }
+
+                _swapped.Clear();
+            }
+        }
+
+        /// <summary>
         /// Says what a publish does with each sheet, in the order of the list. A sheet not loaded, or whose plot area is empty,
         /// is passed over (<see cref="CadPublishStep.Skipped"/>). With <see cref="CadPublishTo.Pdf"/> every other sheet is
         /// plotted by its page setup to a PDF: one file for all (<see cref="MultiSheetFile"/>), or a file each
