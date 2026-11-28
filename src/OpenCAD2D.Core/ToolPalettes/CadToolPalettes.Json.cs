@@ -50,9 +50,16 @@ namespace OpenCAD2D
 
             try
             {
+                byte[] bytes = Encoding.UTF8.GetBytes(text ?? string.Empty);
+
+                if (!CadSettingsFile.IsWhole(bytes))
+                {
+                    throw new XmlException("The text ends before its objects and arrays close.");
+                }
+
                 using (
                     XmlDictionaryReader reader = JsonReaderWriterFactory.CreateJsonReader(
-                        Encoding.UTF8.GetBytes(text ?? string.Empty),
+                        bytes,
                         XmlDictionaryReaderQuotas.Max
                     )
                 )
@@ -60,7 +67,11 @@ namespace OpenCAD2D
                     root = XElement.Load(reader);
                 }
             }
-            catch (Exception exception) when (exception is XmlException || exception is ArgumentException)
+            catch (Exception exception)
+                when (exception is XmlException
+                    || exception is ArgumentException
+                    || exception is InvalidOperationException
+                )
             {
                 problem = "It is not JSON: " + exception.Message;
                 return false;
@@ -114,6 +125,7 @@ namespace OpenCAD2D
                 GeometryHelperLog.Warn(
                     "CadToolPalettes: " + path + " does not read; the starter palettes are used: " + problem
                 );
+                CadSettingsFile.KeepAside(path);
             }
             catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
             {
@@ -121,6 +133,7 @@ namespace OpenCAD2D
                     "CadToolPalettes: " + path + " does not read; the starter palettes are used.",
                     exception
                 );
+                CadSettingsFile.KeepAside(path);
             }
 
             return CreateStarter();
@@ -187,7 +200,7 @@ namespace OpenCAD2D
             }
 
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path)));
-            File.WriteAllText(path, text, new UTF8Encoding(false));
+            CadSettingsFile.Write(path, text, new UTF8Encoding(false));
         }
 
         private static string Write(IReadOnlyList<CadToolPalette> palettes, int active)
