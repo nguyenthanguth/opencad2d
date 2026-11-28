@@ -18,8 +18,9 @@ Older versions, from 2.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 - **FIXED.** A DIESEL field with an argument out of range (`$(index,1e20,abc)`, `$(edtime,1e12,YYYY)`) threw while the drawing
   opened. A negative index, a division by nought and a date past what a date holds now give AutoCAD's error text
   (` $(INDEX,??) `, ` $(/,??) `, ` $(EDTIME,??) `); an index past the list gives nothing, as before. An expression that
-  evaluates itself (a file name `$(eval,$(getvar,dwgname))`) and a formula or DIESEL text nested tens of thousands deep end
-  at 256 levels instead of overflowing the stack.
+  evaluates itself (a file name `$(eval,$(getvar,dwgname))`) ends after 256 levels, and a formula nested more than about 128 brackets deep (each bracket counts twice) is no formula, instead of
+  overflowing the stack.
+- **FIXED.** A field, a table or a drawing whose fields could not be worked out and was skipped is written to `crash.log` (not fatal, "Caught by: GeometryHelperLog.Err"), not only to the trace; the code pages Import Text and TABLEEXPORT need are registered by the engine itself, in the MCP server and the Python wheel as in the app.
 - **FIXED.** The Angle field of a line that points down is between 0 and 2 pi, as AutoCAD's (a line from (30, 40) to (0, 0)
   shows 233.13 degrees, not -126.87).
 - **FIXED.** ANNOAUTOSCALE 3 gives the scale to the objects on layers that are not locked, off and frozen ones too, and not to

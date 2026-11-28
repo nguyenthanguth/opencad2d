@@ -579,6 +579,13 @@ namespace OpenCAD2D
             /// </summary>
             private void Raw(byte b)
             {
+                // A byte of the fallback of a \uN is one of the \ucN skipped, the two bytes of a pair being two.
+                if (_skipLetters > 0)
+                {
+                    _skipLetters--;
+                    return;
+                }
+
                 int page = PageOf(_format.Font >= 0 ? _format.Font : _defaultFont);
                 Encoding encoding = page == 1252 ? null : CadCodePages.Get(page);
 
@@ -597,7 +604,8 @@ namespace OpenCAD2D
                 _bytes.Add(b);
                 _bytesPage = page;
 
-                if (!IsDoubleByte(page))
+                // A byte that leads a pair waits for its second; any other is a letter by itself.
+                if (!IsLead(page, b) || _bytes.Count == 2)
                 {
                     FlushBytes();
                 }
@@ -605,6 +613,11 @@ namespace OpenCAD2D
 
             private static bool IsDoubleByte(int page) =>
                 page == 932 || page == 936 || page == 949 || page == 950 || page == 1361;
+
+            /// <summary>Whether a byte starts a pair of a double-byte page: 0x81 to 0x9F and 0xE0 to 0xFC of Shift-JIS, 0x81 to 0xFE of the others.</summary>
+            private static bool IsLead(int page, byte b) =>
+                IsDoubleByte(page)
+                && (page == 932 ? (b >= 0x81 && b <= 0x9F) || (b >= 0xE0 && b <= 0xFC) : b >= 0x81 && b <= 0xFE);
 
             private void FlushBytes()
             {
@@ -672,6 +685,14 @@ namespace OpenCAD2D
             /// <summary>A letter of the text: of a font name or a colour table where one is being read.</summary>
             private void Letter(char c)
             {
+                // The second byte of a pair written as it is (\'83e is the e of Shift-JIS 0x8365) is not a letter of its own.
+                if (_bytes.Count == 1 && c >= 0x40 && c <= 0xFF)
+                {
+                    _bytes.Add((byte)c);
+                    FlushBytes();
+                    return;
+                }
+
                 FlushBytes();
 
                 // The one letter after \uN that older readers show in its place is not the text.

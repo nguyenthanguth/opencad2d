@@ -570,7 +570,7 @@ namespace OpenCAD2D
                 // One text that cannot be worked out (a bad format, a DIESEL call out of range) is skipped; the rest go on.
                 catch (Exception exception) when (!(exception is OutOfMemoryException))
                 {
-                    GeometryHelperLog.Warn("CadFields: the fields of " + handle + " were not updated.", exception);
+                    GeometryHelperLog.Err("CadFields: the fields of " + handle + " were not updated.", exception);
                 }
             }
 
@@ -589,7 +589,7 @@ namespace OpenCAD2D
                     }
                     catch (Exception exception) when (!(exception is OutOfMemoryException))
                     {
-                        GeometryHelperLog.Warn(
+                        GeometryHelperLog.Err(
                             "CadFields: the fields of the table " + handle + " were not updated.",
                             exception
                         );

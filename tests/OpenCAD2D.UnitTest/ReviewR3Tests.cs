@@ -656,6 +656,54 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("café “q”", CadMTextImport.FromRtf(western, 2.5).Paragraphs[0].Text);
         }
 
+        private const string Japanese =
+            "{\\rtf1\\ansi\\ansicpg932\\deff0{\\fonttbl{\\f0\\fnil\\fcharset128 MS Gothic;}}\\f0";
+
+        [Fact]
+        public void TheFallbackBytesOfAUnicodeLetter_AreSkippedAsBytes_WhateverTheCodePageMakesOfThem()
+        {
+            // \uc2: the two bytes of the pair after ስ4 stand in for it, and the letter after them is the text's.
+            Assert.Equal(
+                "あabc",
+                CadMTextImport.FromRtf(Japanese + "\\uc2\\u12354\\'82\\'a0abc\\par}", 2.5).Paragraphs[0].Text
+            );
+            Assert.Equal(
+                "あいx",
+                CadMTextImport
+                    .FromRtf(Japanese + "\\uc2\\u12354\\'82\\'a0\\u12356\\'82\\'a2x\\par}", 2.5)
+                    .Paragraphs[0]
+                    .Text
+            );
+
+            // The skip does not carry over a paragraph: it was used up by the pair.
+            CadMTextContent content = CadMTextImport.FromRtf(Japanese + "\\uc2\\u12354\\'82\\'a0\\par abc\\par}", 2.5);
+            Assert.Equal("あ", content.Paragraphs[0].Text);
+            Assert.Equal("abc", content.Paragraphs[1].Text);
+
+            // \uc1 with one byte of a single-byte page.
+            Assert.Equal(
+                "Жz",
+                CadMTextImport
+                    .FromRtf(
+                        "{\\rtf1\\ansi\\ansicpg1251\\deff0{\\fonttbl{\\f0\\fnil\\fcharset204 Arial;}}\\f0\\uc1\\u1046\\'c6z\\par}",
+                        2.5
+                    )
+                    .Paragraphs[0]
+                    .Text
+            );
+        }
+
+        [Fact]
+        public void ATrailByteWrittenAsItIs_CompletesThePairOfItsLeadByte()
+        {
+            // 0x83 0x65 is Shift-JIS katakana TE; the second byte comes as the letter e.
+            Assert.Equal("テ", CadMTextImport.FromRtf(Japanese + " \\'83e\\par}", 2.5).Paragraphs[0].Text);
+            Assert.Equal("テx", CadMTextImport.FromRtf(Japanese + " \\'83\\'65x\\par}", 2.5).Paragraphs[0].Text);
+
+            // A byte that leads no pair is a letter by itself, and the letter after it is not taken as its trail.
+            Assert.Equal("Ax", CadMTextImport.FromRtf(Japanese + " \\'41x\\par}", 2.5).Paragraphs[0].Text);
+        }
+
         [Fact]
         public void ATextFileThatIsNotUtf8_IsReadInTheSystemsAnsiCodePage()
         {

@@ -1,4 +1,6 @@
 using System;
+using System.IO;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -6,13 +8,43 @@ namespace OpenCAD2D
 {
     /// <summary>
     /// The Windows code pages by number, and the system's ANSI one. <see cref="Encoding.Default"/> is not the second: it is the
-    /// ANSI page on .NET Framework but UTF-8 on .NET 8. A page .NET (Core) has not been given (the app registers the code pages
-    /// provider at its start, a test host may not) is none.
+    /// ANSI page on .NET Framework but UTF-8 on .NET 8. .NET (Core) knows only a few pages until its code pages provider is
+    /// registered, so the first use of this class registers it (found by name, as it is in the shared framework of .NET 8 and
+    /// there is nothing to register on .NET Framework, which holds every page already), in any host: the app, the MCP server,
+    /// the Python wheel, a test.
     /// </summary>
     internal static class CadCodePages
     {
+        static CadCodePages() => RegisterProvider();
+
         [DllImport("kernel32.dll")]
         private static extern uint GetACP();
+
+        private static void RegisterProvider()
+        {
+            try
+            {
+                Type type = Type.GetType(
+                    "System.Text.CodePagesEncodingProvider, System.Text.Encoding.CodePages",
+                    false
+                );
+
+                if (type?.GetProperty("Instance")?.GetValue(null) is EncodingProvider provider)
+                {
+                    Encoding.RegisterProvider(provider);
+                    return;
+                }
+            }
+            catch (Exception exception)
+                when (exception is ArgumentException
+                    || exception is TargetInvocationException
+                    || exception is IOException
+                    || exception is NotSupportedException
+                )
+            {
+                // A host without the provider keeps the pages it has.
+            }
+        }
 
         /// <summary>The system's ANSI code page, 1252 on a Western system and 1258 on a Vietnamese one.</summary>
         /// <returns>The encoding; null where it cannot be had.</returns>

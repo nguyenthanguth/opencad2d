@@ -2248,8 +2248,8 @@ Insert › Formula (Sum, Average, Count, Cell, Equation) runs EDITTABLECELL, whi
 corners of the range (`Select first corner of table cell range:`, `Select second corner of table cell range:`) or the cell
 or the words of the equation, and writes `=Sum(A3:B4)`, `=B2` or `=A1*B1+2` as AutoCAD 2021 writes a formula (a field of the
 evaluator AcExpr). The cell shows what the formula comes to (a whole number where every number in it is whole, as `=2*3+1`
-is 7), and every formula and field of the table is worked out again after each edit of it, in the order they read one
-another's cells, in the same undo step, and when the drawing is opened or saved by FIELDEVAL; a cell of words in a formula, or a
+is 7), and every formula and field of the table is worked out again after each edit of it (in passes, until none changes a cell, so a formula that reads another's result follows it; the cells of a
+loop are found first), in the same undo step, and when the drawing is opened or saved by FIELDEVAL; a cell of words in a formula, or a
 division by nought, shows `#####`, and so does a formula that reads its own cell, directly or through other formulas (AutoCAD 2021
 does not go round again, so it is the same at every update). Sum, Average and Count take ranges and cells (`Sum(A1:A3, C1)`); an empty cell counts nought
 in a sum and is left out of an average and a count; a range typed past the table is cut to it. Rows and columns put in or taken out of the table

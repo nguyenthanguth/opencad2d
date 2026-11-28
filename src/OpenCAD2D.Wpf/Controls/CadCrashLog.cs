@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Reflection;
@@ -7,6 +8,7 @@ using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
 using GeometryHelper;
+using GeometryHelper.Enums;
 
 namespace OpenCAD2D.Wpf
 {
@@ -122,6 +124,40 @@ namespace OpenCAD2D.Wpf
             GeometryHelperLog.Warn("CadCrashLog: unhandled exception caught by " + source + ".", exception);
             return Write(path, exception, source, last);
         }
+
+        /// <summary>
+        /// The writer the app gives <see cref="GeometryHelperLog.Writer"/>: every message goes to the trace as the default writer
+        /// does, and an <see cref="GeometryHelperLogLevel.Err"/> that comes with an exception, which is what the engine says of a
+        /// field, a table or a document it could not work out and went on without, is written to the crash log as well, marked
+        /// not fatal, so that a developer finds it there.
+        /// </summary>
+        /// <param name="path">The log file; null for <see cref="DefaultPath"/>.</param>
+        /// <param name="lastCommand">Says the command run last, for the log; null for none.</param>
+        /// <returns>The writer.</returns>
+        internal static Action<GeometryHelperLogLevel, string, Exception> LogWriter(
+            string path,
+            Func<string> lastCommand
+        ) =>
+            (level, message, exception) =>
+            {
+                Trace.WriteLine(GeometryHelperLog.Format(level, message, exception), GeometryHelperLog.TraceCategory);
+
+                if (level == GeometryHelperLogLevel.Err && exception != null)
+                {
+                    string last = null;
+
+                    try
+                    {
+                        last = lastCommand?.Invoke();
+                    }
+                    catch (Exception)
+                    {
+                        // The command is only for the log.
+                    }
+
+                    Write(path ?? DefaultPath, exception, "GeometryHelperLog.Err: " + message, last);
+                }
+            };
 
         /// <summary>What the message box says of an exception of the window's thread.</summary>
         internal static string Message(Exception exception, string path)
