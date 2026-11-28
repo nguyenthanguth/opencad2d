@@ -283,23 +283,52 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void TheNestedPick_TakesLayerZeroInsideABlockAsTheLayerOfItsReference()
         {
-            // The inner reference sits on the frozen layer HID, so its circle on layer 0 is not drawn either.
+            // Layer 0 is frozen, but the reference is on VIS: its circle on layer 0 is drawn on VIS, so the pick reaches it.
             var database = new DxfDatabase("AC1027");
             database.LayerTable.Add(new DxfLayerTableRecord { Name = "VIS" });
-            database.LayerTable.Add(new DxfLayerTableRecord { Name = "HID", IsFrozen = true });
-            var inner = new DxfBlockTableRecord { Name = "IN", Origin = new GeoPoint3(0, 0, 0) };
-            database.BlockTable.Add(inner);
-            inner.AppendEntity(new DxfCircle(new GeoPoint3(0, 0, 0), new GeoVector3(0, 0, 1), 1));
-            var outer = new DxfBlockTableRecord { Name = "OUT", Origin = new GeoPoint3(0, 0, 0) };
-            database.BlockTable.Add(outer);
-            var line = new DxfLine(new GeoPoint3(0, -50, 0), new GeoPoint3(100, 50, 0)) { Layer = "VIS" };
-            outer.AppendEntity(line);
-            outer.AppendEntity(new DxfBlockReference(new GeoPoint3(50, 0, 0), inner) { Layer = "HID" });
-            var top = new DxfBlockReference(new GeoPoint3(0, 0, 0), outer);
+            database.LayerTable["0"].IsFrozen = true;
+            var block = new DxfBlockTableRecord { Name = "GB", Origin = new GeoPoint3(0, 0, 0) };
+            database.BlockTable.Add(block);
+            block.AppendEntity(new DxfLine(new GeoPoint3(0, -50, 0), new GeoPoint3(100, 50, 0)) { Layer = "VIS" });
+            var circle = new DxfCircle(new GeoPoint3(50, 0, 0), new GeoVector3(0, 0, 1), 1) { Layer = "0" };
+            block.AppendEntity(circle);
+            var top = new DxfBlockReference(new GeoPoint3(0, 0, 0), block) { Layer = "VIS" };
             database.ModelSpace.AppendEntity(top);
             CadDocument document = CadDocument.From(database, "zero.dxf");
 
-            Assert.Same(line, CadDocument.FindNestedPick(document.Database, top, P(50, 0), 0.5, true));
+            Assert.Same(circle, CadDocument.FindNestedPick(document.Database, top, P(50, 0), 0.5, true));
+        }
+
+        [Fact]
+        public void TwoSplinesOfOneBlockMeetingEndToEnd_GiveAnIntersectionAtTheirJunction()
+        {
+            // Every item of a block carries the handle of its reference, so the handle cannot tell the pieces of one curve.
+            var database = new DxfDatabase("AC1027");
+            var block = new DxfBlockTableRecord { Name = "SS", Origin = new GeoPoint3(0, 0, 0) };
+            database.BlockTable.Add(block);
+
+            foreach (
+                GeoPoint3[] fit in new[]
+                {
+                    new[] { new GeoPoint3(-40, 0, 0), new GeoPoint3(-20, 10, 0), new GeoPoint3(0, 0, 0) },
+                    new[] { new GeoPoint3(0, 0, 0), new GeoPoint3(20, -10, 0), new GeoPoint3(40, 5, 0) },
+                }
+            )
+            {
+                var spline = new DxfSpline();
+                block.AppendEntity(spline);
+                spline.FitData = new DxfFitData(fit, 3, 0.0);
+            }
+
+            database.ModelSpace.AppendEntity(new DxfBlockReference(new GeoPoint3(0, 0, 0), block));
+            CadDocument document = CadDocument.From(database, "ss.dxf");
+            PickIndex index = document.GetPickIndex(document.ModelSpace);
+
+            CadSnapResult result = Intersections().Snap(index, new GeoPoint2(0.01, 0.01), 1.0);
+
+            Assert.Equal(CadSnapKind.Intersection, result.Kind);
+            Assert.Equal(0.0, result.Point.X, 0.05);
+            Assert.Equal(0.0, result.Point.Y, 0.05);
         }
 
         [Fact]

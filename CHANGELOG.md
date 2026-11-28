@@ -13,7 +13,7 @@ Older versions, from 2.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   the first one's undo step (LINE, `(getpoint)`, then CIRCLE and U took back the line as well).
 - **FIXED.** A wild-card pattern with a range back to front (`[Z-A]`) or an empty set (`[~]`) no longer raises an error in Quick
   Select, the Layer Translator filter, FIND, -PURGE and the other commands that take a pattern: `[Z-A]` matches nothing, `[~]` any one
-  character, and `^` inside a set is a letter like the others.
+  character.
 - **FIXED.** SELECTSIMILAR with Name on takes the references of a dynamic block in any state, as AutoCAD does: it compared the
   anonymous block names (`*U12`, `*U13`), so a stretched DOOR was not like the unstretched one.
 - **FIXED.** FILTER's Text Height of an MTEXT is its letter height (group 40), not the height of its box (group 46, 0 for most):

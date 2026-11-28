@@ -1544,7 +1544,19 @@ namespace OpenCAD2D
 
                 if (!inside)
                 {
-                    curves.Add(Curve.Segment(a, b, item.Handle, reach, foot, sampled));
+                    curves.Add(
+                        Curve.Segment(
+                            a,
+                            b,
+                            item.Handle,
+                            reach,
+                            foot,
+                            sampled,
+                            item,
+                            i,
+                            closed && count > 2 ? segments : 0
+                        )
+                    );
                 }
 
                 // Nor Nearest or Perpendicular: AutoCAD 2021 gives them on the sides of a frame's rows alone (probe GHTH2).
@@ -1883,27 +1895,20 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Whether two curves are pieces of one sampled curve (a spline, an ellipse) that meet at a sample vertex.
-        /// Their meeting is no crossing: a piece of an ellipse 30 long runs on into the next one at the sample point,
-        /// and the cursor there is on the ellipse alone. Pieces that do not touch end to end, where a spline crosses
-        /// itself, are left to cross.
+        /// Whether two curves are consecutive pieces of one sampled curve (a spline, an ellipse), meeting at a sample vertex.
+        /// Their meeting is no crossing: a piece of an ellipse 30 long runs on into the next one at the sample point, and the
+        /// cursor there is on the ellipse alone. Pieces that do not touch end to end, where a spline crosses itself, and pieces
+        /// of two curves of one block (which share the handle of the reference) are left to cross.
         /// </summary>
-        private bool NeighbourPieces(Curve a, Curve b)
+        private static bool NeighbourPieces(Curve a, Curve b)
         {
-            if (!a.Sampled || !b.Sampled || a.Radius >= 0.0 || b.Radius >= 0.0)
+            if (!a.Sampled || !b.Sampled || a.Radius >= 0.0 || b.Radius >= 0.0 || !ReferenceEquals(a.Source, b.Source))
             {
                 return false;
             }
 
-            if (!string.Equals(a.Handle, b.Handle, StringComparison.Ordinal))
-            {
-                return false;
-            }
-
-            return (a.B - b.A).Length <= Tolerance.EqualPoint
-                || (a.A - b.B).Length <= Tolerance.EqualPoint
-                || (a.A - b.A).Length <= Tolerance.EqualPoint
-                || (a.B - b.B).Length <= Tolerance.EqualPoint;
+            int apart = Math.Abs(a.Piece - b.Piece);
+            return apart == 1 || (a.ClosedPieces > 0 && apart == a.ClosedPieces - 1);
         }
 
         /// <summary>Where two curves cross; <paramref name="extended"/>, where they would cross run on, segments as endless lines and arcs as whole circles.</summary>
@@ -2249,13 +2254,25 @@ namespace OpenCAD2D
             /// <summary>Whether it is a piece of a curve drawn as a chain (a spline, an ellipse), whose run means nothing.</summary>
             public bool Sampled { get; private set; }
 
+            /// <summary>The display item a piece of a sampled curve is of, null for another curve.</summary>
+            public object Source { get; private set; }
+
+            /// <summary>The number of the piece in its chain.</summary>
+            public int Piece { get; private set; }
+
+            /// <summary>The number of pieces of a closed chain, whose last runs on into its first; nought for an open one.</summary>
+            public int ClosedPieces { get; private set; }
+
             public static Curve Segment(
                 GeoPoint2 a,
                 GeoPoint2 b,
                 string handle,
                 double reach,
                 GeoPoint2 foot,
-                bool sampled
+                bool sampled,
+                object source = null,
+                int piece = 0,
+                int closedPieces = 0
             ) =>
                 new Curve
                 {
@@ -2266,6 +2283,9 @@ namespace OpenCAD2D
                     Reach = reach,
                     Foot = foot,
                     Sampled = sampled,
+                    Source = source,
+                    Piece = piece,
+                    ClosedPieces = closedPieces,
                 };
 
             public static Curve Ray(
