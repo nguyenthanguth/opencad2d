@@ -480,11 +480,15 @@ namespace OpenCAD2D
                 long a;
                 long b;
                 long z;
+                double offset = 0.0;
+                double angle = 0.0;
 
                 if (lines)
                 {
-                    a = (long)Math.Round(Math.Atan2(p.Uy, p.Ux) / Parallel);
-                    b = (long)Math.Round((-p.A.X * p.Uy + p.A.Y * p.Ux) / bin);
+                    angle = Math.Atan2(p.Uy, p.Ux);
+                    offset = (-p.A.X * p.Uy + p.A.Y * p.Ux) / bin;
+                    a = (long)Math.Round(angle / Parallel);
+                    b = (long)Math.Round(offset);
                     z = (long)Math.Round(p.A.Z / bin);
                 }
                 else
@@ -494,30 +498,43 @@ namespace OpenCAD2D
                     z = (long)Math.Round(p.Radius / bin);
                 }
 
-                for (int da = -1; da <= 1; da++)
+                void Meet(long ca, long cb, long cz)
                 {
-                    for (int db = -1; db <= 1; db++)
+                    for (int da = -1; da <= 1; da++)
                     {
-                        for (int dz = -1; dz <= 1; dz++)
+                        for (int db = -1; db <= 1; db++)
                         {
-                            if (cells.TryGetValue(Tuple.Create(a + da, b + db, z + dz), out List<int> near))
+                            for (int dz = -1; dz <= 1; dz++)
                             {
-                                foreach (int j in near)
+                                if (cells.TryGetValue(Tuple.Create(ca + da, cb + db, cz + dz), out List<int> near))
                                 {
-                                    if (lines ? SameLine(p, pieces[j], half) : SameCircle(p, pieces[j], half))
+                                    foreach (int j in near)
                                     {
-                                        int ra = Find(i);
-                                        int rb = Find(j);
-
-                                        if (ra != rb)
+                                        if (lines ? SameLine(p, pieces[j], half) : SameCircle(p, pieces[j], half))
                                         {
-                                            parent[Math.Max(ra, rb)] = Math.Min(ra, rb);
+                                            int ra = Find(i);
+                                            int rb = Find(j);
+
+                                            if (ra != rb)
+                                            {
+                                                parent[Math.Max(ra, rb)] = Math.Min(ra, rb);
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
                     }
+                }
+
+                Meet(a, b, z);
+
+                if (lines && Math.Abs(p.Ux) <= 4.0 * Parallel)
+                {
+                    // Near vertical, a hair either side of it is an angle of about +pi/2 or about -pi/2, pi apart on the
+                    // angle grid; so look across the wrap too, at the angle turned by pi and the offset's sign turned.
+                    double turned = angle > 0.0 ? angle - Math.PI : angle + Math.PI;
+                    Meet((long)Math.Round(turned / Parallel), (long)Math.Round(-offset), z);
                 }
 
                 var own = Tuple.Create(a, b, z);

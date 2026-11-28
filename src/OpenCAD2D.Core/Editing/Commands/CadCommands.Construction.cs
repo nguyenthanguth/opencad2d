@@ -321,12 +321,12 @@ namespace OpenCAD2D
                 bool about = c.Input.Is("Circumscribed about circle");
                 c.Remember("polygon.circumscribed", about ? 1.0 : 0.0);
 
-                // A radius picked points a corner, or the middle of a side, at the point; one typed lays the bottom side level.
+                // A radius picked points a corner, or the middle of a side, at the point; one typed lays the bottom side level in the UCS.
                 GeoPoint2[] Round(CadInput input)
                 {
                     var round = new GeoPoint2[sides];
                     double toward = Typed(input)
-                        ? -Math.PI / 2.0 + (about ? 0.0 : step / 2.0)
+                        ? c.Session.Ucs.AngleToWorld(-Math.PI / 2.0 + (about ? 0.0 : step / 2.0))
                         : Math.Atan2(input.Point.Y - center.Y, input.Point.X - center.X);
                     double first = about ? toward - step / 2.0 : toward;
                     double reach = Math.Abs(input.Number) / (about ? Math.Cos(step / 2.0) : 1.0);

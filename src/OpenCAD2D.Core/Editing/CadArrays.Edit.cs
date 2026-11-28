@@ -567,7 +567,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Follows an edit: an array whose INSERT was moved, turned or scaled has its transformation kept in the body (where
-        /// a path array is disassociated, as its items stand on the path and not on the INSERT); one whose INSERT or path
+        /// a path array is disassociated, as its items stand on the path and not on the INSERT, unless its path was moved with it by a
+        /// translation alone, which writes the items again on the path where it is and puts the INSERT back as it was); one whose INSERT or path
         /// curve was erased is taken out of the network; one whose path curve was changed is written again from the
         /// curve as it is now. Returns the records of the INSERTs it changed, for the edit's step.
         /// </summary>
@@ -652,7 +653,11 @@ namespace OpenCAD2D
                 if (
                     erased.Contains(record.InsertHandle)
                     || (record.PathHandle != null && erased.Contains(record.PathHandle))
-                    || (record.PathHandle != null && moved.Contains(record.InsertHandle))
+                    || (
+                        record.PathHandle != null
+                        && moved.Contains(record.InsertHandle)
+                        && !(moved.Contains(record.PathHandle) && OnlyMoved(document, record))
+                    )
                 )
                 {
                     Release(document, record);
@@ -666,6 +671,12 @@ namespace OpenCAD2D
 
                 if (record.PathHandle != null && moved.Contains(record.PathHandle))
                 {
+                    // Moved with its path, the INSERT goes back to the transformation its items are written from.
+                    if (moved.Contains(record.InsertHandle))
+                    {
+                        insert.BlockTransform = StoredTransform(record);
+                    }
+
                     CadAssocArray array = ReadArray(document, record, out _);
 
                     if (array != null)
@@ -685,6 +696,34 @@ namespace OpenCAD2D
             }
 
             return followed;
+        }
+
+        /// <summary>
+        /// Whether the edit only moved the INSERT of an array: its transformation now has the turn, scale and mirror (the linear
+        /// part) the body of the array kept for it, whatever those were, so that a translation is told from a turn or a scale.
+        /// </summary>
+        private static bool OnlyMoved(CadDocument document, Record record)
+        {
+            if (!(document.FindEntity(record.InsertHandle) is DxfBlockReference insert))
+            {
+                return false;
+            }
+
+            GeoTransform3 before = StoredTransform(record);
+            GeoTransform3 now = insert.BlockTransform;
+
+            for (int row = 0; row < 3; row++)
+            {
+                for (int column = 0; column < 3; column++)
+                {
+                    if (Math.Abs(now[row, column] - before[row, column]) > 1E-9)
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            return true;
         }
 
         /// <summary>The transformation of the INSERT as the body of the array keeps it, its last 16 numbers by rows; the identity where it has none.</summary>

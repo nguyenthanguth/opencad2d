@@ -569,7 +569,7 @@ namespace OpenCAD2D.UnitTest
                 string file = System.IO.Path.Combine(folder, "walls.mln");
                 CadDocument from = Four(Ml(0, 0, 100, 0));
                 CadCommandSession saving = Edit(from, "MLSTYLE", "Save", "FOUR", file);
-                Assert.Contains("Multiline style FOUR saved to walls.mln.", saving.History);
+                Assert.Contains("Multiline style FOUR saved to " + file + ".", saving.History);
 
                 CadDocument to = Blank();
                 CadCommandSession loading = Edit(to, "MLSTYLE", "Load", file, "?");

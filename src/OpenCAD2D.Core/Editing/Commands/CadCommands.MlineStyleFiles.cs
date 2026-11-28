@@ -95,9 +95,9 @@ namespace OpenCAD2D
             yield return CadPrompt.ForString("Enter name of multiline style file", MlineStyleFile);
             string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : string.Empty;
             string file = typed.Length == 0 ? MlineStyleFile : typed;
-            string path = CadSupportFiles.Find(c.Document, Path.HasExtension(file) ? file : file + ".mln");
+            string path = MlineStyleFileFor(c, Path.HasExtension(file) ? file : file + ".mln");
 
-            if (path == null)
+            if (!File.Exists(path))
             {
                 c.Write("Cannot find multiline style file \"" + file + "\".");
                 yield break;
@@ -164,6 +164,58 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>
+        /// Where a file of styles is, for Load and Save alike: the path as typed where it is a full path, else the name in the
+        /// support folders where one has it, else beside the drawing, or where the drawing has no folder yet in the user's
+        /// Documents folder; always a full path.
+        /// </summary>
+        private static string MlineStyleFileFor(CadCommandContext c, string file)
+        {
+            string found = CadSupportFiles.Find(c.Document, file);
+
+            if (found != null)
+            {
+                return found;
+            }
+
+            string folder = MlineStyleFolder(
+                c.Document.DrawingFolder,
+                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)
+            );
+
+            try
+            {
+                return Path.GetFullPath(Path.Combine(folder, file));
+            }
+            catch (Exception e) when (e is ArgumentException || e is NotSupportedException || e is IOException)
+            {
+                // A name that is no path: left as typed, for the file calls to refuse in their own words.
+                return file;
+            }
+        }
+
+        /// <summary>
+        /// The folder a file of styles with no folder is taken in: the drawing's, else the user's Documents, else their profile
+        /// folder, else the temporary folder; never the folder the app runs in.
+        /// </summary>
+        /// <param name="drawingFolder">The folder of the drawing's file; null where it has none yet.</param>
+        /// <param name="documents">The user's Documents folder; empty where the system gives none.</param>
+        internal static string MlineStyleFolder(string drawingFolder, string documents)
+        {
+            if (!string.IsNullOrEmpty(drawingFolder))
+            {
+                return drawingFolder;
+            }
+
+            if (!string.IsNullOrEmpty(documents))
+            {
+                return documents;
+            }
+
+            string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            return string.IsNullOrEmpty(profile) ? Path.GetTempPath() : profile;
+        }
+
         /// <summary>Save: a style of the drawing written to a file of styles, the file's other styles kept.</summary>
         private static IEnumerable<CadPrompt> SaveMlineStyle(CadCommandContext c)
         {
@@ -179,12 +231,12 @@ namespace OpenCAD2D
             string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"') : string.Empty;
             string file = typed.Length == 0 ? MlineStyleFile : typed;
             file = Path.HasExtension(file) ? file : file + ".mln";
-            string path = CadSupportFiles.Find(c.Document, file) ?? file;
+            string path = MlineStyleFileFor(c, file);
 
             try
             {
                 c.Database.SaveMlineStyleFile(style.Name, path);
-                c.Write("Multiline style " + style.Name + " saved to " + Path.GetFileName(path) + ".");
+                c.Write("Multiline style " + style.Name + " saved to " + path + ".");
             }
             catch (Exception e)
                 when (e is IOException

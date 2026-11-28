@@ -1873,8 +1873,9 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Puts the pieces kept of a curve in its place, one undo record: a line, an arc or a ray keeps its handle with the
-        /// first piece where that is of its kind, as AutoCAD keeps the object; otherwise it is erased and the pieces added.
+        /// Puts the pieces kept of a curve in its place, one undo record: a line, an arc, a ray, a polyline, an elliptical arc or
+        /// a spline keeps its handle with the first piece where that is of its kind, as AutoCAD keeps the object, and the other
+        /// pieces are new; any other curve is erased and the pieces added.
         /// </summary>
         private static bool Replace(CadCommandContext c, string handle, List<DxfCurve> kept, string how)
         {
@@ -1883,7 +1884,14 @@ namespace OpenCAD2D
             bool inPlace =
                 kept.Count > 0
                 && kept[0].GetType() == entity.GetType()
-                && (entity is DxfLine || entity is DxfArc || entity is DxfRay);
+                && (
+                    entity is DxfLine
+                    || entity is DxfArc
+                    || entity is DxfRay
+                    || entity is DxfPolyline
+                    || entity is DxfEllipse
+                    || entity is DxfSpline
+                );
             var planned = new[]
             {
                 new CadEditRecord(
@@ -1897,7 +1905,14 @@ namespace OpenCAD2D
             {
                 DxfEntity target = s.Document.FindEntity(handle);
 
-                if (inPlace)
+                if (inPlace && !(target is DxfLine || target is DxfArc || target is DxfRay))
+                {
+                    // A polyline, an elliptical arc or a spline: the first piece takes the object's place whole, in one
+                    // writing of the drawing, as AutoCAD's HandOverTo does, so that the handle, the extension dictionary and
+                    // the extended data stay and nothing the piece holds (a spline's fit data, a polyline's widths) is lost.
+                    target.HandOverTo(kept[0], true, true);
+                }
+                else if (inPlace)
                 {
                     switch (target)
                     {

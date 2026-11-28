@@ -190,7 +190,7 @@ area is being fixed.
 - [x] R1 DONE 2026-11-28 (R1 + R1b: 9 faults fixed, 30 tests). Core: the command session and input (CadCommandSession.*, CadCommand, CadCommandContext, CadPrompt,
       ObjectSnap*, CadSnapMarker, CadGrips.*, CadGripMenu, selection: CadDocument.Selecting, CadSelectionFilter*,
       CadQuickSelect, CadSelectSimilar, CadFilter*, Select* commands).
-- [ ] R2 Core: draw and modify commands (Draw*, Modify*, Edit, Offset, Fillet, Blend, Stretch, Mirror*, Array*,
+- [x] R2 DONE 2026-11-29 (R2 + R2b: 10 faults fixed; review follow-ups: handles kept through HandOverTo, linear again). Core: draw and modify commands (Draw*, Modify*, Edit, Offset, Fillet, Blend, Stretch, Mirror*, Array*,
       PathArray, Pedit*, Spline*, Rectangle, Revcloud*, Sketch, Trace, Mline*, Wipeout, Reverse, Overkill, Construction,
       XLineOffset, Copy modes, Oops, Multiple).
 - [ ] R3 Core: annotation (Dimension*, Dim*, Leader, MLeader*, Text*, DrawText, Txt2Mtxt, ScaleText, JustifyText,
