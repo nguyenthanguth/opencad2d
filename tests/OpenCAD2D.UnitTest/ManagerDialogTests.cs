@@ -759,18 +759,22 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = Four(out string[] h);
             CadCommandSession session = Session(document);
 
-            // The line C is in G1 with B and in G2 with A; the line D is in G3 with A, which the pick of C does not touch.
+            // The line C is in G1 with B and in G2 with A; the line D is in G3 with A, which the pick of C does not touch. The
+            // groups are made with PICKSTYLE 0, so that each holds just the objects given.
+            document.PickStyle = 0;
             Run(session, "-GROUP", Enter, "G1", "", new[] { h[1], h[2] }, Enter);
             Run(session, "-GROUP", Enter, "G2", "", new[] { h[0], h[2] }, Enter);
             Run(session, "-GROUP", Enter, "G3", "", new[] { h[0], h[3] }, Enter);
+            document.PickStyle = 1;
 
-            // PICKSTYLE 1: the pick of C selects C with the members of G1 and G2.
-            Run(session, "UNGROUP", new[] { h[0], h[1], h[2] });
+            // PICKSTYLE 1: the pick of C takes in the members of G1 and G2 (not D, whose group G3 only A belongs to).
+            Run(session, "UNGROUP", new[] { h[2] });
             Assert.Equal("Object is a member of more than one group [Accept/Next] <Accept>:", session.PromptText);
             Run(session, Enter);
 
-            // One of the two groups of the pick is exploded; the group only a member added belongs to is not touched.
-            Assert.Equal(1, new[] { "G1", "G2" }.Count(n => document.Database.GroupDictionary.Contains(n)));
+            // The first of the pick's groups by name is exploded; the group only a member added belongs to is not touched.
+            Assert.False(document.Database.GroupDictionary.Contains("G1"));
+            Assert.True(document.Database.GroupDictionary.Contains("G2"));
             Assert.True(document.Database.GroupDictionary.Contains("G3"));
         }
 

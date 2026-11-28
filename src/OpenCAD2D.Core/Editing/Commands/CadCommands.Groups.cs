@@ -634,6 +634,13 @@ namespace OpenCAD2D
                 }
             }
 
+            // By name, as AutoCAD offered A before B (probed), whatever order the dictionary keeps.
+            held.Sort(
+                (a, b) =>
+                    StringComparer.OrdinalIgnoreCase.Compare(a, b) != 0
+                        ? StringComparer.OrdinalIgnoreCase.Compare(a, b)
+                        : string.CompareOrdinal(a, b)
+            );
             return held;
         }
 
