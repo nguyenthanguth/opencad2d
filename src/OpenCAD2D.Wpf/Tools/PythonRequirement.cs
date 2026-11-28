@@ -6,7 +6,8 @@ using System.Text.RegularExpressions;
 namespace OpenCAD2D.Wpf
 {
     /// <summary>
-    /// The lines of a tool's <c>requirements.txt</c>: the packages it names and nothing else. A tool names packages only, so an
+    /// The lines of a tool's <c>requirements.txt</c>: the packages it names and nothing else. A tool names packages only, so a link or a path
+    /// (<c>name @ https://...</c>, <c>git+https://...</c>, <c>./pkg</c>, <c>pkg.whl</c>: pip would fetch and build it, running its code) and an
     /// option line (<c>-r other.txt</c>, <c>--index-url ...</c>, <c>-e .</c>) is refused. A line that asks for a version or
     /// higher and nothing more, <c>numpy&gt;=1.26</c>, is installed as that version, <c>numpy==1.26</c>: it is quick, and the
     /// same on every computer. Where pip finds no wheel of <c>1.26</c> for the Python in use (a source archive does not count: pip would build it), the
@@ -26,6 +27,22 @@ namespace OpenCAD2D.Wpf
             Pinned = pinned;
             Name = name;
             Text = pinned ?? written;
+        }
+
+        // A line that names where a package is rather than which one: <c>name @ url</c>, <c>git+https://...</c>, a URL, a folder
+        // (<c>./pkg</c>, <c>C:\pkg</c>), or a wheel or archive on its own. pip fetches and builds these, which runs the package's code.
+        // The environment marker after a ';' is not looked at.
+        private static bool IsDirectReference(string line)
+        {
+            string requirement = line.Split(';')[0].Trim();
+            string lower = requirement.ToLowerInvariant();
+            return requirement.IndexOfAny(new[] { '@', '/', '\\' }) >= 0
+                || requirement.Contains(":")
+                || requirement.StartsWith(".", StringComparison.Ordinal)
+                || lower.EndsWith(".whl", StringComparison.Ordinal)
+                || lower.EndsWith(".zip", StringComparison.Ordinal)
+                || lower.EndsWith(".tar.gz", StringComparison.Ordinal)
+                || lower.EndsWith(".tgz", StringComparison.Ordinal);
         }
 
         /// <summary>Gets the line as the file has it, with its comment and the space around it taken off.</summary>
@@ -48,10 +65,10 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Reads the packages of a requirements file: a blank line and a comment (<c>#</c> at the start or after a space) are
-        /// skipped, an option line is refused, every other line is a requirement for pip.
+        /// skipped, an option line, a link and a path are refused, every other line is a requirement for pip.
         /// </summary>
         /// <param name="text">The file's text.</param>
-        /// <param name="error">The line to show where an option was found (<c>requirements.txt line 3: options are not taken</c>); null where all is well.</param>
+        /// <param name="error">The line to show where an option, a link or a path was found (<c>requirements.txt line 3: options are not taken</c>); null where all is well.</param>
         /// <returns>The requirements in the order of the file; empty where there are none or an error was found.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the text is null.</exception>
         public static IReadOnlyList<PythonRequirement> Read(string text, out string error)
@@ -80,6 +97,15 @@ namespace OpenCAD2D.Wpf
                         "requirements.txt line "
                         + (i + 1).ToString(CultureInfo.InvariantCulture)
                         + ": options are not taken";
+                    return new PythonRequirement[0];
+                }
+
+                if (IsDirectReference(line))
+                {
+                    error =
+                        "requirements.txt line "
+                        + (i + 1).ToString(CultureInfo.InvariantCulture)
+                        + ": a link or a path is not taken, only the names of packages";
                     return new PythonRequirement[0];
                 }
 

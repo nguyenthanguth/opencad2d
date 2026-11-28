@@ -19,7 +19,7 @@ namespace OpenCAD2D.Wpf
     /// with <c>--python</c>. <c>opencad2d</c> is not installed in a venv: a <c>.pth</c> file puts the app's own copy of the package
     /// and a shared base on the path, after the venv's own packages. The base, <c>base\cp3XY</c>, holds pythonnet, clr_loader,
     /// cffi and pycparser, installed once for a Python version from the wheels the app ships (no network, no question: they are
-    /// the app's own). The tool's packages come after a yes: pip's dry run lists what would be installed, the
+    /// the app's own). The tool's packages come after a yes: pip's dry run lists what would be installed (wheels only, so that no package's build code runs before the question: a package with only a source archive is not taken, and a link or a path in <c>requirements.txt</c> is refused), the
     /// <see cref="Confirm"/> hook is asked with the list, and only on a yes is anything installed. A key (the tool's
     /// <c>requirements.txt</c>, the Python's path and version) is kept in the venv; when it changes, a new venv is built beside the
     /// old and swapped in once it works, so a failed install leaves the old venv as it was. Nothing here touches
@@ -34,6 +34,10 @@ namespace OpenCAD2D.Wpf
         private const int PipMilliseconds = 600000;
         private const int PipLines = 5;
         private static readonly string[] BasePackages = { "pythonnet", "clr_loader", "cffi", "pycparser" };
+
+        // A tool's packages are wheels and nothing is built: pip's dry run for the question downloads, and a source archive it
+        // downloads is built to learn its metadata, which runs the package's own code before anyone has said yes.
+        private static readonly string[] OnlyWheels = { "--only-binary", ":all:" };
 
         private readonly string _environments;
         private readonly string _base;
@@ -342,7 +346,9 @@ namespace OpenCAD2D.Wpf
                         "install",
                         "-r",
                         Path.Combine(staging, RequirementsFile),
-                    }.Concat(_pipOptions),
+                    }
+                        .Concat(_pipOptions)
+                        .Concat(OnlyWheels),
                     PipMilliseconds
                 );
 
@@ -415,13 +421,7 @@ namespace OpenCAD2D.Wpf
                         file,
                     }
                         .Concat(_pipOptions)
-                        // A pin is wheels only: where its version has just a source archive, pip would build it (minutes, and
-                        // a build that may not work for this Python) and the dry run would not say so; failing takes the pin back.
-                        .Concat(
-                            pinned.Count > 0
-                                ? new[] { "--only-binary", string.Join(",", pinned.Select(r => r.Name)) }
-                                : new string[0]
-                        ),
+                        .Concat(OnlyWheels),
                     PipMilliseconds
                 );
 
@@ -433,7 +433,9 @@ namespace OpenCAD2D.Wpf
 
                 if (pinned.Count == 0 || attempt == 2)
                 {
-                    error = PipError(run);
+                    error =
+                        PipError(run)
+                        + "\nA tool's packages come as wheels only (nothing is built): a package with no wheel for this Python is not taken.";
                     return null;
                 }
 

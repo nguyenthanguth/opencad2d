@@ -91,8 +91,17 @@ namespace OpenCAD2D.Wpf
                 image.Freeze();
                 return image;
             }
-            catch (Exception e) when (e is NotSupportedException || e is FileFormatException || e is IOException)
+            catch (Exception e)
+                when (e is NotSupportedException
+                    || e is FileFormatException
+                    || e is IOException
+                    || e is ArgumentException
+                    || e is InvalidOperationException
+                    || e is OverflowException
+                    || e is System.Runtime.InteropServices.COMException
+                )
             {
+                // The bytes come from the network: whatever the decoder says of them, the card shows no cover.
                 return null;
             }
         }

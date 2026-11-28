@@ -732,7 +732,10 @@ The venv is made at the tool's first command, off the window's thread, while the
 - **Nothing is installed without a yes.** The app asks `pip install --dry-run --report` what would be installed and writes the
   list (the packages the file names first, then the ones they need, each with its version), then asks in a dialog, `Packages
   for Python tool Stairs` (Package, Version, Asked as: `shapely>=2.0`, or `for shapely`), or on the command line with FILEDIA 0
-  (`Install with pip [Yes/No] <No>:`), before it downloads anything. While pip installs, the tool's row in Load/Unload
+  (`Install with pip [Yes/No] <No>:`), before anything is installed. The list is made from wheels only (`--only-binary :all:`):
+  pip reads a wheel's list of needs without running any code, and a package with only a source archive would have to be built,
+  which runs its own code, so it is not taken, before the question or after it (the tool is then refused with pip's
+  own lines and `A tool's packages come as wheels only`). While pip installs, the tool's row in Load/Unload
   Applications shows **installing…**; after a No it shows **needs packages** and the next command asks again; a failed install
   shows **install failed** and a red line with pip's first `ERROR:` line (a change that failed and left the tool on its old
   venv gives the red line and no badge). The venv is changed only after the Yes, and asked again when
@@ -740,15 +743,20 @@ The venv is made at the tool's first command, off the window's thread, while the
   approved. To install them yourself, run: ...`. A tool with no packages asks nothing.
 - **A lower bound is a version.** `numpy>=1.26` is installed as `numpy==1.26`: quick, and the same on every computer. Where pip
   has no wheel of `1.26` for the Python in use (it has only a source archive, or no such version), or `1.26` clashes with
-  another line, the line is taken as written and pip picks. Neither says anything. The pinned try takes wheels only
-  (`--only-binary` for the pinned names), so a version that would have to be built from source is not taken: `numpy>=2.0` on
+  another line, the line is taken as written and pip picks. Neither says anything. Every try takes wheels only
+  (`--only-binary :all:`), so a version that would have to be built from source is not taken: `numpy>=2.0` on
   Python 3.14 has no `2.0.0` wheel, the pinned try fails in 1.2 s, and the line as written takes the `cp314` wheel (about 3 s
   for the list); pinned without that, pip built numpy 2.0.0 for 150 s and the import failed. Any other form (`~=`, `<`, `*`, `>=1.26,<2`) goes to pip as written. `requirements.txt`
-  names packages only: a line that starts with `-` (`-r`, `-e`, `--index-url`) is refused, `requirements.txt line 3: options are not taken`.
+  names packages only: a line that starts with `-` (`-r`, `-e`, `--index-url`) is refused, `requirements.txt line 3: options are not taken`,
+  and so is a line that says where a package is rather than which one (`name @ https://host/pkg.tar.gz`, `git+https://...`, a URL,
+  a folder such as `./pkg` or `C:\pkg`, a `.whl`, `.zip` or `.tar.gz` file), `requirements.txt line 3: a link or a path is not taken,
+  only the names of packages`: pip would fetch and build it, which runs its code.
 - **Errors say what to do.** A version that does not exist, two lines that clash, or no network give pip's own `ERROR:` lines,
   then `Stairs was not installed. If this computer is offline, connect and try again, or run: "<python>" -m pip --python
   "<venv>\Scripts\python.exe" install -r "<folder>\requirements.txt"`; where the venv is not made yet, the command that makes it
   comes first: `"<python>" -m venv --without-pip "<venv>", then "<python>" -m pip ...`. The venv that was there is left as it was.
+  A pip run that takes over 10 minutes is ended with every program it started and counts as a failed install; it does not hold up
+  the first command of another tool.
 - **A change is built beside and swapped in.** When `requirements.txt` changes, the new venv is built next to the old one and
   replaces it once it works, with the tool's process stopped first; a failed install keeps the old venv working: the tool
   goes on running on it, ready as it was, and the failure lines (pip's own, a no to the question, an option line in the new
