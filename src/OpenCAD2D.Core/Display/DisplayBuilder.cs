@@ -481,6 +481,7 @@ namespace OpenCAD2D
             inner.RootHandle = table.Handle;
             inner.BlockLayer = layerName;
             inner.BlockRgb = style.Rgb;
+            inner.BlockColorIndex = style.ColorIndex;
             inner.BlockLineWeight = style.LineWeight;
 
             foreach (DxfEntity entity in picture)
@@ -1481,6 +1482,7 @@ namespace OpenCAD2D
             {
                 Visible = !record.IsOff && !record.IsFrozen;
                 Rgb = SafeRgb(record.Color);
+                ColorIndex = IndexOfColor(record.Color);
                 int weight = (int)record.LineWeight;
                 LineWeight = weight >= 0 ? weight / 100.0 : defaultWeight;
                 Linetype = record.LinetypeName ?? "Continuous";
@@ -1498,6 +1500,7 @@ namespace OpenCAD2D
                 bool frozen = (overrides & CadXrefLayers.Frozen) != 0 ? shown.Record.IsFrozen : own.Record.IsFrozen;
                 Visible = !off && !frozen;
                 Rgb = (overrides & CadXrefLayers.Color) != 0 ? shown.Rgb : own.Rgb;
+                ColorIndex = (overrides & CadXrefLayers.Color) != 0 ? shown.ColorIndex : own.ColorIndex;
                 LineWeight = (overrides & CadXrefLayers.LineWeight) != 0 ? shown.LineWeight : own.LineWeight;
                 Linetype = (overrides & CadXrefLayers.Linetype) != 0 ? shown.Linetype : own.Linetype;
                 Record = shown.Record;
@@ -1508,6 +1511,7 @@ namespace OpenCAD2D
                 : this(record, defaultWeight)
             {
                 Rgb = SafeRgb(look.Color);
+                ColorIndex = IndexOfColor(look.Color);
                 int weight = (int)look.LineWeight;
                 LineWeight = weight >= 0 ? weight / 100.0 : defaultWeight;
                 Linetype = look.Linetype ?? "Continuous";
@@ -1516,6 +1520,9 @@ namespace OpenCAD2D
             public bool Visible { get; }
 
             public int Rgb { get; }
+
+            /// <summary>The colour index of the layer's colour, 1 to 255; nought where it is a true colour.</summary>
+            public int ColorIndex { get; }
 
             public double LineWeight { get; }
 
@@ -1530,6 +1537,7 @@ namespace OpenCAD2D
             public bool DrawsAs(LayerState other) =>
                 Visible == other.Visible
                 && Rgb == other.Rgb
+                && ColorIndex == other.ColorIndex
                 && LineWeight.Equals(other.LineWeight)
                 && string.Equals(Linetype, other.Linetype, StringComparison.OrdinalIgnoreCase);
         }
@@ -1552,6 +1560,9 @@ namespace OpenCAD2D
 
             public int BlockRgb { get; set; }
 
+            /// <summary>The colour index of <see cref="BlockRgb"/>, as <see cref="DisplayStyle.ColorIndex"/>; nought where it has none.</summary>
+            public int BlockColorIndex { get; set; }
+
             public double BlockLineWeight { get; set; }
 
             public string BlockLinetype { get; set; }
@@ -1570,6 +1581,7 @@ namespace OpenCAD2D
                     RootHandle = RootHandle,
                     BlockLayer = BlockLayer,
                     BlockRgb = BlockRgb,
+                    BlockColorIndex = BlockColorIndex,
                     BlockLineWeight = BlockLineWeight,
                     BlockLinetype = BlockLinetype,
                     Depth = Depth + 1,
@@ -1585,6 +1597,12 @@ namespace OpenCAD2D
 
             return color.ColorValue & 0xFFFFFF;
         }
+
+        /// <summary>The colour index a colour is set by, for a plot style table: 1 to 255 for a colour of the index, nought for a true colour, BYLAYER or BYBLOCK.</summary>
+        private static int IndexOfColor(DxfColor color) =>
+            color != null && (color.IsByAci || color.IsForeground) && color.ColorIndex >= 1 && color.ColorIndex <= 255
+                ? color.ColorIndex
+                : 0;
 
         private string LayerOf(DxfEntity entity, Frame frame)
         {
@@ -1649,18 +1667,22 @@ namespace OpenCAD2D
         {
             DxfColor color = entity.Color;
             int rgb;
+            int index;
 
             if (color == null || color.IsByLayer)
             {
                 rgb = layer != null ? layer.Rgb : 0xFFFFFF;
+                index = layer != null ? layer.ColorIndex : 0;
             }
             else if (color.IsByBlock)
             {
                 rgb = frame.BlockRgb;
+                index = frame.BlockColorIndex;
             }
             else
             {
                 rgb = SafeRgb(color);
+                index = IndexOfColor(color);
             }
 
             double weight;
@@ -1703,10 +1725,10 @@ namespace OpenCAD2D
 
             if (dashes != null)
             {
-                return new DisplayStyle(rgb, weight, dashes);
+                return new DisplayStyle(rgb, weight, dashes) { ColorIndex = index };
             }
 
-            return PlainStyleOf(rgb, weight);
+            return PlainStyleOf(rgb, weight, index);
         }
 
         /// <summary>
@@ -1714,9 +1736,9 @@ namespace OpenCAD2D
         /// entities holds a few hundred, not four million. The styles the hatches and MTEXTs make of their own, a gradient's
         /// middle colour, the lines of a pattern and the runs of an MTEXT in a colour, are the same objects.
         /// </summary>
-        private DisplayStyle PlainStyleOf(int rgb, double weight)
+        private DisplayStyle PlainStyleOf(int rgb, double weight, int colorIndex = 0)
         {
-            var key = new PlainStyle(rgb, weight);
+            var key = new PlainStyle(rgb, weight, colorIndex);
 
             // The entities that follow one another mostly share a colour and a weight: the style asked for last is answered as it was.
             if (_lastPlainStyle != null && _lastPlainKey.Equals(key))
@@ -1726,7 +1748,7 @@ namespace OpenCAD2D
 
             if (!_plainStyles.TryGetValue(key, out DisplayStyle style))
             {
-                style = new DisplayStyle(rgb, weight, null);
+                style = new DisplayStyle(rgb, weight, null) { ColorIndex = colorIndex };
                 _plainStyles[key] = style;
             }
 
@@ -1743,18 +1765,21 @@ namespace OpenCAD2D
         {
             private readonly int _rgb;
             private readonly long _weight;
+            private readonly int _index;
 
-            public PlainStyle(int rgb, double weight)
+            public PlainStyle(int rgb, double weight, int colorIndex)
             {
                 _rgb = rgb;
+                _index = colorIndex;
                 _weight = BitConverter.DoubleToInt64Bits(weight);
             }
 
-            public bool Equals(PlainStyle other) => _rgb == other._rgb && _weight == other._weight;
+            public bool Equals(PlainStyle other) =>
+                _rgb == other._rgb && _index == other._index && _weight == other._weight;
 
             public override bool Equals(object obj) => obj is PlainStyle other && Equals(other);
 
-            public override int GetHashCode() => (_rgb * 397) ^ _weight.GetHashCode();
+            public override int GetHashCode() => (((_rgb * 397) ^ _index) * 397) ^ _weight.GetHashCode();
         }
 
         private static bool IsContinuous(string linetype) =>
@@ -2626,6 +2651,7 @@ namespace OpenCAD2D
                 inner.RootHandle = handle;
                 inner.BlockLayer = layerName;
                 inner.BlockRgb = style.Rgb;
+                inner.BlockColorIndex = style.ColorIndex;
                 inner.BlockLineWeight = style.LineWeight;
                 IReadOnlyList<GeoPoint2> clip = ClipOf(reference);
                 DxfSpatialFilter.Slab planes = null;
@@ -2930,6 +2956,7 @@ namespace OpenCAD2D
             inner.RootHandle = handle;
             inner.BlockLayer = layerName;
             inner.BlockRgb = style.Rgb;
+            inner.BlockColorIndex = style.ColorIndex;
             inner.BlockLineWeight = style.LineWeight;
 
             foreach (DxfAttributeReference attribute in reference.AttributeCollection)
@@ -2998,6 +3025,7 @@ namespace OpenCAD2D
             inner.RootHandle = handle;
             inner.BlockLayer = layerName;
             inner.BlockRgb = style.Rgb;
+            inner.BlockColorIndex = style.ColorIndex;
             inner.BlockLineWeight = style.LineWeight;
 
             BlockContent content = ContentOf(block);
@@ -4280,7 +4308,12 @@ namespace OpenCAD2D
             {
                 // The pattern's own dashes are in its lines; the hatch's linetype is not laid over them, as AutoCAD lays none.
                 list.Add(
-                    new DisplaySegments2(lines, PlainStyleOf(style.Rgb, style.LineWeight), handle, layerName)
+                    new DisplaySegments2(
+                        lines,
+                        PlainStyleOf(style.Rgb, style.LineWeight, style.ColorIndex),
+                        handle,
+                        layerName
+                    )
                     {
                         Rings = rings,
                     }

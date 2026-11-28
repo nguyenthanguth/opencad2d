@@ -1136,7 +1136,9 @@ namespace OpenCAD2D
             }
 
             phase *= frame.Matrix.Scale;
-            return phase > 0.0 ? new DisplayStyle(style.Rgb, style.LineWeight, style.Dashes, phase) : style;
+            return phase > 0.0
+                ? new DisplayStyle(style.Rgb, style.LineWeight, style.Dashes, phase) { ColorIndex = style.ColorIndex }
+                : style;
         }
 
         /// <summary>How far along the plan a piece starts from the start of the line or curve it came from, through the pieces it was cut from in turn.</summary>

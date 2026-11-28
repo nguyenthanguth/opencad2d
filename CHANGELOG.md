@@ -142,6 +142,23 @@ Older versions, from 2.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   DXF needed over a billion lists and froze the Layer manager.
 - **FIXED.** `CadViewportLayerEditor.SetColor` and `SetTransparency` throw `ArgumentNullException` for a null drawing, as their
   documentation says, instead of refusing it as one older than AutoCAD 2004.
+- **FIXED.** A plot style table (.ctb) is read by the object's colour index, not by the index nearest its RGB: colours 10, 50, 90, 130,
+  170, 210 and 255, which have the RGB of colours 1 to 7, plotted with the style of 1 to 7 (a table giving colour 1 0.13 mm and colour 10
+  0.50 mm plotted a colour 10 line at 0.13 mm). PLOT, EXPORTPDF, PUBLISH and the image plot now carry the index of the object, its
+  layer's or its block's resolved as the display does; a true colour still takes the index nearest it.
+- **FIXED.** Walking a drawing to its shapes (the drawing JSON, graph and diff of the MCP server and Python) places no more than
+  2 000 000 entities through block references: blocks nested a few deep with many references each (40 in each of four levels is 102
+  million lines) filled the memory. Each reference it refuses stays as one INSERT and is named in the `refused` list of the report.
+- **FIXED.** A TIFF in one strip or tile too big for an array, over about 2 GiB unpacked (40 000 by 20 000 pixels of RGB in one strip; a one-strip scan of 19 000 by 19 000 is still read) is refused, as a picture
+  that cannot be read, where it threw an overflow error out of the reader (IMAGEADJUST crashed); a BMP of the smallest height an
+  `int` holds is no picture, not an error that dropped the whole image from the display; a PDF stream whose predictor columns passed
+  an `int` is left undecoded, not decoded to wrong bytes or allocated at hundreds of megabytes; a PDF picture with a soft mask of
+  millions of rows is kept; the TIFF predictor of a PDF picture works for 16 and 1, 2 and 4 bit samples; a true colour TGA with a
+  colour map is read by its own pixels.
+- **FIXED.** A plot stamp file (.pss) with NaN for an offset or the text height keeps the stamp's own, and a user field that ends in
+  a brace is read back whole with the fields after it.
+- **FIXED.** The transmittal zip is written through a temporary file with a name of its own, so a file `<zip>.tmp` beside it is no
+  longer overwritten and deleted (and a sheet set drawing saved as DWG likewise).
 
 ## 2.1.0 (2026-11-28)
 

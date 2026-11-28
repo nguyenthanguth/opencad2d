@@ -272,7 +272,7 @@ namespace OpenCAD2D.SheetSets
         /// </summary>
         internal static void Save(DxfDatabase database, string path, bool refuseLoss)
         {
-            string temp = path + ".sheetset.tmp.dwg";
+            string temp = path + "." + Guid.NewGuid().ToString("N") + ".sheetset.tmp.dwg";
             try
             {
                 string left = CadDrawingFile.Save(database, temp);
