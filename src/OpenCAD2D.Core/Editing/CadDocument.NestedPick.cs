@@ -18,16 +18,25 @@ namespace OpenCAD2D
         /// one); a reference it finds is gone into, an object that is none ends the descent. Block nesting level Block takes the
         /// reference the object is in, the innermost; Entity the object itself; None the reference picked.
         /// </summary>
+        /// <param name="database">The drawing, whose layers say which objects are drawn: one on a frozen or switched-off layer
+        /// (layer 0 inside a block being the layer of the reference it is in), or made invisible, is not reached.</param>
         /// <param name="top">The reference picked, in a space.</param>
         /// <param name="at">The point it was picked at, in the drawing.</param>
         /// <param name="aperture">How far from an object's box the point still reaches it.</param>
         /// <param name="entity">Whether the object itself is wanted rather than the reference it is in.</param>
         /// <returns>The object; <paramref name="top"/> where nothing inside it is reached, or the block is an external
         /// reference's or an array's, whose objects are not gone into.</returns>
-        internal static DxfEntity FindNestedPick(DxfBlockReference top, GeoPoint2 at, double aperture, bool entity)
+        internal static DxfEntity FindNestedPick(
+            DxfDatabase database,
+            DxfBlockReference top,
+            GeoPoint2 at,
+            double aperture,
+            bool entity
+        )
         {
             DxfBlockReference current = top;
             GeoTransform3 placing = top.BlockTransform;
+            string carrier = top.Layer;
 
             // The same eight levels as REFEDIT's list of nested references.
             for (int depth = 0; depth < 8; depth++)
@@ -44,6 +53,11 @@ namespace OpenCAD2D
 
                 foreach (DxfEntity candidate in Candidates(block, false))
                 {
+                    if (!IsDrawn(database, candidate, carrier))
+                    {
+                        continue;
+                    }
+
                     GeoAabb3 box;
 
                     try
@@ -93,10 +107,37 @@ namespace OpenCAD2D
                 }
 
                 current = inner;
+                carrier = LayerInBlock(inner, carrier);
                 placing = placing.Multiply(inner.BlockTransform);
             }
 
             return current;
+        }
+
+        /// <summary>The layer an object of a block is drawn on: its own, or where that is layer 0 the layer of the reference it is in.</summary>
+        internal static string LayerInBlock(DxfEntity entity, string carrier) =>
+            carrier != null && string.Equals(entity.Layer, "0", StringComparison.Ordinal) ? carrier : entity.Layer;
+
+        /// <summary>
+        /// Whether an object of a block is drawn: not made invisible, and on a layer that is on and thawed, as AutoCAD's nested
+        /// pick reaches only what is drawn. A layer the drawing does not hold is taken as drawn.
+        /// </summary>
+        internal static bool IsDrawn(DxfDatabase database, DxfEntity entity, string carrier)
+        {
+            if (!entity.Visible)
+            {
+                return false;
+            }
+
+            string name = LayerInBlock(entity, carrier);
+
+            if (string.IsNullOrEmpty(name) || !database.LayerTable.Has(name))
+            {
+                return true;
+            }
+
+            DxfLayerTableRecord layer = database.LayerTable[name];
+            return !layer.IsOff && !layer.IsFrozen;
         }
     }
 }

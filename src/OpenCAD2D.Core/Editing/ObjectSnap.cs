@@ -970,7 +970,7 @@ namespace OpenCAD2D
             }
 
             handles.Sort(StringComparer.Ordinal);
-            List<SnapOffer> offers = OffersFor(EntityOf, handles, cursor, aperture, snaps);
+            List<SnapOffer> offers = OffersFor(Document.Database, EntityOf, handles, cursor, aperture, snaps);
             int rank = 0;
 
             foreach (CadCustomSnap snap in snaps)
@@ -1042,6 +1042,8 @@ namespace OpenCAD2D
         /// boxes of the block are tested before any copy is made, so a block of 2 000 lines under the cursor is copied only
         /// where the cursor is near a line.
         /// </summary>
+        /// <param name="database">The drawing: an entity inside a block that is not drawn (on a frozen or switched-off layer, layer
+        /// 0 being the layer of the reference it is in, or made invisible) is not offered.</param>
         /// <param name="entityOf">Finds the entity of a handle of the space.</param>
         /// <param name="handles">The handles, in ordinal order.</param>
         /// <param name="at">The point, in the world coordinates of the space.</param>
@@ -1049,6 +1051,7 @@ namespace OpenCAD2D
         /// <param name="snaps">The snaps that will be asked.</param>
         /// <returns>The offers, in order.</returns>
         internal static List<SnapOffer> OffersFor(
+            DxfDatabase database,
             Func<string, DxfEntity> entityOf,
             IReadOnlyList<string> handles,
             GeoPoint2 at,
@@ -1076,7 +1079,19 @@ namespace OpenCAD2D
                 if (entity is DxfBlockReference reference)
                 {
                     var references = new List<string> { handle };
-                    GoInto(reference, reference.BlockTransform, 1, references, handle, at, aperture, snaps, offers);
+                    GoInto(
+                        database,
+                        reference,
+                        reference.BlockTransform,
+                        reference.Layer,
+                        1,
+                        references,
+                        handle,
+                        at,
+                        aperture,
+                        snaps,
+                        offers
+                    );
                 }
             }
 
@@ -1085,8 +1100,10 @@ namespace OpenCAD2D
 
         /// <summary>Adds the offers of the entities inside the block of a reference, going down into the references it holds.</summary>
         private static void GoInto(
+            DxfDatabase database,
             DxfBlockReference reference,
             GeoTransform3 placing,
+            string carrier,
             int depth,
             List<string> references,
             string top,
@@ -1105,7 +1122,12 @@ namespace OpenCAD2D
 
             foreach (DxfEntity inside in block)
             {
-                if (inside.IsErased || inside.Handle == null || inside is DxfAttributeDefinition)
+                if (
+                    inside.IsErased
+                    || inside.Handle == null
+                    || inside is DxfAttributeDefinition
+                    || !CadDocument.IsDrawn(database, inside, carrier)
+                )
                 {
                     continue;
                 }
@@ -1146,8 +1168,10 @@ namespace OpenCAD2D
                 {
                     references.Add(inner.Handle);
                     GoInto(
+                        database,
                         inner,
                         placing.Multiply(inner.BlockTransform),
+                        CadDocument.LayerInBlock(inner, carrier),
                         depth + 1,
                         references,
                         top,
@@ -1520,7 +1544,19 @@ namespace OpenCAD2D
 
                 if (!inside)
                 {
-                    curves.Add(Curve.Segment(a, b, item.Handle, reach, foot, sampled));
+                    curves.Add(
+                        Curve.Segment(
+                            a,
+                            b,
+                            item.Handle,
+                            reach,
+                            foot,
+                            sampled,
+                            item,
+                            i,
+                            closed && count > 2 ? segments : 0
+                        )
+                    );
                 }
 
                 // Nor Nearest or Perpendicular: AutoCAD 2021 gives them on the sides of a frame's rows alone (probe GHTH2).
@@ -1841,6 +1877,11 @@ namespace OpenCAD2D
             {
                 for (int j = i + 1; j < curves.Count; j++)
                 {
+                    if (NeighbourPieces(curves[i], curves[j]))
+                    {
+                        continue;
+                    }
+
                     foreach (GeoPoint2 point in Cross(curves[i], curves[j]))
                     {
                         string handle =
@@ -1851,6 +1892,23 @@ namespace OpenCAD2D
                     }
                 }
             }
+        }
+
+        /// <summary>
+        /// Whether two curves are consecutive pieces of one sampled curve (a spline, an ellipse), meeting at a sample vertex.
+        /// Their meeting is no crossing: a piece of an ellipse 30 long runs on into the next one at the sample point, and the
+        /// cursor there is on the ellipse alone. Pieces that do not touch end to end, where a spline crosses itself, and pieces
+        /// of two curves of one block (which share the handle of the reference) are left to cross.
+        /// </summary>
+        private static bool NeighbourPieces(Curve a, Curve b)
+        {
+            if (!a.Sampled || !b.Sampled || a.Radius >= 0.0 || b.Radius >= 0.0 || !ReferenceEquals(a.Source, b.Source))
+            {
+                return false;
+            }
+
+            int apart = Math.Abs(a.Piece - b.Piece);
+            return apart == 1 || (a.ClosedPieces > 0 && apart == a.ClosedPieces - 1);
         }
 
         /// <summary>Where two curves cross; <paramref name="extended"/>, where they would cross run on, segments as endless lines and arcs as whole circles.</summary>
@@ -2196,13 +2254,25 @@ namespace OpenCAD2D
             /// <summary>Whether it is a piece of a curve drawn as a chain (a spline, an ellipse), whose run means nothing.</summary>
             public bool Sampled { get; private set; }
 
+            /// <summary>The display item a piece of a sampled curve is of, null for another curve.</summary>
+            public object Source { get; private set; }
+
+            /// <summary>The number of the piece in its chain.</summary>
+            public int Piece { get; private set; }
+
+            /// <summary>The number of pieces of a closed chain, whose last runs on into its first; nought for an open one.</summary>
+            public int ClosedPieces { get; private set; }
+
             public static Curve Segment(
                 GeoPoint2 a,
                 GeoPoint2 b,
                 string handle,
                 double reach,
                 GeoPoint2 foot,
-                bool sampled
+                bool sampled,
+                object source = null,
+                int piece = 0,
+                int closedPieces = 0
             ) =>
                 new Curve
                 {
@@ -2213,6 +2283,9 @@ namespace OpenCAD2D
                     Reach = reach,
                     Foot = foot,
                     Sampled = sampled,
+                    Source = source,
+                    Piece = piece,
+                    ClosedPieces = closedPieces,
                 };
 
             public static Curve Ray(

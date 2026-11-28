@@ -216,7 +216,14 @@ namespace OpenCAD2D
                 ObjectSnap.AskFinder(
                     snap,
                     Document,
-                    ObjectSnap.OffersFor(Document.FindEntity, handles, typed, aperture, new[] { snap }),
+                    ObjectSnap.OffersFor(
+                        Document.Database,
+                        Document.FindEntity,
+                        handles,
+                        typed,
+                        aperture,
+                        new[] { snap }
+                    ),
                     typed,
                     aperture,
                     Prompt?.BasePoint,

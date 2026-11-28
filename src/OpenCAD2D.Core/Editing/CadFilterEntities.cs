@@ -202,7 +202,7 @@ namespace OpenCAD2D
                 case CadFilterProperty.TextHeight:
                     return entity is DxfDBText tall
                         ? Set(tall.Height, out numbers)
-                        : entity is DxfMText mtall && Set(mtall.Height, out numbers);
+                        : entity is DxfMText mtall && Set(mtall.TextHeight, out numbers);
                 case CadFilterProperty.TextRotation:
                     return entity is DxfDBText rotated
                         ? Set(rotated.Rotation, out numbers)

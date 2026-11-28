@@ -50,7 +50,7 @@ namespace OpenCAD2D
 
     /// <summary>
     /// The shortcuts of the presenter as data, which Global settings › Shortcuts replaces: the aliases of the commands (M for
-    /// MOVE) and what each key does (F3 toggles OSNAP, Ctrl+Z runs U). The defaults are AutoCAD's (A12 in the plan).
+    /// MOVE) and what each key does (F3 toggles OSNAP, Ctrl+Z runs U). The defaults are AutoCAD's (A12 in the plan), except Ctrl+2, which runs DRAWINGS, and Ctrl+3, which runs RIBBON, where AutoCAD 2021 runs ADCENTER and TOOLPALETTES.
     /// </summary>
     public sealed class CadShortcuts
     {
@@ -67,10 +67,10 @@ namespace OpenCAD2D
             Keys = Copy(keys ?? throw new ArgumentNullException(nameof(keys)));
         }
 
-        /// <summary>Gets the aliases, each to the name of a command, letters of either case the same; listed in ordinal order.</summary>
+        /// <summary>Gets the aliases, each to the name of a command, letters of either case the same; listed in alphabetical order, capitals and small letters alike.</summary>
         public IReadOnlyDictionary<string, string> Aliases { get; }
 
-        /// <summary>Gets what each key does, as "F3" to "OSNAP" and "Ctrl+Z" to "U"; listed in ordinal order.</summary>
+        /// <summary>Gets what each key does, as "F3" to "OSNAP" and "Ctrl+Z" to "U"; listed in alphabetical order, capitals and small letters alike.</summary>
         public IReadOnlyDictionary<string, string> Keys { get; }
 
         /// <summary>Gets AutoCAD's own: the aliases and keys of the table A12 of the plan.</summary>

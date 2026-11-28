@@ -464,7 +464,13 @@ namespace OpenCAD2D
 
                 if (nesting != 2)
                 {
-                    entity = CadDocument.FindNestedPick(top, c.Input.Point, c.Session.PickAperture, nesting == 1);
+                    entity = CadDocument.FindNestedPick(
+                        c.Database,
+                        top,
+                        c.Input.Point,
+                        c.Session.PickAperture,
+                        nesting == 1
+                    );
                 }
             }
 

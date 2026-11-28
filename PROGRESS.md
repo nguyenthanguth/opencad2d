@@ -179,6 +179,42 @@ State at the end of 2026-11-27 morning: main a778e0e4 pushed, GitHub Actions gre
 run alone after the rest (ViewerSpeedCollection, 2026-11-27), so they no longer fail under the suite's own load.
 CHANGELOG.md keeps Unreleased; released versions are in CHANGELOG-ARCHIVE.md. Every finished piece of work gets an independent review before it lands on main.
 
+## Review 2026-11-28 (the whole repository, area by area, after 2.1.0)
+
+The maintainer asked for a review of all of OpenCAD2D, split small and taken one area after another, fixing what is
+found. Each area: a reviewer (read-only, verified findings ranked by severity, `.claude/tmp/review/Rn.md`), then a
+fixer in a worktree for every confirmed fault (a test red first, then the fix; full check; review of the fix; merge).
+A fault too large for the round is parked here with its numbers. The next area's review may run while the previous
+area is being fixed.
+
+- [x] R1 DONE 2026-11-28 (R1 + R1b: 9 faults fixed, 30 tests). Core: the command session and input (CadCommandSession.*, CadCommand, CadCommandContext, CadPrompt,
+      ObjectSnap*, CadSnapMarker, CadGrips.*, CadGripMenu, selection: CadDocument.Selecting, CadSelectionFilter*,
+      CadQuickSelect, CadSelectSimilar, CadFilter*, Select* commands).
+- [ ] R2 Core: draw and modify commands (Draw*, Modify*, Edit, Offset, Fillet, Blend, Stretch, Mirror*, Array*,
+      PathArray, Pedit*, Spline*, Rectangle, Revcloud*, Sketch, Trace, Mline*, Wipeout, Reverse, Overkill, Construction,
+      XLineOffset, Copy modes, Oops, Multiple).
+- [ ] R3 Core: annotation (Dimension*, Dim*, Leader, MLeader*, Text*, DrawText, Txt2Mtxt, ScaleText, JustifyText,
+      Table*, CadTable*, Tolerance, Annotative/CadAnnotationScale, CenterMarks, Fields/, Text/).
+- [ ] R4 Core: blocks, attributes, hatches (Blocks, BlockAuthoring, BlockEditor, Att*, AttributeManager, MInsert,
+      Burst, RefEdit, Groups*, DesignCenter, CadDynamicBlocks, Hatch*, Boundary*, Regions, RegionBooleans,
+      Hatching/, Xrefs/, XClip).
+- [ ] R5 Core: layers, layouts, views and output (Layer*, CadLayerEditor*, LayoutTemplates, Viewports*, Views,
+      ViewUtility, CadNamedViews, CadZoom, Plotting/, Pdf/, Export/, ImageOut, Wmf, SheetSets/, Ucs/, Raster/).
+- [ ] R6 Core: AutoLISP and DCL (Lisp/, Dcl/, CadCommandSession.Lisp*).
+- [ ] R7 Core: the document and the rest of Editing (CadDocument.*, CadEditor*, CadEdits, undo, Recover, SaveAs,
+      Purge*, Rename, SystemVariables, MoreVariables, Clipboard, Inquiry, MassProp, Status, Time, Units, Limits,
+      Constraints/, Pgp*, Spell, Hyperlinks, Ole).
+- [ ] R8 Core: the other folders (Display/, Styles/, Fonts/, Linetypes/, Settings/, Plugins/, Remote/, Share/,
+      Security/, DataLinks/, Standards/, ToolPalettes/, Spatial/, Owners/).
+- [ ] R9 Wpf: MainViewModel and its partial files.
+- [ ] R10 Wpf: the other view models.
+- [ ] R11 Wpf: Controls A-L (dialogs and panels).
+- [ ] R12 Wpf: Controls M-Z, Controls/Dcl, Themes, Tools, Plugins, Rendering, the App.
+- [ ] R13 Mcp, Remote (client), Rendering (headless).
+- [ ] R14 Python: src/python, tools/OpenCAD2D.PyStubs, tools/python, examples.
+- [ ] R15 The rest: tests (quality, flakiness, leaks into %AppData%), .github workflows, installer, docs against the
+      code, CLAUDE.md and README.
+
 ## The website and Share (planned 2026-11-23)
 
 The opencad2d.com website is designed, not built: the Design artifact https://claude.ai/artifact/HzsdochEhENoSD3nzTRxMJ,

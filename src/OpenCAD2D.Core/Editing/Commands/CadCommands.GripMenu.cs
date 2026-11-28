@@ -217,6 +217,7 @@ namespace OpenCAD2D
                             at = last.At;
                             origin = last.Origin;
                             basePoint = last.BasePoint;
+                            preview.Forget();
                         }
                     }
                     else if (input.Is("Base point"))
@@ -226,6 +227,7 @@ namespace OpenCAD2D
                         if (c.Input.IsPoint)
                         {
                             basePoint = c.Input.Point;
+                            preview.Forget();
                         }
                     }
 
@@ -258,6 +260,7 @@ namespace OpenCAD2D
                 // The next vertex goes after the one just made, rubber-banded from it.
                 after++;
                 at = after;
+                preview.Forget();
                 origin = target;
                 basePoint = target;
             }
@@ -449,6 +452,7 @@ namespace OpenCAD2D
                         if (c.Input.IsPoint)
                         {
                             basePoint = c.Input.Point;
+                            shown.Forget();
                         }
                     }
                     else if (copying && input.Is("Copy"))
