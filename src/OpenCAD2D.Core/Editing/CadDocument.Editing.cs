@@ -97,7 +97,7 @@ namespace OpenCAD2D
             set => _gate = value;
         }
 
-        /// <summary>Gets whether the drawing has a file of its own to <see cref="Save"/> to: it was opened from one or saved as one.</summary>
+        /// <summary>Gets whether the drawing has a file of its own to <see cref="Save()"/> to: it was opened from one or saved as one.</summary>
         public bool HasFile => _hasPath;
 
         /// <summary>
@@ -1020,14 +1020,14 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Runs a save from inside a group of edits, which <see cref="Save"/> and <see cref="SaveAs(string)"/> refuse: the group
+        /// Runs a save from inside a group of edits, which <see cref="Save()"/> and <see cref="SaveAs(string)"/> refuse: the group
         /// is closed for the save, so that what it has made so far is a step the drawing is saved with, and opened again after
         /// it, under the same name and as deep. Its edits after the save are a step that joins the first, so that one undo takes
         /// back both, as it takes back a group nothing was saved in. A group left open with no edit made yet makes no step, and
         /// the edits after the save are the group's step alone. A group cancelled after the save takes back only what followed
         /// it: the file cannot be taken back, and the step it was saved with stays. With no group open the save is simply run.
         /// </summary>
-        /// <param name="save">The save, a call of <see cref="Save"/> or <see cref="SaveAs(string)"/> on this drawing; whatever
+        /// <param name="save">The save, a call of <see cref="Save()"/> or <see cref="SaveAs(string)"/> on this drawing; whatever
         /// it throws is thrown after the group is opened again.</param>
         /// <exception cref="ArgumentNullException">Thrown when the save is null.</exception>
         public void SavingInGroup(Action save)
@@ -1113,7 +1113,7 @@ namespace OpenCAD2D
         /// of R2000 (AC1015), R2004 (AC1018), R2007 (AC1021), R2010 (AC1024), R2013 (AC1027) or R2018 (AC1032) where the name ends in .dwg, as
         /// <see cref="GeometryHelper.Dwg.DwgWriter"/> writes it; else a DXF of R12 (AC1009), R2000 (AC1015), R2004 (AC1018), R2007
         /// (AC1021), R2010 (AC1024), R2013 (AC1027) or R2018 (AC1032), as <see cref="DxfDatabase.Save(string, string)"/> writes it;
-        /// the version is kept in <see cref="SaveVersion"/>, so that <see cref="Save"/> writes it again, as AutoCAD's QSAVE keeps the
+        /// the version is kept in <see cref="SaveVersion"/>, so that <see cref="Save()"/> writes it again, as AutoCAD's QSAVE keeps the
         /// format of the last Save As. What a DXF of the version could not hold is said in <see cref="LeftOutOfDxf"/>, and what a
         /// DWG of it does not write yet in <see cref="LeftOutOfDwg"/>.
         /// </summary>
@@ -1199,7 +1199,7 @@ namespace OpenCAD2D
         /// Saves the drawing as a drawing template, as AutoCAD 2021's Save Drawing As does with the type AutoCAD Drawing Template
         /// (*.dwt) and its Template Options: a DWG of AutoCAD 2018 with the extension .dwt (given where the name ends otherwise),
         /// the description kept in the file's template section and MEASUREMENT set as chosen. The drawing is then known by the
-        /// template's file, as AutoCAD's is, and <see cref="Save"/> writes it again with the same description.
+        /// template's file, as AutoCAD's is, and <see cref="Save()"/> writes it again with the same description.
         /// </summary>
         /// <param name="path">The path of the file.</param>
         /// <param name="description">The description of the template; null or empty for none.</param>
