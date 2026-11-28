@@ -265,17 +265,21 @@ namespace OpenCAD2D.Wpf
 
                 try
                 {
-                    // The file is written whole from bytes made first, so that a drawing the writer fails on leaves the last copy.
-                    if (dwg)
+                    // The file is written whole from bytes made first, so that a drawing the writer fails on leaves the last copy;
+                    // a viewport VPMAX has maximized is written as it was before, as a save writes it.
+                    using (file.Document.MinimizedForOutput())
                     {
-                        string version = CadDrawingFile.IsDwgVersion(file.Document.SaveVersion)
-                            ? file.Document.SaveVersion
-                            : null;
-                        CadDrawingFile.Save(file.Document.Database, copy, version, null, null);
-                    }
-                    else
-                    {
-                        file.Document.Database.Save(copy);
+                        if (dwg)
+                        {
+                            string version = CadDrawingFile.IsDwgVersion(file.Document.SaveVersion)
+                                ? file.Document.SaveVersion
+                                : null;
+                            CadDrawingFile.Save(file.Document.Database, copy, version, null, null);
+                        }
+                        else
+                        {
+                            file.Document.Database.Save(copy);
+                        }
                     }
 
                     written.Add(copy);

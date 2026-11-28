@@ -255,15 +255,16 @@ namespace OpenCAD2D
         {
             var layout = new DxfLayout { LayoutName = name };
             layout.AddToLayoutDictionary(database, null);
-            CopySheet(source, from, layout);
+            CopySheet(source, database, from, layout);
         }
 
         /// <summary>
         /// Copies the page settings and the entities of a layout into a new one: the sheet's own viewport (number 1) is made again,
         /// as a layout of the drawing makes it, not cloned, since a viewport appended to a layout is numbered from 2 and the copy
-        /// would show model space across its sheet; the other viewports and entities are cloned.
+        /// would show model space across its sheet; the other viewports and entities are cloned, and each viewport cloned is
+        /// given the overrides of layers (colour, linetype, lineweight, transparency, plot style) its original has.
         /// </summary>
-        private static void CopySheet(DxfDatabase source, DxfLayout from, DxfLayout layout)
+        private static void CopySheet(DxfDatabase source, DxfDatabase target, DxfLayout from, DxfLayout layout)
         {
             layout.CopyFrom(from);
             bool sheet = from.BlockTableRecord.OfType<DxfViewport>().Any(v => v.Number == 1);
@@ -277,7 +278,92 @@ namespace OpenCAD2D
 
             if (entities.Count > 0)
             {
-                source.WblockCloneObjects(entities, layout.BlockTableRecord);
+                CarryOverrides(
+                    source,
+                    target,
+                    entities,
+                    source.WblockCloneObjects(entities, layout.BlockTableRecord),
+                    false
+                );
+            }
+        }
+
+        /// <summary>
+        /// Gives each viewport cloned the overrides of layers its original has: the colour, linetype, lineweight, transparency and
+        /// plot style a layer keeps for a viewport by the viewport's handle, which the clone, given a handle of its own, would
+        /// otherwise show without. A layer of the same name in the drawing the copy is in is given them; a linetype or plot style
+        /// that drawing has not is left out. Where the viewports are moved and not copied (<paramref name="moved"/>), the
+        /// overrides of the originals, which are taken out of the drawing, are taken out too.
+        /// </summary>
+        /// <param name="from">The drawing the originals are in.</param>
+        /// <param name="to">The drawing the copies are in.</param>
+        /// <param name="originals">The entities cloned.</param>
+        /// <param name="copies">Their clones, in the same order.</param>
+        /// <param name="moved">Whether the originals are taken out of the drawing after the copy.</param>
+        private static void CarryOverrides(
+            DxfDatabase from,
+            DxfDatabase to,
+            IReadOnlyList<DxfEntity> originals,
+            IReadOnlyList<DxfEntity> copies,
+            bool moved
+        )
+        {
+            List<DxfLayerTableRecord> layers = from.LayerTable.ToList();
+
+            for (int i = 0; i < originals.Count && i < copies.Count; i++)
+            {
+                if (!(originals[i] is DxfViewport original) || !(copies[i] is DxfViewport copy))
+                {
+                    continue;
+                }
+
+                foreach (DxfLayerTableRecord layer in layers)
+                {
+                    if (!layer.HasViewportOverrides(original))
+                    {
+                        continue;
+                    }
+
+                    if (to.LayerTable.Has(layer.Name))
+                    {
+                        DxfLayerViewportProperties was = layer.GetViewportOverrides(original);
+                        DxfLayerViewportProperties now = to.LayerTable[layer.Name].GetViewportOverrides(copy);
+
+                        if (was.IsColorOverridden)
+                        {
+                            now.Color = was.Color;
+                        }
+
+                        if (was.IsLinetypeOverridden && to.LinetypeTable.Has(was.Linetype))
+                        {
+                            now.Linetype = was.Linetype;
+                        }
+
+                        if (was.IsLineWeightOverridden)
+                        {
+                            now.LineWeight = was.LineWeight;
+                        }
+
+                        if (was.IsTransparencyOverridden)
+                        {
+                            now.Transparency = was.Transparency;
+                        }
+
+                        if (
+                            was.IsPlotStyleOverridden
+                            && to.PlotStyleNameDictionary != null
+                            && to.PlotStyleNameDictionary.Contains(was.PlotStyleName)
+                        )
+                        {
+                            now.PlotStyleName = was.PlotStyleName;
+                        }
+                    }
+
+                    if (moved)
+                    {
+                        layer.RemoveViewportOverrides(original);
+                    }
+                }
             }
         }
 
@@ -391,7 +477,12 @@ namespace OpenCAD2D
 
             try
             {
-                DxfDatabase template = TemplateOf(c.Document.Database, space.Layout.LayoutName);
+                DxfDatabase template;
+
+                using (c.Document.MinimizedForOutput())
+                {
+                    template = TemplateOf(c.Document.Database, space.Layout.LayoutName);
+                }
 
                 if (options != null && options.IsAccepted)
                 {

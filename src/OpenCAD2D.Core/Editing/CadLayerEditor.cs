@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using GeometryHelper.Dxf;
 
@@ -305,7 +306,8 @@ namespace OpenCAD2D
         /// <summary>
         /// Deletes a layer, as the Layer manager deletes one: only a layer nothing uses. Refused, with the reason, for layer 0,
         /// Defpoints, the current layer, a layer of an external reference (Base|Steel), a layer an entity is on, in any space or
-        /// block, and a layer an object points at, as a viewport that freezes it.
+        /// block. A layer a viewport of a layout freezes is deleted, the viewports thawed in the same undo step, which one undo
+        /// takes back with the layer.
         /// </summary>
         /// <param name="document">The document.</param>
         /// <param name="name">The layer's name.</param>
@@ -341,11 +343,19 @@ namespace OpenCAD2D
                 return Refuse("Layer \"" + layerName + "\" cannot be deleted: objects are on it.");
             }
 
-            return document.ApplyEdit(
-                "LAYER",
-                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete layer", layerName, null) },
-                s => s.Database.LayerTable[layerName].Erase()
+            // A viewport that freezes the layer is thawed in the same step, as AutoCAD deletes a layer frozen in a viewport.
+            var names = new[] { layerName };
+            List<CadEditRecord> planned = CadViewportLayerEditor.ThawRecords(
+                document,
+                names,
+                out List<string> frozenIn
             );
+            planned.Add(new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete layer", layerName, null));
+            return document.ApplyEdit("LAYER", planned, s =>
+            {
+                CadViewportLayerEditor.ThawIn(s, frozenIn, names);
+                s.Database.LayerTable[layerName].Erase();
+            });
         }
 
         /// <summary>

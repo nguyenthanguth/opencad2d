@@ -1127,14 +1127,18 @@ namespace OpenCAD2D
 
             try
             {
-                LeftOutOfDwg = CadDrawingFile.Save(
-                    Database,
-                    full,
-                    version,
-                    said,
-                    progress,
-                    CadDrawingFile.IsTemplateName(full) ? TemplateDescription : null
-                );
+                // A viewport VPMAX has maximized is written as it was before: the maximizing is a view and not saved.
+                using (MinimizedForOutput())
+                {
+                    LeftOutOfDwg = CadDrawingFile.Save(
+                        Database,
+                        full,
+                        version,
+                        said,
+                        progress,
+                        CadDrawingFile.IsTemplateName(full) ? TemplateDescription : null
+                    );
+                }
             }
             finally
             {
@@ -1238,6 +1242,7 @@ namespace OpenCAD2D
             _tiles?.WriteTo(Database);
 
             using (var stream = new MemoryStream())
+            using (MinimizedForOutput())
             {
                 IReadOnlyList<string> said = Array.Empty<string>();
 

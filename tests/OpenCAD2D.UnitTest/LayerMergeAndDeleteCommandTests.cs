@@ -268,7 +268,6 @@ namespace OpenCAD2D.UnitTest
                     .SetFrozen(document, new[] { viewport.Handle }, new[] { "DIM", "OLD" }, true)
                     .Succeeded
             );
-            Assert.False(CadLayerEditor.Delete(document, "DIM").Succeeded);
 
             Run(session, "LAYDEL", "Name", "DIM", Enter, "Yes");
             Assert.False(document.Database.LayerTable.Has("DIM"));

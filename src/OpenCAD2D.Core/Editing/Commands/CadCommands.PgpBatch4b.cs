@@ -316,7 +316,7 @@ namespace OpenCAD2D
         {
             var layout = new DxfLayout { LayoutName = name };
             layout.AddToLayoutDictionary(database, null);
-            CopySheet(database, source, layout);
+            CopySheet(database, database, source, layout);
         }
 
         /// <summary>
@@ -393,7 +393,7 @@ namespace OpenCAD2D
 
             if (moved.Count > 0)
             {
-                database.WblockCloneObjects(moved, block);
+                CarryOverrides(database, database, moved, database.WblockCloneObjects(moved, block), true);
             }
 
             DxfBlockTableRecord nextBlock = next.BlockTableRecord;

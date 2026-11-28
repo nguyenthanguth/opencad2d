@@ -26,6 +26,24 @@ Older versions, from 2.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   in Named Filter List file.  Delete filter.nfl." and FILTER goes on, instead of failing every time it is used.
 - **FIXED.** The preview of Add Vertex with Copy (and of Base point in the grip menu's Lengthen, Radius and similar items) is drawn
   again at once after Undo, a vertex added or a new base point, where it showed the drawing as it was until the mouse moved.
+- **FIXED.** A drawing saved, copied with DXFOUT, autosaved, plotted, printed or published while a viewport is maximized (VPMAX)
+  now has the layout as it was before: before, the viewport was written 392 wide instead of 200, the other viewports of the
+  layout off, and a drawing reopened could not be put back with VPMIN ("No viewport is currently maximized."). The drawing in the
+  window stays maximized after the write.
+- **FIXED.** Deleting the layout that holds `*Paper_Space` (the first tab, normally) keeps the layer overrides (colour, linetype,
+  lineweight, transparency, plot style) of the viewports of the layout moved into its place, and -LAYOUT Copy and the Template
+  layouts give the viewports they copy the overrides of the originals; before, a layer DIM overridden red in a viewport lost the
+  override on the move and the copy showed it in its own colour.
+- **FIXED.** VPLAYER Newfrz with a name a layer cannot have (`A<B`) says `Invalid layer name.` and goes on; before it took the
+  whole command back, the Freeze options before it among them, after the raw text of an exception.
+- **FIXED.** LAYDEL, LAYMRG, the Layer manager's Delete and LAYWALK's Purge Layers delete a layer frozen in a viewport, thawing it
+  there in the same undo step (which one undo takes back), as LAYTRANS does; before they failed with "The layer TMP is pointed at by
+  an object of the file", and in LAYWALK the failure took back the layers purged before it and the walk's own switches.
+- **FIXED.** A layer filter expression that comes to more than 10 000 alternatives once AND is distributed over OR, or nests
+  brackets deeper than 64, is no expression: thirty groups `(NAME=="a" OR NAME=="b") AND ...` from a crafted DXF needed over a billion
+  lists and froze the Layer manager.
+- **FIXED.** `CadViewportLayerEditor.SetColor` and `SetTransparency` throw `ArgumentNullException` for a null drawing, as their
+  documentation says, instead of refusing it as one older than AutoCAD 2004.
 
 ## 2.1.0 (2026-11-28)
 

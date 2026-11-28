@@ -82,7 +82,11 @@ namespace OpenCAD2D
         /// </summary>
         /// <param name="text">The text.</param>
         /// <param name="expression">The expression; null where the text is not one.</param>
-        /// <returns>Whether the text is an expression. An empty text is one, with no alternative.</returns>
+        /// <returns>
+        /// Whether the text is an expression. An empty text is one, with no alternative. A text that comes to more than 10 000
+        /// alternatives once AND is distributed over OR (fourteen groups of two joined by AND) or nests brackets deeper than 64 is
+        /// not one.
+        /// </returns>
         public static bool TryParse(string text, out CadLayerExpression expression)
         {
             expression = null;
@@ -248,11 +252,22 @@ namespace OpenCAD2D
         // A comma between patterns is "or" in wcmatch; AutoCAD's filter matches the comma as it is.
         private static string EscapeCommas(string pattern) => pattern.Replace(",", "`,");
 
+        /// <summary>
+        /// The most alternatives an expression may come to: AND is distributed over OR, so ten groups of two
+        /// (<c>(a OR b) AND (c OR d) AND ...</c>) are 1 024 alternatives and thirty are over a billion. A text that comes to more is
+        /// not an expression.
+        /// </summary>
+        private const int MaxAlternatives = 10000;
+
+        /// <summary>The deepest the brackets of an expression may nest; a text nested deeper is not an expression.</summary>
+        private const int MaxDepth = 64;
+
         /// <summary>A recursive-descent reader of the text: or-of-and, brackets, rules.</summary>
         private sealed class Reader
         {
             private readonly string _text;
             private int _at;
+            private int _depth;
 
             internal Reader(string text)
             {
@@ -283,7 +298,7 @@ namespace OpenCAD2D
                 {
                     List<List<CadLayerRule>> more = Conjunction();
 
-                    if (more == null)
+                    if (more == null || result.Count + more.Count > MaxAlternatives)
                     {
                         return null;
                     }
@@ -302,7 +317,7 @@ namespace OpenCAD2D
                 {
                     List<List<CadLayerRule>> next = Primary();
 
-                    if (next == null)
+                    if (next == null || (long)result.Count * next.Count > MaxAlternatives)
                     {
                         return null;
                     }
@@ -333,7 +348,14 @@ namespace OpenCAD2D
                 if (_at < _text.Length && _text[_at] == '(')
                 {
                     _at++;
+
+                    if (++_depth > MaxDepth)
+                    {
+                        return null;
+                    }
+
                     List<List<CadLayerRule>> inner = Alternatives();
+                    _depth--;
                     Skip();
 
                     if (inner == null || inner.Count == 0 || _at >= _text.Length || _text[_at] != ')')
