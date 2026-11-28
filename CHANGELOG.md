@@ -4,6 +4,19 @@ Older versions, from 2.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** A JSON text nested more than 256 levels deep (a Remote message, a `plugin.json`, a `share.json`, the answer of
+  the Share site, a standards file) is refused with a plain error where it ended the whole app on a stack overflow, with every
+  unsaved drawing; a `plugin.json` of that kind in the Plugins folder no longer ends the app at every start.
+- **FIXED.** The settings file, the plugin startup list and trusted folders, and the tool palettes are written to a temporary
+  file that replaces the old one when whole, so a crash or a power cut inside a save leaves the old file; one that does not read
+  (cut off, or empty) is copied beside it as `settings.json.bad` before the defaults are used, so the next save no longer writes
+  them over the user's settings for good. An empty settings file no longer stops the start with an error.
+- **FIXED.** A Remote message that declares a length of up to 512 MiB no longer makes the app reserve that much memory before
+  one byte of it arrives; the message is read in as it comes.
+- **FIXED.** A workbook (`.xlsx`) with a cell beyond Excel's sheet (past row 1 048 576 or column XFD, as `A2000000000`) is read
+  with that cell passed over, where a data link to it failed with an out-of-memory error.
+- **FIXED.** Writing cells back into a workbook goes through a copy that replaces the workbook when whole, so a failure (a text
+  with a control character no XML part can hold) leaves the workbook as it was, with its sheet.
 - **FIXED.** The Intersection snap no longer shows at the sample points of a spline or an ellipse: two pieces of one curve drawn
   in pieces that meet end to end are not a crossing (an ellipse 200 by 100 gave Intersection at any of its 180 sample points
   under the cursor). A spline that crosses itself still gives Intersection at the crossing, and so does any other object

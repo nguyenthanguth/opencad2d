@@ -12,6 +12,9 @@ namespace OpenCAD2D.Remote
         /// <summary>The longest message either side takes, 512 MiB: a drawing's worth of entities, and no more.</summary>
         public const int MaxLength = 512 * 1024 * 1024;
 
+        /// <summary>The buffer a body starts in, 1 MiB; it doubles as the bytes arrive, up to the declared length.</summary>
+        private const int FirstChunk = 1024 * 1024;
+
         private static readonly UTF8Encoding Utf8 = new UTF8Encoding(false);
 
         /// <summary>Writes a message and flushes it.</summary>
@@ -57,8 +60,7 @@ namespace OpenCAD2D.Remote
                 throw new IOException("A message of " + (uint)length + " bytes is over what the channel takes.");
             }
 
-            byte[] body = new byte[length];
-            ReadAll(stream, body, false);
+            byte[] body = ReadBody(stream, length);
 
             try
             {
@@ -68,6 +70,38 @@ namespace OpenCAD2D.Remote
             catch (FormatException ex)
             {
                 throw new IOException("A message is not JSON: " + ex.Message, ex);
+            }
+        }
+
+        /// <summary>
+        /// Reads the body of a message of the declared length into a buffer that grows with the bytes that arrive, so that a
+        /// header declaring 400 MiB followed by nothing holds a megabyte, not 400 MiB.
+        /// </summary>
+        private static byte[] ReadBody(Stream stream, int length)
+        {
+            byte[] body = new byte[Math.Min(length, FirstChunk)];
+            int read = 0;
+
+            while (true)
+            {
+                while (read < body.Length)
+                {
+                    int n = stream.Read(body, read, body.Length - read);
+
+                    if (n <= 0)
+                    {
+                        throw new IOException("The channel closed inside a message.");
+                    }
+
+                    read += n;
+                }
+
+                if (read == length)
+                {
+                    return body;
+                }
+
+                Array.Resize(ref body, (int)Math.Min((long)length, (long)body.Length * 2));
             }
         }
 

@@ -21,6 +21,12 @@ namespace OpenCAD2D
         private static readonly XNamespace Rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
         private static readonly XNamespace Pack = "http://schemas.openxmlformats.org/package/2006/relationships";
 
+        /// <summary>The rows of an Excel sheet, 1 048 576: a cell reference past them is not read.</summary>
+        private const int MostRows = 1048576;
+
+        /// <summary>The columns of an Excel sheet, 16 384 (XFD): a cell reference past them is not read.</summary>
+        private const int MostColumns = 16384;
+
         private readonly byte[] _bytes;
         private readonly Dictionary<string, string> _parts = new Dictionary<string, string>(StringComparer.Ordinal);
         private readonly List<string> _names = new List<string>();
@@ -392,58 +398,82 @@ namespace OpenCAD2D
 
             int written = 0;
 
-            using (var file = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
-            using (var archive = new ZipArchive(file, ZipArchiveMode.Update))
+            // The sheet is put back into a copy and the copy replaces the workbook, so that a fault while it is written never
+            // leaves the user's workbook without its sheet.
+            string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+
+            try
             {
-                XDocument document = Part(archive, part);
-                XElement data = document.Root?.Element(Main + "sheetData");
+                File.Copy(path, temp);
 
-                if (data == null)
+                using (var file = new FileStream(temp, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                using (var archive = new ZipArchive(file, ZipArchiveMode.Update))
                 {
-                    data = new XElement(Main + "sheetData");
-                    document.Root?.Add(data);
-                }
+                    XDocument document = Part(archive, part);
+                    XElement data = document.Root?.Element(Main + "sheetData");
 
-                for (int r = 0; r < values.RowCount; r++)
-                {
-                    for (int c = 0; c < values.ColumnCount; c++)
+                    if (data == null)
                     {
-                        CadSheetCell value = values[r, c];
-                        XElement cell = FindCell(data, topRow + r, leftColumn + c, true);
-
-                        if (cell.Element(Main + "f") != null)
-                        {
-                            continue;
-                        }
-
-                        string reference =
-                            CadSheetRange.ColumnName(leftColumn + c)
-                            + (topRow + r + 1).ToString(CultureInfo.InvariantCulture);
-                        XAttribute style = cell.Attribute("s");
-                        XElement fresh =
-                            value.Kind == CadSheetCellKind.Empty
-                                ? new XElement(Main + "c")
-                                : CellOf(value, topRow + r, leftColumn + c) ?? new XElement(Main + "c");
-                        cell.RemoveAll();
-                        cell.SetAttributeValue("r", reference);
-
-                        if (style != null)
-                        {
-                            cell.SetAttributeValue("s", style.Value);
-                        }
-
-                        foreach (XAttribute attribute in fresh.Attributes().Where(a => a.Name != "r" && a.Name != "s"))
-                        {
-                            cell.SetAttributeValue(attribute.Name, attribute.Value);
-                        }
-
-                        cell.Add(fresh.Elements());
-                        written++;
+                        data = new XElement(Main + "sheetData");
+                        document.Root?.Add(data);
                     }
+
+                    for (int r = 0; r < values.RowCount; r++)
+                    {
+                        for (int c = 0; c < values.ColumnCount; c++)
+                        {
+                            CadSheetCell value = values[r, c];
+                            XElement cell = FindCell(data, topRow + r, leftColumn + c, true);
+
+                            if (cell.Element(Main + "f") != null)
+                            {
+                                continue;
+                            }
+
+                            string reference =
+                                CadSheetRange.ColumnName(leftColumn + c)
+                                + (topRow + r + 1).ToString(CultureInfo.InvariantCulture);
+                            XAttribute style = cell.Attribute("s");
+                            XElement fresh =
+                                value.Kind == CadSheetCellKind.Empty
+                                    ? new XElement(Main + "c")
+                                    : CellOf(value, topRow + r, leftColumn + c) ?? new XElement(Main + "c");
+                            cell.RemoveAll();
+                            cell.SetAttributeValue("r", reference);
+
+                            if (style != null)
+                            {
+                                cell.SetAttributeValue("s", style.Value);
+                            }
+
+                            foreach (
+                                XAttribute attribute in fresh.Attributes().Where(a => a.Name != "r" && a.Name != "s")
+                            )
+                            {
+                                cell.SetAttributeValue(attribute.Name, attribute.Value);
+                            }
+
+                            cell.Add(fresh.Elements());
+                            written++;
+                        }
+                    }
+
+                    archive.GetEntry(part)?.Delete();
+                    Put(archive, part, document);
                 }
 
-                archive.GetEntry(part)?.Delete();
-                Put(archive, part, document);
+                File.Replace(temp, path, null);
+            }
+            catch
+            {
+                try
+                {
+                    File.Delete(temp);
+                }
+                catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
+                { }
+
+                throw;
             }
 
             return written;
@@ -656,14 +686,22 @@ namespace OpenCAD2D
                 ? number
                 : 0;
 
-        /// <summary>A cell's place, <c>B3</c> as row 2 and column 1.</summary>
+        /// <summary>
+        /// A cell's place, <c>B3</c> as row 2 and column 1; false for a place beyond Excel's sheet, which is 1 048 576 rows by
+        /// 16 384 columns (XFD), so that a crafted file cannot ask for billions of rows.
+        /// </summary>
         private static bool TryRef(string reference, out int row, out int column)
         {
             row = 0;
             column = 0;
             int i = 0;
 
-            while (reference != null && i < reference.Length && char.IsLetter(reference[i]))
+            while (
+                reference != null
+                && i < reference.Length
+                && i < 3
+                && ((reference[i] >= 'A' && reference[i] <= 'Z') || (reference[i] >= 'a' && reference[i] <= 'z'))
+            )
             {
                 column = column * 26 + (char.ToUpperInvariant(reference[i]) - 'A' + 1);
                 i++;
@@ -673,8 +711,10 @@ namespace OpenCAD2D
                 reference == null
                 || i == 0
                 || i == reference.Length
+                || column > MostColumns
                 || !int.TryParse(reference.Substring(i), NumberStyles.None, CultureInfo.InvariantCulture, out row)
                 || row < 1
+                || row > MostRows
             )
             {
                 return false;
