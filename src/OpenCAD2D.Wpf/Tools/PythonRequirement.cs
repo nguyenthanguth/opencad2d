@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Text.RegularExpressions;
 
 namespace OpenCAD2D.Wpf
@@ -29,9 +30,29 @@ namespace OpenCAD2D.Wpf
             Text = pinned ?? written;
         }
 
+        // The file endings pip takes for a wheel or a source archive on its own (its own list, "pip._internal.utils.filetypes").
+        private static readonly string[] ArchiveSuffixes =
+        {
+            ".whl",
+            ".zip",
+            ".tar.gz",
+            ".tgz",
+            ".tar",
+            ".tar.bz2",
+            ".tbz",
+            ".tar.xz",
+            ".txz",
+            ".tlz",
+            ".tar.lz",
+            ".tar.lzma",
+        };
+
         // A line that names where a package is rather than which one: <c>name @ url</c>, <c>git+https://...</c>, a URL, a folder
         // (<c>./pkg</c>, <c>C:\pkg</c>), or a wheel or archive on its own. pip fetches and builds these, which runs the package's code.
         // The environment marker after a ';' is not looked at.
+        private static bool IsLineBreakOrControl(char c) =>
+            (c < ' ' && c != '\t') || c == '\u0085' || c == '\u2028' || c == '\u2029';
+
         private static bool IsDirectReference(string line)
         {
             string requirement = line.Split(';')[0].Trim();
@@ -39,10 +60,7 @@ namespace OpenCAD2D.Wpf
             return requirement.IndexOfAny(new[] { '@', '/', '\\' }) >= 0
                 || requirement.Contains(":")
                 || requirement.StartsWith(".", StringComparison.Ordinal)
-                || lower.EndsWith(".whl", StringComparison.Ordinal)
-                || lower.EndsWith(".zip", StringComparison.Ordinal)
-                || lower.EndsWith(".tar.gz", StringComparison.Ordinal)
-                || lower.EndsWith(".tgz", StringComparison.Ordinal);
+                || ArchiveSuffixes.Any(suffix => lower.EndsWith(suffix, StringComparison.Ordinal));
         }
 
         /// <summary>Gets the line as the file has it, with its comment and the space around it taken off.</summary>
@@ -65,7 +83,7 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Reads the packages of a requirements file: a blank line and a comment (<c>#</c> at the start or after a space) are
-        /// skipped, an option line, a link and a path are refused, every other line is a requirement for pip.
+        /// skipped, an option line, a link, a path and a line with a control character (a break pip would split the line at) are refused, every other line is a requirement for pip.
         /// </summary>
         /// <param name="text">The file's text.</param>
         /// <param name="error">The line to show where an option, a link or a path was found (<c>requirements.txt line 3: options are not taken</c>); null where all is well.</param>
@@ -80,10 +98,21 @@ namespace OpenCAD2D.Wpf
 
             error = null;
             var requirements = new List<PythonRequirement>();
-            string[] lines = text.Replace("\r", string.Empty).Split('\n');
+            string[] lines = text.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None);
 
             for (int i = 0; i < lines.Length; i++)
             {
+                // pip splits the file at more breaks than the two above (a lone \r, \f, \v, \x1c to \x1e, \x85, \u2028, \u2029), so a line
+                // read here as one name can be two lines for pip, the second an option ("evil\f--no-binary evil"). Comments count too.
+                if (lines[i].Any(IsLineBreakOrControl))
+                {
+                    error =
+                        "requirements.txt line "
+                        + (i + 1).ToString(CultureInfo.InvariantCulture)
+                        + ": a control character is not taken";
+                    return new PythonRequirement[0];
+                }
+
                 string line = Regex.Replace(lines[i], @"(^|\s)#.*$", string.Empty).Trim();
 
                 if (line.Length == 0)

@@ -392,6 +392,38 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Empty(_asked);
         }
 
+        [Theory]
+        [InlineData("demo-pkg\f--no-binary demo-pkg\n")]
+        [InlineData("demo-pkg\u2028--no-binary=:all:\n")]
+        public void ALineBreakOnlyPipSplitsAt_CannotSmuggleAnOptionIn_AndNothingIsBuilt(string requirements)
+        {
+            // pip reads "demo-pkg" and then an option line that would let it build: the file is refused before any pip run.
+            string wheelhouse = Path.Combine(_root, "smuggled");
+            string built = Path.Combine(_root, "built.txt");
+            SourceArchive(wheelhouse, "demo-pkg", "1.0", built);
+            PythonEnvironments asking = Environments(_root, wheelhouse);
+            asking.Confirm = Yes;
+
+            PythonEnvironment environment = asking.Prepare(Tool(_root, "Tool", requirements), MachinePython);
+
+            Assert.False(environment.IsReady);
+            Assert.Equal("requirements.txt line 1: a control character is not taken", environment.Error);
+            Assert.False(File.Exists(built));
+            Assert.Empty(_asked);
+        }
+
+        [Fact]
+        public void AFailureThatIsNotAMissingWheel_DoesNotSayWheelsOnly()
+        {
+            Wheel(_wheelhouse, "other", "1.0", new[] { "demo-pkg==2.0" });
+
+            PythonEnvironment environment = Prepare("Tool", "demo-pkg==1.0\nother==1.0\n");
+
+            Assert.False(environment.IsReady);
+            Assert.False(environment.Error.Contains("wheels only"), environment.Error);
+            Assert.Empty(_asked);
+        }
+
         [Fact]
         public void ADirectReference_IsRefused_BeforeAnyVenvOrPip()
         {

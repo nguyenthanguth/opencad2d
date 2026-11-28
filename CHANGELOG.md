@@ -10,6 +10,11 @@ Older versions, from 2.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   Python is refused with pip's lines and `A tool's packages come as wheels only`, and a line of `requirements.txt` that is a
   link or a path (`name @ url`, `git+https://...`, `./pkg`, a `.whl` or `.tar.gz` file) is refused, `requirements.txt line 2: a
   link or a path is not taken, only the names of packages`.
+- **CHANGED.** A Python tool's packages install as wheels only, before the question and after it: a package, or a dependency of
+  one, that has only a source archive is refused (`A tool's packages come as wheels only`) where pip used to build it. To use such
+  code, put it in the tool's own folder (the tool imports from there) or ask the package's author for a wheel; a link or a path in
+  `requirements.txt` is refused too. A line with a control character (a form feed, a line separator, which pip would split the
+  line at) is refused with its line number.
 - **FIXED.** A DCL dialog is modal to the whole app, as AutoCAD's are: a floating palette (Tool Palettes, Design Center and the
   rest) takes no input and the taskbar cannot close the window while a routine waits in `start_dialog`, where only the window
   under the dialog was switched off and a palette tool could start a command under the suspended routine. Each window has its

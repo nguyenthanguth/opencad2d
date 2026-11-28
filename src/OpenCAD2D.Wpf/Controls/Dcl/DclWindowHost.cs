@@ -138,13 +138,15 @@ namespace OpenCAD2D.Wpf
 
             _open.Remove(dialog);
             shown.Window.Raised -= shown.Add;
-            shown.Window.Release();
 
-            // The windows this dialog switched off, in the order it did, have their input back; the ones off before it opened stay off.
+            // The windows this dialog switched off, in the order it did, have their input back before its window closes, as with
+            // ShowDialog, so that closing gives the activation to the owner; the ones off before it opened stay off.
             foreach (Window off in shown.SwitchedOff)
             {
                 SetEnabled(off, true);
             }
+
+            shown.Window.Release();
 
             if (shown.Below != null)
             {

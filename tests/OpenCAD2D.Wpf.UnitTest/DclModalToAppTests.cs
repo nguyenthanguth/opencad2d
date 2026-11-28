@@ -119,6 +119,34 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void TheWindowsHaveTheirInputBack_BeforeTheDialogWindowCloses()
+        {
+            // As ShowDialog does: where the owner is still off as the dialog closes, Windows activates some other app's window.
+            OnSta(() =>
+            {
+                Window main = Shown(30100);
+                Window palette = Shown(30400);
+                var host = new DclWindowHost(() => main, null, () => new[] { main, palette });
+                DclDialog dialog = Make("ghedit");
+                host.Open(dialog);
+                bool mainOnAtClose = false;
+                bool paletteOnAtClose = false;
+                host.WindowOf(dialog).Closing += (sender, e) =>
+                {
+                    mainOnAtClose = main.IsEnabled && OsEnabled(main);
+                    paletteOnAtClose = palette.IsEnabled && OsEnabled(palette);
+                };
+
+                host.Close(dialog);
+
+                Assert.True(mainOnAtClose);
+                Assert.True(paletteOnAtClose);
+                main.Close();
+                palette.Close();
+            });
+        }
+
+        [Fact]
         public void AWindowThatWasOffBeforeTheDialog_IsStillOffAfterIt()
         {
             OnSta(() =>

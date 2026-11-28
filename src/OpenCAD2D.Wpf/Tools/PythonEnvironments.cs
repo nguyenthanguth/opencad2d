@@ -349,7 +349,8 @@ namespace OpenCAD2D.Wpf
                     }
                         .Concat(_pipOptions)
                         .Concat(OnlyWheels),
-                    PipMilliseconds
+                    PipMilliseconds,
+                    staging
                 );
 
                 if (installed.ExitCode != 0)
@@ -422,7 +423,8 @@ namespace OpenCAD2D.Wpf
                     }
                         .Concat(_pipOptions)
                         .Concat(OnlyWheels),
-                    PipMilliseconds
+                    PipMilliseconds,
+                    staging
                 );
 
                 if (run.ExitCode == 0)
@@ -433,9 +435,13 @@ namespace OpenCAD2D.Wpf
 
                 if (pinned.Count == 0 || attempt == 2)
                 {
-                    error =
-                        PipError(run)
-                        + "\nA tool's packages come as wheels only (nothing is built): a package with no wheel for this Python is not taken.";
+                    error = PipError(run);
+
+                    if (error.IndexOf("No matching distribution", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        error +=
+                            "\nA tool's packages come as wheels only (nothing is built): a package with no wheel for this Python is not taken.";
+                    }
                     return null;
                 }
 

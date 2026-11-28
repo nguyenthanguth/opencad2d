@@ -101,6 +101,14 @@ namespace OpenCAD2D.Wpf.UnitTest
         [InlineData("helper-0.1-py3-none-any.whl\n", 1)]
         [InlineData("helper-0.1.tar.gz\n", 1)]
         [InlineData("helper-0.1.zip # a local archive\n", 1)]
+        [InlineData("helper-0.1.tar\n", 1)]
+        [InlineData("helper-0.1.tar.bz2\n", 1)]
+        [InlineData("helper-0.1.tbz\n", 1)]
+        [InlineData("helper-0.1.tar.xz\n", 1)]
+        [InlineData("helper-0.1.txz\n", 1)]
+        [InlineData("helper-0.1.tlz\n", 1)]
+        [InlineData("helper-0.1.tar.lz\n", 1)]
+        [InlineData("helper-0.1.tar.lzma\n", 1)]
         [InlineData("helper[extra] @ file:///x ; python_version >= \"3.9\"\n", 1)]
         public void ADirectReference_IsRefused_WithItsLineNumber(string text, int line)
         {
@@ -111,6 +119,36 @@ namespace OpenCAD2D.Wpf.UnitTest
                 error
             );
             Assert.Empty(read);
+        }
+
+        [Theory]
+        [InlineData("evil\f--no-binary evil\n", 1)]
+        [InlineData("numpy\nevil\v--no-binary evil\n", 2)]
+        [InlineData("evil\u001c--no-binary evil\n", 1)]
+        [InlineData("evil\u001d--no-binary evil\n", 1)]
+        [InlineData("evil\u001e--no-binary evil\n", 1)]
+        [InlineData("evil\u0085--no-binary evil\n", 1)]
+        [InlineData("evil\u2028--no-binary evil\n", 1)]
+        [InlineData("evil\u2029--no-binary evil\n", 1)]
+        [InlineData("evil\r--no-binary evil\n", 1)]
+        [InlineData("# a comment\f--no-binary evil\n", 1)]
+        [InlineData("numpy # note\u2028--no-binary evil\r\n", 1)]
+        [InlineData("ev\0il\n", 1)]
+        public void ALineBreakPipSplitsAt_OrAControlCharacter_IsRefused_WithItsLineNumber(string text, int line)
+        {
+            IReadOnlyList<PythonRequirement> read = Read(text, out string error);
+
+            Assert.Equal("requirements.txt line " + line + ": a control character is not taken", error);
+            Assert.Empty(read);
+        }
+
+        [Fact]
+        public void ATabBetweenTheNameAndTheVersion_IsKept()
+        {
+            IReadOnlyList<PythonRequirement> read = Read("numpy\t>=1.26\r\n", out string error);
+
+            Assert.Null(error);
+            Assert.Equal("numpy==1.26", Assert.Single(read).Text);
         }
 
         [Theory]

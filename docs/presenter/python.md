@@ -750,7 +750,10 @@ The venv is made at the tool's first command, off the window's thread, while the
   names packages only: a line that starts with `-` (`-r`, `-e`, `--index-url`) is refused, `requirements.txt line 3: options are not taken`,
   and so is a line that says where a package is rather than which one (`name @ https://host/pkg.tar.gz`, `git+https://...`, a URL,
   a folder such as `./pkg` or `C:\pkg`, a `.whl`, `.zip` or `.tar.gz` file), `requirements.txt line 3: a link or a path is not taken,
-  only the names of packages`: pip would fetch and build it, which runs its code.
+  only the names of packages`: pip would fetch and build it, which runs its code. A line with a control character (a form
+  feed, a line separator: pip splits the file at more breaks than a new line, so the rest could be an option) is refused,
+  `requirements.txt line 3: a control character is not taken`. Code that is not on the index as a wheel goes in the tool's own folder, or
+  the author is asked for a wheel.
 - **Errors say what to do.** A version that does not exist, two lines that clash, or no network give pip's own `ERROR:` lines,
   then `Stairs was not installed. If this computer is offline, connect and try again, or run: "<python>" -m pip --python
   "<venv>\Scripts\python.exe" install -r "<folder>\requirements.txt"`; where the venv is not made yet, the command that makes it

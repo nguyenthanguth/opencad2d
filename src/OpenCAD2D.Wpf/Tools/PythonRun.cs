@@ -32,10 +32,16 @@ namespace OpenCAD2D.Wpf
         /// <param name="program">The full path of the program.</param>
         /// <param name="arguments">Its arguments, each quoted as the C runtime reads it back.</param>
         /// <param name="timeoutMilliseconds">How long it is given before it is ended.</param>
+        /// <param name="workingDirectory">The folder it runs in; null for the app's own. pip is given the folder of the environment being made, so that a name in <c>requirements.txt</c> is never read as a path from the app's folder.</param>
         /// <returns>What it wrote and how it ended.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the program or the arguments are null.</exception>
         /// <exception cref="System.ComponentModel.Win32Exception">Thrown when the program cannot be started.</exception>
-        public static PythonRun Start(string program, IEnumerable<string> arguments, int timeoutMilliseconds)
+        public static PythonRun Start(
+            string program,
+            IEnumerable<string> arguments,
+            int timeoutMilliseconds,
+            string workingDirectory = null
+        )
         {
             if (program == null)
             {
@@ -54,6 +60,7 @@ namespace OpenCAD2D.Wpf
                 RedirectStandardError = true,
                 RedirectStandardInput = true,
                 CreateNoWindow = true,
+                WorkingDirectory = workingDirectory ?? string.Empty,
                 StandardOutputEncoding = Encoding.UTF8,
                 StandardErrorEncoding = Encoding.UTF8,
             };
