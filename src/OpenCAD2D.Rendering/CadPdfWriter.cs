@@ -314,6 +314,36 @@ namespace OpenCAD2D.Wpf
                 throw new ArgumentNullException(nameof(documents));
             }
 
+            // A viewport VPMAX has maximized is plotted as the layout was before it: the maximizing is a view.
+            var holds = new List<IDisposable>();
+
+            try
+            {
+                foreach (CadDocument document in documents.Distinct())
+                {
+                    holds.Add(document.MinimizedForOutput());
+                }
+
+                return MakeHeld(documents, jobs, bookmarks, beforePage, out pages, out stamped);
+            }
+            finally
+            {
+                foreach (IDisposable hold in holds)
+                {
+                    hold.Dispose();
+                }
+            }
+        }
+
+        private static byte[] MakeHeld(
+            IReadOnlyList<CadDocument> documents,
+            IReadOnlyList<CadPlotJob> jobs,
+            IReadOnlyList<CadPdfBookmark> bookmarks,
+            Action<int> beforePage,
+            out IReadOnlyList<CadPlotPage> pages,
+            out IReadOnlyList<IReadOnlyList<string>> stamped
+        )
+        {
             var laid = new List<CadPlotPage>();
             var lines = new List<IReadOnlyList<string>>();
 

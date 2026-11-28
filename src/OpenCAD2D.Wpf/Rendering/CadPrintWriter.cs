@@ -71,12 +71,37 @@ namespace OpenCAD2D.Wpf
             out CadPlotPage page
         )
         {
-            page = CadPlotPage.Compute(
-                document ?? throw new ArgumentNullException(nameof(document)),
-                space ?? throw new ArgumentNullException(nameof(space)),
-                settings ?? throw new ArgumentNullException(nameof(settings)),
-                display
-            );
+            if (document == null)
+            {
+                throw new ArgumentNullException(nameof(document));
+            }
+
+            if (space == null)
+            {
+                throw new ArgumentNullException(nameof(space));
+            }
+
+            if (settings == null)
+            {
+                throw new ArgumentNullException(nameof(settings));
+            }
+
+            // A viewport VPMAX has maximized is printed as the layout was before it: the maximizing is a view.
+            using (document.MinimizedForOutput())
+            {
+                return CreatePageHeld(document, space, settings, display, out page);
+            }
+        }
+
+        private static DrawingVisual CreatePageHeld(
+            CadDocument document,
+            CadSpace space,
+            CadPlotSettings settings,
+            DisplayBox display,
+            out CadPlotPage page
+        )
+        {
+            page = CadPlotPage.Compute(document, space, settings, display);
 
             if (page.IsEmpty)
             {

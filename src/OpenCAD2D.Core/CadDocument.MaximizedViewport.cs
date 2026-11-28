@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -181,6 +182,135 @@ namespace OpenCAD2D
             }
 
             return result;
+        }
+
+        /// <summary>Gets whether any layout has a viewport maximized that VPMIN has not taken back.</summary>
+        internal bool HasMaximizedLayout => AllSpaces.Any(s => MaximizedOf(s) != null);
+
+        /// <summary>How many outputs hold the layouts minimized now; the layouts are maximized again when the last lets go.</summary>
+        private int _minimizedHolds;
+
+        /// <summary>Guards the hold count and what the first and the last hold do, which a publish on a worker thread reaches too.</summary>
+        private readonly object _minimizedLock = new object();
+
+        /// <summary>The ways back from the viewports <see cref="MinimizedForOutput"/> put as they were before VPMAX.</summary>
+        private readonly List<Action> _maximizedAgain = new List<Action>();
+
+        /// <summary>
+        /// Puts every layout that VPMAX has maximized as it stands once VPMIN takes the maximizing back, for a file or a plot to
+        /// be written from: each maximized viewport has its frame and view of before and the viewports VPMAX turned off are on,
+        /// as AutoCAD's VPMAX is a temporary view and its saved drawing and its plot show the layout as it was. Nothing is
+        /// recorded, no undo step is made and <see cref="Changed"/> is not raised; disposing the hold, the last of those open,
+        /// maximizes the layouts again as they were, VPMIN still taking them back. The display lists of the layouts are made
+        /// again for the output and once more after it. A layout with no viewport maximized is not touched.
+        /// </summary>
+        /// <returns>The hold, to dispose when the output is written.</returns>
+        internal IDisposable MinimizedForOutput()
+        {
+            lock (_minimizedLock)
+            {
+                if (_minimizedHolds++ == 0)
+                {
+                    foreach (CadSpace space in AllSpaces)
+                    {
+                        CadMaximizedViewport state = MaximizedOf(space);
+
+                        if (state != null)
+                        {
+                            MinimizeRaw(space, state);
+                        }
+                    }
+                }
+            }
+
+            return new MinimizedHold(this);
+        }
+
+        /// <summary>Puts the viewport and its neighbours of a maximized layout as VPMIN does and keeps the way to put them back.</summary>
+        private void MinimizeRaw(CadSpace space, CadMaximizedViewport state)
+        {
+            var target = (DxfViewport)FindEntity(state.Handle);
+            GeoPoint3 center = target.CenterPoint;
+            double width = target.Width;
+            double height = target.Height;
+            GeoPoint2 viewCenter = target.ViewCenter;
+            double viewHeight = target.ViewHeight;
+            target.CenterPoint = state.Center;
+            target.Width = state.Width;
+            target.Height = state.Height;
+            target.ViewCenter = state.ViewCenter;
+            target.ViewHeight = state.ViewHeight;
+            var turnedOn = new List<DxfViewport>();
+
+            foreach (string handle in state.TurnedOff)
+            {
+                if (FindEntity(handle) is DxfViewport other && !other.IsErased && !other.On)
+                {
+                    other.On = true;
+                    turnedOn.Add(other);
+                }
+            }
+
+            _maximizedAgain.Add(() =>
+            {
+                target.CenterPoint = center;
+                target.Width = width;
+                target.Height = height;
+                target.ViewCenter = viewCenter;
+                target.ViewHeight = viewHeight;
+
+                foreach (DxfViewport other in turnedOn)
+                {
+                    other.On = false;
+                }
+
+                DropDisplay(space);
+            });
+            DropDisplay(space);
+        }
+
+        /// <summary>Drops the display list, pick index and stale list of a space, so that they are made again from the entities.</summary>
+        private void DropDisplay(CadSpace space)
+        {
+            _displays.Remove(space);
+            _stale.Remove(space);
+            _indexes.Remove(space);
+        }
+
+        /// <summary>Lets go of one <see cref="MinimizedForOutput"/>; the last maximizes the layouts again.</summary>
+        private void MaximizeAgain()
+        {
+            lock (_minimizedLock)
+            {
+                if (--_minimizedHolds > 0)
+                {
+                    return;
+                }
+
+                foreach (Action again in _maximizedAgain)
+                {
+                    again();
+                }
+
+                _maximizedAgain.Clear();
+            }
+        }
+
+        /// <summary>One hold of the layouts minimized for an output; disposed once.</summary>
+        private sealed class MinimizedHold : IDisposable
+        {
+            private CadDocument _document;
+
+            internal MinimizedHold(CadDocument document)
+            {
+                _document = document;
+            }
+
+            public void Dispose()
+            {
+                _document?.MaximizeAgain();
+                _document = null;
+            }
         }
 
         /// <summary>

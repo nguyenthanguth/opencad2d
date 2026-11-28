@@ -88,7 +88,7 @@ namespace OpenCAD2D
         /// Lays a plot of a space on its sheet, as AutoCAD's plot places it. The sheet lies on its side where the settings are
         /// landscape, its margins turning with it; the area is what the view shows (<paramref name="display"/>), the extents
         /// of the space's display list, the limits (LIMMIN and LIMMAX of model space, a layout's own), the window, the window of a named view, or a layout's
-        /// sheet. Fitted, the scale is the larger that keeps the area in the printable area; else the settings' own. The plot
+        /// sheet; a viewport VPMAX has maximized is laid as it was before. Fitted, the scale is the larger that keeps the area in the printable area; else the settings' own. The plot
         /// is centred in the printable area where asked, else moved by the offset from its corner; a layout's sheet plotted as
         /// the layout is placed by its origin, the paper's (0, 0) at the printable corner plus the offset. Upside down turns the
         /// sheet half round about its middle last.
@@ -121,6 +121,20 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(settings));
             }
 
+            // A viewport VPMAX has maximized is laid as the layout was before it: the maximizing is a view and is not plotted.
+            using (document.MinimizedForOutput())
+            {
+                return ComputeHeld(document, space, settings, display);
+            }
+        }
+
+        private static CadPlotPage ComputeHeld(
+            CadDocument document,
+            CadSpace space,
+            CadPlotSettings settings,
+            DisplayBox display
+        )
+        {
             CadPaper paper = settings.Paper;
             bool wide = paper.Width >= paper.Height;
             bool turned = settings.Landscape != wide;

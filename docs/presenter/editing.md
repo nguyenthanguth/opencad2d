@@ -1040,7 +1040,7 @@ AutoCAD 2021 leaves a drawing one; the tabs left keep their numbers (Layout1 1, 
 layout takes the number after the highest. The sheet whose block is `*Paper_Space`, drawn in the ENTITIES section, cannot just go: a
 DXF without that block is refused by AutoCAD 2021 ("Missing Default entry *Paper_Space in SymbolTable:BLOCK_RECORD"), so the layout
 that follows it (the last one where there is none) is moved into its place, with its page settings and everything in its sheet,
-under its own name.
+under its own name, its viewports keeping the colour, linetype, lineweight, transparency and plot style a layer is overridden to in them (Copy gives its copies the same).
 Model is refused by Copy, Delete and Rename (`May not delete Model tab.`), and a name with one of the characters < > / \ " : ; ? * | , = or a backtick in it, or
 longer than 255 letters, by New, Rename and Copy. Each option is one undo step.
 
@@ -4583,7 +4583,9 @@ under the number of the tile that was alone. The tile left alone is numbered 3 w
 other (CVPORT), as AutoCAD 2021's console numbers it.
 Each is one undo step, and an undo of VPMAX puts the viewport back (`CadDocument.IsViewportMaximized` and
 `MaximizedViewportHandle` say whether one is maximized). The sheet's other objects stay drawn behind the viewport, and a
-drawing saved while a viewport is maximized is saved so; AutoCAD takes the maximizing back when the layout is changed,
+drawing saved, copied with DXFOUT, autosaved, plotted, printed, published, previewed or handed out by Remote while a viewport is maximized is written as the layout
+was before VPMAX (the frame and view of the viewport, the others on), the maximizing being a view and not saved; the drawing in
+the window stays maximized after the write, and VPMIN still takes it back. AutoCAD takes the maximizing back when the layout is changed,
 which the presenter does not.
 
 ### Clipping a viewport
@@ -5252,7 +5254,7 @@ override.
 VPLAYER asks `Enter an option [?/Freeze/Thaw/Reset/Newfrz/Vpvisdflt]:` until Enter, all one undo step. Freeze, Thaw and
 Reset take layer names, with commas and wild cards (`D*,TEXT`), or on Enter the layers of objects selected, then the
 viewports: `[All/Select/Current/Except current] <Current>:`, All being those of the layout shown; on the Model tab every
-viewport of every layout. Reset sets each layer as its New VP Freeze says; Newfrz adds layers frozen in all viewports;
+viewport of every layout. Reset sets each layer as its New VP Freeze says; Newfrz adds layers frozen in all viewports (a name with a character a layer cannot hold says `Invalid layer name.` and the command goes on with the next);
 Vpvisdflt sets New VP Freeze; `?` lists the layers frozen in a viewport. LAYVPI, through a viewport, freezes the layer of
 each object picked in every other viewport, of all layouts or of the current one (Settings), and Undo thaws the last again.
 
