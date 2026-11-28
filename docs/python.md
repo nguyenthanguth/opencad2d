@@ -6,10 +6,9 @@ the .NET library itself, run by [pythonnet](https://pythonnet.github.io/), in a 
 names stay as they are, so a script reads like the C# of the other pages; the package adds only the few Python helpers
 that pythonnet makes slow or easy to get wrong, and type stubs, so that an editor completes and checks every name.
 
-The released versions are on PyPI as [`opencad2d`](https://pypi.org/project/opencad2d/). This guide follows the
-repository, which is ahead of the last release (2.0.0): until the next release is published, rendering without a
-window, labelled renders, `opencad2d.parallel`, `opencad2d.synth` and the PyInstaller hook need a wheel built from the
-repository ([Installing](#installing)).
+The released versions are on PyPI as [`opencad2d`](https://pypi.org/project/opencad2d/), one for each release of
+the app. This guide follows the repository; a change made after the last release needs a wheel built from it
+([Installing](#installing)) until the next release is published.
 
 Nothing is converted and no tolerance is chosen for you. Lengths are the library's own, in millimetres when the
 drawing is, and a script passes a [`Tolerance`](xref:GeometryHelper.Tolerance) where the C# would.
@@ -35,7 +34,7 @@ python -m venv .venv
 .venv\Scripts\python -m pip install "opencad2d[numpy]"
 ```
 
-To have what this guide describes before it is released, build the wheel from a checkout of the repository, in Git
+To have a change made after the last release, build the wheel from a checkout of the repository, in Git
 Bash, from its root. The first two lines build the libraries and the stub generator, the last
 two write the stubs and the wheel:
 
@@ -46,13 +45,13 @@ bash tools/python/make-stubs.sh
 bash tools/python/build-wheel.sh
 ```
 
-The wheel is `artifacts/python/opencad2d-2.0.0-py3-none-win_amd64.whl` (the version is OpenCAD2D's, the one
+The wheel is `artifacts/python/opencad2d-2.1.0-py3-none-win_amd64.whl` (the version is OpenCAD2D's, the one
 `Directory.Build.props` carries, so the app and a wheel of one number hold the same code). Install it into a
 virtual environment, with the `numpy` extra if you want [the array helpers](#numpy-in-blocks):
 
 ```
 python -m venv .venv
-.venv\Scripts\python -m pip install "artifacts\python\opencad2d-2.0.0-py3-none-win_amd64.whl[numpy]"
+.venv\Scripts\python -m pip install "artifacts\python\opencad2d-2.1.0-py3-none-win_amd64.whl[numpy]"
 ```
 
 The wheel is 16 404 573 bytes. It holds the three assemblies (`GeometryHelper.dll`, `OpenCAD2D.Core.dll` and
@@ -74,7 +73,7 @@ from OpenCAD2D import CadCommandSession, CadDocument
 from GeometryHelper.Dxf import DxfDatabase, DxfWriter
 from GeometryHelper.Geometry import GeoPoint3
 
-print(opencad2d.__version__, opencad2d.runtime())      # 2.0.0 coreclr
+print(opencad2d.__version__, opencad2d.runtime())      # 2.1.0 coreclr
 print(GeoPoint3(0, 0, 0).DistanceTo(GeoPoint3(3, 4, 0)))         # 5.0
 
 document = CadDocument.From(DxfDatabase.Parse(DxfWriter().ToString()))   # an empty drawing

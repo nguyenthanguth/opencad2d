@@ -4,6 +4,8 @@ Older versions, from 2.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+## 2.1.0 (2026-11-28)
+
 - **NEW.** SHAREDOWNLOAD and the From Share button (Manage tab, Applications) show Download from Share: paste a tool's link
   (`https://opencad2d.com/share/stairs`; the link box has the keyboard when the window opens and is filled from the clipboard
   when it is empty and the clipboard holds a Share link), press Find, and the window shows its cover picture, name,

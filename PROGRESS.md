@@ -167,12 +167,12 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
       of the time to open" failed on the hosted runner on 94651cb4 (reset 16.6 ms against open 29.7 ms / 2; green on
       rerun). Give them a pytest marker (timing), register it, and let the CI python job deselect it (-m "not timing"),
       as N6 did for the C# suites. -> verify: a guard test that every test asserting on perf_counter carries it.
-- [ ] N4. The maintainer's checks (see "Left to the maintainer") and the review of everything; the website W1-W3
+- [x] N4 DONE 2026-11-28. The maintainer's checks (see "Left to the maintainer") and the review of everything; the website W1-W3
       (plan in opencad2d-website/ROADMAP.md). State 2026-11-28 evening: W1.1-W2.5, W2.4b (MCP at /mcp) and the
       redesign v2 live at opencad2d.com (website main caae27e); W3 SHAREDOWNLOAD in the app (199e919d, input fix
       633d7a36). The maintainer checked the app items (2026-11-28) and pushed the Google OAuth app to production.
-      Left: release 2.1.0 (authorised: release once CI is green on main); the website's take-down
-      and restore of tools (feat/tool-takedown-restore) goes on beside it.
+      Released 2.1.0 on 2026-11-28 (setup, PyPI, NuGet; GeometryHelper 13.15.0 on NuGet first). The website's tool
+      Delete (author, reviewer, admin; a hard delete, no restore) goes on beside it.
 
 State at the end of 2026-11-27 morning: main a778e0e4 pushed, GitHub Actions green (OpenCAD2D, Docs), GeometryHelper
 13.15.0 at cf1db73e pushed and in Lib. The full check of CLAUDE.md (incl. the Mcp suite) is green; the timing test classes
