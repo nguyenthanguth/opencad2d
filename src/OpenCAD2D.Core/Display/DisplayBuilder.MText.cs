@@ -148,7 +148,11 @@ namespace OpenCAD2D
                 {
                     DisplayStyle mask = text.UseBackgroundColor
                         ? plain
-                        : PlainStyleOf(SafeRgb(text.BackgroundFillColor), style.LineWeight);
+                        : PlainStyleOf(
+                            SafeRgb(text.BackgroundFillColor),
+                            style.LineWeight,
+                            IndexOfColor(text.BackgroundFillColor)
+                        );
 
                     // A fill of its own for each column: the rings of one fill would cancel where two columns' masks overlap.
                     foreach (double[] box in layout.MaskBoxes)

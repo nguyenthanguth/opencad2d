@@ -298,8 +298,8 @@ namespace OpenCAD2D
         /// Walks the spaces of a drawing. The entities come in the order of their handles, hexadecimal numbers taken as numbers
         /// (handle 9 before 1A), the pieces of one block reference after each other in the order of <see cref="CadFlatEntity.IndexPath"/>;
         /// the drawing is not changed and no entity of it is.
-        /// A walk places at most 2 000 000 entities: a block reference that would pass that is left as one entity and named in
-        /// <see cref="CadFlatReport.Refused"/>, as one nested more than 64 deep is, so that blocks nested a few deep with many
+        /// A walk places no more than 2 000 000 entities through block references; each reference it refuses stays as one INSERT
+        /// and is named in <see cref="CadFlatReport.Refused"/>, as one nested more than 64 deep is, so that blocks nested a few deep with many
         /// references each (40 references in each of four levels is 102 million lines) cannot fill the memory.
         /// </summary>
         /// <param name="document">The drawing.</param>

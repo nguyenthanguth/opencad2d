@@ -277,5 +277,18 @@ namespace OpenCAD2D.UnitTest
             Assert.True(File.Exists(zip));
             Assert.Equal("the user's own file", File.ReadAllText(users));
         }
+
+        [Fact]
+        public void ABandOfOneStripOf19000By19000RgbPixels_FitsTheGuard_AndOneOf40000By20000DoesNot()
+        {
+            // 1.083 thousand million bytes: read on the release before the guard was 1 GiB, and an array of it can be made.
+            Assert.True(CadTiffFile.BandFits(19000, 19000L * 3, 1, 19000));
+            Assert.True(CadTiffFile.BandFits(1, 120000, 1, 40000));
+
+            // 2.4 thousand million bytes: more than an array holds. A band just under 2 GiB less the LZW slack still fits.
+            Assert.False(CadTiffFile.BandFits(20000, 120000, 1, 40000));
+            Assert.True(CadTiffFile.BandFits(2147479495, 1, 1, 1));
+            Assert.False(CadTiffFile.BandFits(2147479496, 1, 1, 1));
+        }
     }
 }

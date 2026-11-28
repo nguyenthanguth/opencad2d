@@ -89,10 +89,10 @@ Older versions, from 2.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   170, 210 and 255, which have the RGB of colours 1 to 7, plotted with the style of 1 to 7 (a table giving colour 1 0.13 mm and colour 10
   0.50 mm plotted a colour 10 line at 0.13 mm). PLOT, EXPORTPDF, PUBLISH and the image plot now carry the index of the object, its
   layer's or its block's resolved as the display does; a true colour still takes the index nearest it.
-- **FIXED.** Walking a drawing to its shapes (the drawing JSON, graph and diff of the MCP server and Python) stops at 2 000 000
-  entities: blocks nested a few deep with many references each (40 in each of four levels is 102 million lines) filled the memory.
-  A reference that would pass the cap is left as one entity and named in the `refused` list of the report.
-- **FIXED.** A TIFF in one strip or tile too big for an array (40 000 by 20 000 pixels of RGB in one strip) is refused, as a picture
+- **FIXED.** Walking a drawing to its shapes (the drawing JSON, graph and diff of the MCP server and Python) places no more than
+  2 000 000 entities through block references: blocks nested a few deep with many references each (40 in each of four levels is 102
+  million lines) filled the memory. Each reference it refuses stays as one INSERT and is named in the `refused` list of the report.
+- **FIXED.** A TIFF in one strip or tile too big for an array, over about 2 GiB unpacked (40 000 by 20 000 pixels of RGB in one strip; a one-strip scan of 19 000 by 19 000 is still read) is refused, as a picture
   that cannot be read, where it threw an overflow error out of the reader (IMAGEADJUST crashed); a BMP of the smallest height an
   `int` holds is no picture, not an error that dropped the whole image from the display; a PDF stream whose predictor columns passed
   an `int` is left undecoded, not decoded to wrong bytes or allocated at hundreds of megabytes; a PDF picture with a soft mask of
