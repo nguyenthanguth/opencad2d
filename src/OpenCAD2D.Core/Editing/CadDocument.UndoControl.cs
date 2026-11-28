@@ -72,6 +72,43 @@ namespace OpenCAD2D
             }
         }
 
+        // The marks UNDO Mark set and UNDO Back has not taken: the position of the undo list each was set at, the latest last.
+        private readonly List<int> _undoMarks = new List<int>();
+
+        /// <summary>
+        /// UNDO Mark: marks the place the undo list stands at now, as AutoCAD 2021 puts a mark in its undo list; marks stack, the
+        /// latest taken first by <see cref="TakeUndoMark"/>. A real-time zoom or pan after the mark is a step of its own, as the
+        /// mark ends the one before it.
+        /// </summary>
+        internal void MarkUndo()
+        {
+            _realTimeStep = null;
+            _realTimeViewStep = null;
+            _undoMarks.Add(_position);
+        }
+
+        /// <summary>
+        /// UNDO Back: takes the latest mark off, which is the position the steps are to be taken back to; false where there is
+        /// none. A mark is gone once an undo has taken back the step it was set after, as in AutoCAD, and once Back has used it.
+        /// </summary>
+        /// <param name="position">The position of the undo list the mark was set at.</param>
+        /// <returns>Whether a mark was left.</returns>
+        internal bool TakeUndoMark(out int position)
+        {
+            if (_undoMarks.Count == 0)
+            {
+                position = 0;
+                return false;
+            }
+
+            position = _undoMarks[_undoMarks.Count - 1];
+            _undoMarks.RemoveAt(_undoMarks.Count - 1);
+            return true;
+        }
+
+        /// <summary>Forgets the marks of steps that are no longer done: those above the position, after an undo, a reset or steps merged.</summary>
+        private void ForgetUndoMarks() => _undoMarks.RemoveAll(mark => mark > _position);
+
         /// <summary>Under One only the last step is kept: the one before it cannot be undone.</summary>
         private void LimitUndo()
         {

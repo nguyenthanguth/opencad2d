@@ -168,23 +168,50 @@ namespace OpenCAD2D
             IList<string> told,
             IProgress<double> progress,
             string templateDescription
+        ) => Save(database, path, version, told, progress, templateDescription, false);
+
+        /// <summary>
+        /// Saves a database as <see cref="Save(DxfDatabase, string, string, IList{string}, IProgress{double}, string)"/> does,
+        /// the old file kept as the .bak of the same name beside it where <paramref name="keepBackup"/> is set, as AutoCAD's
+        /// ISAVEBAK 1 keeps <c>plan.bak</c>. The file is written to a temporary file first and put in the place of the old one
+        /// only when it is whole (<see cref="WriteAtomically"/>), so that a save that fails part way leaves the old file as it was.
+        /// </summary>
+        internal static string Save(
+            DxfDatabase database,
+            string path,
+            string version,
+            IList<string> told,
+            IProgress<double> progress,
+            string templateDescription,
+            bool keepBackup
         )
         {
             progress?.Report(0.0);
 
             if (!IsDwgName(path) && !IsTemplateName(path) && !IsStandardsName(path))
             {
-                if (version == null)
-                {
-                    database.Save(path);
-                }
-                else
-                {
-                    foreach (string sentence in database.Save(path, version))
+                WriteAtomically(
+                    path,
+                    temporary =>
                     {
-                        told?.Add(sentence);
-                    }
-                }
+                        // Written through a stream, so that Filename of the database is not left naming the temporary file.
+                        using (var file = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
+                        {
+                            if (version == null)
+                            {
+                                database.Save(file);
+                            }
+                            else
+                            {
+                                foreach (string sentence in database.Save(file, version))
+                                {
+                                    told?.Add(sentence);
+                                }
+                            }
+                        }
+                    },
+                    keepBackup
+                );
 
                 progress?.Report(1.0);
                 return string.Empty;
@@ -224,7 +251,7 @@ namespace OpenCAD2D
                 );
             }
 
-            File.WriteAllBytes(path, bytes);
+            WriteAtomically(path, temporary => File.WriteAllBytes(temporary, bytes), keepBackup);
             var said = new StringBuilder();
 
             foreach (KeyValuePair<string, int> pair in left)
@@ -236,6 +263,179 @@ namespace OpenCAD2D
             }
 
             return said.ToString();
+        }
+
+        /// <summary>
+        /// Writes a file so that it is never half written: <paramref name="write"/> writes it to a temporary file beside it (a
+        /// GUID in its name, ending in .tmp), which is flushed to the disk, then put in the place of the file at the path, as
+        /// <see cref="CadSettingsFile"/> puts the app's own files: a file that is a symbolic link is written where the link
+        /// leads, and where the replace is refused the finished file is copied over the old one, as a plain write would, so that a
+        /// save never fails where the old way worked. With <paramref name="keepBackup"/> the old file is kept as the .bak of the
+        /// same name beside it (<c>plan.bak</c> for <c>plan.dxf</c> and for <c>plan.dwg</c>, as AutoCAD keeps it, and a .bak
+        /// that is read-only is cleared first); where a backup cannot be made (a .bak another program holds) the save is made
+        /// without one and the log says so. A write that fails leaves the old file untouched and the temporary file deleted. If
+        /// the old file is gone and the new one could not be put in its place (the replace failed half way, which a share can
+        /// do), the finished temporary file is kept and named in the exception: it is the only copy.
+        /// </summary>
+        /// <param name="path">The path of the file.</param>
+        /// <param name="write">Writes the whole file to the path it is given, replacing what is there.</param>
+        /// <param name="keepBackup">Whether the old file is kept as the .bak beside it.</param>
+        internal static void WriteAtomically(string path, Action<string> write, bool keepBackup)
+        {
+            string target = CadSettingsFile.ResolveLink(Path.GetFullPath(path));
+            string temporary = CadSettingsFile.TempName(target);
+            bool existed = File.Exists(target);
+            bool finished = false;
+
+            try
+            {
+                write(temporary);
+
+                // The bytes are on the disk before the old file goes, so that a crash in between loses neither.
+                using (var written = new FileStream(temporary, FileMode.Open, FileAccess.Write, FileShare.None))
+                {
+                    written.Flush(true);
+                }
+
+                finished = true;
+                PutInPlace(temporary, target, keepBackup);
+            }
+            catch (Exception exception)
+                when ((exception is IOException || exception is UnauthorizedAccessException)
+                    && existed
+                    && finished
+                    && !File.Exists(target)
+                )
+            {
+                throw new IOException(
+                    exception.Message + " The old file is gone and the finished one is kept as " + temporary + ".",
+                    exception
+                );
+            }
+            finally
+            {
+                // Never while the old file is gone and the new one is not in its place: that copy is all there is of the save.
+                if (!(existed && finished && !File.Exists(target)))
+                {
+                    CadSettingsFile.Discard(temporary);
+                }
+            }
+        }
+
+        /// <summary>Puts a finished temporary file in the place of the file at the target, the old one kept as the .bak where asked and possible.</summary>
+        private static void PutInPlace(string temporary, string target, bool keepBackup)
+        {
+            string backup = keepBackup ? Path.ChangeExtension(target, ".bak") : null;
+
+            if (string.Equals(backup, target, StringComparison.OrdinalIgnoreCase) || !File.Exists(target))
+            {
+                backup = null;
+            }
+
+            if (backup != null)
+            {
+                for (int attempt = 0; attempt < 2; attempt++)
+                {
+                    try
+                    {
+                        ClearReadOnly(backup);
+                        File.Replace(temporary, target, backup);
+                        return;
+                    }
+                    catch (Exception exception)
+                        when (exception is IOException || exception is UnauthorizedAccessException)
+                    {
+                        GeometryHelperLog.Warn(
+                            "CadDrawingFile: " + target + " could not be replaced with " + backup + " kept.",
+                            exception
+                        );
+                        RestoreFromBackup(target, backup);
+
+                        // The old .bak is deleted and the replace tried again only where the .bak is the trouble: it cannot
+                        // be opened for writing. Where the file is held or read-only the .bak stays, and is the old file's
+                        // copy for the fallback below.
+                        if (attempt != 0 || !File.Exists(target) || !File.Exists(backup) || CanWrite(backup))
+                        {
+                            break;
+                        }
+
+                        CadSettingsFile.Discard(backup);
+                    }
+                }
+
+                KeepCopy(target, backup);
+            }
+
+            if (!File.Exists(target))
+            {
+                File.Move(temporary, target);
+                return;
+            }
+
+            // Replaced, or, where that is refused, copied over; the old file stays where this throws.
+            CadSettingsFile.Replace(temporary, target);
+        }
+
+        /// <summary>Whether a file can be opened for writing, by this program alone.</summary>
+        private static bool CanWrite(string path)
+        {
+            try
+            {
+                using (new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.None)) { }
+
+                return true;
+            }
+            catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Keeps the old file as the .bak by copying it, where the replace that would have kept it was refused and the new file is to
+        /// be copied over the old: the backup is made as well as it can be, and a save never fails for it.
+        /// </summary>
+        private static void KeepCopy(string target, string backup)
+        {
+            try
+            {
+                File.Copy(target, backup, true);
+            }
+            catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
+            {
+                GeometryHelperLog.Warn(
+                    "CadDrawingFile: " + target + " could not be copied to " + backup + ".",
+                    exception
+                );
+            }
+        }
+
+        /// <summary>Puts the .bak back as the file where a replace that failed half way left the file missing and the .bak holding it.</summary>
+        private static void RestoreFromBackup(string target, string backup)
+        {
+            try
+            {
+                if (!File.Exists(target) && File.Exists(backup))
+                {
+                    File.Move(backup, target);
+                }
+            }
+            catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
+            {
+                GeometryHelperLog.Warn(
+                    "CadDrawingFile: " + backup + " could not be put back as " + target + ".",
+                    exception
+                );
+            }
+        }
+
+        /// <summary>Clears the read-only mark of a file where it has one, so that it can be replaced.</summary>
+        private static void ClearReadOnly(string path)
+        {
+            if (File.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReadOnly) != 0)
+            {
+                File.SetAttributes(path, FileAttributes.Normal);
+            }
         }
 
         private static bool HasExtension(string path, string extension) =>

@@ -206,7 +206,9 @@ area is being fixed.
       ViewUtility, CadNamedViews, CadZoom, Plotting/, Pdf/, Export/, ImageOut, Wmf, SheetSets/, Ucs/, Raster/).
 - [x] R6 DONE 2026-11-29 (R6 + R6b: 22 faults fixed in two review rounds; entmod/entmakex never corrupt a record,
       ANSI files on .NET 8, linear wcmatch; checked in accoreconsole). Core: AutoLISP and DCL (Lisp/, Dcl/, CadCommandSession.Lisp*).
-- [ ] R7 Core: the document and the rest of Editing (CadDocument.*, CadEditor*, CadEdits, undo, Recover, SaveAs,
+- [x] R7 DONE 2026-11-29 (10 faults in three review rounds: atomic saves with .bak by ISAVEBAK that never fail
+      where the old write worked, the replace question as AutoCAD, RECOVER of DWG, undo marks, the solver far from the
+      origin, TDINDWG saved). Core: the document and the rest of Editing (CadDocument.*, CadEditor*, CadEdits, undo, Recover, SaveAs,
       Purge*, Rename, SystemVariables, MoreVariables, Clipboard, Inquiry, MassProp, Status, Time, Units, Limits,
       Constraints/, Pgp*, Spell, Hyperlinks, Ole).
 - [x] R8 DONE 2026-11-29 (5 faults + 2 found on the way: JSON depth cap, Remote frames in chunks, settings/plugin
@@ -247,6 +249,9 @@ area is being fixed.
     _inputs growth; the Save As list row for another folder.
   - R10: the polar increment is rounded to 4 places on every Drafting Settings OK; an unparseable Attach scale falls
     back to 1 silently; sheet set manager operations on a stale id are silent no-ops.
+  - R7: memory per step under UNDO Control None/One (and REDO under None); a viewport-configuration setting not taken
+    back with a shared undo step; hyperlinks run through the shell with no warning (AutoCAD check needed);
+    DxfDatabase.Filename keeps the old path after a DXF Save As (needs a GeometryHelper Save overload).
 - [ ] R15 The rest: tests (quality, flakiness, leaks into %AppData%), .github workflows, installer, docs against the
       code, CLAUDE.md and README.
 

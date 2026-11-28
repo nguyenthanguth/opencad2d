@@ -225,6 +225,18 @@ namespace OpenCAD2D
 
             choice.File = file.EndsWith(extension, StringComparison.OrdinalIgnoreCase) ? file : file + extension;
 
+            var replace = new Ref<bool>();
+
+            foreach (CadPrompt prompt in AskToReplace(c, choice.File, true, replace))
+            {
+                yield return prompt;
+            }
+
+            if (!replace.Value)
+            {
+                yield break;
+            }
+
             var job = new CadExportJob(
                 "Save Drawing As",
                 CadExportJob.DwgSaveTypes.Concat(CadExportJob.DxfSaveTypes).ToList(),
@@ -239,7 +251,7 @@ namespace OpenCAD2D
 
             try
             {
-                c.Document.SaveAs(choice.File, choice.Version, null);
+                c.Document.SaveAs(choice.File, choice.Version, null, KeepsBackup(c));
             }
             catch (Exception exception)
                 when (exception is IOException
@@ -260,7 +272,7 @@ namespace OpenCAD2D
         /// SAVEAS Template, typed: "Save drawing as &lt;Drawing1.dwt&gt;:", the file given the extension .dwt where it ends
         /// otherwise, then the two questions of AutoCAD's Template Options dialog, "Enter template description:" (Enter for none)
         /// and "Enter measurement [English/Metric] &lt;Metric&gt;:" (the drawing's own offered). The file is handed to the window
-        /// to save as a template, or saved here with no window (<see cref="CadDocument.SaveAsTemplate"/>), a DWG of AutoCAD 2018
+        /// to save as a template, or saved here with no window (<see cref="CadDocument.SaveAsTemplate(string, string, bool, IProgress{double})"/>), a DWG of AutoCAD 2018
         /// with the description in its template section; the drawing is then known by that file.
         /// </summary>
         private static IEnumerable<CadPrompt> SaveAsTemplateTyped(CadCommandContext c, string offered)
@@ -270,6 +282,17 @@ namespace OpenCAD2D
             string file = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"') : string.Empty;
             file = file.Length == 0 ? suggested : file;
             file = CadDrawingFile.IsTemplateName(file) ? file : Path.ChangeExtension(file, ".dwt");
+            var replace = new Ref<bool>();
+
+            foreach (CadPrompt prompt in AskToReplace(c, file, true, replace))
+            {
+                yield return prompt;
+            }
+
+            if (!replace.Value)
+            {
+                yield break;
+            }
 
             yield return CadPrompt.ForString("Enter template description").AllowingSpaces();
             string description = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : string.Empty;
@@ -291,7 +314,7 @@ namespace OpenCAD2D
 
             try
             {
-                c.Document.SaveAsTemplate(file, description, metric, null);
+                c.Document.SaveAsTemplate(file, description, metric, null, KeepsBackup(c));
             }
             catch (Exception exception)
                 when (exception is IOException
@@ -351,13 +374,25 @@ namespace OpenCAD2D
             string file = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"') : string.Empty;
             file = file.Length == 0 ? offered : file;
             choice.File = file.EndsWith(".dxf", StringComparison.OrdinalIgnoreCase) ? file : file + ".dxf";
-
             foreach (CadPrompt prompt in DxfSettings(c, choice))
             {
                 yield return prompt;
             }
 
-            if (choice.Version != null)
+            if (choice.Version == null)
+            {
+                yield break;
+            }
+
+            // AutoCAD 2021 (accoreconsole, FILEDIA 0) asks it after the settings: the file, the places of accuracy, then this.
+            var replace = new Ref<bool>();
+
+            foreach (CadPrompt prompt in AskToReplace(c, choice.File, false, replace))
+            {
+                yield return prompt;
+            }
+
+            if (replace.Value)
             {
                 WriteCopy(c, choice);
             }
@@ -466,6 +501,51 @@ namespace OpenCAD2D
                     c.Write("Invalid option keyword.");
                 }
             }
+        }
+
+        /// <summary>
+        /// Where the file is there already, says "A drawing with this name already exists." and asks
+        /// "Do you want to replace it? &lt;N&gt;:", as AutoCAD 2021 asks it before a typed save writes over a file; only a
+        /// Yes replaces it. The drawing's own file is written over without asking where <paramref name="ownFileSaved"/> is set, as a save of the drawing does. <paramref name="replace"/> is true where the file may be written: none is there, or Yes was said.
+        /// </summary>
+        private static IEnumerable<CadPrompt> AskToReplace(
+            CadCommandContext c,
+            string file,
+            bool ownFileSaved,
+            Ref<bool> replace
+        )
+        {
+            replace.Value = true;
+
+            if (
+                !File.Exists(file)
+                || (
+                    ownFileSaved
+                    && c.Document.HasFile
+                    && string.Equals(
+                        Path.GetFullPath(file),
+                        Path.GetFullPath(c.Document.FileName),
+                        StringComparison.OrdinalIgnoreCase
+                    )
+                )
+            )
+            {
+                yield break;
+            }
+
+            c.Write("A drawing with this name already exists.");
+            yield return CadPrompt.ForString("Do you want to replace it?", "N");
+            replace.Value = Typed(c, "N").StartsWith("Y", StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// Whether a save by a command keeps the file it replaces as the .bak beside it: ISAVEBAK, which the window keeps in Global
+        /// settings and so every drawing and session follows, is 1. With no window there is no such variable, and none is kept.
+        /// </summary>
+        internal static bool KeepsBackup(CadCommandContext c)
+        {
+            CadSystemVariable variable = c.Session.Registry.FindVariable("ISAVEBAK");
+            return variable != null && variable.GetValue(c.Session) == "1";
         }
 
         /// <summary>Whether an answer names a word of the prompt: whole, or by its first letters, of either case.</summary>

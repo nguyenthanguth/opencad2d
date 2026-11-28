@@ -169,6 +169,7 @@ is then `plan.autosave.dwg` (`plan.dwg.autosave.dwg` for `plan.dwg`), written by
 the drawing was last saved as, or AutoCAD 2018 for a drawing never saved as a DWG; a drawing the DWG writer refuses gets no
 copy that time, and the log says so. The numbered copies older versions wrote (`plan.autosave1.dxf`) are not written or
 deleted any more, and the Drawing Recovery Manager still lists and opens them, after the one copy of their drawing.
+Each copy is written to a temporary file and put in the place of the last one when whole, so that a failed autosave leaves the last copy; an autosave never makes a `.bak`.
 The user's file itself is never written. A drawing with a command running, with no file yet, or with a reference edited in
 place (REFEDIT: its file would hold the working set's copies, as Save refuses) is left for the next time, and the copies are not
 listed in the file list.
@@ -218,7 +219,7 @@ list and of the drawings open, by folder, drawing and age, the newest first (the
 says `Requires a number from 1 to 3.` and asks again. In the window it shows the Drawing Recovery Manager palette instead: the
 Backup Files, each with the drawing it is of, when it was saved and its size, Details of the one picked, and Open (or a
 double-click) opening it while the palette stays; `No backup files were found beside the drawings listed.` where there are
-none. Its thumbnails and AutoCAD's RECOVERALL, which also recovers the external references, are not built; RECOVER repairs a damaged file. QVDRAWING (QVD) shows the Drawings list
+none. Its thumbnails and AutoCAD's RECOVERALL, which also recovers the external references, are not built; RECOVER repairs a damaged file: a DXF as the DXF reader's repair makes it, a DWG as the DWG reader reads it and the audit fixes it, a DWG that cannot be read being refused. QVDRAWING (QVD) shows the Drawings list
 and QVDRAWINGCLOSE (QVDC) hides it, QVLAYOUT (QVL) shows the Model and layout tabs at the foot of the window and QVLAYOUTCLOSE
 (QVLC) hides them: the presenter's own quick views, with no thumbnails of the drawings or the layouts, which AutoCAD draws.
 
@@ -290,6 +291,21 @@ The presenter opens a DWG of AutoCAD 2000 to 2018 as it opens a DXF, read by the
 - DXFOUT writes a DXF copy of the drawing and leaves the drawing as it was (its file, its version, whether it has changes not
   saved): the window's Create DXF File dialog listing the DXF types (`CadDocument.SaveCopy(path, version)`), or with FILEDIA 0
   "Enter DXF file name &lt;Drawing1&gt;:" then the settings as above, Enter taking the drawing's own version (2018 for a drawing that is a DWG).
+- A save writes the file to a temporary file beside it (`plan.dxf.<guid>.tmp`) first and puts it in the place of the old one only
+  when it is whole, so that a save that fails part way (a disk that fills, a share that drops) leaves the old file as it was; every save
+  of a drawing does, DXFOUT and the autosave copy too. Where the replace is refused (a file another program holds) the finished file is
+  copied over it, and a drawing that is a symbolic link is written where it leads. QSAVE, SAVEAS and SAVE keep the file they replace as
+  `plan.bak` beside it (for `plan.dxf` and for `plan.dwg`), as AutoCAD does with ISAVEBAK 1, its start; ISAVEBAK 0 keeps none. ISAVEBAK
+  is kept in Global settings (`saveBackup` in the settings file; the dialog has no box for it yet), so every drawing and session
+  follows it. A `.bak` that is read-only is cleared and replaced; one another program holds is left, and the save is made without a
+  backup. A file another program holds open is still written, by copying the finished file over it, the old one copied to `plan.bak`.
+  Remote and the MCP attached to the app save through the window's Save As and follow ISAVEBAK; only the MCP's local backend and
+  plugin code calling the public `CadDocument.SaveAs` and `Save` keep no `.bak`. Known limit: a DXF is written through a stream, so
+  `DxfDatabase.Filename` keeps the old path after a Save As to another folder (a plugin reading `DxfBlock.XrefStatus` then checks
+  relative external references against the old folder until the drawing is opened again). A typed SAVEAS and QSAVE of a drawing with no
+  file ask, FILEDIA 0 or no window, "A drawing with this name already exists." and "Do you want to replace it? &lt;N&gt;:" where the file
+  is there, and DXFOUT asks it after its settings; only Y writes (the dialogs ask it themselves). A SAVEAS to the drawing's own file does
+  not ask, as AutoCAD 2021's does not. A save also writes the editing time and the user's timer into the file, which TIME then counts on from.
 - What the version could not hold is said after "Saved plan.dxf.", a sentence each (`CadDocument.LeftOutOfDxf`): "Left out of
   the drawing, which AC1015 cannot hold as it is: 3DSOLID 2, VISUALSTYLE 24." or "Replaced by the block each is drawn with,
   written as AC1015 cannot write it: ACAD_TABLE 2.".

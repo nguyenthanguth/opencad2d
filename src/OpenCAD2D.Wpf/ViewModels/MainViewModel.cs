@@ -1599,11 +1599,17 @@ namespace OpenCAD2D.Wpf
                     {
                         if (template != null)
                         {
-                            document.SaveAsTemplate(path, template.Description, template.IsMetric, meter);
+                            document.SaveAsTemplate(
+                                path,
+                                template.Description,
+                                template.IsMetric,
+                                meter,
+                                _settings.SaveBackup
+                            );
                         }
                         else if (fileType == null)
                         {
-                            document.SaveAs(path, meter);
+                            document.SaveAs(path, meter, _settings.SaveBackup);
                         }
                         else
                         {
@@ -1621,7 +1627,7 @@ namespace OpenCAD2D.Wpf
                                 );
                             }
 
-                            document.SaveAs(path, dwg == "AC1032" ? null : dwg ?? dxf, meter);
+                            document.SaveAs(path, dwg == "AC1032" ? null : dwg ?? dxf, meter, _settings.SaveBackup);
                         }
                     }
                 }

@@ -348,6 +348,18 @@ namespace OpenCAD2D
                 yield break;
             }
 
+            // A drawing has no viewport in model space: the viewports of the copy are left out there, the rest pasted.
+            if (mode != PasteMode.Block && c.Space.Layout == null && held.Exists(e => e is DxfViewport))
+            {
+                held.RemoveAll(e => e is DxfViewport);
+                c.Write("Viewports cannot be pasted in model space: PASTECLIP pastes them in a layout.");
+
+                if (held.Count == 0)
+                {
+                    yield break;
+                }
+            }
+
             if (mode == PasteMode.Block)
             {
                 c.Apply(null, s =>

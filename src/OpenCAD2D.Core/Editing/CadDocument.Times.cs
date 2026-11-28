@@ -5,7 +5,7 @@ namespace OpenCAD2D
     {
         private CadDocumentTimes _times;
 
-        /// <summary>Gets the clocks of the drawing, started when first asked for (TIME, TDINDWG, TDUSRTIMER).</summary>
+        /// <summary>Gets the clocks of the drawing (TIME, TDINDWG, TDUSRTIMER), started when the drawing was opened.</summary>
         internal CadDocumentTimes Times => _times ?? (_times = new CadDocumentTimes(this));
     }
 }

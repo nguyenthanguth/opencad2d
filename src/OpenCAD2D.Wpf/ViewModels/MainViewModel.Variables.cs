@@ -224,6 +224,16 @@ namespace OpenCAD2D.Wpf
                     v => ChangeSettings(s => s.AutosaveMinutes = Math.Min(v, MaxAutosaveMinutes))
                 )
             );
+            // ISAVEBAK: whether a save keeps the file it replaces as plan.bak, as AutoCAD keeps it for the user (Global settings' saveBackup).
+            registry.AddVariable(
+                CadSystemVariable.Integer(
+                    "ISAVEBAK",
+                    0,
+                    1,
+                    () => _settings.SaveBackup ? 1 : 0,
+                    v => ChangeSettings(s => s.SaveBackup = v != 0)
+                )
+            );
             registry.AddVariable(
                 CadSystemVariable.Integer(
                     "ZOOMFACTOR",

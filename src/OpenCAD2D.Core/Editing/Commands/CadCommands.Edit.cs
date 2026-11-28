@@ -1352,13 +1352,13 @@ namespace OpenCAD2D
 
             if (c.Input.Is("Mark"))
             {
-                c.Remember("undo.mark", c.Document.UndoPosition);
+                c.Document.MarkUndo();
                 yield break;
             }
 
             if (c.Input.Is("Back"))
             {
-                bool marked = c.Remembered("undo.mark", -1.0) >= 0.0;
+                bool marked = c.Document.TakeUndoMark(out int mark);
 
                 if (!marked)
                 {
@@ -1373,14 +1373,14 @@ namespace OpenCAD2D
                     }
                 }
 
-                UndoBack(c, marked ? (int)c.Remembered("undo.mark", 0.0) : 0, marked);
+                UndoBack(c, marked ? mark : 0, marked);
                 yield break;
             }
 
             UndoSteps(c, c.Input.Kind == CadInputKind.Number ? (int)c.Input.Number : 1);
         }
 
-        /// <summary>UNDO Back: the steps taken back down to the mark UNDO Mark kept, "Mark encountered", or all of them where none was kept.</summary>
+        /// <summary>UNDO Back: the steps taken back down to the latest mark UNDO Mark set, which is used up, and "Mark encountered"; all of them where no mark is left.</summary>
         private static void UndoBack(CadCommandContext c, int mark, bool marked)
         {
             var names = new List<string>();

@@ -93,12 +93,15 @@ namespace OpenCAD2D
 
         private static bool Level(double z) => Math.Abs(z) < 1E-9;
 
-        /// <summary>Whether two sets of numbers differ by more than a hair, which the objects are then written back for.</summary>
+        /// <summary>
+        /// Whether two sets of numbers differ by more than a hair, which the objects are then written back for: 1E-10 of the number
+        /// where it is up to 1E6 (1E-4 mm at most), so that a correction of 0.1 mm of a coordinate at 2.3E9 is not taken for rounding.
+        /// </summary>
         internal static bool Differ(double[] a, double[] b)
         {
             for (int i = 0; i < a.Length; i++)
             {
-                if (Math.Abs(a[i] - b[i]) > 1E-10 * Math.Max(1.0, Math.Abs(a[i])))
+                if (Math.Abs(a[i] - b[i]) > 1E-10 * Math.Max(1.0, Math.Min(Math.Abs(a[i]), 1E6)))
                 {
                     return true;
                 }
