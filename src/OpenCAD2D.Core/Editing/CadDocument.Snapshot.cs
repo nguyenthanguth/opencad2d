@@ -114,6 +114,8 @@ namespace OpenCAD2D
             _realTimeStep = null;
             _realTimeViewStep = null;
             ForgetRedo();
+            ForgetUndoMarks();
+            LimitUndo();
             IReadOnlyList<CadEditRecord> records = RecordsOf(steps);
             Move(steps, records, undo);
             Announce(undo ? CadChangeKind.Undo : CadChangeKind.Redo, "RESET", records);
@@ -201,6 +203,7 @@ namespace OpenCAD2D
             _steps.Clear();
             _states.Clear();
             _position = 0;
+            _undoMarks.Clear();
             _savedPosition = -1;
             _undoLimit = 0;
             _realTimeStep = null;

@@ -168,23 +168,46 @@ namespace OpenCAD2D
             IList<string> told,
             IProgress<double> progress,
             string templateDescription
+        ) => Save(database, path, version, told, progress, templateDescription, false);
+
+        /// <summary>
+        /// Saves a database as <see cref="Save(DxfDatabase, string, string, IList{string}, IProgress{double}, string)"/> does,
+        /// the old file kept as the .bak of the same name beside it where <paramref name="keepBackup"/> is set, as AutoCAD's
+        /// ISAVEBAK 1 keeps <c>plan.bak</c>. The file is written to <c>path.tmp</c> first and put in the place of the old one
+        /// only when it is whole (<see cref="WriteAtomically"/>), so that a save that fails part way leaves the old file as it was.
+        /// </summary>
+        internal static string Save(
+            DxfDatabase database,
+            string path,
+            string version,
+            IList<string> told,
+            IProgress<double> progress,
+            string templateDescription,
+            bool keepBackup
         )
         {
             progress?.Report(0.0);
 
             if (!IsDwgName(path) && !IsTemplateName(path) && !IsStandardsName(path))
             {
-                if (version == null)
-                {
-                    database.Save(path);
-                }
-                else
-                {
-                    foreach (string sentence in database.Save(path, version))
+                WriteAtomically(
+                    path,
+                    temporary =>
                     {
-                        told?.Add(sentence);
-                    }
-                }
+                        if (version == null)
+                        {
+                            database.Save(temporary);
+                        }
+                        else
+                        {
+                            foreach (string sentence in database.Save(temporary, version))
+                            {
+                                told?.Add(sentence);
+                            }
+                        }
+                    },
+                    keepBackup
+                );
 
                 progress?.Report(1.0);
                 return string.Empty;
@@ -224,7 +247,7 @@ namespace OpenCAD2D
                 );
             }
 
-            File.WriteAllBytes(path, bytes);
+            WriteAtomically(path, temporary => File.WriteAllBytes(temporary, bytes), keepBackup);
             var said = new StringBuilder();
 
             foreach (KeyValuePair<string, int> pair in left)
@@ -236,6 +259,73 @@ namespace OpenCAD2D
             }
 
             return said.ToString();
+        }
+
+        /// <summary>
+        /// Writes a file so that it is never half written: <paramref name="write"/> writes it to a file of the same name and
+        /// the ending .tmp in the same folder, which is flushed to the disk, then put in the place of the file at the path
+        /// (<see cref="File.Replace(string, string, string)"/>, the old file kept as the .bak of the same name where
+        /// <paramref name="keepBackup"/> is set and replaced by the next save, as AutoCAD keeps <c>plan.bak</c> beside
+        /// <c>plan.dwg</c> and <c>plan.dxf</c>) or moved there where there is none. A write that fails, or a file that cannot
+        /// be put in place, leaves the old file untouched and the .tmp file deleted.
+        /// </summary>
+        /// <param name="path">The path of the file.</param>
+        /// <param name="write">Writes the whole file to the path it is given, replacing what is there.</param>
+        /// <param name="keepBackup">Whether the old file is kept as the .bak beside it.</param>
+        internal static void WriteAtomically(string path, Action<string> write, bool keepBackup)
+        {
+            string full = Path.GetFullPath(path);
+            string temporary = full + ".tmp";
+            bool done = false;
+
+            try
+            {
+                write(temporary);
+
+                // The bytes are on the disk before the old file goes, so that a crash in between loses neither.
+                using (var written = new FileStream(temporary, FileMode.Open, FileAccess.Write, FileShare.None))
+                {
+                    written.Flush(true);
+                }
+
+                if (File.Exists(full))
+                {
+                    string backup = keepBackup ? Path.ChangeExtension(full, ".bak") : null;
+                    File.Replace(
+                        temporary,
+                        full,
+                        string.Equals(backup, full, StringComparison.OrdinalIgnoreCase) ? null : backup
+                    );
+                }
+                else
+                {
+                    File.Move(temporary, full);
+                }
+
+                done = true;
+            }
+            finally
+            {
+                if (!done)
+                {
+                    try
+                    {
+                        File.Delete(temporary);
+                    }
+                    catch (IOException exception)
+                    {
+                        GeometryHelperLog.Debug(
+                            "CadDrawingFile: " + temporary + " was not deleted: " + exception.Message
+                        );
+                    }
+                    catch (UnauthorizedAccessException exception)
+                    {
+                        GeometryHelperLog.Debug(
+                            "CadDrawingFile: " + temporary + " was not deleted: " + exception.Message
+                        );
+                    }
+                }
+            }
         }
 
         private static bool HasExtension(string path, string extension) =>

@@ -90,6 +90,9 @@ namespace OpenCAD2D
         private const double Target = 1E-13;
         private const int Steps = 80;
 
+        // The distance from the origin, in millimetres, past which the numbers are solved about the middle of the objects instead.
+        private const double ShiftAbove = 1E6;
+
         /// <summary>The weight of a number: what the caller gives each of the numbers of an object, 1 for every one not asked about.</summary>
         internal delegate double Weighter(string handle, int index);
 
@@ -144,6 +147,11 @@ namespace OpenCAD2D
             internal readonly List<Row> Rows = new List<Row>();
             internal string Failure;
 
+            // Where the origin of the numbers is taken to be, so that objects far from the drawing's own are solved where the rounding of
+            // their coordinates is no larger than at the origin: the numbers of an object are put there and given back at the end.
+            internal double ShiftX;
+            internal double ShiftY;
+
             internal Problem(IReadOnlyDictionary<string, CadShape> shapes)
             {
                 Shapes = new Dictionary<string, CadShape>(StringComparer.OrdinalIgnoreCase);
@@ -185,6 +193,8 @@ namespace OpenCAD2D
                 handles.Add(handle);
             }
 
+            ChooseShift(problem, handles);
+
             foreach (string handle in handles)
             {
                 CadShape shape = problem.Shapes[handle];
@@ -192,7 +202,7 @@ namespace OpenCAD2D
 
                 for (int i = 0; i < shape.Values.Length; i++)
                 {
-                    problem.X.Add(shape.Values[i]);
+                    problem.X.Add(shape.Values[i] - ShiftOf(problem, shape.Kind, i));
                     problem.W.Add(Math.Max(1E-12, weight == null ? 1.0 : weight(handle, i)));
                 }
 
@@ -289,6 +299,12 @@ namespace OpenCAD2D
                 CadShape shape = problem.Shapes[handle];
                 var values = new double[shape.Values.Length];
                 Array.Copy(x, problem.At[handle], values, 0, values.Length);
+
+                for (int i = 0; i < values.Length; i++)
+                {
+                    values[i] += ShiftOf(problem, shape.Kind, i);
+                }
+
                 result.Values[handle] = values;
             }
 
@@ -308,6 +324,71 @@ namespace OpenCAD2D
 
             result.Succeeded = true;
             return result;
+        }
+
+        /// <summary>The coordinates of an object that are an x (0) or a y (1) of a point, and -1 for a radius: the layout of <see cref="CadShapeKind"/>.</summary>
+        private static int Axis(CadShapeKind kind, int index) =>
+            kind == CadShapeKind.Circle ? (index < 2 ? index : -1)
+            : kind == CadShapeKind.Arc
+                ? (
+                    index < 2 ? index
+                    : index == 2 ? -1
+                    : (index - 3) % 2
+                )
+            : index % 2;
+
+        /// <summary>What the origin of the numbers is moved by for a number of an object: the shift of x or of y, nought for a radius.</summary>
+        private static double ShiftOf(Problem problem, CadShapeKind kind, int index)
+        {
+            int axis = Axis(kind, index);
+            return axis == 0 ? problem.ShiftX
+                : axis == 1 ? problem.ShiftY
+                : 0.0;
+        }
+
+        /// <summary>
+        /// Moves the origin of the numbers to the middle of the objects, in whole millimetres so that no coordinate loses a digit
+        /// by it, where they stand farther than <see cref="ShiftAbove"/> from the origin: the solver's steps and thresholds are
+        /// the size of what drawings near the origin need, and a coordinate of 2.3E9 is rounded to 5E-7 before any equation is
+        /// written. A drawing nearer is solved as it stands.
+        /// </summary>
+        private static void ChooseShift(Problem problem, List<string> handles)
+        {
+            double lowX = double.MaxValue;
+            double highX = double.MinValue;
+            double lowY = double.MaxValue;
+            double highY = double.MinValue;
+            double largest = 0.0;
+
+            foreach (string handle in handles)
+            {
+                CadShape shape = problem.Shapes[handle];
+
+                for (int i = 0; i < shape.Values.Length; i++)
+                {
+                    int axis = Axis(shape.Kind, i);
+
+                    if (axis < 0)
+                    {
+                        continue;
+                    }
+
+                    double value = shape.Values[i];
+                    largest = Math.Max(largest, Math.Abs(value));
+                    lowX = axis == 0 ? Math.Min(lowX, value) : lowX;
+                    highX = axis == 0 ? Math.Max(highX, value) : highX;
+                    lowY = axis == 1 ? Math.Min(lowY, value) : lowY;
+                    highY = axis == 1 ? Math.Max(highY, value) : highY;
+                }
+            }
+
+            if (!(largest > ShiftAbove) || lowX > highX || lowY > highY)
+            {
+                return;
+            }
+
+            problem.ShiftX = Math.Round((lowX + highX) / 2.0);
+            problem.ShiftY = Math.Round((lowY + highY) / 2.0);
         }
 
         /// <summary>Whether a line has shrunk to a point or a circle to nothing in the solution.</summary>
@@ -623,8 +704,8 @@ namespace OpenCAD2D
                         return Fail(problem, bad);
                     }
 
-                    double fx = c.Place[0];
-                    double fy = c.Place[1];
+                    double fx = c.Place[0] - problem.ShiftX;
+                    double fy = c.Place[1] - problem.ShiftY;
                     AddRow(problem, VarsOf(p), v => p.X(v) - fx);
                     AddRow(problem, VarsOf(p), v => p.Y(v) - fy);
                     return true;

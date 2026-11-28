@@ -819,6 +819,7 @@ namespace OpenCAD2D
 
             List<CadUndoStep> undone = StepsToUndo(out int position);
             _position = position;
+            ForgetUndoMarks();
             _realTimeStep = null;
             _realTimeViewStep = null;
             IReadOnlyList<CadEditRecord> records = RecordsOf(undone);
@@ -838,6 +839,7 @@ namespace OpenCAD2D
 
             List<CadUndoStep> redone = StepsToRedo(out int position);
             _position = position;
+            LimitUndo();
             _realTimeStep = null;
             _realTimeViewStep = null;
             IReadOnlyList<CadEditRecord> records = RecordsOf(redone);
@@ -1064,6 +1066,9 @@ namespace OpenCAD2D
         /// was last saved as (<see cref="SaveVersion"/>) where the DWG writer writes it, else of AutoCAD 2018, what the DWG writer
         /// does not write yet left out and said in <see cref="LeftOutOfDwg"/>; else a DXF, in the version the drawing was last
         /// saved as, its own where it was not.
+        /// The file is written to <c>path.tmp</c> and put in the place of the one there only when whole, so that a save that fails
+        /// part way leaves the old file as it was, and the old file is kept as the .bak beside it (<c>plan.bak</c>) unless ISAVEBAK is 0.
+        /// The editing time and the user's timer are written into the file (<c>$TDINDWG</c>, <c>$TDUSRTIMER</c>, <c>$USRTIMER</c>).
         /// </summary>
         /// <param name="path">The path of the file.</param>
         /// <exception cref="ArgumentNullException">Thrown when the path is null.</exception>
@@ -1121,6 +1126,7 @@ namespace OpenCAD2D
             _ucs?.WriteTo(Database);
             _tiles?.WriteTo(Database);
             StampSaved(Database);
+            Times.StampSaved();
             var said = new List<string>();
             List<DxfEntity> hidden = ShowIsolated();
             UpdateFields(CadFieldContexts.Save);
@@ -1133,7 +1139,8 @@ namespace OpenCAD2D
                     version,
                     said,
                     progress,
-                    CadDrawingFile.IsTemplateName(full) ? TemplateDescription : null
+                    CadDrawingFile.IsTemplateName(full) ? TemplateDescription : null,
+                    SaveBackup
                 );
             }
             finally
@@ -1214,6 +1221,8 @@ namespace OpenCAD2D
         /// <summary>
         /// Writes a copy of the drawing as a DXF of a version, as AutoCAD's <c>DXFOUT</c> does: the drawing keeps its file, its
         /// <see cref="SaveVersion"/> and whether it has changes not saved, and the copy is not the file it is known by.
+        /// The objects ISOLATEOBJECTS and HIDEOBJECTS hid for the session are written shown, as a save writes them, and the file is
+        /// written to <c>path.tmp</c> first and put in place when whole, with no .bak of the file it replaces.
         /// </summary>
         /// <param name="path">The path of the copy.</param>
         /// <param name="version">The version, as AC1024; null for the drawing's own.</param>
@@ -1237,24 +1246,48 @@ namespace OpenCAD2D
             _ucs?.WriteTo(Database);
             _tiles?.WriteTo(Database);
 
-            using (var stream = new MemoryStream())
+            // The objects ISOLATEOBJECTS hid are hidden for the session only: the copy has them shown, as a save has.
+            List<DxfEntity> hidden = ShowIsolated();
+
+            try
             {
-                IReadOnlyList<string> said = Array.Empty<string>();
-
-                if (version == null)
+                using (var stream = new MemoryStream())
                 {
-                    Database.Save(stream);
-                }
-                else
-                {
-                    said = Database.Save(stream, version);
-                }
+                    IReadOnlyList<string> said = Array.Empty<string>();
 
-                File.WriteAllBytes(Path.GetFullPath(path), stream.ToArray());
-                GeometryHelperLog.Info("CadDocument: wrote a DXF copy " + path + ".");
-                return said;
+                    if (version == null)
+                    {
+                        Database.Save(stream);
+                    }
+                    else
+                    {
+                        said = Database.Save(stream, version);
+                    }
+
+                    CadDrawingFile.WriteAtomically(
+                        path,
+                        temporary => File.WriteAllBytes(temporary, stream.ToArray()),
+                        false
+                    );
+                    GeometryHelperLog.Info("CadDocument: wrote a DXF copy " + path + ".");
+                    return said;
+                }
+            }
+            finally
+            {
+                foreach (DxfEntity entity in hidden)
+                {
+                    entity.Visible = false;
+                }
             }
         }
+
+        /// <summary>
+        /// Gets or sets whether a save over a file keeps the file it replaces as the .bak of the same name beside it
+        /// (<c>plan.bak</c> beside <c>plan.dxf</c> or <c>plan.dwg</c>), as AutoCAD's ISAVEBAK 1 does; true until set, as
+        /// AutoCAD starts. A copy (DXFOUT) and an autosave copy keep none.
+        /// </summary>
+        internal bool SaveBackup { get; set; } = true;
 
         /// <summary>
         /// Gets the version the drawing was last saved as by <see cref="SaveAs(string, string, IProgress{double})"/> and is saved

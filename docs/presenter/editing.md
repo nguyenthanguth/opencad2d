@@ -2921,8 +2921,9 @@ positive.` below it, its outside diameter `Value must be positive and nonzero.` 
 `Requires numeric distance or two points.` to text. UNDO writes `Current settings: Auto = On, Control = All, Combine = No,
 Layer = No` (Yes once Combine and Layer were answered Yes; AutoCAD 2021 on the machine measured says No and No, UNDOCTL 5, and 13 inside a group) and asks `Enter the number of operations to undo or [Auto/Control/BEgin/End/Mark/Back] <1>:`, saying
 `Requires an integer between 1 and 32767, or option keyword.` to text, 1.5, nought, a negative number and 32768 or more, and
-asking again; Mark keeps the place in the history of steps, and Back takes the steps back down to it, `Mark encountered`,
-or asks `This will undo everything. OK? <Y>` where no mark was kept. The names of the steps UNDO, U and Back take back stand
+asking again; Mark puts a mark in the history of steps, marks stacking, and Back takes the steps back down to the latest mark and
+uses it up, `Mark encountered`, the next Back going to the mark before it; Back asks `This will undo everything. OK? <Y>` where no
+mark is left, as it does for a mark whose step an undo has taken back, which is gone. The names of the steps UNDO, U and Back take back stand
 on one line, `LINE LINE` for `UNDO 2`, and `Everything has been undone` follows where it ran out of steps. BEgin makes the
 commands that follow, to End, one group: U and REDO take it whole and write `GROUP LINE CIRCLE LINE` for the steps in the
 order they were made; U inside an open group takes one step of it, and a second BEgin closes the group open and starts a new
@@ -3484,7 +3485,9 @@ a time as `Tuesday, November 17, 2026  8:34:00:000 AM` and a span as `0 days 00:
 [Display/ON/OFF/Reset]:` until Enter or Esc: Display shows it again, OFF and ON stop and start the elapsed timer (`Timer off.`,
 `Timer on.`), Reset sets it to nought (`Timer reset to zero.`). The variables TDCREATE, TDUCREATE, TDUPDATE, TDUUPDATE, TDINDWG and
 TDUSRTIMER read the same times as Julian dates or days to eight places (`TDCREATE = 2461362.36004630 (read only)`); USRTIMER is the
-timer's switch. The timer's time is kept for the session, not written back into `$TDUSRTIMER`.
+timer's switch. A save writes the editing time and the timer into the file (`$TDINDWG`, `$TDUSRTIMER`, `$USRTIMER`) and counts on from
+there, so that a drawing with 2 hours of editing in its file, worked on for 1 hour and saved, has 3 hours in it and shows them again when
+it is opened.
 
 **STATUS** writes the report: `115 objects in <file>`, the limits of the space worked in with `  (Off)` where LIMCHECK is off, what the
 space uses with `**Over` on the corner outside the limits (`*Nothing*` for an empty space), what the display shows, the insertion base,
@@ -4053,7 +4056,7 @@ and set where the presenter keeps it, listed in [`CadCommandRegistry.Variables`]
 | the window's lineweight toggle | LWDISPLAY | at once, no undo step; written into the drawing |
 | read only | DIMSTYLE, EXTMIN, EXTMAX, UCSNAME, UCSORG, DWGNAME, DWGPREFIX, DATE, CDATE, TDCREATE, TDUCREATE, TDUPDATE, TDUUPDATE, TDINDWG, TDUSRTIMER | |
 | the header of the drawing, too | LUNITS, LUPREC, AUNITS, AUPREC, ANGBASE, ANGDIR, INSUNITS, MEASUREMENT, UNITMODE, PLINEWID, PLINEGEN, FILLMODE, ELEVATION, THICKNESS, LIMCHECK, SPLFRAME, QTEXTMODE, ATTMODE, SPLINETYPE, SPLINESEGS, USERI1 to USERI5, USERR1 to USERR5, SKETCHINC | one undo step |
-| the document or the session, too | HPNAME, HPSCALE, HPANG, HPLAYER, HPASSOC, HPDOUBLE, HPGAPTOL, HPISLANDDETECTION, HPORIGINMODE, HPDLGMODE, HPBOUNDRETAIN (the hatch settings), DIMLAYER, TEXTLAYER, CIRCLERAD, POLYSIDES, TRIMEXTENDMODE, CMDECHO, EXPERT, HIGHLIGHT, PICKAUTO, PICKDRAG, OSNAPZ, ARRAYASSOCIATIVITY, LASTPOINT, SKPOLY, SKTOLERANCE, USRTIMER | at once, no undo step |
+| the document or the session, too | ISAVEBAK (1, the start, keeps the file a save replaces as `plan.bak`; 0 keeps none), HPNAME, HPSCALE, HPANG, HPLAYER, HPASSOC, HPDOUBLE, HPGAPTOL, HPISLANDDETECTION, HPORIGINMODE, HPDLGMODE, HPBOUNDRETAIN (the hatch settings), DIMLAYER, TEXTLAYER, CIRCLERAD, POLYSIDES, TRIMEXTENDMODE, CMDECHO, EXPERT, HIGHLIGHT, PICKAUTO, PICKDRAG, OSNAPZ, ARRAYASSOCIATIVITY, LASTPOINT, SKPOLY, SKTOLERANCE, USRTIMER | at once, no undo step |
 | the window's Global settings, too | SAVETIME, ZOOMFACTOR | at once, no undo step; kept in the settings file |
 | read only, too | DISTANCE, AREA, PERIMETER | |
 
@@ -4656,7 +4659,8 @@ and drawn moved or turned as the cursor goes, so that a drag costs the drawing o
 recording a cursor move for 20 000 lines in view, 4.2 ms for 100 000); a drawing with more than 50 000 outlines in view shows
 the frame alone. The preview is worked out by the rules the edit itself follows (the turn of a viewport, clipped or not,
 included), and tests compare it with what each edit then leaves. PASTECLIP of a viewport copied from a layout previews it at the cursor
-the same way, the model being that of the drawing it goes into. MVIEW's Object option makes a viewport of a closed
+the same way, the model being that of the drawing it goes into. A viewport has no place in model space: PASTECLIP there leaves the
+viewports of the copy out, says so, and pastes the rest. MVIEW's Object option makes a viewport of a closed
 polyline, circle, ellipse, spline or region picked (`Select object to clip viewport:`): its frame the box of the object, the
 object its border; an open polyline says `Clip object must be closed.` and any other entity `Invalid viewport clip object.`,
 and the command asks again. Its Polygonal option asks `Specify start point:` and `Specify next point or [Arc/Close/Length/Undo]:` as

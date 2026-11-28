@@ -225,6 +225,18 @@ namespace OpenCAD2D
 
             choice.File = file.EndsWith(extension, StringComparison.OrdinalIgnoreCase) ? file : file + extension;
 
+            var replace = new Ref<bool>();
+
+            foreach (CadPrompt prompt in AskToReplace(c, choice.File, true, replace))
+            {
+                yield return prompt;
+            }
+
+            if (!replace.Value)
+            {
+                yield break;
+            }
+
             var job = new CadExportJob(
                 "Save Drawing As",
                 CadExportJob.DwgSaveTypes.Concat(CadExportJob.DxfSaveTypes).ToList(),
@@ -270,6 +282,17 @@ namespace OpenCAD2D
             string file = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"') : string.Empty;
             file = file.Length == 0 ? suggested : file;
             file = CadDrawingFile.IsTemplateName(file) ? file : Path.ChangeExtension(file, ".dwt");
+            var replace = new Ref<bool>();
+
+            foreach (CadPrompt prompt in AskToReplace(c, file, true, replace))
+            {
+                yield return prompt;
+            }
+
+            if (!replace.Value)
+            {
+                yield break;
+            }
 
             yield return CadPrompt.ForString("Enter template description").AllowingSpaces();
             string description = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : string.Empty;
@@ -351,6 +374,17 @@ namespace OpenCAD2D
             string file = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"') : string.Empty;
             file = file.Length == 0 ? offered : file;
             choice.File = file.EndsWith(".dxf", StringComparison.OrdinalIgnoreCase) ? file : file + ".dxf";
+            var replace = new Ref<bool>();
+
+            foreach (CadPrompt prompt in AskToReplace(c, choice.File, false, replace))
+            {
+                yield return prompt;
+            }
+
+            if (!replace.Value)
+            {
+                yield break;
+            }
 
             foreach (CadPrompt prompt in DxfSettings(c, choice))
             {
@@ -466,6 +500,41 @@ namespace OpenCAD2D
                     c.Write("Invalid option keyword.");
                 }
             }
+        }
+
+        /// <summary>
+        /// Where the file is there already, says "A drawing with this name already exists." and asks
+        /// "Do you want to replace it? &lt;N&gt;:", as AutoCAD 2021 asks it before a typed save writes over a file; only a
+        /// Yes replaces it. The drawing's own file is written over without asking where <paramref name="ownFileSaved"/> is set, as a save of the drawing does. <paramref name="replace"/> is true where the file may be written: none is there, or Yes was said.
+        /// </summary>
+        private static IEnumerable<CadPrompt> AskToReplace(
+            CadCommandContext c,
+            string file,
+            bool ownFileSaved,
+            Ref<bool> replace
+        )
+        {
+            replace.Value = true;
+
+            if (
+                !File.Exists(file)
+                || (
+                    ownFileSaved
+                    && c.Document.HasFile
+                    && string.Equals(
+                        Path.GetFullPath(file),
+                        Path.GetFullPath(c.Document.FileName),
+                        StringComparison.OrdinalIgnoreCase
+                    )
+                )
+            )
+            {
+                yield break;
+            }
+
+            c.Write("A drawing with this name already exists.");
+            yield return CadPrompt.ForString("Do you want to replace it?", "N");
+            replace.Value = Typed(c, "N").StartsWith("Y", StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>Whether an answer names a word of the prompt: whole, or by its first letters, of either case.</summary>

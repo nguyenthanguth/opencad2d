@@ -18,14 +18,17 @@ namespace OpenCAD2D
         /// <summary>
         /// Opens a damaged DXF file as <see cref="DxfDatabase.Recover(string, out DxfRepairReport)"/> recovers it, as a document
         /// named after the file with " (recovered)" behind it and no file of its own, so that saving it asks where and never
-        /// writes over the damaged file: <c>plan.dxf (recovered)</c>.
+        /// writes over the damaged file: <c>plan.dxf (recovered)</c>. A DWG, known by its first bytes, is read by the DWG reader
+        /// (<see cref="CadDrawingFile.Open(string)"/>) and audited with its errors fixed (<see cref="DxfDatabase.Audit"/>), the
+        /// report being the audit's: a DWG that cannot be read at all is refused as the DWG reader refuses it.
         /// </summary>
         /// <param name="path">The path of the file.</param>
         /// <param name="report">What was found and repaired.</param>
         /// <returns>The document.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the path is null.</exception>
         /// <exception cref="IOException">Thrown when the file cannot be read.</exception>
-        /// <exception cref="FormatException">Thrown for a binary DXF.</exception>
+        /// <exception cref="FormatException">Thrown for a binary DXF, or a DWG that cannot be read.</exception>
+        /// <exception cref="NotSupportedException">Thrown for a DWG of a version that is not read.</exception>
         public static CadDocument Open(string path, out DxfRepairReport report)
         {
             if (path == null)
@@ -33,7 +36,18 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(path));
             }
 
-            DxfDatabase database = DxfDatabase.Recover(path, out report);
+            DxfDatabase database;
+
+            if (CadDrawingFile.IsDwg(path))
+            {
+                database = CadDrawingFile.Open(path);
+                report = database.Audit(true);
+            }
+            else
+            {
+                database = DxfDatabase.Recover(path, out report);
+            }
+
             return CadDocument.From(database, Path.GetFileName(path) + " (recovered)");
         }
 

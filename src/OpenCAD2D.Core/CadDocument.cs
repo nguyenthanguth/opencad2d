@@ -329,6 +329,9 @@ namespace OpenCAD2D
             ModelSpace = model;
             CurrentSpace = model;
 
+            // The clocks of TIME run from the moment the drawing is opened, so that a save writes the time edited in all.
+            _times = new CadDocumentTimes(this);
+
             // A drawing saved in the middle of an in-place edit opens with the edit still open.
             _refEdit = ResumeRefEdit();
 

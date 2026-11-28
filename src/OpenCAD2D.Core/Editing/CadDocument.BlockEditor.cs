@@ -563,6 +563,7 @@ namespace OpenCAD2D
             }
 
             _position = from + 1;
+            ForgetUndoMarks();
 
             // The drawing the next undo goes to is now the one before the first step merged: read it ahead, as after a step.
             ReadAround();
@@ -588,6 +589,7 @@ namespace OpenCAD2D
             }
 
             _position = target;
+            ForgetUndoMarks();
 
             // Read as an undo reads it: the drawing read ahead taken where it is the one, and those of the new place read ahead.
             Reload(state, null);

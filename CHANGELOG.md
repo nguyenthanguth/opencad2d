@@ -4,6 +4,31 @@ Older versions, from 2.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** A save no longer writes over the drawing in place: the file is written to `plan.dxf.tmp` (or `plan.dwg.tmp`) and put in
+  the place of the old one only when whole, so that a disk that fills, a share that drops or a crash part way leaves the old file as it
+  was (the old way left a truncated file and no other copy). The old file is kept as `plan.bak` beside it, for a DXF and a DWG, as AutoCAD
+  does; the new ISAVEBAK variable (1 at the start, 0 for no backup) says whether. QSAVE, SAVEAS, Save, DXFOUT, the autosave copy and the
+  other drawing writers (WBLOCK, the transmittal) all go through it.
+- **FIXED.** A typed SAVEAS (FILEDIA 0 or no window), QSAVE of a drawing with no file, and DXFOUT onto a file that is there now ask
+  "A drawing with this name already exists." and "Do you want to replace it? <N>:" and write only on Yes, as AutoCAD does; the file was
+  replaced without a word, and a script written for AutoCAD that answers Y had its answer read as a command (`Unknown command "Y"`).
+- **FIXED.** RECOVER opens a DWG: it is read by the DWG reader and audited with its errors fixed, as a drawing of no file "plan.dwg
+  (recovered)"; a sound DWG was read as DXF text and gave "Nothing could be recovered".
+- **FIXED.** UNDO Mark and Back work as AutoCAD's marks do: marks stack, Back goes to the latest and uses it up (the next Back goes to
+  the one before, or asks "This will undo everything. OK?"), and a mark whose step an undo has taken back is gone; before, one place was
+  kept for ever, so a second Back said "Mark encountered" at a mark that was no more, and left objects erased.
+- **FIXED.** UNDO Control One keeps the last step alone after REDO too: after `U U`, `UNDO Control One`, `REDO REDO` a second U still
+  undid the step before the last.
+- **FIXED.** DXFOUT, and the MCP tools that write a copy, write the objects ISOLATEOBJECTS or HIDEOBJECTS hid as shown, as SAVEAS does:
+  the copy of a drawing with one line isolated held every other object invisible.
+- **FIXED.** A tangent, parallel or other constraint solves far from the origin: a drawing in millimetres on a national grid
+  (X near 5E8, Y near 2.3E9) answered "Constraints cannot be satisfied" or left the objects not tangent, as the solver's steps and
+  tolerances were those of a drawing near the origin. Drawings within 1E6 mm of the origin are solved as before, bit for bit.
+- **FIXED.** A save writes the editing time and the user's timer into the file (`$TDINDWG`, `$TDUSRTIMER`, `$USRTIMER`), as AutoCAD does,
+  so TIME's total editing time and the timer carry on from the earlier sessions; they went back to what the file held when it was opened.
+  The clocks of TIME now start when the drawing is opened, not when TIME is first used.
+- **FIXED.** PASTECLIP of viewports copied on a layout into model space no longer puts VIEWPORT objects there: they are left out and
+  said, and the other objects pasted.
 - **FIXED.** The Intersection snap no longer shows at the sample points of a spline or an ellipse: two pieces of one curve drawn
   in pieces that meet end to end are not a crossing (an ellipse 200 by 100 gave Intersection at any of its 180 sample points
   under the cursor). A spline that crosses itself still gives Intersection at the crossing, and so does any other object

@@ -1,5 +1,7 @@
 using System;
 using System.Globalization;
+using GeometryHelper;
+using GeometryHelper.Dxf;
 
 namespace OpenCAD2D
 {
@@ -14,6 +16,7 @@ namespace OpenCAD2D
         private readonly CadDocument _document;
         private DateTime? _dirtySince;
         private bool _running;
+        private TimeSpan _editedBefore;
         private TimeSpan _timerBase;
         private DateTime _timerSince;
         private DateTime _openedAt;
@@ -23,6 +26,7 @@ namespace OpenCAD2D
             _document = document;
             OpenedAt = Clock();
             _running = document.Database.Usrtimer;
+            _editedBefore = document.Database.Tdindwg;
             _timerBase = document.Database.Tdusrtimer;
             _timerSince = OpenedAt;
             document.Changed += (s, e) => NoteChange();
@@ -66,11 +70,48 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Gets how long the drawing has been edited in all: the header's <c>$TDINDWG</c> and the time since it was opened.</summary>
-        internal TimeSpan Editing => _document.Database.Tdindwg + (Clock() - OpenedAt);
+        /// <summary>Gets how long the drawing has been edited in all: the header's <c>$TDINDWG</c> as the drawing was opened or last saved, and the time since then.</summary>
+        internal TimeSpan Editing => _editedBefore + (Clock() - OpenedAt);
 
         /// <summary>Gets the time the user's timer has run: what it had, and the time since it was last started while it runs.</summary>
         internal TimeSpan Timer => _running ? _timerBase + (Clock() - _timerSince) : _timerBase;
+
+        /// <summary>
+        /// Writes the editing time and the user's timer into the header as a save does, as AutoCAD keeps them in the file
+        /// (<c>$TDINDWG</c> and <c>$TDUSRTIMER</c> in days, <c>$USRTIMER</c>), each where the header has it, and counts on from
+        /// there: the time of this session is then in the header, and the clocks start again from this moment, so that a
+        /// second save does not count it twice. A drawing with 2 hours of editing in its file, worked on for 1 hour and saved, has
+        /// 3 hours in it, and TIME shows 3 hours at the moment of the save.
+        /// </summary>
+        internal void StampSaved()
+        {
+            DateTime now = Clock();
+            TimeSpan editing = Editing;
+            _editedBefore = editing;
+            TimeSpan timer = Timer;
+            Put("$TDINDWG", 40, editing.TotalDays.ToString("R", CultureInfo.InvariantCulture));
+            Put("$TDUSRTIMER", 40, timer.TotalDays.ToString("R", CultureInfo.InvariantCulture));
+            Put("$USRTIMER", 70, _running ? "1" : "0");
+            _timerBase = timer;
+            _timerSince = now;
+            _openedAt = now;
+        }
+
+        /// <summary>Sets a header variable where the header has it; one that cannot take it is left as it is.</summary>
+        private void Put(string name, int code, string value)
+        {
+            try
+            {
+                if (_document.Database.GetHeader(name) != null)
+                {
+                    _document.Database.SetHeader(name, new DxfTypedValue(code, value));
+                }
+            }
+            catch (InvalidOperationException exception)
+            {
+                GeometryHelperLog.Debug("CadDocumentTimes: " + name + " was not set: " + exception.Message);
+            }
+        }
 
         /// <summary>Starts or stops the user's timer, keeping the time it has run.</summary>
         /// <param name="on">Whether it runs from now.</param>

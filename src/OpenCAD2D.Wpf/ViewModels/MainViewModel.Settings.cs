@@ -265,18 +265,13 @@ namespace OpenCAD2D.Wpf
 
                 try
                 {
-                    // The file is written whole from bytes made first, so that a drawing the writer fails on leaves the last copy.
-                    if (dwg)
-                    {
-                        string version = CadDrawingFile.IsDwgVersion(file.Document.SaveVersion)
+                    // The copy is written to a .tmp file and put in the place of the last one when whole, so that a drawing the
+                    // writer fails on, or a disk that fills, leaves the last copy.
+                    string version =
+                        dwg && CadDrawingFile.IsDwgVersion(file.Document.SaveVersion)
                             ? file.Document.SaveVersion
                             : null;
-                        CadDrawingFile.Save(file.Document.Database, copy, version, null, null);
-                    }
-                    else
-                    {
-                        file.Document.Database.Save(copy);
-                    }
+                    CadDrawingFile.Save(file.Document.Database, copy, version, null, null);
 
                     written.Add(copy);
                 }
