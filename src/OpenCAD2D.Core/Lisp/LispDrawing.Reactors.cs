@@ -12,7 +12,7 @@ namespace OpenCAD2D.Lisp
     /// </summary>
     internal static partial class LispDrawing
     {
-        private const string NotificationActive = "active-document-only";
+        private const string NotificationActive = "ACTIVE-DOCUMENT-ONLY";
 
         static partial void RegisterReactors(LispInterpreter lisp, CadCommandSession session)
         {
@@ -139,9 +139,7 @@ namespace OpenCAD2D.Lisp
             lisp.Define("VLR-PERS-ACTIVATE", 0, -1, a => null);
             lisp.Define("VLR-PERS-DICTNAME", 0, -1, a => "VL-REACTORS");
 
-            lisp.Define("VLR-NOTIFICATION", 1, 1, a =>
-                ReactorOf(a[0]).Notification ?? new LispSymbol(NotificationActive)
-            );
+            lisp.Define("VLR-NOTIFICATION", 1, 1, a => ReactorOf(a[0]).Notification ?? lisp.Intern(NotificationActive));
             lisp.Define("VLR-SET-NOTIFICATION", 2, 2, a => SetNotification(lisp, ReactorOf(a[0]), a[1]));
             lisp.Define("VLR-DOCUMENT", 1, 1, a =>
             {

@@ -4,6 +4,25 @@ Older versions, from 2.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** In the app (.NET 8) AutoLISP `open`, `load` and `load_dialog` read a file that is not UTF-8 as UTF-8 and wrote with
+  no encoding named as UTF-8: an ANSI `.lsp` or `.dcl` with `é` came out as `caf?`, and `(write-line "café Ā" f)` wrote UTF-8 bytes
+  (`C3 A9`) where AutoCAD writes `E9 20 5C 55 2B 30 31 30 30` (the system's ANSI page, `\U+0100` for a letter it lacks). The page
+  is now the system's (1252, 1258 ...), not `Encoding.Default`, which is UTF-8 there; a CSV read for a data link had the same fault.
+- **FIXED.** `vl-file-rename` no longer loses the target when the move fails: with `src.txt` open in the routine,
+  `(vl-file-rename "src.txt" "dst.txt")` gave nil and had already deleted `dst.txt`; it now gives nil and `dst.txt` keeps its text.
+- **FIXED.** The `vlax-curve-*` functions take an entity of a block definition (the name `nentsel`, `tblsearch` with -2 or `entnext`
+  gives), as AutoCAD does: `(vlax-curve-getEndPoint nl)` of a line (0,0)-(10,0) in a block gave `bad argument value: AcDbCurve 259`
+  and now gives `(10.0 0.0 0.0)`. An erased entity is still refused.
+- **FIXED.** After a hard error in a reactor's callback, the callbacks still queued for that event are dropped; they ran later
+  inside the next unrelated evaluation (a `(getvar "CLAYER")` ran the second reactor's callback). The `; error: ...` line a callback's
+  error writes now ends with a line end, so what comes next is no longer glued to it (`; error: divide by zero1`).
+- **FIXED.** `(vlr-notification reactor)` of a reactor that never set one gives the symbol `ACTIVE-DOCUMENT-ONLY`, so
+  `(eq (vlr-notification r) 'active-document-only)` is T.
+- **FIXED.** `vla-Item` of a block called in a loop no longer wraps every member of the block for each call: 1000 calls over a model
+  space of 20 000 lines took 15 s, and take under a second.
+- **FIXED.** `angtos` in mode 4 (surveyor's units) writes the letter alone near an axis as AutoCAD does where the bearing rounds to the
+  quarter at the precision: `(angtos 1e-7 4 2)` is `"E"` (it was `"N 90d0' E"`), `(angtos 0.0087 4 2)` `"N 89d30' E"`, 89.9999 degrees at precision 4
+  `"N"`; checked against 1477 values of AutoCAD 2021 for precision 1 to 8. Precision 0 keeps its old result.
 - **FIXED.** A string with a line break, a tab or another control character, given to AutoLISP `entmod` or `entmakex` for a text, no
   longer breaks the drawing: it is written in the caret form of a DXF (`a^Jb`, a literal caret as `^` and a space) and `entget` gives
   `"a\nb"` back, as AutoCAD 2021 does. Before, `(entmod ... (1 . "a\nb"))` on a TEXT kept `"a"` and a drawing saved after it could

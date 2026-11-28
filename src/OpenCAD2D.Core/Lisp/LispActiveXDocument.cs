@@ -431,6 +431,22 @@ namespace OpenCAD2D.Lisp
                 return at < records.Count ? WrapRecord(records[at]) : throw past;
             }
 
+            if (target.Kind == LispVlaKind.Block)
+            {
+                // Walk to the member and wrap that one only, so that a loop over the index is not quadratic in what it wraps.
+                int position = 0;
+
+                foreach (DxfItem item in LispDrawing.Items(BlockOf(target)))
+                {
+                    if (position++ == at)
+                    {
+                        return WrapEntity(item);
+                    }
+                }
+
+                throw past;
+            }
+
             List<LispVlaObject> items = ItemsOfCollection(target);
             return at < items.Count ? items[at] : throw past;
         }

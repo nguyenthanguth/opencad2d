@@ -394,31 +394,40 @@ namespace OpenCAD2D.Lisp
 
             int ran = 0;
 
-            while (_reactions.Count > 0)
+            try
             {
-                if (ran == MaxReactionsPerDrain)
+                while (_reactions.Count > 0)
                 {
-                    int dropped = _reactions.Count;
-                    _reactions.Clear();
-                    GeometryHelperLog.Warn(
-                        "LispInterpreter: reactor cascade stopped after "
-                            + MaxReactionsPerDrain
-                            + " callbacks; "
-                            + dropped
-                            + " dropped."
-                    );
-                    WriteFreshLine();
-                    _output.Append("; error: reactor cascade stopped\n");
-                    return;
-                }
+                    if (ran == MaxReactionsPerDrain)
+                    {
+                        int dropped = _reactions.Count;
+                        _reactions.Clear();
+                        GeometryHelperLog.Warn(
+                            "LispInterpreter: reactor cascade stopped after "
+                                + MaxReactionsPerDrain
+                                + " callbacks; "
+                                + dropped
+                                + " dropped."
+                        );
+                        WriteFreshLine();
+                        _output.Append("; error: reactor cascade stopped\n");
+                        return;
+                    }
 
-                LispReactionCall call = _reactions.Dequeue();
-                ran++;
+                    LispReactionCall call = _reactions.Dequeue();
+                    ran++;
 
-                if (call.Reactor.Added)
-                {
-                    RunReaction(call);
+                    if (call.Reactor.Added)
+                    {
+                        RunReaction(call);
+                    }
                 }
+            }
+            catch (LispException error) when (error.IsHard)
+            {
+                // A hard error ends the evaluation; the callbacks still queued go with it, and are not run later inside another.
+                _reactions.Clear();
+                throw;
             }
         }
 
@@ -445,6 +454,7 @@ namespace OpenCAD2D.Lisp
                 // routine defined it, else "; error: message" follows what the callback wrote; the event's command goes on and the
                 // reactor stays (AutoCAD 2021, probe m1).
                 Report(error);
+                WriteFreshLine();
                 _depth = depth;
             }
             finally

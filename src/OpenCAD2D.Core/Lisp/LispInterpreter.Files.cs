@@ -606,8 +606,39 @@ namespace OpenCAD2D.Lisp
                     return null;
                 }
 
-                File.Delete(target);
-                File.Move(source, target);
+                // The old target is moved aside, not deleted, until the move has worked: a move that fails (the source is open, or
+                // it cannot be moved) gives nil with the target as it was, as AutoCAD does.
+                string aside = null;
+
+                if (File.Exists(target))
+                {
+                    aside = full + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                    File.Move(target, aside);
+                }
+
+                try
+                {
+                    File.Move(source, target);
+                }
+                catch (Exception exception) when (IoFailure(exception))
+                {
+                    if (aside != null)
+                    {
+                        File.Move(aside, target);
+                    }
+
+                    throw;
+                }
+
+                if (aside != null)
+                {
+                    try
+                    {
+                        File.Delete(aside);
+                    }
+                    catch (Exception exception) when (IoFailure(exception)) { }
+                }
+
                 return _true;
             }
             catch (Exception exception) when (IoFailure(exception))
