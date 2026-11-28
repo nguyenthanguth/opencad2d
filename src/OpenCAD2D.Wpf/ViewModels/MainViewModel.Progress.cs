@@ -19,6 +19,7 @@ namespace OpenCAD2D.Wpf
         private double _progressPercent;
         private bool _isProgressIndeterminate;
         private long _repainted;
+        private int _saving;
 
         /// <summary>
         /// Gets the progress meter of the status bar, which every drawing's command line shares
@@ -46,6 +47,30 @@ namespace OpenCAD2D.Wpf
         /// test or a screenshot needs; the app's window sets it.
         /// </summary>
         public bool RepaintsProgress { get; set; }
+
+        /// <summary>
+        /// Gets whether a drawing is being saved on the window's thread. The repaint of the meter lets that thread run what is
+        /// queued on it meanwhile, so work sent from another thread (the Remote channel's) waits for the save to end
+        /// instead of changing or closing the drawing half written; raises PropertyChanged when it starts and ends. May be read on any thread.
+        /// </summary>
+        internal bool IsSaving => System.Threading.Volatile.Read(ref _saving) > 0;
+
+        /// <summary>
+        /// Runs work the window posts on its thread (CLOSE, QUIT) now, or, while a save runs, after it: the meter's repaint lets
+        /// the thread run what is queued at Normal priority in the middle of the save, so the work is put back at Background
+        /// priority, which the repaint does not run, until the save has ended.
+        /// </summary>
+        /// <param name="action">The work.</param>
+        internal void RunWhenNotSaving(Action action)
+        {
+            if (!IsSaving)
+            {
+                action();
+                return;
+            }
+
+            _progressDispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => RunWhenNotSaving(action)));
+        }
 
         /// <summary>Gets whether the status bar shows a meter.</summary>
         public bool IsProgressShown
