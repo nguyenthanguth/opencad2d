@@ -55,7 +55,7 @@ namespace OpenCAD2D.Wpf
                 extension.DocumentOpened(document);
             }
 
-            OpenDocument(document);
+            OpenDocument(document, FreeKey(document.FileName ?? document.Title));
             NoteRecentFile(full);
             Say("Cannot open " + name + " as it is: " + why.Message);
             Say(
@@ -90,7 +90,7 @@ namespace OpenCAD2D.Wpf
         {
             if (e.Document != null)
             {
-                OpenDocument(e.Document);
+                OpenDocument(e.Document, FreeKey(e.Document.FileName ?? e.Document.Title));
                 e.Handled = true;
             }
         }

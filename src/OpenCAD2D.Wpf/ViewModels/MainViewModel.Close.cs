@@ -128,38 +128,51 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Says whether the window may close: with documents not saved, <see cref="AskSaveAll"/> is asked once for all of them,
-        /// and Save saves each; Cancel, or a save that fails, keeps the window open.
+        /// and Save saves each; Cancel, or a save that fails, keeps the window open. Where it may close, each drawing is let go
+        /// as CLOSE lets it go (its routines' reactors and files, the extensions told, its autosave copy removed), the one
+        /// shown last, and the commands used are written to the settings file.
         /// </summary>
         /// <returns>Whether the window may close.</returns>
         public bool ConfirmExit()
         {
             IReadOnlyList<CadDocument> unsaved = UnsavedDocuments;
 
-            if (unsaved.Count == 0)
+            if (unsaved.Count > 0)
             {
-                return true;
-            }
+                CadSaveChoice choice = AskSaveAll?.Invoke(unsaved) ?? CadSaveChoice.Cancel;
 
-            CadSaveChoice choice = AskSaveAll?.Invoke(unsaved) ?? CadSaveChoice.Cancel;
-
-            if (choice == CadSaveChoice.Cancel)
-            {
-                return false;
-            }
-
-            if (choice == CadSaveChoice.Save)
-            {
-                foreach (CadDocument document in unsaved)
+                if (choice == CadSaveChoice.Cancel)
                 {
-                    KnownFile file = _files.Values.FirstOrDefault(f => f.Document == document);
+                    return false;
+                }
 
-                    if (file != null && !SaveFile(file))
+                if (choice == CadSaveChoice.Save)
+                {
+                    foreach (CadDocument document in unsaved)
                     {
-                        return false;
+                        KnownFile file = _files.Values.FirstOrDefault(f => f.Document == document);
+
+                        if (file != null && !SaveFile(file))
+                        {
+                            return false;
+                        }
                     }
                 }
             }
 
+            List<KnownFile> open = _files
+                .Values.Where(f => f.Document != null)
+                .OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(f => f.Path, StringComparer.Ordinal)
+                .ToList();
+
+            foreach (KnownFile file in open.Where(f => f != _current).Concat(open.Where(f => f == _current)).ToList())
+            {
+                EndCommands(file.Session);
+                Release(file);
+            }
+
+            SaveCommandUse();
             return true;
         }
 
@@ -276,6 +289,12 @@ namespace OpenCAD2D.Wpf
             document.RefEditChanged -= OnRefEditChanged;
             StopWatchingReferences(document);
             document.Xrefs.Dispose();
+
+            // A drawing let go of normally leaves no autosave copy, as AutoCAD's .sv$ is deleted when a drawing closes.
+            if (document.HasFile)
+            {
+                DeleteAutosaveCopies(document.FileName);
+            }
         }
 
         /// <summary>The document of a file let go: plugins, extensions, handlers; the file kept in the list where it is on disk.</summary>

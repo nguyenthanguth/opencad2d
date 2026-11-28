@@ -335,9 +335,12 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Equal("Value must be at most 360.", model.History.Last());
             model.Execute("30");
 
-            // Three values of the settings set, and each of the four names typed counted as a command used, which the settings
-            // file keeps too; LWDISPLAY with a drawing open goes into the drawing, not the settings.
-            Assert.Equal(7, raised);
+            // Three values of the settings set; each of the four names typed counted as a command used, which the settings file
+            // keeps too, but once a minute and when the window closes, not for each command; LWDISPLAY with a drawing open goes
+            // into the drawing, not the settings.
+            Assert.Equal(3, raised);
+            model.SaveCommandUse();
+            Assert.Equal(4, raised);
             Assert.Equal(1, model.Settings.CommandUses["POLARANG"]);
             Assert.Equal(Math.PI / 6.0, model.Snap.PolarAngle, 12);
             GlobalSettings saved = GlobalSettings.Load(model.SettingsPath);

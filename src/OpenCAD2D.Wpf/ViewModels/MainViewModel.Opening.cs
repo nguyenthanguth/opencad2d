@@ -281,6 +281,7 @@ namespace OpenCAD2D.Wpf
         {
             if (opening.Cancel.IsCancellationRequested || drawn.IsCanceled)
             {
+                TellClosed(document);
                 Stopped(opening);
                 return;
             }
@@ -300,12 +301,22 @@ namespace OpenCAD2D.Wpf
             if (_files.TryGetValue(opening.Path, out KnownFile known) && known.Document != null)
             {
                 // Opened meanwhile at once, as a test or an extension may open it.
+                TellClosed(document);
                 Show(known);
                 Finish(opening, true);
                 return;
             }
 
             Finish(opening, ShowOpened(opening.Path, known, document, said));
+        }
+
+        /// <summary>A document read in the background and dropped before it was shown: the extensions told it was opened are told it is closed.</summary>
+        private void TellClosed(CadDocument document)
+        {
+            foreach (CadWorkspaceExtension extension in _extensions)
+            {
+                extension.DocumentClosed(document);
+            }
         }
 
         private void Stopped(Opening opening)

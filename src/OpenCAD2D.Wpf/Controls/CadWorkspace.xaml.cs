@@ -195,8 +195,10 @@ namespace OpenCAD2D.Wpf
             MTextEditorBox.CloseRequested += (s, e) => _model?.CloseTextEditor(true);
             MTextEditorBox.SizeChanged += (s, e) => PlaceInPlace(false);
 
-            // Autosave (Global settings › Save and export): looked at every minute while the workspace is shown.
+            // Autosave (Global settings › Save and export): looked at every minute while the workspace is shown, and the
+            // commands used since the last minute are written to the settings file.
             _autosave.Tick += (s, e) => AutosaveIfDue();
+            _autosave.Tick += (s, e) => _model?.SaveCommandUse();
             Loaded += (s, e) => _autosave.Start();
             Unloaded += (s, e) => _autosave.Stop();
 

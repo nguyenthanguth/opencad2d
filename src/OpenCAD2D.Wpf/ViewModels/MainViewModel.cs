@@ -893,7 +893,8 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Shows a document already in memory under a key of its own in the list, so that two documents of one name are both
-        /// listed; a document given again under its key replaces the one shown there, as a drawing made again does. A document
+        /// listed; a document given again under its key replaces the one shown there, as a drawing made again does, and that one is
+        /// closed as CLOSE closes it, unless it has changes not saved, when the new one is listed under a key of its own and both stay open. A document
         /// listed already, under its file since it was saved there, is shown in its row, not listed twice; and a file of a
         /// folder that a document listed under a key of its own is saved to has no row of its own while that document is open.
         /// </summary>
@@ -927,10 +928,16 @@ namespace OpenCAD2D.Wpf
                 }
                 else
                 {
-                    // The document shown under the key before is closed: its command line lets the plugins go.
-                    if (known?.Session != null)
+                    if (known?.Document != null && known.Document.IsModified)
                     {
-                        DetachPlugins(known.Session.Registry);
+                        // Changes not saved are not thrown away by a drawing of the same key: both stay open.
+                        key = FreeKey(key);
+                    }
+                    else if (known?.Document != null)
+                    {
+                        // The document shown under the key before is closed, as CLOSE closes it: its plugins, its routines' reactors
+                        // and files, and the extensions let go.
+                        LetGoOfDocument(known);
                     }
 
                     known = new KnownFile(key, folder);
@@ -949,6 +956,34 @@ namespace OpenCAD2D.Wpf
                     + Count(document.Layers.Count)
                     + " layers."
             );
+        }
+
+        /// <summary>
+        /// The key a document with no file is listed under when its name may be a document's already: "room.dxf (recovered)" is
+        /// followed by "room.dxf (recovered 2)" and then "(recovered 3)", "Test Block Window - PANEL" by "Test Block Window -
+        /// PANEL 2", so that two documents of one name are both open and neither takes the other's place.
+        /// </summary>
+        /// <param name="key">The key the document would be listed under.</param>
+        /// <returns>The key, or the first of the numbered ones that nothing is listed under.</returns>
+        private string FreeKey(string key)
+        {
+            if (!_files.ContainsKey(key))
+            {
+                return key;
+            }
+
+            bool bracketed = key.EndsWith(")", StringComparison.Ordinal);
+            string stem = bracketed ? key.Substring(0, key.Length - 1) : key;
+
+            for (int number = 2; ; number++)
+            {
+                string candidate = stem + " " + number.ToString(CultureInfo.InvariantCulture) + (bracketed ? ")" : "");
+
+                if (!_files.ContainsKey(candidate))
+                {
+                    return candidate;
+                }
+            }
         }
 
         /// <summary>Looks again for the DXF files of the folders listed, whichever view of the list is shown.</summary>
@@ -1468,21 +1503,26 @@ namespace OpenCAD2D.Wpf
         /// <summary>Saves the drawing to a file, as a template where <paramref name="template"/> gives its options.</summary>
         private bool SaveAs(string path, string fileType, CadTemplateOptionsRequest template)
         {
+            // The drawing asked to be saved, kept from here to the end: the meter's repaint lets the window's thread run what is
+            // queued on it, which may show another drawing or close this one before the file is written.
+            KnownFile file = _current;
+            CadDocument document = file.Document;
+
             // The working set stands in the drawing among its own objects while a reference is edited in place: a file written
             // now would hold the copies, so the Save button, Ctrl+S and the Save As dialog are refused as QSAVE and SAVEAS are.
-            if (_current.Document.RefEdit != null)
+            if (document.RefEdit != null)
             {
-                Say(_current.Document.RefEdit.NotAllowedFor("QSAVE"));
+                Say(document.RefEdit.NotAllowedFor("QSAVE"));
                 return false;
             }
 
             // A save the tool of a run asks for goes on under the run's command, which Esc would end.
-            if (!_current.Session.SavingForRun)
+            if (!file.Session.SavingForRun)
             {
-                _current.Session.Escape();
+                file.Session.Escape();
             }
 
-            string old = _current.Path;
+            string old = file.Path;
 
             try
             {
@@ -1490,9 +1530,9 @@ namespace OpenCAD2D.Wpf
                 // would leave the list unasked, and the two be saved to one file.
                 string target = System.IO.Path.GetFullPath(path);
                 bool taken = _files.Values.Any(f =>
-                    f != _current
+                    f != file
                     && f.Document != null
-                    && f.Document != _current.Document
+                    && f.Document != document
                     && (
                         string.Equals(f.Path, target, StringComparison.OrdinalIgnoreCase)
                         || (
@@ -1512,34 +1552,43 @@ namespace OpenCAD2D.Wpf
                     return false;
                 }
 
-                using (CadProgressMeter meter = Progress.Start("Saving " + System.IO.Path.GetFileName(target)))
+                System.Threading.Interlocked.Increment(ref _saving);
+
+                try
                 {
-                    if (template != null)
+                    using (CadProgressMeter meter = Progress.Start("Saving " + System.IO.Path.GetFileName(target)))
                     {
-                        _current.Document.SaveAsTemplate(path, template.Description, template.IsMetric, meter);
-                    }
-                    else if (fileType == null)
-                    {
-                        _current.Document.SaveAs(path, meter);
-                    }
-                    else
-                    {
-                        // The DWG of AutoCAD 2018 is the one a DWG is written as where no version is given, so it gives none; a
-                        // DXF type is for a DXF, and for a name ending in .dwg only the DXF of 2018 (the same DWG) is taken.
-                        string dwg = CadExportJob.DwgVersionOfType(fileType);
-                        string dxf = CadExportJob.DxfVersionOfType(fileType);
-
-                        if (dwg == null && dxf != "AC1032" && CadDrawingFile.IsDwgName(path))
+                        if (template != null)
                         {
-                            throw new NotSupportedException(
-                                "A DWG is written as AutoCAD 2018 (AC1032), 2013 (AC1027), 2010 (AC1024), 2007 (AC1021), 2004 (AC1018) or 2000 (AC1015) only, not as a DXF of "
-                                    + dxf
-                                    + "."
-                            );
+                            document.SaveAsTemplate(path, template.Description, template.IsMetric, meter);
                         }
+                        else if (fileType == null)
+                        {
+                            document.SaveAs(path, meter);
+                        }
+                        else
+                        {
+                            // The DWG of AutoCAD 2018 is the one a DWG is written as where no version is given, so it gives none; a
+                            // DXF type is for a DXF, and for a name ending in .dwg only the DXF of 2018 (the same DWG) is taken.
+                            string dwg = CadExportJob.DwgVersionOfType(fileType);
+                            string dxf = CadExportJob.DxfVersionOfType(fileType);
 
-                        _current.Document.SaveAs(path, dwg == "AC1032" ? null : dwg ?? dxf, meter);
+                            if (dwg == null && dxf != "AC1032" && CadDrawingFile.IsDwgName(path))
+                            {
+                                throw new NotSupportedException(
+                                    "A DWG is written as AutoCAD 2018 (AC1032), 2013 (AC1027), 2010 (AC1024), 2007 (AC1021), 2004 (AC1018) or 2000 (AC1015) only, not as a DXF of "
+                                        + dxf
+                                        + "."
+                                );
+                            }
+
+                            document.SaveAs(path, dwg == "AC1032" ? null : dwg ?? dxf, meter);
+                        }
                     }
+                }
+                finally
+                {
+                    System.Threading.Interlocked.Decrement(ref _saving);
                 }
             }
             catch (Exception ex)
@@ -1553,13 +1602,24 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            string full = _current.Document.FileName;
+            string full = document.FileName;
 
-            if (!string.Equals(old, full, StringComparison.OrdinalIgnoreCase))
+            // A drawing closed while it was written (by work queued on the window's thread) is not listed again.
+            if (file.Document == document && !string.Equals(old, full, StringComparison.OrdinalIgnoreCase))
             {
-                _files.Remove(old);
-                _current.Path = full;
-                _current.Folder = System.IO.Path.GetDirectoryName(full);
+                if (_files.TryGetValue(old, out KnownFile held) && held == file)
+                {
+                    _files.Remove(old);
+                }
+
+                // The drawing now lives in another file: what autosave kept of the file it had is of no use to it.
+                if (System.IO.Path.IsPathRooted(old))
+                {
+                    DeleteAutosaveCopies(old);
+                }
+
+                file.Path = full;
+                file.Folder = System.IO.Path.GetDirectoryName(full);
 
                 if (_files.TryGetValue(full, out KnownFile other) && other.Document != null)
                 {
@@ -1569,19 +1629,19 @@ namespace OpenCAD2D.Wpf
                     other.Document.RefEditChanged -= OnRefEditChanged;
                 }
 
-                _files[full] = _current;
-                ListFolder(_current.Folder);
+                _files[full] = file;
+                ListFolder(file.Folder);
                 RebuildRows();
             }
 
             Say("Saved " + full + ".");
 
-            if (_current.Document.LeftOutOfDwg.Length > 0)
+            if (document.LeftOutOfDwg.Length > 0)
             {
-                Say("Left out of the DWG, not written yet: " + _current.Document.LeftOutOfDwg + ".");
+                Say("Left out of the DWG, not written yet: " + document.LeftOutOfDwg + ".");
             }
 
-            foreach (string sentence in _current.Document.LeftOutOfDxf)
+            foreach (string sentence in document.LeftOutOfDxf)
             {
                 Say(sentence);
             }
@@ -2475,9 +2535,17 @@ namespace OpenCAD2D.Wpf
                 row.State = StateOf(file, info);
             }
 
+            file.AutosaveDue = e.Kind != CadChangeKind.Saved;
+
             // Every save ends here, the command line's QSAVE too, which writes the file without the window.
             if (e.Kind == CadChangeKind.Saved)
             {
+                // What autosave kept of the file is older than the file now.
+                if (file.Document.HasFile)
+                {
+                    DeleteAutosaveCopies(file.Document.FileName);
+                }
+
                 foreach (CadWorkspaceExtension extension in _extensions)
                 {
                     extension.DocumentSaved(file.Document, file.Document.FileName);
@@ -3365,6 +3433,9 @@ namespace OpenCAD2D.Wpf
 
             /// <summary>Where the drawing came in the order the drawings were opened, from 1; 0 while it is not open. A document read again from its file keeps it.</summary>
             public int OpenOrder { get; set; }
+
+            /// <summary>Whether the drawing changed since autosave last wrote its copy or the drawing was saved: what autosave looks at before it writes the copy again.</summary>
+            public bool AutosaveDue { get; set; } = true;
 
             /// <summary>The drawing's SNAP, GRID, ORTHO, lineweights and spacings, shown while it is.</summary>
             public DraftingState Drafting { get; set; } = new DraftingState();

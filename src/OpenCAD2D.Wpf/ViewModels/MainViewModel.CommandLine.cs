@@ -279,6 +279,7 @@ namespace OpenCAD2D.Wpf
         private IReadOnlyList<CommandSuggestionViewModel> _suggestions = Array.Empty<CommandSuggestionViewModel>();
         private IReadOnlyList<CommandSuggestionViewModel> _allSuggestions = Array.Empty<CommandSuggestionViewModel>();
         private string _lastUnknown;
+        private bool _commandUseUnsaved;
 
         /// <summary>Gets the rows of the AutoComplete list, empty while it is closed.</summary>
         public IReadOnlyList<CommandSuggestionViewModel> Suggestions
@@ -630,14 +631,28 @@ namespace OpenCAD2D.Wpf
             NoteCommandUsed(name);
         }
 
-        /// <summary>A command run, by name: counted, and put first in Recent Commands; the settings file keeps both.</summary>
+        /// <summary>
+        /// A command run, by name: counted, and put first in Recent Commands. The settings file keeps both, but is not written
+        /// for each command (Ctrl+Z held down is one a repeat): <see cref="SaveCommandUse"/> writes it, once a minute by the
+        /// window's timer and when the window closes.
+        /// </summary>
         private void NoteCommandUsed(string name)
         {
             string upper = name.ToUpperInvariant();
             _settings.CountCommandUse(upper);
             _settings.NoteRecentCommand(upper);
+            _commandUseUnsaved = true;
             Raise(nameof(RecentCommands));
-            SettingsChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        /// <summary>Raises <see cref="SettingsChanged"/> for the commands counted since the settings were last written, if there are any.</summary>
+        internal void SaveCommandUse()
+        {
+            if (_commandUseUnsaved)
+            {
+                _commandUseUnsaved = false;
+                SettingsChanged?.Invoke(this, EventArgs.Empty);
+            }
         }
 
         /// <summary>A command of Recent Commands chosen: run again, ending any command running.</summary>

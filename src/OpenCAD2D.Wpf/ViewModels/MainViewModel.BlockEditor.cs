@@ -158,7 +158,7 @@ namespace OpenCAD2D.Wpf
                     break;
                 case CadTestBlockRequest test:
                     // The block tried in a drawing of its own, listed among the open drawings under the title it is given.
-                    OpenDocument(CadDocument.From(test.Database, test.Title), test.Title);
+                    OpenDocument(CadDocument.From(test.Database, test.Title), FreeKey(test.Title));
                     e.Handled = true;
                     break;
             }
