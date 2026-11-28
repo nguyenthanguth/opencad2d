@@ -1371,7 +1371,14 @@ namespace OpenCAD2D.Plugins
             {
                 Settings settings;
 
-                using (FileStream stream = File.OpenRead(SettingsPath))
+                byte[] bytes = File.ReadAllBytes(SettingsPath);
+
+                if (!CadSettingsFile.IsWhole(bytes))
+                {
+                    throw new System.Xml.XmlException("The file ends before its objects and arrays close.");
+                }
+
+                using (var stream = new MemoryStream(bytes))
                 {
                     settings = (Settings)new DataContractJsonSerializer(typeof(Settings)).ReadObject(stream);
                 }
@@ -1411,6 +1418,7 @@ namespace OpenCAD2D.Plugins
                         + " cannot be read; no plugin is on the startup list and only the plugin folder is trusted.",
                     exception
                 );
+                CadSettingsFile.KeepAside(SettingsPath);
             }
         }
 
@@ -1434,9 +1442,10 @@ namespace OpenCAD2D.Plugins
                         new DataContractJsonSerializer(typeof(Settings)).WriteObject(writer, settings);
                     }
 
-                    File.WriteAllText(
+                    CadSettingsFile.Write(
                         SettingsPath,
-                        Encoding.UTF8.GetString(stream.ToArray()).Replace("\\/", "/").Replace("\r\n", "\n") + "\n"
+                        Encoding.UTF8.GetString(stream.ToArray()).Replace("\\/", "/").Replace("\r\n", "\n") + "\n",
+                        new UTF8Encoding(false)
                     );
                 }
             }

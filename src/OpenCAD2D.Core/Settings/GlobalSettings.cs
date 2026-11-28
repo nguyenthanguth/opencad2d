@@ -1210,6 +1210,11 @@ namespace OpenCAD2D
             {
                 byte[] bytes = File.ReadAllBytes(path);
 
+                if (!CadSettingsFile.IsWhole(bytes))
+                {
+                    throw new XmlException("The file ends before its objects and arrays close.");
+                }
+
                 using (
                     XmlDictionaryReader reader = JsonReaderWriterFactory.CreateJsonReader(
                         bytes,
@@ -1225,9 +1230,11 @@ namespace OpenCAD2D
                     || exception is UnauthorizedAccessException
                     || exception is XmlException
                     || exception is ArgumentException
+                    || exception is InvalidOperationException
                 )
             {
                 GeometryHelperLog.Warn("GlobalSettings: " + path + " does not read; the defaults are used.", exception);
+                CadSettingsFile.KeepAside(path);
                 return settings;
             }
 
@@ -1249,7 +1256,7 @@ namespace OpenCAD2D
 
             string folder = Path.GetDirectoryName(Path.GetFullPath(path));
             Directory.CreateDirectory(folder);
-            File.WriteAllText(path, ToJson(), new UTF8Encoding(false));
+            CadSettingsFile.Write(path, ToJson(), new UTF8Encoding(false));
             GeometryHelperLog.Info("GlobalSettings: saved to " + path + ".");
         }
 
