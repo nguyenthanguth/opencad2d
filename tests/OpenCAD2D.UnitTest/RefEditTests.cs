@@ -790,6 +790,50 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void Refset_Add_LeavesOutAnotherReferenceOfTheBlockBeingEdited_SoTheEditSavesBack()
+        {
+            CadDocument document = Boxes();
+            DxfBlockReference other = All<DxfBlockReference>(document.ModelSpace)[1];
+            Assert.True(document.OpenRefEdit(new[] { First(document).Handle }, null).Succeeded);
+
+            CadEditResult added = document.AddToRefEdit(new[] { other.Handle });
+
+            Assert.True(added.Succeeded);
+            Assert.Empty(added.Records);
+            Assert.Equal(2, document.RefEdit.WorkingSet.Count);
+            CadEditResult closed = document.CloseRefEdit(true);
+            Assert.True(closed.Succeeded, closed.Message);
+        }
+
+        [Fact]
+        public void Insert_OfTheBlockBeingEdited_SaysItReferencesItself_NotTheRawExceptionText()
+        {
+            CadDocument document = Boxes();
+            CadCommandSession session = Start(document, "BEDIT", "BOX");
+            string start = document.Database.ToText();
+
+            Run(session, "-INSERT", "BOX", P(5, 5), "1", Enter, "0");
+
+            Assert.Contains("Block \"BOX\" references itself.", session.History);
+            Assert.DoesNotContain(session.History, line => line.Contains("Parameter name"));
+            Assert.Equal(start, document.Database.ToText());
+        }
+
+        [Fact]
+        public void InsertWithAStar_OfTheBlockBeingEdited_IsRefusedToo_BeforeAnythingIsAppended()
+        {
+            CadDocument document = Boxes();
+            CadCommandSession session = Start(document, "BEDIT", "BOX");
+            string start = document.Database.ToText();
+
+            Run(session, "-INSERT", "*BOX");
+
+            Assert.Contains("Block \"BOX\" references itself.", session.History);
+            Assert.DoesNotContain(session.History, line => line.Contains("Parameter name"));
+            Assert.Equal(start, document.Database.ToText());
+        }
+
+        [Fact]
         public void ARefeditInTheBlockEditor_IsRefused()
         {
             CadDocument document = Boxes();

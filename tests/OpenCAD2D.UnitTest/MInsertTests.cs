@@ -109,6 +109,32 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void AUnitCellGivenUnderATurnedUcs_IsMeasuredAlongTheUcsAxes()
+        {
+            CadDocument document = Plan();
+            CadCommandSession session = Start(document, "UCS", "Z", "90");
+            Run(session, "MINSERT", "BOX", "100,100");
+
+            if (session.PromptText.StartsWith("Enter X scale factor", StringComparison.Ordinal))
+            {
+                Run(session, "1", Enter);
+            }
+            else
+            {
+                Run(session, "1");
+            }
+
+            Run(session, "0", "2", "3");
+            Assert.Equal("Enter distance between rows or specify unit cell (---):", session.PromptText);
+            Run(session, "10,10");
+            Run(session, "-40,25");
+
+            DxfMInsertBlock array = All<DxfBlockReference>(document.ModelSpace).OfType<DxfMInsertBlock>().Single();
+            Assert.Equal(15.0, array.RowSpacing, 9);
+            Assert.Equal(-50.0, array.ColumnSpacing, 9);
+        }
+
+        [Fact]
         public void WithOneRowOrOneColumn_ItsDistanceIsNotAsked()
         {
             CadDocument document = Plan();
@@ -139,12 +165,36 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void ABlockOfNoSuchName_IsNotFound_AndABlockWithAttributesIsNotPlaced()
+        public void ABlockOfNoSuchName_IsNotFound()
         {
             CadDocument document = Plan();
             CadCommandSession session = Start(document, "MINSERT", "NOPE");
             Assert.Equal("Block \"NOPE\" not found.", session.History.Last());
             Assert.False(session.IsRunning);
+        }
+
+        [Fact]
+        public void ABlockWithAnAttribute_IsPlaced_AndItsValueIsAskedOnceForTheWholeArray()
+        {
+            CadDocument document = Plan();
+            document
+                .Database.BlockTable["BOX"]
+                .AppendEntity(
+                    new DxfAttributeDefinition(new GeoPoint3(1, 1, 0), "DV", "TAG", "PR", null) { Height = 2.5 }
+                );
+            CadCommandSession session = ToTheRows(document);
+            Run(session, "2", "2", "10", "10");
+
+            Assert.Contains("Enter attribute values", session.History);
+            Assert.Equal("PR <DV>:", session.PromptText);
+            Run(session, "XX");
+
+            Assert.False(session.IsRunning);
+            DxfMInsertBlock array = All<DxfBlockReference>(document.ModelSpace).OfType<DxfMInsertBlock>().Single();
+            DxfAttributeReference attribute = Assert.Single(array.AttributeCollection);
+            Assert.Equal("TAG", attribute.Tag);
+            Assert.Equal("XX", attribute.TextString);
+            AssertReopens(document);
         }
 
         [Fact]

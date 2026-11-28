@@ -196,7 +196,9 @@ area is being fixed.
 - [x] R3 DONE 2026-11-29 (R3 + R3b: 15 faults fixed, 64 tests; table formula references move as AutoCAD's, checked
       in accoreconsole). Core: annotation (Dimension*, Dim*, Leader, MLeader*, Text*, DrawText, Txt2Mtxt, ScaleText, JustifyText,
       Table*, CadTable*, Tolerance, Annotative/CadAnnotationScale, CenterMarks, Fields/, Text/).
-- [ ] R4 Core: blocks, attributes, hatches (Blocks, BlockAuthoring, BlockEditor, Att*, AttributeManager, MInsert,
+- [x] R4 DONE 2026-11-29 (R4 + R4b: 20 faults fixed, 27 tests; MINSERT with attributes, xref self-attach, XREF
+      undo, UNGROUP Accept/Next checked in accoreconsole; hatch boundary search on a 200 000-vertex polyline 15.4 s -> 0.6 s).
+      Core: blocks, attributes, hatches (Blocks, BlockAuthoring, BlockEditor, Att*, AttributeManager, MInsert,
       Burst, RefEdit, Groups*, DesignCenter, CadDynamicBlocks, Hatch*, Boundary*, Regions, RegionBooleans,
       Hatching/, Xrefs/, XClip).
 - [ ] R5 Core: layers, layouts, views and output (Layer*, CadLayerEditor*, LayoutTemplates, Viewports*, Views,
@@ -221,6 +223,10 @@ area is being fixed.
     ours empty); Encoding.Default in LispTextEncoding.Ansi and CadCsvFile (UTF-8 on .NET 8); CadDataLinks row and
     column edits do not move formula references; DeleteCellStyle leaves cells on a reused style id; exponent literals
     (3e9) in AcExpr and table formulas.
+  - R4: BLOCK, -BLOCK and WBLOCK in a non-World UCS define the block in world axes; AutoCAD 2021 defines it in the
+    UCS (confirmed in accoreconsole, .claude/tmp/r4probe/a7.out); BATTMAN Apply with sync off then Sync loses renamed
+    values; hatch origin on a pattern that is not built in; DesignCenter stale copy; Block Editor grip count needs a
+    GeometryHelper API; GROUPEDIT with an object in several groups.
 - [ ] R15 The rest: tests (quality, flakiness, leaks into %AppData%), .github workflows, installer, docs against the
       code, CLAUDE.md and README.
 

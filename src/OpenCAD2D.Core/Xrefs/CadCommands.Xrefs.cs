@@ -729,18 +729,26 @@ namespace OpenCAD2D
                 xrefs.SetUnloaded(block.Name, true);
                 string unloaded = block.Name;
 
-                // Its layers and linetypes flagged 16, no longer resolved, as AutoCAD 2021 flags them.
-                if (CadXrefLayers.Unresolve(c.Database, unloaded, false))
-                {
-                    c.OpenUndoStep();
-                    c.Apply(
-                        new[]
+                // Its layers and linetypes flagged 16, no longer resolved, as AutoCAD 2021 flags them; one undo step with the
+                // reference's own state, which U takes back (checked in accoreconsole: U after -XREF Unload loads it again).
+                c.OpenUndoStep();
+                c.Apply(
+                    new[]
+                    {
+                        new CadEditRecord(CadEditRecordKind.TableChanged, null, "Unload xref", null, unloaded),
+                        new CadEditRecord(
+                            CadEditRecordKind.SettingChanged,
+                            null,
+                            CadDocument.XrefUnloadProperty,
+                            "0",
+                            "1"
+                        )
                         {
-                            new CadEditRecord(CadEditRecordKind.TableChanged, null, "Unload xref", null, unloaded),
+                            Replay = (document, forward) => document.Xrefs.SetUnloaded(unloaded, forward),
                         },
-                        s => CadXrefLayers.Unresolve(s.Database, unloaded, true)
-                    );
-                }
+                    },
+                    s => CadXrefLayers.Unresolve(s.Database, unloaded, true)
+                );
 
                 c.Write("\"" + block.Name + "\" is unloaded.");
 
@@ -794,7 +802,9 @@ namespace OpenCAD2D
                 // One no INSERT places, here or in a drawing it is nested in, is not reloaded, only said so and no longer unloaded.
                 if (at >= 0 && tree[at].Status == CadReferenceStatus.Unreferenced)
                 {
+                    bool wasUnloaded = xrefs.IsUnloaded(block.Name);
                     xrefs.SetUnloaded(block.Name, false);
+                    ReloadStep(c, block.Name, wasUnloaded, null);
                     SayNested(c, tree[at], "unreferenced");
                     continue;
                 }
@@ -915,12 +925,14 @@ namespace OpenCAD2D
         {
             c.Write("Reload Xref \"" + block.Name + "\": " + block.PathName);
             CadXrefManager xrefs = c.Document.Xrefs;
+            bool wasUnloaded = xrefs.IsUnloaded(block.Name);
             xrefs.SetUnloaded(block.Name, false);
             string found = xrefs.Locate(block.PathName);
 
             if (found == null)
             {
                 c.Write("\"" + block.PathName + "\" cannot be found.");
+                ReloadStep(c, block.Name, wasUnloaded, null);
                 return;
             }
 
@@ -938,16 +950,45 @@ namespace OpenCAD2D
                 c.Write("\"" + block.Name + "\" has been restored.");
             }
 
-            string name = block.Name;
+            ReloadStep(c, block.Name, wasUnloaded, referenced);
+        }
 
-            if (referenced != null && CadXrefLayers.Bring(c.Database, name, referenced, false))
+        /// <summary>
+        /// The undo step of a reload: the layers and linetypes the file brings, and, for a reference that was unloaded, its state
+        /// (loaded again, which U puts back as unloaded, as it does for -XREF Unload). No step where neither changed anything.
+        /// </summary>
+        private static void ReloadStep(CadCommandContext c, string name, bool wasUnloaded, DxfDatabase referenced)
+        {
+            bool brings = referenced != null && CadXrefLayers.Bring(c.Database, name, referenced, false);
+
+            if (!brings && !wasUnloaded)
             {
-                c.OpenUndoStep();
-                c.Apply(
-                    new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Reload xref", null, name) },
-                    s => CadXrefLayers.Bring(s.Database, name, referenced, true)
+                return;
+            }
+
+            var records = new List<CadEditRecord>
+            {
+                new CadEditRecord(CadEditRecordKind.TableChanged, null, "Reload xref", null, name),
+            };
+
+            if (wasUnloaded)
+            {
+                records.Add(
+                    new CadEditRecord(CadEditRecordKind.SettingChanged, null, CadDocument.XrefUnloadProperty, "1", "0")
+                    {
+                        Replay = (document, forward) => document.Xrefs.SetUnloaded(name, !forward),
+                    }
                 );
             }
+
+            c.OpenUndoStep();
+            c.Apply(records, s =>
+            {
+                if (brings)
+                {
+                    CadXrefLayers.Bring(s.Database, name, referenced, true);
+                }
+            });
         }
 
         /// <summary>Draws every space again after an external reference or image was unloaded or reloaded, which changes no record.</summary>
@@ -1140,6 +1181,14 @@ namespace OpenCAD2D
                 yield break;
             }
 
+            // AutoCAD refuses the drawing open as a reference of itself (checked in accoreconsole: "Possible circular
+            // reference to current drawing.").
+            if (IsThisDrawing(c.Document, request.FileName))
+            {
+                c.Write("Possible circular reference to current drawing.");
+                yield break;
+            }
+
             string name = request.Name;
 
             if (!IsBlockName(name) || name.IndexOf('|') >= 0)
@@ -1247,6 +1296,28 @@ namespace OpenCAD2D
                     insert.Rotation = angle;
                 }
             );
+        }
+
+        /// <summary>Whether a file is the file the document was opened from or saved to.</summary>
+        private static bool IsThisDrawing(CadDocument document, string file)
+        {
+            if (string.IsNullOrEmpty(file) || string.IsNullOrEmpty(document.FileName))
+            {
+                return false;
+            }
+
+            try
+            {
+                return string.Equals(
+                    Path.GetFullPath(file),
+                    Path.GetFullPath(document.FileName),
+                    StringComparison.OrdinalIgnoreCase
+                );
+            }
+            catch (Exception e) when (e is ArgumentException || e is NotSupportedException || e is IOException)
+            {
+                return false;
+            }
         }
 
         /// <summary>Where an external reference is placed, given or asked, and whether it was.</summary>

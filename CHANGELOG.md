@@ -85,6 +85,42 @@ Older versions, from 2.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 - **FIXED.** An MTEXT with static columns and a column count of billions, from a damaged DXF, is laid out in at most 1000
   columns instead of hanging or running out of memory.
 - **FIXED.** DIMJOGLINE on a linear dimension whose two points coincide no longer writes NaN into the jog's extended data.
+- **FIXED.** BATTMAN with "Apply changes to existing references" (or Sync) after a tag was renamed dropped the value of that
+  attribute in every INSERT of the block, giving the new attribute its default (GRID renamed AXIS: the INSERT valued B read
+  AXIS=A). Each INSERT now keeps its attribute under the renamed tag, also in INSERTs nested in other blocks, one definition
+  moved and two tags swapped included.
+- **FIXED.** ATTREDEF with a user coordinate system other than World moved the new block's origin by the UCS a second time
+  (UCS 100,50 and a base point picked at (5, 0) made the origin (105, 50)); the base point is now the point picked. ATTREDEF
+  also stops, leaving every reference as it was, when the block is refused ("Block "TB" references itself.") and no longer puts
+  the references anew on the current layer.
+- **FIXED.** INSERT's opposite corner and MINSERT's unit cell were measured along the world axes, so in "UCS Z 90" a corner at UCS
+  (2, 3) gave the scales (-3, 2) and a mirrored block; they are measured along the UCS axes (scale 2 by 3), the drag preview too.
+- **FIXED.** -HATCHEDIT Origin, Default to boundary extents, boxed a loop by its corners and left out the bulges of its arcs, so a
+  hatch of a circle drawn as two half circles took its top corners 10 too low; it boxes the loop through its arcs, as HATCH does
+  when it makes the hatch.
+- **FIXED.** REFSET Add took another INSERT of the block being edited (or of a block that places it), and REFCLOSE Save then failed
+  with "would make the block DOOR insert itself. Parameter name: entity"; such objects are left out. -INSERT of the block being
+  edited in BEDIT says `Block "DOOR" references itself.`
+- **FIXED.** MINSERT refused a block with attributes; AutoCAD 2021 places it and asks the values once.
+- **FIXED.** XATTACH and -XREF Attach of the drawing that is open attached it to itself; AutoCAD refuses ("Possible circular
+  reference to current drawing."), and so does the app now.
+- **FIXED.** U after -XREF Unload left the reference unloaded (only its layer flags went back); it is loaded again, and REDO unloads it.
+  -XREF Reload of an unloaded reference is an undo step of its own too, even where the file brings no layers: U unloads it again.
+- **FIXED.** -INSERT of `*BOX` (exploded) in the Block Editor of BOX reached the library and printed its raw exception; it says
+  `Block "BOX" references itself.` like INSERT. An INSERT whose opposite corner lies on a UCS axis in a turned UCS no longer makes a
+  block of scale 1E-16; it says "Value must be nonzero."
+- **FIXED.** The hatch and boundary finder dropped the sides of a polyline that lie off the screen, so a boundary partly off the
+  screen was not found ("Valid hatch boundary not found."); an object with any part in the view is now taken whole.
+- **FIXED.** Picking a hatch inside an area next to a very long open polyline (32 000 vertices touching a wall) took 3.8 s, and HATCH's
+  hover preview froze for that long on every mouse move; the dangling pieces are dropped in one pass, and the finder no longer
+  counts every pair of overlapping boxes of a long thin chain to choose its sweep (a 200 000-vertex polyline crossing the view took
+  15.4 s, now under a second), 3.8 s to about 0.1 s for 32 000 vertices.
+- **FIXED.** REGION left out an open heavy 2D POLYLINE that closes a loop with other curves ("0 loops extracted.").
+- **FIXED.** UNGROUP of an object in more than one group exploded all of them; it asks "Object is a member of more than one
+  group [Accept/Next] <Accept>" as AutoCAD 2021 does and explodes the group accepted; so does a selection made first, and with
+  PICKSTYLE taking groups whole a group that holds only members the pick added is not offered.
+- **FIXED.** Object Grouping's Rename, Description, Selectable and Re-Order said they were made when the edit was refused; the
+  dialog now shows why.
 
 ## 2.1.0 (2026-11-28)
 

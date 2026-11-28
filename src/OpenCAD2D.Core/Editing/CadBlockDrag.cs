@@ -9,7 +9,7 @@ namespace OpenCAD2D
     /// <summary>
     /// A block INSERT drags with the cursor while it asks where and how to place it, as AutoCAD drags it: the block's display
     /// items in its own coordinates, and the transformation that places them with the cursor at a point. At the insertion
-    /// point the cursor carries the block's base point; at the scale it sets the opposite corner of a unit square, or the
+    /// point the cursor carries the block's base point; at the scale it sets the opposite corner of a unit square (its sides along the UCS axes), or the
     /// factor as its distance from the insertion point; at the rotation, the angle from the insertion point. A block drawn
     /// about (100, 70), dragged at scale 1 to (500, 500), has its circle about (100, 100) drawn about (500, 530).
     /// </summary>
@@ -23,6 +23,7 @@ namespace OpenCAD2D
         private readonly GeoVector3 _shift;
         private readonly GeoPoint2 _origin;
         private readonly double _factor;
+        private readonly CadUcs _ucs;
 
         internal CadBlockDrag(
             string block,
@@ -33,7 +34,8 @@ namespace OpenCAD2D
             double rotation,
             GeoVector3 shift,
             GeoPoint3 origin,
-            double factor
+            double factor,
+            CadUcs ucs
         )
         {
             Block = block;
@@ -45,6 +47,7 @@ namespace OpenCAD2D
             _shift = shift;
             _origin = new GeoPoint2(origin.X, origin.Y);
             _factor = factor;
+            _ucs = ucs;
         }
 
         /// <summary>Gets the name of the block dragged.</summary>
@@ -73,8 +76,10 @@ namespace OpenCAD2D
                     at = cursor;
                     break;
                 case CadBlockDragMode.Corner:
-                    sx = way.X;
-                    sy = way.Y;
+                    // The corner's sides are measured along the UCS axes, as INSERT reads them.
+                    GeoVector2 sides = _ucs.ToUcs(way);
+                    sx = sides.X;
+                    sy = sides.Y;
                     break;
                 case CadBlockDragMode.Scale:
                     sx = way.Length;

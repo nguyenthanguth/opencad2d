@@ -664,8 +664,9 @@ namespace OpenCAD2D
         /// <summary>
         /// Adds objects of the drawing to the working set, as REFSET Add: they are written into the block when the edit is
         /// saved, and the objects of the block that were taken out of the set (<see cref="RemoveFromRefEdit"/>) go back into it.
-        /// Objects that are in the set already, are not in the space the reference stands in, or are the reference itself are
-        /// left out. One undo step.
+        /// Objects that are in the set already, are not in the space the reference stands in, are the reference itself, or are
+        /// references of the block being edited or of a block that places it (they would make it place itself) are left out.
+        /// One undo step.
         /// </summary>
         /// <param name="handles">The handles of the objects.</param>
         /// <returns>What came of it: refused where no edit is open or a command's group of edits is; done with no record where no
@@ -683,6 +684,12 @@ namespace OpenCAD2D
             RefEditHeader header = _refEdit.Header;
             List<RefEditPair> pairs = ReadRefEditPairs(Database, out _);
             CadSpace host = FindSpace(header.Chain[0]);
+
+            // The block the edit writes back to: an INSERT of it, or of a block that places it, would make it place itself.
+            string edited =
+                ResolveChain(header.Chain, out List<RefLevel> levels, out _) && !levels[levels.Count - 1].IsExternal
+                    ? levels[levels.Count - 1].Insert.BlockTableRecord.Name
+                    : null;
             var added = new List<RefEditPair>();
             var back = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -695,6 +702,16 @@ namespace OpenCAD2D
                     || host == null
                     || !ReferenceEquals(FindSpace(handle), host)
                     || string.Equals(handle, header.Chain[0], StringComparison.OrdinalIgnoreCase)
+                    || (
+                        edited != null
+                        && entity is DxfBlockReference reference
+                        && CadCommands.Places(
+                            Database,
+                            reference.Name,
+                            edited,
+                            new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+                        )
+                    )
                 )
                 {
                     continue;

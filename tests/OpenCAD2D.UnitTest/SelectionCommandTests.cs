@@ -177,6 +177,29 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void Ungroup_OfAnObjectInTwoGroups_AsksAcceptOrNext_AndExplodesOnlyTheGroupAccepted()
+        {
+            CadDocument document = Three(out string a, out string b, out string c);
+            CadCommandSession session = Run(Session(document), "GROUP", new[] { b, c }, Enter);
+            Run(session, "GROUP", new[] { a, c }, Enter);
+            Assert.True(document.Database.GroupDictionary.Contains("*A1"));
+            Assert.True(document.Database.GroupDictionary.Contains("*A2"));
+
+            Run(session, "UNGROUP", new[] { c });
+            Assert.Equal("Object is a member of more than one group [Accept/Next] <Accept>:", session.PromptText);
+            Run(session, Enter);
+
+            Assert.False(document.Database.GroupDictionary.Contains("*A1"));
+            Assert.True(document.Database.GroupDictionary.Contains("*A2"));
+
+            // Next goes on to the other group.
+            Run(session, "GROUP", new[] { b, c }, Enter);
+            Run(session, "UNGROUP", new[] { c }, "N", "A");
+            Assert.False(session.IsRunning);
+            Assert.Single(document.Groups());
+        }
+
+        [Fact]
         public void GroupTyped_AddsRemovesRenamesAndMakesUnselectable_AsAutoCadsCommandLineForm()
         {
             CadDocument document = Three(out string a, out string b, out string c);

@@ -15,7 +15,8 @@ namespace OpenCAD2D
     {
         /// <summary>
         /// REGION: "Select objects:", then every closed loop the objects make: a circle, a whole ellipse or a closed polyline
-        /// alone, and lines, arcs, elliptical arcs and open polylines that join end to end round a loop, each loop a region of its
+        /// alone, and lines, arcs, elliptical arcs and open polylines (of the old heavy kind too, where its vertices are joined by
+        /// straight lines and arcs) that join end to end round a loop, each loop a region of its
         /// own (a circle inside a rectangle is a second region, not a hole), "5 loops extracted." and "5 Regions created." as
         /// AutoCAD says it, the regions made as one undo step. Objects that close no loop, and a closed spline, which ACIS holds
         /// as a spline surface the presenter does not write, make none.
@@ -156,6 +157,9 @@ namespace OpenCAD2D
                         break;
                     case DxfPolyline chain when !chain.Closed && chain.NumberOfVertices > 1:
                         open.Add(chain);
+                        break;
+                    case DxfPolyline2d heavy when !heavy.Closed && heavy.PolyType == DxfPoly2dType.SimplePoly:
+                        open.Add(heavy);
                         break;
                 }
             }

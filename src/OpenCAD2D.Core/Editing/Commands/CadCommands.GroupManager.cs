@@ -143,57 +143,67 @@ namespace OpenCAD2D
                         return "A group with this name already exists.";
                     }
 
-                    c.Apply(
-                        new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Group", name, typed) },
-                        s => FindGroup(c, name).Name = typed
+                    string refused = Refused(
+                        c.Apply(
+                            new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Group", name, typed) },
+                            s => FindGroup(c, name).Name = typed
+                        )
                     );
-                    request.Selected = typed;
-                    return null;
+
+                    if (refused == null)
+                    {
+                        request.Selected = typed;
+                    }
+
+                    return refused;
                 case "Description":
                     string description = (request.Description ?? string.Empty).Trim();
-                    c.Apply(
-                        new[]
-                        {
-                            new CadEditRecord(
-                                CadEditRecordKind.TableChanged,
-                                null,
-                                "Group description",
-                                name,
-                                description
-                            ),
-                        },
-                        s => FindGroup(c, name).Description = description
+                    return Refused(
+                        c.Apply(
+                            new[]
+                            {
+                                new CadEditRecord(
+                                    CadEditRecordKind.TableChanged,
+                                    null,
+                                    "Group description",
+                                    name,
+                                    description
+                                ),
+                            },
+                            s => FindGroup(c, name).Description = description
+                        )
                     );
-                    return null;
                 case "Explode":
                     ExplodeGroups(c, new[] { name });
                     request.Selected = null;
                     return null;
                 case "Selectable":
                     bool selectable = !group.Selectable;
-                    c.Apply(
-                        new[]
-                        {
-                            new CadEditRecord(
-                                CadEditRecordKind.TableChanged,
-                                null,
-                                "Group selectable",
-                                name,
-                                YesNoText(selectable)
-                            ),
-                        },
-                        s => FindGroup(c, name).Selectable = selectable
+                    return Refused(
+                        c.Apply(
+                            new[]
+                            {
+                                new CadEditRecord(
+                                    CadEditRecordKind.TableChanged,
+                                    null,
+                                    "Group selectable",
+                                    name,
+                                    YesNoText(selectable)
+                                ),
+                            },
+                            s => FindGroup(c, name).Selectable = selectable
+                        )
                     );
-                    return null;
                 case "Reverse":
-                    c.Apply(
-                        new[]
-                        {
-                            new CadEditRecord(CadEditRecordKind.TableChanged, null, "Group order", name, "reverse"),
-                        },
-                        s => FindGroup(c, name).Reverse()
+                    return Refused(
+                        c.Apply(
+                            new[]
+                            {
+                                new CadEditRecord(CadEditRecordKind.TableChanged, null, "Group order", name, "reverse"),
+                            },
+                            s => FindGroup(c, name).Reverse()
+                        )
                     );
-                    return null;
                 default:
                     int count = group.NumEntities;
                     int from = numbers[0];
@@ -207,22 +217,26 @@ namespace OpenCAD2D
                             + " objects, numbered from 0.";
                     }
 
-                    c.Apply(
-                        new[]
-                        {
-                            new CadEditRecord(
-                                CadEditRecordKind.TableChanged,
-                                null,
-                                "Group order",
-                                name,
-                                Values(from, to, many)
-                            ),
-                        },
-                        s => FindGroup(c, name).Transfer(from, to, many)
+                    return Refused(
+                        c.Apply(
+                            new[]
+                            {
+                                new CadEditRecord(
+                                    CadEditRecordKind.TableChanged,
+                                    null,
+                                    "Group order",
+                                    name,
+                                    Values(from, to, many)
+                                ),
+                            },
+                            s => FindGroup(c, name).Transfer(from, to, many)
+                        )
                     );
-                    return null;
             }
         }
+
+        /// <summary>What a refused edit says; null where it was made.</summary>
+        private static string Refused(CadEditResult result) => result.Succeeded ? null : result.Message;
 
         /// <summary>A button ending in &lt; of the dialog: what it asks on the command line, then what it makes of the answer.</summary>
         private static IEnumerable<CadPrompt> GroupPick(CadCommandContext c, CadGroupManagerRequest request)

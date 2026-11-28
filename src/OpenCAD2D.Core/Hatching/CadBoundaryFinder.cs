@@ -497,20 +497,24 @@ namespace OpenCAD2D
                 if (within.HasValue && within.Value.Width > 0.0 && within.Value.Height > 0.0)
                 {
                     DisplayBox box = within.Value;
+                    bool shown = false;
 
-                    for (int i = raws.Count - 1; i >= before; i--)
+                    // An object with any part in the view is taken whole, as AutoCAD takes the objects it shows: a closed
+                    // polyline whose far side is off the screen still closes.
+                    for (int i = before; i < raws.Count && !shown; i++)
                     {
                         Raw raw = raws[i];
-
-                        if (
+                        shown = !(
                             raw.MaxX < box.MinX - tol
                             || raw.MinX > box.MaxX + tol
                             || raw.MaxY < box.MinY - tol
                             || raw.MinY > box.MaxY + tol
-                        )
-                        {
-                            raws.RemoveAt(i);
-                        }
+                        );
+                    }
+
+                    if (!shown)
+                    {
+                        raws.RemoveRange(before, raws.Count - before);
                     }
                 }
             }
@@ -812,21 +816,38 @@ namespace OpenCAD2D
             public void Build(List<Raw> raws, double gap, double pixel)
             {
                 Cut(raws);
-                var seen = new Dictionary<(int, int), List<Piece>>();
+                // The first piece between two corners, and the others of the pair where more than one lies between them.
+                var seen = new Dictionary<(int, int), Piece>();
+                var seenMore = new Dictionary<(int, int), List<Piece>>();
 
                 foreach (Raw raw in raws)
                 {
-                    var cuts = new List<KeyValuePair<double, GeoPoint2>>(raw.Cuts)
+                    List<KeyValuePair<double, GeoPoint2>> cuts;
+
+                    // An edge nothing cuts, nearly every edge of a long chain, is its start and its end.
+                    if (raw.Cuts.Count == 0)
                     {
-                        new KeyValuePair<double, GeoPoint2>(0.0, raw.Start),
-                        new KeyValuePair<double, GeoPoint2>(1.0, raw.End),
-                    };
-                    cuts.Sort(
-                        (x, y) =>
-                            x.Key.CompareTo(y.Key) != 0 ? x.Key.CompareTo(y.Key)
-                            : x.Value.X.CompareTo(y.Value.X) != 0 ? x.Value.X.CompareTo(y.Value.X)
-                            : x.Value.Y.CompareTo(y.Value.Y)
-                    );
+                        cuts = new List<KeyValuePair<double, GeoPoint2>>(2)
+                        {
+                            new KeyValuePair<double, GeoPoint2>(0.0, raw.Start),
+                            new KeyValuePair<double, GeoPoint2>(1.0, raw.End),
+                        };
+                    }
+                    else
+                    {
+                        cuts = new List<KeyValuePair<double, GeoPoint2>>(raw.Cuts)
+                        {
+                            new KeyValuePair<double, GeoPoint2>(0.0, raw.Start),
+                            new KeyValuePair<double, GeoPoint2>(1.0, raw.End),
+                        };
+                        cuts.Sort(
+                            (x, y) =>
+                                x.Key.CompareTo(y.Key) != 0 ? x.Key.CompareTo(y.Key)
+                                : x.Value.X.CompareTo(y.Value.X) != 0 ? x.Value.X.CompareTo(y.Value.X)
+                                : x.Value.Y.CompareTo(y.Value.Y)
+                        );
+                    }
+
                     int last = Node(cuts[0].Value);
                     double lastT = 0.0;
 
@@ -844,14 +865,25 @@ namespace OpenCAD2D
                         var key = (Math.Min(last, next), Math.Max(last, next));
 
                         // A piece lying on one kept already, as two lines drawn over each other, is kept once.
-                        if (!seen.TryGetValue(key, out List<Piece> same))
+                        if (!seen.TryGetValue(key, out Piece kept))
                         {
-                            seen.Add(key, same = new List<Piece>());
+                            seen.Add(key, piece);
+                            _pieces.Add(piece);
                         }
-
-                        if (!same.Exists(p => p.Middle.DistanceTo(piece.Middle) <= _tol))
+                        else if (
+                            kept.Middle.DistanceTo(piece.Middle) > _tol
+                            && !(
+                                seenMore.TryGetValue(key, out List<Piece> others)
+                                && others.Exists(p => p.Middle.DistanceTo(piece.Middle) <= _tol)
+                            )
+                        )
                         {
-                            same.Add(piece);
+                            if (others == null)
+                            {
+                                seenMore.Add(key, others = new List<Piece>());
+                            }
+
+                            others.Add(piece);
                             _pieces.Add(piece);
                         }
 
@@ -1427,8 +1459,7 @@ namespace OpenCAD2D
             /// <summary>Cuts every pair of edges where they cross or one ends on the other, the pairs found by a sweep along the axis that gives the fewer.</summary>
             private void Cut(List<Raw> raws)
             {
-                long acrossX = Pairs(raws, true, long.MaxValue);
-                bool alongX = acrossX <= Pairs(raws, false, acrossX);
+                bool alongX = SweepsAlongX(raws);
                 Func<Raw, double> low = alongX ? (Func<Raw, double>)(r => r.MinX) : r => r.MinY;
                 Func<Raw, double> high = alongX ? (Func<Raw, double>)(r => r.MaxX) : r => r.MaxY;
                 int[] order = Enumerable.Range(0, raws.Count).OrderBy(i => low(raws[i])).ThenBy(i => i).ToArray();
@@ -1482,23 +1513,58 @@ namespace OpenCAD2D
                 }
             }
 
-            /// <summary>How many pairs a sweep along an axis meets, counted up to a most.</summary>
-            private long Pairs(List<Raw> raws, bool alongX, long most)
+            /// <summary>
+            /// Whether the sweep along X meets no more pairs than the one along Y. Both are counted together up to a growing most,
+            /// so that a long thin chain, whose boxes all overlap along the one axis (N squared pairs) and hardly at all along the
+            /// other, is told apart after about N pairs and not N squared.
+            /// </summary>
+            private bool SweepsAlongX(List<Raw> raws)
             {
-                double[] lows = raws.Select(r => alongX ? r.MinX : r.MinY).ToArray();
-                double[] highs = raws.Select(r => alongX ? r.MaxX : r.MaxY).ToArray();
-                int[] order = Enumerable.Range(0, raws.Count).OrderBy(i => lows[i]).ThenBy(i => i).ToArray();
-                long pairs = 0;
+                var across = new Sweep(raws, true);
+                var up = new Sweep(raws, false);
 
-                for (int i = 0; i < order.Length && pairs < most; i++)
+                for (long most = 1024; ; most *= 8)
                 {
-                    for (int j = i + 1; j < order.Length && lows[order[j]] <= highs[order[i]] + _tol; j++)
+                    long x = across.Pairs(most, _tol);
+                    long y = up.Pairs(most, _tol);
+
+                    // One counted whole below the most is not more than the other, which reached it (or is counted whole too).
+                    if (x < most || y < most)
                     {
-                        pairs++;
+                        return x <= y;
                     }
                 }
+            }
 
-                return pairs;
+            /// <summary>The boxes of the edges in the order of their low side along one axis, for counting the pairs of a sweep.</summary>
+            private sealed class Sweep
+            {
+                private readonly double[] _lows;
+                private readonly double[] _highs;
+                private readonly int[] _order;
+
+                public Sweep(List<Raw> raws, bool alongX)
+                {
+                    _lows = raws.Select(r => alongX ? r.MinX : r.MinY).ToArray();
+                    _highs = raws.Select(r => alongX ? r.MaxX : r.MaxY).ToArray();
+                    _order = Enumerable.Range(0, raws.Count).OrderBy(i => _lows[i]).ThenBy(i => i).ToArray();
+                }
+
+                /// <summary>How many pairs the sweep meets, counted up to a most (a count may run a little past it).</summary>
+                public long Pairs(long most, double tol)
+                {
+                    long pairs = 0;
+
+                    for (int i = 0; i < _order.Length && pairs < most; i++)
+                    {
+                        for (int j = i + 1; j < _order.Length && _lows[_order[j]] <= _highs[_order[i]] + tol; j++)
+                        {
+                            pairs++;
+                        }
+                    }
+
+                    return pairs;
+                }
             }
 
             /// <summary>The corner of a point: one within the tolerance of it, else a new one.</summary>
@@ -1548,31 +1614,60 @@ namespace OpenCAD2D
                 return _nodes.Count - 1;
             }
 
-            /// <summary>Drops, again and again, the pieces with an end no other piece meets: they close nothing.</summary>
+            /// <summary>
+            /// Drops, again and again, the pieces with an end no other piece meets: they close nothing. A work queue of the
+            /// corners with one piece left, so that a chain of N pieces hanging from a wall goes in N steps and not N passes
+            /// over every piece.
+            /// </summary>
             private void Prune()
             {
                 var degree = new int[_nodes.Count];
+                var at = new List<int>[_nodes.Count];
 
-                foreach (Piece piece in _pieces)
+                for (int i = 0; i < _pieces.Count; i++)
                 {
+                    Piece piece = _pieces[i];
                     degree[piece.A]++;
                     degree[piece.B]++;
+                    (at[piece.A] ?? (at[piece.A] = new List<int>())).Add(i);
+
+                    if (piece.B != piece.A)
+                    {
+                        (at[piece.B] ?? (at[piece.B] = new List<int>())).Add(i);
+                    }
                 }
 
-                bool changed = true;
+                var loose = new Queue<int>();
 
-                while (changed)
+                for (int n = 0; n < degree.Length; n++)
                 {
-                    changed = false;
-
-                    foreach (Piece piece in _pieces)
+                    if (degree[n] == 1)
                     {
-                        if (!piece.Removed && (degree[piece.A] < 2 || degree[piece.B] < 2))
+                        loose.Enqueue(n);
+                    }
+                }
+
+                while (loose.Count > 0)
+                {
+                    int node = loose.Dequeue();
+
+                    foreach (int index in at[node])
+                    {
+                        Piece piece = _pieces[index];
+
+                        if (piece.Removed)
                         {
-                            piece.Removed = true;
-                            degree[piece.A]--;
-                            degree[piece.B]--;
-                            changed = true;
+                            continue;
+                        }
+
+                        piece.Removed = true;
+                        degree[piece.A]--;
+                        degree[piece.B]--;
+                        int other = piece.A == node ? piece.B : piece.A;
+
+                        if (degree[other] == 1)
+                        {
+                            loose.Enqueue(other);
                         }
                     }
                 }

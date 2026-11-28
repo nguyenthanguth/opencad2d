@@ -447,15 +447,16 @@ namespace OpenCAD2D
         /// Makes the block a request describes, one edit: a new block, or the block of the name defined again where
         /// <see cref="CadBlockDefinitionRequest.Redefine"/> says so, holding copies of the objects at the coordinates they
         /// have, its origin the base point; the objects kept, erased, or erased and an INSERT of the block put where they were.
+        /// False where the block was refused (a bad or taken name, a block that would place itself) or the edit failed, said why.
         /// </summary>
-        internal static void MakeBlock(CadCommandContext c, CadBlockDefinitionRequest request)
+        internal static bool MakeBlock(CadCommandContext c, CadBlockDefinitionRequest request)
         {
             string name = (request.Name ?? string.Empty).Trim();
 
             if (!IsBlockName(name))
             {
                 c.Write("Invalid block name.");
-                return;
+                return false;
             }
 
             bool exists = c.Database.BlockTable.Has(name);
@@ -470,7 +471,7 @@ namespace OpenCAD2D
             )
             {
                 c.Write("Block \"" + name + "\" already exists.");
-                return;
+                return false;
             }
 
             var handles = new List<string>();
@@ -490,7 +491,7 @@ namespace OpenCAD2D
                 )
                 {
                     c.Write("Block \"" + name + "\" references itself.");
-                    return;
+                    return false;
                 }
 
                 handles.Add(handle);
@@ -599,6 +600,8 @@ namespace OpenCAD2D
                         + " objects."
                 );
             }
+
+            return result.Succeeded;
         }
 
         /// <summary>Sets a value of a block where it differs, leaving it out where the drawing's version holds none of it.</summary>
@@ -620,7 +623,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>Whether a block places another, itself or through the blocks it inserts, at any depth.</summary>
-        private static bool Places(DxfDatabase database, string block, string target, HashSet<string> seen)
+        internal static bool Places(DxfDatabase database, string block, string target, HashSet<string> seen)
         {
             if (string.Equals(block, target, StringComparison.OrdinalIgnoreCase))
             {
@@ -1221,6 +1224,14 @@ namespace OpenCAD2D
             bool explode
         )
         {
+            // A block that places the block being edited would make it place itself; the library refuses that, and the words are
+            // those of BLOCK.
+            if (Places(c.Database, name, c.Space.Block.Name, new HashSet<string>(StringComparer.OrdinalIgnoreCase)))
+            {
+                c.Write("Block \"" + name + "\" references itself.");
+                yield break;
+            }
+
             DxfBlockTableRecord record = c.Database.BlockTable[name];
             bool uniform = record.BlockScaling == DxfBlockScaling.Uniform || explode;
             GeoVector3 shift = new GeoVector3(0.0, 0.0, 0.0);
@@ -1241,7 +1252,8 @@ namespace OpenCAD2D
                     c.Session.Ucs.AngleToWorld(placing.Rotation),
                     shift,
                     origin,
-                    unitFactor
+                    unitFactor,
+                    c.Session.Ucs
                 );
 
             // The conversion stands in a field of ten, as AutoCAD 2021 writes it ("Units: Millimeters   Conversion:    1.0000");
@@ -1408,8 +1420,8 @@ namespace OpenCAD2D
 
                     if (c.Input.IsPoint)
                     {
-                        // The opposite corner of a unit square: its sides the scales along X and Y.
-                        GeoVector2 corner = c.Input.Point - at;
+                        // The opposite corner of a unit square: its sides the scales along the UCS's X and Y.
+                        GeoVector2 corner = c.Session.Ucs.ToUcs(c.Input.Point - at);
                         x = corner.X;
                         y = corner.Y;
                     }
@@ -1442,7 +1454,10 @@ namespace OpenCAD2D
                         y = c.Input.Kind == CadInputKind.Number && c.Input.Number != 0.0 ? c.Input.Number : x;
                     }
 
-                    if (x.Value == 0.0 || y.Value == 0.0)
+                    // A corner on a UCS axis gives a side of nought to the tolerance, not exactly (a turned UCS leaves 1E-16).
+                    double nought = c.Session.Tolerance.EqualPoint;
+
+                    if (Math.Abs(x.Value) <= nought || Math.Abs(y.Value) <= nought)
                     {
                         c.Write("Value must be nonzero.");
                         yield break;
@@ -3287,7 +3302,7 @@ namespace OpenCAD2D
                 }
             }
 
-            SyncAttributes(c, names);
+            SyncAttributes(c, names, null);
         }
 
         /// <summary>The names of the blocks with attribute definitions, as ATTSYNC's "?" lists them.</summary>
@@ -3310,13 +3325,23 @@ namespace OpenCAD2D
         /// changed, those nested in other blocks with those blocks; in the order of the block table and of each block.
         /// </summary>
         internal static void SyncAttributes(CadCommandContext c, string name) =>
-            SyncAttributes(c, new List<string> { name });
+            SyncAttributes(c, new List<string> { name }, null);
+
+        /// <summary>
+        /// As <see cref="SyncAttributes(CadCommandContext, string)"/>, for definitions whose tags were just changed:
+        /// <paramref name="formerTags"/> holds, in the order of the block's definitions that are not constant, the tag each had
+        /// before, and an attribute of that tag is the one that definition places, as BATTMAN keeps the value of an attribute
+        /// whose tag it renamed.
+        /// </summary>
+        internal static void SyncAttributes(CadCommandContext c, string name, List<string> formerTags) =>
+            SyncAttributes(c, new List<string> { name }, formerTags);
 
         /// <summary>
         /// Brings every INSERT of each block named in line with its attribute definitions, as one edit, as
-        /// <see cref="SyncAttributes(CadCommandContext, string)"/> does for one.
+        /// <see cref="SyncAttributes(CadCommandContext, string)"/> does for one; <paramref name="formerTags"/>, where it is not
+        /// null, is for the one block named, as the second overload says.
         /// </summary>
-        private static void SyncAttributes(CadCommandContext c, List<string> names)
+        private static void SyncAttributes(CadCommandContext c, List<string> names, List<string> formerTags)
         {
             var planned = new List<CadEditRecord>();
             int count = 0;
@@ -3367,7 +3392,7 @@ namespace OpenCAD2D
 
                     foreach (KeyValuePair<DxfBlockTableRecord, DxfBlockReference> pair in InsertsOf(s.Database, name))
                     {
-                        Sync(pair.Value, definitions);
+                        Sync(pair.Value, definitions, formerTags);
 
                         if (pair.Value.AnonymousBlockTableRecord != null)
                         {
@@ -3475,8 +3500,14 @@ namespace OpenCAD2D
         /// where it stands in order; one out of order, or of a tag it has not, is made anew after the others, a definition on
         /// layer 0 giving it the INSERT's layer, as INSERT gives it, and one made anew for an attribute out of order keeps that
         /// attribute's extended data and extension dictionary; one of a tag no longer defined is erased.
+        /// <paramref name="formerTags"/>, where it is not null, holds the tag each definition had before it was renamed, in
+        /// the order of <paramref name="definitions"/>, and an attribute of that tag is the one the definition places.
         /// </summary>
-        private static void Sync(DxfBlockReference insert, List<DxfAttributeDefinition> definitions)
+        private static void Sync(
+            DxfBlockReference insert,
+            List<DxfAttributeDefinition> definitions,
+            List<string> formerTags
+        )
         {
             List<DxfAttributeReference> old = insert.AttributeCollection.ToList();
             var taken = new bool[old.Count];
@@ -3484,13 +3515,15 @@ namespace OpenCAD2D
             int last = -1;
             bool appending = false;
 
-            foreach (DxfAttributeDefinition definition in definitions)
+            for (int d = 0; d < definitions.Count; d++)
             {
+                DxfAttributeDefinition definition = definitions[d];
+                string tag = formerTags != null && d < formerTags.Count ? formerTags[d] : definition.Tag;
                 int at = -1;
 
                 for (int i = 0; i < old.Count; i++)
                 {
-                    if (!taken[i] && string.Equals(old[i].Tag, definition.Tag, StringComparison.OrdinalIgnoreCase))
+                    if (!taken[i] && string.Equals(old[i].Tag, tag, StringComparison.OrdinalIgnoreCase))
                     {
                         at = i;
                         break;

@@ -182,7 +182,7 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The corners of the box round the outer loops of a hatch's shapes, for the origin a hatch is laid from: a circle by its
-        /// centre and radius, the rest by their corners.
+        /// centre and radius, the rest by the outline drawn through their arcs, as HATCH boxes the loops it makes.
         /// </summary>
         /// <param name="shapes">The shapes.</param>
         /// <param name="minX">The least X.</param>
@@ -224,7 +224,12 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                foreach (GeoPoint2 point in shape.Points)
+                // The outline drawn through the arcs, as HATCH boxes the loops it makes: a loop with a bulge is boxed past its corners.
+                foreach (
+                    GeoPoint2 point in CadBoundaryFinder
+                        .Corners(shape.Points, shape.Bulges, Array.Empty<string>())
+                        .Outline
+                )
                 {
                     minX = Math.Min(minX, point.X);
                     maxX = Math.Max(maxX, point.X);

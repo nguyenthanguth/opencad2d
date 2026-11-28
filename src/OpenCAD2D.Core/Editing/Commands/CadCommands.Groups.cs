@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using GeometryHelper.Dxf;
 
 namespace OpenCAD2D
@@ -100,14 +101,20 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>UNGROUP: "Select group or [Name]:", the groups of the object picked, or the group named, exploded.</summary>
+        /// <summary>
+        /// UNGROUP: "Select group or [Name]:", the group of the object picked, or the group named, exploded. An object picked
+        /// that is in more than one group asks "Object is a member of more than one group [Accept/Next] &lt;Accept&gt;", as AutoCAD
+        /// 2021 does (checked in accoreconsole: with the line in A and B, Accept exploded A alone): Next goes on to the next
+        /// group, round again, and Accept explodes the one reached.
+        /// </summary>
         private static IEnumerable<CadPrompt> Ungroup(CadCommandContext c)
         {
             var groups = new List<string>();
+            bool onePicked = false;
 
             if (c.PreSelected.Count > 0)
             {
-                groups.AddRange(GroupsHolding(c, c.PreSelected));
+                groups.AddRange(GroupsToUngroup(c, c.PreSelected, out onePicked));
             }
             else
             {
@@ -128,7 +135,7 @@ namespace OpenCAD2D
                 }
                 else if (c.Input.Kind == CadInputKind.Selection)
                 {
-                    groups.AddRange(GroupsHolding(c, c.Input.Handles));
+                    groups.AddRange(GroupsToUngroup(c, c.Input.Handles, out onePicked));
                 }
                 else
                 {
@@ -140,6 +147,34 @@ namespace OpenCAD2D
             {
                 c.Write("Object is not a member of any group.");
                 yield break;
+            }
+
+            if (groups.Count > 1 && onePicked)
+            {
+                int at = 0;
+
+                while (true)
+                {
+                    yield return CadPrompt.ForKeyword(
+                        "Object is a member of more than one group",
+                        new[] { "Accept", "Next" },
+                        "Accept"
+                    );
+
+                    if (c.Input.Is("Next"))
+                    {
+                        at = (at + 1) % groups.Count;
+                        continue;
+                    }
+
+                    if (c.Input.Is("Accept") || c.Input.IsNone)
+                    {
+                        groups = new List<string> { groups[at] };
+                        break;
+                    }
+
+                    yield break;
+                }
             }
 
             c.ClearsSelection = true;
@@ -568,6 +603,45 @@ namespace OpenCAD2D
                     c.Write("Group \"" + name + "\" has been exploded.");
                 }
             }
+        }
+
+        /// <summary>
+        /// The groups UNGROUP may explode for the objects picked or selected before, and whether they came of one pick (so that
+        /// several groups are chosen between, not all exploded). With PICKSTYLE taking a group whole, a pick is the object and
+        /// the members of its groups, so a group counts only where every member is in the selection: another group that holds
+        /// just one of the members added is not the pick's.
+        /// </summary>
+        private static List<string> GroupsToUngroup(
+            CadCommandContext c,
+            IReadOnlyList<string> handles,
+            out bool onePick
+        )
+        {
+            List<string> held = GroupsHolding(c, handles);
+            bool whole = (c.Document.PickStyle & 1) != 0;
+            onePick = handles.Count == 1 || whole;
+
+            if (whole && handles.Count > 1)
+            {
+                var selected = new HashSet<string>(handles, StringComparer.OrdinalIgnoreCase);
+                List<string> complete = held.FindAll(name =>
+                    FindGroup(c, name).GetAllEntityIds().All(m => m.Handle == null || selected.Contains(m.Handle))
+                );
+
+                if (complete.Count > 0)
+                {
+                    held = complete;
+                }
+            }
+
+            // By name, as AutoCAD offered A before B (probed), whatever order the dictionary keeps.
+            held.Sort(
+                (a, b) =>
+                    StringComparer.OrdinalIgnoreCase.Compare(a, b) != 0
+                        ? StringComparer.OrdinalIgnoreCase.Compare(a, b)
+                        : string.CompareOrdinal(a, b)
+            );
+            return held;
         }
 
         /// <summary>The names of the groups that hold any of some entities, in the order of the group dictionary.</summary>

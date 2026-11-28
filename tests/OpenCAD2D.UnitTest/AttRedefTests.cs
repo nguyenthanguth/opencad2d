@@ -187,6 +187,38 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void TheBasePointPickedUnderAMovedUcsIsTakenAsPicked_NotMovedByTheUcsAgain()
+        {
+            Fixture f = Build();
+            CadCommandSession session = Session(f.Document);
+            Run(session, "UCS", P(100, 50), Enter);
+
+            Run(session, "ATTREDEF", "TB", NewObjects(f), Enter, P(5, 0));
+
+            Near(new GeoPoint3(5, 0, 0), f.Document.Database.BlockTable["TB"].Origin);
+        }
+
+        [Fact]
+        public void WhenTheBlockCannotBeDefinedAgain_NothingIsDone_AndEveryReferenceStandsAsItWas()
+        {
+            Fixture f = Build();
+            CadCommandSession session = Session(f.Document);
+            string start = f.Document.Database.ToText();
+            string[] selection = NewObjects(f).Concat(new[] { f.OldReferences[0] }).ToArray();
+
+            Run(session, "ATTREDEF", "TB", selection, Enter, P(0, 0));
+
+            Assert.False(session.IsRunning);
+            Assert.Contains(session.History, line => line.Contains("references itself"));
+            Assert.Equal(start, f.Document.Database.ToText());
+            Assert.All(f.OldReferences, h =>
+            {
+                Assert.False(f.Document.FindEntity(h).IsErased);
+                Assert.Equal("WALLS", f.Document.FindEntity(h).Layer);
+            });
+        }
+
+        [Fact]
         public void TheWholeRedefinitionIsOneUndoStep()
         {
             Fixture f = Build();

@@ -231,6 +231,59 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void BattmanRenamingATag_WithApplyChangesToExistingReferences_KeepsTheValueOfEveryInsert()
+        {
+            CadDocument document = Bubbles();
+            CadCommandSession session = Answering(document, "BATTMAN", e =>
+            {
+                var request = (CadAttributeManagerRequest)e.Payload;
+                request.Settings.ApplyToExistingReferences = true;
+                request.Rows[0].Tag = "axis";
+                request.Action = CadDialogAction.Ok;
+                return true;
+            });
+
+            Run(session, "BATTMAN");
+
+            Assert.Equal(new[] { "AXIS", "LEVEL", "REV" }, Definitions(document).Select(d => d.Tag));
+            DxfBlockReference[] inserts = All<DxfBlockReference>(document.ModelSpace)
+                .Where(r => r.Name == "GB")
+                .ToArray();
+            Assert.Equal(new[] { "AXIS", "LEVEL" }, inserts[0].AttributeCollection.Select(a => a.Tag));
+            Assert.Equal(new[] { "B", "L2" }, inserts[0].AttributeCollection.Select(a => a.TextString));
+            Assert.Equal(new[] { "C", "L3" }, inserts[1].AttributeCollection.Select(a => a.TextString));
+            DxfBlockReference nested = document.Database.BlockTable["PAIR"].OfType<DxfBlockReference>().Single();
+            Assert.Equal(new[] { "AXIS", "LEVEL" }, nested.AttributeCollection.Select(a => a.Tag));
+            Assert.Equal(new[] { "D", "L4" }, nested.AttributeCollection.Select(a => a.TextString));
+        }
+
+        [Fact]
+        public void BattmanRenamingTwoTagsOfPlaces_AndMovingOne_KeepsEachInsertsValueWithItsDefinition()
+        {
+            CadDocument document = Bubbles();
+            CadCommandSession session = Answering(document, "BATTMAN", e =>
+            {
+                var request = (CadAttributeManagerRequest)e.Payload;
+                request.Settings.ApplyToExistingReferences = true;
+                request.Rows[0].Tag = "LEVEL";
+                request.Rows[1].Tag = "GRID";
+                CadAttributeDefinitionRow moved = request.Rows[0];
+                request.Rows.RemoveAt(0);
+                request.Rows.Insert(1, moved);
+                request.Action = CadDialogAction.Ok;
+                return true;
+            });
+
+            Run(session, "BATTMAN");
+
+            Assert.Equal(new[] { "GRID", "LEVEL", "REV" }, Definitions(document).Select(d => d.Tag));
+            Assert.Equal(new[] { "L1", "A", "0" }, Definitions(document).Select(d => d.TextString));
+            DxfBlockReference first = FirstInsert(document);
+            Assert.Equal(new[] { "GRID", "LEVEL" }, first.AttributeCollection.Select(a => a.Tag));
+            Assert.Equal(new[] { "L2", "B" }, first.AttributeCollection.Select(a => a.TextString));
+        }
+
+        [Fact]
         public void BattmanCancel_WritesNothing_SelectBlockShowsTheBlockPicked_AndATagOfTwoWordsIsRefused()
         {
             CadDocument document = Bubbles();
@@ -698,6 +751,48 @@ namespace OpenCAD2D.UnitTest
 
             handles = made.ToArray();
             return CadDocument.From(db, "four.dxf");
+        }
+
+        [Fact]
+        public void Ungroup_OfAPickThatTookItsGroupsWhole_ChoosesBetweenTheGroupsOfThePick_NotOfTheMembersAdded()
+        {
+            CadDocument document = Four(out string[] h);
+            CadCommandSession session = Session(document);
+
+            // The line C is in G1 with B and in G2 with A; the line D is in G3 with A, which the pick of C does not touch. The
+            // groups are made with PICKSTYLE 0, so that each holds just the objects given.
+            document.PickStyle = 0;
+            Run(session, "-GROUP", Enter, "G1", "", new[] { h[1], h[2] }, Enter);
+            Run(session, "-GROUP", Enter, "G2", "", new[] { h[0], h[2] }, Enter);
+            Run(session, "-GROUP", Enter, "G3", "", new[] { h[0], h[3] }, Enter);
+            document.PickStyle = 1;
+
+            // PICKSTYLE 1: the pick of C takes in the members of G1 and G2 (not D, whose group G3 only A belongs to).
+            Run(session, "UNGROUP", new[] { h[2] });
+            Assert.Equal("Object is a member of more than one group [Accept/Next] <Accept>:", session.PromptText);
+            Run(session, Enter);
+
+            // The first of the pick's groups by name is exploded; the group only a member added belongs to is not touched.
+            Assert.False(document.Database.GroupDictionary.Contains("G1"));
+            Assert.True(document.Database.GroupDictionary.Contains("G2"));
+            Assert.True(document.Database.GroupDictionary.Contains("G3"));
+        }
+
+        [Fact]
+        public void Ungroup_OfAPreselectionOfAPickInTwoGroups_AsksAcceptOrNextToo()
+        {
+            CadDocument document = Four(out string[] h);
+            CadCommandSession session = Session(document);
+            Run(session, "-GROUP", Enter, "G1", "", new[] { h[1], h[2] }, Enter);
+            Run(session, "-GROUP", Enter, "G2", "", new[] { h[0], h[2] }, Enter);
+            document.Selection.Set(new[] { h[0], h[1], h[2] });
+
+            Run(session, "UNGROUP");
+            Assert.Equal("Object is a member of more than one group [Accept/Next] <Accept>:", session.PromptText);
+            Run(session, Enter);
+
+            Assert.False(document.Database.GroupDictionary.Contains("G1"));
+            Assert.True(document.Database.GroupDictionary.Contains("G2"));
         }
 
         private static DxfGroup Group(CadDocument document, string name) =>

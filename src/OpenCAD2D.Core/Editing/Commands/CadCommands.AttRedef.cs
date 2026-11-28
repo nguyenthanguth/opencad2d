@@ -14,7 +14,8 @@ namespace OpenCAD2D
     /// of its definition, one the new block no longer has is dropped. As AutoCAD's does, the new references are drawn with the
     /// drawing's current layer, colour and linetype, not those of the old ones, and anything else an old reference carried (the
     /// formats ATTEDIT set, extended data) is left behind. A reference on a locked layer is left as it is, and a new block with no
-    /// attribute that is not constant is refused.
+    /// attribute that is not constant is refused. Where the block is refused (the objects hold an INSERT of the block itself),
+    /// nothing is done and every reference stands as it was.
     /// </summary>
     internal static partial class CadCommands
     {
@@ -109,7 +110,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            GeoPoint3 origin = P3(c.Session.Ucs.ToWorld(c.Input.Point));
+            GeoPoint3 origin = P3(c.Input.Point);
 
             // What the references hold before the block changes: where each stands, and each attribute's value by its tag.
             var before = new List<OldReference>();
@@ -151,7 +152,10 @@ namespace OpenCAD2D
                 Description = block.Comments,
                 Units = block.Units,
             };
-            MakeBlock(c, request);
+            if (!MakeBlock(c, request))
+            {
+                yield break;
+            }
 
             // The definition made, the old references go and new ones stand in their places.
             DxfBlockTableRecord made = c.Database.BlockTable.Has(name) ? c.Database.BlockTable[name] : null;
