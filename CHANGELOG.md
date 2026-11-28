@@ -9,11 +9,12 @@ Older versions, from 2.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   (`C3 A9`) where AutoCAD writes `E9 20 5C 55 2B 30 31 30 30` (the system's ANSI page, `\U+0100` for a letter it lacks). The page
   is now the system's (1252, 1258 ...), not `Encoding.Default`, which is UTF-8 there; a CSV read for a data link had the same fault.
 - **FIXED.** `vl-file-rename` no longer loses the target when the move fails: with `src.txt` open in the routine,
-  `(vl-file-rename "src.txt" "dst.txt")` gave nil and had already deleted `dst.txt`; it now gives nil and `dst.txt` keeps its text.
+  `(vl-file-rename "src.txt" "dst.txt")` gave nil and had already deleted `dst.txt`; it now gives nil and `dst.txt` keeps its text. A
+  read-only target is not replaced (nil), and a target moved aside that cannot be deleted puts everything back.
 - **FIXED.** The `vlax-curve-*` functions take an entity of a block definition (the name `nentsel`, `tblsearch` with -2 or `entnext`
   gives), as AutoCAD does: `(vlax-curve-getEndPoint nl)` of a line (0,0)-(10,0) in a block gave `bad argument value: AcDbCurve 259`
   and now gives `(10.0 0.0 0.0)`. An erased entity is still refused.
-- **FIXED.** After a hard error in a reactor's callback, the callbacks still queued for that event are dropped; they ran later
+- **FIXED.** After a hard error in a reactor's callback, all the callbacks still queued are dropped; they ran later
   inside the next unrelated evaluation (a `(getvar "CLAYER")` ran the second reactor's callback). The `; error: ...` line a callback's
   error writes now ends with a line end, so what comes next is no longer glued to it (`; error: divide by zero1`).
 - **FIXED.** `(vlr-notification reactor)` of a reactor that never set one gives the symbol `ACTIVE-DOCUMENT-ONLY`, so
@@ -27,7 +28,9 @@ Older versions, from 2.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   longer breaks the drawing: it is written in the caret form of a DXF (`a^Jb`, a literal caret as `^` and a space) and `entget` gives
   `"a\nb"` back, as AutoCAD 2021 does. Before, `(entmod ... (1 . "a\nb"))` on a TEXT kept `"a"` and a drawing saved after it could
   not be opened again (`line 745 should be a group code`); the same for an XRECORD from `entmakex` with `(1 . "line1\nline2")`.
-  `entmake` of a TEXT with a line break keeps it too (it gave `"x y"`), and `entmod` of a name with a control character gives nil.
+  `entmake` of a TEXT with a line break keeps it too (it gave `"x y"`), and a control character in a name, or in a group that holds a
+  path (an IMAGEDEF's file, a DIMENSION's style), gives nil in `entmod`, `entmake` and `entmakex` (an XRECORD too); the groups 1 and 3 of those
+  records keep a `^` as it is. A line break in a 1000 string of extended data is written in caret form too, as AutoCAD writes it (`a^Jb^ c`).
 - **FIXED.** AutoLISP `entmake` of an INSERT takes a whole number for its scales and turn: `(41 . 2)` and `(50 . 1)` made scale 1
   and turn 0, and now give `(41 . 2.0)` and `(50 . 1.0)` as AutoCAD does.
 - **FIXED.** AutoLISP `initget` reads a comma as AutoCAD does: `"LTYPE,LT"` is the one keyword LTYPE, typed as LT, LTY, LTYP or
@@ -35,8 +38,8 @@ Older versions, from 2.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 - **FIXED.** AutoLISP `entmake` and `entmod` give nil, as AutoCAD does, for a layer name the drawing refuses (`"A<B>C"`; `entmod`
   ended the routine with `internal error`, `entmake` made the layer), and for a colour outside 0 to 256; `entmake` of a CIRCLE with a
   radius of -5 makes radius 1 and writes `Invalid circle radius (-5.0000) defaulted to 1.0000.`; a lineweight that is none of the
-  standard ones (`(370 . 7)`) is stored as -3. A real that is infinite or not a number (`(exp 1000)`) gives nil, so a saved drawing
-  never holds `Infinity` or `NaN`.
+  standard ones (`(370 . 7)`) is stored as -3. A real that is infinite or not a number (`(exp 1000)`) gives nil, also in an XRECORD from `entmakex` and in
+  extended data (1010 to 1013, 1040 to 1042), so a saved drawing never holds `Infinity` or `NaN`.
 - **FIXED.** AutoLISP `wcmatch` and the `ssget` filter no longer freeze on a pattern with many stars: `"*a*a*a*a*a*a*b"` on 44
   letters took 227 ms and each star or letter more multiplied it (100 letters and 8 stars took hours); it is now answered at once.
 - **FIXED.** The Intersection snap no longer shows at the sample points of a spline or an ellipse: two pieces of one curve drawn

@@ -679,22 +679,27 @@ namespace OpenCAD2D
             // The underscore AutoCAD takes in front of an option whatever the language, as a routine types "_A" and "_O".
             string answer = typed.Trim();
             answer = answer.Length > 1 && answer[0] == '_' ? answer.Substring(1) : answer;
-            string found = Match(Keywords, answer) ?? MatchAbbreviated(answer);
+            string found = Match(Keywords, answer);
 
-            if (found != null || _hidden.Count == 0)
+            if (found == null && _hidden.Count > 0)
             {
-                return found;
+                found = Match(_hidden, answer);
             }
 
-            return Match(_hidden, answer);
+            return found ?? MatchAbbreviated(answer);
         }
 
         // For each keyword, the shortest start of it that is enough, as an initget keyword with a comma gives ("LTYPE,LT").
+        private IReadOnlyList<string> _abbreviated = Array.Empty<string>();
         private IReadOnlyList<string> _abbreviations = Array.Empty<string>();
 
-        /// <summary>Gives the prompt the abbreviations of its keywords, one for each in the same order, null for a keyword with none.</summary>
-        internal CadPrompt Abbreviating(IReadOnlyList<string> abbreviations)
+        /// <summary>
+        /// Gives the prompt the abbreviations of keywords, one for each in the same order, null for a keyword with none. The
+        /// keywords may be the ones the prompt shows or those it takes without showing (<see cref="Hiding"/>, as a selection does).
+        /// </summary>
+        internal CadPrompt Abbreviating(IReadOnlyList<string> keywords, IReadOnlyList<string> abbreviations)
         {
+            _abbreviated = keywords ?? Array.Empty<string>();
             _abbreviations = abbreviations ?? Array.Empty<string>();
             return this;
         }
@@ -706,18 +711,18 @@ namespace OpenCAD2D
         /// </summary>
         private string MatchAbbreviated(string answer)
         {
-            for (int i = 0; i < Keywords.Count && i < _abbreviations.Count; i++)
+            for (int i = 0; i < _abbreviated.Count && i < _abbreviations.Count; i++)
             {
                 string abbreviation = _abbreviations[i];
 
                 if (
                     !string.IsNullOrEmpty(abbreviation)
                     && answer.Length >= abbreviation.Length
-                    && Keywords[i].StartsWith(abbreviation, StringComparison.OrdinalIgnoreCase)
-                    && Keywords[i].StartsWith(answer, StringComparison.OrdinalIgnoreCase)
+                    && _abbreviated[i].StartsWith(abbreviation, StringComparison.OrdinalIgnoreCase)
+                    && _abbreviated[i].StartsWith(answer, StringComparison.OrdinalIgnoreCase)
                 )
                 {
-                    return Keywords[i];
+                    return _abbreviated[i];
                 }
             }
 

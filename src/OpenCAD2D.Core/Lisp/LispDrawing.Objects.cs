@@ -266,7 +266,15 @@ namespace OpenCAD2D.Lisp
                     throw BadGroup(group);
                 }
 
-                pairs.Add(LispEntityData.Pair(code, ValueOfData(group, kind)));
+                object value = ValueOfData(group, kind);
+
+                // A control character in a name, a real that is no number: a record that cannot be written as it is makes nothing.
+                if (!LispEntityData.IsStorable("XRECORD", code, value))
+                {
+                    return null;
+                }
+
+                pairs.Add(LispEntityData.Pair(code, value));
             }
 
             return LispEntityData.ToGroups("XRECORD", pairs);

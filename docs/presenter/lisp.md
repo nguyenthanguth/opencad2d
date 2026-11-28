@@ -1117,13 +1117,15 @@ a group of 60 to 79 or 270 to 289 is a short whole number (`(71 . 100000)` is `-
 (`(3 . "k") (350 . ename)`) lists them by name and takes their objects for its own. A list that makes an entity AutoCAD makes from
 several calls (a POLYLINE, a block reference with attributes, a BLOCK) gives `nil` with `entmakex`.
 
-A string with a line break, a tab or another control character in group 1 or 3 or in 300 to 309 (the words of a TEXT or an MTEXT, an
-XRECORD's text) is written to the drawing in the caret form of a DXF, `"a
-b"` as `a^Jb`, a tab as `^I` and a literal caret as `^` and a space, and
-`entget` gives it back as the characters, as AutoCAD 2021 does. A name or another string group with a control character makes
-`entmake`, `entmakex` and `entmod` give `nil`. A layer name the drawing refuses (`"A<B>C"`) or a colour outside 0 to 256 gives `nil`
-too, a real that is infinite or not a number gives `nil`, a lineweight (`370`) that is not a standard one is stored as `-3`, and
-`entmake` of a CIRCLE with a negative radius writes `Invalid circle radius (-5.0000) defaulted to 1.0000.` and makes radius 1.
+The words of a text are written to the drawing in the caret form of a DXF, as AutoCAD 2021 writes them: a line break as `^J`, a tab as
+`^I`, any other control character as the caret and the letter 64 above it, and a literal caret as `^` and a space, so that a string of
+`a`, a line break and `b` is `a^Jb` in the file; `entget` gives the characters back. The groups that hold words are group 1 of a TEXT, an
+ATTRIB, an ATTDEF and a TOLERANCE, groups 1 and 3 of an MTEXT, groups 1, 3 and 300 to 309 of an XRECORD, and the strings of group 1000 of
+extended data. Groups 1 and 3 of other records hold names and paths (an IMAGEDEF's file, a DIMENSION's style, a font file) and are kept
+as they are, a `^` in a path staying one. A name or another string group with a control character makes `entmake`, `entmakex` and
+`entmod` give `nil`, and so does a real that is infinite or not a number, in an XRECORD or in extended data too. A layer name the
+drawing refuses (`"A<B>C"`) or a colour outside 0 to 256 gives `nil` too, a lineweight (`370`) that is not a standard one is stored as
+`-3`, and `entmake` of a CIRCLE with a negative radius writes `Invalid circle radius (-5.0000) defaulted to 1.0000.` and makes radius 1.
 
 `entmod` of an XRECORD adds the groups after its `(100 . "AcDbXrecord")` to its data, as AutoCAD 2021 does, and never replaces or
 removes any: `(entmod (subst (cons 1 "b") (assoc 1 r) r))` of a record of `(1 . "a") (70 . 5)` leaves `(1 . "a") (70 . 5) (1 . "b") (70 . 5)`,

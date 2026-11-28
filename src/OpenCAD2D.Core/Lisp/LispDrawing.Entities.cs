@@ -180,6 +180,30 @@ namespace OpenCAD2D.Lisp
             internal bool HasColumns { get; set; }
 
             internal Dictionary<string, KeyValuePair<int, int>> Map { get; set; }
+
+            /// <summary>The records of the entities that are in the block (not erased, with a handle), in order: made once for the index, so a loop over <c>Item</c> reads each by its place.</summary>
+            internal List<DxfItem> Live
+            {
+                get
+                {
+                    if (_live == null)
+                    {
+                        _live = new List<DxfItem>(Items.Count);
+
+                        foreach (DxfItem item in Items)
+                        {
+                            if (!item.IsRemoved && !string.IsNullOrEmpty(item.Handle))
+                            {
+                                _live.Add(item);
+                            }
+                        }
+                    }
+
+                    return _live;
+                }
+            }
+
+            private List<DxfItem> _live;
         }
 
         private static readonly ConditionalWeakTable<DxfBlockTableRecord, BlockIndex> Indexes =
@@ -975,7 +999,7 @@ namespace OpenCAD2D.Lisp
         {
             DxfDatabase database = document.Database;
 
-            if (!FitsLook(database, changes))
+            if (!FitsLook(database, changes) || !LispEntityData.CanWrite(type, changes))
             {
                 return false;
             }

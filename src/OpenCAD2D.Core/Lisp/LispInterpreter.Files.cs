@@ -606,37 +606,52 @@ namespace OpenCAD2D.Lisp
                     return null;
                 }
 
-                // The old target is moved aside, not deleted, until the move has worked: a move that fails (the source is open, or
-                // it cannot be moved) gives nil with the target as it was, as AutoCAD does.
+                // A target that is read-only is not replaced. The old target is moved aside, not deleted, until the move has worked: a
+                // move that fails (the source is open, or it cannot be moved), or an aside that cannot be deleted, gives nil with
+                // the target as it was, as AutoCAD does.
                 string aside = null;
 
                 if (File.Exists(target))
                 {
-                    aside = full + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                    aside = full + ".~ren";
+
+                    if ((File.GetAttributes(target) & FileAttributes.ReadOnly) != 0 || File.Exists(aside))
+                    {
+                        return null;
+                    }
+
                     File.Move(target, aside);
                 }
+
+                bool moved = false;
+                bool done = false;
 
                 try
                 {
                     File.Move(source, target);
-                }
-                catch (Exception exception) when (IoFailure(exception))
-                {
+                    moved = true;
+
                     if (aside != null)
-                    {
-                        File.Move(aside, target);
-                    }
-
-                    throw;
-                }
-
-                if (aside != null)
-                {
-                    try
                     {
                         File.Delete(aside);
                     }
-                    catch (Exception exception) when (IoFailure(exception)) { }
+
+                    done = true;
+                }
+                finally
+                {
+                    if (!done)
+                    {
+                        if (moved)
+                        {
+                            File.Move(target, source);
+                        }
+
+                        if (aside != null)
+                        {
+                            File.Move(aside, target);
+                        }
+                    }
                 }
 
                 return _true;
