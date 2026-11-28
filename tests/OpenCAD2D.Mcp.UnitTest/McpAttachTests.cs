@@ -54,7 +54,7 @@ namespace OpenCAD2D.Mcp.UnitTest
         }
 
         /// <summary>Starts the test server and waits until it listens.</summary>
-        public static TestApp Start()
+        public static TestApp Start(string folder = null)
         {
             string baseDirectory = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);
             string config = new DirectoryInfo(baseDirectory).Parent.Name;
@@ -68,7 +68,7 @@ namespace OpenCAD2D.Mcp.UnitTest
                 "OpenCAD2D.Remote.TestServer.exe"
             );
             Assert.True(File.Exists(exe), "The remote test server is not built: " + exe);
-            string folder = TestFolder.Make("app");
+            folder = folder ?? TestFolder.Make("app");
             var process = Process.Start(
                 new ProcessStartInfo(exe, "--folder \"" + folder + "\" --minutes 5")
                 {

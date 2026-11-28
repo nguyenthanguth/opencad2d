@@ -16,12 +16,33 @@ namespace OpenCAD2D.Wpf
     {
         private const double MostPixels = 16E6;
 
-        // The pictures by file and time: looked up only, never listed.
+        // The pictures by file and time. Listed only to let the least recently used go, chosen by its number from the clock, never by order.
         private static readonly Dictionary<string, Entry> Entries = new Dictionary<string, Entry>(
             StringComparer.OrdinalIgnoreCase
         );
         private static readonly object Lock = new object();
         private static int _version;
+        private static long _clock;
+
+        /// <summary>
+        /// The most the decoded pictures kept may weigh, in bytes (four to a pixel): 512 MB, eight pictures of the largest size.
+        /// When a picture is decoded and the cache is over this, the pictures least recently asked for are let go, the new one
+        /// never. A picture let go is not disposed, as the canvas may be drawing it: it is freed when nothing holds it, and
+        /// decoded again if it is asked for.
+        /// </summary>
+        internal static long Capacity = 512L * 1024 * 1024;
+
+        /// <summary>Gets how many pictures are kept, those being decoded included.</summary>
+        internal static int Count
+        {
+            get
+            {
+                lock (Lock)
+                {
+                    return Entries.Count;
+                }
+            }
+        }
 
         /// <summary>Raised on a worker thread when a picture decoded off the window's thread is ready.</summary>
         internal static event EventHandler Decoded;
@@ -101,10 +122,12 @@ namespace OpenCAD2D.Wpf
             {
                 if (!Entries.TryGetValue(key, out entry))
                 {
-                    entry = new Entry();
+                    entry = new Entry { Key = key };
                     Entries[key] = entry;
                     start = true;
                 }
+
+                entry.Used = ++_clock;
             }
 
             if (entry.Ready)
@@ -189,13 +212,62 @@ namespace OpenCAD2D.Wpf
             }
 
             entry.Ready = true;
+            Trim(entry);
+        }
+
+        /// <summary>Lets the pictures least recently asked for go while the cache weighs more than <see cref="Capacity"/>; the one just decoded stays.</summary>
+        private static void Trim(Entry keep)
+        {
+            lock (Lock)
+            {
+                long total = 0;
+
+                foreach (Entry entry in Entries.Values)
+                {
+                    total += entry.Weight;
+                }
+
+                while (total > Capacity)
+                {
+                    Entry oldest = null;
+
+                    // The clock never gives two entries one number, so the oldest is never a tie.
+                    foreach (Entry entry in Entries.Values)
+                    {
+                        if (
+                            entry.Ready
+                            && !ReferenceEquals(entry, keep)
+                            && (oldest == null || entry.Used < oldest.Used)
+                        )
+                        {
+                            oldest = entry;
+                        }
+                    }
+
+                    if (oldest == null)
+                    {
+                        return;
+                    }
+
+                    Entries.Remove(oldest.Key);
+                    total -= oldest.Weight;
+                }
+            }
         }
 
         private sealed class Entry
         {
             public volatile bool Ready;
 
+            public string Key { get; set; }
+
+            /// <summary>Gets or sets the number of the last time the picture was asked for, from a clock that only goes up.</summary>
+            public long Used { get; set; }
+
             public SKImage Image { get; set; }
+
+            /// <summary>Gets what the picture weighs in memory: four bytes a pixel.</summary>
+            public long Weight => Image == null ? 0 : (long)Image.Width * Image.Height * 4;
         }
     }
 }

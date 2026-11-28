@@ -110,6 +110,21 @@ namespace OpenCAD2D.Remote
             return text.ToString();
         }
 
+        /// <summary>
+        /// Writes a finite double as the shortest text that reads back as the same double: the round-trip form, and where .NET
+        /// Framework's own does not (it is a unit in the last place off for about one coordinate in 200 000 on a 64-bit
+        /// process, as 0.84551240822557006), 17 digits.
+        /// </summary>
+        /// <param name="value">The number.</param>
+        /// <returns>The text, with a point and no group separator.</returns>
+        public static string Number(double value)
+        {
+            string text = value.ToString("R", CultureInfo.InvariantCulture);
+            return double.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture) == value
+                ? text
+                : value.ToString("G17", CultureInfo.InvariantCulture);
+        }
+
         /// <summary>Reads JSON text into a value.</summary>
         /// <exception cref="FormatException">Thrown when the text is not JSON this reader takes.</exception>
         public static object Parse(string text)
@@ -156,7 +171,7 @@ namespace OpenCAD2D.Remote
                         throw new ArgumentException("A number in a message has to be finite.");
                     }
 
-                    text.Append(d.ToString("R", CultureInfo.InvariantCulture));
+                    text.Append(Number(d));
                     break;
                 case JsonObject o:
                     text.Append('{');

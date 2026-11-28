@@ -347,7 +347,7 @@ namespace OpenCAD2D.Mcp
             string inDebug = Path.IsPathRooted(given)
                 ? null
                 : Path.GetFullPath(Path.Combine(McpKit.DebugFolder(), given));
-            string full = inDebug != null && File.Exists(inDebug) ? inDebug : Path.GetFullPath(given);
+            string full = inDebug != null && File.Exists(inDebug) ? inDebug : McpKit.FullPath(given);
 
             if (!File.Exists(full))
             {

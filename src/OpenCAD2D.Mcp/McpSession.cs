@@ -134,11 +134,23 @@ namespace OpenCAD2D.Mcp
         }
 
         /// <summary>
-        /// Gets the app of an attached server, found and connected to on first use, for a tool that asks the app about itself and not
+        /// Gets the app of an attached server, found and connected to on first use (and again after it was closed and started anew), for a tool that asks the app about itself and not
         /// about a drawing; null for a server that works on a file.
         /// </summary>
         /// <exception cref="McpException">Thrown when the app is not there.</exception>
-        public CadApplication Application => Options.Attach ? App() : null;
+        public CadApplication Application
+        {
+            get
+            {
+                if (!Options.Attach)
+                {
+                    return null;
+                }
+
+                Live(out CadApplication app);
+                return app;
+            }
+        }
 
         /// <summary>Gets the tool calls this server could not do, the newest first, as <c>last_errors</c> tells them.</summary>
         /// <param name="count">How many to give.</param>
@@ -175,9 +187,8 @@ namespace OpenCAD2D.Mcp
 
                 // Walking the app's drawings asks it again: a drawing the user closed is dropped, and the facts of the rest
                 // (modified, active) are as the app has them now.
-                CadApplication app = App();
+                List<CadRemoteDocument> open = Live(out _);
                 CadRemoteDocument chosen = _chosen;
-                List<CadRemoteDocument> open = app.Documents.ToList();
 
                 if (chosen != null && !open.Any(d => d.Id == chosen.Id))
                 {
@@ -205,7 +216,7 @@ namespace OpenCAD2D.Mcp
                 throw new ArgumentException("open_drawing needs the path of a DXF or DWG file.");
             }
 
-            string full = Path.GetFullPath(path);
+            string full = McpKit.FullPath(path);
 
             if (!File.Exists(full))
             {
@@ -248,6 +259,32 @@ namespace OpenCAD2D.Mcp
             Snapshots.ReleaseAll();
             _file?.Dispose();
             _file = next;
+        }
+
+        /// <summary>
+        /// Gives the app's drawings, asking it: the connection made on the first call is tried, and when it is gone (the user
+        /// closed OpenCAD2D and started it again, so there is a new process and a new pipe) the app is looked for once more. A
+        /// server started with <c>--pid</c> is for that process alone and does not look again.
+        /// </summary>
+        /// <param name="app">The app the drawings are of.</param>
+        /// <returns>The drawings.</returns>
+        /// <exception cref="McpException">Thrown when the app is not there.</exception>
+        private List<CadRemoteDocument> Live(out CadApplication app)
+        {
+            app = App();
+
+            try
+            {
+                return app.Documents.ToList();
+            }
+            catch (CadRemoteException) when (Options.ProcessId == 0)
+            {
+                _app.Dispose();
+                _app = null;
+                _chosen = null;
+                app = App();
+                return app.Documents.ToList();
+            }
         }
 
         private CadApplication App()

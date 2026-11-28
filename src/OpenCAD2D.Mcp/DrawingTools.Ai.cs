@@ -674,7 +674,7 @@ namespace OpenCAD2D.Mcp
                 return given;
             }
 
-            string full = Path.GetFullPath(given);
+            string full = McpKit.FullPath(given);
 
             if (!File.Exists(full))
             {

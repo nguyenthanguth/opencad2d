@@ -4,6 +4,33 @@ Older versions, from 2.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** The MCP `save` with a path no longer replaces any file it is given: `save path "C:\plans\A-101.pdf"` over the plot of
+  that sheet wrote DXF text into the PDF, and `save path "...\other.dxf"` replaced another drawing, with no question. It now takes
+  only `.dxf` and `.dwg` (`.dxf` where there is no extension) and refuses a file that is there ("is there already") unless the new
+  argument `overwrite` is `true`, as `save_as`, `plot_pdf` and the other writers do; the drawing's own file needs no `overwrite`.
+- **FIXED.** The MCP file tools (`save`, `save_as`, `plot_pdf`, `export_svg`, `export_to_file`, `open_drawing`, `check_standard`,
+  `compare_drawings`) refuse a relative path with "Give a full path": it was read from the folder the client started the server in
+  (Claude Desktop's install folder, System32), which nobody had told the agent.
+- **FIXED.** `CadApplication.GetRunning()`, `new CadApplication()` and the MCP `--attach` lookup no longer throw `Access is denied`
+  when a stale instance file in `%LocalAppData%\OpenCAD2D\Remote` names a process id that now belongs to a process the client may
+  not open (System, a service, another user's; 117 of 388 processes on a test machine). Such a file is not listed. A file whose
+  process id was taken by an ordinary program (it started after the file was written) is ignored and removed, where it counted as
+  a running app and made `new CadApplication()` wait 5 seconds and fail.
+- **FIXED.** An MCP server attached to the app looks for it again when OpenCAD2D is closed and started again (a new process, a new
+  pipe): every tool failed with "did not take the connection" until the MCP client itself was restarted. A server started with
+  `--pid` still says its process is gone.
+- **FIXED.** `CadApplication.GetRunning()` waits at most 2 seconds for each app: an app whose window was busy with a long command
+  (a regeneration, a big hatch, another program's 30-second `SendCommand`) held the call for as long as it lasted, and every app
+  listed after it. It is now listed with no drawings, as the documentation said.
+- **FIXED.** The Remote client writes a coordinate so that it comes back as the same double on .NET Framework too: with the
+  round-trip format "R", 5 of 1 000 000 random coordinates (`0.84551240822557006` is one) were a unit in the last place off; where
+  "R" does not read back it is now written with 17 digits (`RemoteJson`, and the numbers `CadRemoteRun.RunCommand` types).
+- **FIXED.** The MCP layout reads of an attached server (`query_entities` and the others of a layout) no longer compare every
+  entity with the whole list of handles of the layout: a layout of 20 000 lines took 4e8 compares.
+- **FIXED.** A PDF of many pages is written faster: the sheet boxes are patched into the cross-reference table in place, not by
+  removing and inserting ten characters of the whole file for each entry (200 pages of 5 000 lines, 3.5 s to 2.3 s).
+- **FIXED.** The cache of decoded pictures (images and OLE frames drawn) is bounded to 512 MB: the ones asked for longest ago are
+  let go, where a session or an MCP server that opened many drawings with pictures kept every one for the life of the process.
 - **FIXED.** In the app (.NET 8) AutoLISP `open`, `load` and `load_dialog` read a file that is not UTF-8 as UTF-8 and wrote with
   no encoding named as UTF-8: an ANSI `.lsp` or `.dcl` with `é` came out as `caf?`, and `(write-line "café Ā" f)` wrote UTF-8 bytes
   (`C3 A9`) where AutoCAD writes `E9 20 5C 55 2B 30 31 30 30` (the system's ANSI page, `\U+0100` for a letter it lacks). The page

@@ -167,7 +167,7 @@ namespace OpenCAD2D.Remote
             {
                 var names = new List<string>();
 
-                using (var connection = new RemoteConnection(instance) { ConnectTimeout = 2000 })
+                using (var connection = new RemoteConnection(instance) { ConnectTimeout = 2000, ReadTimeout = 2000 })
                 {
                     try
                     {

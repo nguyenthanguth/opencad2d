@@ -423,7 +423,9 @@ While a pick waits, the app is free: its window answers, the user can pan, zoom 
 the UI thread. The server looks every 20 milliseconds whether the pick has ended, and each look is a short piece of work on
 the UI thread of its own. **Another program that asks the app meanwhile is not made to wait:** it is told at once
 `OpenCAD2D is busy: it is waiting for the user to pick in a drawing, for a program that asked it to`, and its
-`CadApplication` is still good for the next request; `CadApplication.GetRunning()` lists such an app with no drawings.
+`CadApplication` is still good for the next request; `CadApplication.GetRunning()` lists such an app with no drawings. It is
+also listed with no drawings when its window is busy with a long command (a regeneration, a big hatch) and does not answer within
+2 seconds: `GetRunning()` waits that long for each app, not for as long as the command takes.
 
 ## The setting
 
@@ -502,7 +504,9 @@ program can drive the user's Tekla; turn the setting off where that is not wante
 `%LocalAppData%\OpenCAD2D\Remote\<process id>.json` (process id, window title, time last activated) and deletes the file
 when it stops; the title is written again each time the window's title changes (the drawing the command line gave opens a moment
 after the app starts, so `OpenCAD2D  plan.dxf` is there at once, not only after the next click on the window), and the time last
-activated only when the user activates the window; a file left by a process that died is ignored and removed by the next client that finds it. No new package
+activated only when the user activates the window; a file left by a process that died is ignored and removed by the next client that finds it, and so is one whose process id another
+program has taken since (that program started later than the file was written). A file whose process Windows does not let the
+client look at (System, a service, another user's) is not the app: it is not listed, and not removed. No new package
 is used, and nothing is installed on the machine.
 
 ## What the app is doing and what went wrong in it

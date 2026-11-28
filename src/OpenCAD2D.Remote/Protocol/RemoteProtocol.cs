@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
@@ -303,7 +304,8 @@ namespace OpenCAD2D.Remote
 
         /// <summary>
         /// The apps running now, the last activated first (a tie by process id, then by file name): the files of the folder
-        /// whose process is alive. A file of a process that is gone, or one that does not read, is taken away.
+        /// whose process is alive. A file of a process that is gone, of a process id another program took since, or one that does not read,
+        /// is taken away; one whose process Windows does not let this one look at is left alone and not listed.
         /// </summary>
         public static List<RemoteInstance> ReadAll(string folder)
         {
@@ -327,9 +329,16 @@ namespace OpenCAD2D.Remote
                     continue;
                 }
 
-                if (!IsAlive(instance.ProcessId))
+                ProcessState state = StateOf(instance);
+
+                if (state == ProcessState.Gone)
                 {
                     instance.Delete();
+                    continue;
+                }
+
+                if (state == ProcessState.Foreign)
+                {
                     continue;
                 }
 
@@ -382,22 +391,57 @@ namespace OpenCAD2D.Remote
             }
         }
 
-        private static bool IsAlive(int processId)
+        /// <summary>What a process id of an instance file is now.</summary>
+        private enum ProcessState
+        {
+            /// <summary>The app that wrote the file.</summary>
+            Ours,
+
+            /// <summary>No process, or another program that took the id since: the file is stale.</summary>
+            Gone,
+
+            /// <summary>A process Windows does not let this one look at (System, a service, another user's).</summary>
+            Foreign,
+        }
+
+        /// <summary>
+        /// What the process of an instance file is: the app that wrote it, gone (or another program that took the process id
+        /// since), or a process Windows does not let this one look at. That is not the app, which the user started and owns:
+        /// its file is left alone, not deleted, and not listed.
+        /// </summary>
+        private static ProcessState StateOf(RemoteInstance instance)
         {
             try
             {
-                using (Process process = Process.GetProcessById(processId))
+                using (Process process = Process.GetProcessById(instance.ProcessId))
                 {
-                    return !process.HasExited;
+                    if (process.HasExited)
+                    {
+                        return ProcessState.Gone;
+                    }
+
+                    // The file is written after the app started, and again each time it is activated: a process that started
+                    // later than the file (a few seconds' slack for the clock) is another program with the same id.
+                    DateTime written = File.GetLastWriteTimeUtc(instance.FilePath);
+                    return process.StartTime.ToUniversalTime() <= written.AddSeconds(5)
+                        ? ProcessState.Ours
+                        : ProcessState.Gone;
                 }
             }
             catch (ArgumentException)
             {
-                return false;
+                return ProcessState.Gone;
             }
             catch (InvalidOperationException)
             {
-                return false;
+                return ProcessState.Gone;
+            }
+            catch (Win32Exception ex)
+            {
+                GeometryHelperLog.Debug(
+                    "Remote: process " + instance.ProcessId + " cannot be looked at: " + ex.Message
+                );
+                return ProcessState.Foreign;
             }
         }
     }

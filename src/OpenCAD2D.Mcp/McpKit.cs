@@ -87,7 +87,7 @@ namespace OpenCAD2D.Mcp
                 throw new ArgumentException("The file is " + extension + ", not " + current + ": " + given + ".");
             }
 
-            string full = Path.GetFullPath(given);
+            string full = FullPath(given);
 
             if (own != null && SameFile(Path.GetFullPath(own), full))
             {
@@ -107,6 +107,77 @@ namespace OpenCAD2D.Mcp
 
             Directory.CreateDirectory(Path.GetDirectoryName(full));
             return full;
+        }
+
+        /// <summary>
+        /// Gives the full path of a drawing <c>save</c> writes to: <c>.dxf</c> where there is no extension, any other than
+        /// <c>.dxf</c> or <c>.dwg</c> refused, and a file that is there (a PDF, another drawing) refused unless
+        /// <paramref name="overwrite"/>. The open drawing's own file is not a clash: it is what <c>save</c> is for.
+        /// </summary>
+        /// <param name="path">The path the agent gave.</param>
+        /// <param name="overwrite">Whether a file already there may be replaced.</param>
+        /// <param name="own">The file of the open drawing, or null where it has none.</param>
+        /// <returns>The full path, or null when it is the drawing's own file, which is saved with no path.</returns>
+        /// <exception cref="ArgumentException">Thrown for no path, a path that is not a full path, another extension, or a file that is there and not to be replaced.</exception>
+        public static string SaveTarget(string path, bool overwrite, string own)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                throw new ArgumentException("Give the path of the .dxf or .dwg file to write.");
+            }
+
+            string given = path.Trim();
+            string current = Path.GetExtension(given);
+
+            if (current.Length == 0)
+            {
+                given += ".dxf";
+            }
+            else if (
+                !string.Equals(current, ".dxf", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(current, ".dwg", StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                throw new ArgumentException("A drawing is saved as .dxf or .dwg, not " + current + ": " + given + ".");
+            }
+
+            string full = FullPath(given);
+
+            if (own != null && SameFile(Path.GetFullPath(own), full))
+            {
+                return null;
+            }
+
+            if (File.Exists(full) && !overwrite)
+            {
+                throw new ArgumentException(
+                    "The file " + full + " is there already: pass overwrite true to replace it, or give another path."
+                );
+            }
+
+            Directory.CreateDirectory(Path.GetDirectoryName(full));
+            return full;
+        }
+
+        /// <summary>
+        /// Gives the full path of a path the agent gave. A relative path is refused: it would be read from the folder the client
+        /// started this server in, which the agent does not know.
+        /// </summary>
+        /// <param name="path">The path the agent gave.</param>
+        /// <returns>The path, normalised.</returns>
+        /// <exception cref="ArgumentException">Thrown when the path is not a full path, as <c>C:\plans\A-101.pdf</c>.</exception>
+        public static string FullPath(string path)
+        {
+            if (!Path.IsPathFullyQualified(path))
+            {
+                throw new ArgumentException(
+                    "Give a full path, as C:\\plans\\A-101.dxf: "
+                        + path
+                        + " is relative to a folder this server does not tell."
+                );
+            }
+
+            return Path.GetFullPath(path);
         }
 
         /// <summary>

@@ -87,7 +87,8 @@ namespace OpenCAD2D.Mcp
                         }
                     }
 
-                    all.AddRange(found.Where(f => !order.Contains(f.Handle, StringComparer.OrdinalIgnoreCase)));
+                    var ordered = new HashSet<string>(order, StringComparer.OrdinalIgnoreCase);
+                    all.AddRange(found.Where(f => !ordered.Contains(f.Handle)));
                     return all;
                 }
             }

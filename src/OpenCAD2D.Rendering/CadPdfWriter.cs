@@ -898,9 +898,14 @@ namespace OpenCAD2D.Wpf
             {
                 if (offsets[i] > 0)
                 {
-                    built
-                        .Remove(Moved(entries[i]), 10)
-                        .Insert(Moved(entries[i]), Moved(offsets[i]).ToString("D10", CultureInfo.InvariantCulture));
+                    // The ten digits are written over the old ones: the table's length does not change, so nothing after is shifted.
+                    string digits = Moved(offsets[i]).ToString("D10", CultureInfo.InvariantCulture);
+                    int entry = Moved(entries[i]);
+
+                    for (int d = 0; d < 10; d++)
+                    {
+                        built[entry + d] = digits[d];
+                    }
                 }
             }
 
