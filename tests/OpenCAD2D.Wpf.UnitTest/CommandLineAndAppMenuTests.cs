@@ -84,7 +84,11 @@ namespace OpenCAD2D.Wpf.UnitTest
             model.Escape();
 
             Assert.Equal(4, model.Settings.CommandUses["LAYOUT"]);
-            Assert.True(changed >= 1);
+
+            // The settings file is not written for each command: the window writes it once a minute and when it closes.
+            Assert.Equal(0, changed);
+            model.SaveCommandUse();
+            Assert.Equal(1, changed);
         }
 
         [Fact]

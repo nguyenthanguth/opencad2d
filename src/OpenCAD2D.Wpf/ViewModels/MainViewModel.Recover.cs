@@ -50,6 +50,9 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
+            // A second drawing recovered from the same name is "room.dxf (recovered 2)" to the extensions and the list alike.
+            NameFreely(document);
+
             foreach (CadWorkspaceExtension extension in _extensions)
             {
                 extension.DocumentOpened(document);
@@ -90,6 +93,7 @@ namespace OpenCAD2D.Wpf
         {
             if (e.Document != null)
             {
+                NameFreely(e.Document);
                 OpenDocument(e.Document);
                 e.Handled = true;
             }
