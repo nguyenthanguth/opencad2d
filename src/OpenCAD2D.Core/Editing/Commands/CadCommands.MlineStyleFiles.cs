@@ -178,12 +178,10 @@ namespace OpenCAD2D
                 return found;
             }
 
-            string folder = c.Document.DrawingFolder;
-
-            if (folder == null)
-            {
-                folder = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-            }
+            string folder = MlineStyleFolder(
+                c.Document.DrawingFolder,
+                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)
+            );
 
             try
             {
@@ -194,6 +192,28 @@ namespace OpenCAD2D
                 // A name that is no path: left as typed, for the file calls to refuse in their own words.
                 return file;
             }
+        }
+
+        /// <summary>
+        /// The folder a file of styles with no folder is taken in: the drawing's, else the user's Documents, else their profile
+        /// folder, else the temporary folder; never the folder the app runs in.
+        /// </summary>
+        /// <param name="drawingFolder">The folder of the drawing's file; null where it has none yet.</param>
+        /// <param name="documents">The user's Documents folder; empty where the system gives none.</param>
+        internal static string MlineStyleFolder(string drawingFolder, string documents)
+        {
+            if (!string.IsNullOrEmpty(drawingFolder))
+            {
+                return drawingFolder;
+            }
+
+            if (!string.IsNullOrEmpty(documents))
+            {
+                return documents;
+            }
+
+            string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            return string.IsNullOrEmpty(profile) ? Path.GetTempPath() : profile;
         }
 
         /// <summary>Save: a style of the drawing written to a file of styles, the file's other styles kept.</summary>

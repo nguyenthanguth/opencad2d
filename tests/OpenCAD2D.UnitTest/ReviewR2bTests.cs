@@ -196,5 +196,43 @@ namespace OpenCAD2D.UnitTest
                 Assert.Null(CadArrays.Find(document.Database, each));
             }
         }
+
+        [Fact]
+        public void APathArrayWhoseInsertWasAlreadyTurned_StaysAnArrayMovedWithItsPath_AndKeepsItsTurn()
+        {
+            CadDocument document = PathArrayWithItsPath(out string handle, out string path);
+            document.ApplyEdit("turn", null, s =>
+            {
+                var now = (DxfBlockReference)s.Document.FindEntity(handle);
+                now.Rotation = 0.5;
+                CadArrays.Record record = CadArrays.Find(s.Database, now);
+                CadAssocArray array = CadArrays.ReadArray(s.Document, record, out _);
+                CadArrays.Rebuild(s.Document, record, array, now, array.SourceTurn());
+            });
+            Assert.Equal(0.5, ((DxfBlockReference)document.FindEntity(handle)).Rotation, 9);
+
+            Start(document, "MOVE", new[] { handle, path }, Enter, P(0, 0), P(0, 50));
+
+            var moved = (DxfBlockReference)document.FindEntity(handle);
+            Assert.NotNull(CadArrays.Find(document.Database, moved));
+            Assert.Equal(0.5, moved.Rotation, 9);
+            Assert.Equal(0.0, moved.Position.Y, 9);
+        }
+
+        [Fact]
+        public void TheFolderOfAMlineStyleFile_IsTheDrawings_ElseDocuments_ElseAFixedPlace_NeverTheWorkingFolder()
+        {
+            Assert.Equal(@"D:\plans", CadCommands.MlineStyleFolder(@"D:\plans", @"C:\Users\u\Documents"));
+            Assert.Equal(@"C:\Users\u\Documents", CadCommands.MlineStyleFolder(null, @"C:\Users\u\Documents"));
+
+            string fallback = CadCommands.MlineStyleFolder(null, string.Empty);
+
+            Assert.True(Path.IsPathRooted(fallback));
+            Assert.NotEqual(
+                Path.GetFullPath(Directory.GetCurrentDirectory()),
+                Path.GetFullPath(fallback),
+                StringComparer.OrdinalIgnoreCase
+            );
+        }
     }
 }
