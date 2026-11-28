@@ -291,11 +291,14 @@ The presenter opens a DWG of AutoCAD 2000 to 2018 as it opens a DXF, read by the
   `plan.bak` beside it (for `plan.dxf` and for `plan.dwg`), as AutoCAD does with ISAVEBAK 1, its start; ISAVEBAK 0 keeps none. ISAVEBAK
   is kept in Global settings (`saveBackup` in the settings file; the dialog has no box for it yet), so every drawing and session
   follows it. A `.bak` that is read-only is cleared and replaced; one another program holds is left, and the save is made without a
-  backup. The API `CadDocument.SaveAs` and `Save`, which MCP and Remote use, keep no `.bak`. A typed SAVEAS and QSAVE of a drawing with no
+  backup. A file another program holds open is still written, by copying the finished file over it, the old one copied to `plan.bak`.
+  Remote and the MCP attached to the app save through the window's Save As and follow ISAVEBAK; only the MCP's local backend and
+  plugin code calling the public `CadDocument.SaveAs` and `Save` keep no `.bak`. Known limit: a DXF is written through a stream, so
+  `DxfDatabase.Filename` keeps the old path after a Save As to another folder (a plugin reading `DxfBlock.XrefStatus` then checks
+  relative external references against the old folder until the drawing is opened again). A typed SAVEAS and QSAVE of a drawing with no
   file ask, FILEDIA 0 or no window, "A drawing with this name already exists." and "Do you want to replace it? &lt;N&gt;:" where the file
   is there, and DXFOUT asks it after its settings; only Y writes (the dialogs ask it themselves). A SAVEAS to the drawing's own file does
-  not ask, as AutoCAD 2021's does not. A save also
-  writes the editing time and the user's timer into the file, which TIME then counts on from.
+  not ask, as AutoCAD 2021's does not. A save also writes the editing time and the user's timer into the file, which TIME then counts on from.
 - What the version could not hold is said after "Saved plan.dxf.", a sentence each (`CadDocument.LeftOutOfDxf`): "Left out of
   the drawing, which AC1015 cannot hold as it is: 3DSOLID 2, VISUALSTYLE 24." or "Replaced by the block each is drawn with,
   written as AC1015 cannot write it: ACAD_TABLE 2.".

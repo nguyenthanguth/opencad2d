@@ -351,22 +351,19 @@ namespace OpenCAD2D
                         );
                         RestoreFromBackup(target, backup);
 
-                        // A .bak that cannot be replaced is deleted and the replace tried again; where the file itself is
-                        // read-only the .bak is not the trouble, and it stays.
-                        if (
-                            attempt == 0
-                            && File.Exists(target)
-                            && (File.GetAttributes(target) & FileAttributes.ReadOnly) == 0
-                        )
-                        {
-                            CadSettingsFile.Discard(backup);
-                        }
-                        else
+                        // The old .bak is deleted and the replace tried again only where the .bak is the trouble: it cannot
+                        // be opened for writing. Where the file is held or read-only the .bak stays, and is the old file's
+                        // copy for the fallback below.
+                        if (attempt != 0 || !File.Exists(target) || !File.Exists(backup) || CanWrite(backup))
                         {
                             break;
                         }
+
+                        CadSettingsFile.Discard(backup);
                     }
                 }
+
+                KeepCopy(target, backup);
             }
 
             if (!File.Exists(target))
@@ -377,6 +374,40 @@ namespace OpenCAD2D
 
             // Replaced, or, where that is refused, copied over; the old file stays where this throws.
             CadSettingsFile.Replace(temporary, target);
+        }
+
+        /// <summary>Whether a file can be opened for writing, by this program alone.</summary>
+        private static bool CanWrite(string path)
+        {
+            try
+            {
+                using (new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.None)) { }
+
+                return true;
+            }
+            catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Keeps the old file as the .bak by copying it, where the replace that would have kept it was refused and the new file is to
+        /// be copied over the old: the backup is made as well as it can be, and a save never fails for it.
+        /// </summary>
+        private static void KeepCopy(string target, string backup)
+        {
+            try
+            {
+                File.Copy(target, backup, true);
+            }
+            catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
+            {
+                GeometryHelperLog.Warn(
+                    "CadDrawingFile: " + target + " could not be copied to " + backup + ".",
+                    exception
+                );
+            }
         }
 
         /// <summary>Puts the .bak back as the file where a replace that failed half way left the file missing and the .bak holding it.</summary>

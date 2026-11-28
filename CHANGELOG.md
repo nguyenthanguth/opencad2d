@@ -9,9 +9,11 @@ Older versions, from 2.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   file as it was (the old way left a truncated file and no other copy). Where the replace is refused (a file another program holds) the
   finished file is copied over, as a plain write would, so a save never fails where the old way worked; a drawing that is a symbolic link
   is written where it leads. QSAVE, SAVEAS and SAVE keep the old file as `plan.bak` beside it, for a DXF and a DWG, as AutoCAD does with
-  ISAVEBAK 1 (a read-only `plan.bak` is cleared and replaced; one another program holds is left and the save made without a backup,
-  said in the log). **NEW.** ISAVEBAK (1 at the start, 0 for no backup) is kept in Global settings (`saveBackup`), as AutoCAD keeps it in
-  its registry, so every drawing and session follows it; the API `CadDocument.SaveAs`/`Save` used by MCP and Remote keeps no `.bak`.
+  ISAVEBAK 1 (a read-only `plan.bak` is cleared and replaced; one another program holds is left and the save made without a
+  backup, said in the log). **NEW.** ISAVEBAK (1 at the start, 0 for no backup) is kept in Global settings (`saveBackup`), as AutoCAD keeps it in
+  its registry, so every drawing and session follows it, and so do the saves Remote and the MCP attached to the app make (they go
+  through the window's Save As); only the MCP's local backend and plugin code calling `CadDocument.Save`/`SaveAs` keep no `.bak`.
+  A file another program holds open is still written, by copying the finished file over it, with the old one copied to `plan.bak`.
   DXFOUT, the autosave copy and the other drawing writers (WBLOCK, the transmittal) are atomic too.
 - **FIXED.** A typed SAVEAS (FILEDIA 0 or no window), QSAVE of a drawing with no file, and DXFOUT onto a file that is there now ask
   "A drawing with this name already exists." and "Do you want to replace it? <N>:" and write only on Yes, as AutoCAD 2021 does (checked in

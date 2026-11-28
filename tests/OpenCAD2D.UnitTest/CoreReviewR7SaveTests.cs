@@ -124,11 +124,13 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void AFileAnotherProgramHoldsOpenForWriting_IsStillWritten_ByCopyingTheFinishedFileOver()
+        public void AFileAnotherProgramHolds_IsStillWritten_ByCopyingTheFinishedFileOver_TheOldOneKeptAsTheBak()
         {
             string folder = NewFolder();
             string path = Path.Combine(folder, "plan.dxf");
+            string bak = Path.Combine(folder, "plan.bak");
             File.WriteAllText(path, "old");
+            File.WriteAllText(bak, "older");
 
             using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
             {
@@ -136,7 +138,11 @@ namespace OpenCAD2D.UnitTest
             }
 
             Assert.Equal("new", File.ReadAllText(path));
-            Assert.Equal(new[] { "plan.dxf" }, Directory.GetFiles(folder).Select(Path.GetFileName));
+            Assert.Equal("old", File.ReadAllText(bak));
+            Assert.Equal(
+                new[] { "plan.bak", "plan.dxf" },
+                Directory.GetFiles(folder).Select(Path.GetFileName).OrderBy(n => n, StringComparer.Ordinal)
+            );
         }
 
         [Fact]
