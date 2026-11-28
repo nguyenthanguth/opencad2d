@@ -681,12 +681,52 @@ namespace OpenCAD2D
             answer = answer.Length > 1 && answer[0] == '_' ? answer.Substring(1) : answer;
             string found = Match(Keywords, answer);
 
-            if (found != null || _hidden.Count == 0)
+            if (found == null && _hidden.Count > 0)
             {
-                return found;
+                found = Match(_hidden, answer);
             }
 
-            return Match(_hidden, answer);
+            return found ?? MatchAbbreviated(answer);
+        }
+
+        // For each keyword, the shortest start of it that is enough, as an initget keyword with a comma gives ("LTYPE,LT").
+        private IReadOnlyList<string> _abbreviated = Array.Empty<string>();
+        private IReadOnlyList<string> _abbreviations = Array.Empty<string>();
+
+        /// <summary>
+        /// Gives the prompt the abbreviations of keywords, one for each in the same order, null for a keyword with none. The
+        /// keywords may be the ones the prompt shows or those it takes without showing (<see cref="Hiding"/>, as a selection does).
+        /// </summary>
+        internal CadPrompt Abbreviating(IReadOnlyList<string> keywords, IReadOnlyList<string> abbreviations)
+        {
+            _abbreviated = keywords ?? Array.Empty<string>();
+            _abbreviations = abbreviations ?? Array.Empty<string>();
+            return this;
+        }
+
+        /// <summary>
+        /// The keyword whose abbreviation an answer reaches: an answer that is a start of the keyword and no shorter than the
+        /// abbreviation, so that LT, LTY, LTYP and LTYPE all name <c>LTYPE,LT</c>. An abbreviation that is no start of its keyword
+        /// is not taken, as AutoCAD does not take it.
+        /// </summary>
+        private string MatchAbbreviated(string answer)
+        {
+            for (int i = 0; i < _abbreviated.Count && i < _abbreviations.Count; i++)
+            {
+                string abbreviation = _abbreviations[i];
+
+                if (
+                    !string.IsNullOrEmpty(abbreviation)
+                    && answer.Length >= abbreviation.Length
+                    && _abbreviated[i].StartsWith(abbreviation, StringComparison.OrdinalIgnoreCase)
+                    && _abbreviated[i].StartsWith(answer, StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    return _abbreviated[i];
+                }
+            }
+
+            return null;
         }
 
         /// <summary>The keyword of a list an answer names: its capital letters first, as AutoCAD reads them, then the whole word, then a longer start of one.</summary>

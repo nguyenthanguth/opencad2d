@@ -129,6 +129,9 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.False(args.Cancel);
             Assert.Equal(4, CadDocument.Open(model.Document.FileName).EntityCount);
 
+            // Another program may still stop the session: the drawing is not let go.
+            Assert.True(model.HasDocument);
+
             // With nothing to save nothing is asked.
             model.AskSaveAll = documents => throw new InvalidOperationException("asked");
             args = SessionEnding();

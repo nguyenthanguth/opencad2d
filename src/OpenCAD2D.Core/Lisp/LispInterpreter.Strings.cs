@@ -84,13 +84,20 @@ namespace OpenCAD2D.Lisp
             return false;
         }
 
+        /// <summary>
+        /// Whether the text from <paramref name="t"/> matches the pattern from <paramref name="p"/>. Every element of a pattern but
+        /// <c>*</c> takes exactly one character, so a <c>*</c> need only go back to the last one: the text is read once for each
+        /// place that star can start, not once for each way the stars can split it, and a pattern of six stars on 200 characters
+        /// is answered at once.
+        /// </summary>
         private static bool WildcardAt(string text, int t, string pattern, int p)
         {
-            while (p < pattern.Length)
-            {
-                char c = pattern[p];
+            int starPattern = -1;
+            int starText = 0;
 
-                if (c == '*')
+            while (true)
+            {
+                if (p < pattern.Length && pattern[p] == '*')
                 {
                     while (p < pattern.Length && pattern[p] == '*')
                     {
@@ -102,96 +109,94 @@ namespace OpenCAD2D.Lisp
                         return true;
                     }
 
-                    for (int k = t; k <= text.Length; k++)
+                    starPattern = p;
+                    starText = t;
+                    continue;
+                }
+
+                if (p == pattern.Length)
+                {
+                    if (t == text.Length)
                     {
-                        if (WildcardAt(text, k, pattern, p))
-                        {
-                            return true;
-                        }
+                        return true;
+                    }
+                }
+                else if (t < text.Length)
+                {
+                    int next = p;
+
+                    if (MatchesOne(text[t], pattern, ref next))
+                    {
+                        p = next;
+                        t++;
+                        continue;
+                    }
+                }
+
+                // No match here: the last star takes one more character, or there is no star to do it.
+                if (starPattern < 0 || starText >= text.Length)
+                {
+                    return false;
+                }
+
+                starText++;
+                t = starText;
+                p = starPattern;
+            }
+        }
+
+        /// <summary>
+        /// Whether a character is the one the element of a pattern at <paramref name="p"/> (not a <c>*</c>) stands for; on return
+        /// <paramref name="p"/> is the place after the element, the whole set of a <c>[...]</c> or the quoted character of a reverse quote.
+        /// </summary>
+        private static bool MatchesOne(char ch, string pattern, ref int p)
+        {
+            char c = pattern[p];
+            bool matches;
+
+            switch (c)
+            {
+                case '?':
+                    matches = true;
+                    break;
+                case '#':
+                    matches = ch >= '0' && ch <= '9';
+                    break;
+                case '@':
+                    matches = char.IsLetter(ch);
+                    break;
+                case '.':
+                    matches = !char.IsLetterOrDigit(ch);
+                    break;
+                case '`':
+                    if (p + 1 < pattern.Length)
+                    {
+                        p++;
                     }
 
-                    return false;
-                }
+                    matches = ch == pattern[p];
+                    break;
+                case '[':
+                    int close = pattern.IndexOf(']', p + 1);
 
-                if (t >= text.Length)
-                {
-                    return false;
-                }
+                    if (close < 0)
+                    {
+                        matches = ch == c;
+                    }
+                    else
+                    {
+                        matches = InSet(ch, pattern.Substring(p + 1, close - p - 1));
+                        p = close;
+                    }
 
-                char ch = text[t];
-
-                switch (c)
-                {
-                    case '?':
-                        break;
-                    case '#':
-                        if (ch < '0' || ch > '9')
-                        {
-                            return false;
-                        }
-
-                        break;
-                    case '@':
-                        if (!char.IsLetter(ch))
-                        {
-                            return false;
-                        }
-
-                        break;
-                    case '.':
-                        if (char.IsLetterOrDigit(ch))
-                        {
-                            return false;
-                        }
-
-                        break;
-                    case '`':
-                        if (p + 1 < pattern.Length)
-                        {
-                            p++;
-                        }
-
-                        if (ch != pattern[p])
-                        {
-                            return false;
-                        }
-
-                        break;
-                    case '[':
-                        int close = pattern.IndexOf(']', p + 1);
-
-                        if (close < 0)
-                        {
-                            if (ch != c)
-                            {
-                                return false;
-                            }
-                        }
-                        else
-                        {
-                            if (!InSet(ch, pattern.Substring(p + 1, close - p - 1)))
-                            {
-                                return false;
-                            }
-
-                            p = close;
-                        }
-
-                        break;
-                    default:
-                        if (ch != c)
-                        {
-                            return false;
-                        }
-
-                        break;
-                }
-
-                p++;
-                t++;
+                    break;
+                default:
+                    matches = ch == c;
+                    break;
             }
 
-            return t == text.Length;
+            p++;
+            return matches;
         }
 
         private static bool InSet(char ch, string set)

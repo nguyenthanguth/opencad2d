@@ -96,6 +96,12 @@ namespace OpenCAD2D.Remote
     /// </summary>
     internal static class RemoteJson
     {
+        /// <summary>
+        /// The deepest nesting of objects and arrays <see cref="Parse"/> takes, 256: no message or file of the app nests more
+        /// than about ten, and a reader that recursed without a limit would end the whole app on a stack overflow.
+        /// </summary>
+        public const int MaxDepth = 256;
+
         /// <summary>Writes a value as JSON text.</summary>
         public static string Write(object value)
         {
@@ -114,7 +120,7 @@ namespace OpenCAD2D.Remote
             }
 
             int at = 0;
-            object value = ReadValue(text, ref at);
+            object value = ReadValue(text, ref at, 0);
             Skip(text, ref at);
 
             if (at != text.Length)
@@ -237,7 +243,7 @@ namespace OpenCAD2D.Remote
             }
         }
 
-        private static object ReadValue(string text, ref int at)
+        private static object ReadValue(string text, ref int at, int depth)
         {
             Skip(text, ref at);
 
@@ -247,6 +253,11 @@ namespace OpenCAD2D.Remote
             }
 
             char c = text[at];
+
+            if ((c == '{' || c == '[') && depth >= MaxDepth)
+            {
+                throw new FormatException("The JSON text nests deeper than " + MaxDepth + " levels, at " + at + ".");
+            }
 
             if (c == '{')
             {
@@ -266,7 +277,7 @@ namespace OpenCAD2D.Remote
                     string name = ReadString(text, ref at);
                     Skip(text, ref at);
                     Expect(text, ref at, ':');
-                    o.Set(name, ReadValue(text, ref at));
+                    o.Set(name, ReadValue(text, ref at, depth + 1));
                     Skip(text, ref at);
 
                     if (at < text.Length && text[at] == ',')
@@ -294,7 +305,7 @@ namespace OpenCAD2D.Remote
 
                 while (true)
                 {
-                    a.Add(ReadValue(text, ref at));
+                    a.Add(ReadValue(text, ref at, depth + 1));
                     Skip(text, ref at);
 
                     if (at < text.Length && text[at] == ',')

@@ -201,7 +201,7 @@ namespace OpenCAD2D.Wpf
             SheetSetGridRow prompt = Row("Prompt for Template");
             Commit(set =>
             {
-                CadSheetSubset parent = (CadSheetSubset)set.Find(_parentId);
+                CadSheetSubset parent = Part<CadSheetSubset>(set, _parentId, "subset");
                 CadSheetSubset subset;
                 if (_subsetId == null)
                 {
@@ -209,7 +209,7 @@ namespace OpenCAD2D.Wpf
                 }
                 else
                 {
-                    subset = (CadSheetSubset)set.Find(_subsetId);
+                    subset = Part<CadSheetSubset>(set, _subsetId, "subset");
                     if (!string.Equals(subset.Name, name, StringComparison.Ordinal))
                     {
                         subset.Name = name;

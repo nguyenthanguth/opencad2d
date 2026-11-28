@@ -203,7 +203,7 @@ namespace OpenCAD2D.Wpf
             MainViewModel model = null;
             bool running = false;
             var forwarded = new CadForwardedFiles(
-                () => running && !model.IsOpening && !ComponentDispatcher.IsThreadModal,
+                () => running && !model.IsOpening && !model.IsSaving && !ComponentDispatcher.IsThreadModal,
                 p => model.Open(p)
             );
             string channelName = CadLaunchChannel.NameFor(AppName);
@@ -363,7 +363,10 @@ namespace OpenCAD2D.Wpf
             Action retry = forwarded.Retry;
             model.PropertyChanged += (s, e) =>
             {
-                if (e.PropertyName == nameof(MainViewModel.IsOpening))
+                if (
+                    e.PropertyName == nameof(MainViewModel.IsOpening)
+                    || e.PropertyName == nameof(MainViewModel.IsSaving)
+                )
                 {
                     ui.BeginInvoke(DispatcherPriority.Background, retry);
                 }
@@ -423,13 +426,13 @@ namespace OpenCAD2D.Wpf
         /// <summary>
         /// The handler of <see cref="Application.SessionEnding"/>: Windows logging off, shutting down or restarting does not close
         /// the window, so its question is asked here. The drawings with changes not saved are asked about once
-        /// (<see cref="MainViewModel.ConfirmExit"/>), and the end of the session is cancelled where the user answers Cancel,
+        /// (<see cref="MainViewModel.AskSaveBeforeExit"/>, which lets no drawing go, as another program may still stop the session), and the end of the session is cancelled where the user answers Cancel,
         /// or a save fails.
         /// </summary>
         /// <param name="model">The view model of the window.</param>
         /// <returns>The handler.</returns>
         internal static SessionEndingCancelEventHandler SessionEndingHandler(MainViewModel model) =>
-            (s, e) => e.Cancel = !model.ConfirmExit();
+            (s, e) => e.Cancel = !model.AskSaveBeforeExit();
 
         /// <summary>
         /// Brings the window to the front for a drawing handed over: restored if minimized, then activated. The start that

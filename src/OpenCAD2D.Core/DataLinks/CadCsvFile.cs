@@ -250,7 +250,7 @@ namespace OpenCAD2D
             }
             catch (ArgumentException)
             {
-                return Encoding.Default.GetString(bytes);
+                return (CadCodePages.System() ?? Encoding.Default).GetString(bytes);
             }
         }
     }

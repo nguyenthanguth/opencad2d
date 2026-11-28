@@ -128,7 +128,11 @@ namespace OpenCAD2D.Wpf
 
         private void OnOk(object sender, RoutedEventArgs e)
         {
-            Model.Close(CadDialogAction.Ok);
+            if (!Model.Close(CadDialogAction.Ok))
+            {
+                return;
+            }
+
             DialogResult = true;
         }
 

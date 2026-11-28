@@ -512,6 +512,12 @@ namespace OpenCAD2D.Wpf
         /// <returns>What came of it; null with no result highlighted.</returns>
         public CadEditResult Replace()
         {
+            // A row clicked after the text or an option changed is of the old search: search again before replacing.
+            if (_searched == null)
+            {
+                Search();
+            }
+
             if (_current == null && !FindNext())
             {
                 return null;
@@ -596,10 +602,12 @@ namespace OpenCAD2D.Wpf
             _searched = _findWhat;
         }
 
-        /// <summary>The text or an option changed: the next Find Next searches again.</summary>
+        /// <summary>The text or an option changed: the result highlighted is no longer one of this search, and the next Find Next or Replace searches again.</summary>
         private void Changed()
         {
             _searched = null;
+            Results.Clear();
+            Current = null;
         }
     }
 }

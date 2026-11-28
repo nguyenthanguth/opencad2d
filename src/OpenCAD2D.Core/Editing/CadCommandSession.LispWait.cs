@@ -311,7 +311,7 @@ namespace OpenCAD2D
 
                     while (ask.Kind != LispAskKind.Pause)
                     {
-                        CadPrompt prompt = LispPrompt(ask, first);
+                        CadPrompt prompt = LispPrompt(ask, first).Abbreviating(ask.Keywords, ask.Abbreviations);
                         first = false;
                         _lispAsk = ask;
                         _lispAskPrompt = prompt;

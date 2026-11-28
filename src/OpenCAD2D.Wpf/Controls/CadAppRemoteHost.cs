@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using System.Windows.Threading;
 using SkiaSharp;
 
@@ -64,7 +65,38 @@ namespace OpenCAD2D.Wpf
 
         public void Close(CadDocument document) => _model.CloseForRemote(document);
 
-        public void Invoke(Action action) => _dispatcher.Invoke(action, DispatcherPriority.Normal);
+        public void Invoke(Action action)
+        {
+            if (_dispatcher.CheckAccess())
+            {
+                _dispatcher.Invoke(action, DispatcherPriority.Normal);
+                return;
+            }
+
+            // The meter of a save lets the window's thread run what is queued on it while the file is written; the work waits
+            // for the save to end, asked again every few milliseconds, rather than change the drawing half written.
+            bool ran = false;
+
+            while (!ran)
+            {
+                _dispatcher.Invoke(
+                    () =>
+                    {
+                        if (!_model.IsSaving)
+                        {
+                            ran = true;
+                            action();
+                        }
+                    },
+                    DispatcherPriority.Normal
+                );
+
+                if (!ran)
+                {
+                    Thread.Sleep(10);
+                }
+            }
+        }
 
         public bool IsOwnerThread() => _dispatcher.CheckAccess();
 
