@@ -4,6 +4,29 @@ Older versions, from 2.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** The Intersection snap no longer shows at the sample points of a spline or an ellipse: two pieces of one curve drawn
+  in pieces that meet end to end are not a crossing (an ellipse 200 by 100 gave Intersection at any of its 180 sample points
+  under the cursor). A spline that crosses itself still gives Intersection at the crossing, and so does any other object
+  crossing the curve.
+- **FIXED.** Starting a command (a ribbon button, or a `^C^C` macro) while an AutoLISP form waits at another command's prompt now
+  ends that command too, with its `*Cancel*` and the close of its undo step; before, the form ended and the next command ran inside
+  the first one's undo step (LINE, `(getpoint)`, then CIRCLE and U took back the line as well).
+- **FIXED.** A wild-card pattern with a range back to front (`[Z-A]`) or an empty set (`[~]`) no longer raises an error in Quick
+  Select, the Layer Translator filter, FIND, -PURGE and the other commands that take a pattern: `[Z-A]` matches nothing, `[~]` any one
+  character, and `^` inside a set is a letter like the others.
+- **FIXED.** SELECTSIMILAR with Name on takes the references of a dynamic block in any state, as AutoCAD does: it compared the
+  anonymous block names (`*U12`, `*U13`), so a stretched DOOR was not like the unstretched one.
+- **FIXED.** FILTER's Text Height of an MTEXT is its letter height (group 40), not the height of its box (group 46, 0 for most):
+  an MTEXT of 2.5 mm letters with no box height passed `Text Height = 2.5` for none of the objects, and Add Selected Object wrote
+  `Text Height = 0.0000` for it.
+- **FIXED.** LAYOFF, LAYFRZ, `(nentsel)` and the snaps of plugins no longer reach an object inside a block that is not drawn (on a
+  frozen or switched-off layer, layer 0 taking the layer of the reference it is in, or invisible): picking the visible line over a
+  circle of 1 mm radius on a frozen layer turned off the circle's layer, not the line's.
+- **FIXED.** A filter.nfl whose element holds text where a number is needed, or a group code past 2 147 483 647, now gives "Syntax error
+  in Named Filter List file.  Delete filter.nfl." and FILTER goes on, instead of failing every time it is used.
+- **FIXED.** The preview of Add Vertex with Copy (and of Base point in the grip menu's Lengthen, Radius and similar items) is drawn
+  again at once after Undo, a vertex added or a new base point, where it showed the drawing as it was until the mouse moved.
+
 ## 2.1.0 (2026-11-28)
 
 - **NEW.** SHAREDOWNLOAD and the From Share button (Manage tab, Applications) show Download from Share: paste a tool's link

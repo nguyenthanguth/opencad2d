@@ -87,7 +87,13 @@ namespace OpenCAD2D.Lisp
                 return LispInterpreter.ListOf(new object[] { new LispEntityName(attribute.Handle), items[1] });
             }
 
-            DxfEntity inner = CadDocument.FindNestedPick(top, world, session.PickAperture, true);
+            DxfEntity inner = CadDocument.FindNestedPick(
+                session.Document.Database,
+                top,
+                world,
+                session.PickAperture,
+                true
+            );
             var chain = new List<DxfBlockReference>();
 
             if (inner == null || ReferenceEquals(inner, top) || !PathTo(top, inner, chain, 0))

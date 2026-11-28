@@ -130,6 +130,8 @@ namespace OpenCAD2D
                     || exception is ArgumentException
                     || exception is InvalidOperationException
                     || exception is ArgumentOutOfRangeException
+                    || exception is IndexOutOfRangeException
+                    || exception is OverflowException
                 )
             {
                 return NflSyntaxError;

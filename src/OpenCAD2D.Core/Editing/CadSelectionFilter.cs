@@ -79,7 +79,7 @@ namespace OpenCAD2D
         /// </summary>
         public string FilePath { get; set; }
 
-        /// <summary>Gets the names of the lists saved, <see cref="Unnamed"/> first, the others in ordinal order.</summary>
+        /// <summary>Gets the names of the lists saved, <see cref="Unnamed"/> first, the others in alphabetical order, capitals and small letters alike ("alpha" before "Beta").</summary>
         public IReadOnlyList<string> Names
         {
             get

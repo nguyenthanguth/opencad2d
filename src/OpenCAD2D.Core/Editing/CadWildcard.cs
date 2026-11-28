@@ -86,14 +86,7 @@ namespace OpenCAD2D
 
                         string inside = text.Substring(i + 1, close - i - 1);
                         bool not = inside.StartsWith("~", StringComparison.Ordinal);
-                        part.Append(not ? "[^" : "[");
-
-                        foreach (char member in not ? inside.Substring(1) : inside)
-                        {
-                            part.Append(member == '-' ? "-" : Regex.Escape(member.ToString()).Replace("]", "\\]"));
-                        }
-
-                        part.Append(']');
+                        part.Append(SetOf(not ? inside.Substring(1) : inside, not));
                         i = close;
                         break;
                     default:
@@ -123,5 +116,45 @@ namespace OpenCAD2D
                 | (ignoreCase ? RegexOptions.IgnoreCase : RegexOptions.None);
             return new Regex(all.ToString(), options);
         }
+
+        /// <summary>
+        /// The regular expression of one bracket set, <paramref name="members"/> being the text between the brackets
+        /// without a leading ~. A range runs from the character before a dash to the one after it; a range written back to
+        /// front ([Z-A]) holds no character, and a set left with none matches no character ([Z-A]) or, negated
+        /// ([~] and [~Z-A]), any one character, so that no pattern a user types is refused.
+        /// </summary>
+        private static string SetOf(string members, bool not)
+        {
+            var set = new StringBuilder();
+
+            for (int k = 0; k < members.Length; k++)
+            {
+                if (k + 2 < members.Length && members[k + 1] == '-')
+                {
+                    if (members[k] <= members[k + 2])
+                    {
+                        set.Append(MemberOf(members[k])).Append('-').Append(MemberOf(members[k + 2]));
+                    }
+
+                    k += 2;
+                    continue;
+                }
+
+                set.Append(MemberOf(members[k]));
+            }
+
+            if (set.Length == 0)
+            {
+                return not ? "." : "(?!)";
+            }
+
+            return (not ? "[^" : "[") + set + "]";
+        }
+
+        /// <summary>One character as a member of a regular expression set.</summary>
+        private static string MemberOf(char member) =>
+            member == '-' || member == '^' || member == ']' || member == '[' || member == '\\'
+                ? "\\" + member
+                : Regex.Escape(member.ToString());
     }
 }

@@ -197,13 +197,13 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>The name an object carries: the block of an insert, the pattern of a hatch; empty for an object with none.</summary>
+        /// <summary>The name an object carries: the block of an insert (a dynamic block's own name, not its anonymous one), the pattern of a hatch; empty for an object with none.</summary>
         private static string NameOf(DxfEntity entity)
         {
             switch (entity)
             {
                 case DxfBlockReference insert:
-                    return insert.Name ?? string.Empty;
+                    return CadDynamicBlocks.NameOf(insert) ?? string.Empty;
                 case DxfHatch hatch:
                     return hatch.PatternName ?? string.Empty;
                 default:

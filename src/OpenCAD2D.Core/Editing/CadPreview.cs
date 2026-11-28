@@ -26,6 +26,7 @@ namespace OpenCAD2D
         private readonly Func<CadInput, IEnumerable<DxfEntity>> _make;
         private readonly Func<CadInput, IReadOnlyList<Affine2>> _moves;
         private Func<CadInput, IReadOnlyList<DisplayItem2>> _drawn;
+        private Action _forget;
         private bool _fades;
         private bool _swaps;
         private DisplayBuilder _builder;
@@ -351,6 +352,7 @@ namespace OpenCAD2D
             IReadOnlyList<DisplayItem2> drawn = NoItems;
             return new CadPreview(c.Session, null, null, null, true)
             {
+                _forget = () => last = null,
                 _drawn = input =>
                 {
                     if (last.HasValue && last.Value.IsEqualTo(input.Point, Exactly))
@@ -401,6 +403,12 @@ namespace OpenCAD2D
                 },
             };
         }
+
+        /// <summary>
+        /// Drops the drawing a <see cref="Reshaping"/> preview kept for the last cursor point, for the next to be made anew: the
+        /// drawing or the base point it was made from has changed while the cursor stood still. Does nothing for another preview.
+        /// </summary>
+        internal void Forget() => _forget?.Invoke();
 
         /// <summary>A preview of one entity made from the answer a point picked at the cursor gives; null from the maker previews nothing.</summary>
         internal static CadPreview MakingOne(CadCommandContext c, Func<CadInput, DxfEntity> make, bool band = false) =>

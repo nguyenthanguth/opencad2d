@@ -319,7 +319,7 @@ namespace OpenCAD2D
         /// </summary>
         public CadUcs Ucs => Document.Ucs.Working;
 
-        /// <summary>Starts a command by its name or alias, ending any command running first as Esc would.</summary>
+        /// <summary>Starts a command by its name or alias, ending any command running first as Esc would, as often as it takes (a form waiting at its prompt, then the command it interrupted).</summary>
         /// <param name="typed">The name or alias: MOVE, M.</param>
         /// <returns>False, with "Unknown command" in the history, where the registry knows no such command; false, with "Not
         /// allowed in the Block Editor.", for a command that leaves the block while the Block Editor is open (BEDIT, XREF,
@@ -334,10 +334,7 @@ namespace OpenCAD2D
                 CancelLisp();
             }
 
-            if (IsRunning)
-            {
-                Escape();
-            }
+            EscapeAll();
 
             string name = (typed ?? string.Empty).Trim();
             Write("Command: " + name);
@@ -1330,6 +1327,20 @@ namespace OpenCAD2D
             ForgetGrRead();
             Write(Prompt != null && !Prompt.IsWaiting ? Prompt.Echo("*Cancel*") : "*Cancel*");
             Finish(CadCommandOutcome.Cancelled);
+        }
+
+        /// <summary>
+        /// Esc until no command runs, as AutoCAD's <c>^C^C</c> gets out of a nested state. One Esc ends only the form of AutoLISP
+        /// that waits at another command's prompt and puts that command back; the command then gets its own Esc, its
+        /// <c>*Cancel*</c> and the close of its undo step, rather than being overwritten by the next one. The loop is bounded: five
+        /// commands of transparent nesting and a form waiting each take one Esc.
+        /// </summary>
+        private void EscapeAll()
+        {
+            for (int guard = 0; guard < 16 && (IsRunning || _lispText != null); guard++)
+            {
+                Escape();
+            }
         }
 
         /// <summary>Writes a line into the history.</summary>
