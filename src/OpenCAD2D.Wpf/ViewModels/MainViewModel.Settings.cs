@@ -222,15 +222,19 @@ namespace OpenCAD2D.Wpf
             SettingsApplied?.Invoke(this, EventArgs.Empty);
         }
 
+        private readonly HashSet<string> _autosaveCopies = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
         /// <summary>
-        /// Saves a copy of each open drawing that has a file and changes not saved, as AutoCAD's autosave does: beside the file,
-        /// named plan.autosave.dxf for plan.dxf and plan.dwg.autosave.dxf for plan.dwg, so that the two in one folder keep
-        /// copies of their own; there is one copy of a drawing, written over at each autosave, and the user's file itself is
-        /// never written. With <see cref="GlobalSettings.AutosaveFormat"/> DWG the copy is plan.autosave.dwg, written by the DWG
-        /// writer in the version the drawing is saved as (AutoCAD 2018 where it never was saved as a DWG); a drawing the DWG
-        /// writer refuses gets no copy that time, said in the log. The numbered copies older versions wrote
-        /// (plan.autosave1.dxf) are left where they are. A drawing with a command running, or with no file yet, is left for the
-        /// next time.
+        /// Saves a copy of each open drawing that has a file and changes not saved since its last copy, as AutoCAD's autosave
+        /// does: beside the file, named plan.autosave.dxf for plan.dxf and plan.dwg.autosave.dxf for plan.dwg (plan.dwt.autosave.dxf
+        /// for plan.dwt), so that those in one folder keep copies of their own; there is one copy of a drawing, written over at
+        /// each autosave, and the user's file itself is never written. With <see cref="GlobalSettings.AutosaveFormat"/> DWG the
+        /// copy is plan.autosave.dwg, written by the DWG writer in the version the drawing is saved as (AutoCAD 2018 where it
+        /// never was saved as a DWG); a drawing the DWG writer refuses gets no copy that time, said in the log. The numbered
+        /// copies older versions wrote (plan.autosave1.dxf) are left where they are. A drawing with a command running, with a
+        /// reference edited in place (its file would hold the working set's copies, as <see cref="SaveAs(string)"/> refuses),
+        /// with nothing changed since its last copy, or with no file yet, is left for the next time. A copy this run wrote is removed when the
+        /// drawing is saved or closed, as AutoCAD removes its .sv$ file.
         /// </summary>
         /// <returns>The copies written.</returns>
         public IReadOnlyList<string> Autosave()
@@ -246,22 +250,19 @@ namespace OpenCAD2D.Wpf
 
             foreach (
                 KnownFile file in _files
-                    .Values.Where(f => f.Document != null && f.Document.HasFile && f.Document.IsModified)
+                    .Values.Where(f =>
+                        f.Document != null && f.Document.HasFile && f.Document.IsModified && f.AutosaveDue
+                    )
                     .OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase)
             )
             {
-                if (file.Session.IsRunning || file.Document.IsInGroup)
+                if (file.Session.IsRunning || file.Document.IsInGroup || file.Document.RefEdit != null)
                 {
                     continue;
                 }
 
                 string path = file.Document.FileName;
-                string folder = System.IO.Path.GetDirectoryName(path);
-                // A DWG's copy keeps .dwg in its name, as plan.dxf's would be the same copy otherwise.
-                string name = path.EndsWith(".dwg", StringComparison.OrdinalIgnoreCase)
-                    ? System.IO.Path.GetFileName(path)
-                    : System.IO.Path.GetFileNameWithoutExtension(path);
-                string copy = System.IO.Path.Combine(folder, name + ".autosave" + (dwg ? ".dwg" : ".dxf"));
+                string copy = AutosaveCopy(path, dwg);
 
                 try
                 {
@@ -277,6 +278,8 @@ namespace OpenCAD2D.Wpf
                         CadDrawingFile.Save(file.Document.Database, copy, version, null, null);
                     }
 
+                    file.AutosaveDue = false;
+                    _autosaveCopies.Add(copy);
                     written.Add(copy);
                 }
                 catch (Exception ex)
@@ -295,6 +298,51 @@ namespace OpenCAD2D.Wpf
             }
 
             return written;
+        }
+
+        /// <summary>
+        /// The copy autosave keeps of a drawing's file: plan.autosave.dxf (or .dwg) for plan.dxf, and the whole name of any other
+        /// file kept in the copy's, plan.dwg.autosave.dxf for plan.dwg and plan.dwt.autosave.dxf for plan.dwt, as plan.dxf's
+        /// would be the same copy otherwise.
+        /// </summary>
+        private static string AutosaveCopy(string path, bool dwg)
+        {
+            string name = path.EndsWith(".dxf", StringComparison.OrdinalIgnoreCase)
+                ? System.IO.Path.GetFileNameWithoutExtension(path)
+                : System.IO.Path.GetFileName(path);
+            return System.IO.Path.Combine(
+                System.IO.Path.GetDirectoryName(path),
+                name + ".autosave" + (dwg ? ".dwg" : ".dxf")
+            );
+        }
+
+        /// <summary>
+        /// Removes the copies this run of the app wrote of a file, in either format, where there are any; a copy an earlier run
+        /// left (after a crash) is kept for the Drawing Recovery Manager, and one that cannot be removed is left.
+        /// </summary>
+        private void DeleteAutosaveCopies(string path)
+        {
+            foreach (bool dwg in new[] { false, true })
+            {
+                string copy = AutosaveCopy(path, dwg);
+
+                if (!_autosaveCopies.Remove(copy))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    if (File.Exists(copy))
+                    {
+                        File.Delete(copy);
+                    }
+                }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                {
+                    GeometryHelperLog.Warn("MainViewModel: the autosave copy " + copy + " could not be removed.", ex);
+                }
+            }
         }
 
         /// <summary>

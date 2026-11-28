@@ -91,6 +91,42 @@ Older versions, from 2.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   with that cell passed over, where a data link to it failed with an out-of-memory error.
 - **FIXED.** Writing cells back into a workbook goes through a copy that replaces the workbook when whole, so a failure (a text
   with a control character no XML part can hold) leaves the workbook as it was, with its sheet.
+- **CHANGED.** `AttachReferenceViewModel.Close(CadDialogAction)` (OpenCAD2D.Wpf) now returns `bool`, false where OK was refused
+  (a scale typed as 0) and the dialog must stay open; it returned nothing before. Callers that ignore the result compile as they did.
+- **FIXED.** The Attach PDF Underlay dialog no longer rounds the scale the Unit box sets to two places: millimetres in a drawing
+  of metres gave `0.00`, which OK read as scale 1 (an underlay 1000 times too big), and inches in metres gave 0.03 for 0.0254.
+  The box shows four places and OK keeps the exact factor until the box is edited; the point, scale and rotation of the xref and
+  image Attach dialogs are kept whole the same way. A scale typed as 0 in an Attach dialog is refused with "Value must be positive
+  and nonzero." and the dialog stays open, where it was silently read as 1.
+- **FIXED.** BLOCK and WBLOCK keep the base point exactly as picked: after Pick point the dialog showed 1234.57, 987.65 for a point
+  at 1234.5678, 987.6543 and the block was made at the rounded point (up to 5 mm off in a drawing in metres). The point is read
+  from the boxes only where one was edited.
+- **FIXED.** FIND's Replace after Find what or an option was changed no longer replaces in the result found for the old text: it
+  searches again first, and with no match it records no undo step and leaves the drawing unmodified.
+- **FIXED.** OK and Apply in Global settings keep the recent files, command uses and plugin setting values recorded while the
+  dialog was open (by Remote, MCP or a tool), instead of putting back those it opened with.
+- **FIXED.** The sheet set dialogs say "The sheet is no longer in the sheet set." (or "subset") on OK when another copy took it out
+  of the file, instead of raising an error, and a sheet set file that cannot be read again as a dialog opens shows the set as it
+  was last read with a yellow notice instead of failing to open.
+- **FIXED.** A second drawing recovered from the same file (room.dxf opened twice after it was damaged, or room.dxf in two
+  folders), and a second BTESTBLOCK of one block, no longer replace the first without asking: the first, with its unsaved
+  changes, stays open and the second is titled and listed as "room.dxf (recovered 2)". A drawing given to the window under the key of one with
+  changes not saved is numbered the same way (a file already open with changes is shown, not opened twice), and one with none that it replaces is closed as CLOSE closes it (the extensions
+  told, AutoLISP's reactors raised and its files closed, the Xrefs let go).
+- **FIXED.** Save As, Ctrl+S and Save All write the drawing they were asked to save and keep the list right even when work queued
+  on the window's thread (a file handed over by a second start, the Remote channel) runs while the status bar's meter repaints: the
+  drawing shown at that moment was saved to the file chosen and the drawing asked about left the list. Work sent by Remote, the
+  MCP server or a Python tool, CLOSE and QUIT, and a file handed over by a second start now wait for a save to end, and the window
+  does not close in the middle of one.
+- **FIXED.** The settings file is no longer written for every command (Undo, Redo and Delete each wrote it): the commands used and
+  Recent Commands are written once a minute and when the window closes.
+- **FIXED.** A drawing opened in the background and stopped (Esc) after it was read now tells the extensions it is closed, as it
+  told them it opened.
+- **FIXED.** Autosave of plan.dwt (or plan.dws) and plan.dxf in one folder no longer write one copy: the copy of plan.dwt is
+  plan.dwt.autosave.dxf. Autosave leaves a drawing in a reference edit alone (its copy held the working set twice), writes a
+  drawing again only when it changed since its last copy, and removes the copy it wrote when the drawing is saved or closed.
+- **FIXED.** Quitting, and closing the window, let go of each drawing as CLOSE does: AutoLISP's `vlr-beginClose` reactors are raised,
+  the files a routine left open are closed and the extensions are told the drawing is closed.
 - **FIXED.** The Intersection snap no longer shows at the sample points of a spline or an ellipse: two pieces of one curve drawn
   in pieces that meet end to end are not a crossing (an ellipse 200 by 100 gave Intersection at any of its 180 sample points
   under the cursor). A spline that crosses itself still gives Intersection at the crossing, and so does any other object

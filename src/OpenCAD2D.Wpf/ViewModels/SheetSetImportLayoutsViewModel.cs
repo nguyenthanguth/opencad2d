@@ -237,7 +237,7 @@ namespace OpenCAD2D.Wpf
                 set =>
                 {
                     ids.Clear();
-                    var into = (CadSheetSubset)set.Find(_intoId);
+                    var into = Part<CadSheetSubset>(set, _intoId, "subset");
                     ids.AddRange(into.ImportLayouts(path, names, prefix).Select(s => s.Id));
                 },
                 new[] { path }

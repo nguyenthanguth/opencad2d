@@ -207,7 +207,7 @@ namespace OpenCAD2D.Wpf
             string layout = null;
             Commit(set =>
             {
-                var parent = (CadSheetSubset)set.Find(_parentId);
+                var parent = Part<CadSheetSubset>(set, _parentId, "subset");
                 int index = -1;
                 if (_afterId != null)
                 {

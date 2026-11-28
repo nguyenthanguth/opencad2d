@@ -204,14 +204,18 @@ area is being fixed.
 - [x] R5 DONE 2026-11-29 (R5 + R5b: 16 faults fixed in three review rounds; a maximized viewport never reaches a
       file, plot, publish or Remote copy; CTB pens by colour index). Core: layers, layouts, views and output (Layer*, CadLayerEditor*, LayoutTemplates, Viewports*, Views,
       ViewUtility, CadNamedViews, CadZoom, Plotting/, Pdf/, Export/, ImageOut, Wmf, SheetSets/, Ucs/, Raster/).
-- [ ] R6 Core: AutoLISP and DCL (Lisp/, Dcl/, CadCommandSession.Lisp*).
+- [x] R6 DONE 2026-11-29 (R6 + R6b: 22 faults fixed in two review rounds; entmod/entmakex never corrupt a record,
+      ANSI files on .NET 8, linear wcmatch; checked in accoreconsole). Core: AutoLISP and DCL (Lisp/, Dcl/, CadCommandSession.Lisp*).
 - [ ] R7 Core: the document and the rest of Editing (CadDocument.*, CadEditor*, CadEdits, undo, Recover, SaveAs,
       Purge*, Rename, SystemVariables, MoreVariables, Clipboard, Inquiry, MassProp, Status, Time, Units, Limits,
       Constraints/, Pgp*, Spell, Hyperlinks, Ole).
-- [ ] R8 Core: the other folders (Display/, Styles/, Fonts/, Linetypes/, Settings/, Plugins/, Remote/, Share/,
+- [x] R8 DONE 2026-11-29 (5 faults + 2 found on the way: JSON depth cap, Remote frames in chunks, settings/plugin
+      list/palettes written through a temp file with symlinks and held files handled, .bad copies). Core: the other folders (Display/, Styles/, Fonts/, Linetypes/, Settings/, Plugins/, Remote/, Share/,
       Security/, DataLinks/, Standards/, ToolPalettes/, Spatial/, Owners/).
-- [ ] R9 Wpf: MainViewModel and its partial files.
-- [ ] R10 Wpf: the other view models.
+- [x] R9 DONE 2026-11-29 (9 faults: a recovered drawing never replaces another, a save writes the drawing asked
+      for, settings written once a minute, autosave only when changed). Wpf: MainViewModel and its partial files.
+- [x] R10 DONE 2026-11-29 (5 faults: exact PDF/xref scale and BLOCK base point, Find and Replace, Global settings,
+      sheet set dialogs; numbers parse in the invariant culture throughout). Wpf: the other view models.
 - [ ] R11 Wpf: Controls A-L (dialogs and panels).
 - [ ] R12 Wpf: Controls M-Z, Controls/Dcl, Themes, Tools, Plugins, Rendering, the App.
 - [ ] R13 Mcp, Remote (client), Rendering (headless).
@@ -233,6 +237,16 @@ area is being fixed.
     fallback untested; the publish window's copy path untested in a window.
   - R5b: the bitonal TIFF check on display reads the whole file (needs a streaming TIFF directory reader); the PDF
     writer (fonts, subsetting, images), the PLOT/PAGESETUP prompts, CCITT and TiffPixels not reviewed.
+  - R6: angtos mode 4 at precision 0 near the axes (AutoCAD is irregular there); entmod of a circle with a negative
+    radius and the ARC radius message not checked; cvunit has no temperature table; done_dialog targets the newest
+    dialog; write-char splits a surrogate pair; selection-set vla-Item still resolves every handle per call.
+  - R8: a UTF-16 settings file without a BOM can be taken for cut off; CadWorkbook.Write (a new workbook) and
+    CadExtraction still write in place; other File.WriteAllText writers of user data (per-tool plugin settings, known
+    applications, recent files) to check.
+  - R9: Repaint still pumps Normal-priority work during a save (Remote, close, quit and handed-over files now wait);
+    _inputs growth; the Save As list row for another folder.
+  - R10: the polar increment is rounded to 4 places on every Drafting Settings OK; an unparseable Attach scale falls
+    back to 1 silently; sheet set manager operations on a stale id are silent no-ops.
 - [ ] R15 The rest: tests (quality, flakiness, leaks into %AppData%), .github workflows, installer, docs against the
       code, CLAUDE.md and README.
 

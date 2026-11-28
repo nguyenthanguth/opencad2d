@@ -480,6 +480,21 @@ namespace OpenCAD2D
         /// <summary>Gets the full path of the file it was opened from, or the name it was given; null for neither.</summary>
         public string FileName { get; private set; }
 
+        /// <summary>
+        /// Gives a drawing with no file of its own another name, as the window numbers two of one name: "room.dxf (recovered)"
+        /// and then "room.dxf (recovered 2)". A drawing with a file is named by it.
+        /// </summary>
+        /// <param name="name">The new name.</param>
+        internal void Rename(string name)
+        {
+            if (_hasPath)
+            {
+                throw new InvalidOperationException("A drawing with a file is named by its file.");
+            }
+
+            FileName = name;
+        }
+
         /// <summary>Gets the name of the file without its folder, or "Drawing" where it has none.</summary>
         public string Title => string.IsNullOrEmpty(FileName) ? "Drawing" : Path.GetFileName(FileName);
 

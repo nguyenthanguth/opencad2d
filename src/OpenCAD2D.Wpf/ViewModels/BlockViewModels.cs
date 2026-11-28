@@ -97,6 +97,20 @@ namespace OpenCAD2D.Wpf
         }
     }
 
+    /// <summary>A number as a box first showed it: the text, and the exact value the text stands for.</summary>
+    internal readonly struct ShownNumber
+    {
+        internal ShownNumber(string text, double value)
+        {
+            Text = text;
+            Value = value;
+        }
+
+        internal string Text { get; }
+
+        internal double Value { get; }
+    }
+
     /// <summary>Numbers as the block dialogs show and read them: invariant, to two places shown, any typed.</summary>
     internal static class BlockNumbers
     {
@@ -113,6 +127,18 @@ namespace OpenCAD2D.Wpf
             )
             && !double.IsNaN(value)
             && !double.IsInfinity(value);
+
+        /// <summary>A number read from a box: the exact value where the text is still as the box first showed it.</summary>
+        internal static bool TryRead(string text, ShownNumber shown, out double value)
+        {
+            if (text == shown.Text)
+            {
+                value = shown.Value;
+                return true;
+            }
+
+            return TryRead(text, out value);
+        }
 
         internal static readonly DxfUnits[] Units =
         {
@@ -167,6 +193,9 @@ namespace OpenCAD2D.Wpf
         private string _x;
         private string _y;
         private string _z;
+        private ShownNumber _shownX;
+        private ShownNumber _shownY;
+        private ShownNumber _shownZ;
         private string _unit;
 
         /// <summary>Makes the dialog over a request.</summary>
@@ -181,6 +210,9 @@ namespace OpenCAD2D.Wpf
             _x = BlockNumbers.Text(request.BasePoint.X);
             _y = BlockNumbers.Text(request.BasePoint.Y);
             _z = BlockNumbers.Text(request.BasePoint.Z);
+            _shownX = new ShownNumber(_x, request.BasePoint.X);
+            _shownY = new ShownNumber(_y, request.BasePoint.Y);
+            _shownZ = new ShownNumber(_z, request.BasePoint.Z);
             _unit = BlockNumbers.UnitName(request.Units);
         }
 
@@ -384,9 +416,9 @@ namespace OpenCAD2D.Wpf
             Request.Name = (_name ?? string.Empty).Trim();
 
             if (
-                BlockNumbers.TryRead(_x, out double x)
-                && BlockNumbers.TryRead(_y, out double y)
-                && BlockNumbers.TryRead(_z, out double z)
+                BlockNumbers.TryRead(_x, _shownX, out double x)
+                && BlockNumbers.TryRead(_y, _shownY, out double y)
+                && BlockNumbers.TryRead(_z, _shownZ, out double z)
             )
             {
                 Request.BasePoint = new GeoPoint3(x, y, z);
@@ -784,6 +816,9 @@ namespace OpenCAD2D.Wpf
         private string _x;
         private string _y;
         private string _z;
+        private ShownNumber _shownX;
+        private ShownNumber _shownY;
+        private ShownNumber _shownZ;
         private string _unit;
 
         /// <summary>Makes the dialog over a request.</summary>
@@ -796,6 +831,9 @@ namespace OpenCAD2D.Wpf
             _x = BlockNumbers.Text(request.BasePoint.X);
             _y = BlockNumbers.Text(request.BasePoint.Y);
             _z = BlockNumbers.Text(request.BasePoint.Z);
+            _shownX = new ShownNumber(_x, request.BasePoint.X);
+            _shownY = new ShownNumber(_y, request.BasePoint.Y);
+            _shownZ = new ShownNumber(_z, request.BasePoint.Z);
             _unit = BlockNumbers.UnitName(request.Units);
 
             if (string.IsNullOrEmpty(request.BlockName) && Blocks.Count > 0)
@@ -958,9 +996,9 @@ namespace OpenCAD2D.Wpf
         public void Close(CadDialogAction action)
         {
             if (
-                BlockNumbers.TryRead(_x, out double x)
-                && BlockNumbers.TryRead(_y, out double y)
-                && BlockNumbers.TryRead(_z, out double z)
+                BlockNumbers.TryRead(_x, _shownX, out double x)
+                && BlockNumbers.TryRead(_y, _shownY, out double y)
+                && BlockNumbers.TryRead(_z, _shownZ, out double z)
             )
             {
                 Request.BasePoint = new GeoPoint3(x, y, z);
