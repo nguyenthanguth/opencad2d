@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using GeometryHelper.Dxf;
 
 namespace OpenCAD2D
@@ -113,7 +114,7 @@ namespace OpenCAD2D
 
             if (c.PreSelected.Count > 0)
             {
-                groups.AddRange(GroupsHolding(c, c.PreSelected));
+                groups.AddRange(GroupsToUngroup(c, c.PreSelected, out onePicked));
             }
             else
             {
@@ -134,8 +135,7 @@ namespace OpenCAD2D
                 }
                 else if (c.Input.Kind == CadInputKind.Selection)
                 {
-                    groups.AddRange(GroupsHolding(c, c.Input.Handles));
-                    onePicked = c.Input.Handles.Count == 1;
+                    groups.AddRange(GroupsToUngroup(c, c.Input.Handles, out onePicked));
                 }
                 else
                 {
@@ -603,6 +603,38 @@ namespace OpenCAD2D
                     c.Write("Group \"" + name + "\" has been exploded.");
                 }
             }
+        }
+
+        /// <summary>
+        /// The groups UNGROUP may explode for the objects picked or selected before, and whether they came of one pick (so that
+        /// several groups are chosen between, not all exploded). With PICKSTYLE taking a group whole, a pick is the object and
+        /// the members of its groups, so a group counts only where every member is in the selection: another group that holds
+        /// just one of the members added is not the pick's.
+        /// </summary>
+        private static List<string> GroupsToUngroup(
+            CadCommandContext c,
+            IReadOnlyList<string> handles,
+            out bool onePick
+        )
+        {
+            List<string> held = GroupsHolding(c, handles);
+            bool whole = (c.Document.PickStyle & 1) != 0;
+            onePick = handles.Count == 1 || whole;
+
+            if (whole && handles.Count > 1)
+            {
+                var selected = new HashSet<string>(handles, StringComparer.OrdinalIgnoreCase);
+                List<string> complete = held.FindAll(name =>
+                    FindGroup(c, name).GetAllEntityIds().All(m => m.Handle == null || selected.Contains(m.Handle))
+                );
+
+                if (complete.Count > 0)
+                {
+                    held = complete;
+                }
+            }
+
+            return held;
         }
 
         /// <summary>The names of the groups that hold any of some entities, in the order of the group dictionary.</summary>

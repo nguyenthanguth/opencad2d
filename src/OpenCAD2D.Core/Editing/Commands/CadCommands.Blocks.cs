@@ -1226,10 +1226,7 @@ namespace OpenCAD2D
         {
             // A block that places the block being edited would make it place itself; the library refuses that, and the words are
             // those of BLOCK.
-            if (
-                !explode
-                && Places(c.Database, name, c.Space.Block.Name, new HashSet<string>(StringComparer.OrdinalIgnoreCase))
-            )
+            if (Places(c.Database, name, c.Space.Block.Name, new HashSet<string>(StringComparer.OrdinalIgnoreCase)))
             {
                 c.Write("Block \"" + name + "\" references itself.");
                 yield break;
@@ -1457,7 +1454,10 @@ namespace OpenCAD2D
                         y = c.Input.Kind == CadInputKind.Number && c.Input.Number != 0.0 ? c.Input.Number : x;
                     }
 
-                    if (x.Value == 0.0 || y.Value == 0.0)
+                    // A corner on a UCS axis gives a side of nought to the tolerance, not exactly (a turned UCS leaves 1E-16).
+                    double nought = c.Session.Tolerance.EqualPoint;
+
+                    if (Math.Abs(x.Value) <= nought || Math.Abs(y.Value) <= nought)
                     {
                         c.Write("Value must be nonzero.");
                         yield break;

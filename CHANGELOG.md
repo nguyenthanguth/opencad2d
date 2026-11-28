@@ -24,14 +24,20 @@ Older versions, from 2.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 - **FIXED.** XATTACH and -XREF Attach of the drawing that is open attached it to itself; AutoCAD refuses ("Possible circular
   reference to current drawing."), and so does the app now.
 - **FIXED.** U after -XREF Unload left the reference unloaded (only its layer flags went back); it is loaded again, and REDO unloads it.
+  -XREF Reload of an unloaded reference is an undo step of its own too, even where the file brings no layers: U unloads it again.
+- **FIXED.** -INSERT of `*BOX` (exploded) in the Block Editor of BOX reached the library and printed its raw exception; it says
+  `Block "BOX" references itself.` like INSERT. An INSERT whose opposite corner lies on a UCS axis in a turned UCS no longer makes a
+  block of scale 1E-16; it says "Value must be nonzero."
 - **FIXED.** The hatch and boundary finder dropped the sides of a polyline that lie off the screen, so a boundary partly off the
   screen was not found ("Valid hatch boundary not found."); an object with any part in the view is now taken whole.
 - **FIXED.** Picking a hatch inside an area next to a very long open polyline (32 000 vertices touching a wall) took 3.8 s, and HATCH's
-  hover preview froze for that long on every mouse move; the dangling pieces are dropped in one pass (0.5 s, most of it other
-  work).
+  hover preview froze for that long on every mouse move; the dangling pieces are dropped in one pass, and the finder no longer
+  counts every pair of overlapping boxes of a long thin chain to choose its sweep (a 200 000-vertex polyline crossing the view took
+  15.4 s, now under a second), 3.8 s to about 0.1 s for 32 000 vertices.
 - **FIXED.** REGION left out an open heavy 2D POLYLINE that closes a loop with other curves ("0 loops extracted.").
 - **FIXED.** UNGROUP of an object in more than one group exploded all of them; it asks "Object is a member of more than one
-  group [Accept/Next] <Accept>" as AutoCAD 2021 does and explodes the group accepted.
+  group [Accept/Next] <Accept>" as AutoCAD 2021 does and explodes the group accepted; so does a selection made first, and with
+  PICKSTYLE taking groups whole a group that holds only members the pick added is not offered.
 - **FIXED.** Object Grouping's Rename, Description, Selectable and Re-Order said they were made when the edit was refused; the
   dialog now shows why.
 

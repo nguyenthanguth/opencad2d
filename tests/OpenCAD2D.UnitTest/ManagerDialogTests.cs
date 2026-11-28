@@ -753,6 +753,44 @@ namespace OpenCAD2D.UnitTest
             return CadDocument.From(db, "four.dxf");
         }
 
+        [Fact]
+        public void Ungroup_OfAPickThatTookItsGroupsWhole_ChoosesBetweenTheGroupsOfThePick_NotOfTheMembersAdded()
+        {
+            CadDocument document = Four(out string[] h);
+            CadCommandSession session = Session(document);
+
+            // The line C is in G1 with B and in G2 with A; the line D is in G3 with A, which the pick of C does not touch.
+            Run(session, "-GROUP", Enter, "G1", "", new[] { h[1], h[2] }, Enter);
+            Run(session, "-GROUP", Enter, "G2", "", new[] { h[0], h[2] }, Enter);
+            Run(session, "-GROUP", Enter, "G3", "", new[] { h[0], h[3] }, Enter);
+
+            // PICKSTYLE 1: the pick of C selects C with the members of G1 and G2.
+            Run(session, "UNGROUP", new[] { h[0], h[1], h[2] });
+            Assert.Equal("Object is a member of more than one group [Accept/Next] <Accept>:", session.PromptText);
+            Run(session, Enter);
+
+            // One of the two groups of the pick is exploded; the group only a member added belongs to is not touched.
+            Assert.Equal(1, new[] { "G1", "G2" }.Count(n => document.Database.GroupDictionary.Contains(n)));
+            Assert.True(document.Database.GroupDictionary.Contains("G3"));
+        }
+
+        [Fact]
+        public void Ungroup_OfAPreselectionOfAPickInTwoGroups_AsksAcceptOrNextToo()
+        {
+            CadDocument document = Four(out string[] h);
+            CadCommandSession session = Session(document);
+            Run(session, "-GROUP", Enter, "G1", "", new[] { h[1], h[2] }, Enter);
+            Run(session, "-GROUP", Enter, "G2", "", new[] { h[0], h[2] }, Enter);
+            document.Selection.Set(new[] { h[0], h[1], h[2] });
+
+            Run(session, "UNGROUP");
+            Assert.Equal("Object is a member of more than one group [Accept/Next] <Accept>:", session.PromptText);
+            Run(session, Enter);
+
+            Assert.False(document.Database.GroupDictionary.Contains("G1"));
+            Assert.True(document.Database.GroupDictionary.Contains("G2"));
+        }
+
         private static DxfGroup Group(CadDocument document, string name) =>
             (DxfGroup)document.Database.GroupDictionary.GetAt(name);
 

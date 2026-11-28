@@ -820,6 +820,20 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void InsertWithAStar_OfTheBlockBeingEdited_IsRefusedToo_BeforeAnythingIsAppended()
+        {
+            CadDocument document = Boxes();
+            CadCommandSession session = Start(document, "BEDIT", "BOX");
+            string start = document.Database.ToText();
+
+            Run(session, "-INSERT", "*BOX");
+
+            Assert.Contains("Block \"BOX\" references itself.", session.History);
+            Assert.DoesNotContain(session.History, line => line.Contains("Parameter name"));
+            Assert.Equal(start, document.Database.ToText());
+        }
+
+        [Fact]
         public void ARefeditInTheBlockEditor_IsRefused()
         {
             CadDocument document = Boxes();

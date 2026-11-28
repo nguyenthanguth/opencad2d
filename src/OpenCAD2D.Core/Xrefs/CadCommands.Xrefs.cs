@@ -802,7 +802,9 @@ namespace OpenCAD2D
                 // One no INSERT places, here or in a drawing it is nested in, is not reloaded, only said so and no longer unloaded.
                 if (at >= 0 && tree[at].Status == CadReferenceStatus.Unreferenced)
                 {
+                    bool wasUnloaded = xrefs.IsUnloaded(block.Name);
                     xrefs.SetUnloaded(block.Name, false);
+                    ReloadStep(c, block.Name, wasUnloaded, null);
                     SayNested(c, tree[at], "unreferenced");
                     continue;
                 }
@@ -923,12 +925,14 @@ namespace OpenCAD2D
         {
             c.Write("Reload Xref \"" + block.Name + "\": " + block.PathName);
             CadXrefManager xrefs = c.Document.Xrefs;
+            bool wasUnloaded = xrefs.IsUnloaded(block.Name);
             xrefs.SetUnloaded(block.Name, false);
             string found = xrefs.Locate(block.PathName);
 
             if (found == null)
             {
                 c.Write("\"" + block.PathName + "\" cannot be found.");
+                ReloadStep(c, block.Name, wasUnloaded, null);
                 return;
             }
 
@@ -946,16 +950,45 @@ namespace OpenCAD2D
                 c.Write("\"" + block.Name + "\" has been restored.");
             }
 
-            string name = block.Name;
+            ReloadStep(c, block.Name, wasUnloaded, referenced);
+        }
 
-            if (referenced != null && CadXrefLayers.Bring(c.Database, name, referenced, false))
+        /// <summary>
+        /// The undo step of a reload: the layers and linetypes the file brings, and, for a reference that was unloaded, its state
+        /// (loaded again, which U puts back as unloaded, as it does for -XREF Unload). No step where neither changed anything.
+        /// </summary>
+        private static void ReloadStep(CadCommandContext c, string name, bool wasUnloaded, DxfDatabase referenced)
+        {
+            bool brings = referenced != null && CadXrefLayers.Bring(c.Database, name, referenced, false);
+
+            if (!brings && !wasUnloaded)
             {
-                c.OpenUndoStep();
-                c.Apply(
-                    new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Reload xref", null, name) },
-                    s => CadXrefLayers.Bring(s.Database, name, referenced, true)
+                return;
+            }
+
+            var records = new List<CadEditRecord>
+            {
+                new CadEditRecord(CadEditRecordKind.TableChanged, null, "Reload xref", null, name),
+            };
+
+            if (wasUnloaded)
+            {
+                records.Add(
+                    new CadEditRecord(CadEditRecordKind.SettingChanged, null, CadDocument.XrefUnloadProperty, "1", "0")
+                    {
+                        Replay = (document, forward) => document.Xrefs.SetUnloaded(name, !forward),
+                    }
                 );
             }
+
+            c.OpenUndoStep();
+            c.Apply(records, s =>
+            {
+                if (brings)
+                {
+                    CadXrefLayers.Bring(s.Database, name, referenced, true);
+                }
+            });
         }
 
         /// <summary>Draws every space again after an external reference or image was unloaded or reloaded, which changes no record.</summary>

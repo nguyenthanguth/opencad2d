@@ -380,6 +380,45 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void UndoAndRedoOfUnloadAndReload_WalkTheReferenceThroughItsStates()
+        {
+            string grid = Grid();
+            CadDocument document = Host();
+            CadCommandSession session = Session(document);
+            Run(session, "-XR", "A", grid, P(0, 0), Enter, Enter, Enter);
+            Run(session, "-XREF", "U", "grid");
+            Run(session, "-XREF", "R", "grid");
+            CadReferenceStatus Status() => Assert.Single(document.Xrefs.GetReferences()).Status;
+            Assert.Equal(CadReferenceStatus.Loaded, Status());
+
+            Assert.True(document.Undo());
+            Assert.Equal(CadReferenceStatus.Unloaded, Status());
+            Assert.True(document.Undo());
+            Assert.Equal(CadReferenceStatus.Loaded, Status());
+            Assert.True(document.Redo());
+            Assert.Equal(CadReferenceStatus.Unloaded, Status());
+            Assert.True(document.Redo());
+            Assert.Equal(CadReferenceStatus.Loaded, Status());
+            Assert.True(document.Database.LayerTable["grid|GRID"].IsResolved);
+        }
+
+        [Fact]
+        public void UndoOfReload_OfAReferenceWithNoLayers_UnloadsItAgain()
+        {
+            string bare = Path.Combine(_folder, "xref", "bare.dxf");
+            CadTemplate.CreateMetric().Save(bare);
+            CadDocument document = Host();
+            CadCommandSession session = Session(document);
+            Run(session, "-XR", "A", bare, P(0, 0), Enter, Enter, Enter);
+            Run(session, "-XREF", "U", "bare");
+            Run(session, "-XREF", "R", "bare");
+
+            Assert.True(document.Undo());
+
+            Assert.Equal(CadReferenceStatus.Unloaded, Assert.Single(document.Xrefs.GetReferences()).Status);
+        }
+
+        [Fact]
         public void UndoOfUnload_OfAReferenceWithNoLayers_LoadsItAgainToo()
         {
             string bare = Path.Combine(_folder, "xref", "bare.dxf");

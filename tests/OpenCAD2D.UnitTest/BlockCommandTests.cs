@@ -213,6 +213,24 @@ namespace OpenCAD2D.UnitTest
             UndoesToStart(document, start, "-INSERT");
         }
 
+        [Theory]
+        [InlineData("30")]
+        [InlineData("37")]
+        [InlineData("45")]
+        [InlineData("53")]
+        [InlineData("100")]
+        public void InsertsOppositeCorner_OnAUcsAxisOfATurnedUcs_IsAZeroScale_ToTheTolerance(string angle)
+        {
+            CadDocument document = Plan();
+            CadCommandSession session = Start(document, "UCS", "Z", angle);
+            int before = All<DxfBlockReference>(document.ModelSpace).Count;
+
+            Run(session, "-INSERT", "BOX", "0,0", "0,3");
+
+            Assert.Contains("Value must be nonzero.", session.History);
+            Assert.Equal(before, All<DxfBlockReference>(document.ModelSpace).Count);
+        }
+
         [Fact]
         public void InsertsOppositeCorner_IsMeasuredAlongTheUcsAxes_SoAUcsTurnedAQuarterStillGivesScaleTwoByThree()
         {
