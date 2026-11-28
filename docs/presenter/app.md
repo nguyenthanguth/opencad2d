@@ -169,8 +169,15 @@ is then `plan.autosave.dwg` (`plan.dwg.autosave.dwg` for `plan.dwg`), written by
 the drawing was last saved as, or AutoCAD 2018 for a drawing never saved as a DWG; a drawing the DWG writer refuses gets no
 copy that time, and the log says so. The numbered copies older versions wrote (`plan.autosave1.dxf`) are not written or
 deleted any more, and the Drawing Recovery Manager still lists and opens them, after the one copy of their drawing.
-The user's file itself is never written. A drawing with a command running, or with no file yet, is left for the next time,
-and the copies are not listed in the file list.
+The user's file itself is never written. A drawing with a command running, with no file yet, or with a reference edited in
+place (REFEDIT: its file would hold the working set's copies, as Save refuses) is left for the next time, and the copies are not
+listed in the file list.
+
+A copy is written only when the drawing has changed since its last copy (or since it was saved): a drawing modified once is not
+written again at every interval, so a large DWG does not stop the window for nothing. A file that is not a `.dxf` keeps its
+whole name in the copy's, `plan.dwt.autosave.dxf` for `plan.dwt`, so that `plan.dxf` and `plan.dwt` in one folder keep copies of their
+own. A copy this run wrote is removed when the drawing is saved (Save, Save As, QSAVE) or closed, and when the window closes, as
+AutoCAD removes its `.sv$` file; a copy an earlier run left, after a crash, is kept for the Drawing Recovery Manager.
 
 ## Opening a drawing
 
@@ -390,7 +397,10 @@ document while it runs, so CLOSE raises `CloseRequested` and the window closes t
   file), Don't save closes it, and Cancel keeps it open. A save that fails keeps it open too.
 - The command line of the drawing lets its plugins go, and the extensions are told it is closed.
 - The file stays in the file list where it is on disk; the next drawing open is shown, or the start screen where none is left.
-- Closing the window asks once, for all the drawings not saved.
+- Closing the window asks once, for all the drawings not saved. Where it goes on, each drawing is let go as CLOSE lets it go:
+  the routines' `vlr-beginClose` reactors are raised, the files a routine left open are closed, the extensions are told the
+  drawing is closed, and the drawing's autosave copy is removed. The window does not close while a drawing is being saved; QUIT,
+  CLOSE and a drawing handed over by a second start wait for the save to end.
 
 CLOSEALL closes every drawing the window has open, as Close All Drawings of the file list does: the commands running are ended, and
 where drawings have changes not saved the window asks once for all of them (one asked alone gets its own question). Save

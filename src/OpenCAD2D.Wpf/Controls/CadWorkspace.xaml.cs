@@ -1297,11 +1297,31 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>CLOSE typed: the drawing shown closed once the command has ended.</summary>
         private void OnCloseRequested(object sender, EventArgs e) =>
-            Dispatcher.BeginInvoke(new Action(() => _model?.CloseDocument()));
+            Dispatcher.BeginInvoke(new Action(() => _model?.RunWhenNotSaving(() => _model.CloseDocument())));
 
         /// <summary>QUIT or EXIT typed: the window closed once the command has ended, which asks about the drawings not saved as its x does.</summary>
-        private void OnQuitRequested(object sender, EventArgs e) =>
-            Dispatcher.BeginInvoke(new Action(() => Window.GetWindow(this)?.Close()));
+        private void OnQuitRequested(object sender, EventArgs e) => CloseWindowOnceSaved();
+
+        /// <summary>
+        /// Closes the window once the work queued on its thread has run, and, while a drawing is being saved, once the save has
+        /// ended: the window closed in the middle of a save would let go of the drawing being written.
+        /// </summary>
+        private void CloseWindowOnceSaved() =>
+            Dispatcher.BeginInvoke(
+                new Action(() =>
+                {
+                    Action close = () => Window.GetWindow(this)?.Close();
+
+                    if (_model != null)
+                    {
+                        _model.RunWhenNotSaving(close);
+                    }
+                    else
+                    {
+                        close();
+                    }
+                })
+            );
 
         /// <summary>Saves the copies of the drawings with changes once the minutes of Global settings have gone by since the last.</summary>
         private void AutosaveIfDue()
@@ -1810,8 +1830,7 @@ namespace OpenCAD2D.Wpf
 
         private void OnAppMenuChosen(object sender, EventArgs e) => AppMenuPopup.IsOpen = false;
 
-        private void OnAppMenuExit(object sender, EventArgs e) =>
-            Dispatcher.BeginInvoke(new Action(() => Window.GetWindow(this)?.Close()));
+        private void OnAppMenuExit(object sender, EventArgs e) => CloseWindowOnceSaved();
 
         private void OnAppMenuClosed(object sender, EventArgs e)
         {

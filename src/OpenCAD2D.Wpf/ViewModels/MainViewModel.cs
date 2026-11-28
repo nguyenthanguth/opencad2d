@@ -907,6 +907,7 @@ namespace OpenCAD2D.Wpf
                 throw new ArgumentNullException(nameof(document));
             }
 
+            bool named = key == null || string.Equals(key, document.FileName, StringComparison.Ordinal);
             key = key ?? document.FileName ?? document.Title;
             string folder =
                 string.IsNullOrEmpty(document.FileName) || !System.IO.Path.IsPathRooted(document.FileName)
@@ -930,13 +931,29 @@ namespace OpenCAD2D.Wpf
                 {
                     if (known?.Document != null && known.Document.IsModified)
                     {
-                        // Changes not saved are not thrown away by a drawing of the same key: both stay open.
-                        key = FreeKey(key);
+                        // Changes not saved are not thrown away by a drawing of the same key. A file already open with changes is
+                        // shown, not opened twice; a drawing with no file is named and listed under a key of its own, and both stay.
+                        if (System.IO.Path.IsPathRooted(key))
+                        {
+                            Show(known);
+                            Say(System.IO.Path.GetFileName(key) + " is open with changes not saved; close it first.");
+                            return;
+                        }
+
+                        string free = FreeKey(key);
+
+                        if (named && !document.HasFile)
+                        {
+                            document.Rename(free);
+                        }
+
+                        key = free;
                     }
                     else if (known?.Document != null)
                     {
-                        // The document shown under the key before is closed, as CLOSE closes it: its plugins, its routines' reactors
-                        // and files, and the extensions let go.
+                        // The document shown under the key before is closed, as CLOSE closes it: its command ended, its plugins,
+                        // its routines' reactors and files, and the extensions let go.
+                        EndCommands(known.Session);
                         LetGoOfDocument(known);
                     }
 
@@ -983,6 +1000,25 @@ namespace OpenCAD2D.Wpf
                 {
                     return candidate;
                 }
+            }
+        }
+
+        /// <summary>
+        /// Gives a document with no file the name no open drawing is listed under, as <see cref="FreeKey"/> numbers it, so that the
+        /// title bar, the list, the extensions and Remote all read "room.dxf (recovered 2)". A document with a file keeps its name.
+        /// </summary>
+        private void NameFreely(CadDocument document)
+        {
+            if (document.HasFile || document.FileName == null)
+            {
+                return;
+            }
+
+            string name = FreeKey(document.FileName ?? document.Title);
+
+            if (!string.Equals(name, document.FileName, StringComparison.Ordinal))
+            {
+                document.Rename(name);
             }
         }
 
@@ -1552,7 +1588,10 @@ namespace OpenCAD2D.Wpf
                     return false;
                 }
 
-                System.Threading.Interlocked.Increment(ref _saving);
+                if (System.Threading.Interlocked.Increment(ref _saving) == 1)
+                {
+                    Raise(nameof(IsSaving));
+                }
 
                 try
                 {
@@ -1588,7 +1627,10 @@ namespace OpenCAD2D.Wpf
                 }
                 finally
                 {
-                    System.Threading.Interlocked.Decrement(ref _saving);
+                    if (System.Threading.Interlocked.Decrement(ref _saving) == 0)
+                    {
+                        Raise(nameof(IsSaving));
+                    }
                 }
             }
             catch (Exception ex)

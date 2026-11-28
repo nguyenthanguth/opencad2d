@@ -130,11 +130,19 @@ namespace OpenCAD2D.Wpf
         /// Says whether the window may close: with documents not saved, <see cref="AskSaveAll"/> is asked once for all of them,
         /// and Save saves each; Cancel, or a save that fails, keeps the window open. Where it may close, each drawing is let go
         /// as CLOSE lets it go (its routines' reactors and files, the extensions told, its autosave copy removed), the one
-        /// shown last, and the commands used are written to the settings file.
+        /// shown last, and the commands used are written to the settings file. While a drawing is being saved it is false, and
+        /// nothing is let go.
         /// </summary>
         /// <returns>Whether the window may close.</returns>
         public bool ConfirmExit()
         {
+            // A save in progress is not cut short: the window stays open (work the window posts waits for the save, see
+            // RunWhenNotSaving).
+            if (IsSaving)
+            {
+                return false;
+            }
+
             IReadOnlyList<CadDocument> unsaved = UnsavedDocuments;
 
             if (unsaved.Count > 0)

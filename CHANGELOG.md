@@ -6,13 +6,14 @@ Older versions, from 2.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 - **FIXED.** A second drawing recovered from the same file (room.dxf opened twice after it was damaged, or room.dxf in two
   folders), and a second BTESTBLOCK of one block, no longer replace the first without asking: the first, with its unsaved
-  changes, stays open and the second is listed as "room.dxf (recovered 2)". A drawing given to the window under the key of one with
-  changes not saved is listed under a key of its own, and one with none that it replaces is closed as CLOSE closes it (the extensions
+  changes, stays open and the second is titled and listed as "room.dxf (recovered 2)". A drawing given to the window under the key of one with
+  changes not saved is numbered the same way (a file already open with changes is shown, not opened twice), and one with none that it replaces is closed as CLOSE closes it (the extensions
   told, AutoLISP's reactors raised and its files closed, the Xrefs let go).
 - **FIXED.** Save As, Ctrl+S and Save All write the drawing they were asked to save and keep the list right even when work queued
   on the window's thread (a file handed over by a second start, the Remote channel) runs while the status bar's meter repaints: the
   drawing shown at that moment was saved to the file chosen and the drawing asked about left the list. Work sent by Remote, the
-  MCP server or a Python tool now waits for a save to end.
+  MCP server or a Python tool, CLOSE and QUIT, and a file handed over by a second start now wait for a save to end, and the window
+  does not close in the middle of one.
 - **FIXED.** The settings file is no longer written for every command (Undo, Redo and Delete each wrote it): the commands used and
   Recent Commands are written once a minute and when the window closes.
 - **FIXED.** A drawing opened in the background and stopped (Esc) after it was read now tells the extensions it is closed, as it

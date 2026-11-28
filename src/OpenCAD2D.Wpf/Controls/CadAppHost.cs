@@ -356,13 +356,16 @@ namespace OpenCAD2D.Wpf
             // A drawing handed over by a later start opens when no other is opening and no dialog is up, and is tried again
             // when either ends; a command running does not hold it back, as clicking another drawing's tab does not.
             forwarded = new CadForwardedFiles(
-                () => !model.IsOpening && !ComponentDispatcher.IsThreadModal,
+                () => !model.IsOpening && !model.IsSaving && !ComponentDispatcher.IsThreadModal,
                 p => model.Open(p)
             );
             Action retry = forwarded.Retry;
             model.PropertyChanged += (s, e) =>
             {
-                if (e.PropertyName == nameof(MainViewModel.IsOpening))
+                if (
+                    e.PropertyName == nameof(MainViewModel.IsOpening)
+                    || e.PropertyName == nameof(MainViewModel.IsSaving)
+                )
                 {
                     ui.BeginInvoke(DispatcherPriority.Background, retry);
                 }

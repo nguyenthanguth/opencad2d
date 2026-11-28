@@ -35,7 +35,13 @@ namespace OpenCAD2D.Wpf.UnitTest
                 OnOpened?.Invoke(document);
             }
 
-            public override void DocumentClosed(CadDocument document) => Told.Add("closed " + document.Title);
+            public Action<CadDocument> OnClosed { get; set; }
+
+            public override void DocumentClosed(CadDocument document)
+            {
+                Told.Add("closed " + document.Title);
+                OnClosed?.Invoke(document);
+            }
         }
 
         private static void AddLine(CadDocument document)
@@ -92,7 +98,8 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.True(model.Open(Damaged(Path.Combine(_folder.FullPath, "b"), "room.dxf")));
 
             Assert.Equal(2, model.RemoteDocuments().Count);
-            Assert.Equal(new[] { "opened room.dxf (recovered)", "opened room.dxf (recovered)" }, recorder.Told);
+            Assert.Equal(new[] { "opened room.dxf (recovered)", "opened room.dxf (recovered 2)" }, recorder.Told);
+            Assert.Equal("room.dxf (recovered 2)", model.Document.Title);
         }
 
         [Fact]
@@ -151,9 +158,62 @@ namespace OpenCAD2D.Wpf.UnitTest
             ribbon.TestBlockCommand.Execute(null);
 
             Assert.NotSame(firstTest, model.Document);
+            Assert.Equal("Test Block Window - PANEL 2", model.Document.Title);
             Assert.Contains(firstTest, model.UnsavedDocuments);
             Assert.Equal(3, model.RemoteDocuments().Count);
             Assert.DoesNotContain(recorder.Told, t => t.StartsWith("closed", StringComparison.Ordinal));
+        }
+
+        [Fact]
+        public void ADocumentWithAFileGivenAgainWhileTheFirstHasChanges_IsRefusedNotListedUnderANumberedPath()
+        {
+            var model = new MainViewModel();
+            string path = Path.Combine(_folder.FullPath, "x.dxf");
+            CadDocument first = CadDocument.From(new DxfDatabase("AC1027"), path);
+            model.OpenDocument(first);
+            AddLine(first);
+            CadDocument second = CadDocument.From(new DxfDatabase("AC1027"), path);
+
+            model.OpenDocument(second);
+
+            Assert.Same(first, model.Document);
+            Assert.Equal(new[] { first }, model.RemoteDocuments());
+            Assert.Contains(first, model.UnsavedDocuments);
+            Assert.Contains(model.History, l => l.Contains("x.dxf") && l.Contains("changes not saved"));
+        }
+
+        [Fact]
+        public void ADocumentReplacedUnderItsKey_HasItsCommandEndedBeforeTheExtensionsAreToldItIsClosed()
+        {
+            var model = new MainViewModel();
+            var recorder = new Recorder();
+            bool? running = null;
+            recorder.OnClosed = d => running = model.SessionOfDocument(d)?.IsRunning;
+            model.AddExtension(recorder);
+            model.OpenDocument(CadDocument.From(new DxfDatabase("AC1027"), "first.dxf"), "drawing:B1");
+            model.Execute("LINE");
+            Assert.True(model.Session.IsRunning);
+
+            model.OpenDocument(CadDocument.From(new DxfDatabase("AC1027"), "second.dxf"), "drawing:B1");
+
+            Assert.Equal(false, running);
+        }
+
+        [Fact]
+        public void AutosaveOfADrawingWhoseOnlyChangeIsItsUcs_WritesTheCopy()
+        {
+            var model = new MainViewModel();
+            model.ApplySettings(new GlobalSettings { AutosaveMinutes = 5 });
+            Assert.True(model.Open(_folder.Write("room.dxf", TestFiles.Room(out _, out _))));
+            string copy = Path.Combine(_folder.FullPath, "room.autosave.dxf");
+            AddLine(model.Document);
+            Assert.Equal(new[] { copy }, model.Autosave());
+            Assert.Empty(model.Autosave());
+
+            model.Document.Ucs.SetCurrent(CadUcs.InPlane(new GeoPoint2(100, 50), 0.0));
+
+            Assert.True(model.Document.IsModified);
+            Assert.Equal(new[] { copy }, model.Autosave());
         }
 
         // ----- 2: Save As saves the drawing it was asked to save -----
@@ -216,6 +276,55 @@ namespace OpenCAD2D.Wpf.UnitTest
                 timeout.Stop();
                 Assert.True(sent.IsCompleted);
                 Assert.True(ran);
+            });
+        }
+
+        [Fact]
+        public void TheWindowClosedWhileASaveRuns_IsRefusedAndLetsNothingGo()
+        {
+            OnWindowThread(() =>
+            {
+                string a = _folder.Write("a.dxf", TestFiles.Room(out _, out _));
+                var model = new MainViewModel { RepaintsProgress = true };
+                var recorder = new Recorder();
+                model.AddExtension(recorder);
+                Assert.True(model.Open(a));
+                recorder.Told.Clear();
+                bool? exit = null;
+                Dispatcher.CurrentDispatcher.BeginInvoke(new Action(() => exit = model.ConfirmExit()));
+
+                Assert.True(model.SaveAs(Path.Combine(_folder.FullPath, "a2.dxf")));
+
+                Assert.Equal(false, exit);
+                Assert.True(model.HasDocument);
+                Assert.Empty(recorder.Told);
+            });
+        }
+
+        [Fact]
+        public void WorkTheWindowPostsWhileASaveRuns_WaitsForTheSaveToEnd()
+        {
+            OnWindowThread(() =>
+            {
+                string a = _folder.Write("a.dxf", TestFiles.Room(out _, out _));
+                var model = new MainViewModel { RepaintsProgress = true };
+                Assert.True(model.Open(a));
+                int ran = 0;
+                Dispatcher.CurrentDispatcher.BeginInvoke(new Action(() => model.RunWhenNotSaving(() => ran++)));
+
+                Assert.True(model.SaveAs(Path.Combine(_folder.FullPath, "a2.dxf")));
+
+                Assert.Equal(0, ran);
+                var frame = new DispatcherFrame();
+                Dispatcher.CurrentDispatcher.BeginInvoke(
+                    DispatcherPriority.Background,
+                    new Action(() => frame.Continue = false)
+                );
+                Dispatcher.PushFrame(frame);
+                Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.Background);
+                Assert.Equal(1, ran);
+                model.RunWhenNotSaving(() => ran++);
+                Assert.Equal(2, ran);
             });
         }
 
