@@ -191,7 +191,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Contains("Inch", dialog.Units);
             dialog.SelectedUnit = "Inch";
             double factor = CadCommands.PdfUnitScale("Inch", model.Document.Database.Insunits);
-            Assert.Equal(BlockNumbers.Text(factor), dialog.ScaleX);
+            Assert.Equal(BlockNumbers.Plain(factor), dialog.ScaleX);
 
             dialog.SpecifyPointOnScreen = false;
             dialog.X = "10";

@@ -1378,6 +1378,12 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
+            // What the dialog does not edit is the window's as it stands now, not as it was when the dialog opened: a recent file,
+            // a command used or a plugin's value that Remote, MCP or a tool recorded while the dialog was open stays.
+            GlobalSettings live = _model.Settings;
+            _working.CopyRecordsFrom(live);
+            _working.PluginSettings = new List<string>(live.PluginSettings);
+            _working.PluginSnaps = new List<string>(live.PluginSnaps);
             _model.ApplySettings(_working);
             Notice = "Applied.";
             return true;

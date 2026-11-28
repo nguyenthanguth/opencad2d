@@ -706,6 +706,14 @@ namespace OpenCAD2D.Wpf
         private string _scaleZ;
         private string _angle;
         private ImageSource _preview;
+        private string _refusal = string.Empty;
+        private ShownNumber _shownX;
+        private ShownNumber _shownY;
+        private ShownNumber _shownZ;
+        private ShownNumber _shownScaleX;
+        private ShownNumber _shownScaleY;
+        private ShownNumber _shownScaleZ;
+        private ShownNumber _shownAngle;
 
         /// <summary>Makes the dialog over a request.</summary>
         /// <param name="request">The request of XATTACH or IMAGEATTACH.</param>
@@ -719,7 +727,15 @@ namespace OpenCAD2D.Wpf
             _scaleX = BlockNumbers.Text(request.Scale.X);
             _scaleY = BlockNumbers.Text(request.Scale.Y);
             _scaleZ = BlockNumbers.Text(request.Scale.Z);
-            _angle = BlockNumbers.Plain(request.Rotation * 180.0 / Math.PI);
+            double degrees = request.Rotation * 180.0 / Math.PI;
+            _angle = BlockNumbers.Plain(degrees);
+            _shownX = new ShownNumber(_x, request.Point.X);
+            _shownY = new ShownNumber(_y, request.Point.Y);
+            _shownZ = new ShownNumber(_z, request.Point.Z);
+            _shownScaleX = new ShownNumber(_scaleX, request.Scale.X);
+            _shownScaleY = new ShownNumber(_scaleY, request.Scale.Y);
+            _shownScaleZ = new ShownNumber(_scaleZ, request.Scale.Z);
+            _shownAngle = new ShownNumber(_angle, request.Rotation);
         }
 
         /// <summary>Gets the request.</summary>
@@ -930,6 +946,7 @@ namespace OpenCAD2D.Wpf
             get => _scaleX;
             set
             {
+                Refuse(string.Empty);
                 if (Set(ref _scaleX, value) && Request.UniformScale)
                 {
                     Set(ref _scaleY, value, nameof(ScaleY));
@@ -942,14 +959,22 @@ namespace OpenCAD2D.Wpf
         public string ScaleY
         {
             get => _scaleY;
-            set => Set(ref _scaleY, value);
+            set
+            {
+                Refuse(string.Empty);
+                Set(ref _scaleY, value);
+            }
         }
 
         /// <summary>Gets or sets the scale along Z, as typed.</summary>
         public string ScaleZ
         {
             get => _scaleZ;
-            set => Set(ref _scaleZ, value);
+            set
+            {
+                Refuse(string.Empty);
+                Set(ref _scaleZ, value);
+            }
         }
 
         /// <summary>Gets or sets whether the drawing is scaled alike along every axis (Uniform Scale).</summary>
@@ -1057,8 +1082,8 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the path that is written for it.</summary>
         public string SavedPath => Request.SavedPath;
 
-        /// <summary>Gets why the file chosen cannot be attached; empty where it can.</summary>
-        public string Error => Request.Error ?? string.Empty;
+        /// <summary>Gets why the file chosen cannot be attached, else why OK was refused; empty where neither.</summary>
+        public string Error => Request.Error ?? (_refusal.Length > 0 ? _refusal : string.Empty);
 
         /// <summary>Gets whether OK can be pressed: a file chosen that can be attached, and a name.</summary>
         public bool CanOk =>
@@ -1142,33 +1167,74 @@ namespace OpenCAD2D.Wpf
                     : _unit == "Mile" ? "MILe"
                     : _unit;
                 double factor = CadCommands.PdfUnitScale(key, Request.Document.Database.Insunits);
-                ScaleX = BlockNumbers.Text(factor);
+                // The factor is often under 1 (0.001 for millimetres in a drawing of metres), so the box shows it to four places
+                // and OK reads the factor itself while the box still says what it said.
+                string text = BlockNumbers.Plain(factor);
+                ScaleX = text;
+                _shownScaleX = new ShownNumber(text, factor);
                 Raise(nameof(SelectedUnit));
             }
         }
 
         private string _unit = "Unitless";
 
-        /// <summary>Writes what the dialog holds into the request and says what it was closed with.</summary>
+        /// <summary>
+        /// Writes what the dialog holds into the request and says what it was closed with. A number still as the box first
+        /// showed it is the request's own number, not the shown text read back. A scale typed as 0 is refused as AutoCAD
+        /// does: nothing is written, the request keeps its action, <see cref="Error"/> says "Value must be positive and
+        /// nonzero.", and the result is false.
+        /// </summary>
         /// <param name="action">OK or Cancel.</param>
-        public void Close(CadDialogAction action)
+        /// <returns>False where OK was refused and the dialog stays open; true otherwise.</returns>
+        public bool Close(CadDialogAction action)
         {
             if (action == CadDialogAction.Ok)
             {
-                Request.Point = new GeoPoint3(Read(_x, 0.0), Read(_y, 0.0), Read(_z, 0.0));
-                double x = Read(_scaleX, 1.0);
-                Request.Scale =
-                    Request.UniformScale || !IsXref
-                        ? new GeoVector3(x, x, x)
-                        : new GeoVector3(x, Read(_scaleY, x), Read(_scaleZ, x));
-                Request.Rotation = Read(_angle, 0.0) * Math.PI / 180.0;
+                bool zero = false;
+                double x = Scale(_scaleX, _shownScaleX, 1.0, ref zero);
+                bool own = Request.UniformScale || !IsXref;
+                double y = own ? x : Scale(_scaleY, _shownScaleY, x, ref zero);
+                double z = own ? x : Scale(_scaleZ, _shownScaleZ, x, ref zero);
+
+                if (zero && !Request.SpecifyScaleOnScreen)
+                {
+                    Refuse("Value must be positive and nonzero.");
+                    return false;
+                }
+
+                Refuse(string.Empty);
+                Request.Point = new GeoPoint3(Read(_x, _shownX, 0.0), Read(_y, _shownY, 0.0), Read(_z, _shownZ, 0.0));
+                Request.Scale = new GeoVector3(x == 0.0 ? 1.0 : x, y == 0.0 ? x : y, z == 0.0 ? x : z);
+                Request.Rotation =
+                    _angle == _shownAngle.Text ? _shownAngle.Value
+                    : BlockNumbers.TryRead(_angle, out double degrees) ? degrees * Math.PI / 180.0
+                    : 0.0;
             }
 
             Request.Action = action;
+            return true;
         }
 
-        private static double Read(string text, double fallback) =>
-            BlockNumbers.TryRead(text, out double value) && value != 0.0 ? value : fallback;
+        private void Refuse(string message)
+        {
+            if (_refusal == message)
+            {
+                return;
+            }
+
+            _refusal = message;
+            Raise(nameof(Error));
+        }
+
+        private static double Read(string text, ShownNumber shown, double fallback) =>
+            BlockNumbers.TryRead(text, shown, out double value) ? value : fallback;
+
+        private static double Scale(string text, ShownNumber shown, double fallback, ref bool zero)
+        {
+            double value = Read(text, shown, fallback);
+            zero |= value == 0.0;
+            return value;
+        }
 
         private static string UnitShort(DxfUnits units)
         {

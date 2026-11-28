@@ -596,10 +596,11 @@ namespace OpenCAD2D.Wpf
             _searched = _findWhat;
         }
 
-        /// <summary>The text or an option changed: the next Find Next searches again.</summary>
+        /// <summary>The text or an option changed: the result highlighted is no longer one of this search, and the next Find Next or Replace searches again.</summary>
         private void Changed()
         {
             _searched = null;
+            Current = null;
         }
     }
 }
