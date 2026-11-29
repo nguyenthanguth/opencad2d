@@ -187,6 +187,12 @@ namespace OpenCAD2D
         // The display lists edits have changed, kept with what they changed until the space is next drawn; looked up only, never enumerated.
         private readonly Dictionary<CadSpace, StaleDisplay> _stale = new Dictionary<CadSpace, StaleDisplay>();
         private readonly List<CadSpace> _spaces = new List<CadSpace>();
+
+        /// <summary>
+        /// The names of the layouts deleted in this session, letter case ignored, as AutoCAD 2021 keeps them to name the layout that
+        /// replaces the last sheet deleted. Not saved in the file, and an undo does not take a name back out.
+        /// </summary>
+        internal HashSet<string> DeletedLayoutNames { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private DisplayBuilder _builder;
 
         // The records of the entities by handle: an entity is made of its record where one is asked for, as a drawing read ahead

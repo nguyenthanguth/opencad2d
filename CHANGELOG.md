@@ -11,10 +11,14 @@ Older versions, from 2.1.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   the window a plot of area Display uses) and new handles for its own viewports and entities, and kept the deleted layout's
   handle, so a sheet of a sheet set that named Layout1 found Layout2 for it without a word, and a publish of the set printed Layout2
   twice and never said Layout1's sheet was missing. Now Layout1's sheet is reported "Layout not found", Layout2 is published once,
-  and Layout2's viewports and entities are on their own handles, also saved and read again. Needs the core library 13.16.1.
-- **FIXED.** -LAYOUT Delete of the only sheet leaves a new empty layout named by the number of its tab, as AutoCAD 2021 does:
-  deleting Layout1 (tab 1) leaves Layout2 on tab 2, and deleting that one Layout3 on tab 3; it was always Layout1, on tab 1.
-  The MCP tool delete_layout does the same.
+  and Layout2's viewports and entities are on their own handles, also saved and read again. The layout also keeps its draw order (DRAWORDER), which went with the old block, and the deleted layout's
+  draw order no longer stays on `*Paper_Space` naming erased entities; a layout that had no sheet viewport of its own gets a new one made
+  from its own sheet, as AutoCAD does, where it kept the deleted layout's. Needs the core library 13.16.1.
+- **FIXED.** -LAYOUT Delete of the only sheet leaves a new empty layout on the tab after the deleted one, named as AutoCAD 2021 names
+  it (checked in its console): the first LayoutN that no layout has and none deleted in the session had, by the names they had when
+  they went. Deleting Layout1 leaves Layout2 on tab 2 and deleting that one Layout3 on tab 3; a Layout1 renamed Plan and deleted
+  leaves Layout1 on tab 2; it was always Layout1, on tab 1. The names deleted are kept for the session by the document, not saved in
+  the file, and an Undo does not take one back. The MCP tool delete_layout does the same.
 - **FIXED.** The recall list of the command line (Up and Down) keeps the last 500 lines typed; it grew by every line of a session,
   those of Remote, the MCP and scripts among them, and kept them all.
 - **FIXED.** Save As to another folder leaves the row of the file the drawing came from in the Drawings list (the full view), as the

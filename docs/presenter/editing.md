@@ -1059,13 +1059,14 @@ layout name for copy <Layout1 (2)>:`, makes a layout of the page settings of the
 its viewports among it, and says `Layout "Layout1" copied to "Layout1 (2)".`. Delete asks `Enter name of layout to delete
 <Layout1>:`, takes the layout with its block and what is drawn in it out, and says `Layout "Plan" deleted.`; where it was the
 sheet shown, the next tab is shown (else the one before it), and where it was the only sheet a new layout is made and shown, as
-AutoCAD 2021 leaves a drawing one, named by the number of its tab (deleting Layout1, on tab 1, leaves Layout2 on tab 2, and deleting that one Layout3 on tab 3, as
-AutoCAD 2021 does when probed); the tabs left keep their numbers (Layout1 1, C 3, D 4), as AutoCAD keeps them, and the next new
+AutoCAD 2021 leaves a drawing one, on the tab after the deleted one and named as AutoCAD 2021 names it, the first LayoutN that no layout has and none deleted in the
+session had (deleting Layout1 leaves Layout2 on tab 2, deleting that one Layout3 on tab 3; a Layout1 renamed Plan and deleted leaves Layout1 again;
+the names deleted are kept for the session, not saved in the file, and Undo does not take one back); the tabs left keep their numbers (Layout1 1, C 3, D 4), as AutoCAD keeps them, and the next new
 layout takes the number after the highest. The sheet whose block is `*Paper_Space`, drawn in the ENTITIES section, cannot just go: a
 DXF without that block is refused by AutoCAD 2021 ("Missing Default entry *Paper_Space in SymbolTable:BLOCK_RECORD"), so the layout
 that follows it (the last one where there is none) takes the block: what was drawn in the deleted sheet goes, what was drawn in its own
-stays, and the layout keeps its own name, tab, page settings, handle, sheet viewport (its grid, snap and view), last active viewport and the handles
-of everything in its sheet, as AutoCAD 2021 leaves it (checked in its console: Layout2 had the handle 5E, its viewport 1 and its second viewport before Layout1
+stays, and the layout keeps its own name, tab, page settings, handle, sheet viewport (its grid, snap and view), last active viewport, draw order and the handles
+of everything in its sheet (a layout that had no sheet viewport yet is given a new one made from its own sheet), as AutoCAD 2021 leaves it (checked in its console: Layout2 had the handle 5E, its viewport 1 and its second viewport before Layout1
 was deleted and has them after, on the same handles). A sheet of a sheet set that names the deleted layout by its handle is therefore missing, and the sheet of
 the layout that followed is still found. Its viewports keep the colour, linetype, lineweight, transparency and plot style a layer is overridden to in them
 (Copy gives its copies the same).

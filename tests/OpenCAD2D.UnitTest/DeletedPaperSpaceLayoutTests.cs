@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -92,23 +93,28 @@ namespace OpenCAD2D.UnitTest
 
         /// <summary>
         /// What a layout holds, by handle: the layout, its viewport 1 and that viewport's view centre, its other viewports, its
-        /// circles, and its last active viewport (group 331) where the drawing is read as a DXF, "-" where it is not.
+        /// circles, and its last active viewport (group 331). The drawing's text is read as pairs of lines, a code and a value,
+        /// trimmed, as a drawing read from a DWG writes its group codes without the padding a DXF has.
         /// </summary>
-        private static string[] Paper(DxfDatabase database, string layout, bool dxf)
+        private static string[] Paper(DxfDatabase database, string layout)
         {
             DxfLayout found = database.Layouts.Single(l => l.LayoutName == layout);
             DxfViewport sheet = found.GetViewports().Single(v => v.Number == 1);
-            string active = "-";
+            string[] lines = database.ToText().Split('\n').Select(l => l.Trim()).ToArray();
+            string active = "none";
+            bool inside = false;
 
-            if (dxf)
+            for (int i = 0; i + 1 < lines.Length; i += 2)
             {
-                string record = database
-                    .ToText()
-                    .Split(new[] { "\n  0\n" }, StringSplitOptions.None)
-                    .Single(r => r.StartsWith("LAYOUT\n  5\n" + found.Handle + "\n", StringComparison.Ordinal));
-                string[] lines = record.Split('\n');
-                int at = Array.IndexOf(lines, "331");
-                active = at < 0 ? "none" : lines[at + 1];
+                if (lines[i] == "0")
+                {
+                    inside = lines[i + 1] == "LAYOUT" && i + 3 < lines.Length && lines[i + 3] == found.Handle;
+                }
+                else if (inside && lines[i] == "331")
+                {
+                    active = lines[i + 1];
+                    break;
+                }
             }
 
             return new[]
@@ -128,7 +134,7 @@ namespace OpenCAD2D.UnitTest
         public void MinusLayout_DeleteOfTheLayoutHoldingPaperSpace_LeavesTheNextLayoutItsOwnViewportsAndEntitiesWithTheirHandles()
         {
             CadDocument document = CadDocument.From(Pair(), "pair.dwg");
-            string[] before = Paper(document.Database, "Layout2", true);
+            string[] before = Paper(document.Database, "Layout2");
             Assert.Equal("77,33", before[2]);
             Assert.NotEqual(string.Empty, before[3]);
             Assert.NotEqual(string.Empty, before[4]);
@@ -136,17 +142,17 @@ namespace OpenCAD2D.UnitTest
 
             Run(Session(document), "-LAYOUT", "D", "Layout1");
 
-            Assert.Equal(before, Paper(document.Database, "Layout2", true));
+            Assert.Equal(before, Paper(document.Database, "Layout2"));
             Assert.Single(document.Spaces[1].Layout.GetViewports(), v => v.Number == 1);
             Assert.Single(All<DxfLine>(document.Spaces[1]));
 
-            // Saved and read again as a DXF, and as a DWG (which has no group 331 to read as text).
+            // Saved and read again as a DXF, and as a DWG.
             string dxf = Path.Combine(_folder, "after.dxf");
             document.SaveAs(dxf);
-            Assert.Equal(before, Paper(CadDrawingFile.Open(dxf), "Layout2", true));
+            Assert.Equal(before, Paper(CadDrawingFile.Open(dxf), "Layout2"));
             string dwg = Path.Combine(_folder, "after.dwg");
             document.SaveAs(dwg);
-            Assert.Equal(before.Take(5), Paper(CadDrawingFile.Open(dwg), "Layout2", false).Take(5));
+            Assert.Equal(before, Paper(CadDrawingFile.Open(dwg), "Layout2"));
         }
 
         [Fact]
@@ -165,6 +171,108 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Equal(new[] { "Model", "Layout3" }, document.Spaces.Select(s => s.Name));
             Assert.Equal(3, document.Spaces[1].Layout.TabOrder);
+        }
+
+        /// <summary>
+        /// Replays what AutoCAD 2021 was probed with in accoreconsole, from a drawing of Layout1 alone: the steps (N name, D name, R
+        /// old new), then the one layout left is named by the first LayoutN that no layout has carried (the ones deleted earlier and
+        /// the one being deleted counted, by the names they had when they went), on the tab after the highest.
+        /// </summary>
+        [Theory]
+        [InlineData("D Layout1", "Layout2", 2)]
+        [InlineData("N Layout2;D Layout1;D Layout2", "Layout3", 3)]
+        [InlineData("N B;N C;N D;D B;D D;D Layout1;D C", "Layout2", 4)]
+        [InlineData("N X;N Y;D Y;D Layout1;D X", "Layout2", 3)]
+        [InlineData("N B;D Layout1;D B", "Layout2", 3)]
+        [InlineData("R Layout1 Plan;D Plan", "Layout1", 2)]
+        public void MinusLayout_DeleteOfTheOnlySheet_NamesTheNewLayoutByTheFirstLayoutNNoLayoutCarried(
+            string steps,
+            string name,
+            int tab
+        )
+        {
+            CadDocument document = CadDocument.From(SheetSetTestDrawings.Build("Layout1"), "one.dwg");
+            CadCommandSession session = Session(document);
+
+            foreach (string step in steps.Split(';'))
+            {
+                string[] words = step.Split(' ');
+                Run(
+                    session,
+                    new object[] { "-LAYOUT" }
+                        .Concat(words)
+                        .ToArray()
+                );
+            }
+
+            Assert.Equal(new[] { "Model", name }, document.Spaces.Select(s => s.Name));
+            Assert.Equal(tab, document.Spaces[1].Layout.TabOrder);
+            Assert.Equal("*Paper_Space", document.Spaces[1].Layout.BlockTableRecord.Name);
+        }
+
+        [Fact]
+        public void MinusLayout_DeleteOfTheLayoutHoldingPaperSpace_GivesANextLayoutWithNoSheetViewportANewOneOfItsOwn()
+        {
+            DxfDatabase database = SheetSetTestDrawings.Build("Layout1");
+            DxfLayout layout1 = database.Layouts.Single(l => l.LayoutName == "Layout1");
+            DxfViewport old = layout1.Initialize();
+            old.ViewCenter = new GeoPoint2(77, 33);
+            string oldHandle = old.Handle;
+
+            // A layout added in code and never given its sheet viewport, as one read from a file where it was never shown.
+            var bare = new DxfLayout { LayoutName = "Bare" };
+            bare.AddToLayoutDictionary(database, null);
+            bare.BlockTableRecord.AppendEntity(new DxfCircle(new GeoPoint3(5, 5, 0), GeoVector3.ZAxis, 3));
+            Assert.Empty(bare.GetViewports());
+            CadDocument document = CadDocument.From(database, "bare.dwg");
+            string circle = All<DxfCircle>(document.Spaces.Single(s => s.Name == "Bare")).Single().Handle;
+
+            Run(Session(document), "-LAYOUT", "D", "Layout1");
+
+            string[] after = Paper(document.Database, "Bare");
+            Assert.NotEqual(oldHandle, after[1]);
+            Assert.Equal("202.5,128.5", after[2]);
+            Assert.Equal(after[1], after[5]);
+            Assert.Equal(circle, after[4]);
+            Assert.DoesNotContain(document.Database.Layouts.SelectMany(l => l.GetViewports()), v =>
+                v.Handle == oldHandle
+            );
+        }
+
+        [Fact]
+        public void MinusLayout_DeleteOfTheLayoutHoldingPaperSpace_KeepsTheDrawOrderOfTheNextLayout_AndNoneOfTheDeletedOne()
+        {
+            DxfDatabase database = SheetSetTestDrawings.Build("Layout1", "Layout2");
+            DxfLayout layout1 = database.Layouts.Single(l => l.LayoutName == "Layout1");
+            DxfLayout layout2 = database.Layouts.Single(l => l.LayoutName == "Layout2");
+            layout2.BlockTableRecord.AppendEntity(new DxfCircle(new GeoPoint3(5, 5, 0), GeoVector3.ZAxis, 3));
+            DxfLine line1 = layout1.BlockTableRecord.OfType<DxfLine>().Single();
+            layout1.BlockTableRecord.CreateDrawOrderTable().MoveToTop(new[] { line1 });
+
+            // The line of Layout2 on top of its circle, which was appended after it.
+            DxfLine line2 = layout2.BlockTableRecord.OfType<DxfLine>().Single();
+            DxfCircle circle = layout2.BlockTableRecord.OfType<DxfCircle>().Single();
+            DxfViewport sheet = layout2.GetViewports().Single(v => v.Number == 1);
+            DxfDrawOrderTable table = layout2.BlockTableRecord.CreateDrawOrderTable();
+            table.MoveToTop(new DxfEntity[] { line2 });
+            string[] before = table.GetFullDrawOrder().Select(e => e.Handle).ToArray();
+            Assert.Equal(new[] { sheet.Handle, circle.Handle, line2.Handle }, before);
+            CadDocument document = CadDocument.From(database, "order.dwg");
+
+            Run(Session(document), "-LAYOUT", "D", "Layout1");
+
+            string[] After(DxfDatabase read) =>
+                read
+                    .Layouts.Single(l => l.LayoutName == "Layout2")
+                    .BlockTableRecord.DrawOrderTable.GetFullDrawOrder()
+                    .Select(e => e.Handle)
+                    .ToArray();
+            Assert.Equal(before, After(document.Database));
+            Assert.DoesNotContain(line1.Handle, After(document.Database));
+
+            string dxf = Path.Combine(_folder, "order.dxf");
+            document.SaveAs(dxf);
+            Assert.Equal(before, After(CadDrawingFile.Open(dxf)));
         }
 
         [Fact]
@@ -186,7 +294,11 @@ namespace OpenCAD2D.UnitTest
                 sheets[1].Title = "Second";
             });
             SheetSetTestDrawings.Edit(drawing, database =>
-                CadCommands.RemoveLayout(database, database.Layouts.Single(l => l.LayoutName == "Layout1"))
+                CadCommands.RemoveLayout(
+                    database,
+                    database.Layouts.Single(l => l.LayoutName == "Layout1"),
+                    new HashSet<string>()
+                )
             );
             Assert.Equal(new[] { "Layout2" }, SheetSetTestDrawings.LayoutNames(drawing));
 

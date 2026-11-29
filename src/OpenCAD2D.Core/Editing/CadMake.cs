@@ -99,7 +99,7 @@ namespace OpenCAD2D
     /// <item><term>table_cells</term><description><c>handle</c> of a table, <c>cells</c> (rows of texts from the top left cell; an empty text leaves its cell); the handle.</description></item>
     /// <item><term>page_setup</term><description><c>layout</c>, <c>paper</c> (a sheet of <see cref="CadPaper.Standard"/> as <c>ISO A3</c>, or <c>420x297</c> in millimetres), <c>landscape</c>; the layout's name.</description></item>
     /// <item><term>rename_layout</term><description><c>name</c> of a layout, <c>new_name</c>, as LAYOUT Rename does; not Model, not a name the drawing has; the new name.</description></item>
-    /// <item><term>delete_layout</term><description><c>name</c> of a layout, as LAYOUT Delete does, with what is drawn in it; not Model and not the layout shown; where it was the last sheet a new empty layout, named by the number of its tab (Layout2 after Layout1), takes its place; the name.</description></item>
+    /// <item><term>delete_layout</term><description><c>name</c> of a layout, as LAYOUT Delete does, with what is drawn in it; not Model and not the layout shown; where it was the last sheet a new empty layout on the next tab, named as AutoCAD names it (Layout2 after Layout1), takes its place; the name.</description></item>
     /// <item><term>rename_layer</term><description><c>name</c>, <c>new_name</c>; the new name.</description></item>
     /// <item><term>delete_layer</term><description><c>name</c>, and <c>move_to</c> to take the objects on it to another layer first; the name.</description></item>
     /// <item><term>viewport_view</term><description><c>handle</c> of a viewport, <c>scale</c> (the n of 1:n; 0.5 is 2:1) and <c>center</c> ([x, y] of model space); the handle.</description></item>
@@ -478,7 +478,7 @@ namespace OpenCAD2D
                     {
                         new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete layout", space.Name, null),
                     },
-                    s => CadCommands.RemoveLayout(s.Database, layout)
+                    s => CadCommands.RemoveLayout(s.Database, layout, document.DeletedLayoutNames)
                 )
             );
             return new[] { space.Name };
