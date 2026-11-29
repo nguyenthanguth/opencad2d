@@ -7,6 +7,11 @@ Older versions, from 2.1.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 - **FIXED.** The Plot dialog (PLOT), PREVIEW, the Page Setup Manager (PAGESETUP) and the layout name -PLOT offers as its default take
   the current layout while a viewport of it is worked through (after MSPACE), as AutoCAD does with its current tab; they took
   Model, whose page setup they then showed and changed. -PAGESETUP already did.
+- **FIXED.** A PDF of several sheets gives each page its own exact size where two sheets round to the same whole points: ISO A3 on
+  its side (1190.5512 by 841.8898 points) and a sheet of 420.1 by 297 mm (1190.8346 by 841.8898) both come out of SkiaSharp as
+  1191 by 842, and the second page took the first's size; each page's box is now set in its own page object.
+- **FIXED.** A PDF (PLOT, EXPORTPDF, PUBLISH) is written in one piece, a temporary file beside it and the file replaced when whole,
+  as the other files a user saves are; a full disk or a viewer holding the file left a broken or empty PDF where the old one was.
 - **FIXED.** The recall list of the command line (Up and Down) keeps the last 500 lines typed; it grew by every line of a session,
   those of Remote, the MCP and scripts among them, and kept them all.
 - **FIXED.** Save As to another folder leaves the row of the file the drawing came from in the Drawings list (the full view), as the
@@ -145,7 +150,7 @@ Older versions, from 2.1.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   template (-LAYOUT Save as, .dwt and .dwg) and the registry file of `vl-registry-write`. A text no XML holds (a control character) in a cell used to leave the user's workbook cut off
   once the write had begun; it now fails the write and leaves the old file. Where the folder lets the file be changed but no file be
   made in it (a share's access list), the file is written in the system's temporary folder and its bytes copied over the file, as a
-  plain write would, so a text no XML holds leaves the old file there too. Exports that make a new file of a drawing (PDF, pictures,
+  plain write would, so a text no XML holds leaves the old file there too. Exports that make a new file of a drawing (pictures,
   reports) are written as before.
 - **CHANGED.** Whether a TIFF is bitonal, which building the display asks for every IMAGE, is read from the file's header and its first
   directory (4 KiB pages, a seek to the directory at the end of a scan) and not from the whole file: for a scan of 200 MB the answer takes
