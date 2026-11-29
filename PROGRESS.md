@@ -319,8 +319,8 @@ The maintainer asked to work through the items parked by the review above. Six b
       reference per fetch (reuse it); "Enter a page setup name" and the no-table default show no `<>` as AutoCAD; two PDF
       sheets rounding to the same points share a MediaBox; PDF output written in place; Attach point/angle wording and
       "The scale must be a number." not checked against AutoCAD's words.
-- [ ] Leftovers from the parked batches (2026-11-29): each batch's "Parked" line above; the WPF items left in P5.
-      Planned 2026-11-29 as Q1-Q4 below; waiting for the maintainer's word to start.
+- [x] Leftovers from the parked batches (2026-11-29): each batch's "Parked" line above; the WPF items left in P5.
+      Planned 2026-11-29 as Q1-Q4 below; DONE 2026-11-30 (Q1-Q4 merged, released in 2.2.0).
 - [x] Install and uninstall in Windows Sandbox DONE 2026-11-29 (a clean Windows with no .NET 8; script and logs in
       .claude/tmp/sandbox): A, a first install of 2.1.1 (version, six samples, bundled Python, .dxf associated to this
       exe, a DXF opened and drawn by --screenshot), then uninstall (folder and association gone: the R15 fix holds);
@@ -564,4 +564,6 @@ compares it with the copy it has).
 
 ## Release
 
+- [x] 2.2.0 (2026-11-30): the Plan 2026-11-29 (Q1-Q4) with GeometryHelper 13.16.1, released on the maintainer's word
+      given before the night's work.
 - [ ] Review by the maintainer of everything above

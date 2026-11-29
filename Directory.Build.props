@@ -6,7 +6,7 @@
   -->
 
     <PropertyGroup>
-        <OpenCAD2DVersion>2.1.1</OpenCAD2DVersion>
+        <OpenCAD2DVersion>2.2.0</OpenCAD2DVersion>
     </PropertyGroup>
 
     <PropertyGroup>
