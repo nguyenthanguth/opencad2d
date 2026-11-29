@@ -248,6 +248,39 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void AFileInAFolderThatMayNotHaveFilesMade_IsLeftAsItWas_WhenItsContentFailsHalfWritten()
+        {
+            string path = Path.Combine(_folder, "out.xlsx");
+            byte[] old = Encoding.ASCII.GetBytes("the workbook the user had");
+            File.WriteAllBytes(path, old);
+            var deny = new FileSystemAccessRule(
+                WindowsIdentity.GetCurrent().User,
+                FileSystemRights.CreateFiles,
+                InheritanceFlags.None,
+                PropagationFlags.None,
+                AccessControlType.Deny
+            );
+            var folder = new DirectoryInfo(_folder);
+            DirectorySecurity security = folder.GetAccessControl();
+            security.AddAccessRule(deny);
+            folder.SetAccessControl(security);
+
+            try
+            {
+                // A control character is no character of an XML document: the write fails once the file is open and part written.
+                Assert.ThrowsAny<ArgumentException>(() => CadWorkbook.Write(path, "Sheet1", Sheet("a\u0001b")));
+            }
+            finally
+            {
+                security.RemoveAccessRule(deny);
+                folder.SetAccessControl(security);
+            }
+
+            Assert.Equal(old, File.ReadAllBytes(path));
+            Assert.Equal(new[] { "out.xlsx" }, Files());
+        }
+
+        [Fact]
         public void APlotStampParameterFile_IsReplacedInOnePiece()
         {
             string path = Path.Combine(_folder, "stamp.pss");

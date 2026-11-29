@@ -489,6 +489,40 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void TheFilenameOfASaveAs_IsNotTakenBackByARedoOfADrawingReadAheadBeforeIt()
+        {
+            string folder = NewFolder();
+            string first = Path.Combine(folder, "a", "plan.dxf");
+            string second = Path.Combine(folder, "b", "plan.dxf");
+            Directory.CreateDirectory(Path.GetDirectoryName(first));
+            Directory.CreateDirectory(Path.GetDirectoryName(second));
+            OneLine().SaveAs(first);
+            CadDocument document = CadDocument.Open(first);
+            AddLine(document);
+            Assert.True(document.Undo());
+            Assert.True(document.Redo());
+            Assert.True(document.Undo());
+            // The drawing the undo left, with the path it had, is what the read ahead for the redo takes whole: wait for it.
+            WaitForReadAhead(document);
+
+            document.SaveAs(second);
+            Assert.True(document.Redo());
+
+            Assert.Equal(second, document.Database.Filename);
+        }
+
+        private static void WaitForReadAhead(CadDocument document) =>
+            (
+                (System.Threading.Tasks.Task)
+                    typeof(CadDocument)
+                        .GetField(
+                            "_reading",
+                            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance
+                        )
+                        .GetValue(document)
+            ).Wait();
+
+        [Fact]
         public void TheFilenameOfAnOpenedDrawing_SurvivesAnUndo()
         {
             string path = Path.Combine(NewFolder(), "plan.dxf");

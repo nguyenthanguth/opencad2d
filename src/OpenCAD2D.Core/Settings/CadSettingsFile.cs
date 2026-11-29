@@ -41,8 +41,9 @@ namespace OpenCAD2D
         /// is given the name of a temporary file beside the file and writes the whole content there, and the file is replaced
         /// only when it returns. A fault inside it, an XML character a text cannot hold, a full disk, leaves the old file as it
         /// was. The folder is not made: a missing one is a <see cref="DirectoryNotFoundException"/>, as a plain write gives. Where no
-        /// file may be made in the folder but the file may be changed (a share's access list), <paramref name="fill"/> is given the
-        /// file itself and writes over it, as a plain write does.
+        /// file may be made in the folder but the file may be changed (a share's access list), <paramref name="fill"/> is given a
+        /// temporary file in the system's temporary folder instead, and the bytes it wrote are copied over the file when it returns, as a
+        /// plain write does; a fault inside it leaves the old file there too.
         /// </summary>
         /// <param name="path">The file.</param>
         /// <param name="fill">Writes the content to the file it is given; it must not leave the file open.</param>
@@ -61,14 +62,25 @@ namespace OpenCAD2D
                 }
                 catch (UnauthorizedAccessException exception) when (!File.Exists(temp) && File.Exists(full))
                 {
-                    // A folder where the file may be changed but no file made (a share's ACL): written over the file, as a plain write was.
+                    // A folder where the file may be changed but no file made (a share's ACL): written elsewhere, then copied over the file, as a plain write was.
                     GeometryHelperLog.Debug(
                         "CadSettingsFile: no file may be made beside "
                             + full
-                            + "; it is written over: "
+                            + "; it is written elsewhere and copied over: "
                             + exception.Message
                     );
-                    fill(full);
+                    string elsewhere = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".tmp");
+
+                    try
+                    {
+                        fill(elsewhere);
+                        File.Copy(elsewhere, full, true);
+                    }
+                    finally
+                    {
+                        Discard(elsewhere);
+                    }
+
                     return;
                 }
 

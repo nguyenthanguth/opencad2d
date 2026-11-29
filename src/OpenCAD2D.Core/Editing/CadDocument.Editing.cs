@@ -1972,9 +1972,10 @@ namespace OpenCAD2D
             var drop = new HashSet<CadSpace>(records == null ? AllSpaces : new List<CadSpace>());
             DisplayBuilder older = _builder;
             _shownState = null;
-            // A drawing read from bytes has no file name: the path the drawing came from or was saved to (Save As) stays on it, so
-            // that a relative path of an external reference is still checked against that folder after an undo.
-            database.Filename ??= Database?.Filename;
+            // The path the drawing came from or was saved to (Save As) is the document's, not the undo state's: it is set every time,
+            // for a drawing read from bytes has none and one kept from an earlier undo carries the path it had then, so that a relative
+            // path of an external reference is still checked against the folder of the file after an undo or a redo.
+            database.Filename = Database?.Filename;
             Database = database;
             _builder = new DisplayBuilder(database, this);
             ShowDatabase(database);

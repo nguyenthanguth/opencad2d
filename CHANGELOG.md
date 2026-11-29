@@ -13,7 +13,8 @@ Older versions, from 2.1.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   a plot style table (.ctb, .stb), a plot stamp parameter file (.pss), a publish list (.dsd), a layer state export (.las), a layout
   template (-LAYOUT Save as, .dwt and .dwg) and the registry file of `vl-registry-write`. A text no XML holds (a control character) in a cell used to leave the user's workbook cut off
   once the write had begun; it now fails the write and leaves the old file. Where the folder lets the file be changed but no file be
-  made in it (a share's access list), the file is written over, as before. Exports that make a new file of a drawing (PDF, pictures,
+  made in it (a share's access list), the file is written in the system's temporary folder and its bytes copied over the file, as a
+  plain write would, so a text no XML holds leaves the old file there too. Exports that make a new file of a drawing (PDF, pictures,
   reports) are written as before.
 - **CHANGED.** Whether a TIFF is bitonal, which building the display asks for every IMAGE, is read from the file's header and its first
   directory (4 KiB pages, a seek to the directory at the end of a scan) and not from the whole file: for a scan of 200 MB the answer takes
@@ -28,7 +29,7 @@ Older versions, from 2.1.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   command that is cancelled or fails; the configuration kept its new value before.
 - **FIXED.** `DxfDatabase.Filename` follows a Save As, DXF or DWG (a DXF is written through a stream, which left the path of the file
   the drawing was opened from), so a relative path of an external reference is checked against the folder saved to, and it stays on the
-  drawing after U, REDO and a command that is cancelled, which read the drawing back from bytes (it was lost there, after Open too); it takes
+  drawing after U, REDO and a command that is cancelled, which read the drawing back from bytes (it was lost there, after Open too), and a REDO after a Save As keeps the new path, not the one the drawing had when the undo left it; it takes
   GeometryHelper 13.16.0.
 
 ## 2.1.1 (2026-11-29)
