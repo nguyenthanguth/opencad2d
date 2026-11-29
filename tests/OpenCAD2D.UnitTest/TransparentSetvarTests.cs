@@ -8,8 +8,7 @@ namespace OpenCAD2D.UnitTest
 {
     /// <summary>
     /// SETVAR run inside another command as AutoCAD 2021 runs 'SETVAR, and the Recent Input the prompts keep: points and
-    /// numbers typed written in the drawing's units, the selection sets answered at Select objects named as AutoCAD names
-    /// them, "Selection set (2 items)", and chosen again.
+    /// numbers typed written in the drawing's units, and none at Select objects.
     /// </summary>
     public class TransparentSetvarTests
     {
@@ -48,11 +47,11 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "LINE", "0,300", "100.456,300", "@0,50");
 
-            Assert.Equal(new[] { "@0.00,50.00", "100.46,300.00", "0.00,300.00" }, session.RecentInput);
+            Assert.Equal(new[] { "100.46,350.00", "100.46,300.00", "0.00,300.00" }, session.RecentInput);
         }
 
         [Fact]
-        public void SelectionSetsAnswered_AreOfferedAgainAtSelectObjects_NewestFirst_NamedByTheirCount()
+        public void SelectionSetsAnswered_AreNotOfferedAgainAtSelectObjects_AsAutoCad2021DoesNot()
         {
             CadDocument document = Plan();
             CadCommandSession session = Session(document);
@@ -64,11 +63,9 @@ namespace OpenCAD2D.UnitTest
             Run(session, "MOVE", (object)new[] { handles[0], handles[1] }, Esc);
             Run(session, "COPY");
 
-            Assert.Equal(new[] { "Selection set (2 items)", "Selection set (1 items)" }, session.RecentInput);
-            Assert.True(session.FeedRecentInput(1));
-            Run(session, Enter);
-
-            Assert.StartsWith("Specify base point", session.PromptText);
+            Assert.StartsWith("Select objects", session.PromptText);
+            Assert.Empty(session.RecentInput);
+            Assert.False(session.FeedRecentInput(0));
         }
     }
 }

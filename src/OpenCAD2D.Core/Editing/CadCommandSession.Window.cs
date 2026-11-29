@@ -104,6 +104,8 @@ namespace OpenCAD2D
                 return false;
             }
 
+            RememberPoint(corner);
+            _windowCorner = corner;
             _windowAfter = Prompt.Text;
             _windowInSelection = true;
             _windowWritten = false;
@@ -172,6 +174,7 @@ namespace OpenCAD2D
             Echo(echo);
             _option = keyword;
             _windowFirst = null;
+            _windowCorner = null;
             AskNextPoint();
             return true;
         }

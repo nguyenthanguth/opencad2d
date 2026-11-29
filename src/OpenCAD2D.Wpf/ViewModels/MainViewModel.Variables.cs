@@ -11,7 +11,7 @@ namespace OpenCAD2D.Wpf
     /// SNAPISOPAIR, SNAPUNIT, GRIDUNIT and GRIDDISPLAY, written into the drawing's <c>*Active</c> viewport (in a layout's
     /// paper space into its viewport 1, through a viewport into that viewport, as AutoCAD 2021 keeps them), SNAPTYPE,
     /// POLARDIST, GRIDSTYLE and SNAPGRIDLEGACY of the settings file, AUTOSNAP, POLARANG, POLARMODE and POLARADDANG,
-    /// PICKBOX, GRIPSIZE, GRIPMULTIFUNCTIONAL, APERTURE, ZOOMWHEEL and GRIPDYNCOLOR of Global settings, INPUTSEARCHDELAY and INPUTSEARCHOPTIONFLAGS of the command line's
+    /// PICKBOX, GRIPSIZE, GRIPMULTIFUNCTIONAL, APERTURE, ZOOMWHEEL, SHORTCUTMENU, INPUTHISTORYMODE and GRIPDYNCOLOR of Global settings, INPUTSEARCHDELAY and INPUTSEARCHOPTIONFLAGS of the command line's
     /// Input Search Options, and LWDISPLAY. Each is set at once, with no step of undo; the status bar and the canvas
     /// follow. ORTHOMODE, SNAPMODE, GRIDMODE and LWDISPLAY are written into the drawing shown as well, as AutoCAD saves them
     /// there.
@@ -211,6 +211,15 @@ namespace OpenCAD2D.Wpf
                     31,
                     () => _settings.ShortcutMenu,
                     v => ChangeSettings(s => s.ShortcutMenu = v)
+                )
+            );
+            registry.AddVariable(
+                CadSystemVariable.Integer(
+                    "INPUTHISTORYMODE",
+                    0,
+                    15,
+                    () => _settings.InputHistoryMode,
+                    v => ChangeSettings(s => s.InputHistoryMode = v)
                 )
             );
 

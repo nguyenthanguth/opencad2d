@@ -77,6 +77,7 @@ namespace OpenCAD2D
         private double _lineweightDisplayScale = 1.0;
         private int _aperturePixels = 10;
         private int _shortcutMenu = 11;
+        private int _inputHistoryMode = 15;
         private double _polarAngle = 90.0;
         private int _polarMode;
         private string _polarAddedAngles = string.Empty;
@@ -417,6 +418,20 @@ namespace OpenCAD2D
         {
             get => _shortcutMenu;
             set => _shortcutMenu = (int)Range(value, 0, 31, nameof(ShortcutMenu));
+        }
+
+        /// <summary>
+        /// Gets or sets what the Recent Input of the Command menu offers, as AutoCAD's INPUTHISTORYMODE, 0 to 15 and 15 by
+        /// default, kept on this machine as AutoCAD keeps it in the registry (not in the drawing: a drawing saved with it
+        /// set has no such variable in its header): 2 the entries of the prompt's own kind, 4 those from other input, both for
+        /// 15; with neither the item is not shown. Bit 1 is said to be the history of the command line and dynamic input and bit 8
+        /// markers for the recent points; neither is built, and AutoCAD 2021's menu showed no difference for them.
+        /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException">Thrown when the value is out of range.</exception>
+        public int InputHistoryMode
+        {
+            get => _inputHistoryMode;
+            set => _inputHistoryMode = (int)Range(value, 0, 15, nameof(InputHistoryMode));
         }
 
         /// <summary>
@@ -1301,6 +1316,7 @@ namespace OpenCAD2D
             w.Value("wheelZoomFactor", _wheelZoomFactor);
             w.Value("wheelZoomReversed", WheelZoomReversed);
             w.Value("shortcutMenu", _shortcutMenu);
+            w.Value("inputHistoryMode", _inputHistoryMode);
             w.Value("snaps", string.Join(",", SnapNames(Snaps)));
             w.OpenList("pluginSnaps");
 
@@ -1624,6 +1640,7 @@ namespace OpenCAD2D
                 Number("canvas", "wheelZoomFactor", v => _s.WheelZoomFactor = v);
                 Flag("canvas", "wheelZoomReversed", v => _s.WheelZoomReversed = v);
                 Number("canvas", "shortcutMenu", v => _s.ShortcutMenu = Whole(v));
+                Number("canvas", "inputHistoryMode", v => _s.InputHistoryMode = Whole(v));
                 Text("canvas", "snaps", v => _s.Snaps = Snaps(v));
                 Take("canvas", "pluginSnaps", e => _s.PluginSnaps = e.Elements().Select(f => f.Value).ToList());
                 Take("canvas", "pluginSettings", e => _s.PluginSettings = e.Elements().Select(f => f.Value).ToList());

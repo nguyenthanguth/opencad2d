@@ -179,6 +179,20 @@ namespace OpenCAD2D
             return this;
         }
 
+        /// <summary>
+        /// Gets whether the prompt, one for a point, takes a distance typed too, as OFFSET's "Specify offset distance" takes a
+        /// distance or the first of two points: Recent Input then keeps the distances typed and offers the distances, as AutoCAD
+        /// 2021 does there, and not the points.
+        /// </summary>
+        internal bool TakesDistance { get; private set; }
+
+        /// <summary>Makes the prompt one that takes a distance typed beside a point (<see cref="TakesDistance"/>).</summary>
+        internal CadPrompt TakingDistance()
+        {
+            TakesDistance = true;
+            return this;
+        }
+
         /// <summary>Makes the prompt one the cursor's moves answer (<see cref="Tracks"/>).</summary>
         internal CadPrompt Tracking()
         {

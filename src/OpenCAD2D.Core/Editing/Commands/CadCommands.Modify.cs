@@ -1608,8 +1608,10 @@ namespace OpenCAD2D
                     string handle = c.Input.Handles[0];
                     GeoPoint2 at = c.Input.Point;
 
-                    // AutoCAD 2021's own words for a multiline.
-                    if (CadMlineEdit.IsMline(c.Document.FindEntity(handle)))
+                    // AutoCAD 2021's own words for a multiline and for an object that is no curve, a text.
+                    DxfEntity picked = c.Document.FindEntity(handle);
+
+                    if (picked != null && (CadMlineEdit.IsMline(picked) || !(picked is DxfCurve)))
                     {
                         c.Write("Cannot LENGTHEN this object.");
                         continue;
@@ -1620,7 +1622,7 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    var curve = (DxfCurve)c.Document.FindEntity(handle);
+                    var curve = (DxfCurve)picked;
 
                     if (
                         curve.Closed
@@ -1635,7 +1637,15 @@ namespace OpenCAD2D
                         )
                     )
                     {
-                        c.Write("Cannot lengthen this object.");
+                        c.Write("Cannot LENGTHEN this object.");
+                        continue;
+                    }
+
+                    // AutoCAD 2021 runs DYnamic on a line, an arc and an elliptical arc only: an open polyline of any kind and a
+                    // spline are refused with these words and the next object is asked.
+                    if (mode == 3 && !(curve is DxfLine || curve is DxfArc || curve is DxfEllipse))
+                    {
+                        c.Write("Cannot LENGTHEN this object by dynamic point.");
                         continue;
                     }
 
@@ -1777,7 +1787,7 @@ namespace OpenCAD2D
                     parameter = EllipseReach(ellipse, atStart, more);
                     break;
                 default:
-                    c.Write("Cannot lengthen this object: a spline is shortened, not run on.");
+                    c.Write("Cannot LENGTHEN this object.");
                     return false;
             }
 
