@@ -86,6 +86,9 @@ namespace OpenCAD2D
         private static extern bool ConvertSidToStringSidW(IntPtr sid, out IntPtr text);
 
         [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool CancelIoEx(SafePipeHandle handle, IntPtr overlapped);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool CloseHandle(IntPtr handle);
 
         /// <summary>The SID of the Windows user of the process as text, such as <c>S-1-5-21-...</c>; null where Windows does not say.</summary>
@@ -141,6 +144,29 @@ namespace OpenCAD2D
 
                 CloseHandle(token);
             }
+        }
+
+        /// <summary>
+        /// Ends the read or write that a thread has waiting on a pipe, which it then sees fail. Closing the handle does not: the
+        /// pipe stays as long as a call is in it, and with it the name, which the first instance of a server started in its
+        /// place could not take. Does nothing where the call is not there.
+        /// </summary>
+        /// <param name="pipe">The server end; null or already closed does nothing.</param>
+        public static void CancelPending(NamedPipeServerStream pipe)
+        {
+            try
+            {
+                if (pipe != null)
+                {
+                    CancelIoEx(pipe.SafePipeHandle, IntPtr.Zero);
+                }
+            }
+            catch (Exception ex)
+                when (ex is DllNotFoundException
+                    || ex is EntryPointNotFoundException
+                    || ex is ObjectDisposedException
+                    || ex is InvalidOperationException
+                ) { }
         }
 
         /// <summary>Makes one instance of the pipe, waiting for a client.</summary>

@@ -11,8 +11,9 @@ namespace OpenCAD2D.Remote
     /// .NET Framework's own parser is not correctly rounded (508 of 1 000 000 coordinates written by .NET 8 read a unit in the last
     /// place off) and its <c>"R"</c> text does not always read back (48 of 1 000 000 read wrong on .NET 8), so on the Framework the
     /// number is read here, by integers, and written in the first of 15, 16 and 17 digits that this reader reads back to it. On
-    /// .NET Core the runtime's own parser and <c>"R"</c> are exact, and are used. The reading here is exact for a number of
-    /// about 1E-290 to 1E290; a larger or smaller one, and a subnormal, is left to the runtime's parser, on the Framework as well.
+    /// .NET Core the runtime's own parser and <c>"R"</c> are exact, and are used. The reading here is exact over the whole range of
+    /// a double, the subnormals down to 5E-324 included (a number under 1E-330 is 0); only a number too large for a double, past
+    /// about 1.8E308, is left to the runtime's parser.
     /// </summary>
     internal static class RemoteNumbers
     {
@@ -94,7 +95,7 @@ namespace OpenCAD2D.Remote
 
         /// <summary>
         /// Reads a plain decimal, <c>-12.5e-3</c>, as the double nearest it, a tie going to the even one, by integers. False for any
-        /// other text, and for a number too large or too small to be a normal double, which the runtime's parser is left to read.
+        /// other text, and for a number too large to be a double, which the runtime's parser is left to read.
         /// </summary>
         internal static bool TryReadExact(string text, out double value)
         {
@@ -196,9 +197,16 @@ namespace OpenCAD2D.Remote
                 double whole = long.Parse(significant, CultureInfo.InvariantCulture);
                 result = power < 0 ? whole / PowersOfTen[-power] : whole * PowersOfTen[power];
             }
-            else if (significant.Length + power > 290 || significant.Length + power < -290)
+            else if (significant.Length + power > 310)
             {
+                // Past the largest double, 1.8E308: left to the runtime, which says what it says of a number that is too large.
                 return false;
+            }
+            else if (significant.Length + power < -330)
+            {
+                // Under 1E-330, far under 2.5E-324, the half way to the smallest subnormal: nought is the nearest double.
+                value = negative ? -0.0 : 0.0;
+                return true;
             }
             else if (!Nearest(BigInteger.Parse(significant, CultureInfo.InvariantCulture), (int)power, out result))
             {
@@ -209,7 +217,7 @@ namespace OpenCAD2D.Remote
             return true;
         }
 
-        /// <summary>The double nearest digits times 10 to the power, a tie going to the even one; false where it is not a normal double.</summary>
+        /// <summary>The double nearest digits times 10 to the power, a tie going to the even one, a subnormal one included; false where it is too large for a double.</summary>
         private static bool Nearest(BigInteger digits, int power, out double result)
         {
             result = 0.0;
@@ -231,6 +239,15 @@ namespace OpenCAD2D.Remote
             BigInteger divisor = shift >= 0 ? denominator : denominator << -shift;
             BigInteger quotient = BigInteger.DivRem(scaled, divisor, out BigInteger remainder);
             int extra = BitLength(quotient) - 53;
+            int exponent = extra - shift;
+
+            // A value under 2^-1022 has fewer than 53 bits: the quotient is cut at 2^-1074, the unit of the smallest subnormal.
+            if (exponent < -1074)
+            {
+                extra += -1074 - exponent;
+                exponent = -1074;
+            }
+
             BigInteger mantissa = quotient >> extra;
             BigInteger low = quotient - (mantissa << extra);
             BigInteger half = BigInteger.One << (extra - 1);
@@ -241,13 +258,18 @@ namespace OpenCAD2D.Remote
                 mantissa += 1;
             }
 
-            // The value is mantissa times 2 to the (extra - shift); a mantissa that carried over to 2^53 is 2^52 a power higher.
-            int exponent = extra - shift;
-
+            // The value is mantissa times 2 to the exponent; a mantissa that carried over to 2^53 is 2^52 a power higher.
             if (mantissa == BigInteger.One << 53)
             {
                 mantissa >>= 1;
                 exponent++;
+            }
+
+            if (mantissa < BigInteger.One << 52)
+            {
+                // A subnormal: the mantissa is the bits (one that rounded up to 2^52 is the smallest normal, whose bits it is as well).
+                result = BitConverter.Int64BitsToDouble((long)mantissa);
+                return true;
             }
 
             long field = exponent + 52 + 1023;

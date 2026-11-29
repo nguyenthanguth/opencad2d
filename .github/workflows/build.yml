@@ -41,6 +41,8 @@ jobs:
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           $filter = 'Category!=Timing'
+          # Nobody is at a hosted runner's desk, so the test that writes the real clipboard runs here (it is skipped elsewhere).
+          $env:OPENCAD2D_CLIPBOARD_TEST = '1'
           dotnet test tests/OpenCAD2D.UnitTest/OpenCAD2D.UnitTest.csproj -c Release --no-build --filter $filter
           dotnet test tests/OpenCAD2D.Wpf.UnitTest/OpenCAD2D.Wpf.UnitTest.csproj -c Release --no-build --filter $filter
           dotnet test tests/OpenCAD2D.Plugins.UnitTest/OpenCAD2D.Plugins.UnitTest.csproj -c Release --no-build --filter $filter

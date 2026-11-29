@@ -328,7 +328,7 @@ namespace OpenCAD2D.UnitTest
             Run(session, "120,60", "7620,5360");
             Assert.StartsWith("Enter plot scale (Plotted Millimeters=Drawing Units) or [Fit] <", session.PromptText);
             Run(session, "1:0");
-            Assert.Equal("Requires a scale, as 1=20, or Fit.", session.History.Last());
+            Assert.Equal("<1:0> not a valid scale.", session.History.Last());
             Run(session, "1=20");
             Assert.StartsWith("Enter plot offset (x,y) or [Center] <", session.PromptText);
             Run(session, "C", "Y", "monochrome", "Y");
@@ -339,9 +339,9 @@ namespace OpenCAD2D.UnitTest
             Run(session, Enter);
             Assert.StartsWith("Enter file name <", session.PromptText);
             Run(session, file);
-            Assert.Equal("Save changes to page setup [Yes/No] <No>:", session.PromptText);
+            Assert.Equal("Save changes to page setup [Yes/No]? <N>", session.PromptText);
             Run(session, "Y");
-            Assert.Equal("Proceed with plot [Yes/No] <Yes>:", session.PromptText);
+            Assert.Equal("Proceed with plot [Yes/No] <Y>:", session.PromptText);
             Run(session, Enter);
 
             Assert.False(session.IsRunning);
@@ -379,8 +379,8 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "-PLOT", "Y", Enter);
             Run(session, "?");
-            Assert.Contains("OpenCAD2D PNG", session.History);
-            Assert.Contains("OpenCAD2D JPG", session.History);
+            Assert.Contains("  \"OpenCAD2D PNG\"", session.History);
+            Assert.Contains("  \"OpenCAD2D JPG\"", session.History);
             Run(session, "opencad2d png");
             Assert.Equal("Enter paper size or [?] <1920 x 1080 Pixels (Full HD)>:", session.PromptText);
             Run(session, "9000 x 10");
@@ -431,7 +431,7 @@ namespace OpenCAD2D.UnitTest
             Run(session, Enter, Enter);
             Assert.Equal("Enter a page setup name:", session.PromptText);
             Run(session, "A3 plan");
-            Assert.Equal("Page setup \"A3 plan\" not found.", session.History.Last());
+            Assert.Equal("<A3 plan> not found.", session.History.Last());
             Run(session, Enter, Enter, Enter, Enter, Enter);
             Assert.False(session.IsRunning);
             Assert.Equal(

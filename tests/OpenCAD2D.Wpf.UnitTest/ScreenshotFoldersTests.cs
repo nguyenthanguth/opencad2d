@@ -11,12 +11,14 @@ namespace OpenCAD2D.Wpf.UnitTest
     /// </summary>
     public sealed class ScreenshotFoldersTests
     {
-        private static string Kept(string kind) => Path.Combine(Path.GetTempPath(), "OpenCAD2D", kind);
+        private static string Kept(string kind) => Kept(Path.GetTempPath(), kind);
 
-        private static string[] Names(string kind) =>
-            Directory.Exists(Kept(kind))
+        private static string Kept(string temporary, string kind) => Path.Combine(temporary, "OpenCAD2D", kind);
+
+        private static string[] Names(string temporary, string kind) =>
+            Directory.Exists(Kept(temporary, kind))
                 ? Directory
-                    .GetDirectories(Kept(kind))
+                    .GetDirectories(Kept(temporary, kind))
                     .Select(Path.GetFileName)
                     .OrderBy(n => n, StringComparer.Ordinal)
                     .ToArray()
@@ -25,11 +27,12 @@ namespace OpenCAD2D.Wpf.UnitTest
         [Fact]
         public void TwoScreenshots_LeaveNoSettingsFolder_AndAtMostTheLastOnesPluginCopy_UnderTheTemporaryFolder()
         {
-            string[] settings = Names("ScreenshotSettings");
-            string[] plugins = Names("ScreenshotPlugins");
-
             using (var folder = new TestFolder())
             {
+                // The runs have a temporary folder of their own: another check running at once, or the app, leaves folders in the
+                // shared one, and those are not this test's to count.
+                string temporary = Path.Combine(folder.FullPath, "temp");
+                Directory.CreateDirectory(temporary);
                 string png = Path.Combine(folder.FullPath, "plugin.png");
                 string plugin = Path.Combine(folder.FullPath, "OpenCAD2D.SamplePlugin.dll");
                 File.Copy(
@@ -39,15 +42,21 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                 for (int run = 0; run < 2; run++)
                 {
-                    (int code, string output) = AppHostTests.RunApp("--screenshot", png, "--plugin", plugin);
+                    (int code, string output) = AppHostTests.RunAppIn(
+                        temporary,
+                        "--screenshot",
+                        png,
+                        "--plugin",
+                        plugin
+                    );
                     Assert.True(code == 0, output);
                     Assert.True(File.Exists(png));
                 }
-            }
 
-            Assert.Empty(Names("ScreenshotSettings").Except(settings));
-            // The copy of a plugin a process loaded stays locked until it ends: the next screenshot removes it.
-            Assert.True(Names("ScreenshotPlugins").Except(plugins).Count() <= 1);
+                Assert.Empty(Names(temporary, "ScreenshotSettings"));
+                // The copy of a plugin a process loaded stays locked until it ends: the next screenshot removes it.
+                Assert.True(Names(temporary, "ScreenshotPlugins").Length <= 1);
+            }
         }
 
         [Fact]

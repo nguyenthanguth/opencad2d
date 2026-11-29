@@ -364,7 +364,13 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         /// <summary>Runs the app built beside this test's build, the same configuration, and gives its exit code and its output.</summary>
-        internal static (int Code, string Output) RunApp(params string[] args)
+        internal static (int Code, string Output) RunApp(params string[] args) => RunAppIn(null, args);
+
+        /// <summary>
+        /// Runs the app as <see cref="RunApp"/> does, with <paramref name="temporaryFolder"/> as its temporary folder where one is given, so
+        /// that what it leaves there is its own and no other run's, the real app's or another check's, is among it.
+        /// </summary>
+        internal static (int Code, string Output) RunAppIn(string temporaryFolder, params string[] args)
         {
             var bin = new DirectoryInfo(AppDomain.CurrentDomain.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar));
             string configuration = bin.Parent.Name;
@@ -387,6 +393,12 @@ namespace OpenCAD2D.Wpf.UnitTest
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
             };
+
+            if (temporaryFolder != null)
+            {
+                start.EnvironmentVariables["TEMP"] = temporaryFolder;
+                start.EnvironmentVariables["TMP"] = temporaryFolder;
+            }
 
             using (Process process = Process.Start(start))
             {

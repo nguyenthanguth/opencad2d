@@ -323,7 +323,8 @@ namespace OpenCAD2D
                     text.Append(_breaksBeforeKeywords ? (noOr ? "\n[" : " or\n[") : (noOr ? " [" : " or ["))
                         .Append(string.Join("/", Keywords))
                         .Append(_note)
-                        .Append(']');
+                        .Append(']')
+                        .Append(_afterKeywords);
                 }
 
                 if (!string.IsNullOrEmpty(Default))
@@ -420,6 +421,16 @@ namespace OpenCAD2D
         internal CadPrompt WithKeywordNote(string note)
         {
             _note = note ?? string.Empty;
+            return this;
+        }
+
+        // Words written after the brackets of the keywords, as AutoCAD writes -PLOT's "Enter plot style table name or [?] (enter . for none) <>:".
+        private string _afterKeywords = string.Empty;
+
+        /// <summary>Writes words after the brackets of the keywords, as AutoCAD writes -PLOT's "or [?] (enter . for none)"; they carry their own leading space.</summary>
+        internal CadPrompt WithWordsAfterKeywords(string words)
+        {
+            _afterKeywords = words ?? string.Empty;
             return this;
         }
 

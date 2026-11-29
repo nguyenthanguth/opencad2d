@@ -666,14 +666,15 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Tells the process to leave, as <see cref="Unload"/> does, for the app is closing and its caller will wait for it: the
-        /// process, or null where there is none to wait for (none alive, or a command in the middle of a run, which the process
-        /// would not hear of before it ended).
+        /// process, or null where there is none to wait for (none alive, or a command in the middle of a run, or one Esc cancelled
+        /// that has not said it ended, which the process would not hear of before it ended).
         /// </summary>
         internal CadToolProcess Leave()
         {
             Live live = _live;
 
-            if (live == null || live.Runs.Count > 0 || live.Process.WasKilled)
+            // The watch of a cancelled run is kept until the process says the run ended; the one of an unload is run 0.
+            if (live == null || live.Runs.Count > 0 || live.Process.WasKilled || _watches.Keys.Any(run => run != 0))
             {
                 return null;
             }

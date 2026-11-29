@@ -48,9 +48,17 @@ namespace OpenCAD2D.Wpf.UnitTest
                 model.Execute("?");
 
                 string[] history = model.History.ToArray();
-                int pdf = Array.LastIndexOf(history, "OpenCAD2D PDF");
+                int pdf = Array.LastIndexOf(history, "  \"OpenCAD2D PDF\"");
+                Assert.Equal("Available plot devices.", history[pdf - 1]);
                 Assert.Equal(
-                    new[] { "OpenCAD2D PDF", "OpenCAD2D PNG", "OpenCAD2D JPG", "Office printer", "Plotter 2" },
+                    new[]
+                    {
+                        "  \"OpenCAD2D PDF\"",
+                        "  \"OpenCAD2D PNG\"",
+                        "  \"OpenCAD2D JPG\"",
+                        "  \"Office printer\"",
+                        "  \"Plotter 2\"",
+                    },
                     history.Skip(pdf).Take(5).ToArray()
                 );
             }
@@ -113,8 +121,9 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.Equal("Enter paper size or [?] <A3>:", model.Session.PromptText);
                 model.Execute("?");
                 string[] history = model.History.ToArray();
-                int a4 = Array.LastIndexOf(history, "A4");
-                Assert.Equal(new[] { "A4", "A3", "Letter" }, history.Skip(a4).Take(3).ToArray());
+                int a4 = Array.LastIndexOf(history, "  \"A4\"");
+                Assert.Equal("Available media sizes.", history[a4 - 1]);
+                Assert.Equal(new[] { "  \"A4\"", "  \"A3\"", "  \"Letter\"" }, history.Skip(a4).Take(3).ToArray());
 
                 model.Execute("ISO A3");
                 Assert.Contains("not found", model.History.Last());
@@ -143,9 +152,9 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.Equal("Plot to file is not supported for this printer.", model.History.Last());
                 Assert.Equal("Write the plot to a file [Yes/No] <No>:", model.Session.PromptText);
                 model.Execute("N");
-                Assert.Equal("Save changes to page setup [Yes/No] <No>:", model.Session.PromptText);
+                Assert.Equal("Save changes to page setup [Yes/No]? <N>", model.Session.PromptText);
                 model.Execute(string.Empty);
-                Assert.Equal("Proceed with plot [Yes/No] <Yes>:", model.Session.PromptText);
+                Assert.Equal("Proceed with plot [Yes/No] <Y>:", model.Session.PromptText);
                 model.Execute(string.Empty);
 
                 Assert.False(model.Session.IsRunning);

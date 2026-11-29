@@ -678,12 +678,12 @@ namespace OpenCAD2D.UnitTest
                 EditingDrawings.Run(session, EditingDrawings.Enter);
             }
 
-            Assert.Equal("Enter plot style table name (enter . for none) or [?] <.>:", session.PromptText);
+            Assert.Equal("Enter plot style table name or [?] (enter . for none) <.>:", session.PromptText);
             EditingDrawings.Run(session, "?");
             Assert.Contains("site.ctb", session.History);
             Assert.DoesNotContain("grayscale.ctb", session.History);
             EditingDrawings.Run(session, "nothing");
-            Assert.Equal("Plot style table \"nothing\" not found.", session.History.Last());
+            Assert.Equal("<nothing> not found.", session.History.Last());
             EditingDrawings.Run(session, "SITE");
 
             for (int i = 0; i < 30 && session.IsRunning; i++)

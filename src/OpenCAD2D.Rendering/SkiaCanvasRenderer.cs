@@ -135,6 +135,9 @@ namespace OpenCAD2D.Wpf
         /// <summary>The rules of the plot being drawn; null on the screen.</summary>
         private PlotRules _plot;
 
+        /// <summary>The passes of this renderer's drawing in the cache of pictures: its pictures are its own scene, kept while it lives.</summary>
+        private readonly CadImageCache.Scene _scene = new CadImageCache.Scene();
+
         /// <summary>
         /// Draws a plot laid on its sheet, as a PDF page or the preview shows it: the space's display list through the page's
         /// transform and then <paramref name="sheetToCanvas"/>, clipped to the printable area and the area plotted, on white.
@@ -173,7 +176,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            CadImageCache.BeginPass();
+            CadImageCache.BeginPass(_scene);
             Affine2 m = page.DrawingToSheet.Then(sheetToCanvas);
             DisplayBox drawn = DisplayBox.Empty;
 
@@ -957,7 +960,7 @@ namespace OpenCAD2D.Wpf
                 throw new ArgumentNullException(nameof(document));
             }
 
-            CadImageCache.BeginPass();
+            CadImageCache.BeginPass(_scene);
             canvas.Clear(Color(space.IsBlockEditor ? options.BlockEditorBackground : options.Background, 255));
             DisplayList2 list = document.GetDisplay(space);
             Affine2 m = view.DrawingToScreen;
@@ -988,9 +991,11 @@ namespace OpenCAD2D.Wpf
         private static double[] Frame(DisplayBox box) =>
             new[] { box.MinX, box.MinY, box.MaxX, box.MinY, box.MaxX, box.MaxY, box.MinX, box.MaxY };
 
-        /// <summary>Releases the typefaces.</summary>
+        /// <summary>Releases the typefaces, and lets the cache of pictures know the pictures this drew are no one's scene.</summary>
         public void Dispose()
         {
+            _scene.Dispose();
+
             foreach (SKTypeface face in _faces.Values)
             {
                 face.Dispose();
@@ -1468,8 +1473,8 @@ namespace OpenCAD2D.Wpf
             bool wait = _plot != null || !LazyImages;
             SKImage image =
                 picture.Picture != null
-                    ? CadImageCache.Get(picture.PictureKey, picture.Picture, wait)
-                    : CadImageCache.Get(picture.FilePath, picture.FileStamp, wait);
+                    ? CadImageCache.Get(picture.PictureKey, picture.Picture, wait, _scene)
+                    : CadImageCache.Get(picture.FilePath, picture.FileStamp, wait, _scene);
 
             if (image == null || image.Width <= 0 || image.Height <= 0)
             {

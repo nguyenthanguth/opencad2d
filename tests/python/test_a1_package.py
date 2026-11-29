@@ -66,6 +66,7 @@ def test_the_wheel_holds_the_files_of_the_list_and_nothing_else() -> None:
     own = [f for f in files if f.startswith("opencad2d/")]
     assert [f for f in own if not f.startswith("opencad2d/lib/")] == [
         "opencad2d/__init__.py",
+        "opencad2d/_folder.py",
         "opencad2d/_pyinstaller/__init__.py",
         "opencad2d/_pyinstaller/hook-opencad2d.py",
         "opencad2d/arrays.py",

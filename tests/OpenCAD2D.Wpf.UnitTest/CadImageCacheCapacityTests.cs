@@ -103,6 +103,88 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void APlotOrPreviewBetweenTwoFramesOfTheCanvas_DoesNotLetGoThePicturesOfTheCanvasScene()
+        {
+            string folder = Folder();
+            long was = CadImageCache.Capacity;
+
+            try
+            {
+                CadImageCache.Capacity = 10L * 1000 * 1000;
+                using (var canvas = new CadImageCache.Scene())
+                using (var preview = new CadImageCache.Scene())
+                {
+                    CadImageCache.BeginPass(canvas);
+                    SKImage[] scene = new SKImage[6];
+
+                    for (int i = 0; i < 6; i++)
+                    {
+                        scene[i] = CadImageCache.Get(Picture(folder, 40 + i), 81, true, canvas);
+                    }
+
+                    // The preview draws twice before the canvas draws again, and decodes a picture of its own over the cap.
+                    CadImageCache.BeginPass(preview);
+                    CadImageCache.Get(Picture(folder, 50), 81, true, preview);
+                    CadImageCache.BeginPass(preview);
+                    CadImageCache.Get(Picture(folder, 50), 81, true, preview);
+                    CadImageCache.BeginPass(preview);
+                    CadImageCache.Get(Picture(folder, 51), 81, true, preview);
+
+                    // The next frame of the canvas finds every picture of its scene again, none decoded a second time.
+                    CadImageCache.BeginPass(canvas);
+
+                    for (int i = 0; i < 6; i++)
+                    {
+                        Assert.Same(
+                            scene[i],
+                            CadImageCache.Get(Path.Combine(folder, "p" + (40 + i) + ".png"), 81, true, canvas)
+                        );
+                    }
+                }
+            }
+            finally
+            {
+                CadImageCache.Capacity = was;
+                Directory.Delete(folder, true);
+            }
+        }
+
+        [Fact]
+        public void TheScenePicturesOfACallerThatIsGone_AreLetGoLikeAnyOther()
+        {
+            string folder = Folder();
+            long was = CadImageCache.Capacity;
+
+            try
+            {
+                CadImageCache.Capacity = 10L * 1000 * 1000;
+                SKImage first;
+
+                using (var gone = new CadImageCache.Scene())
+                {
+                    CadImageCache.BeginPass(gone);
+                    first = CadImageCache.Get(Picture(folder, 60), 82, true, gone);
+                }
+
+                using (var next = new CadImageCache.Scene())
+                {
+                    CadImageCache.BeginPass(next);
+                    CadImageCache.Get(Picture(folder, 61), 82, true, next);
+                    CadImageCache.Get(Picture(folder, 62), 82, true, next);
+                    CadImageCache.Get(Picture(folder, 63), 82, true, next);
+
+                    // The first picture was asked for in the pass of a scene that is gone: it was let go for the others.
+                    Assert.NotSame(first, CadImageCache.Get(Path.Combine(folder, "p60.png"), 82, true, next));
+                }
+            }
+            finally
+            {
+                CadImageCache.Capacity = was;
+                Directory.Delete(folder, true);
+            }
+        }
+
+        [Fact]
         public void ADecodedPicture_IsToldToTheCollectorAndTakenOffWhenItIsCollected()
         {
             string folder = Folder();

@@ -224,6 +224,10 @@ namespace OpenCAD2D
 
             foreach (Stream stream in open)
             {
+                // A client's thread waits in a read that closing the handle does not end, and the pipe stays as long as the read does:
+                // the read is cancelled first, so that the name is free when this returns.
+                CadRemotePipe.CancelPending(stream as NamedPipeServerStream);
+
                 try
                 {
                     stream.Dispose();

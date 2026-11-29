@@ -8,6 +8,22 @@ using Xunit;
 namespace OpenCAD2D.Wpf.UnitTest
 {
     /// <summary>
+    /// Marks a test that writes the real clipboard of Windows: it is skipped unless a person asked for it. The test puts back the text
+    /// it found, but a picture or files the person had copied are lost, and the text it sets goes into the clipboard history (Win+V).
+    /// A build server, where no one is at the desk, sets <c>OPENCAD2D_CLIPBOARD_TEST=1</c>.
+    /// </summary>
+    internal sealed class RealClipboardFactAttribute : FactAttribute
+    {
+        public RealClipboardFactAttribute()
+        {
+            if (Environment.GetEnvironmentVariable("OPENCAD2D_CLIPBOARD_TEST") != "1")
+            {
+                Skip = "Writes the real clipboard of Windows: set OPENCAD2D_CLIPBOARD_TEST=1 to run it.";
+            }
+        }
+    }
+
+    /// <summary>
     /// A program that watches the clipboard (clipboard history, a remote-desktop or phone sync, a screenshot tool) opens it
     /// at every change and asks for the text, and Windows puts that question to the program that set the clipboard: its
     /// thread has to answer before the watcher lets go. A copy that only slept between its tries never answered, so on
@@ -35,7 +51,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         [DllImport("kernel32.dll")]
         private static extern bool GlobalUnlock(IntPtr memory);
 
-        [Fact]
+        [RealClipboardFact]
         public void ACopyWhileAWatcherAsksForTheText_GoesThroughAndTheWatcherGetsTheText()
         {
             string watched = null;
