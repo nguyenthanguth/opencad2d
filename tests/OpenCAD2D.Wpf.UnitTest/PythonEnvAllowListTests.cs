@@ -44,6 +44,11 @@ namespace OpenCAD2D.Wpf.UnitTest
             // pip takes a name that ends like an archive, extras and all, for the file.
             yield return new object[] { "evil-1.0.tar.gz[x]\n", 1, Link };
             yield return new object[] { "evil-1.0.zip[x,y]>=1\n", 1, Link };
+            yield return new object[] { "evil==1.0.tar.gz\n", 1, Link };
+            yield return new object[] { "evil===evil-1.0.tar.gz\n", 1, Link };
+            yield return new object[] { "evil>=1.0.tar.gz\n", 1, Link };
+            yield return new object[] { "evil[x]==1.whl\n", 1, Link };
+            yield return new object[] { "evil==1.TAR.XZ ; python_version >= '3'\n", 1, Link };
             // Anything that is not ASCII, a space of another kind included.
             yield return new object[] { "caf\u00e9\n", 1, Ascii };
             yield return new object[] { "numpy\u00a0--no-binary evil\n", 1, Ascii };
@@ -64,6 +69,14 @@ namespace OpenCAD2D.Wpf.UnitTest
             yield return new object[] { "numpy ; os_name == `x`\n", 1, Shape };
             yield return new object[] { "numpy[a b]\n", 1, Shape };
             yield return new object[] { "numpy,scipy\n", 1, Shape };
+            yield return new object[]
+            {
+                "numpy ; " + new string('(', 5000) + "x" + new string(')', 5000) + "\n",
+                1,
+                Shape,
+            };
+            yield return new object[] { "numpy ; " + new string('(', 33) + "x" + new string(')', 33) + "\n", 1, Shape };
+            yield return new object[] { "numpy ; extra == '" + new string('a', 1001) + "'\n", 1, Shape };
         }
 
         [Theory]
@@ -103,6 +116,21 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             Assert.Null(error);
             Assert.Single(read);
+        }
+
+        [Fact]
+        public void AMarkerAtTheLimits_IsKept()
+        {
+            string nested = "numpy ; " + new string('(', 32) + "x" + new string(')', 32);
+            string longest = "numpy ;" + new string('a', 999);
+
+            IReadOnlyList<PythonRequirement> read = PythonRequirement.Read(
+                nested + "\n" + longest + "\n",
+                out string error
+            );
+
+            Assert.Null(error);
+            Assert.Equal(2, read.Count);
         }
 
         [Fact]

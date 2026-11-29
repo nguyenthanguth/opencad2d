@@ -25,6 +25,12 @@ namespace OpenCAD2D.Wpf
         // A version starts with a letter, digit or *, never with '-': a word that starts with '-' is an option for pip.
         private const string ClausePattern = @"(?:===|==|!=|<=|>=|~=|<|>)[ \t]*[A-Za-z0-9*][A-Za-z0-9.*+!_-]*";
 
+        private const string NotARequirement = "not a package requirement (a name, [extras], versions and a marker)";
+
+        // The longest marker, with its ;, and the deepest brackets in it.
+        private const int MarkerCharacters = 1000;
+        private const int MarkerDepth = 32;
+
         private const string LinkOrPath = "a link or a path is not taken, only the names of packages";
 
         // name, optional [extras], optional version clauses, optional ; marker: the whole line, in ASCII.
@@ -165,6 +171,23 @@ namespace OpenCAD2D.Wpf
             return requirements;
         }
 
+        private static bool TooMuchMarker(string marker)
+        {
+            int depth = 0;
+            int deepest = 0;
+
+            foreach (char c in marker)
+            {
+                depth +=
+                    c == '(' ? 1
+                    : c == ')' ? -1
+                    : 0;
+                deepest = Math.Max(deepest, depth);
+            }
+
+            return marker.Length > MarkerCharacters || deepest > MarkerDepth;
+        }
+
         private static bool IsLineBreakOrControl(char c) =>
             (c < ' ' && c != '\t') || c == (char)0x85 || c == (char)0x2028 || c == (char)0x2029;
 
@@ -201,12 +224,26 @@ namespace OpenCAD2D.Wpf
 
             if (!allowed.Success)
             {
-                return "not a package requirement (a name, [extras], versions and a marker)";
+                return NotARequirement;
             }
 
-            // pip takes a name that ends like an archive for the file, extras and all.
-            string lower = allowed.Groups["name"].Value.ToLowerInvariant();
-            return ArchiveSuffixes.Any(suffix => lower.EndsWith(suffix, StringComparison.Ordinal)) ? LinkOrPath : null;
+            // pip takes a requirement that ends like an archive for the file: the name (extras and all) and the whole of what comes
+            // before the marker ("evil==1.0.tar.gz", "evil[x]==1.whl").
+            string name = allowed.Groups["name"].Value.ToLowerInvariant();
+            string lower = requirement.ToLowerInvariant();
+
+            if (
+                ArchiveSuffixes.Any(suffix =>
+                    name.EndsWith(suffix, StringComparison.Ordinal) || lower.EndsWith(suffix, StringComparison.Ordinal)
+                )
+            )
+            {
+                return LinkOrPath;
+            }
+
+            // pip's marker parser recurses once for each open bracket and fails on a few thousand of them.
+            int semicolon = line.IndexOf(';');
+            return semicolon >= 0 && TooMuchMarker(line.Substring(semicolon)) ? NotARequirement : null;
         }
     }
 }

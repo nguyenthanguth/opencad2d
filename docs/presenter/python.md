@@ -758,7 +758,9 @@ The venv is made at the tool's first command, off the window's thread, while the
   taken, only the names of packages`); a character that is not ASCII (a byte order mark is dropped only as the first character of the
   file), a control character, a line break pip splits at (a form feed, U+2028) or a line that ends in a backslash makes a second line
   for pip (`a control character is not taken`, `only ASCII characters are taken`). Code that is not on the index as a wheel goes in the
-  tool's own folder, or the author is asked for a wheel.
+  tool's own folder, or the author is asked for a wheel. A marker is at most 1000 characters with at most 32 brackets nested. The
+  needs of a wheel come from its own metadata, which the package index checks (PyPI refuses a direct reference at upload), so a
+  tool should take its packages from a trusted index.
 - **Errors say what to do.** A version that does not exist, two lines that clash, or no network give pip's own `ERROR:` lines,
   then `Stairs was not installed. If this computer is offline, connect and try again, or run: "<python>" -m pip --python
   "<venv>\Scripts\python.exe" install -r "<folder>\requirements.txt"`; where the venv is not made yet, the command that makes it
