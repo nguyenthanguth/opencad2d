@@ -51,13 +51,24 @@ namespace OpenCAD2D.Wpf
                 },
             };
 
-        /// <summary>Opens the drawing of a sheet, found by its ID in the tree as it is now, on its layout (Open in drawing editor of New Sheet).</summary>
+        /// <summary>Opens the drawing of a sheet, found by its ID in the tree as it is now, on its layout (Open in drawing editor of New Sheet); a sheet the tree no longer has is said so on the command line.</summary>
         /// <param name="sheetId">The sheet's ID.</param>
         /// <returns>Whether a drawing was asked to open.</returns>
         internal bool OpenSheetById(string sheetId)
         {
             SheetSetNodeViewModel node = AllSheets().FirstOrDefault(s => s.Id == sheetId);
-            return node != null && OpenSheets(new[] { node }, false);
+
+            if (node == null)
+            {
+                _main.Say(
+                    _current?.SheetSet.Find(sheetId) == null
+                        ? "The sheet is no longer in the sheet set."
+                        : "The sheet is no longer in the sheet set: refresh the palette."
+                );
+                return false;
+            }
+
+            return OpenSheets(new[] { node }, false);
         }
 
         /// <summary>The row of a part of the set in the tree as it is now, found by its ID; null where it is not there.</summary>

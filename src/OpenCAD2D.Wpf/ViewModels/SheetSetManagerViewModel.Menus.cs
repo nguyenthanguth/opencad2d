@@ -70,15 +70,36 @@ namespace OpenCAD2D.Wpf
         {
             if (_current != null)
             {
-                _main.PublishSheetSet(_current, Components(nodes), to, pageSetupOverride);
+                WithParts(nodes, parts => _main.PublishSheetSet(_current, parts, to, pageSetupOverride));
             }
         }
 
-        /// <summary>The parts of the set the rows stand for, found again by their IDs in the file as it is now; a row no longer in the set is left out.</summary>
-        private IReadOnlyList<CadSheetComponent> Components(IEnumerable<SheetSetNodeViewModel> nodes)
+        /// <summary>
+        /// Runs something on the parts of the set the rows stand for, found again by their IDs in the file as it is now. A row
+        /// the file no longer has is said so on the command line and nothing is run: a selection with none left would stand for
+        /// the whole set, and the whole set would be published or sent for a sheet that was taken out.
+        /// </summary>
+        /// <param name="nodes">The rows; none stand for the whole set.</param>
+        /// <param name="run">What is done with the parts.</param>
+        private void WithParts(IEnumerable<SheetSetNodeViewModel> nodes, Action<IReadOnlyList<CadSheetComponent>> run)
         {
             CadSheetSet set = _current.SheetSet;
-            return nodes.Select(n => set.Find(n.Id)).Where(c => c != null).ToList();
+            var parts = new List<CadSheetComponent>();
+
+            foreach (SheetSetNodeViewModel node in nodes)
+            {
+                CadSheetComponent part = set.Find(node.Id);
+
+                if (part == null)
+                {
+                    _main.Say("The part " + node.Text + " is no longer in the sheet set: refresh the palette.");
+                    return;
+                }
+
+                parts.Add(part);
+            }
+
+            run(parts);
         }
 
         /// <summary>Publish in Reverse Order: the set's order of publishing, saved in its file.</summary>
@@ -198,11 +219,11 @@ namespace OpenCAD2D.Wpf
                             change
                         ),
                         Item("Publish Dialog Box…", () =>
-                            _main.PublishSheetSetDialog(_current, Components(new[] { node }))
+                            WithParts(new[] { node }, parts => _main.PublishSheetSetDialog(_current, parts))
                         ),
                     }
                 ),
-                Item("eTransmit…", () => _main.TransmitSheetSet(_current, Components(new[] { node }))),
+                Item("eTransmit…", () => WithParts(new[] { node }, parts => _main.TransmitSheetSet(_current, parts))),
                 CadMenuItemViewModel.Separator(),
                 Item("Insert Sheet List Table…", () => _main.InsertSheetListTable(_current), table),
                 Item("Manage Page Setups…", () => _main.StartCommand("PAGESETUP")),
@@ -257,11 +278,11 @@ namespace OpenCAD2D.Wpf
                         ),
                         CadMenuItemViewModel.Separator(),
                         Item("Publish Dialog Box…", () =>
-                            _main.PublishSheetSetDialog(_current, Components(new[] { node }))
+                            WithParts(new[] { node }, parts => _main.PublishSheetSetDialog(_current, parts))
                         ),
                     }
                 ),
-                Item("eTransmit…", () => _main.TransmitSheetSet(_current, Components(new[] { node }))),
+                Item("eTransmit…", () => WithParts(new[] { node }, parts => _main.TransmitSheetSet(_current, parts))),
                 CadMenuItemViewModel.Separator(),
                 Item("Properties…", () => Ask(SheetSetDialog.Properties, node, "Subset Properties")),
             };
@@ -306,10 +327,12 @@ namespace OpenCAD2D.Wpf
                             isChecked: included
                         ),
                         CadMenuItemViewModel.Separator(),
-                        Item("Publish Dialog Box…", () => _main.PublishSheetSetDialog(_current, Components(chosen))),
+                        Item("Publish Dialog Box…", () =>
+                            WithParts(chosen, parts => _main.PublishSheetSetDialog(_current, parts))
+                        ),
                     }
                 ),
-                Item("eTransmit…", () => _main.TransmitSheetSet(_current, Components(chosen))),
+                Item("eTransmit…", () => WithParts(chosen, parts => _main.TransmitSheetSet(_current, parts))),
                 CadMenuItemViewModel.Separator(),
                 Item("Insert Sheet List Table…", () => _main.InsertSheetListTable(_current), table),
                 CadMenuItemViewModel.Separator(),

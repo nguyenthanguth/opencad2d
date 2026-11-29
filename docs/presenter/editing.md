@@ -1064,6 +1064,7 @@ layout takes the number after the highest. The sheet whose block is `*Paper_Spac
 DXF without that block is refused by AutoCAD 2021 ("Missing Default entry *Paper_Space in SymbolTable:BLOCK_RECORD"), so the layout
 that follows it (the last one where there is none) is moved into its place, with its page settings and everything in its sheet,
 under its own name, its viewports keeping the colour, linetype, lineweight, transparency and plot style a layer is overridden to in them (Copy gives its copies the same).
+The named views saved in the layout taken out stay in the drawing in no layout, as AutoCAD 2021 leaves the views of a deleted layout (checked in its console), and the views saved in the layout that was moved stay in it.
 Model is refused by Copy, Delete and Rename (`May not delete Model tab.`), and a name with one of the characters < > / \ " : ; ? * | , = or a backtick in it, or
 longer than 255 letters, by New, Rename and Copy. Each option is one undo step.
 
@@ -1150,7 +1151,9 @@ viewport, framed in the accent, and draws the others beside it with their own vi
 tiles opens with them: the canvas takes the view of the current viewport (its centre and height, 12, 22 and 40, the height kept
 as AutoCAD keeps it, the width following the shape of the canvas), and the others are drawn with theirs; a drawing with one viewport
 still opens fitted to its extents. The other viewports are drawn again only when what they show changes (an edit, a selection,
-their own view or size), not when the current viewport is panned or zoomed. MOde asks `Apply viewport configuration to
+their own view or size), not when the current viewport is panned or zoomed. Where drawing them took 50 ms or more the last time
+(three other tiles over 100 000 lines take about 0.4 s), they keep their pictures after an edit and are drawn a quarter of a
+second after the last edit, so that a run of edits (Undo held down, a script) costs one pass, not one for each. MOde asks `Apply viewport configuration to
 [Display/Current viewport] <Display>:` and then the options again, as AutoCAD 2021's -VPORTS does; the answer is what the
 Viewports dialog starts with in Apply to. 2, 3 and 4 split the current viewport whichever it is (probed in accoreconsole
 from one viewport to seven: the same corners and the same viewport current in both modes), so the mode changes nothing

@@ -171,7 +171,9 @@ not inserted.
 The Publish items on the Sheet List (set, subset and sheet menus, and the toolbar) publish the sheets under the rows
 chosen, or the whole set when the set or nothing is chosen, in set order. A sheet is left out, and said so on the command
 line, when it is not included for publish, or when it sits (at any depth) in a subset whose Publish Sheets in Subset is
-cleared. Publish to PDF writes one PDF named after the set (or the name asked for) or, with Multi-sheet file off, a PDF
+cleared. A row the set's file no longer has (the sheet was taken out by another program, and the palette not yet refreshed) is
+said on the command line, "The part A-102 - First is no longer in the sheet set: refresh the palette.", and nothing is
+published or sent: a selection with no part left would else stand for the whole set. Publish to PDF writes one PDF named after the set (or the name asked for) or, with Multi-sheet file off, a PDF
 for each sheet named "Number Title.pdf", into the Location of Sheet Set PDF Publish Options (the folder of the .dst until
 set). A set of three drawings in two subsets, one sheet not included, gives a PDF of the other three sheets in set order,
 each page the size of its own sheet (ISO A3, A1 and A4 in the test). With Create bookmarks the PDF has AutoCAD's
