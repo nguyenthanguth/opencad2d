@@ -141,6 +141,9 @@ namespace OpenCAD2D
         /// </summary>
         internal int GroupId { get; set; }
 
+        /// <summary>Gets or sets the names of the layouts the step deleted, which undoing the step takes out of the names deleted in the session and redoing gives again; null for a step that deleted none.</summary>
+        internal List<string> LayoutsDeleted { get; set; }
+
         /// <summary>Gets or sets the set of layer settings the step kept for LAYERP, which undoing the step takes out; null for a step that changed none.</summary>
         internal CadLayerChange LayerMade { get; set; }
 

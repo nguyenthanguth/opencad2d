@@ -131,7 +131,7 @@ namespace OpenCAD2D.Mcp
             OpenWorld = false
         )]
         [Description(
-            "Deletes a layout (a sheet) with everything drawn in it and its viewports, as LAYOUT Delete does. Refused for Model and for the layout shown (set_current_layout shows another first). Where it was the last sheet a new, empty Layout1 takes its place, as AutoCAD leaves a drawing one. One undo step."
+            "Deletes a layout (a sheet) with everything drawn in it and its viewports, as LAYOUT Delete does. Refused for Model and for the layout shown (set_current_layout shows another first). Where it was the last sheet a new, empty layout on the next tab, named as AutoCAD names it (Layout2 after Layout1), takes its place, as AutoCAD leaves a drawing one. One undo step."
         )]
         public LayoutResult DeleteLayout([Description("The layout to delete.")] string name) =>
             _session.Run("delete_layout", true, drawing =>

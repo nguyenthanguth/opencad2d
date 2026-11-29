@@ -411,7 +411,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void MinusLayout_Delete_OfTheLayoutShown_ShowsAnotherOne_AndOfTheLastSheetLeavesANewLayout1()
+        public void MinusLayout_Delete_OfTheLayoutShown_ShowsAnotherOne_AndOfTheLastSheetLeavesANewLayout2()
         {
             CadDocument document = Sheets();
             CadCommandSession session = Start(document, "-LAYOUT", "N", "Plan");
@@ -424,7 +424,7 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "-LAYOUT", "D", "Layout1");
             Assert.Equal("Layout \"Layout1\" deleted.", session.History.Last());
-            Assert.Equal(new[] { "Model", "Layout1" }, Names(document));
+            Assert.Equal(new[] { "Model", "Layout2" }, Names(document));
             Assert.Empty(All<DxfLine>(document.Spaces[1]));
             Assert.NotNull(document.Spaces[1].Layout.GetViewports().FirstOrDefault(v => v.Number == 1));
             AssertReopens(document);
@@ -490,7 +490,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void MinusLayout_DeleteOfTheLayoutShown_ShowsTheNextTab_ElseTheOneBefore_ElseTheNewLayout1()
+        public void MinusLayout_DeleteOfTheLayoutShown_ShowsTheNextTab_ElseTheOneBefore_ElseTheNewLayout2()
         {
             CadDocument document = Sheets();
             CadCommandSession session = Start(document, "-LAYOUT", "N", "B");
@@ -514,15 +514,15 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(new[] { "Model", "C" }, Names(document));
             Assert.Equal("C", document.CurrentSpace.Name);
 
-            // The only sheet deleted while shown: the new Layout1 that replaces it.
+            // The only sheet deleted while shown: the new layout that replaces it, named as AutoCAD names it (probe e: Layout2, on tab 4).
             Run(session, "-LAYOUT", "D", "C");
-            Assert.Equal(new[] { "Model", "Layout1" }, Names(document));
-            Assert.Equal("Layout1", document.CurrentSpace.Name);
+            Assert.Equal(new[] { "Model", "Layout2" }, Names(document));
+            Assert.Equal("Layout2", document.CurrentSpace.Name);
 
             // A layout other than the one shown deleted leaves the one shown.
             Run(session, "-LAYOUT", "N", "E");
             Run(session, "-LAYOUT", "D", "E");
-            Assert.Equal("Layout1", document.CurrentSpace.Name);
+            Assert.Equal("Layout2", document.CurrentSpace.Name);
         }
 
         [Fact]
@@ -570,9 +570,9 @@ namespace OpenCAD2D.UnitTest
             AssertReopens(document);
             Assert.NotEmpty(document.Spaces[1].Layout.GetViewports());
 
-            // The only sheet deleted: the new Layout1 has the name.
+            // The only sheet deleted: the new layout, Layout2 as AutoCAD names it (probe g), has the block.
             Run(session, "-LAYOUT", "D", "B");
-            Assert.Equal(new[] { "Model", "Layout1" }, Names(document));
+            Assert.Equal(new[] { "Model", "Layout2" }, Names(document));
             Assert.Equal("*Paper_Space", document.Spaces[1].Block.Name);
             AssertReopens(document);
 
