@@ -50,3 +50,34 @@ def name():
 
     tool.receive("ended")
     assert tool.stderr == ["module Stairs"]
+
+
+def test_run_many_from_a_tool_imported_by_path_refuses_workers_and_says_why_and_one_worker_runs(
+    start_tool: Started, tool_folder: Make, run_command: Run, drawing: Any
+) -> None:
+    source = '''
+import sys
+from opencad2d.cad import command
+from opencad2d.parallel import run_many
+
+def double(item, seed):
+    return item * 2
+
+@command("MANY")
+def many():
+    print("one", [o.value for o in run_many(double, [1, 2], workers=1)], file=sys.stderr)
+    for options in ({"workers": 2}, {"workers": 1, "timeout": 30.0}):
+        try:
+            run_many(double, [1, 2], **options)
+        except ValueError as error:
+            print("refused", str(error), file=sys.stderr)
+'''
+    tool, _, token = start_tool(tool_folder("json", source))
+    tool.receive("ready")
+
+    run_command(tool, "MANY", token)
+
+    tool.receive("ended")
+    assert tool.stderr[0] == "one [2, 4]"
+    assert len(tool.stderr) == 3
+    assert all(line.startswith("refused ") and "imported by its path" in line for line in tool.stderr[1:])

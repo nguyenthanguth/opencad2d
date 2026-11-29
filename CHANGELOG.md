@@ -4,6 +4,10 @@ Older versions, from 2.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** A setting an `@on_unload` function sets as the app closes is written to the settings file (the save was posted to a
+  window thread that no longer ran, so it was lost). `run_many` called from a tool folder the app imports by its path (named like a
+  module, or with a dot) raises a `ValueError` that says why for more than one worker or a `timeout`, where the workers could not
+  import the function and failed with a traceback each.
 - **FIXED.** A Python tool's snap finder that reads `setting()` is answered while a command of the same tool waits at a prompt
   (`get_point`, `get_entity`, `cmd(..., PAUSE)`): the finder's thread has a connection of its own to the channel of the tools, where
   before it waited for the prompt's, so the tool's snaps were dead while the user picked a point for it (the question went

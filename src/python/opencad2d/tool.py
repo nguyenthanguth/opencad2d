@@ -112,7 +112,7 @@ def _imports_by_name(folder: Path) -> bool:
 
 def _import_by_path(folder: Path) -> None:
     """Imports the folder's ``__init__.py`` as a package of a name of its own, so that no other module of that name is in the way."""
-    name = "opencad2d_tool_" + re.sub(r"\W", "_", folder.name)
+    name = "opencad2d_tool_" + re.sub(r"\W", "_", folder.name)  # the start is the one opencad2d.parallel refuses for workers
     spec = importlib.util.spec_from_file_location(name, folder / "__init__.py", submodule_search_locations=[str(folder)])
     if spec is None or spec.loader is None:
         raise ImportError(f"The folder {folder} has no __init__.py to import.")
