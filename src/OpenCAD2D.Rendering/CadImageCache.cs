@@ -25,7 +25,7 @@ namespace OpenCAD2D.Wpf
         private static readonly object Lock = new object();
         private static int _version;
         private static long _clock;
-        private static long _pass;
+        private static readonly Scene Shared = new Scene();
         private static long _pressure;
         private static readonly ConditionalWeakTable<SKImage, Pressure> Pressures =
             new ConditionalWeakTable<SKImage, Pressure>();
@@ -33,20 +33,43 @@ namespace OpenCAD2D.Wpf
         /// <summary>
         /// The most the decoded pictures kept may weigh, in bytes (four to a pixel): 512 MB, eight pictures of the largest size.
         /// When a picture is decoded and the cache is over this, the pictures least recently asked for are let go, except those of
-        /// the scene (asked for in this pass or the one before, see <see cref="BeginPass"/>) and the new one: the cap is soft, and a
+        /// a scene (asked for in a pass of a <see cref="Scene"/> or the one before, see <see cref="BeginPass"/>) and the new one: the cap is soft, and a
         /// scene of nine pictures of 64 MB holds all nine. A picture let go is not disposed, as the canvas may be drawing it: it is
         /// freed when nothing holds it, and decoded again if it is asked for.
         /// </summary>
         internal static long Capacity = 512L * 1024 * 1024;
 
         /// <summary>
-        /// Starts a pass of drawing, a frame of the canvas or a plot: the pictures asked for in this pass and the one before are the
-        /// scene, and are never let go, so that a scene of more pictures than <see cref="Capacity"/> holds goes over it (softly)
-        /// rather than decoding and drawing again for ever. The count of passes is the cache's own, not one for each caller: a plot or a
-        /// preview drawn between two frames of the canvas is a pass too, and a canvas scene of pictures over the cap is let go by the
-        /// second of them; its pictures are then decoded again when the canvas next draws, which costs time and never correctness.
+        /// The passes of one caller that draws, a canvas, a preview or a plot: a renderer makes one, and gives it to every call of
+        /// the cache it makes. The pictures a scene asked for in its last pass and the one before are its own, kept while it lives, so
+        /// that a plot or a preview drawn between two frames of the canvas does not count as a pass of the canvas's. The cache holds a
+        /// scene weakly, so one nobody disposes of keeps nothing once it is collected.
         /// </summary>
-        internal static void BeginPass() => Interlocked.Increment(ref _pass);
+        internal sealed class Scene : IDisposable
+        {
+            private long _pass;
+
+            /// <summary>Gets the number of the scene's latest pass.</summary>
+            internal long Pass => Interlocked.Read(ref _pass);
+
+            /// <summary>Gets whether the caller is gone, and the pictures it asked for are kept for no one.</summary>
+            internal volatile bool Released;
+
+            internal void Begin() => Interlocked.Increment(ref _pass);
+
+            /// <summary>Says the caller is gone: what it asked for is let go as the cache needs the room.</summary>
+            public void Dispose() => Released = true;
+        }
+
+        /// <summary>
+        /// Starts a pass of drawing for a scene, a frame of the canvas or a plot: the pictures it asks for in this pass and the one
+        /// before are its scene, and are never let go while it lives, so that a scene of more pictures than <see cref="Capacity"/>
+        /// holds goes over it (softly) rather than decoding and drawing again for ever. Each caller has a scene of its own: a plot or
+        /// a preview drawn between two frames of the canvas is not a pass of the canvas's, and its pictures do not let go of the
+        /// canvas's. A pass of no scene given is one of a scene the cache shares, as a test or a call of no renderer makes.
+        /// </summary>
+        /// <param name="scene">The caller's scene; null for the shared one.</param>
+        internal static void BeginPass(Scene scene = null) => (scene ?? Shared).Begin();
 
         /// <summary>Gets how many bytes of decoded pictures the garbage collector has been told of and not yet told are freed.</summary>
         internal static long PressureBytes => Interlocked.Read(ref _pressure);
@@ -73,12 +96,13 @@ namespace OpenCAD2D.Wpf
         /// The picture of a file: decoded at once where <paramref name="wait"/> is true; else as decoded, null while it is being
         /// decoded on a worker thread. Null for a file that cannot be decoded.
         /// </summary>
-        internal static SKImage Get(string path, long stamp, bool wait) =>
+        internal static SKImage Get(string path, long stamp, bool wait, Scene scene = null) =>
             Fetch(
                 path + "|" + stamp.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 path,
                 () => ReadFile(path),
-                wait
+                wait,
+                scene
             );
 
         /// <summary>
@@ -116,7 +140,7 @@ namespace OpenCAD2D.Wpf
         /// where <paramref name="wait"/> is true; else as decoded, null while it is being decoded on a worker thread. Its alpha
         /// is ignored, as a bitmap of 32 bits with no alpha holds none. Null for bytes that cannot be decoded.
         /// </summary>
-        internal static SKImage Get(string key, byte[] bytes, bool wait) =>
+        internal static SKImage Get(string key, byte[] bytes, bool wait, Scene scene = null) =>
             Fetch(
                 key,
                 key,
@@ -129,10 +153,11 @@ namespace OpenCAD2D.Wpf
                             : SKBitmap.Decode(codec, codec.Info.WithAlphaType(SKAlphaType.Opaque));
                     }
                 },
-                wait
+                wait,
+                scene
             );
 
-        private static SKImage Fetch(string key, string name, Func<SKBitmap> read, bool wait)
+        private static SKImage Fetch(string key, string name, Func<SKBitmap> read, bool wait, Scene scene)
         {
             Entry entry;
             bool start = false;
@@ -147,7 +172,7 @@ namespace OpenCAD2D.Wpf
                 }
 
                 entry.Used = ++_clock;
-                entry.Pass = _pass;
+                entry.Pin(scene ?? Shared);
             }
 
             if (entry.Ready)
@@ -262,7 +287,7 @@ namespace OpenCAD2D.Wpf
                         if (
                             entry.Ready
                             && !ReferenceEquals(entry, keep)
-                            && entry.Pass < _pass - 1
+                            && !entry.IsPinned()
                             && (oldest == null || entry.Used < oldest.Used)
                         )
                         {
@@ -320,8 +345,25 @@ namespace OpenCAD2D.Wpf
             /// <summary>Gets or sets the number of the last time the picture was asked for, from a clock that only goes up.</summary>
             public long Used { get; set; }
 
-            /// <summary>Gets or sets the pass (<see cref="BeginPass"/>) the picture was last asked for in.</summary>
-            public long Pass { get; set; }
+            // The scenes that asked for the picture, each with the pass it asked in. A scene is held weakly: one that nobody holds
+            // any more, as a renderer never disposed, pins nothing, and is dropped as one is added.
+            private readonly List<KeyValuePair<WeakReference<Scene>, long>> _pins =
+                new List<KeyValuePair<WeakReference<Scene>, long>>();
+
+            /// <summary>Notes that a scene asks for the picture in its present pass. Called with the cache's lock held.</summary>
+            public void Pin(Scene scene)
+            {
+                _pins.RemoveAll(pin =>
+                    !pin.Key.TryGetTarget(out Scene held) || held.Released || ReferenceEquals(held, scene)
+                );
+                _pins.Add(new KeyValuePair<WeakReference<Scene>, long>(new WeakReference<Scene>(scene), scene.Pass));
+            }
+
+            /// <summary>Gets whether a scene that lives asked for the picture in its latest pass or the one before. Called with the cache's lock held.</summary>
+            public bool IsPinned() =>
+                _pins.Exists(pin =>
+                    pin.Key.TryGetTarget(out Scene held) && !held.Released && held.Pass - pin.Value <= 1
+                );
 
             public SKImage Image { get; set; }
 

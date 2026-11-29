@@ -20,7 +20,6 @@ import importlib.util
 import json
 import os
 import queue
-import re
 import signal
 import sys
 import threading
@@ -28,6 +27,7 @@ import traceback
 from pathlib import Path
 from typing import IO, Any
 
+from opencad2d._folder import import_by_path
 from opencad2d.cad import _tool
 
 __all__ = ["main"]
@@ -110,21 +110,6 @@ def _imports_by_name(folder: Path) -> bool:
     return spec is not None and spec.origin is not None and Path(spec.origin).resolve() == (folder / "__init__.py").resolve()
 
 
-def _import_by_path(folder: Path) -> None:
-    """Imports the folder's ``__init__.py`` as a package of a name of its own, so that no other module of that name is in the way."""
-    name = "opencad2d_tool_" + re.sub(r"\W", "_", folder.name)  # the start is the one opencad2d.parallel refuses for workers
-    spec = importlib.util.spec_from_file_location(name, folder / "__init__.py", submodule_search_locations=[str(folder)])
-    if spec is None or spec.loader is None:
-        raise ImportError(f"The folder {folder} has no __init__.py to import.")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    try:
-        spec.loader.exec_module(module)
-    except BaseException:
-        sys.modules.pop(name, None)
-        raise
-
-
 def _import_tool(folder: Path) -> str | None:
     """Imports the tool's package; None, or the line that says why it could not be."""
     searched = [str(folder.parent)]
@@ -136,7 +121,7 @@ def _import_tool(folder: Path) -> str | None:
         if _imports_by_name(folder):
             importlib.import_module(folder.name)
         else:
-            _import_by_path(folder)
+            import_by_path(folder)
         return None
     except BaseException as error:
         traceback.print_exc()

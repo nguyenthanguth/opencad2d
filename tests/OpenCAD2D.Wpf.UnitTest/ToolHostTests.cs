@@ -788,6 +788,47 @@ def bye():
 
         [Fact]
         [Trait("Category", "Timing")]
+        public void AToolThatIsStillEndingACommandEscCancelled_IsNotWaitedFor_WhenTheHostIsDisposed()
+        {
+            const string source =
+                @"
+import threading
+from opencad2d.cad import command, write, on_unload
+
+@command('HANG')
+def hang():
+    write('hanging')
+    threading.Event().wait()
+
+@on_unload
+def bye():
+    print('never said')
+";
+            Scene scene = new Scene(_python);
+
+            try
+            {
+                CadFolderTool tool = scene.Add(_python, "Hang", source, "HANG");
+                Assert.True(scene.App.OnApp(() => scene.Session.Start("HANG")));
+                scene.WaitUntil(() => scene.History.Contains("hanging"), 60, "The tool never began to hang.");
+
+                // Esc ends the run in the app at once, and the tool is told to cancel, which it cannot: it has 5 s to end the run
+                // before it is ended itself. The app closing in that time has nothing to wait for from it.
+                scene.App.OnApp(() => scene.Session.Escape());
+                var watch = Stopwatch.StartNew();
+                scene.Dispose();
+
+                Assert.True(watch.Elapsed.TotalSeconds < 3, "Dispose took " + watch.Elapsed.TotalSeconds + " s.");
+                Assert.DoesNotContain("Hang: never said", scene.LogLines());
+            }
+            finally
+            {
+                scene.Dispose();
+            }
+        }
+
+        [Fact]
+        [Trait("Category", "Timing")]
         public void AToolInTheMiddleOfACommand_IsNotWaitedFor_WhenTheHostIsDisposed()
         {
             const string source =

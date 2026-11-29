@@ -30,6 +30,8 @@ from multiprocessing.connection import Connection, PipeConnection, wait
 from multiprocessing.process import BaseProcess
 from typing import Any, Generic, TypeAlias, TypeVar
 
+from opencad2d._folder import by_path
+
 T = TypeVar("T")
 R = TypeVar("R")
 
@@ -38,9 +40,6 @@ MAX_WORKERS: int = 61
 
 START_TIMEOUT: float = 120.0
 """The seconds a worker of a run with a ``timeout`` may take to load .NET and say it is ready; one that takes longer is stopped and counts as a worker lost."""
-
-_TOOL_MODULE: str = "opencad2d_tool_"
-"""The start of the module name of a tool folder that ``opencad2d.tool`` imported by its path (see ``_import_by_path`` there): a worker cannot import such a module."""
 
 _FAILED_STARTS: int = 3
 """How many workers of a run with a ``timeout`` may be lost outside an item (ended or silent before they were ready, or ended while idle) and replaced: the next one lost gives the items not yet sent an error each."""
@@ -301,9 +300,7 @@ def run_many(
     processes even for ``workers=1``, and the function must be picklable (it raises at once where it is not, as a lambda is not, and the
     items and values that are not are the errors of their items). Ctrl+C stops the workers, running items and all, and raises at once.
     A worker that ends or says nothing outside an item (it has ``START_TIMEOUT``, 120 s, to load .NET and say it is ready) is replaced; after
-    3 such the items not yet sent are an ``Outcome`` with a ``WorkerStartError`` each and the call returns what it has. A function in a tool
-    folder that the app imports by its path (a folder named like a module, as ``json``, or with a dot in its name) cannot be imported by a
-    worker: ``ValueError`` for more than one worker or a ``timeout``. Raises
+    3 such the items not yet sent are an ``Outcome`` with a ``WorkerStartError`` each and the call returns what it has. Raises
     ``ValueError`` for ``workers`` below 1 or a ``timeout`` that is not a finite number above 0.
 
     Example:
@@ -322,11 +319,8 @@ def run_many(
         raise ValueError(f"timeout is above 0 seconds and finite, not {timeout}.")
     count = min(workers or os.cpu_count() or 1, len(listed), MAX_WORKERS)
     seeds = [item_seed(seed, index) for index in range(len(listed))]
-    if listed and (count > 1 or timeout is not None) and str(getattr(function, "__module__", "")).startswith(_TOOL_MODULE):
-        raise ValueError(
-            f"The function {getattr(function, '__qualname__', function)!r} is in a tool folder that is imported by its path, "
-            "which a worker process cannot import: put it in a module of its own that is on sys.path, or use workers=1 with no timeout."
-        )
+    if listed and (count > 1 or timeout is not None):
+        function = by_path(function)  # a worker cannot import a tool folder the app imported by its path: it is told where it is
     if timeout is not None and listed:
         return _run_timed(function, listed, seeds, max(count, 1), timeout)
     if count <= 1:

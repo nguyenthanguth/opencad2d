@@ -42,6 +42,32 @@ namespace OpenCAD2D.Remote.UnitTest
             new object[] { 0x40B5A3A2B9632746L, "5539.6356412859805" },
         };
 
+        /// <summary>
+        /// Texts near the ends of the range of a double and the bits .NET 8 reads them to: the smallest subnormal and the half way
+        /// either side of it, the border of the subnormals and the normals, the largest double and one hair past it, and numbers
+        /// of 300 and of 1E-300. .NET Framework's own parser is wrong for some of these, and the exact reader here once left
+        /// everything past 1E290 and 1E-290 to it.
+        /// </summary>
+        public static readonly object[][] AtTheEndsOfTheRange =
+        {
+            new object[] { 0x0000000000000001L, "5e-324" },
+            new object[] { 0x0000000000000001L, "4.9406564584124654e-324" },
+            new object[] { 0x0000000000000000L, "2.4703282292062327e-324" },
+            new object[] { 0x0000000000000001L, "2.4703282292062328e-324" },
+            new object[] { 0x0000000000000001L, "7.4109846876186981e-324" },
+            new object[] { 0x0000000000000002L, "1e-323" },
+            new object[] { 0x0000000000000BDCL, "1.5e-320" },
+            new object[] { 0x000012688B70E62BL, "1e-310" },
+            new object[] { 0x00072EFF36F50501L, "9.99e-309" },
+            new object[] { 0x000FFFFFFFFFFFFFL, "2.2250738585072011e-308" },
+            new object[] { 0x0010000000000000L, "2.2250738585072014e-308" },
+            new object[] { 0x00000245CBAEC7BAL, "123456789012345678901234567890e-340" },
+            new object[] { 0x0000000000000000L, "0.000000000000000000000000000000000000000000000000000001e-270" },
+            new object[] { 0x01A56E1FC2F8F359L, "1e-300" },
+            new object[] { 0x7E37E43C8800759CL, "1e300" },
+            new object[] { 0x7FEFFFFFFFFFFFFFL, "1.7976931348623157e308" },
+        };
+
         [Fact]
         public void TheTextNet8Writes_IsReadToTheSameBitsHere()
         {
@@ -50,6 +76,20 @@ namespace OpenCAD2D.Remote.UnitTest
                 var message = (JsonArray)RemoteJson.Parse("[" + row[1] + "]");
                 object value = message[0];
                 double read = value is long whole ? whole : (double)value;
+
+                Assert.True(
+                    BitConverter.DoubleToInt64Bits(read) == (long)row[0],
+                    row[1] + " was read as " + read.ToString("G17", CultureInfo.InvariantCulture)
+                );
+            }
+        }
+
+        [Fact]
+        public void ATextNearTheEndsOfTheRangeOfADouble_IsReadToTheBitsNet8GivesIt()
+        {
+            foreach (object[] row in AtTheEndsOfTheRange)
+            {
+                double read = Read((string)row[1]);
 
                 Assert.True(
                     BitConverter.DoubleToInt64Bits(read) == (long)row[0],

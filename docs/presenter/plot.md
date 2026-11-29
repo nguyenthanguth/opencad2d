@@ -243,19 +243,21 @@ Enter upper right corner of window <0.000000,0.000000>: 7620,5360
 Enter plot scale (Plotted Millimeters=Drawing Units) or [Fit] <Fit>: 1=20
 Enter plot offset (x,y) or [Center] <Center>:
 Plot with plot styles? [Yes/No] <Yes>:
-Enter plot style table name (enter . for none) or [?] <monochrome.ctb>:
+Enter plot style table name or [?] (enter . for none) <monochrome.ctb>:
 Plot with lineweights? [Yes/No] <Yes>:
 Enter shade plot setting [As displayed/legacy Wireframe/legacy Hidden/Visual styles/Rendered] <As displayed>:
 Enter file name <C:\Plans\plan-level2-Model.pdf>:
-Save changes to page setup [Yes/No] <No>: Y
-Proceed with plot [Yes/No] <Yes>:
+Save changes to page setup [Yes/No]? <N> Y
+Proceed with plot [Yes/No] <Y>:
 Effective plotting area:  375.00 wide by 265.00 high
 ```
 
 Without the detailed configuration it asks the layout, a page setup's name, the device and the file. In a layout the
 area offers Layout in place of Limits, and the last prompts are Scale lineweights, Plot paper space first and Hide
 paperspace objects; the last two, like the shade plot, change nothing in a 2D plot. View is always offered, as AutoCAD's
-console offers it, and asks `Enter view name:`: a name the drawing has not, or none, says `<x> not found.` or `No view specified.  You must enter a view name.` and asks again; letters of either case find a view. The file is written by the window, which holds the PDF writer.
+console offers it, and asks `Enter view name:`: a name the drawing has not, or none, says `<x> not found.` or `No view specified.  You must enter a view name.` and asks again; letters of either case find a view. A layout, paper size, plot style table or page setup that is not there says `<x> not found.` (a device that is not there says which devices the presenter plots with), a scale that is not a ratio `<x> not a valid scale.` and an offset that is not a pair `<x> not a valid offset.`, each with the question again, as AutoCAD 2021 words them; `?` at the layout, device, paper size and plot style table questions lists them under `Layout(s) in drawing:`, `Available plot devices.`, `Available media sizes.` and `Available plot style tables.`. The plot area Layout offers no Center for the offset (`Enter plot offset (x,y) <0.00,0.00>:`, and Center typed is `<Center> not a valid offset.`). The file is written by the window, which holds the PDF writer.
+
+-PAGESETUP, which AutoCAD 2021 has as well, asks the same questions from the output device to the last of the page's (the shade plot setting in Model, Hide paperspace objects in a layout), in detail, for the current layout (the Model tab or the layout shown, even with a viewport worked through), and keeps the answers in it, as one undo step, as the Page Setup Manager would: no layout, file, saving or proceeding is asked, and nothing is plotted.
 
 ## Printing on a printer of Windows
 

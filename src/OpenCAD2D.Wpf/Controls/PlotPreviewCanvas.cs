@@ -22,7 +22,7 @@ namespace OpenCAD2D.Wpf
             new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender)
         );
 
-        private readonly SkiaCanvasRenderer _renderer = new SkiaCanvasRenderer();
+        private SkiaCanvasRenderer _renderer = new SkiaCanvasRenderer();
         private Point? _from;
         private Point _to;
         private bool _sized;
@@ -33,6 +33,13 @@ namespace OpenCAD2D.Wpf
             ClipToBounds = true;
             Focusable = true;
             Cursor = Cursors.Hand;
+
+            // The renderer's pictures are the preview's own while it shows: when the preview goes, they are no one's.
+            Unloaded += (sender, e) =>
+            {
+                _renderer.Dispose();
+                _renderer = new SkiaCanvasRenderer();
+            };
         }
 
         /// <summary>Gets or sets the preview the canvas shows.</summary>

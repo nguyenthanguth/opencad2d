@@ -101,6 +101,11 @@
             CopyToOutputDirectory="PreserveNewest"
         />
         <None
+            Include="..\python\opencad2d\_folder.py"
+            Link="python\opencad2d\_folder.py"
+            CopyToOutputDirectory="PreserveNewest"
+        />
+        <None
             Include="..\python\opencad2d\arrays.py"
             Link="python\opencad2d\arrays.py"
             CopyToOutputDirectory="PreserveNewest"

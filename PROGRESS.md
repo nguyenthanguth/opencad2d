@@ -309,9 +309,17 @@ The maintainer asked to work through the items parked by the review above. Six b
       plot dialog cost already 3-7 ms; the publish window's copy path needs a real window. Parked: after deleting the
       layout that holds *Paper_Space, a sheet set sheet of the deleted layout resolves by handle to the surviving
       layout, so publishing the set prints that layout twice (needs the core to keep the survivor's own handle).
-- [ ] P6 Remote, rendering, Python, tests: picture cache pass per caller and the exact reader's full range (R13);
+- [x] P6 Remote, rendering, Python, tests: picture cache pass per caller and the exact reader's full range (R13);
       run_many from a tool imported by path, Esc then close (R14); CadRemoteServer.Stop race, the clipboard test (R15);
       print writer per band (R12); review of the PDF writer, PLOT/PAGESETUP prompts, CCITT and TiffPixels (R5b).
+      DONE 2026-11-29 (parked/P6, two review rounds; -PAGESETUP added; the print writer's bands differ from the old
+      ones in a few antialiased pixels, 2.4 s to 1.0 s for A3 of 60 000 objects). Parked: the PAGESETUP/PREVIEW dialog
+      and -PLOT's default layout use the working space (Model) with a layout viewport active; RemoteServerRestartTests
+      swaps the global log writer outside a collection (move to ViewerSpeedCollection); CadImageCache.Pin makes a weak
+      reference per fetch (reuse it); "Enter a page setup name" and the no-table default show no `<>` as AutoCAD; two PDF
+      sheets rounding to the same points share a MediaBox; PDF output written in place; Attach point/angle wording and
+      "The scale must be a number." not checked against AutoCAD's words.
+- [ ] Leftovers from the parked batches (2026-11-29): each batch's "Parked" line above; the WPF items left in P5.
 - [x] Install and uninstall in Windows Sandbox DONE 2026-11-29 (a clean Windows with no .NET 8; script and logs in
       .claude/tmp/sandbox): A, a first install of 2.1.1 (version, six samples, bundled Python, .dxf associated to this
       exe, a DXF opened and drawn by --screenshot), then uninstall (folder and association gone: the R15 fix holds);

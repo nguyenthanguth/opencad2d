@@ -32,6 +32,7 @@ namespace OpenCAD2D
             "-PLOT",
             "PREVIEW",
             "PAGESETUP",
+            "-PAGESETUP",
             "MSPACE",
             "PSPACE",
             "MVIEW",

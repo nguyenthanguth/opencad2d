@@ -1,0 +1,195 @@
+using System.Linq;
+using Xunit;
+using static OpenCAD2D.UnitTest.EditingDrawings;
+
+namespace OpenCAD2D.UnitTest
+{
+    /// <summary>
+    /// -PLOT's prompts and refusals as AutoCAD 2021 words them, from its transcript in accoreconsole (the detailed configuration
+    /// of the Model tab and of Layout1, answered with wrong values): every refusal is the typed text in angle brackets, and the
+    /// layout's own area is offered no Center.
+    /// </summary>
+    public class PlotAutoCadPromptsTests
+    {
+        private static CadCommandSession Detailed(CadDocument document, params object[] answers)
+        {
+            CadCommandSession session = Session(document);
+            Run(session, "-PLOT", "Y");
+            Run(session, answers);
+            return session;
+        }
+
+        [Fact]
+        public void AnUnknownLayout_PaperSizeScaleAndOffset_AreRefusedAsAutoCadWordsThem()
+        {
+            CadDocument document = PlotTests.Plan();
+            CadCommandSession session = Detailed(document, "nolayout");
+            Assert.Equal("<nolayout> not found.", session.History.Last());
+            Assert.Equal("Enter a layout name or [?] <Model>:", session.PromptText);
+
+            Run(session, Enter, Enter, "nosuchpaper");
+            Assert.Equal("<nosuchpaper> not found.", session.History.Last());
+            Run(session, Enter, Enter, Enter, Enter, "Extents", "0=5");
+            Assert.Equal("<0=5> not a valid scale.", session.History.Last());
+            Run(session, Enter, "x.pdf");
+            Assert.Equal("<x.pdf> not a valid offset.", session.History.Last());
+            Assert.Equal("Enter plot offset (x,y) or [Center] <0.00,0.00>:", session.PromptText);
+        }
+
+        [Fact]
+        public void TheListsOfLayoutsDevicesAndSheets_HaveTheHeadersAutoCadWritesThem()
+        {
+            CadDocument document = PlotTests.Plan();
+            CadCommandSession session = Detailed(document, "?");
+            Assert.Contains("Layout(s) in drawing:", session.History);
+
+            Run(session, Enter, "?");
+            Assert.Contains("Available plot devices.", session.History);
+            Assert.Contains("  \"OpenCAD2D PDF\"", session.History);
+
+            Run(session, Enter, "?");
+            Assert.Contains("Available media sizes.", session.History);
+            Assert.Contains(session.History, line => line.StartsWith("  \"ISO A3 (", System.StringComparison.Ordinal));
+        }
+
+        [Fact]
+        public void ThePlotStyleTablePrompt_PutsTheNoteAfterTheKeywords_AndAnUnknownTableIsRefusedInAngleBrackets()
+        {
+            CadDocument document = PlotTests.Plan();
+            CadCommandSession session = Detailed(
+                document,
+                Enter,
+                Enter,
+                Enter,
+                Enter,
+                Enter,
+                Enter,
+                "Extents",
+                "Fit",
+                "Center",
+                "Y"
+            );
+
+            Assert.Equal("Enter plot style table name or [?] (enter . for none) <.>:", session.PromptText);
+            Run(session, "nosuch.ctb");
+            Assert.Equal("<nosuch.ctb> not found.", session.History.Last());
+        }
+
+        [Fact]
+        public void TheLastTwoPrompts_HaveTheOneLetterDefaultsOfAutoCad()
+        {
+            CadDocument document = PlotTests.Plan();
+            CadCommandSession session = Detailed(
+                document,
+                Enter,
+                Enter,
+                Enter,
+                Enter,
+                Enter,
+                Enter,
+                "Extents",
+                "Fit",
+                "Center",
+                "Y",
+                ".",
+                "Y",
+                Enter,
+                "x.pdf"
+            );
+
+            Assert.Equal("Save changes to page setup [Yes/No]? <N>", session.PromptText);
+            Run(session, Enter);
+            Assert.Equal("Proceed with plot [Yes/No] <Y>:", session.PromptText);
+        }
+
+        [Fact]
+        public void TheOffsetOfALayoutsOwnArea_OffersNoCenter_AndCenterTypedIsNotAnOffset()
+        {
+            CadDocument document = PlotTests.Plan();
+            CadCommandSession session = Session(document);
+            Run(session, "-PLOT", "Y", "Layout1", Enter, Enter, Enter, Enter, Enter, "Layout", "Fit");
+
+            Assert.Equal("Enter plot offset (x,y) <0.00,0.00>:", session.PromptText);
+            Run(session, "Center");
+            Assert.Equal("<Center> not a valid offset.", session.History.Last());
+            Run(session, "2,3");
+            Assert.StartsWith("Plot with plot styles?", session.PromptText);
+        }
+
+        [Fact]
+        public void DashPageSetup_AsksThePagesQuestionsFromTheDevice_KeepsTheAnswersInTheSpace_AndPlotsNothing()
+        {
+            CadDocument document = PlotTests.Plan();
+            CadCommandSession session = Session(document);
+            bool plotted = false;
+            session.UiRequested += (sender, e) =>
+            {
+                plotted |= e.Name == "-PLOT";
+                e.Handled = true;
+            };
+            string a4 = CadPaper
+                .Standard.First(p => p.Label.StartsWith("ISO A4", System.StringComparison.Ordinal))
+                .Label;
+
+            Run(session, "-PAGESETUP");
+            Assert.Equal("Enter an output device name or [?] <OpenCAD2D PDF>:", session.PromptText);
+            Run(session, Enter);
+            Assert.StartsWith("Enter paper size or [?] <", session.PromptText);
+            Run(session, a4, Enter, "Portrait", "Yes", "Extents", "1=20", "5,6", "No");
+            Assert.StartsWith("Enter plot style table name or [?] (enter . for none)", session.PromptText);
+            Run(session, Enter, "No");
+            Assert.StartsWith("Enter shade plot setting", session.PromptText);
+            Run(session, Enter);
+
+            Assert.False(session.IsRunning);
+            Assert.False(plotted);
+            CadPlotSettings kept = CadPlotSettings.Read(document, document.ModelSpace);
+            Assert.Equal(a4, kept.Paper.Label);
+            Assert.False(kept.Landscape);
+            Assert.True(kept.UpsideDown);
+            Assert.Equal(CadPlotArea.Extents, kept.Area);
+            Assert.False(kept.FitToPaper);
+            Assert.Equal(1.0, kept.PaperUnits, 9);
+            Assert.Equal(20.0, kept.DrawingUnits, 9);
+            Assert.False(kept.Centered);
+            Assert.Equal(5.0, kept.OffsetX, 9);
+            Assert.Equal(6.0, kept.OffsetY, 9);
+            Assert.False(kept.PlotWithPlotStyles);
+            Assert.False(kept.PlotLineweights);
+        }
+
+        [Fact]
+        public void DashPageSetup_InALayoutWithAViewportActive_SetsTheLayoutNotTheModelTab_InOneUndoStep()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            document.CurrentSpace = document.Spaces[1];
+            Run(session, "MV", P(10, 10), P(210, 110));
+            Assert.True(
+                document.EnterViewport(All<GeometryHelper.Dxf.DxfViewport>(document.CurrentSpace).Last().Handle)
+            );
+            Assert.Same(document.ModelSpace, document.WorkingSpace);
+            string a4 = CadPaper
+                .Standard.First(p => p.Label.StartsWith("ISO A4", System.StringComparison.Ordinal))
+                .Label;
+            CadPlotSettings layoutBefore = CadPlotSettings.Read(document, document.CurrentSpace);
+            CadPlotSettings modelBefore = CadPlotSettings.Read(document, document.ModelSpace);
+            Assert.NotEqual(a4, layoutBefore.Paper.Label);
+
+            Run(session, "-PAGESETUP", Enter, a4);
+
+            for (int i = 0; i < 40 && session.IsRunning; i++)
+            {
+                Run(session, Enter);
+            }
+
+            Assert.False(session.IsRunning);
+            Assert.Equal(a4, CadPlotSettings.Read(document, document.CurrentSpace).Paper.Label);
+            Assert.Equal(modelBefore.Paper.Label, CadPlotSettings.Read(document, document.ModelSpace).Paper.Label);
+
+            // One step: a single U gives the layout its own paper back.
+            Run(session, "U");
+            Assert.Equal(layoutBefore.Paper.Label, CadPlotSettings.Read(document, document.CurrentSpace).Paper.Label);
+        }
+    }
+}

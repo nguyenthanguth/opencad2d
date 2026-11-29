@@ -634,6 +634,7 @@ namespace OpenCAD2D.Wpf
             ["-MTEXT"] = "Write paragraph text on the command line",
             ["-OSNAP"] = "Set the running object snaps, typed",
             ["-OVERKILL"] = "Delete duplicate and overlapping objects, typed",
+            ["-PAGESETUP"] = "Set the page setup of the current layout, typed",
             ["-PAN"] = "Pan by two points or a displacement",
             ["-PLOT"] = "Plot, asked on the command line",
             ["-PLOTSTAMP"] = "Set the plot stamp, typed",

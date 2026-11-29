@@ -52,7 +52,7 @@ def name():
     assert tool.stderr == ["module Stairs"]
 
 
-def test_run_many_from_a_tool_imported_by_path_refuses_workers_and_says_why_and_one_worker_runs(
+def test_run_many_from_a_tool_imported_by_path_runs_its_function_in_workers_with_or_without_a_timeout(
     start_tool: Started, tool_folder: Make, run_command: Run, drawing: Any
 ) -> None:
     source = '''
@@ -65,19 +65,18 @@ def double(item, seed):
 
 @command("MANY")
 def many():
-    print("one", [o.value for o in run_many(double, [1, 2], workers=1)], file=sys.stderr)
-    for options in ({"workers": 2}, {"workers": 1, "timeout": 30.0}):
-        try:
-            run_many(double, [1, 2], **options)
-        except ValueError as error:
-            print("refused", str(error), file=sys.stderr)
+    for options in ({"workers": 1}, {"workers": 2}, {"workers": 2, "timeout": 120.0}):
+        outcomes = run_many(double, [1, 2, 3], **options)
+        print("many", options, [o.value for o in outcomes], [o.error for o in outcomes], file=sys.stderr)
 '''
     tool, _, token = start_tool(tool_folder("json", source))
     tool.receive("ready")
 
     run_command(tool, "MANY", token)
 
-    tool.receive("ended")
-    assert tool.stderr[0] == "one [2, 4]"
-    assert len(tool.stderr) == 3
-    assert all(line.startswith("refused ") and "imported by its path" in line for line in tool.stderr[1:])
+    tool.receive("ended", timeout=240.0)
+    assert tool.stderr == [
+        "many {'workers': 1} [2, 4, 6] [None, None, None]",
+        "many {'workers': 2} [2, 4, 6] [None, None, None]",
+        "many {'workers': 2, 'timeout': 120.0} [2, 4, 6] [None, None, None]",
+    ]

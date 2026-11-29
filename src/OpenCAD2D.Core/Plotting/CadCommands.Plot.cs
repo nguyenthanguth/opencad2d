@@ -20,7 +20,8 @@ namespace OpenCAD2D
         internal static void AddPlotTo(CadCommandRegistry registry)
         {
             registry.Add(new CadCommand("PLOT", c => PlotDialog(c, "PLOT")));
-            registry.Add(new CadCommand("-PLOT", PlotTyped));
+            registry.Add(new CadCommand("-PLOT", c => PlotTyped(c, false)));
+            registry.Add(new CadCommand("-PAGESETUP", c => PlotTyped(c, true)));
             registry.Add(new CadCommand("PREVIEW", c => PlotDialog(c, "PREVIEW")));
             registry.Add(new CadCommand("PAGESETUP", c => PlotDialog(c, "PAGESETUP")));
             registry.Add(new CadCommand("STYLESMANAGER", StylesManager));
@@ -49,7 +50,7 @@ namespace OpenCAD2D
                         yield break;
                     }
 
-                    foreach (CadPrompt prompt in PlotTyped(c))
+                    foreach (CadPrompt prompt in PlotTyped(c, false))
                     {
                         yield return prompt;
                     }
@@ -106,19 +107,32 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>-PLOT: AutoCAD's prompts, the detailed configuration or a page setup, then the file the window writes.</summary>
-        private static IEnumerable<CadPrompt> PlotTyped(CadCommandContext c)
+        /// <summary>
+        /// -PLOT: AutoCAD's prompts, the detailed configuration or a page setup, then the file the window writes. -PAGESETUP, as
+        /// AutoCAD 2021 has it, asks the same from the output device to the last of the page's questions for the current layout,
+        /// always in detail, and keeps the answers in the layout: nothing is plotted, no layout, file or setup is asked.
+        /// </summary>
+        private static IEnumerable<CadPrompt> PlotTyped(CadCommandContext c, bool pageSetupOnly)
         {
-            yield return CadPrompt.ForKeyword("Detailed plot configuration?", PlotYesNo, "No");
-            bool detailed = c.Input.Is("Yes");
-            CadSpace space = c.Space;
+            bool detailed = pageSetupOnly;
 
-            while (true)
+            if (!pageSetupOnly)
+            {
+                yield return CadPrompt.ForKeyword("Detailed plot configuration?", PlotYesNo, "No");
+                detailed = c.Input.Is("Yes");
+            }
+
+            // The page of the current layout, even with a viewport worked through: -PAGESETUP asks no layout name.
+            CadSpace space = pageSetupOnly ? c.Document.CurrentSpace : c.Space;
+
+            while (!pageSetupOnly)
             {
                 yield return CadPrompt.ForKeywordOrText("Enter a layout name or", new[] { "?" }, space.Name);
 
                 if (c.Input.Is("?"))
                 {
+                    c.Write("Layout(s) in drawing:");
+
                     foreach (CadSpace each in c.Document.Spaces)
                     {
                         c.Write(each.Name);
@@ -136,7 +150,7 @@ namespace OpenCAD2D
 
                     if (named == null)
                     {
-                        c.Write("Layout \"" + c.Input.Text.Trim() + "\" not found.");
+                        c.Write("<" + c.Input.Text.Trim() + "> not found.");
                         continue;
                     }
 
@@ -167,7 +181,7 @@ namespace OpenCAD2D
                         break;
                     }
 
-                    c.Write("Page setup \"" + c.Input.Text.Trim() + "\" not found.");
+                    c.Write("<" + c.Input.Text.Trim() + "> not found.");
                 }
             }
 
@@ -195,13 +209,14 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("?"))
                 {
-                    c.Write(CadPlotSettings.PdfDevice);
-                    c.Write(CadPlotSettings.PngDevice);
-                    c.Write(CadPlotSettings.JpgDevice);
+                    c.Write("Available plot devices.");
+                    c.Write("  \"" + CadPlotSettings.PdfDevice + "\"");
+                    c.Write("  \"" + CadPlotSettings.PngDevice + "\"");
+                    c.Write("  \"" + CadPlotSettings.JpgDevice + "\"");
 
                     foreach (CadPlotPrinter each in printers)
                     {
-                        c.Write(each.Name);
+                        c.Write("  \"" + each.Name + "\"");
                     }
 
                     continue;
@@ -271,6 +286,12 @@ namespace OpenCAD2D
                 }
             }
 
+            if (pageSetupOnly)
+            {
+                c.Apply(CadPlotSettings.Planned(space), settings.EditOf(space));
+                yield break;
+            }
+
             string file = null;
 
             if (chosen != null)
@@ -304,9 +325,13 @@ namespace OpenCAD2D
                 }
             }
 
-            yield return CadPrompt.ForKeyword("Save changes to page setup", PlotYesNo, "No");
+            // AutoCAD writes these two with a one-letter default, the first with a question mark after its keywords and no colon.
+            yield return CadPrompt
+                .ForKeyword("Save changes to page setup", PlotYesNo, "N")
+                .WithWordsAfterKeywords("?")
+                .WithoutColon();
             bool save = c.Input.Is("Yes");
-            yield return CadPrompt.ForKeyword("Proceed with plot", PlotYesNo, "Yes");
+            yield return CadPrompt.ForKeyword("Proceed with plot", PlotYesNo, "Y");
             bool proceed = !c.Input.Is("No");
             DisplayBox display = c.Session.View?.VisibleBox ?? DisplayBox.Empty;
 
@@ -486,12 +511,17 @@ namespace OpenCAD2D
 
             while (true)
             {
-                string offset = settings.Centered
-                    ? "Center"
-                    : Mm(settings.OffsetX / unit) + "," + Mm(settings.OffsetY / unit);
-                yield return CadPrompt.ForKeywordOrText("Enter plot offset (x,y) or", new[] { "Center" }, offset);
+                // A plot of the layout's own area is not centred: AutoCAD offers no Center for it.
+                bool centres = settings.Area != CadPlotArea.Layout;
+                string offset =
+                    centres && settings.Centered
+                        ? "Center"
+                        : Mm(settings.OffsetX / unit) + "," + Mm(settings.OffsetY / unit);
+                yield return centres
+                    ? CadPrompt.ForKeywordOrText("Enter plot offset (x,y) or", new[] { "Center" }, offset)
+                    : CadPrompt.ForString("Enter plot offset (x,y)", offset);
 
-                if (c.Input.Is("Center"))
+                if (centres && c.Input.Is("Center"))
                 {
                     settings.Centered = true;
                 }
@@ -499,7 +529,7 @@ namespace OpenCAD2D
                 {
                     if (!TryPair(c.Input.Text, out double x, out double y))
                     {
-                        c.Write("Requires an offset as x,y, or Center.");
+                        c.Write("<" + c.Input.Text.Trim() + "> not a valid offset.");
                         continue;
                     }
 
@@ -559,9 +589,11 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("?"))
                 {
+                    c.Write("Available media sizes.");
+
                     foreach (CadPaper each in sheets ?? (settings.IsRaster ? CadPaper.PixelSizes : CadPaper.Standard))
                     {
-                        c.Write(sheets == null ? each.Label : each.Name);
+                        c.Write("  \"" + (sheets == null ? each.Label : each.Name) + "\"");
                     }
 
                     continue;
@@ -576,7 +608,7 @@ namespace OpenCAD2D
 
                     if (paper == null)
                     {
-                        c.Write("Paper size \"" + c.Input.Text.Trim() + "\" not found.");
+                        c.Write("<" + c.Input.Text.Trim() + "> not found.");
                         continue;
                     }
 
@@ -614,7 +646,7 @@ namespace OpenCAD2D
                 {
                     if (!TryRatio(c.Input.Text, out double paper, out double drawing))
                     {
-                        c.Write("Requires a scale, as 1=20, or Fit.");
+                        c.Write("<" + c.Input.Text.Trim() + "> not a valid scale.");
                         continue;
                     }
 
@@ -627,7 +659,7 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>"Plot with plot styles?", "Enter plot style table name (enter . for none) or [?]" and "Plot with lineweights?".</summary>
+        /// <summary>"Plot with plot styles?", "Enter plot style table name or [?] (enter . for none)" and "Plot with lineweights?".</summary>
         private static IEnumerable<CadPrompt> PlotStyles(CadCommandContext c, CadPlotSettings settings)
         {
             yield return CadPrompt.ForKeyword(
@@ -645,17 +677,17 @@ namespace OpenCAD2D
                     !c.Document.Database.PlotStyleMode
                 );
                 string table = settings.StyleSheet.Length == 0 ? "." : settings.StyleSheet;
-                yield return CadPrompt.ForKeywordOrText(
-                    "Enter plot style table name (enter . for none) or",
-                    new[] { "?" },
-                    table
-                );
+                yield return CadPrompt
+                    .ForKeywordOrText("Enter plot style table name or", new[] { "?" }, table)
+                    .WithWordsAfterKeywords(" (enter . for none)");
 
                 if (c.Input.Is("?"))
                 {
+                    c.Write("Available plot style tables.");
+
                     foreach (string name in names)
                     {
-                        c.Write(name);
+                        c.Write("  \"" + name + "\"");
                     }
 
                     continue;
@@ -691,7 +723,7 @@ namespace OpenCAD2D
 
                     if (found == null)
                     {
-                        c.Write("Plot style table \"" + typed + "\" not found.");
+                        c.Write("<" + typed + "> not found.");
                         continue;
                     }
 

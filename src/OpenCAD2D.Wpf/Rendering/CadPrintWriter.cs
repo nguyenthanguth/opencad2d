@@ -1,6 +1,5 @@
 using System;
 using System.Globalization;
-using System.IO;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -116,12 +115,13 @@ namespace OpenCAD2D.Wpf
             double unit = 96.0 / dpi;
             var visual = new DrawingVisual();
 
+            using (SKPicture sheet = Record(document, space, page, settings, width, height, perMillimetre))
             using (DrawingContext context = visual.RenderOpen())
             {
                 for (int top = 0; top < height; top += bandRows)
                 {
                     int rows = Math.Min(bandRows, height - top);
-                    BitmapSource band = Draw(document, space, page, settings, width, rows, top, perMillimetre);
+                    BitmapSource band = Draw(sheet, width, rows, top);
                     context.DrawImage(band, new Rect(0.0, top * unit, width * unit, rows * unit));
                 }
             }
@@ -140,52 +140,68 @@ namespace OpenCAD2D.Wpf
             return visual;
         }
 
-        /// <summary>One band of the page, its rows from <paramref name="top"/>, drawn and handed to WPF.</summary>
-        private static BitmapSource Draw(
+        /// <summary>
+        /// The whole sheet drawn once, as a picture to play into each band: laying the drawing out is the cost of a plot, and a band
+        /// that drew it again would pay it again for every band, five for an A3 at 300 dots to the inch.
+        /// </summary>
+        private static SKPicture Record(
             CadDocument document,
             CadSpace space,
             CadPlotPage page,
             CadPlotSettings settings,
             int width,
-            int rows,
-            int top,
+            int height,
             double perMillimetre
         )
         {
-            using (var picture = new SKBitmap(new SKImageInfo(width, rows, SKColorType.Bgra8888, SKAlphaType.Premul)))
+            using (var recorder = new SKPictureRecorder())
             {
-                using (SKSurface surface = SKSurface.Create(picture.Info, picture.GetPixels(), picture.RowBytes))
+                SKCanvas canvas = recorder.BeginRecording(new SKRect(0.0f, 0.0f, width, height));
+
                 using (var renderer = new SkiaCanvasRenderer())
                 {
-                    surface.Canvas.Clear(SKColors.White);
-
-                    // The sheet's millimetres, Y upward from its lower left corner, to the band's rows from its top.
+                    // The sheet's millimetres, Y upward from its lower left corner, to the sheet's pixels from its top.
                     renderer.RenderPlot(
-                        surface.Canvas,
+                        canvas,
                         document,
                         space,
                         page,
                         settings,
-                        new Affine2(
-                            perMillimetre,
-                            0.0,
-                            0.0,
-                            -perMillimetre,
-                            0.0,
-                            page.SheetHeight * perMillimetre - top
-                        )
+                        new Affine2(perMillimetre, 0.0, 0.0, -perMillimetre, 0.0, page.SheetHeight * perMillimetre)
                     );
+                }
+
+                return recorder.EndRecording();
+            }
+        }
+
+        /// <summary>One band of the page, its rows from <paramref name="top"/>, played from the picture and handed to WPF as its pixels.</summary>
+        private static BitmapSource Draw(SKPicture sheet, int width, int rows, int top)
+        {
+            using (var picture = new SKBitmap(new SKImageInfo(width, rows, SKColorType.Bgra8888, SKAlphaType.Premul)))
+            {
+                using (SKSurface surface = SKSurface.Create(picture.Info, picture.GetPixels(), picture.RowBytes))
+                {
+                    surface.Canvas.Clear(SKColors.White);
+                    surface.Canvas.Translate(0.0f, -top);
+                    surface.Canvas.DrawPicture(sheet);
                     surface.Canvas.Flush();
                 }
 
-                using (SKImage image = SKImage.FromBitmap(picture))
-                using (SKData data = image.Encode(SKEncodedImageFormat.Png, 100))
-                using (var stream = new MemoryStream(data.ToArray()))
-                {
-                    BitmapFrame frame = BitmapFrame.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
-                    frame.Freeze();
-                    return frame;
-                }
+                // WPF copies the pixels, so the bitmap here can go as soon as this returns.
+                BitmapSource band = BitmapSource.Create(
+                    width,
+                    rows,
+                    96.0,
+                    96.0,
+                    PixelFormats.Pbgra32,
+                    null,
+                    picture.GetPixels(),
+                    picture.RowBytes * rows,
+                    picture.RowBytes
+                );
+                band.Freeze();
+                return band;
             }
         }
     }

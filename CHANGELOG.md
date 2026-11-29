@@ -99,6 +99,39 @@ Older versions, from 2.1.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   it was taken to have been laid from (0, 0), so a hatch laid from (10, 5) and set to (0, 0) did not move.
 - **FIXED.** DesignCenter's Open Drawings tab copies a block out of the drawing as it is when the item is copied: a block redefined
   (or an edit undone) after the tab was filled came over as the old definition, from a copy read once.
+- **FIXED.** Turning "Allow other programs to connect" off and on again quickly, or restarting the Remote server of a process, no
+  longer fails with `The pipe OpenCAD2D.<pid> could not be made: Windows error 5`: a client's connection waited in a read that closing
+  its handle does not end, and kept the name of the pipe for as long as the client stayed, so a server started in its place could not
+  take it (2 of 3 runs of a loop of 100 stops and starts with a client connected failed, 8 of 8 pass now). `Stop` cancels the reads first,
+  and a client's read that it cancels is the end of that connection in the log, no longer a warning with a stack.
+- **FIXED.** The Remote client reads a number exactly over the whole range of a double on .NET Framework (it had left everything
+  beyond 1E290 and under 1E-290, and every subnormal, to the runtime's parser, which read 2.4703282292062327E-324 as 4.94E-324):
+  300 000 random numbers of 1E-345 to 1E311 read to the bits .NET 8 gives, and only a number past 1.8E308 is left to the runtime.
+- **FIXED.** A picture of a plot, a preview or a render between two frames of the canvas no longer lets go of the pictures of the
+  canvas's scene (over the cache's cap they were decoded again at the next frame): each renderer has a scene of its own in the cache of
+  decoded pictures, and the scene of a renderer that is disposed, or that nobody disposes and is collected, is let go like any picture
+  (the plot preview disposes its renderer when it closes: its pictures stayed over the cap for good).
+- **FIXED.** `run_many` runs a function of a tool folder the app imports by its path (a folder named `json`, or `Stairs.v2`) in worker
+  processes, with a `timeout` too, instead of refusing it: the function is pickled as the place of its folder, and the worker imports
+  the folder there.
+- **FIXED.** Closing the app within 5 s of Esc on a tool command that does not stop no longer waits the 5 s for the tool: the tool is
+  still in the command, and cannot hear of the unload before it is out of it, so it is ended at once as one in the middle of a command is.
+- **FIXED.** Printing no longer draws the sheet once for each band of the page: it is drawn once and played into each band, and each band
+  goes to Windows as its pixels, not as a PNG written and read again (an A3 of 60 000 objects took 2.4 s, now 1.0 s; the pixels are the
+  same but for the antialiasing of 93 edge pixels in a band of 4 million, a level or two apart).
+- **FIXED.** -PLOT's prompts and refusals are AutoCAD 2021's words, checked in its console: a layout, paper size, plot style table or
+  page setup that is not there is `<x> not found.`, a scale or an offset that is not one `<x> not a valid scale.` or `<x> not a valid
+  offset.`, the plot style prompt is `Enter plot style table name or [?] (enter . for none)`, the last two prompts are `Save changes to
+  page setup [Yes/No]? <N>` and `Proceed with plot [Yes/No] <Y>:`, `?` lists under `Layout(s) in drawing:`, `Available plot devices.`,
+  `Available media sizes.` and `Available plot style tables.` (each name in quotes, as AutoCAD writes them), and the plot area Layout
+  offers no Center for the offset.
+- **NEW.** -PAGESETUP, the command-line page setup of AutoCAD 2021: the questions of -PLOT's detailed configuration from the output
+  device on, for the current layout (the Model tab or the layout shown, even with a viewport worked through), kept in it as one undo
+  step; nothing is plotted.
+- **FIXED.** The test of the Windows clipboard (a watcher asking for the text while a copy is made) runs only where `OPENCAD2D_CLIPBOARD_TEST=1`
+  (the GitHub build sets it): it wrote the real clipboard of whoever ran the suite, and lost a picture or files they had copied. The
+  test that counts the folders `--screenshot` leaves under the temporary folder looks only at those of its own runs, which have a
+  temporary folder of their own; it failed when another check's screenshot ran at the same time.
 - **FIXED.** A settings file (and the plugin startup list) in UTF-16, with or without a byte order mark, that holds an escaped quote
   (`"Fancy\"Sans"`) is read, not taken for cut off: the check that tells a file cut short by a crash looked at bytes, so the byte
   after a backslash was half of the quote it escapes, and the file was copied aside as `.bad` and replaced by the defaults.

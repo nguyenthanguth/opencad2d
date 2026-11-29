@@ -256,7 +256,7 @@ namespace OpenCAD2D.UnitTest
             Assert.StartsWith("Plot with plot styles? [Yes/No]", session.PromptText, StringComparison.Ordinal);
             Run(session, Enter);
             Assert.StartsWith(
-                "Enter plot style table name (enter . for none) or [?]",
+                "Enter plot style table name or [?] (enter . for none)",
                 session.PromptText,
                 StringComparison.Ordinal
             );
