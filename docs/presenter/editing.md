@@ -380,9 +380,9 @@ about the base point, and the reference that Convert to block leaves, like one p
 base point at its origin, so the file inserted in the world shows them as they were drawn in the UCS. The block's base point is the
 point chosen, in world coordinates, with the objects turned about it; AutoCAD stores (0, 0, 0) there and the objects relative to the
 chosen point, which draws the same. A UCS that only moves the origin changes nothing in how the presenter stores the block. A selection
-holding an object the library cannot move (a 3DSOLID, a BODY, a surface, a mesh or a proxy; a REGION and an MLINE it can) is
+holding an object the library cannot move (a 3DSOLID, a BODY, a surface, a mesh or a proxy; a REGION whose ACIS data it reads and an MLINE whose style the drawing has it can, one it cannot read or without its style it cannot) is
 defined in the world axes, the objects as they stand, and the command says so: `A 3DSOLID cannot be turned to the axes of the UCS: the
-block is defined in the world axes.` A name in use asks `Block "GHB3" already exists. Redefine it? [Yes/No] <N>:`, and `?` asks `Enter block(s) to list <*>:` (names or
+block is defined in the world axes.` WBLOCK of such a selection writes the file with the objects as they stand, the base point chosen kept as the file's INSBASE where the objects cannot be moved to its origin (in the world UCS too, with `An object cannot be moved to the base point: ...`), and says the world axes once where it also makes the block (Convert to block). A name in use asks `Block "GHB3" already exists. Redefine it? [Yes/No] <N>:`, and `?` asks `Enter block(s) to list <*>:` (names or
 patterns, letters of either case the same), writes `Defined blocks.`, each block that matches quoted and indented two spaces in
 the order of the names, and the table of counts of what matched (user blocks, external references, dependent blocks, unnamed
 blocks), and ends the command. An external reference is listed with `Xref: resolved` (`unloaded`, `not found`) and each block

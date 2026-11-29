@@ -473,8 +473,8 @@ namespace OpenCAD2D
         /// <summary>
         /// The placing a block of the objects is made with: <paramref name="placing"/>, or null, said, where an object cannot be
         /// turned. The library keeps a 3DSOLID, a BODY, a surface, a mesh or a proxy as the file has it and cannot move it (only
-        /// a REGION and an MLINE of the unknown entities it can), so a block holding one is defined in the world axes, its objects as they stand,
-        /// rather than refused.
+        /// a REGION whose ACIS data it reads, and an MLINE whose style the drawing has, of the unknown entities it can), so a
+        /// block holding one is defined in the world axes, its objects as they stand, rather than refused.
         /// </summary>
         private static GeoTransform3 PlacingFor(
             CadCommandContext c,
@@ -487,9 +487,7 @@ namespace OpenCAD2D
                 return null;
             }
 
-            DxfUnknownEntity fixedOne = objects
-                .OfType<DxfUnknownEntity>()
-                .FirstOrDefault(e => e.DxfName != "REGION" && e.DxfName != "MLINE");
+            DxfUnknownEntity fixedOne = objects.OfType<DxfUnknownEntity>().FirstOrDefault(e => !CanBeTurned(e));
 
             if (fixedOne == null)
             {
@@ -502,6 +500,34 @@ namespace OpenCAD2D
                     + " cannot be turned to the axes of the UCS: the block is defined in the world axes."
             );
             return null;
+        }
+
+        /// <summary>
+        /// Whether the library can move an unknown entity: a REGION whose ACIS data it reads as flat faces, an MLINE drawn by a
+        /// style its drawing has.
+        /// </summary>
+        private static bool CanBeTurned(DxfUnknownEntity entity)
+        {
+            if (entity.DxfName == "REGION")
+            {
+                return entity.GetRegionShape() != null;
+            }
+
+            if (entity.DxfName != "MLINE")
+            {
+                return false;
+            }
+
+            try
+            {
+                // The builder reads the style the multiline is drawn by, as moving it does.
+                _ = new DxfMlineBuilder(entity);
+                return true;
+            }
+            catch (InvalidOperationException)
+            {
+                return false;
+            }
         }
 
         /// <summary>
@@ -582,11 +608,13 @@ namespace OpenCAD2D
 
             CadSpace space = c.Space;
             GeoPoint3 origin = request.BasePoint;
-            GeoTransform3 placing = PlacingFor(
-                c,
-                handles.Select(h => c.Document.FindEntity(h)),
-                UcsPlacing(c.Session.Ucs, origin, c.Session.Tolerance)
-            );
+            GeoTransform3 placing = request.PlacingDecided
+                ? request.Placing
+                : PlacingFor(
+                    c,
+                    handles.Select(h => c.Document.FindEntity(h)),
+                    UcsPlacing(c.Session.Ucs, origin, c.Session.Tolerance)
+                );
 
             if (request.ObjectAction != CadBlockObjectAction.Retain)
             {
@@ -2029,6 +2057,24 @@ namespace OpenCAD2D
                         return;
                     }
 
+                    // An object the library cannot move (a 3DSOLID, a REGION it cannot read) stays where it stands: the file keeps
+                    // every object as it is, and the base point as its own INSBASE instead of moving the objects to the origin.
+                    if (entities.OfType<DxfUnknownEntity>().Any(e => !CanBeTurned(e)))
+                    {
+                        if (
+                            UcsPlacing(c.Session.Ucs, request.BasePoint, c.Session.Tolerance) == null
+                            && shift.Length > c.Session.Tolerance.EqualVector
+                        )
+                        {
+                            c.Write(
+                                "An object cannot be moved to the base point: the file keeps the objects where they stand, the base point its INSBASE."
+                            );
+                        }
+
+                        shift = new GeoVector3(0.0, 0.0, 0.0);
+                        target.Insbase = request.BasePoint;
+                    }
+
                     break;
             }
 
@@ -2104,6 +2150,8 @@ namespace OpenCAD2D
                         ObjectAction = CadBlockObjectAction.ConvertToBlock,
                         Units = units,
                         Redefine = c.Database.BlockTable.Has(name),
+                        PlacingDecided = true,
+                        Placing = placing,
                     }
                 );
                 return;
