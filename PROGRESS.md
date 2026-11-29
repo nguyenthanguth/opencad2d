@@ -496,7 +496,7 @@ while the maintainer is away). Release 2.2.0 after the four batches.
 
 ### Q4. Requests from the maintainer, 2026-11-29 (design first in the app UI Design artifact J3yNSVKeLNqd6aJnnVQMZ3)
 
-- [ ] a. Start-up window while OpenCAD2D.exe loads, as AutoCAD's.
+- [x] a. Start-up window while OpenCAD2D.exe loads, as AutoCAD's.
       - Want: a small window (logo, version, a line naming the step and a progress bar) shown at once when the exe starts:
         settings, fonts and resources, the ribbon, plugins (Plugins folder), Lisps, Python tools, then the first drawing;
         it closes when the main window is shown.
@@ -504,19 +504,28 @@ while the maintainer is away). Release 2.2.0 after the four batches.
         loads) or as the first window on the main thread with each step reported through a small IProgress; measure the
         start time before and after (it must not slow the start). No window for --screenshot, Remote-only or test runs.
       - Test: the step list and their order through the progress reporter, without a window.
-- [ ] b. The canvas has no keyboard focus after start-up and the first new drawing.
+      DONE 2026-11-30 (plan/Q4a; design: artifact board Splash, v234): 600x340, the steps CadAppHost.Run really
+      does with fixed bar values, own STA thread, closes on the main window's first draw or as soon as a start question is
+      shown, placed on the main window's monitor; start time unchanged (median of 6: 2.00 s without, 1.91 s with).
+      Parked: a brief flash when a start hands its file to a running app; no per-plugin line.
+- [x] b. The canvas has no keyboard focus after start-up and the first new drawing.
       - Now: after starting OpenCAD2D.exe and the first NEW, typing a command does nothing until the canvas is clicked.
       - Plan: find who keeps focus (probably the ribbon or the start tab); when a drawing is opened, made or switched to,
         give keyboard focus to the canvas (Keyboard.Focus after the tab is loaded, at Loaded priority) so typed keys go to
         the command line as AutoCAD.
       - Test: a Wpf test (no window shown) that the canvas is the focus target after NEW; and a look in the run copy.
-- [ ] c. Remember the main window on close and restore it.
+      DONE 2026-11-30 (plan/Q4): the canvas takes the keyboard when a drawing is shown, the window is
+      activated or the app menu closes, never from a box in use (a hidden command line does not count). Look in the run
+      copy: first NEW then typing a command.
+- [x] c. Remember the main window on close and restore it.
       - Now: nothing is saved; the window always starts at its default size.
       - Plan: on close save in settings.json: maximised or not, the restored bounds (RestoreBounds when maximised), the
         monitor. On start: put the window back; if that place is no longer on any monitor (a screen removed, a lower
         resolution), fall back to the main screen's work area; never start minimised. Per-monitor DPI respected.
       - Test: the clamp (a rectangle off every monitor comes back on screen) and the read/write of the settings, without a
         window and without touching %AppData%\OpenCAD2D.
+      DONE 2026-11-30 (plan/Q4): settings group "mainWindow" (maximised, restored bounds), fitted to the
+      monitors on start (960x600 least, centred on the main screen when off-screen). Look in the run copy.
 
 ### Left as they are (rare; numbers in the P1, P3 and P5 lines above)
 

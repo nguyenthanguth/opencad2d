@@ -1,0 +1,206 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media;
+
+namespace OpenCAD2D.Wpf
+{
+    /// <summary>
+    /// Puts the main window back where it was closed and notes where it stands as it closes: <see cref="Restore"/> before the
+    /// window is shown, <see cref="Capture"/> as it closes. The rectangle is kept in pixels of the virtual screen and the
+    /// monitors are read as work areas in the same pixels, so that a monitor removed, or a lower resolution, is seen (the fit is
+    /// <see cref="CadWindowFit"/>). The window itself is placed in device-independent units, the pixels divided by its scale.
+    /// </summary>
+    internal static class CadWindowPlacer
+    {
+        /// <summary>
+        /// Puts a window where the settings say it stood, fitted to the monitors there are now: its rectangle set, and maximised
+        /// where it was. Nothing is done where no placement is kept (the window then opens at its own size in the middle of the
+        /// screen) or no monitor is found. The window is never made minimised. Called before the window is shown.
+        /// </summary>
+        /// <param name="window">The window, not yet shown.</param>
+        /// <param name="saved">The placement saved at the last close; null for none.</param>
+        internal static void Restore(Window window, CadWindowPlacement saved)
+        {
+            if (saved == null)
+            {
+                return;
+            }
+
+            double scale = ScaleOf(window);
+            int minWidth = (int)Math.Ceiling(window.MinWidth * scale);
+            int minHeight = (int)Math.Ceiling(window.MinHeight * scale);
+
+            if (CadWindowFit.TryFit(saved, Monitors(), scale, minWidth, minHeight, out CadFittedWindow fitted))
+            {
+                Apply(window, fitted, scale);
+            }
+        }
+
+        /// <summary>
+        /// Sets a window to a fitted rectangle: placed by hand (not in the middle of the screen), the rectangle given in
+        /// device-independent units, and either normal or maximised, which keeps the rectangle as the one it is restored to.
+        /// </summary>
+        /// <param name="window">The window, not yet shown.</param>
+        /// <param name="fitted">Where it opens, in pixels.</param>
+        /// <param name="scale">The scale of the screen, 1 for 96 dpi.</param>
+        internal static void Apply(Window window, CadFittedWindow fitted, double scale)
+        {
+            window.WindowStartupLocation = WindowStartupLocation.Manual;
+            window.Left = fitted.Left / scale;
+            window.Top = fitted.Top / scale;
+            window.Width = fitted.Width / scale;
+            window.Height = fitted.Height / scale;
+            window.WindowState = fitted.IsMaximized ? WindowState.Maximized : WindowState.Normal;
+        }
+
+        /// <summary>
+        /// The window is closing: where it stands is kept in the settings in use and saved, unless the close was cancelled (at the
+        /// question about drawings with changes), which keeps and writes nothing.
+        /// </summary>
+        /// <param name="model">The view model whose settings keep the placement and are saved to its settings file.</param>
+        /// <param name="e">The closing event; a cancelled one keeps nothing.</param>
+        /// <param name="capture">Gives where the window stands, as <see cref="Capture"/> does; not asked for a cancelled close.</param>
+        internal static void OnClosing(MainViewModel model, CancelEventArgs e, Func<CadWindowPlacement> capture)
+        {
+            CadWindowPlacement placement = e.Cancel ? null : capture();
+
+            if (placement != null)
+            {
+                model.ChangeSettings(settings => settings.MainWindow = placement, "the window was closed");
+            }
+        }
+
+        /// <summary>
+        /// Notes where a window stands: its rectangle when not maximised (<see cref="Window.RestoreBounds"/>, which is the one it
+        /// goes back to for a window maximised or minimised), whether it is maximised, and its scale. A window closed while
+        /// minimised is noted as maximised if it was maximised before it was minimised.
+        /// </summary>
+        /// <param name="window">The window, still open.</param>
+        /// <returns>The placement; null where the window has no rectangle yet.</returns>
+        internal static CadWindowPlacement Capture(Window window)
+        {
+            Rect bounds = window.RestoreBounds;
+
+            if (bounds.IsEmpty || bounds.Width <= 0.0 || bounds.Height <= 0.0)
+            {
+                return null;
+            }
+
+            double scale = ScaleOf(window);
+            bool maximised =
+                window.WindowState == WindowState.Maximized
+                || (window.WindowState == WindowState.Minimized && RestoresMaximised(window));
+            return new CadWindowPlacement(
+                (int)Math.Round(bounds.Left * scale, MidpointRounding.AwayFromZero),
+                (int)Math.Round(bounds.Top * scale, MidpointRounding.AwayFromZero),
+                Math.Max(1, (int)Math.Round(bounds.Width * scale, MidpointRounding.AwayFromZero)),
+                Math.Max(1, (int)Math.Round(bounds.Height * scale, MidpointRounding.AwayFromZero)),
+                maximised,
+                scale
+            );
+        }
+
+        /// <summary>The system scale a window is laid out at: 1 for 96 dpi, 1.5 for 144 dpi (the app is system-DPI aware, so one scale for every monitor).</summary>
+        private static double ScaleOf(Window window)
+        {
+            double scale = VisualTreeHelper.GetDpi(window).DpiScaleX;
+            return scale > 0.0 ? scale : 1.0;
+        }
+
+        /// <summary>Whether a minimised window goes back to maximised when it is restored.</summary>
+        private static bool RestoresMaximised(Window window)
+        {
+            IntPtr handle = new WindowInteropHelper(window).Handle;
+            var placement = new WindowPlacement { Length = Marshal.SizeOf(typeof(WindowPlacement)) };
+            return handle != IntPtr.Zero
+                && GetWindowPlacement(handle, ref placement)
+                && (placement.Flags & RestoreToMaximized) != 0;
+        }
+
+        /// <summary>The work area of every monitor, in pixels of the virtual screen, in the order Windows lists them.</summary>
+        /// <returns>The work areas; none where Windows lists none.</returns>
+        internal static IReadOnlyList<CadScreenArea> Monitors()
+        {
+            var areas = new List<CadScreenArea>();
+            MonitorEnumProc collect = (IntPtr monitor, IntPtr dc, ref NativeRect rect, IntPtr data) =>
+            {
+                var info = new MonitorInfo { Size = Marshal.SizeOf(typeof(MonitorInfo)) };
+
+                if (GetMonitorInfo(monitor, ref info))
+                {
+                    areas.Add(
+                        new CadScreenArea(
+                            info.Work.Left,
+                            info.Work.Top,
+                            info.Work.Right - info.Work.Left,
+                            info.Work.Bottom - info.Work.Top,
+                            (info.Flags & PrimaryMonitor) != 0
+                        )
+                    );
+                }
+
+                return true;
+            };
+            EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, collect, IntPtr.Zero);
+            GC.KeepAlive(collect);
+            return areas;
+        }
+
+        private const int PrimaryMonitor = 1;
+        private const int RestoreToMaximized = 2;
+
+        private delegate bool MonitorEnumProc(IntPtr monitor, IntPtr dc, ref NativeRect rect, IntPtr data);
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct NativeRect
+        {
+            public int Left;
+            public int Top;
+            public int Right;
+            public int Bottom;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct MonitorInfo
+        {
+            public int Size;
+            public NativeRect Monitor;
+            public NativeRect Work;
+            public int Flags;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct NativePoint
+        {
+            public int X;
+            public int Y;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct WindowPlacement
+        {
+            public int Length;
+            public int Flags;
+            public int ShowCommand;
+            public NativePoint MinPosition;
+            public NativePoint MaxPosition;
+            public NativeRect NormalPosition;
+        }
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool EnumDisplayMonitors(IntPtr dc, IntPtr clip, MonitorEnumProc callback, IntPtr data);
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool GetWindowPlacement(IntPtr window, ref WindowPlacement placement);
+    }
+}

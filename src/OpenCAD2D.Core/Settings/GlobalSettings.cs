@@ -1518,6 +1518,7 @@ namespace OpenCAD2D
             w.Value("propertiesOnLeft", PropertiesOnLeft);
             w.Value("drawingsShowOpenOnly", DrawingsShowOpenOnly);
             w.Close();
+            WriteMainWindow(w);
             WriteInputAndRecords(w);
             w.Close();
             return w.ToString();
@@ -1724,6 +1725,7 @@ namespace OpenCAD2D
                 Flag("panels", "fileListOnRight", v => _s.FileListOnRight = v);
                 Flag("panels", "propertiesOnLeft", v => _s.PropertiesOnLeft = v);
                 Flag("panels", "drawingsShowOpenOnly", v => _s.DrawingsShowOpenOnly = v);
+                ReadMainWindow();
                 Flag("input", "autoComplete", v => _s.AutoComplete = v);
                 Flag("input", "autoCorrect", v => _s.AutoCorrect = v);
                 Flag("input", "searchSystemVariables", v => _s.SearchSystemVariables = v);
@@ -1824,6 +1826,49 @@ namespace OpenCAD2D
                 Take(group, name, e => set(bool.Parse(e.Value)));
 
             private void Text(string group, string name, Action<string> set) => Take(group, name, e => set(e.Value));
+
+            // The group of the main window is read whole: a file with a value of it missing or not valid keeps no placement.
+            internal void ReadMainWindow()
+            {
+                XElement group = _root.Element("mainWindow");
+
+                if (group == null)
+                {
+                    return;
+                }
+
+                try
+                {
+                    string Field(string name) =>
+                        group.Element(name)?.Value
+                        ?? throw new ArgumentException("mainWindow." + name + " is missing.");
+                    double FieldNumber(string name) =>
+                        double.Parse(Field(name), NumberStyles.Float, CultureInfo.InvariantCulture);
+
+                    _s.MainWindow = new CadWindowPlacement(
+                        Whole(FieldNumber("left")),
+                        Whole(FieldNumber("top")),
+                        Whole(FieldNumber("width")),
+                        Whole(FieldNumber("height")),
+                        bool.Parse(Field("maximized")),
+                        FieldNumber("dpiScale")
+                    );
+                }
+                catch (Exception exception)
+                    when (exception is ArgumentException
+                        || exception is FormatException
+                        || exception is OverflowException
+                    )
+                {
+                    GeometryHelperLog.Warn(
+                        "GlobalSettings: mainWindow of "
+                            + _path
+                            + " is not valid ("
+                            + exception.Message.Split('\n')[0].Trim()
+                            + "); the window opens at its own place."
+                    );
+                }
+            }
 
             private void ReadShortcuts()
             {

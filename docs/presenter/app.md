@@ -902,6 +902,42 @@ underlay or an array whose owner answers `MoveOnly` or `ReadOnly`, as the cut ci
 opens no tab, and one that no owner is registered for, being `ReadOnly` as well, opens none. Two hatches selected, one free and
 one the owner only lets move, open the Hatch Editor over the free one.
 
+### Where the keyboard goes
+
+As in AutoCAD, a letter typed with the canvas holding the keyboard goes to the command line, so a command can be typed with no
+click on the canvas first. The canvas takes the keyboard when a drawing is made (NEW), opened or switched to (a tab or a row of
+DRAWINGS), from whatever held it last, a button or the list of drawings; it does not take it from a box the user is typing in
+(the command line, a value of Properties, a combo box). It also takes it when the window is activated again, after a dialog
+closes or the user comes back from another program, and when the application menu closes, but only where nothing holds the keyboard,
+so a box left half typed is left as it was. Where the keyboard has left the window for a moment but the window still remembers a
+box typed in as its focused one (the command line, say), that box keeps it and the canvas does not take it, unless the box is hidden
+(the command line after COMMANDLINEHIDE) or disabled and so could not take it back. With no drawing open
+(the start screen) nothing is taken.
+
+A workspace hosted in another program's window, with no window of its own around it (as in Tekla Structures), is more careful,
+as the keyboard may be in that program's own controls, which WPF knows nothing of: it takes the keyboard only when a drawing is
+made, opened or switched to, and only where the keyboard is already in the workspace, or is nowhere and the workspace remembers
+one of its elements as focused. Activating the window and closing the application menu take nothing there.
+
+### Where the window opens
+
+The main window opens where it was closed: its size and place, and whether it was maximised. It is kept in the settings file
+as `mainWindow` when the window closes, a close the user cancels at the
+question about unsaved drawings keeping nothing. The settings file is written on every close, as AutoCAD writes its profile on exit, so
+a hand edit made while the app runs is overwritten. The rectangle is the one the window has when not maximised, so a window
+closed maximised comes back maximised and, restored, to its old size; it is in pixels of the whole screen (all monitors side by
+side, so a monitor left of the main one has negative values), with the system scale it stood at (1 at 96 dpi, 1.5 at 144: the app is system-DPI aware, so the one
+scale holds on every monitor), which keeps its size the same in device-independent units where the Windows scale has changed since. A file with no `mainWindow`, or one
+that does not read (a width of 0, a value missing), gives no placement and the window opens at 1 600 by 960 in the middle
+of the screen, as before.
+
+The saved rectangle is fitted to the monitors there are now. The monitor is the one the window covers most (the main one where two
+cover it equally); a window that shows less than 100 pixels across or down on any monitor, as after a monitor is unplugged or the
+resolution lowered, is taken as off the screen and opens centred on the main monitor's work area (the screen less the taskbar).
+Otherwise the window is pushed inside its monitor's work area and cut to it where it is larger, and never made smaller than its
+least size, 960 by 600. A window closed while minimised is kept as it was before (maximised or not) and the app never
+starts minimised.
+
 ### Docking and sizing the panels
 
 DRAWINGS and PROPERTIES are each docked left or right of the canvas. Dragging a panel's title shows, past 8 pixels, a band on
@@ -965,6 +1001,39 @@ The app starts through `CadAppHost` of `OpenCAD2D.Wpf`, and its window is `CadAp
 drawings derives from `CadAppHost` to add its parts: the host's protected members take its options off the command line, put
 the model drawing into the view model, make a drawing before the file is opened, draw its dialogs and select what its
 options name. A host of its own does the same.
+
+### The start-up window
+
+OpenCAD2D.exe shows a start-up window as soon as it starts, as AutoCAD does: 600 by 340 device-independent units with no frame, the mark and the
+name of the app, "Free 2D CAD for Windows", its version (`Version 2.1.1`, from the exe), the step the start is at, the copyright
+and a thin bar. It is drawn on a thread of its own, so it paints while the main thread builds the window, and it is centred on
+the monitor the main window opens on (the one it was closed on, see [Where the window opens](#where-the-window-opens); the middle
+of the screen where no place is kept). It is not topmost, not on the taskbar and does not move, as AutoCAD's does not. It closes,
+with no fade, when the main window has drawn its content for the first time, or at once where the start hands its file to an
+OpenCAD2D that is already running. It also closes as soon as a question of the start is shown (the plugin outside the trusted
+folders, or the NuGet packages a C# plugin asks to download), as it is on a thread of its own and would stay over the question, which has
+no taskbar button to find it by; the steps that follow are then not shown. Python's pip question does not come at the start, it
+comes with the first run of a tool.
+
+The steps come in the order `CadAppHost.Run` does them, each with its place on the bar, which never goes back and moves by no
+timer:
+
+| Step | Bar |
+|---|---|
+| Starting OpenCAD2D… | 0 % |
+| Building the ribbon and palettes… | 5 % |
+| Reading settings… | 40 % |
+| Loading plugins… | 50 % |
+| Preparing Python… (not where `EnablePython` is false) | 75 % |
+| Opening plan.dxf… (only with a drawing on the command line; the file name, not the path) | 80 % |
+| Starting Remote… (only where Global settings allow Remote) | 85 % |
+| Opening the window… | 95 % |
+
+A step the start skips is not shown and the bar goes on to the next. The fonts, the LISP files and the Python tools load after the
+window is shown and are not steps. There is no start-up window for `--screenshot`, `--register` or `--unregister`, none in a
+test, and none for a presenter hosted in another program: `CadAppHost` reports the steps through
+`CadAppHost.StartProgress`, an `Action<CadStartStep>` that is null unless the app sets it, and `Program.Main` of OpenCAD2D gives it
+the `Report` of its start-up window. The first step is "Starting " and the host's `AppName`. A host of its own that wants a window of its own for the start takes the same callback.
 
 ### The icon and the file association
 

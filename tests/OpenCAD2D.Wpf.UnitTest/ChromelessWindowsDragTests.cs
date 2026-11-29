@@ -8,7 +8,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 {
     /// <summary>
     /// A window that draws its own header can be moved by it: every chromeless window wires MouseLeftButtonDown on its header to
-    /// OnHeaderDown, which calls DragMove, but the plot preview, which covers the window it belongs to.
+    /// OnHeaderDown, which calls DragMove, but the plot preview, which covers the window it belongs to, and the start-up window.
     /// </summary>
     public sealed class ChromelessWindowsDragTests
     {
@@ -27,6 +27,12 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                 // The preview covers its owner window (AutoCAD's replaces the drawing area), so it is not moved.
                 if (name == "PlotPreviewWindow.xaml")
+                {
+                    continue;
+                }
+
+                // The start-up window does not move, as AutoCAD's does not: it is on screen for a couple of seconds and takes no input.
+                if (name == "CadSplashWindow.xaml")
                 {
                     continue;
                 }

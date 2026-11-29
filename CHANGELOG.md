@@ -4,6 +4,22 @@ Older versions, from 2.1.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **NEW.** OpenCAD2D.exe shows a start-up window while it loads, as AutoCAD does: a 600 by 340 window with the mark, the name, the
+  version and the copyright, the step the start is at (Building the ribbon and palettes…, Reading settings…, Loading plugins…,
+  Preparing Python…, Opening plan.dxf…, Starting Remote…, Opening the window…) and a bar that moves by the step, never back. It is drawn
+  on a thread of its own, centred on the monitor the main window opens on, and closes when the main window has drawn, or at once when the
+  start hands its file to an OpenCAD2D that is already running, or as soon as a question of the start is shown (an untrusted plugin, the
+  packages of a C# plugin), which it would otherwise hide. A start with `--screenshot`, `--register` or `--unregister`, a test and
+  a presenter hosted in another program show none (`CadAppHost.StartProgress` is null unless the app sets it). It does not slow the
+  start (time to the main window's first draw, median of 6 runs: 2.00 s without, 1.91 s with, within noise).
+- **NEW.** The main window opens where it was closed: the same size, place and monitor, maximised if it was. Kept in the
+  settings file as `mainWindow`; a file with none opens the window as before. If that place is on no
+  monitor now (a monitor unplugged, a lower resolution) or shows less than 100 pixels of the window, the window opens centred on the
+  main monitor's work area; one half off the screen is pushed inside it. It is never started minimised.
+- **FIXED.** The canvas has the keyboard after a drawing is made, opened or switched to, and after a dialog closes: a command typed
+  after the first NEW reaches the command line with no click on the canvas first, as in AutoCAD. A box the user is typing in
+  (the command line, a value of Properties) keeps the keyboard, also when the keyboard has left the window for a moment. A workspace
+  hosted in another program, with no window of its own, takes the keyboard only for a drawing shown and only from within itself.
 - **CHANGED.** Recent Input of the Command menu follows AutoCAD 2021 as measured in its window: it keeps 20 entries (it kept 10),
   stores a point as the absolute point it gave in the drawing's units however it was given (`@10,0` after `1,1` is `11.0000,1.0000`
   where it showed `@10.0000,0.0000`), keeps the points picked on the canvas too (it kept none), and offers nothing at Select

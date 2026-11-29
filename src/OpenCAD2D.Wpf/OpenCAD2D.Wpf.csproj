@@ -21,6 +21,7 @@
         <InternalsVisibleTo Include="OpenCAD2D.UnitTest" />
         <InternalsVisibleTo Include="OpenCAD2D.Wpf.UnitTest" />
         <InternalsVisibleTo Include="OpenCAD2D.Plugins.UnitTest" />
+        <InternalsVisibleTo Include="OpenCAD2D" />
     </ItemGroup>
 
     <ItemGroup>
