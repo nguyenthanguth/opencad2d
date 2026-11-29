@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
 namespace OpenCAD2D
@@ -34,7 +35,7 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> PlotDialog(CadCommandContext c, string name)
         {
-            CadSpace space = c.Space;
+            CadSpace space = c.Document.CurrentSpace;
             CadPlotSettings read = CadPlotSettings.Read(c.Document, space);
             WithOutputOptions(c, read);
             var job = new CadPlotJob(space, read, c.Session.View?.VisibleBox ?? DisplayBox.Empty, null);
@@ -89,22 +90,56 @@ namespace OpenCAD2D
 
                 if (c.Input.IsPoint)
                 {
+                    // A layout's plot window is in paper coordinates. A corner picked on the canvas through a viewport is a model
+                    // point, taken to where it stands on the paper as soon as it is given; one typed is a paper point already.
                     GeoPoint2 first = c.Input.Point;
+                    GeoPoint2 a = OnPaper(c.Document, c.Input);
                     yield return CadPrompt.ForPoint("Specify opposite corner", first);
 
                     if (c.Input.IsPoint)
                     {
-                        GeoPoint2 second = c.Input.Point;
+                        // The canvas draws the rectangle between the corners in screen axes, which are the paper's even for a
+                        // viewport twisted by DVIEW, so the window is the box of the two points on the paper.
+                        GeoPoint2 b = OnPaper(c.Document, c.Input);
                         job.Settings.Area = CadPlotArea.Window;
                         job.Settings.Window = new DisplayBox(
-                            Math.Min(first.X, second.X),
-                            Math.Min(first.Y, second.Y),
-                            Math.Max(first.X, second.X),
-                            Math.Max(first.Y, second.Y)
+                            Math.Min(a.X, b.X),
+                            Math.Min(a.Y, b.Y),
+                            Math.Max(a.X, b.X),
+                            Math.Max(a.Y, b.Y)
                         );
                     }
                 }
             }
+        }
+
+        /// <summary>
+        /// A point answered at a prompt as a point of the paper: one picked on the canvas through the viewport worked in (a layout
+        /// after MSPACE) is a model point, taken to where the viewport shows it; one typed (its answer keeps its text), or picked
+        /// where no viewport is worked through, is as it is.
+        /// </summary>
+        private static GeoPoint2 OnPaper(CadDocument document, CadInput input)
+        {
+            DxfViewport active = document.ActiveViewport;
+
+            if (active == null || input.Text != null)
+            {
+                return input.Point;
+            }
+
+            foreach (DisplayItem2 item in document.GetDisplay(document.CurrentSpace).Items)
+            {
+                if (item is DisplayViewport2 viewport && viewport.Handle == active.Handle)
+                {
+                    Affine2 toPaper = viewport.ModelToPaper;
+                    return new GeoPoint2(
+                        toPaper.X(input.Point.X, input.Point.Y),
+                        toPaper.Y(input.Point.X, input.Point.Y)
+                    );
+                }
+            }
+
+            return input.Point;
         }
 
         /// <summary>
@@ -122,8 +157,8 @@ namespace OpenCAD2D
                 detailed = c.Input.Is("Yes");
             }
 
-            // The page of the current layout, even with a viewport worked through: -PAGESETUP asks no layout name.
-            CadSpace space = pageSetupOnly ? c.Document.CurrentSpace : c.Space;
+            // The current layout, even with a viewport worked through (WorkingSpace is then Model): its page, its name offered.
+            CadSpace space = c.Document.CurrentSpace;
 
             while (!pageSetupOnly)
             {

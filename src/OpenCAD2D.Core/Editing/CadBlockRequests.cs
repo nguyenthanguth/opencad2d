@@ -214,6 +214,12 @@ namespace OpenCAD2D
         /// <summary>Whether an annotative block keeps the way up of the sheet in paper space viewports ("Orient relative to sheet").</summary>
         internal bool OrientToLayout { get; set; }
 
+        /// <summary>Whether the caller has already decided how the block stands in the world (<see cref="Placing"/>) and said so, as WBLOCK does for its Convert to block: the block is made with it and the UCS is not looked at again.</summary>
+        internal bool PlacingDecided { get; set; }
+
+        /// <summary>The transformation of the block into the world where <see cref="PlacingDecided"/>; null for the world axes.</summary>
+        internal GeoTransform3 Placing { get; set; }
+
         /// <summary>Gets or sets what the window's dialog was closed with; Cancel until set.</summary>
         public CadDialogAction Action { get; set; }
     }

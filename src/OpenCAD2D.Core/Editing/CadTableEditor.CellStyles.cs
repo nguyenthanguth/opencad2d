@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using GeometryHelper.Dxf;
 
 namespace OpenCAD2D
@@ -210,11 +211,16 @@ namespace OpenCAD2D
             );
         }
 
-        /// <summary>Takes a cell style a user made out of a table style, as Delete does in Manage Cell Styles; Title, Header and Data stay. One undo step.</summary>
+        /// <summary>
+        /// Takes a cell style a user made out of a table style, as Delete does in Manage Cell Styles; Title, Header and Data stay.
+        /// A cell style a table uses is not deleted, as AutoCAD 2021 refuses it (<c>AcDbTableStyle::deleteCellStyle</c> answers
+        /// eCannotBeErasedByCaller, on an open layer and on a locked one alike): the cells are given another style first. One
+        /// undo step.
+        /// </summary>
         /// <param name="document">The document.</param>
         /// <param name="tableStyleName">The name of the table style.</param>
         /// <param name="name">The name of the cell style.</param>
-        /// <returns>What came of it.</returns>
+        /// <returns>What came of it; refused for Title, Header and Data, and for a cell style a table has a cell in.</returns>
         public static CadEditResult DeleteCellStyle(CadDocument document, string tableStyleName, string name)
         {
             DxfTableStyle style = StyleNamed(document, tableStyleName, out CadEditResult refused);
@@ -231,25 +237,35 @@ namespace OpenCAD2D
                 );
             }
 
+            int users = TablesUsing(document.Database, style, style.GetCellStyleId(name));
+
+            if (users > 0)
+            {
+                return CadEditResult.Refuse(
+                    "The cell style \""
+                        + name
+                        + "\" is used by "
+                        + users.ToString(CultureInfo.InvariantCulture)
+                        + (users == 1 ? " table" : " tables")
+                        + " and cannot be deleted."
+                );
+            }
+
             return document.ApplyEdit(
                 CellStyleStep,
                 new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete cell style", name, null) },
-                s =>
-                {
-                    DxfTableStyle own = StyleNamed(s.Document, tableStyleName, out _);
-                    ReleaseCells(s.Database, own, own.GetCellStyleId(name));
-                    own.RemoveCellStyle(name);
-                }
+                s => StyleNamed(s.Document, tableStyleName, out _).RemoveCellStyle(name)
             );
         }
 
         /// <summary>
-        /// Gives the cells of every table written in a table style that name one of its cell styles back to their row, as the
-        /// cell style they named is deleted: a cell style made later takes the id of the one deleted, and cells that still named it
-        /// would be taken over by it. The cells keep the look written into them.
+        /// How many tables written in a table style have a cell that names one of its cell styles: those AutoCAD says the cell
+        /// style is in use by (<c>isCellStyleInUse</c>), and which a later cell style of the same id would take over.
         /// </summary>
-        private static void ReleaseCells(DxfDatabase database, DxfTableStyle style, int id)
+        private static int TablesUsing(DxfDatabase database, DxfTableStyle style, int id)
         {
+            int count = 0;
+
             foreach (DxfBlockTableRecord block in database.BlockTable)
             {
                 foreach (DxfEntity entity in block)
@@ -262,18 +278,30 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    for (int row = 0; row < table.NumRows; row++)
+                    if (HasCellOfStyle(table, id))
                     {
-                        for (int column = 0; column < table.NumColumns; column++)
-                        {
-                            if (table.GetCellStyleId(row, column) == id)
-                            {
-                                table.SetCellStyleId(row, column, 0);
-                            }
-                        }
+                        count++;
                     }
                 }
             }
+
+            return count;
+        }
+
+        private static bool HasCellOfStyle(DxfTable table, int id)
+        {
+            for (int row = 0; row < table.NumRows; row++)
+            {
+                for (int column = 0; column < table.NumColumns; column++)
+                {
+                    if (table.GetCellStyleId(row, column) == id)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
         }
 
         /// <summary>Renames a cell style a user made, as Rename does in Manage Cell Styles. One undo step.</summary>

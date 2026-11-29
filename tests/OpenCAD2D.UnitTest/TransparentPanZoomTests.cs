@@ -8,7 +8,7 @@ namespace OpenCAD2D.UnitTest
 {
     /// <summary>
     /// 'PAN and 'ZOOM typed inside a command, as AutoCAD 2021 runs them (probed in its console): their prompts after "&gt;&gt;",
-    /// "Resuming LINE command." at their end, one nested in the other; the answers typed kept for Recent Input; and a point
+    /// "Resuming LINE command." at their end, one nested in the other; the answers typed and the points picked kept for Recent Input; and a point
     /// typed at "Select objects:" that hits nothing, which finds none and starts no window. The plan has the line A1 from
     /// (0, 0) to (100, 0) and the circle A3 of radius 10 about (200, 0), its extents centred on x = 255.
     /// </summary>
@@ -180,20 +180,25 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "LINE", "0,300", "100,300", "@0,50");
 
-            Assert.Equal(new[] { "@0.0000,50.0000", "100.0000,300.0000", "0.0000,300.0000" }, session.RecentInput);
+            Assert.Equal(new[] { "100.0000,350.0000", "100.0000,300.0000", "0.0000,300.0000" }, session.RecentInput);
 
-            // A picked point and an option are not kept; a point typed again moves to the top.
+            // A picked point is kept as a point and an option is not; a point typed again moves to the top.
             Run(session, P(500, 500), "U", "100,300");
 
-            Assert.Equal(new[] { "100.0000,300.0000", "@0.0000,50.0000", "0.0000,300.0000" }, session.RecentInput);
+            Assert.Equal(
+                new[] { "100.0000,300.0000", "500.0000,500.0000", "100.0000,350.0000", "0.0000,300.0000" },
+                session.RecentInput
+            );
 
+            // A distance is asked: no number typed yet, the distances of the points from the origin, the newest point first.
             Run(session, Enter, "CIRCLE", "0,0");
 
-            Assert.Empty(session.RecentInput);
+            Assert.Equal(new[] { "0.0000", "707.1068", "364.0055", "316.2278", "300.0000" }, session.RecentInput);
 
             Run(session, "25", "CIRCLE", "50,50");
 
-            Assert.Equal(new[] { "25.0000" }, session.RecentInput);
+            Assert.Equal("25.0000", session.RecentInput[0]);
+            Assert.Equal(1, session.RecentInputOwnCount);
             Run(session, Esc);
             Assert.Empty(session.RecentInput);
         }

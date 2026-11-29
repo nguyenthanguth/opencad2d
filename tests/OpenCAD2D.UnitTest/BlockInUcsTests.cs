@@ -401,6 +401,116 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains(session.History, l => l.Contains("world axes"));
         }
 
+        /// <summary>
+        /// A metric drawing with one line and a REGION whose ACIS data the library cannot read (a junk SAT), which it then cannot
+        /// move.
+        /// </summary>
+        private static CadDocument WithLineAndUnreadableRegion()
+        {
+            DxfDatabase database = CadTemplate.CreateMetric();
+            database.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(0, 10, 0)));
+            string text = database.ToText();
+            string newline = text.Contains("\r\n") ? "\r\n" : "\n";
+            int end = text.IndexOf(
+                "ENDSEC",
+                text.IndexOf("ENTITIES", StringComparison.Ordinal),
+                StringComparison.Ordinal
+            );
+            int insertAt = text.LastIndexOf("  0", end, StringComparison.Ordinal);
+            string region = string.Join(
+                newline,
+                "  0",
+                "REGION",
+                "  5",
+                "FFF3",
+                "100",
+                "AcDbEntity",
+                "  8",
+                "0",
+                "100",
+                "AcDbModelerGeometry",
+                " 70",
+                "     1",
+                "  1",
+                "NOT-A-SAT-FILE",
+                string.Empty
+            );
+            DxfDatabase parsed = DxfDatabase.Parse(text.Insert(insertAt, region));
+            DxfUnknownEntity entity = Assert.Single(parsed.ModelSpace.OfType<DxfUnknownEntity>());
+            Assert.Equal("REGION", entity.DxfName);
+            Assert.Null(entity.GetRegionShape());
+            return CadDocument.From(parsed, "region.dxf");
+        }
+
+        /// <summary>A metric drawing with one line and an MLINE drawn by a style (NOSUCH) the drawing has not.</summary>
+        private static CadDocument WithLineAndMlineOfMissingStyle()
+        {
+            DxfDatabase database = CadTemplate.CreateMetric();
+            database.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(0, 10, 0)));
+            CadDocument drawn = CadDocument.From(database, "mline.dxf");
+            CadCommandSession session = Start(drawn);
+            Run(session, "MLINE", P(20, 0), P(40, 0), Enter);
+            string[] lines = drawn.Database.ToText().Split('\n');
+            int at = Array.FindIndex(lines, l => l.Trim() == "MLINE");
+            Assert.True(at > 0);
+
+            for (int i = at + 1; i + 1 < lines.Length && lines[i].Trim() != "0"; i += 2)
+            {
+                string code = lines[i].Trim();
+
+                if (code == "2")
+                {
+                    lines[i + 1] =
+                        "NOSUCH" + (lines[i + 1].EndsWith("\r", StringComparison.Ordinal) ? "\r" : string.Empty);
+                }
+                else if (code == "340")
+                {
+                    lines[i + 1] =
+                        "FFF0" + (lines[i + 1].EndsWith("\r", StringComparison.Ordinal) ? "\r" : string.Empty);
+                }
+            }
+
+            DxfDatabase parsed = DxfDatabase.Parse(string.Join("\n", lines));
+            DxfUnknownEntity mline = Assert.Single(parsed.ModelSpace.OfType<DxfUnknownEntity>());
+            Assert.Equal("MLINE", mline.DxfName);
+            Assert.Throws<InvalidOperationException>(() =>
+                mline.TransformBy(GeoTransform3.Translation(new GeoVector3(1, 0, 0)))
+            );
+            return CadDocument.From(parsed, "mline-missing.dxf");
+        }
+
+        [Fact]
+        public void ABlockOfALineAndARegionTheLibraryCannotRead_InATurnedUcs_IsDefinedInTheWorldAxes_AndSaysSo()
+        {
+            CadDocument document = WithLineAndUnreadableRegion();
+            CadCommandSession session = Start(document);
+            Run(session, "UCS", "Z", "90");
+
+            Run(session, "-BLOCK", "BB", "0,0", Handles(document), Enter);
+
+            DxfBlockTableRecord block = document.Database.BlockTable["BB"];
+            Near(new GeoPoint3(0, 10, 0), Assert.Single(block.OfType<DxfLine>()).EndPoint);
+            Assert.Equal("REGION", Assert.Single(block.OfType<DxfUnknownEntity>()).DxfName);
+            Assert.Empty(document.ModelSpace.Block);
+            Assert.Contains(session.History, l => l.Contains("A REGION cannot be turned") && l.Contains("world axes"));
+        }
+
+        [Fact]
+        public void ABlockOfALineAndAnMlineOfAStyleTheDrawingHasNot_InATurnedUcs_IsDefinedInTheWorldAxes_AndSaysSo()
+        {
+            CadDocument document = WithLineAndMlineOfMissingStyle();
+            CadCommandSession session = Start(document);
+            Run(session, "UCS", "Z", "90");
+
+            Run(session, "-BLOCK", "BB", "0,0", Handles(document), Enter);
+
+            DxfBlockTableRecord block = document.Database.BlockTable["BB"];
+            Near(new GeoPoint3(0, 10, 0), Assert.Single(block.OfType<DxfLine>()).EndPoint);
+            Assert.Equal("MLINE", Assert.Single(block.OfType<DxfUnknownEntity>()).DxfName);
+            Assert.Empty(document.ModelSpace.Block);
+            Assert.Contains(session.History, l => l.Contains("An MLINE cannot be turned") && l.Contains("world axes"));
+        }
+
         [Fact]
         public void ConvertToBlockOfA3DSolid_InATurnedUcs_LeavesAnInsertNotTurned_ForTheBlockIsInTheWorldAxes()
         {
@@ -433,6 +543,143 @@ namespace OpenCAD2D.UnitTest
                 Near(new GeoPoint3(0, 10, 0), Assert.Single(written.ModelSpace.OfType<DxfLine>()).EndPoint);
                 Assert.Single(written.ModelSpace.OfType<DxfUnknownEntity>());
                 Assert.Contains(session.History, l => l.Contains("world axes"));
+            }
+            finally
+            {
+                if (Directory.Exists(folder))
+                {
+                    Directory.Delete(folder, true);
+                }
+            }
+        }
+
+        [Fact]
+        public void WriteBlockOfABlockHoldingA3DSolid_WithABaseOffTheOrigin_WritesTheFileWithThatInsbase()
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "gh-p2-" + Guid.NewGuid().ToString("N"));
+
+            try
+            {
+                CadDocument document = WithLineAndSolid();
+                CadCommandSession session = Start(document);
+                Run(session, "-BLOCK", "BB", "5,5", Handles(document), Enter);
+                Near(new GeoPoint3(5, 5, 0), document.Database.BlockTable["BB"].Origin);
+                string file = Path.Combine(folder, "w8.dxf");
+
+                Run(session, "-WBLOCK", file, "BB");
+
+                Assert.DoesNotContain(session.History, l => l.StartsWith("Cannot write", StringComparison.Ordinal));
+                DxfDatabase written = DxfDatabase.Open(file);
+                Near(new GeoPoint3(5, 5, 0), written.Insbase);
+                Near(new GeoPoint3(0, 10, 0), Assert.Single(written.ModelSpace.OfType<DxfLine>()).EndPoint);
+                Assert.Single(written.ModelSpace.OfType<DxfUnknownEntity>());
+            }
+            finally
+            {
+                if (Directory.Exists(folder))
+                {
+                    Directory.Delete(folder, true);
+                }
+            }
+        }
+
+        [Fact]
+        public void WriteBlockOfALineAndA3DSolid_InATurnedUcs_WithABasePointOffTheOrigin_WritesTheFileWithThatInsbase()
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "gh-p2-" + Guid.NewGuid().ToString("N"));
+
+            try
+            {
+                CadDocument document = WithLineAndSolid();
+                CadCommandSession session = Start(document);
+                Run(session, "UCS", "Z", "90");
+                string file = Path.Combine(folder, "w5.dxf");
+
+                Run(session, "-WBLOCK", file, Enter, "5,5", Handles(document), Enter);
+
+                Assert.DoesNotContain(session.History, l => l.StartsWith("Cannot write", StringComparison.Ordinal));
+                Assert.Single(session.History, l => l.Contains("world axes"));
+                DxfDatabase written = DxfDatabase.Open(file);
+
+                // The base point is typed in the UCS, turned a quarter: its (5, 5) is the world (-5, 5); the file keeps it as INSBASE.
+                Near(new GeoPoint3(-5, 5, 0), written.Insbase);
+                Near(new GeoPoint3(0, 10, 0), Assert.Single(written.ModelSpace.OfType<DxfLine>()).EndPoint);
+                Assert.Single(written.ModelSpace.OfType<DxfUnknownEntity>());
+            }
+            finally
+            {
+                if (Directory.Exists(folder))
+                {
+                    Directory.Delete(folder, true);
+                }
+            }
+        }
+
+        [Fact]
+        public void WriteBlockOfA3DSolid_InTheWorldUcs_WithABasePointOffTheOrigin_WritesTheFileWithThatInsbase()
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "gh-p2-" + Guid.NewGuid().ToString("N"));
+
+            try
+            {
+                CadDocument document = WithLineAndSolid();
+                CadCommandSession session = Start(document);
+                string file = Path.Combine(folder, "w6.dxf");
+
+                Run(session, "-WBLOCK", file, Enter, "5,5", Handles(document), Enter);
+
+                Assert.DoesNotContain(session.History, l => l.StartsWith("Cannot write", StringComparison.Ordinal));
+                Assert.DoesNotContain(session.History, l => l.Contains("cannot be"));
+                DxfDatabase written = DxfDatabase.Open(file);
+                Near(new GeoPoint3(5, 5, 0), written.Insbase);
+                Near(new GeoPoint3(0, 10, 0), Assert.Single(written.ModelSpace.OfType<DxfLine>()).EndPoint);
+                Assert.Single(written.ModelSpace.OfType<DxfUnknownEntity>());
+            }
+            finally
+            {
+                if (Directory.Exists(folder))
+                {
+                    Directory.Delete(folder, true);
+                }
+            }
+        }
+
+        [Fact]
+        public void WriteBlockWithConvertToBlock_OfALineAndA3DSolid_InATurnedUcs_SaysTheWorldAxesOnce()
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "gh-p2-" + Guid.NewGuid().ToString("N"));
+
+            try
+            {
+                CadDocument document = WithLineAndSolid();
+                CadCommandSession session = Start(document);
+                Run(session, "UCS", "Z", "90");
+                string file = Path.Combine(folder, "w7.dxf");
+                string[] objects = Handles(document);
+                session.UiRequested += (sender, e) =>
+                {
+                    if (e.Name == "WBLOCK")
+                    {
+                        var request = (CadWriteBlockRequest)e.Payload;
+                        request.Source = CadWriteBlockSource.Objects;
+                        request.Objects = objects;
+                        request.BasePoint = new GeoPoint3(5, 5, 0);
+                        request.ObjectAction = CadBlockObjectAction.ConvertToBlock;
+                        request.FileName = file;
+                        request.Action = CadDialogAction.Ok;
+                        e.Handled = true;
+                    }
+                };
+
+                Run(session, "WBLOCK");
+
+                Assert.DoesNotContain(session.History, l => l.StartsWith("Cannot write", StringComparison.Ordinal));
+                Assert.Single(session.History, l => l.Contains("world axes"));
+                Near(new GeoPoint3(5, 5, 0), DxfDatabase.Open(file).Insbase);
+                DxfBlockTableRecord block = document.Database.BlockTable["w7"];
+                Near(new GeoPoint3(5, 5, 0), block.Origin);
+                Near(new GeoPoint3(0, 10, 0), Assert.Single(block.OfType<DxfLine>()).EndPoint);
+                Assert.Single(All<DxfBlockReference>(document.ModelSpace));
             }
             finally
             {

@@ -31,7 +31,7 @@ namespace OpenCAD2D.Wpf
     {
         private static readonly object Writing = new object();
 
-        /// <summary>Writes a plot of a space to a PDF file of one page, replacing a file of the name.</summary>
+        /// <summary>Writes a plot of a space to a PDF file of one page, replacing a file of the name in one piece: the PDF is written beside it and the file replaced when it is whole, so a write that fails halfway (a full disk) leaves the old PDF as it was.</summary>
         /// <param name="path">The file.</param>
         /// <param name="document">The document.</param>
         /// <param name="space">The space plotted.</param>
@@ -61,7 +61,7 @@ namespace OpenCAD2D.Wpf
                 out CadPlotPage page,
                 out IReadOnlyList<string> stamped
             );
-            File.WriteAllBytes(path, pdf);
+            CadSettingsFile.ReplacingBytes(path, pdf);
             LogStamp(settings.PlotStamp, stamped, path);
             GeometryHelperLog.Info(
                 "CadPdfWriter: "
@@ -130,7 +130,7 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// Writes plots of several spaces to one PDF file of a page each, in their order, replacing a file of the name, as
+        /// Writes plots of several spaces to one PDF file of a page each, in their order, replacing a file of the name in one piece (the old file stays whole until the new one is), as
         /// EXPORTPDF writes All layouts: each page the size of its own sheet, stamped by its own settings, the stamp's lines
         /// added to its log once for each page.
         /// </summary>
@@ -241,7 +241,7 @@ namespace OpenCAD2D.Wpf
                 out IReadOnlyList<CadPlotPage> laid,
                 out var stamped
             );
-            File.WriteAllBytes(path, pdf);
+            CadSettingsFile.ReplacingBytes(path, pdf);
 
             for (int i = 0; i < pages.Count; i++)
             {
@@ -448,22 +448,8 @@ namespace OpenCAD2D.Wpf
             // Each font cut to the glyphs the pages show, SkiaSharp having embedded it whole.
             written = CadPdfFontSubset.Apply(written);
 
-            // Each size of sheet given its exact box once; two sheets rounded alike are the same sheet.
-            var done = new HashSet<string>(StringComparer.Ordinal);
-
-            foreach (CadPlotPage page in laid)
-            {
-                if (done.Add(Whole(Rounded(page.SheetWidthPoints)) + " " + Whole(Rounded(page.SheetHeightPoints))))
-                {
-                    written = ExactPage(
-                        written,
-                        Rounded(page.SheetWidthPoints),
-                        Rounded(page.SheetHeightPoints),
-                        page.SheetWidthPoints,
-                        page.SheetHeightPoints
-                    );
-                }
-            }
+            // Each page given its exact box, in its own page object.
+            written = ExactPages(written, laid);
 
             return bookmarks == null || bookmarks.Count == 0
                 ? written
@@ -759,26 +745,37 @@ namespace OpenCAD2D.Wpf
                 page.SheetHeightPoints
             );
 
+        /// <summary>A page's box in the file as SkiaSharp wrote it, and the exact one to put in its place.</summary>
+        private sealed class BoxEdit
+        {
+            internal BoxEdit(int position, string was, string now)
+            {
+                Position = position;
+                Was = was;
+                Now = now;
+            }
+
+            internal int Position { get; }
+
+            internal string Was { get; }
+
+            internal string Now { get; }
+        }
+
         /// <summary>
         /// The PDF with each page's <c>/MediaBox [0 0 1191 842]</c> given its exact size, as <c>[0 0 1190.5512 841.8898]</c>, the
-        /// offsets of its cross-reference table moved with the bytes added. The box is looked for only in the dictionaries of
-        /// the objects the table lists, never in a stream; a file not laid out as SkiaSharp writes one is left as it is.
+        /// offsets of its cross-reference table moved with the bytes added. Each page's box is found in the dictionary of its own
+        /// page object, by the page tree, so two sheets that round to the same whole points (ISO A3 and one 420.1 by 297 mm) each
+        /// keep their own size; the box is never looked for in a stream, and a file not laid out as SkiaSharp writes one is left
+        /// as it is.
         /// </summary>
-        internal static byte[] ExactPage(
-            byte[] pdf,
-            double roundedWidth,
-            double roundedHeight,
-            double width,
-            double height
-        )
+        internal static byte[] ExactPages(byte[] pdf, IReadOnlyList<CadPlotPage> pages)
         {
             Encoding latin = Encoding.GetEncoding(28591);
             string text = latin.GetString(pdf);
-            string was = "/MediaBox [0 0 " + Whole(roundedWidth) + " " + Whole(roundedHeight) + "]";
-            string now = "/MediaBox [0 0 " + Points(width) + " " + Points(height) + "]";
             int startxref = text.LastIndexOf("startxref", StringComparison.Ordinal);
 
-            if (startxref < 0 || was == now)
+            if (startxref < 0)
             {
                 return pdf;
             }
@@ -805,6 +802,7 @@ namespace OpenCAD2D.Wpf
             // The entries of the table: each 20 bytes, an offset of 10 digits, a generation of 5, n or f.
             var entries = new List<int>();
             var offsets = new List<int>();
+            var objectAt = new Dictionary<int, int>();
             int at = text.IndexOf('\n', xref) + 1;
 
             while (at > 0 && at < startxref && string.CompareOrdinal(text, at, "trailer", 0, 7) != 0)
@@ -814,6 +812,7 @@ namespace OpenCAD2D.Wpf
 
                 if (
                     head.Length != 2
+                    || !int.TryParse(head[0], NumberStyles.None, CultureInfo.InvariantCulture, out int number)
                     || !int.TryParse(head[1], NumberStyles.None, CultureInfo.InvariantCulture, out int count)
                 )
                 {
@@ -822,7 +821,7 @@ namespace OpenCAD2D.Wpf
 
                 at = lineEnd + 1;
 
-                for (int i = 0; i < count; i++, at += 20)
+                for (int i = 0; i < count; i++, at += 20, number++)
                 {
                     if (
                         at + 20 > text.Length
@@ -839,15 +838,54 @@ namespace OpenCAD2D.Wpf
 
                     entries.Add(at);
                     offsets.Add(text[at + 17] == 'n' ? offset : -1);
+
+                    if (text[at + 17] == 'n')
+                    {
+                        objectAt[number] = offset;
+                    }
                 }
             }
 
-            // The boxes in the dictionaries of the objects, before a stream or the end of the object.
-            var places = new List<int>();
+            List<int> pageObjects;
 
-            foreach (int offset in offsets)
+            try
             {
-                if (offset <= 0 || offset >= xref)
+                pageObjects = CadPdfOutline.PageNumbers(text);
+            }
+            catch (InvalidOperationException)
+            {
+                return pdf;
+            }
+
+            if (pageObjects.Count != pages.Count)
+            {
+                return pdf;
+            }
+
+            // The box in the dictionary of each page object, before a stream or the end of the object.
+            var places = new List<BoxEdit>();
+
+            for (int p = 0; p < pages.Count; p++)
+            {
+                if (!objectAt.TryGetValue(pageObjects[p], out int offset) || offset <= 0 || offset >= xref)
+                {
+                    continue;
+                }
+
+                string was =
+                    "/MediaBox [0 0 "
+                    + Whole(Rounded(pages[p].SheetWidthPoints))
+                    + " "
+                    + Whole(Rounded(pages[p].SheetHeightPoints))
+                    + "]";
+                string now =
+                    "/MediaBox [0 0 "
+                    + Points(pages[p].SheetWidthPoints)
+                    + " "
+                    + Points(pages[p].SheetHeightPoints)
+                    + "]";
+
+                if (was == now)
                 {
                     continue;
                 }
@@ -859,7 +897,7 @@ namespace OpenCAD2D.Wpf
 
                 if (box >= 0)
                 {
-                    places.Add(box);
+                    places.Add(new BoxEdit(box, was, now));
                 }
             }
 
@@ -868,15 +906,14 @@ namespace OpenCAD2D.Wpf
                 return pdf;
             }
 
-            places.Sort();
-            int grow = now.Length - was.Length;
-            var built = new StringBuilder(text.Length + places.Count * grow);
+            places.Sort((a, b) => a.Position.CompareTo(b.Position));
+            var built = new StringBuilder(text.Length + places.Count * 8);
             int from = 0;
 
-            foreach (int place in places)
+            foreach (BoxEdit place in places)
             {
-                built.Append(text, from, place - from).Append(now);
-                from = place + was.Length;
+                built.Append(text, from, place.Position - from).Append(place.Now);
+                from = place.Position + place.Was.Length;
             }
 
             built.Append(text, from, text.Length - from);
@@ -886,9 +923,9 @@ namespace OpenCAD2D.Wpf
             {
                 int before = 0;
 
-                foreach (int place in places)
+                foreach (BoxEdit place in places)
                 {
-                    before += place < offset ? grow : 0;
+                    before += place.Position < offset ? place.Now.Length - place.Was.Length : 0;
                 }
 
                 return offset + before;

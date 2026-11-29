@@ -1,4 +1,7 @@
+using System;
 using System.Linq;
+using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
 using Xunit;
 using static OpenCAD2D.UnitTest.EditingDrawings;
 
@@ -190,6 +193,123 @@ namespace OpenCAD2D.UnitTest
             // One step: a single U gives the layout its own paper back.
             Run(session, "U");
             Assert.Equal(layoutBefore.Paper.Label, CadPlotSettings.Read(document, document.CurrentSpace).Paper.Label);
+        }
+
+        [Theory]
+        [InlineData("PLOT")]
+        [InlineData("PREVIEW")]
+        [InlineData("PAGESETUP")]
+        public void ThePlotDialogs_InALayoutWithAViewportActive_AreHandedTheLayoutNotTheModelTab(string command)
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            document.CurrentSpace = document.Spaces[1];
+            Run(session, "MV", P(10, 10), P(210, 110));
+            Assert.True(
+                document.EnterViewport(All<GeometryHelper.Dxf.DxfViewport>(document.CurrentSpace).Last().Handle)
+            );
+            Assert.Same(document.ModelSpace, document.WorkingSpace);
+            CadPlotJob job = null;
+            session.UiRequested += (sender, e) =>
+            {
+                job = e.Plot;
+                e.Handled = true;
+            };
+
+            Run(session, command);
+
+            Assert.NotNull(job);
+            Assert.Same(document.Spaces[1], job.Space);
+            Assert.Equal(CadPlotSettings.Read(document, document.Spaces[1]).Paper.Label, job.Settings.Paper.Label);
+        }
+
+        /// <summary>
+        /// A layout with a viewport of 200 by 100 mm centred on the paper point (110, 60) showing model space at 1:1 about the
+        /// model origin, worked through (MSPACE): a model point (x, y) stands at the paper point (110 + x, 60 + y).
+        /// </summary>
+        private static CadPlotJob PlotWindowOf(Action<CadCommandSession> pick)
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            document.CurrentSpace = document.Spaces[1];
+            Run(session, "MV", P(10, 10), P(210, 110));
+            DxfViewport frame = All<DxfViewport>(document.CurrentSpace).Last();
+            frame.ViewHeight = 100;
+            frame.ViewCenter = new GeoPoint2(0, 0);
+            Assert.True(document.EnterViewport(frame.Handle));
+            document.Regen();
+            CadPlotJob job = null;
+            int shown = 0;
+            session.UiRequested += (sender, e) =>
+            {
+                job = e.Plot;
+                e.Plot.PicksWindow = shown++ == 0;
+                e.Handled = true;
+            };
+
+            pick(session);
+
+            Assert.Equal(2, shown);
+            return job;
+        }
+
+        [Fact]
+        public void ThePlotDialogsWindowPicks_InALayoutWithAViewportActive_AreTakenToPaperCoordinates()
+        {
+            // Picked on the canvas through the viewport, the corners are model points (100, 200) and (400, 300): the window is
+            // where they stand on the paper, (210, 260) to (510, 360).
+            CadPlotJob job = PlotWindowOf(session => Run(session, "PLOT", P(100, 200), P(400, 300)));
+
+            Assert.Equal(CadPlotArea.Window, job.Settings.Area);
+            Assert.Equal(210.0, job.Settings.Window.MinX, 6);
+            Assert.Equal(260.0, job.Settings.Window.MinY, 6);
+            Assert.Equal(510.0, job.Settings.Window.MaxX, 6);
+            Assert.Equal(360.0, job.Settings.Window.MaxY, 6);
+        }
+
+        [Fact]
+        public void ThePlotDialogsWindowCorners_TypedInALayoutWithAViewportActive_AreThePaperPointsTyped()
+        {
+            CadPlotJob job = PlotWindowOf(session => Run(session, "PLOT", "10,20", "50,60"));
+
+            Assert.Equal(CadPlotArea.Window, job.Settings.Area);
+            Assert.Equal(10.0, job.Settings.Window.MinX, 6);
+            Assert.Equal(20.0, job.Settings.Window.MinY, 6);
+            Assert.Equal(50.0, job.Settings.Window.MaxX, 6);
+            Assert.Equal(60.0, job.Settings.Window.MaxY, 6);
+        }
+
+        [Fact]
+        public void DashPlot_InALayoutWithAViewportActive_OffersTheLayoutAsItsDefault_AndPlotsIt()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            document.CurrentSpace = document.Spaces[1];
+            Run(session, "MV", P(10, 10), P(210, 110));
+            Assert.True(
+                document.EnterViewport(All<GeometryHelper.Dxf.DxfViewport>(document.CurrentSpace).Last().Handle)
+            );
+            CadPlotJob job = null;
+            session.UiRequested += (sender, e) =>
+            {
+                if (e.Name == "-PLOT")
+                {
+                    job = e.Plot;
+                    e.Handled = true;
+                }
+            };
+
+            Run(session, "-PLOT", "No");
+            Assert.Equal("Enter a layout name or [?] <" + document.Spaces[1].Name + ">:", session.PromptText);
+            Run(session, Enter);
+
+            for (int i = 0; i < 40 && session.IsRunning && job == null; i++)
+            {
+                Run(session, Enter);
+            }
+
+            Assert.NotNull(job);
+            Assert.Same(document.Spaces[1], job.Space);
         }
     }
 }

@@ -288,7 +288,7 @@ namespace OpenCAD2D
         {
             if (c.Document.HasFile)
             {
-                c.Document.Save(KeepsBackup(c));
+                c.Document.Save(KeepsBackup(c), VariableLookup(c.Session));
                 c.Write("Saved " + c.Document.FileName + ".");
                 SayLeftOut(c);
                 yield break;

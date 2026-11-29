@@ -380,9 +380,9 @@ about the base point, and the reference that Convert to block leaves, like one p
 base point at its origin, so the file inserted in the world shows them as they were drawn in the UCS. The block's base point is the
 point chosen, in world coordinates, with the objects turned about it; AutoCAD stores (0, 0, 0) there and the objects relative to the
 chosen point, which draws the same. A UCS that only moves the origin changes nothing in how the presenter stores the block. A selection
-holding an object the library cannot move (a 3DSOLID, a BODY, a surface, a mesh or a proxy; a REGION and an MLINE it can) is
+holding an object the library cannot move (a 3DSOLID, a BODY, a surface, a mesh or a proxy; a REGION whose ACIS data it reads and an MLINE whose style the drawing has it can, one it cannot read or without its style it cannot) is
 defined in the world axes, the objects as they stand, and the command says so: `A 3DSOLID cannot be turned to the axes of the UCS: the
-block is defined in the world axes.` A name in use asks `Block "GHB3" already exists. Redefine it? [Yes/No] <N>:`, and `?` asks `Enter block(s) to list <*>:` (names or
+block is defined in the world axes.` WBLOCK of such a selection writes the file with the objects as they stand, the base point chosen (or the block's own) kept as the file's INSBASE where the objects cannot be moved to its origin (in the world UCS too, without a word), and says the world axes once where it also makes the block (Convert to block). A name in use asks `Block "GHB3" already exists. Redefine it? [Yes/No] <N>:`, and `?` asks `Enter block(s) to list <*>:` (names or
 patterns, letters of either case the same), writes `Defined blocks.`, each block that matches quoted and indented two spaces in
 the order of the names, and the table of counts of what matched (user blocks, external references, dependent blocks, unnamed
 blocks), and ends the command. An external reference is listed with `Xref: resolved` (`unloaded`, `not found`) and each block
@@ -572,10 +572,14 @@ circle cut to an arc keeps its handle too, as the ARC (the console shows CIRCLE:
 and a 3D polyline are erased and drawn again, as AutoCAD 2021 makes new objects of them when they are cut or shortened.
 LENGTHEN lengthens an old-style or a 3D polyline too, in place with the handle kept (a 3D one along its own direction: the end
 of (0, 0, 0), (10, 0, 0), (10, 10, 5) given Delta 3 goes to (10, 12.6833, 6.3416)).
-LENGTHEN Dynamic of an old-style polyline whose end is an arc runs on the arc's circle, as for a lightweight one; this is the
-presenter's own behaviour, since AutoCAD 2021's console refuses Dynamic on a polyline (not yet checked in its window). On a polyline
-whose last segment has no length (a vertex given twice) Dynamic says `Cannot lengthen this object: its end segment has no length.`
-and asks the next object, the lengthenings before it kept, and EXTEND says `Object does not intersect an edge.`, as AutoCAD 2021 does.
+LENGTHEN Dynamic runs on a line, an arc and an elliptical arc only, as AutoCAD 2021 does (checked in its window): on an open
+lightweight polyline of one segment or more, an old-style 2D polyline, a 3D polyline or a spline it says `Cannot LENGTHEN this
+object by dynamic point.` and asks "Select an object to change" again, the object as it was. Every other refusal is `Cannot LENGTHEN
+this object.` in capitals: a closed polyline (Dynamic and Delta alike), a circle, a whole ellipse, a ray, a construction line, a
+multiline, a text, and a spline Delta, Percent or Total would run on (Delta -10, Percent 50 and Total 80 shorten a spline of 179.884 as
+AutoCAD does). On a polyline whose last segment has no length (a vertex given twice) Delta says `Cannot lengthen this object: its end
+segment has no length.` and asks the next object, the lengthenings before it kept, and EXTEND says `Object does not intersect an edge.`,
+as AutoCAD 2021 does.
 OFFSET Through a point past an end of an open arc, ellipse, polyline or spline measures to the line tangent at that end, as
 AutoCAD 2021 does, not to the end or to the circle: on the arc of radius 10 about (0, 0) from 30 to 100 degrees, Through (12, -6)
 gives the arc of radius 7.3923 (12 cos 30 degrees less 6 sin 30 degrees), and on the polyline (0, 0), (10, 0), (10, 10), Through
@@ -2278,8 +2282,8 @@ lineweight and colour chosen; the linetype, double line and its spacing are grey
 The Cell Styles box lists the table style's cell styles, Title, Header and Data and those made with Create New Cell Style… (a
 name and the cell style it starts with, kept in the table style's CELLSTYLEMAP, id 101 on:
 [`DxfTableStyle.AddCellStyle`](xref:GeometryHelper.Dxf.DxfTableStyle.AddCellStyle(System.String,System.String))), and Manage Cell Styles…
-(New, Rename, Delete; Title, Header and Data stay; the cells that had a cell style deleted go back to the style of their row, keeping the look
-written into them, so that a cell style made later does not take them over). A cell given a cell style takes its look as its own overrides and its id in
+(New, Rename, Delete; Title, Header and Data stay; a cell style a table has a cell in is not deleted, as AutoCAD 2021 refuses it: give the cells another style first).
+A cell given a cell style takes its look as its own overrides and its id in
 its TABLECONTENT ([`DxfTable.SetCellStyleId`](xref:GeometryHelper.Dxf.DxfTable.SetCellStyleId(System.Int32,System.Int32,System.Int32))); the
 user's cell styles stay in a DXF, a DWG keeps the three and the looks the cells were given. Insert › Block… puts a block of the
 drawing in the cell as a block cell (AutoFit, or a scale, and a turn; the cell's block attributes take their definitions' text:

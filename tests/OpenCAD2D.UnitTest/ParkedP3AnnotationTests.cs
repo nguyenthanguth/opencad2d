@@ -323,21 +323,47 @@ namespace OpenCAD2D.UnitTest
             return Assert.Single(EditingDrawings.All<DxfTable>(document.ModelSpace)).Handle;
         }
 
+        // AutoCAD 2021 (acdb24's AcDbTableStyle::deleteCellStyle, run in accoreconsole on a table committed to the drawing, on
+        // an open layer and on a locked one alike) answers eCannotBeErasedByCaller for a cell style a table uses, and
+        // isCellStyleInUse is true: it deletes a cell style no table uses, and no table is rewritten.
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void ACellStyleATableUses_IsNotDeleted_OnAnOpenLayerOrALockedOne_AndTheTableIsAsItWas(bool lockedLayer)
+        {
+            CadDocument document = Metric();
+            string handle = Schedule(document);
+            document.Database.LayerTable.Add(new DxfLayerTableRecord { Name = "PLAN" });
+            Table(document, handle).Layer = "PLAN";
+            Assert.True(CadTableEditor.CreateCellStyle(document, "Standard", "Heavy", "Header").Succeeded);
+            Assert.True(CadTableEditor.SetCellStyle(document, handle, new DxfCellRange(3, 0, 4, 1), "Heavy").Succeeded);
+            Assert.True(!lockedLayer || CadLayerEditor.SetLocked(document, "PLAN", true).Succeeded);
+            CadUndoStep step = document.NextUndo;
+
+            CadEditResult result = CadTableEditor.DeleteCellStyle(document, "Standard", "Heavy");
+
+            Assert.True(result.Refused);
+            Assert.Equal("The cell style \"Heavy\" is used by 1 table and cannot be deleted.", result.Message);
+            DxfTable table = Table(document, handle);
+            Assert.Equal(101, table.GetCellStyleId(3, 0));
+            Assert.Equal(101, table.GetCellStyleId(4, 1));
+            Assert.Equal("Heavy", CadTableEditor.CellStyleOf(table, 3, 0));
+            Assert.Contains("Heavy", CadTableEditor.CellStyleNames(table));
+            Assert.Same(step, document.NextUndo);
+        }
+
         [Fact]
-        public void ACellStyleDeleted_ReturnsItsCellsToTheirRow_SoANewStyleOfTheSameIdDoesNotTakeThemOver_AndUndoGivesThemBack()
+        public void ACellStyleNoTableUsesAnyMore_IsDeleted_SoANewStyleOfTheSameIdTakesNoCellOver_AndUndoBringsItBack()
         {
             CadDocument document = Metric();
             string handle = Schedule(document);
             Assert.True(CadTableEditor.CreateCellStyle(document, "Standard", "Heavy", "Header").Succeeded);
             Assert.True(CadTableEditor.SetCellStyle(document, handle, new DxfCellRange(3, 0, 4, 1), "Heavy").Succeeded);
-            Assert.Equal(101, Table(document, handle).GetCellStyleId(3, 0));
+            Assert.True(CadTableEditor.DeleteCellStyle(document, "Standard", "Heavy").Refused);
 
+            // The cells given back to their row, the style goes.
+            Assert.True(CadTableEditor.SetCellStyle(document, handle, new DxfCellRange(3, 0, 4, 1), null).Succeeded);
             Assert.True(CadTableEditor.DeleteCellStyle(document, "Standard", "Heavy").Succeeded);
-
-            DxfTable table = Table(document, handle);
-            Assert.Equal(0, table.GetCellStyleId(3, 0));
-            Assert.Equal(0, table.GetCellStyleId(4, 1));
-            Assert.Equal("Data", CadTableEditor.CellStyleOf(table, 3, 0));
 
             Assert.True(CadTableEditor.CreateCellStyle(document, "Standard", "Light", "Data").Succeeded);
             Assert.Equal("Data", CadTableEditor.CellStyleOf(Table(document, handle), 3, 0));
@@ -345,8 +371,7 @@ namespace OpenCAD2D.UnitTest
 
             Assert.True(document.Undo());
             Assert.True(document.Undo());
-            Assert.Equal("Heavy", CadTableEditor.CellStyleOf(Table(document, handle), 3, 0));
-            Assert.Equal(101, Table(document, handle).GetCellStyleId(4, 1));
+            Assert.Contains("Heavy", CadTableEditor.CellStyleNames(Table(document, handle)));
         }
 
         // 4: exponent literals
@@ -461,6 +486,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         private const string ExpertField = "%<\\AcDiesel $(getvar,expert)>%";
+        private const string UsersField = "%<\\AcDiesel $(getvar,users1)>%";
 
         private static CadCommandSession SessionHolding(CadDocument document, string value)
         {
@@ -544,6 +570,108 @@ namespace OpenCAD2D.UnitTest
 
             DxfBlockReference insert = Assert.Single(All<DxfBlockReference>(document.ModelSpace));
             Assert.Equal("4", insert.AttributeCollection.Single().TextString);
+        }
+
+        [Fact]
+        public void AnAttributeWithADieselFieldOfCdate_ShowsADateAfterAttdefRegenSaveAndOpen_NeverTheErrorWords()
+        {
+            CadDocument document = CadDocument.From(CadTemplate.CreateMetric(), "cdate.dxf");
+            CadCommandSession session = Session(document);
+            const string pattern = @"^\d{8}\.\d{6}";
+            Run(
+                session,
+                "-ATTDEF",
+                Enter,
+                "grid",
+                "Grid letter",
+                "%<\\AcDiesel $(getvar,cdate)>%",
+                "J",
+                "MC",
+                P(100, 100),
+                "3.5",
+                "0"
+            );
+            DxfAttributeDefinition definition = Assert.Single(All<DxfAttributeDefinition>(document.ModelSpace));
+            Assert.Matches(pattern, definition.TextString);
+
+            string[] objects = document.ModelSpace.Block.Select(e => e.Handle).ToArray();
+            Run(session, "-B", "GB", P(100, 70), objects, Enter);
+            Run(session, "-I", "GB", P(0, 0), Enter, Enter, Enter, Enter);
+            Run(session, "REGEN");
+            DxfBlockReference insert = Assert.Single(All<DxfBlockReference>(document.ModelSpace));
+            Assert.Matches(pattern, insert.AttributeCollection.Single().TextString);
+            Assert.Matches(
+                pattern,
+                Assert.Single(document.Database.BlockTable["GB"].OfType<DxfAttributeDefinition>()).TextString
+            );
+
+            string path = Path.Combine(TestRun.Folder("cdate"), "cdate.dxf");
+            document.SaveAs(path);
+            CadDocument opened = CadDocument.Open(path);
+            DxfBlockReference reopened = Assert.Single(All<DxfBlockReference>(opened.ModelSpace));
+            Assert.Matches(pattern, reopened.AttributeCollection.Single().TextString);
+        }
+
+        [Fact]
+        public void ADieselFieldOfAVariableNoSessionHolds_KeepsItsWordsAtQSaveAndRegen_ThroughASession()
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "gh-keep-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+
+            try
+            {
+                CadDocument document = OneText(out DxfDBText text);
+                var shown = new CadFieldContext(document) { Variable = name => name == "users1" ? "Rev A" : null };
+                CadFields.Set(text, UsersField, shown);
+                Assert.Equal("Rev A", text.TextString);
+                string path = Path.Combine(folder, "keep.dxf");
+                document.SaveAs(path);
+                CadCommandSession session = Session(document);
+
+                // USERS1 is no variable of the session, nor of the header: the field cannot be worked out, so it keeps its words.
+                Run(session, "QSAVE");
+                Assert.Equal("Rev A", text.TextString);
+                Assert.Equal("Rev A", Assert.Single(All<DxfDBText>(CadDocument.Open(path).ModelSpace)).TextString);
+
+                Run(session, "REGEN");
+                Assert.Equal("Rev A", text.TextString);
+            }
+            finally
+            {
+                Directory.Delete(folder, true);
+            }
+        }
+
+        [Fact]
+        public void ADieselFieldOfASessionVariable_IsWorkedOutAgainByQSAVE_WithTheValueTheSessionHoldsThen()
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "gh-qsave-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+
+            try
+            {
+                CadDocument document = CadDocument.From(CadTemplate.CreateMetric(), "q.dxf");
+                string path = Path.Combine(folder, "q.dxf");
+                document.SaveAs(path);
+                CadCommandSession session = Session(document);
+                Run(session, "SETVAR", "EXPERT", "1");
+                Run(session, "-ATTDEF", Enter, "grid", "Grid letter", ExpertField, "J", "MC", P(100, 100), "3.5", "0");
+                DxfAttributeDefinition definition = Assert.Single(All<DxfAttributeDefinition>(document.ModelSpace));
+                Assert.Equal("1", definition.TextString);
+
+                Run(session, "SETVAR", "EXPERT", "3");
+                Run(session, "QSAVE");
+
+                Assert.Equal("3", Assert.Single(All<DxfAttributeDefinition>(document.ModelSpace)).TextString);
+                Assert.Equal(
+                    "3",
+                    Assert.Single(All<DxfAttributeDefinition>(CadDocument.Open(path).ModelSpace)).TextString
+                );
+            }
+            finally
+            {
+                Directory.Delete(folder, true);
+            }
         }
 
         [Fact]

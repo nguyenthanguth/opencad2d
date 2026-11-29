@@ -318,6 +318,40 @@ namespace OpenCAD2D.Wpf
             return text.Substring(start, end - start).Trim();
         }
 
+        /// <summary>The numbers of the page objects of a PDF in the order of its pages, by its page tree.</summary>
+        /// <param name="text">The PDF as Latin-1 text, with a classic cross-reference table and a page tree, as SkiaSharp writes one.</param>
+        /// <exception cref="InvalidOperationException">Thrown when the PDF is not laid out as expected.</exception>
+        internal static List<int> PageNumbers(string text)
+        {
+            int startxref = text.LastIndexOf("startxref", StringComparison.Ordinal);
+            int trailer = text.LastIndexOf("trailer", StringComparison.Ordinal);
+
+            if (startxref < 0 || trailer < 0 || trailer > startxref)
+            {
+                throw new InvalidOperationException("The PDF has no cross-reference table.");
+            }
+
+            Match root = Regex.Match(text.Substring(trailer, startxref - trailer), @"/Root (\d+) 0 R");
+            Match previous = Regex.Match(text.Substring(startxref), @"startxref\s+(\d+)");
+
+            if (!root.Success || !previous.Success)
+            {
+                throw new InvalidOperationException("The PDF has no catalog.");
+            }
+
+            Dictionary<int, int> offsets = Offsets(text, Number(previous));
+            Match pages = Regex.Match(Body(text, offsets, Number(root)), @"/Pages (\d+) 0 R");
+
+            if (!pages.Success)
+            {
+                throw new InvalidOperationException("The PDF's catalog has no page tree.");
+            }
+
+            var numbers = new List<int>();
+            PageObjects(text, offsets, Number(pages), numbers);
+            return numbers;
+        }
+
         /// <summary>The page objects under a node of the page tree, in the order of the pages.</summary>
         private static void PageObjects(string text, Dictionary<int, int> offsets, int node, List<int> pages)
         {
