@@ -16,6 +16,9 @@ namespace OpenCAD2D.App
     /// </summary>
     public static class Program
     {
+        /// <summary>The name of the app, in its start-up window, its title bar and its launch channel.</summary>
+        private const string AppName = "OpenCAD2D";
+
         /// <summary>The entry point.</summary>
         /// <param name="args">The command-line arguments.</param>
         /// <returns>The exit code.</returns>
@@ -25,10 +28,30 @@ namespace OpenCAD2D.App
             // The code pages of the big fonts (932, 936, 949, 950) and of old DXF files, which .NET (Core) reads only once registered.
             System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
 
+            // The start-up window, at once and on a thread of its own, for a start that opens the window; none for --screenshot,
+            // --register or --unregister. It closes when the main window has drawn, or when Run ends, whatever way.
+            using (
+                CadSplash splash = CadAppHost.ShowsWindow(args)
+                    ? CadSplash.Start(GlobalSettings.DefaultPath, AppName)
+                    : null
+            )
+            {
+                return Start(args, splash);
+            }
+        }
+
+        /// <summary>Runs the app, its steps shown by the start-up window where there is one.</summary>
+        private static int Start(string[] args, CadSplash splash)
+        {
             string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
             string folder = Path.Combine(appData, "OpenCAD2D");
 
-            var host = new CadAppHost("OpenCAD2D", folder) { EnablePython = true };
+            var host = new CadAppHost(AppName, folder) { EnablePython = true };
+
+            if (splash != null)
+            {
+                host.StartProgress = splash.Report;
+            }
 
             // The window's icon, every size of app.ico, the taskbar taking the one it needs.
             using (Stream icon = typeof(Program).Assembly.GetManifestResourceStream("OpenCAD2D.App.app.ico"))

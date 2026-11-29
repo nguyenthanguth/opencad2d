@@ -124,6 +124,19 @@ namespace OpenCAD2D.Wpf
         public bool EnablePython { get; set; }
 
         /// <summary>
+        /// Gets or sets where <see cref="Run"/> reports the steps of the start, for a start-up window to show: starting, the ribbon
+        /// and palettes, the settings, the plugins, Python, the drawing of the command line, Remote and the window, each with its
+        /// place on the bar (<see cref="CadStartStep"/>), and last the end of the start, which comes when the window has drawn
+        /// its content, when the start has handed its file to an app that is running, or as soon as a question of the
+        /// start (a plugin outside the trusted folders, the packages of a C# plugin) is shown, which the report waits for the window
+        /// to leave (<see cref="CadStartStep.IsQuestion"/>); steps after the end are not reported. A step the start skips is not
+        /// reported. Called on the thread of <see cref="Run"/>, so a window that shows the steps takes them across to its own thread
+        /// (<see cref="CadSplash.Report"/>). Null, the default, reports nothing, so a presenter hosted in another program, and a
+        /// test, show no start-up window.
+        /// </summary>
+        public Action<CadStartStep> StartProgress { get; set; }
+
+        /// <summary>
         /// Gets the line written to the error output when the arguments of <c>--screenshot</c> do not read: the options the
         /// presenter knows, after the name of the program.
         /// </summary>
@@ -205,6 +218,15 @@ namespace OpenCAD2D.Wpf
             // opened from Explorer meanwhile is handed on; a start with a file that finds it taken hands the file over and ends.
             // A file handed over meanwhile is kept, not opened, until the window runs: a dialog of the start (the question of an
             // untrusted plugin) runs the messages and so the hand-over, long before the window and its view model exist.
+            var steps = new CadStartSteps(StartProgress, AppName);
+            steps.Starting();
+
+            // A question of the start (a plugin outside the trusted folders, the NuGet packages of a C# plugin) is a dialog that makes
+            // this thread modal, and a start-up window on a thread of its own could hide it for good: the end of the start is
+            // reported then, and the window closes as the question is shown. Only the questions of the start count: the handler is
+            // taken out when the window has drawn, when the start is handed over and when Run ends.
+            EventHandler questionAsked = (s, e) => steps.DoneForQuestion();
+            ComponentDispatcher.EnterThreadModal += questionAsked;
             Dispatcher ui = Dispatcher.CurrentDispatcher;
             CadAppWindow window = null;
             MainViewModel model = null;
@@ -228,6 +250,10 @@ namespace OpenCAD2D.Wpf
                 )
             )
             {
+                // The window this start would have opened never comes: the start-up window goes at once.
+                ComponentDispatcher.EnterThreadModal -= questionAsked;
+                steps.Done();
+
                 // Every file of the command line, in order; the running app opens them one after another.
                 for (int i = 1; i < forward.Count; i++)
                 {
@@ -243,6 +269,7 @@ namespace OpenCAD2D.Wpf
             }
 
             var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
+            steps.Ribbon();
             model = new MainViewModel
             {
                 Clipboard = new CadWindowsClipboard(),
@@ -274,8 +301,13 @@ namespace OpenCAD2D.Wpf
             Attach(model, window.WorkspaceView);
 
             // Global settings: read from the user's file, a value that does not read falling back to its default; applied at once.
-            model.SettingsPath = GlobalSettings.DefaultPath;
+            steps.Settings();
             model.ApplySettings(GlobalSettings.Load(model.SettingsPath));
+
+            // The window opens where it was closed, fitted to the monitors there are now, and notes where it stands as it closes;
+            // asked after the window's own question about drawings with changes, so that a close the user cancels notes nothing.
+            CadWindowPlacer.Restore(window, model.Settings.MainWindow);
+            window.Closing += (s, e) => CadWindowPlacer.OnClosing(model, e, () => CadWindowPlacer.Capture(window));
 
             // DYN switched (F12, the status bar, DYN typed) is kept in the settings file at once, as AutoCAD keeps DYNMODE.
             model.DynamicInput.PropertyChanged += (s, e) =>
@@ -331,12 +363,15 @@ namespace OpenCAD2D.Wpf
             drawn = (s, e) =>
             {
                 window.ContentRendered -= drawn;
+                ComponentDispatcher.EnterThreadModal -= questionAsked;
+                steps.Done();
                 model.WarmUpFonts();
                 model.SettingsApplied += (sender, changed) => model.WarmUpFonts();
             };
             window.ContentRendered += drawn;
 
             // The command plugins: those of the Plugins folder beside the app and of the startup list loaded now, each result a line of the command line.
+            steps.Plugins();
             var loader = new CadPluginAssemblyLoader();
             var plugins = new CadPluginManager(loader, AppPluginsFolder(), Path.Combine(PluginFolder, "plugins.json"));
             plugins.ConfirmUntrusted = path => CadQuestionWindow.ConfirmUntrustedPlugin(window, path);
@@ -351,6 +386,8 @@ namespace OpenCAD2D.Wpf
             // Python's commands go to every drawing opened from here on; the engine starts at the first run.
             if (EnablePython)
             {
+                steps.Python();
+
                 // The question of pip is a dialog over the window; the tool's environment waits for it on a thread of its own.
                 model.AskPythonPackages = question => PackageQuestionWindow.Ask(window, question);
                 model.UsePython(Dispatcher.CurrentDispatcher);
@@ -367,6 +404,7 @@ namespace OpenCAD2D.Wpf
             // Every file of the command line opens, one after another, the last one shown.
             foreach (string file in files)
             {
+                steps.Opening(file);
                 model.Open(file);
             }
 
@@ -392,6 +430,11 @@ namespace OpenCAD2D.Wpf
 
             // Other programs drive the app through a pipe of its own, while Global settings allow it; a failure to open the
             // pipe leaves the app running without it.
+            if (model.Settings.AllowRemoteConnections)
+            {
+                steps.Remote();
+            }
+
             CadRemoteSwitch remote = StartRemote(model, window);
 
             // The window runs: a drawing handed over while the app started opens now.
@@ -400,10 +443,12 @@ namespace OpenCAD2D.Wpf
 
             try
             {
+                steps.Window();
                 return app.Run(window);
             }
             finally
             {
+                ComponentDispatcher.EnterThreadModal -= questionAsked;
                 channel?.Dispose();
                 remote.Stop();
                 model.DisposePython();
