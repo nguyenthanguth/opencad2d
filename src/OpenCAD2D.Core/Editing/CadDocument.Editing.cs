@@ -2050,7 +2050,7 @@ namespace OpenCAD2D
         /// Gives each layout an edit added (LAYOUT New) a space of its own, after the others, as its tab is the last; a layout an
         /// edit renamed (LAYOUT Rename) a space of its new name in the place of its old one; a layout that took the block
         /// *Paper_Space from the one deleted a space on the block; takes the space of a layout an edit
-        /// erased (-LAYOUT Delete) out, the next tab shown where it was the one shown, else the one before it, the new Layout1 that
+        /// erased (-LAYOUT Delete) out, the next tab shown where it was the one shown, else the one before it, the new layout that
         /// replaces a deleted only sheet among them.
         /// </summary>
         private void AddNewSpaces()
@@ -2116,7 +2116,7 @@ namespace OpenCAD2D
                 }
             }
 
-            // The tab after the one deleted, else the one before it: chosen last, so that the Layout1 a deleted only sheet leaves is among them.
+            // The tab after the one deleted, else the one before it: chosen last, so that the layout a deleted only sheet leaves is among them.
             if (shownWas >= 0)
             {
                 // A layout of the name still there was moved into the place of the one that held *Paper_Space (-LAYOUT Delete): the

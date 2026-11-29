@@ -63915,12 +63915,14 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfLayout.TakeBlockOf(GeometryHelper.Dxf.DxfLayout)">
             <summary>
-            Makes the block another layout holds this layout's own, and the viewport that layout last had active (group 331) this
-            one's, so that a program taking out the layout that holds <c>*Paper_Space</c>, the block the ENTITIES section is bound
-            to, hands the block to the layout that follows and that layout keeps its handle, as AutoCAD 2021 does: with Layout1
-            (handle 59) deleted from a drawing of Layout1 and Layout2 (handle 5E), Layout2 is listed with the block
-            <c>*Paper_Space</c> and its handle 5E. The block's BLOCK_RECORD names this layout (group 340) after it. The block this
-            layout held before, and the other layout, are left as they were: the caller takes them out of the drawing.
+            Makes the block another layout holds this layout's own, so that a program taking out the layout that holds
+            <c>*Paper_Space</c>, the block the ENTITIES section is bound to, hands the block to the layout that follows and that
+            layout keeps its handle, as AutoCAD 2021 does: with Layout1 (handle 59) deleted from a drawing of Layout1 and Layout2
+            (handle 5E), Layout2 is listed with the block <c>*Paper_Space</c> and its handle 5E. The block's BLOCK_RECORD names this
+            layout (group 340) after it. Nothing else of either layout is changed: this layout's last active viewport (group 331)
+            still names a viewport of the block it had, which the caller moves into the new block with its handle
+            (<see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AssumeOwnershipOf(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity})"/>), as AutoCAD keeps it. The block this layout held before, and the
+            other layout, are left as they were: the caller takes them out of the drawing.
             </summary>
             <param name="other">The layout whose block is taken: a layout of paper space of the same drawing, not this one.</param>
             <exception cref="T:System.ArgumentNullException">Thrown when the layout is null.</exception>
@@ -103996,6 +103998,13 @@
             </summary>
             <exception cref="T:System.InvalidOperationException">Thrown when the viewport is in no file, or is erased, or is the viewport 1
             of a layout of paper space.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfViewport.EraseSheetViewport">
+            <summary>
+            Erases the viewport 1 of a layout of paper space as well as any other, with what <see cref="M:GeometryHelper.Dxf.DxfViewport.Erase"/> does besides: for a
+            program that hands a layout's block to another layout and so drops the sheet viewport the block has, the other layout's
+            own taking its place.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfViewport.ToString">
             <summary>Gives the viewport as a line for debugging: its type, handle, id and size.</summary>

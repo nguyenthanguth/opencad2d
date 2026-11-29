@@ -74,7 +74,7 @@ namespace OpenCAD2D
         /// LAYOUT and -LAYOUT, which AutoCAD 2021 asks alike: "Enter layout option
         /// [Copy/Delete/New/Template/Rename/SAveas/Set/?] &lt;set&gt;:", each option one undo step: Copy makes a layout of
         /// another, named as the layout and (2) where the answer is Enter, with its sheet and its entities; Delete takes one out,
-        /// the last leaving a new Layout1, and shows the next tab where it was the one shown; New adds one of the first name
+        /// the last leaving a new layout named by the number of its tab (Layout2 after Layout1), and shows the next tab where it was the one shown; New adds one of the first name
         /// LayoutN not taken; Rename, Set and ? as AutoCAD asks them, the layout shown offered, the first tab where Model is
         /// shown. Template brings layouts in from a template file, SAveas saves one to a template (see
         /// <see cref="LayoutTemplate"/> and <see cref="LayoutSaveAs"/>).
@@ -370,13 +370,15 @@ namespace OpenCAD2D
         /// Takes out the layout whose block is <c>*Paper_Space</c>, the one that block, drawn in the ENTITIES section, belongs
         /// to, and which AutoCAD refuses a DXF without ("Missing Default entry *Paper_Space in SymbolTable:BLOCK_RECORD"; a
         /// block of that name that holds entities in BLOCKS is refused too). AutoCAD 2021 gives the block to the layout that
-        /// follows and leaves it its own handle (probed: with Layout1, handle 59, deleted from Layout1 and Layout2, handle 5E,
-        /// Layout2 is listed with the block *Paper_Space and the handle 5E). So the layout that follows, the last where there
-        /// is none, takes the block (<c>DxfLayout.TakeBlockOf</c>), its page settings, name, tab and handle its own; the entities
-        /// of its old block are put in it, and the old block and this layout are taken out. A drawing left with no sheet gets
-        /// the new Layout1 the same way. The viewport 1 of the sheet stays the one the block has. The views saved in this layout
-        /// are left in no layout, as AutoCAD 2021 leaves them (probed: they stay in the VIEW table), and those of the next
-        /// layout stay in it.
+        /// follows and leaves it everything it had (probed: with Layout1, handle 59, deleted from Layout1 and Layout2, handle 5E,
+        /// Layout2 is listed with the block *Paper_Space, the handle 5E, its tab, its own sheet viewport and last active
+        /// viewport, and its viewports and entities on their handles). So the layout that follows, the last where there is
+        /// none, takes the block (<c>DxfLayout.TakeBlockOf</c>); what the block held is erased, its viewport 1 too, and what the
+        /// layout drew in its old block is moved into it with its handles; the old block and the deleted layout are taken out.
+        /// A drawing left with no sheet gets a new layout the same way, named by the number of its tab (deleting Layout1 leaves
+        /// Layout2 on tab 2, deleting that one Layout3 on tab 3, as AutoCAD 2021 does). The views saved in the deleted layout are
+        /// left in no layout, as AutoCAD 2021 leaves them (probed: they stay in the VIEW table), and those of the next layout
+        /// stay in it.
         /// </summary>
         private static void RemoveHolderOfPaperSpace(DxfDatabase database, DxfLayout layout)
         {
@@ -390,37 +392,38 @@ namespace OpenCAD2D
                 )
                 .ToList();
             DxfLayout next = others.FirstOrDefault(l => l.TabOrder > layout.TabOrder) ?? others.LastOrDefault();
-            string name = next?.LayoutName ?? "Layout1";
 
-            if (next == null)
+            bool made = next == null;
+
+            if (made)
             {
-                // Named after this layout, which is the only one, so that it clashes with none; this one taken out, it is renamed Layout1.
+                // Named after this layout, which is the only one, so that it clashes with none; this one taken out, it is named
+                // by its tab.
                 next = AddLayout(database, removed + "+");
             }
 
             DxfBlockTableRecord nextBlock = next.BlockTableRecord;
-            bool sheet = nextBlock.OfType<DxfViewport>().Any(v => v.Number == 1);
+            List<DxfEntity> kept = nextBlock.ToList();
+            bool sheet = kept.Exists(e => e is DxfViewport v && v.Number == 1);
             next.TakeBlockOf(layout);
 
             foreach (DxfEntity entity in block.ToList())
             {
-                if (!(entity is DxfViewport viewport && viewport.Number == 1))
+                if (entity is DxfViewport viewport && viewport.Number == 1)
+                {
+                    // The sheet viewport of the layout that goes is dropped for the next layout's own, where it has one.
+                    if (sheet)
+                    {
+                        viewport.EraseSheetViewport();
+                    }
+                }
+                else
                 {
                     entity.Erase();
                 }
             }
 
-            if (sheet && !block.OfType<DxfViewport>().Any(v => v.Number == 1))
-            {
-                next.Initialize();
-            }
-
-            List<DxfEntity> moved = nextBlock.Where(e => !(e is DxfViewport v && v.Number == 1 && sheet)).ToList();
-
-            if (moved.Count > 0)
-            {
-                CarryOverrides(database, database, moved, database.WblockCloneObjects(moved, block), true);
-            }
+            block.AssumeOwnershipOf(kept);
 
             // A view saved in a layout names it by its handle: this layout's handle goes, and its views are in no layout then, as
             // AutoCAD 2021 leaves them (probed: they stay in the VIEW table); those of the next layout, whose handle stays, are
@@ -436,7 +439,11 @@ namespace OpenCAD2D
 
             database.LayoutDictionary.Remove(removed);
             nextBlock.Remove();
-            next.LayoutName = name;
+
+            if (made)
+            {
+                next.LayoutName = "Layout" + next.TabOrder.ToString(CultureInfo.InvariantCulture);
+            }
         }
 
         /// <summary>Whether a layout a view names is a given one, by handle; false where the view names none.</summary>

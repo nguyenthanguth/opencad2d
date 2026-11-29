@@ -4,12 +4,17 @@ Older versions, from 2.1.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
-- **FIXED.** -LAYOUT Delete of the layout that holds `*Paper_Space` leaves the layout that follows its own handle, as AutoCAD 2021
-  does (checked in its console: with Layout1, handle 59, deleted from Layout1 and Layout2, handle 5E, Layout2 is listed with the
-  handle 5E and the block `*Paper_Space`); the deleted layout's handle stayed on the layout that took its place, so a sheet of a
-  sheet set that named Layout1 found Layout2 for it without a word, and a publish of the set printed Layout2 twice and never said
-  Layout1's sheet was missing. Now Layout1's sheet is reported "Layout not found" and Layout2 is published once. Needs the core
-  library 13.16.1.
+- **FIXED.** -LAYOUT Delete of the layout that holds `*Paper_Space` leaves the layout that follows everything it had, as AutoCAD 2021
+  does (checked in its console: with Layout1, handle 59, deleted from Layout1 and Layout2, handle 5E, viewport 166 and entity 16B,
+  Layout2 is listed with the handle 5E, tab 2, the block `*Paper_Space`, its own sheet viewport 166, its own last active viewport and
+  the entity on 16B). The layout that took the block got the deleted layout's sheet viewport (its grid, snap and paper view, and
+  the window a plot of area Display uses) and new handles for its own viewports and entities, and kept the deleted layout's
+  handle, so a sheet of a sheet set that named Layout1 found Layout2 for it without a word, and a publish of the set printed Layout2
+  twice and never said Layout1's sheet was missing. Now Layout1's sheet is reported "Layout not found", Layout2 is published once,
+  and Layout2's viewports and entities are on their own handles, also saved and read again. Needs the core library 13.16.1.
+- **FIXED.** -LAYOUT Delete of the only sheet leaves a new empty layout named by the number of its tab, as AutoCAD 2021 does:
+  deleting Layout1 (tab 1) leaves Layout2 on tab 2, and deleting that one Layout3 on tab 3; it was always Layout1, on tab 1.
+  The MCP tool delete_layout does the same.
 - **FIXED.** The recall list of the command line (Up and Down) keeps the last 500 lines typed; it grew by every line of a session,
   those of Remote, the MCP and scripts among them, and kept them all.
 - **FIXED.** Save As to another folder leaves the row of the file the drawing came from in the Drawings list (the full view), as the
