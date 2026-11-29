@@ -5,7 +5,7 @@ using Xunit;
 
 namespace OpenCAD2D.Wpf.UnitTest
 {
-    /// <summary>The pictures kept for drawing are bounded by what they weigh: the ones asked for longest ago are let go.</summary>
+    /// <summary>The pictures kept for drawing are bounded by what they weigh: the ones asked for longest ago are let go, the scene never.</summary>
     [Collection(ViewerSpeedCollection.Name)]
     public class CadImageCacheCapacityTests
     {
@@ -27,11 +27,17 @@ namespace OpenCAD2D.Wpf.UnitTest
             return path;
         }
 
-        [Fact]
-        public void SixPicturesOfFourMegabytes_UnderACapOfTenMegabytes_KeepTheLastTwo()
+        private static string Folder()
         {
             string folder = Path.Combine(Path.GetTempPath(), "cache-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(folder);
+            return folder;
+        }
+
+        [Fact]
+        public void SixPicturesOfFourMegabytes_EachInAPassOfItsOwn_UnderACapOfTenMegabytes_KeepTheLastTwo()
+        {
+            string folder = Folder();
             long was = CadImageCache.Capacity;
 
             try
@@ -42,13 +48,14 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                 for (int i = 0; i < 6; i++)
                 {
+                    CadImageCache.BeginPass();
                     first[i] = CadImageCache.Get(Picture(folder, i), 77, true);
                     Assert.NotNull(first[i]);
                 }
 
                 Assert.True(CadImageCache.Count - before <= 2, "kept " + (CadImageCache.Count - before));
 
-                // The last two are still the same pictures; the first was let go and is decoded again, as another picture.
+                // The last two, the scene, are the same pictures; the first was let go and is decoded again, as another picture.
                 Assert.Same(first[5], CadImageCache.Get(Path.Combine(folder, "p5.png"), 77, true));
                 Assert.Same(first[4], CadImageCache.Get(Path.Combine(folder, "p4.png"), 77, true));
                 Assert.NotSame(first[0], CadImageCache.Get(Path.Combine(folder, "p0.png"), 77, true));
@@ -61,6 +68,81 @@ namespace OpenCAD2D.Wpf.UnitTest
                 CadImageCache.Capacity = was;
                 Directory.Delete(folder, true);
             }
+        }
+
+        [Fact]
+        public void ASceneOfSixPicturesOverTheCap_KeepsAllSix_ForNothingOfTheSceneIsLetGo()
+        {
+            string folder = Folder();
+            long was = CadImageCache.Capacity;
+
+            try
+            {
+                CadImageCache.Capacity = 10L * 1000 * 1000;
+                CadImageCache.BeginPass();
+                SKImage[] scene = new SKImage[6];
+
+                for (int i = 0; i < 6; i++)
+                {
+                    scene[i] = CadImageCache.Get(Picture(folder, 10 + i), 78, true);
+                }
+
+                // A second frame of the same scene finds every picture again: nothing is decoded a second time.
+                CadImageCache.BeginPass();
+
+                for (int i = 0; i < 6; i++)
+                {
+                    Assert.Same(scene[i], CadImageCache.Get(Path.Combine(folder, "p" + (10 + i) + ".png"), 78, true));
+                }
+            }
+            finally
+            {
+                CadImageCache.Capacity = was;
+                Directory.Delete(folder, true);
+            }
+        }
+
+        [Fact]
+        public void ADecodedPicture_IsToldToTheCollectorAndTakenOffWhenItIsCollected()
+        {
+            string folder = Folder();
+            long was = CadImageCache.Capacity;
+
+            try
+            {
+                CadImageCache.Capacity = 1;
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                long before = CadImageCache.PressureBytes;
+                Decode(folder);
+                Assert.True(CadImageCache.PressureBytes >= before + 4000000);
+
+                // Two passes later another picture lets the first go; with no one holding it, it is collected.
+                CadImageCache.BeginPass();
+                CadImageCache.BeginPass();
+                CadImageCache.Get(Picture(folder, 31), 80, true);
+                CadImageCache.BeginPass();
+                CadImageCache.BeginPass();
+
+                for (int i = 0; i < 10 && CadImageCache.PressureBytes > before + 4000000; i++)
+                {
+                    GC.Collect();
+                    GC.WaitForPendingFinalizers();
+                }
+
+                Assert.True(CadImageCache.PressureBytes <= before + 4000000, "still " + CadImageCache.PressureBytes);
+            }
+            finally
+            {
+                CadImageCache.Capacity = was;
+                Directory.Delete(folder, true);
+            }
+        }
+
+        private static void Decode(string folder)
+        {
+            CadImageCache.BeginPass();
+            Assert.NotNull(CadImageCache.Get(Picture(folder, 30), 79, true));
         }
     }
 }

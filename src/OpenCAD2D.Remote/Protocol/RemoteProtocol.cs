@@ -240,6 +240,9 @@ namespace OpenCAD2D.Remote
         /// <summary>Gets or sets the time the user last activated the app, in UTC.</summary>
         public DateTime LastActivated { get; set; }
 
+        /// <summary>Gets or sets the time the app's process started, in UTC, which a client compares with the process that has the id now; <see cref="DateTime.MinValue"/> for a file that does not say.</summary>
+        public DateTime ProcessStarted { get; set; }
+
         /// <summary>Gets or sets the name of the app's pipe.</summary>
         public string Pipe { get; set; }
 
@@ -274,6 +277,12 @@ namespace OpenCAD2D.Remote
                     .Set("title", Title ?? string.Empty)
                     .Set("lastActivated", LastActivated.ToUniversalTime().ToString("o", CultureInfo.InvariantCulture))
                     .Set("pipe", Pipe)
+                    .Set(
+                        "processStarted",
+                        ProcessStarted == DateTime.MinValue
+                            ? null
+                            : ProcessStarted.ToUniversalTime().ToString("o", CultureInfo.InvariantCulture)
+                    )
             );
             Directory.CreateDirectory(Path.GetDirectoryName(FilePath));
             string temporary = FilePath + ".tmp";
@@ -380,6 +389,14 @@ namespace OpenCAD2D.Remote
                     )
                         ? when
                         : DateTime.MinValue,
+                    ProcessStarted = DateTime.TryParse(
+                        o.GetString("processStarted"),
+                        CultureInfo.InvariantCulture,
+                        DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal,
+                        out DateTime began
+                    )
+                        ? began
+                        : DateTime.MinValue,
                     Pipe = pipe,
                     FilePath = file,
                 };
@@ -420,12 +437,16 @@ namespace OpenCAD2D.Remote
                         return ProcessState.Gone;
                     }
 
-                    // The file is written after the app started, and again each time it is activated: a process that started
-                    // later than the file (a few seconds' slack for the clock) is another program with the same id.
-                    DateTime written = File.GetLastWriteTimeUtc(instance.FilePath);
-                    return process.StartTime.ToUniversalTime() <= written.AddSeconds(5)
-                        ? ProcessState.Ours
-                        : ProcessState.Gone;
+                    // A file that says when its process started is for the process that started then, to within the clock's
+                    // second or two: another program with the same id started at another time. An older file does not say, and
+                    // is judged by its write time: the file is written after the app started and again each time it is
+                    // activated, so a process that started later than the file is another program.
+                    DateTime started = process.StartTime.ToUniversalTime();
+                    bool same =
+                        instance.ProcessStarted != DateTime.MinValue
+                            ? Math.Abs((started - instance.ProcessStarted).TotalSeconds) <= 2
+                            : started <= File.GetLastWriteTimeUtc(instance.FilePath).AddSeconds(5);
+                    return same ? ProcessState.Ours : ProcessState.Gone;
                 }
             }
             catch (ArgumentException)

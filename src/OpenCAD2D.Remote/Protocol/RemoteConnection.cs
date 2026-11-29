@@ -209,14 +209,24 @@ namespace OpenCAD2D.Remote
             }
 
             NamedPipeClientStream stream = _stream;
+            var gate = new object();
+            bool finished = false;
             bool timedOut = false;
 
+            // The timer closes the pipe only while the exchange is on: once it has ended, under the same lock, a timer that is late
+            // finds it so and leaves the pipe, good for the next request, alone.
             using (
                 new Timer(
                     _ =>
                     {
-                        timedOut = true;
-                        stream.Dispose();
+                        lock (gate)
+                        {
+                            if (!finished)
+                            {
+                                timedOut = true;
+                                stream.Dispose();
+                            }
+                        }
                     },
                     null,
                     ReadTimeout,
@@ -242,6 +252,13 @@ namespace OpenCAD2D.Remote
                     )
                 {
                     throw new IOException("It did not answer within " + ReadTimeout + " ms.", ex);
+                }
+                finally
+                {
+                    lock (gate)
+                    {
+                        finished = true;
+                    }
                 }
             }
         }

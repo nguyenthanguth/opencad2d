@@ -111,19 +111,14 @@ namespace OpenCAD2D.Remote
         }
 
         /// <summary>
-        /// Writes a finite double as the shortest text that reads back as the same double: the round-trip form, and where .NET
-        /// Framework's own does not (it is a unit in the last place off for about one coordinate in 200 000 on a 64-bit
-        /// process, as 0.84551240822557006), 17 digits.
+        /// Writes a finite double as a text that reads back to that very double on either runtime. On .NET Core that is the
+        /// round-trip form <c>"R"</c>; .NET Framework's own does not always read back (48 of 1 000 000 coordinates, as
+        /// 0.84551240822557006, are a unit in the last place off on .NET 8), so there the first of 15, 16 and 17 digits that
+        /// reads back through <see cref="Parse"/> is written.
         /// </summary>
         /// <param name="value">The number.</param>
         /// <returns>The text, with a point and no group separator.</returns>
-        public static string Number(double value)
-        {
-            string text = value.ToString("R", CultureInfo.InvariantCulture);
-            return double.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture) == value
-                ? text
-                : value.ToString("G17", CultureInfo.InvariantCulture);
-        }
+        public static string Number(double value) => RemoteNumbers.Write(value);
 
         /// <summary>Reads JSON text into a value.</summary>
         /// <exception cref="FormatException">Thrown when the text is not JSON this reader takes.</exception>
@@ -404,10 +399,7 @@ namespace OpenCAD2D.Remote
                 return whole;
             }
 
-            if (
-                word.Length > 0
-                && double.TryParse(word, NumberStyles.Float, CultureInfo.InvariantCulture, out double number)
-            )
+            if (word.Length > 0 && RemoteNumbers.TryRead(word, out double number))
             {
                 return number;
             }

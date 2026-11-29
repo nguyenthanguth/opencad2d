@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using ModelContextProtocol;
@@ -18,6 +20,7 @@ namespace OpenCAD2D.Mcp
         private IDrawingBackend _file;
         private CadApplication _app;
         private CadRemoteDocument _chosen;
+        private int _restartedFrom;
 
         /// <summary>Makes the session; call <see cref="Start"/> to open the file the options name.</summary>
         public McpSession(McpOptions options)
@@ -225,7 +228,7 @@ namespace OpenCAD2D.Mcp
 
             if (Options.Attach)
             {
-                _chosen = App().Open(full);
+                _chosen = OnApp(app => app.Open(full));
                 return;
             }
 
@@ -238,7 +241,7 @@ namespace OpenCAD2D.Mcp
         {
             if (Options.Attach)
             {
-                _chosen = App().New();
+                _chosen = OnApp(app => app.New());
                 return;
             }
 
@@ -262,28 +265,76 @@ namespace OpenCAD2D.Mcp
         }
 
         /// <summary>
-        /// Gives the app's drawings, asking it: the connection made on the first call is tried, and when it is gone (the user
-        /// closed OpenCAD2D and started it again, so there is a new process and a new pipe) the app is looked for once more. A
-        /// server started with <c>--pid</c> is for that process alone and does not look again.
+        /// Gives the app's drawings, asking it, and the app they are of: see <see cref="OnApp{T}"/> for what happens when the app
+        /// is gone.
         /// </summary>
         /// <param name="app">The app the drawings are of.</param>
         /// <returns>The drawings.</returns>
-        /// <exception cref="McpException">Thrown when the app is not there.</exception>
+        /// <exception cref="McpException">Thrown when the app is not there, or was restarted.</exception>
         private List<CadRemoteDocument> Live(out CadApplication app)
         {
-            app = App();
+            CadApplication used = null;
+            List<CadRemoteDocument> open = OnApp(a =>
+            {
+                used = a;
+                return a.Documents.ToList();
+            });
+            app = used;
+            return open;
+        }
+
+        /// <summary>
+        /// Runs a request on the app. When it fails with the app's process gone (the user closed OpenCAD2D: a pipe that is not
+        /// there, a connection lost) the app is dropped, with the drawing chosen, and the app is looked for again; whatever is found
+        /// is not the app this server worked with, so the call is refused, saying so, and the next call works on the new one. A
+        /// refusal of an app that is still running (it is busy) is the answer as it is, and the drawing chosen is kept. A server
+        /// started with <c>--pid</c> is for that process alone and does not look again.
+        /// </summary>
+        /// <typeparam name="T">The type of the answer.</typeparam>
+        /// <param name="work">The request.</param>
+        /// <returns>What the request gives.</returns>
+        /// <exception cref="McpException">Thrown when the app was restarted or is not there.</exception>
+        private T OnApp<T>(Func<CadApplication, T> work)
+        {
+            CadApplication app = App();
 
             try
             {
-                return app.Documents.ToList();
+                return work(app);
             }
-            catch (CadRemoteException) when (Options.ProcessId == 0)
+            catch (CadRemoteException) when (Options.ProcessId == 0 && !IsRunning(app.Running.ProcessId))
             {
-                _app.Dispose();
+                int gone = app.Running.ProcessId;
+                app.Dispose();
                 _app = null;
                 _chosen = null;
-                app = App();
-                return app.Documents.ToList();
+                _restartedFrom = gone;
+                App();
+                throw;
+            }
+        }
+
+        private static bool IsRunning(int processId)
+        {
+            try
+            {
+                using (Process process = Process.GetProcessById(processId))
+                {
+                    return !process.HasExited;
+                }
+            }
+            catch (ArgumentException)
+            {
+                return false;
+            }
+            catch (InvalidOperationException)
+            {
+                return false;
+            }
+            catch (Win32Exception)
+            {
+                // A process that cannot be looked at is there.
+                return true;
             }
         }
 
@@ -313,6 +364,19 @@ namespace OpenCAD2D.Mcp
             }
 
             _app = new CadApplication(chosen);
+
+            if (_restartedFrom != 0)
+            {
+                int was = _restartedFrom;
+                _restartedFrom = 0;
+                throw new McpException(
+                    "OpenCAD2D was restarted: the process "
+                        + was
+                        + " this server worked with is gone, and the app is now process "
+                        + chosen.ProcessId
+                        + ". The drawing chosen before is not there: open it again with open_drawing, then call the tool again."
+                );
+            }
             return _app;
         }
 

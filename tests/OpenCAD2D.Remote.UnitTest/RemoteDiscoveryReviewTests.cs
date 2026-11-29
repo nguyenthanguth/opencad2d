@@ -59,6 +59,54 @@ namespace OpenCAD2D.Remote.UnitTest
         }
 
         [Fact]
+        public void TheFileThatSaysWhenItsProcessStarted_IsTakenForTheProcessOnlyIfItStartedThen()
+        {
+            using (var harness = new Harness())
+            {
+                // The file was written just now, so the write-time rule of an older file would take it for the app; it says the
+                // process started a day before this one did, and so it is another program that has the id now.
+                Process self = Process.GetCurrentProcess();
+                string reused = Path.Combine(harness.Folder, self.Id + ".said.json");
+                new RemoteInstance
+                {
+                    ProcessId = self.Id,
+                    Title = "reused",
+                    LastActivated = DateTime.UtcNow,
+                    ProcessStarted = self.StartTime.ToUniversalTime().AddDays(-1),
+                    Pipe = "OpenCAD2D." + self.Id + ".said",
+                    FilePath = reused,
+                }.Write();
+                harness.Serve(new TestHost());
+
+                CadRunningApp app = Assert.Single(CadApplication.GetRunning(harness.Folder));
+
+                Assert.NotEqual("reused", app.Title);
+                Assert.False(File.Exists(reused));
+            }
+        }
+
+        [Fact]
+        public void AServersFile_SaysWhenItsProcessStarted_AndIsListedForIt()
+        {
+            using (var harness = new Harness())
+            {
+                CadRemoteServer server = harness.Serve(new TestHost());
+
+                RemoteInstance announced = Assert.Single(RemoteInstance.ReadAll(harness.Folder));
+
+                Assert.NotEqual(DateTime.MinValue, announced.ProcessStarted);
+                Assert.True(
+                    Math.Abs(
+                        (
+                            announced.ProcessStarted - Process.GetCurrentProcess().StartTime.ToUniversalTime()
+                        ).TotalSeconds
+                    ) < 2
+                );
+                Assert.Equal(server.PipeName, announced.Pipe);
+            }
+        }
+
+        [Fact]
         [Trait("Category", "Timing")]
         public void AnAppBusyWithALongCommand_IsListedWithNoDrawingsWithinAboutTwoSeconds()
         {

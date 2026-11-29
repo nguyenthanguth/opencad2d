@@ -64,8 +64,11 @@ With neither, no drawing is open: the agent calls `open_drawing` with a path, or
 is the one the user has active (or the one `open_drawing` or `new_drawing` opened in the app); `--pid <n>` picks one of
 several running apps, otherwise the one activated last is used. The app is looked for when the first tool is called, so the
 server may be started before the app is. When the app is closed and started again (a new process, a new pipe), the next tool
-call looks for it once more and goes on with the new one; a server started with `--pid` is for that process alone and says
-so when it is gone.
+call finds that the process it worked with is gone and looks for the app once more. It does not go on with the new app
+unannounced, as the drawing it chose is not there and the new app's active drawing is another one: that call is refused with
+"OpenCAD2D was restarted ... open it again with open_drawing", and the next call works with the new app. An app that refuses a
+request as busy (waiting for a pick) is still the same app: the drawing chosen is kept. A server started with `--pid` is for
+that process alone and says so when it is gone.
 
 ## Safety
 

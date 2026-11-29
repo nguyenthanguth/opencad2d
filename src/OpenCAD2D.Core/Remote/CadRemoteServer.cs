@@ -81,6 +81,7 @@ namespace OpenCAD2D
                 _announced = new RemoteInstance
                 {
                     ProcessId = process,
+                    ProcessStarted = System.Diagnostics.Process.GetCurrentProcess().StartTime.ToUniversalTime(),
                     Pipe = PipeName,
                     FilePath = Path.Combine(_folder, RemoteInstance.FileName(process, instance)),
                 };

@@ -4,18 +4,69 @@ using Xunit;
 
 namespace OpenCAD2D.Remote.UnitTest
 {
-    /// <summary>A double written in a message comes back as the same double, on .NET Framework too.</summary>
+    /// <summary>
+    /// A double in a message comes back as the same double between .NET Framework and .NET 8. The bits below were worked out on
+    /// .NET 8 (<c>BitConverter.DoubleToInt64Bits</c> and its <c>"R"</c> and <c>"G17"</c> text), not by a round trip on this runtime:
+    /// the Framework's own parser and its <c>"R"</c> are each wrong for some numbers.
+    /// </summary>
     public class RemoteJsonDoubleTests
     {
-        [Fact]
-        public void ADoubleThatFrameworksRDoesNotRoundTrip_IsWrittenWithEnoughDigits()
+        /// <summary>The text .NET 8 writes for a coordinate, and its bits: .NET Framework's parser reads each of them a unit in the last place off.</summary>
+        public static readonly object[][] WrittenByNet8 =
         {
-            const double value = 0.84551240822557006;
+            new object[] { 0x40B0EAE90C4B15D2L, "4330.910343830898" },
+            new object[] { 0x40B768667E0310CDL, "5992.400360290148" },
+            new object[] { 0x40C0E9EC8C3F83D9L, "8659.84803003252" },
+            new object[] { 0x40B5C5D779E76BAFL, "5573.841703857222" },
+            new object[] { 0x40871C0B68AA3817L, "739.505570726239" },
+            new object[] { 0x408185B3FF330B68L, "560.712889097963" },
+            new object[] { 0x40B6896E3BEC72DDL, "5769.430601861995" },
+            new object[] { 0x40B8770D7D556E1BL, "6263.052693690664" },
+            new object[] { 0x4340000000000000L, "9007199254740993.0" },
+            new object[] { 0x4340000000000002L, "9007199254740995.0" },
+            new object[] { 0x44B52D02C7E14AF6L, "1e23" },
+            new object[] { 0x3FB999999999999AL, "0.1" },
+        };
 
-            string text = RemoteJson.Write(new JsonObject().Set("x", value));
-            var back = (JsonObject)RemoteJson.Parse(text);
+        /// <summary>The bits of a coordinate and the shortest of its 15, 16 and 17 digit texts that .NET 8 reads back to it: .NET Framework's <c>"R"</c> text of each reads a unit in the last place off on .NET 8.</summary>
+        public static readonly object[][] FrameworkRIsWrong =
+        {
+            new object[] { 0x40C34680B3DDED01L, "9869.005489102101" },
+            new object[] { 0x40B5A1B4B6B66369L, "5537.7059129708005" },
+            new object[] { 0x40C2DED1A3C13DA4L, "9661.637809901331" },
+            new object[] { 0x409C502C5C66A058L, "1812.0433212314001" },
+            new object[] { 0x40C2F504ED2C3A0AL, "9706.038487938251" },
+            new object[] { 0x40B3500EAE37601DL, "4944.0573458299305" },
+            new object[] { 0x40C2F56B788BCAD7L, "9706.839616273921" },
+            new object[] { 0x40B5A3A2B9632746L, "5539.6356412859805" },
+        };
 
-            Assert.Equal(BitConverter.DoubleToInt64Bits(value), BitConverter.DoubleToInt64Bits(back.GetDouble("x")));
+        [Fact]
+        public void TheTextNet8Writes_IsReadToTheSameBitsHere()
+        {
+            foreach (object[] row in WrittenByNet8)
+            {
+                var message = (JsonArray)RemoteJson.Parse("[" + row[1] + "]");
+                object value = message[0];
+                double read = value is long whole ? whole : (double)value;
+
+                Assert.True(
+                    BitConverter.DoubleToInt64Bits(read) == (long)row[0],
+                    row[1] + " was read as " + read.ToString("G17", CultureInfo.InvariantCulture)
+                );
+            }
+        }
+
+        [Fact]
+        public void ACoordinateFrameworksRTextGetsWrong_IsWrittenWithEnoughDigitsForNet8()
+        {
+            foreach (object[] row in FrameworkRIsWrong)
+            {
+                double value = BitConverter.Int64BitsToDouble((long)row[0]);
+
+                Assert.Equal((string)row[1], RemoteJson.Number(value));
+                Assert.Equal((string)row[1], RemoteJson.Write(new JsonArray { value }).Trim('[', ']'));
+            }
         }
 
         [Fact]
@@ -41,19 +92,6 @@ namespace OpenCAD2D.Remote.UnitTest
         {
             Assert.Equal("{\"x\":0.1}", RemoteJson.Write(new JsonObject().Set("x", 0.1)));
             Assert.Equal("{\"x\":2.5}", RemoteJson.Write(new JsonObject().Set("x", 2.5)));
-        }
-
-        [Fact]
-        public void ANumberTypedIntoACommand_IsWrittenAsTheMessagesAre()
-        {
-            double value = 0.84551240822557006;
-
-            string text = RemoteJson.Number(value);
-
-            Assert.Equal(
-                BitConverter.DoubleToInt64Bits(value),
-                BitConverter.DoubleToInt64Bits(double.Parse(text, CultureInfo.InvariantCulture))
-            );
             Assert.Equal("0.1", RemoteJson.Number(0.1));
         }
     }
