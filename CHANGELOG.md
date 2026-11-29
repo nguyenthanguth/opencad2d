@@ -11,7 +11,9 @@ Older versions, from 2.1.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   paper coordinates, checked in its console); they were kept as model coordinates, a window of the layout in the wrong place.
 - **FIXED.** A save from the window or from QSAVE, SAVEAS or SAVE works out the fields of the drawing again with the session's system
   variables, as FIELDEVAL's save bit asks and AutoCAD does: a DIESEL field of `$(getvar,cdate)` or `$(getvar,expert)`, which the DXF
-  header does not hold, kept the words it showed at the last edit and was written so.
+  header does not hold, kept the words it showed at the last edit and was written so. A variable neither the session nor the header
+  holds (USERS1 to USERS5) cannot be worked out, and its field keeps the words it showed, at save and at REGEN, where it was written as
+  `$(GETVAR,??)` once a session was asked.
 - **FIXED.** BLOCK, -BLOCK and WBLOCK in a UCS that is turned make the block in the world axes, saying so, where the selection holds a
   REGION whose ACIS data the library cannot read (a spline-bounded one) or an MLINE whose style the drawing has not, as they do for a
   3DSOLID; they counted every REGION and MLINE as movable, and the edit failed with "not supported", taken back, no block.

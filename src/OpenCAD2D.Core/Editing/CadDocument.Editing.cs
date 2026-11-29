@@ -1011,16 +1011,17 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Saves the drawing to its file as <see cref="Save()"/> does, the file it replaces kept as the .bak beside it where
-        /// <paramref name="keepBackup"/> is set: QSAVE with ISAVEBAK 1.
+        /// <paramref name="keepBackup"/> is set: QSAVE with ISAVEBAK 1. <paramref name="fieldVariable"/> is what a system variable
+        /// holds for the session that saves (see <see cref="FieldVariable"/>); null for the document's own.
         /// </summary>
-        internal void Save(bool keepBackup)
+        internal void Save(bool keepBackup, Func<string, string> fieldVariable = null)
         {
             if (!_hasPath)
             {
                 throw new InvalidOperationException("The drawing has no file yet: save it with SaveAs.");
             }
 
-            SaveAs(FileName, SaveVersionFor(FileName), null, keepBackup);
+            SaveAs(FileName, SaveVersionFor(FileName), null, keepBackup, fieldVariable);
         }
 
         /// <summary>
@@ -1132,8 +1133,14 @@ namespace OpenCAD2D
         public void SaveAs(string path, string version, IProgress<double> progress) =>
             SaveAs(path, version, progress, false);
 
-        /// <summary>Saves the drawing as <see cref="SaveAs(string, string, IProgress{double})"/> does, the file it replaces kept as the .bak beside it where <paramref name="keepBackup"/> is set.</summary>
-        internal void SaveAs(string path, string version, IProgress<double> progress, bool keepBackup)
+        /// <summary>Saves the drawing as <see cref="SaveAs(string, string, IProgress{double})"/> does, the file it replaces kept as the .bak beside it where <paramref name="keepBackup"/> is set, its fields worked out with <paramref name="fieldVariable"/> (null: <see cref="FieldVariable"/>).</summary>
+        internal void SaveAs(
+            string path,
+            string version,
+            IProgress<double> progress,
+            bool keepBackup,
+            Func<string, string> fieldVariable = null
+        )
         {
             if (path == null)
             {
@@ -1154,7 +1161,7 @@ namespace OpenCAD2D
             Times.StampSaved();
             var said = new List<string>();
             List<DxfEntity> hidden = ShowIsolated();
-            UpdateFields(CadFieldContexts.Save);
+            UpdateFields(CadFieldContexts.Save, fieldVariable);
 
             try
             {

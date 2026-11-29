@@ -90,15 +90,17 @@ namespace OpenCAD2D
 
                 if (c.Input.IsPoint)
                 {
+                    // A layout's plot window is in paper coordinates. A corner picked on the canvas through a viewport is a model
+                    // point, taken to where it stands on the paper as soon as it is given; one typed is a paper point already.
                     GeoPoint2 first = c.Input.Point;
+                    GeoPoint2 a = OnPaper(c.Document, c.Input);
                     yield return CadPrompt.ForPoint("Specify opposite corner", first);
 
                     if (c.Input.IsPoint)
                     {
-                        // A layout's plot window is in paper coordinates; the corners picked through a viewport are model points,
-                        // taken to where they stand on the paper.
-                        GeoPoint2 a = OnPaper(c.Document, first);
-                        GeoPoint2 b = OnPaper(c.Document, c.Input.Point);
+                        // The canvas draws the rectangle between the corners in screen axes, which are the paper's even for a
+                        // viewport twisted by DVIEW, so the window is the box of the two points on the paper.
+                        GeoPoint2 b = OnPaper(c.Document, c.Input);
                         job.Settings.Area = CadPlotArea.Window;
                         job.Settings.Window = new DisplayBox(
                             Math.Min(a.X, b.X),
@@ -112,16 +114,17 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// A point picked on the canvas as a point of the paper: through the viewport worked in (a layout after MSPACE) the model
-        /// point is taken to where the viewport shows it; as it is where no viewport is worked through.
+        /// A point answered at a prompt as a point of the paper: one picked on the canvas through the viewport worked in (a layout
+        /// after MSPACE) is a model point, taken to where the viewport shows it; one typed (its answer keeps its text), or picked
+        /// where no viewport is worked through, is as it is.
         /// </summary>
-        private static GeoPoint2 OnPaper(CadDocument document, GeoPoint2 point)
+        private static GeoPoint2 OnPaper(CadDocument document, CadInput input)
         {
             DxfViewport active = document.ActiveViewport;
 
-            if (active == null)
+            if (active == null || input.Text != null)
             {
-                return point;
+                return input.Point;
             }
 
             foreach (DisplayItem2 item in document.GetDisplay(document.CurrentSpace).Items)
@@ -129,11 +132,14 @@ namespace OpenCAD2D
                 if (item is DisplayViewport2 viewport && viewport.Handle == active.Handle)
                 {
                     Affine2 toPaper = viewport.ModelToPaper;
-                    return new GeoPoint2(toPaper.X(point.X, point.Y), toPaper.Y(point.X, point.Y));
+                    return new GeoPoint2(
+                        toPaper.X(input.Point.X, input.Point.Y),
+                        toPaper.Y(input.Point.X, input.Point.Y)
+                    );
                 }
             }
 
-            return point;
+            return input.Point;
         }
 
         /// <summary>

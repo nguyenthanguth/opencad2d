@@ -12,10 +12,11 @@ namespace OpenCAD2D
         public bool FieldDisplay { get; internal set; } = true;
 
         /// <summary>
-        /// Gets or sets what a system variable holds as text for the session that works on the drawing (the window's, or the one
-        /// that saves it), which a save evaluates fields with where the caller gives none: a DIESEL <c>$(getvar,cdate)</c> or
-        /// <c>$(getvar,users1)</c>, which the DXF header does not hold, is worked out again at save as AutoCAD does. Null where no
-        /// session has been given: such a field then keeps the words it showed.
+        /// Gets or sets what a system variable holds as text for the session the window works the drawing with, which a save
+        /// evaluates fields with where the caller gives none (a save from a command gives its own session's): a DIESEL
+        /// <c>$(getvar,cdate)</c> or <c>$(getvar,expert)</c>, which the DXF header does not hold, is worked out again at save as
+        /// AutoCAD does. A variable neither this nor the header holds (USERS1 to USERS5) cannot be worked out, and its field keeps
+        /// the words it showed. Null where no session has been given: the same.
         /// </summary>
         internal Func<string, string> FieldVariable { get; set; }
 

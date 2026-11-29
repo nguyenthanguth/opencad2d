@@ -486,6 +486,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         private const string ExpertField = "%<\\AcDiesel $(getvar,expert)>%";
+        private const string UsersField = "%<\\AcDiesel $(getvar,users1)>%";
 
         private static CadCommandSession SessionHolding(CadDocument document, string value)
         {
@@ -609,6 +610,36 @@ namespace OpenCAD2D.UnitTest
             CadDocument opened = CadDocument.Open(path);
             DxfBlockReference reopened = Assert.Single(All<DxfBlockReference>(opened.ModelSpace));
             Assert.Matches(pattern, reopened.AttributeCollection.Single().TextString);
+        }
+
+        [Fact]
+        public void ADieselFieldOfAVariableNoSessionHolds_KeepsItsWordsAtQSaveAndRegen_ThroughASession()
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "gh-keep-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+
+            try
+            {
+                CadDocument document = OneText(out DxfDBText text);
+                var shown = new CadFieldContext(document) { Variable = name => name == "users1" ? "Rev A" : null };
+                CadFields.Set(text, UsersField, shown);
+                Assert.Equal("Rev A", text.TextString);
+                string path = Path.Combine(folder, "keep.dxf");
+                document.SaveAs(path);
+                CadCommandSession session = Session(document);
+
+                // USERS1 is no variable of the session, nor of the header: the field cannot be worked out, so it keeps its words.
+                Run(session, "QSAVE");
+                Assert.Equal("Rev A", text.TextString);
+                Assert.Equal("Rev A", Assert.Single(All<DxfDBText>(CadDocument.Open(path).ModelSpace)).TextString);
+
+                Run(session, "REGEN");
+                Assert.Equal("Rev A", text.TextString);
+            }
+            finally
+            {
+                Directory.Delete(folder, true);
+            }
         }
 
         [Fact]

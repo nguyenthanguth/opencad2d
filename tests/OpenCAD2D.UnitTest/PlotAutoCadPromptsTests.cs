@@ -1,5 +1,7 @@
-using GeometryHelper.Dxf;
+using System;
 using System.Linq;
+using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
 using Xunit;
 using static OpenCAD2D.UnitTest.EditingDrawings;
 
@@ -221,21 +223,21 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(CadPlotSettings.Read(document, document.Spaces[1]).Paper.Label, job.Settings.Paper.Label);
         }
 
-
-        [Fact]
-        public void ThePlotDialogsWindowPicks_InALayoutWithAViewportActive_AreTakenToPaperCoordinates()
+        /// <summary>
+        /// A layout with a viewport of 200 by 100 mm centred on the paper point (110, 60) showing model space at 1:1 about the
+        /// model origin, worked through (MSPACE): a model point (x, y) stands at the paper point (110 + x, 60 + y).
+        /// </summary>
+        private static CadPlotJob PlotWindowOf(Action<CadCommandSession> pick)
         {
             CadDocument document = Blank();
             CadCommandSession session = Session(document);
             document.CurrentSpace = document.Spaces[1];
             Run(session, "MV", P(10, 10), P(210, 110));
             DxfViewport frame = All<DxfViewport>(document.CurrentSpace).Last();
+            frame.ViewHeight = 100;
+            frame.ViewCenter = new GeoPoint2(0, 0);
             Assert.True(document.EnterViewport(frame.Handle));
-            Affine2 toPaper = document
-                .GetDisplay(document.CurrentSpace)
-                .Items.OfType<DisplayViewport2>()
-                .Single(v => v.Handle == frame.Handle)
-                .ModelToPaper;
+            document.Regen();
             CadPlotJob job = null;
             int shown = 0;
             session.UiRequested += (sender, e) =>
@@ -245,16 +247,36 @@ namespace OpenCAD2D.UnitTest
                 e.Handled = true;
             };
 
-            // Picked on the canvas through the viewport, the corners are model points: the window is where they are on the paper.
-            Run(session, "PLOT", P(100, 200), P(400, 300));
+            pick(session);
 
             Assert.Equal(2, shown);
+            return job;
+        }
+
+        [Fact]
+        public void ThePlotDialogsWindowPicks_InALayoutWithAViewportActive_AreTakenToPaperCoordinates()
+        {
+            // Picked on the canvas through the viewport, the corners are model points (100, 200) and (400, 300): the window is
+            // where they stand on the paper, (210, 260) to (510, 360).
+            CadPlotJob job = PlotWindowOf(session => Run(session, "PLOT", P(100, 200), P(400, 300)));
+
             Assert.Equal(CadPlotArea.Window, job.Settings.Area);
-            Assert.Equal(toPaper.X(100, 200), job.Settings.Window.MinX, 6);
-            Assert.Equal(toPaper.Y(100, 200), job.Settings.Window.MinY, 6);
-            Assert.Equal(toPaper.X(400, 300), job.Settings.Window.MaxX, 6);
-            Assert.Equal(toPaper.Y(400, 300), job.Settings.Window.MaxY, 6);
-            Assert.NotEqual(100.0, job.Settings.Window.MinX, 6);
+            Assert.Equal(210.0, job.Settings.Window.MinX, 6);
+            Assert.Equal(260.0, job.Settings.Window.MinY, 6);
+            Assert.Equal(510.0, job.Settings.Window.MaxX, 6);
+            Assert.Equal(360.0, job.Settings.Window.MaxY, 6);
+        }
+
+        [Fact]
+        public void ThePlotDialogsWindowCorners_TypedInALayoutWithAViewportActive_AreThePaperPointsTyped()
+        {
+            CadPlotJob job = PlotWindowOf(session => Run(session, "PLOT", "10,20", "50,60"));
+
+            Assert.Equal(CadPlotArea.Window, job.Settings.Area);
+            Assert.Equal(10.0, job.Settings.Window.MinX, 6);
+            Assert.Equal(20.0, job.Settings.Window.MinY, 6);
+            Assert.Equal(50.0, job.Settings.Window.MaxX, 6);
+            Assert.Equal(60.0, job.Settings.Window.MaxY, 6);
         }
 
         [Fact]
