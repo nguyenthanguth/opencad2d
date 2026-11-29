@@ -7,7 +7,7 @@ namespace OpenCAD2D
         /// default, for an app never closed (or a file saved before this was kept), when the window opens at its own size in
         /// the middle of the screen. The window saves it as it closes.
         /// </summary>
-        public CadWindowPlacement MainWindow { get; set; }
+        internal CadWindowPlacement MainWindow { get; set; }
 
         /// <summary>Writes the group of the main window's placement; nothing where none is kept.</summary>
         private void WriteMainWindow(JsonText w)

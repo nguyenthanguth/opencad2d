@@ -119,7 +119,7 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         /// <param name="saved">What was saved at the last close.</param>
         /// <param name="areas">The work area of every monitor now.</param>
-        /// <param name="scale">The scale of the screen now, 1 for 96 dpi.</param>
+        /// <param name="scale">The system scale now, 1 for 96 dpi.</param>
         /// <param name="minWidth">The least width the window may have, in pixels.</param>
         /// <param name="minHeight">The least height the window may have, in pixels.</param>
         /// <param name="fitted">Where the window opens.</param>

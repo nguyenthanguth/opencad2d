@@ -1,4 +1,5 @@
 using System;
+using System.ComponentModel;
 using System.IO;
 using System.IO.Packaging;
 using System.Threading;
@@ -313,6 +314,58 @@ namespace OpenCAD2D.Wpf.UnitTest
         public void AWindowNotShownYet_HasNoRectangleToNote()
         {
             OnSta(() => Assert.Null(CadWindowPlacer.Capture(new Window())));
+        }
+
+        [Fact]
+        public void AClosingThatIsCancelled_NotesAndWritesNothing_AndOneThatIsNotKeepsThePlacementInTheSettingsFile()
+        {
+            string path = Path.Combine(_folder.FullPath, "settings.json");
+            var model = new MainViewModel { SettingsPath = path };
+            var placement = new CadWindowPlacement(120, 90, 1400, 900, true, 1.0);
+            int asked = 0;
+            Func<CadWindowPlacement> capture = () =>
+            {
+                asked++;
+                return placement;
+            };
+
+            CadWindowPlacer.OnClosing(model, new CancelEventArgs { Cancel = true }, capture);
+
+            Assert.Equal(0, asked);
+            Assert.Null(model.Settings.MainWindow);
+            Assert.False(File.Exists(path));
+
+            CadWindowPlacer.OnClosing(model, new CancelEventArgs(), capture);
+
+            Assert.Equal(1, asked);
+            Assert.Same(placement, model.Settings.MainWindow);
+            CadWindowPlacement read = GlobalSettings.Load(path).MainWindow;
+            Assert.NotNull(read);
+            Assert.Equal(120, read.Left);
+            Assert.Equal(1400, read.Width);
+            Assert.True(read.IsMaximized);
+
+            // A window with no rectangle yet (nothing to note) leaves the file as it was.
+            CadWindowPlacer.OnClosing(model, new CancelEventArgs(), () => null);
+            Assert.Same(placement, model.Settings.MainWindow);
+        }
+
+        [Fact]
+        public void TheAppWindowMadeMaximisedBeforeItIsShown_KeepsItsWorkspaceSevenPixelsInAtLoaded()
+        {
+            OnSta(() =>
+            {
+                var window = new CadAppWindow(new MainViewModel(), "OpenCAD2D");
+
+                Assert.Equal(new Thickness(0), window.WorkspaceView.Margin);
+                window.WindowState = WindowState.Maximized;
+                window.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+                Assert.Equal(new Thickness(7), window.WorkspaceView.Margin);
+
+                window.WindowState = WindowState.Normal;
+                window.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+                Assert.Equal(new Thickness(0), window.WorkspaceView.Margin);
+            });
         }
 
         [Fact]

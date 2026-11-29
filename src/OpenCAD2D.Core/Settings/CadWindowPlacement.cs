@@ -9,10 +9,11 @@ namespace OpenCAD2D
     /// </summary>
     /// <remarks>
     /// The rectangle is the restored one: a window closed maximised keeps the size and place it goes back to when the user
-    /// restores it. The scale of the screen it stood on (1 for 96 dpi, 1.5 for 144) is kept with it, so that the window comes
-    /// back as large, in device-independent units, if the scale has changed since.
+    /// restores it. The system scale it stood at (1 at 96 dpi, 1.5 at 144; the app is system-DPI aware, so this is one
+    /// scale for every monitor, not the monitor's own) is kept with it, so that the window comes back as large, in
+    /// device-independent units, if the Windows scale has changed since.
     /// </remarks>
-    public sealed class CadWindowPlacement
+    internal sealed class CadWindowPlacement
     {
         /// <summary>Makes a placement.</summary>
         /// <param name="left">The left edge of the restored window, in pixels of the virtual screen.</param>
@@ -20,7 +21,7 @@ namespace OpenCAD2D
         /// <param name="width">The width of the restored window, in pixels; more than 0.</param>
         /// <param name="height">The height of the restored window, in pixels; more than 0.</param>
         /// <param name="isMaximized">Whether the window was maximised when it was closed.</param>
-        /// <param name="dpiScale">The scale of the screen the window stood on, 1 for 96 dpi; more than 0.</param>
+        /// <param name="dpiScale">The system scale the window stood at, 1 for 96 dpi; more than 0.</param>
         /// <exception cref="System.ArgumentException">Thrown when the width, the height or the scale is not more than 0.</exception>
         public CadWindowPlacement(int left, int top, int width, int height, bool isMaximized, double dpiScale)
         {
@@ -54,7 +55,7 @@ namespace OpenCAD2D
         /// <summary>Gets whether the window was maximised when it was closed.</summary>
         public bool IsMaximized { get; }
 
-        /// <summary>Gets the scale of the screen the window stood on: 1 for 96 dpi, 1.5 for 144 dpi.</summary>
+        /// <summary>Gets the system scale the window stood at: 1 for 96 dpi, 1.5 for 144 dpi.</summary>
         public double DpiScale { get; }
     }
 }

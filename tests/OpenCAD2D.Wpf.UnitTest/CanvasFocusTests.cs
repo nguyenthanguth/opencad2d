@@ -2,9 +2,11 @@ using System;
 using System.IO;
 using System.IO.Packaging;
 using System.Linq;
+using System.Reflection;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Threading;
@@ -143,6 +145,62 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.False(CadWorkspace.CanvasTakesKeyboard(new Button(), false));
                 Assert.False(CadWorkspace.CanvasTakesKeyboard(new ItemsControl(), false));
                 Assert.False(CadWorkspace.CanvasTakesKeyboard(new TextBox(), false));
+            });
+        }
+
+        [Fact]
+        public void WhenTheApplicationMenuCloses_TheCanvasHasTheKeyboardAgain_NotTheMenu()
+        {
+            OnSta(() =>
+            {
+                MainViewModel model = Model();
+                var workspace = new CadWorkspace { DataContext = model };
+                model.StubDialogs();
+                using (HwndSource source = Host(workspace))
+                {
+                    model.NewDrawing();
+                    Settle(workspace);
+                    var commandBox = (TextBox)workspace.FindName("CommandBox");
+                    var popup = (Popup)workspace.FindName("AppMenuPopup");
+
+                    // The menu had the keyboard in its search box; closed, the popup gives it up and nothing holds it. A popup
+                    // opens a window of its own, so its Closed event is raised by hand, which runs the handler the XAML names.
+                    Keyboard.ClearFocus();
+                    Assert.Null(Keyboard.FocusedElement);
+                    typeof(Popup)
+                        .GetMethod("OnClosed", BindingFlags.Instance | BindingFlags.NonPublic)
+                        .Invoke(popup, new object[] { EventArgs.Empty });
+                    Settle(workspace);
+
+                    Assert.Same(workspace.DrawingCanvas, Keyboard.FocusedElement);
+                    Assert.NotSame(commandBox, Keyboard.FocusedElement);
+                }
+            });
+        }
+
+        [Fact]
+        public void WhenTheApplicationMenuCloses_ABoxTheUserTypesInKeepsTheKeyboard()
+        {
+            OnSta(() =>
+            {
+                MainViewModel model = Model();
+                var workspace = new CadWorkspace { DataContext = model };
+                model.StubDialogs();
+                using (HwndSource source = Host(workspace))
+                {
+                    model.NewDrawing();
+                    Settle(workspace);
+                    var commandBox = (TextBox)workspace.FindName("CommandBox");
+                    var popup = (Popup)workspace.FindName("AppMenuPopup");
+                    Keyboard.Focus(commandBox);
+
+                    typeof(Popup)
+                        .GetMethod("OnClosed", BindingFlags.Instance | BindingFlags.NonPublic)
+                        .Invoke(popup, new object[] { EventArgs.Empty });
+                    Settle(workspace);
+
+                    Assert.Same(commandBox, Keyboard.FocusedElement);
+                }
             });
         }
 

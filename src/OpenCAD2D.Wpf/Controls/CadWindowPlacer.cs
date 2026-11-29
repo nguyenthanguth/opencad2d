@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
@@ -57,6 +58,23 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
+        /// The window is closing: where it stands is kept in the settings in use and saved, unless the close was cancelled (at the
+        /// question about drawings with changes), which keeps and writes nothing.
+        /// </summary>
+        /// <param name="model">The view model whose settings keep the placement and are saved to its settings file.</param>
+        /// <param name="e">The closing event; a cancelled one keeps nothing.</param>
+        /// <param name="capture">Gives where the window stands, as <see cref="Capture"/> does; not asked for a cancelled close.</param>
+        internal static void OnClosing(MainViewModel model, CancelEventArgs e, Func<CadWindowPlacement> capture)
+        {
+            CadWindowPlacement placement = e.Cancel ? null : capture();
+
+            if (placement != null)
+            {
+                model.ChangeSettings(settings => settings.MainWindow = placement, "the window was closed");
+            }
+        }
+
+        /// <summary>
         /// Notes where a window stands: its rectangle when not maximised (<see cref="Window.RestoreBounds"/>, which is the one it
         /// goes back to for a window maximised or minimised), whether it is maximised, and its scale. A window closed while
         /// minimised is noted as maximised if it was maximised before it was minimised.
@@ -86,7 +104,7 @@ namespace OpenCAD2D.Wpf
             );
         }
 
-        /// <summary>The scale of the screen a window is on: 1 for 96 dpi, 1.5 for 144 dpi.</summary>
+        /// <summary>The system scale a window is laid out at: 1 for 96 dpi, 1.5 for 144 dpi (the app is system-DPI aware, so one scale for every monitor).</summary>
         private static double ScaleOf(Window window)
         {
             double scale = VisualTreeHelper.GetDpi(window).DpiScaleX;

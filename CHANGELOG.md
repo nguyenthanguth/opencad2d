@@ -5,7 +5,7 @@ Older versions, from 2.1.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 ## Unreleased
 
 - **NEW.** The main window opens where it was closed: the same size, place and monitor, maximised if it was. Kept in the
-  settings file as `mainWindow` (`GlobalSettings.MainWindow`); a file with none opens the window as before. If that place is on no
+  settings file as `mainWindow`; a file with none opens the window as before. If that place is on no
   monitor now (a monitor unplugged, a lower resolution) or shows less than 100 pixels of the window, the window opens centred on the
   main monitor's work area; one half off the screen is pushed inside it. It is never started minimised.
 - **FIXED.** The canvas has the keyboard after a drawing is made, opened or switched to, and after a dialog closes: a command typed

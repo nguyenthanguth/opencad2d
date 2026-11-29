@@ -280,15 +280,7 @@ namespace OpenCAD2D.Wpf
             // The window opens where it was closed, fitted to the monitors there are now, and notes where it stands as it closes;
             // asked after the window's own question about drawings with changes, so that a close the user cancels notes nothing.
             CadWindowPlacer.Restore(window, model.Settings.MainWindow);
-            window.Closing += (s, e) =>
-            {
-                CadWindowPlacement placement = e.Cancel ? null : CadWindowPlacer.Capture(window);
-
-                if (placement != null)
-                {
-                    model.ChangeSettings(settings => settings.MainWindow = placement, "the window was closed");
-                }
-            };
+            window.Closing += (s, e) => CadWindowPlacer.OnClosing(model, e, () => CadWindowPlacer.Capture(window));
 
             // DYN switched (F12, the status bar, DYN typed) is kept in the settings file at once, as AutoCAD keeps DYNMODE.
             model.DynamicInput.PropertyChanged += (s, e) =>

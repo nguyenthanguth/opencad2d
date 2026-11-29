@@ -914,11 +914,12 @@ so a box left half typed is left as it was. With no drawing open (the start scre
 ### Where the window opens
 
 The main window opens where it was closed: its size and place, and whether it was maximised. It is kept in the settings file
-as `mainWindow` (`GlobalSettings.MainWindow`, a `CadWindowPlacement`) when the window closes, a close the user cancels at the
-question about unsaved drawings keeping nothing. The rectangle is the one the window has when not maximised, so a window
+as `mainWindow` when the window closes, a close the user cancels at the
+question about unsaved drawings keeping nothing. The settings file is written on every close, as AutoCAD writes its profile on exit, so
+a hand edit made while the app runs is overwritten. The rectangle is the one the window has when not maximised, so a window
 closed maximised comes back maximised and, restored, to its old size; it is in pixels of the whole screen (all monitors side by
-side, so a monitor left of the main one has negative values), with the scale of the screen it stood on (1 for 96 dpi, 1.5 for
-144), which keeps its size the same in device-independent units where the scale has changed. A file with no `mainWindow`, or one
+side, so a monitor left of the main one has negative values), with the system scale it stood at (1 at 96 dpi, 1.5 at 144: the app is system-DPI aware, so the one
+scale holds on every monitor), which keeps its size the same in device-independent units where the Windows scale has changed since. A file with no `mainWindow`, or one
 that does not read (a width of 0, a value missing), gives no placement and the window opens at 1 600 by 960 in the middle
 of the screen, as before.
 
