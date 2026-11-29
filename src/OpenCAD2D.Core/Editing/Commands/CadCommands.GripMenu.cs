@@ -331,7 +331,7 @@ namespace OpenCAD2D
                 GeoVector2 way = point - centre;
                 return scale ? CadGrips.HatchScaleAt(e, way.Length)
                     : angle ? CadGrips.HatchAngleAt(e, Math.Atan2(way.Y, way.X))
-                    : CadGrips.HatchOriginAt(e, point);
+                    : CadGrips.HatchOriginAt(e, point, c.Document);
             });
             c.Write(
                 scale ? "** HATCH SCALE **"

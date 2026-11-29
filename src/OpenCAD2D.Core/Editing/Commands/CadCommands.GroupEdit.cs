@@ -7,7 +7,8 @@ namespace OpenCAD2D
     /// GROUPEDIT, as AutoCAD 2021 asks it: "Select group or [Name]:" (an object of the group, or the group by name), then
     /// "Enter an option [Add objects/Remove objects/REName]:" again and again until Enter. Add and Remove ask the objects as
     /// -GROUP's options do (picked one by one, a group not taken whole); REName asks the new name. A pick that is in no group
-    /// is told so and the group asked again.
+    /// is told so and the group asked again. An object in more than one group asks "Object is a member of more than one group
+    /// [Accept/Next] &lt;Accept&gt;", as UNGROUP does (checked in accoreconsole), and the one reached is edited.
     /// </summary>
     internal static partial class CadCommands
     {
@@ -37,7 +38,7 @@ namespace OpenCAD2D
                 }
                 else if (c.Input.Kind == CadInputKind.Selection)
                 {
-                    List<string> held = GroupsHolding(c, c.Input.Handles);
+                    List<string> held = GroupsToUngroup(c, c.Input.Handles, out bool onePicked);
 
                     if (held.Count == 0)
                     {
@@ -46,6 +47,23 @@ namespace OpenCAD2D
                     }
 
                     name = held[0];
+
+                    if (held.Count > 1 && onePicked)
+                    {
+                        string accepted = null;
+
+                        foreach (CadPrompt prompt in ChooseGroup(c, held, g => accepted = g))
+                        {
+                            yield return prompt;
+                        }
+
+                        if (accepted == null)
+                        {
+                            yield break;
+                        }
+
+                        name = accepted;
+                    }
                 }
                 else
                 {

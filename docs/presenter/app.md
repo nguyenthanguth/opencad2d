@@ -713,7 +713,8 @@ drawing file inserted there as a block, and layers, styles, linetypes and layout
 files on disk, so a drawing open with unsaved changes is dragged as it was saved; a drawing not saved yet is browsed from its
 open state but cannot be dragged. The same is done from code with
 [`CadDesignCenterDrawing`](xref:OpenCAD2D.CadDesignCenterDrawing) (`Open`, `Of`, `Items`) and
-[`CadDesignCenter.Add`](xref:OpenCAD2D.CadDesignCenter.Add*).
+[`CadDesignCenter.Add`](xref:OpenCAD2D.CadDesignCenter.Add*). A drawing open in the presenter is read as it is when
+an item is listed or copied: a block redefined since the tab was filled comes over as redefined, and an undo is followed.
 
 The right-click menu of a drawing file, or of the **Blocks** row of a drawing, adds **Create Tool Palette of Blocks**, and that
 of blocks adds **Create Tool Palette**: a tool palette named for the drawing, with a block tool for each block (every block

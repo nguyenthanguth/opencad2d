@@ -444,9 +444,37 @@ namespace OpenCAD2D
             && name.IndexOfAny("<>/\\\":;?*|,=`".ToCharArray()) < 0;
 
         /// <summary>
+        /// How a block made in a UCS stands in the world, as AutoCAD defines it in the UCS axes: the transformation that takes
+        /// the block's coordinates to the world, a turn about the base point by the axes of the UCS. A line drawn along the X axis
+        /// of a UCS turned a quarter, from the base point on, is stored along the block's X axis, and the INSERT that places it
+        /// carries this transformation, so the objects stand where they were drawn. A UCS 100 mm from the world's origin whose
+        /// axes are the world's needs none.
+        /// </summary>
+        /// <param name="ucs">The UCS the block is made in.</param>
+        /// <param name="basePoint">The base point, in world coordinates; the point the block turns about.</param>
+        /// <param name="tolerance">The tolerance the axes are compared to the world's with.</param>
+        /// <returns>The transformation; null where the axes of the UCS are the world's.</returns>
+        internal static GeoTransform3 UcsPlacing(CadUcs ucs, GeoPoint3 basePoint, Tolerance tolerance)
+        {
+            if (
+                (ucs.XAxis - GeoVector3.XAxis).Length <= tolerance.EqualVector
+                && (ucs.YAxis - GeoVector3.YAxis).Length <= tolerance.EqualVector
+            )
+            {
+                return null;
+            }
+
+            var axes = new GeoCoordinateSystem3(GeoPoint3.Origin, ucs.XAxis, ucs.YAxis);
+            return GeoTransform3.Translation(basePoint.ToVector())
+                * GeoTransform3.FromCoordinateSystem(axes)
+                * GeoTransform3.Translation(GeoPoint3.Origin - basePoint);
+        }
+
+        /// <summary>
         /// Makes the block a request describes, one edit: a new block, or the block of the name defined again where
-        /// <see cref="CadBlockDefinitionRequest.Redefine"/> says so, holding copies of the objects at the coordinates they
-        /// have, its origin the base point; the objects kept, erased, or erased and an INSERT of the block put where they were.
+        /// <see cref="CadBlockDefinitionRequest.Redefine"/> says so, holding copies of the objects in the axes of the current UCS
+        /// (turned about the base point where the UCS is turned, as <see cref="UcsPlacing"/> says), its origin the base point; the
+        /// objects kept, erased, or erased and an INSERT of the block put where they were, turned by the UCS.
         /// False where the block was refused (a bad or taken name, a block that would place itself) or the edit failed, said why.
         /// </summary>
         internal static bool MakeBlock(CadCommandContext c, CadBlockDefinitionRequest request)
@@ -520,6 +548,7 @@ namespace OpenCAD2D
 
             CadSpace space = c.Space;
             GeoPoint3 origin = request.BasePoint;
+            GeoTransform3 placing = UcsPlacing(c.Session.Ucs, origin, c.Session.Tolerance);
 
             if (request.ObjectAction != CadBlockObjectAction.Retain)
             {
@@ -569,7 +598,18 @@ namespace OpenCAD2D
 
                 if (entities.Count > 0)
                 {
-                    s.Database.WblockCloneObjects(entities, record);
+                    IReadOnlyList<DxfEntity> copies = s.Database.WblockCloneObjects(entities, record);
+
+                    // The block is defined in the axes of the UCS: its objects turned back about the base point.
+                    if (placing != null)
+                    {
+                        GeoTransform3 into = placing.Inverse(c.Session.Tolerance);
+
+                        foreach (DxfEntity copy in copies)
+                        {
+                            copy.TransformBy(into);
+                        }
+                    }
                 }
 
                 if (request.ObjectAction == CadBlockObjectAction.Retain)
@@ -585,6 +625,12 @@ namespace OpenCAD2D
                 if (request.ObjectAction == CadBlockObjectAction.ConvertToBlock)
                 {
                     var insert = new DxfBlockReference(origin, record);
+
+                    if (placing != null)
+                    {
+                        insert.BlockTransform = placing;
+                    }
+
                     s.Append(space, Current(c, insert));
                     AddAttributes(insert, record, null);
                 }
@@ -1903,6 +1949,7 @@ namespace OpenCAD2D
 
             List<DxfEntity> entities;
             GeoVector3 shift;
+            GeoTransform3 placing = null;
             string leftOut;
             DxfDatabase target = CadTemplate.CreateMetric();
             DxfUnits units = request.Units;
@@ -1932,6 +1979,7 @@ namespace OpenCAD2D
                         .Where(e => e != null)
                         .ToList();
                     shift = GeoPoint3.Origin - request.BasePoint;
+                    placing = UcsPlacing(c.Session.Ucs, request.BasePoint, c.Session.Tolerance);
 
                     if (entities.Count == 0)
                     {
@@ -1948,9 +1996,15 @@ namespace OpenCAD2D
                 {
                     IReadOnlyList<DxfEntity> copies = c.Database.WblockCloneObjects(entities, target.ModelSpace);
 
-                    if (shift.X != 0.0 || shift.Y != 0.0 || shift.Z != 0.0)
+                    if (placing != null || shift.X != 0.0 || shift.Y != 0.0 || shift.Z != 0.0)
                     {
+                        // In the axes of the UCS, as a block made of them is, the base point at the origin.
                         GeoTransform3 move = GeoTransform3.Translation(shift);
+
+                        if (placing != null)
+                        {
+                            move = move * placing.Inverse(c.Session.Tolerance);
+                        }
 
                         foreach (DxfEntity copy in copies)
                         {

@@ -73,13 +73,18 @@ namespace OpenCAD2D
     public sealed class CadDesignCenterDrawing
     {
         private readonly bool _owned;
+        private readonly CadDocument _document;
+        private readonly DxfDatabase _read;
         private DxfDatabase _copy;
+        private DxfDatabase _copyOf;
+        private int _copyAt;
 
-        private CadDesignCenterDrawing(string path, string name, DxfDatabase database, bool owned)
+        private CadDesignCenterDrawing(string path, string name, DxfDatabase database, CadDocument document, bool owned)
         {
             Path = path;
             Name = name;
-            Database = database;
+            _read = database;
+            _document = document;
             _owned = owned;
         }
 
@@ -89,8 +94,8 @@ namespace OpenCAD2D
         /// <summary>Gets the drawing's name as the tree shows it: the file's name with its extension, or the open drawing's title.</summary>
         public string Name { get; }
 
-        /// <summary>The drawing listed.</summary>
-        internal DxfDatabase Database { get; }
+        /// <summary>The drawing listed: the file read, or the drawing the open document holds now (an undo or a reload gives it another).</summary>
+        internal DxfDatabase Database => _document?.Database ?? _read;
 
         /// <summary>
         /// Reads a drawing file, a DWG, DWS, DWT or DXF, to browse it; the file is not changed and not kept open.
@@ -112,6 +117,7 @@ namespace OpenCAD2D
                 System.IO.Path.GetFullPath(path),
                 System.IO.Path.GetFileName(path),
                 CadDrawingFile.Open(path),
+                null,
                 true
             );
         }
@@ -131,7 +137,8 @@ namespace OpenCAD2D
             return new CadDesignCenterDrawing(
                 document.FileName,
                 title ?? (document.FileName == null ? "Drawing" : System.IO.Path.GetFileName(document.FileName)),
-                document.Database,
+                null,
+                document,
                 false
             );
         }
@@ -212,8 +219,10 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// The drawing to copy blocks out of: the drawing itself where it was read for DesignCenter alone, a copy of an open one
-        /// (read once, kept), since carrying a block over puts a temporary INSERT in the drawing it comes from.
+        /// The drawing to copy blocks out of: the drawing itself where it was read for DesignCenter alone, a copy of an open one,
+        /// since carrying a block over puts a temporary INSERT in the drawing it comes from. The copy is kept while the open
+        /// drawing stays as it is; once it is edited, undone or reloaded the copy is read again, so that a block is never copied
+        /// as it was.
         /// </summary>
         internal DxfDatabase WorkingCopy()
         {
@@ -222,7 +231,17 @@ namespace OpenCAD2D
                 return Database;
             }
 
-            return _copy ?? (_copy = DxfDatabase.Parse(Database.ToText()));
+            DxfDatabase live = Database;
+            int edits = live.File.EditCount;
+
+            if (_copy == null || !ReferenceEquals(_copyOf, live) || _copyAt != edits)
+            {
+                _copy = DxfDatabase.Parse(live.ToText());
+                _copyOf = live;
+                _copyAt = edits;
+            }
+
+            return _copy;
         }
 
         private static KeyValuePair<string, string> Pair(string name, string description) =>

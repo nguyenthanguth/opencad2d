@@ -233,10 +233,10 @@ namespace OpenCAD2D
                 .ToList();
 
         /// <summary>The settings of a hatch as the Hatch Editor shows them: as <see cref="CadHatchSettings.Of"/> reads them, with the origin its pattern is laid from.</summary>
-        internal static CadHatchSettings HatchSettingsOf(DxfHatch hatch)
+        internal static CadHatchSettings HatchSettingsOf(DxfHatch hatch, CadDocument document)
         {
             CadHatchSettings settings = CadHatchSettings.Of(hatch);
-            GeoPoint2 origin = CadHatchOrigin.Of(hatch);
+            GeoPoint2 origin = CadHatchOrigin.Of(hatch, document);
             settings.OriginX = origin.X;
             settings.OriginY = origin.Y;
             return settings;
@@ -401,7 +401,7 @@ namespace OpenCAD2D
         /// <summary>Properties: the pattern, its scale and angle, spacing, double or gradient asked as -HATCH asks them, laid on every hatch selected, each keeping its own origin and the rest it has.</summary>
         private static IEnumerable<CadPrompt> HatchEditProperties(CadCommandContext c, List<DxfHatch> hatches)
         {
-            CadHatchSettings settings = HatchSettingsOf(hatches[0]);
+            CadHatchSettings settings = HatchSettingsOf(hatches[0], c.Document);
 
             foreach (CadPrompt prompt in HatchPropertiesTyped(c, settings))
             {
@@ -418,7 +418,7 @@ namespace OpenCAD2D
             HatchEditApply(c, hatches, (s, h) =>
             {
                 CadHatchSettings own = settings.Clone();
-                GeoPoint2 origin = CadHatchOrigin.Of(h);
+                GeoPoint2 origin = CadHatchOrigin.Of(h, c.Document);
                 own.OriginX = origin.X;
                 own.OriginY = origin.Y;
                 own.Associative = h.Associative;
@@ -435,7 +435,7 @@ namespace OpenCAD2D
 
         private static IEnumerable<CadPrompt> HatchEditAnnotative(CadCommandContext c, List<DxfHatch> hatches)
         {
-            CadHatchSettings settings = HatchSettingsOf(hatches[0]);
+            CadHatchSettings settings = HatchSettingsOf(hatches[0], c.Document);
 
             foreach (CadPrompt prompt in HatchAnnotative(c, settings))
             {
@@ -872,7 +872,7 @@ namespace OpenCAD2D
 
                 if (origin.HasValue)
                 {
-                    CadHatchOrigin.MoveTo(h, origin.Value);
+                    CadHatchOrigin.MoveTo(h, origin.Value, c.Document);
                 }
             });
         }
