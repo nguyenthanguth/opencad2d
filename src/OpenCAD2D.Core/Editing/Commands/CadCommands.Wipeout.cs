@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -116,7 +117,7 @@ namespace OpenCAD2D
                     // Close, or Enter on the third point and after, makes the wipeout; Enter before that makes none.
                     if (c.Input.Is("Close") || (c.Input.IsNone && points.Count >= 3))
                     {
-                        MakeWipeout(c, points, null);
+                        MakeWipeout(c, points, 0.0, null);
                     }
 
                     yield break;
@@ -158,13 +159,15 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Polyline: "Select a closed polyline:" asked again where the pick is no polyline, a polyline not closed or of arcs
-        /// refused ("The polyline must be closed and made up of only line segments.") and the command over, then "Erase
-        /// polyline? [Yes/No] &lt;No&gt;:". The wipeout has the polyline's corners, in their order.
+        /// Polyline: "Select a closed polyline:" asked again where the pick is no polyline, a 3D polyline refused ("Invalid
+        /// polyline type selected.") and a polyline not closed or of arcs refused ("The polyline must be closed and made up of
+        /// only line segments."), each ending the command, then "Erase polyline? [Yes/No] &lt;No&gt;:". A lightweight or a heavy
+        /// 2D polyline is taken, as AutoCAD takes both. The wipeout has the polyline's corners, in their order, in its plane:
+        /// a polyline at an elevation of 10 gives a wipeout at Z 10.
         /// </summary>
         private static IEnumerable<CadPrompt> WipeoutOfPolyline(CadCommandContext c)
         {
-            DxfPolyline polyline;
+            DxfEntity polyline;
 
             while (true)
             {
@@ -175,22 +178,50 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                polyline = c.Document.FindEntity(c.Input.Handles[0]) as DxfPolyline;
+                polyline = c.Document.FindEntity(c.Input.Handles[0]);
 
-                if (polyline != null)
+                if (polyline is DxfPolyline3d)
+                {
+                    c.Write("Invalid polyline type selected.");
+                    yield break;
+                }
+
+                if (polyline is DxfPolyline || polyline is DxfPolyline2d)
                 {
                     break;
                 }
             }
 
             var points = new List<GeoPoint2>();
-            bool lines = polyline.Closed && polyline.NumberOfVertices >= 3;
+            double elevation = 0.0;
+            bool lines;
 
-            for (int i = 0; lines && i < polyline.NumberOfVertices; i++)
+            if (polyline is DxfPolyline light)
             {
-                lines = polyline.GetBulgeAt(i) == 0.0;
-                GeoPoint3 corner = polyline.GetPoint3dAt(i);
-                points.Add(new GeoPoint2(corner.X, corner.Y));
+                lines = light.Closed && light.NumberOfVertices >= 3;
+
+                for (int i = 0; lines && i < light.NumberOfVertices; i++)
+                {
+                    lines = light.GetBulgeAt(i) == 0.0;
+                    GeoPoint3 corner = light.GetPoint3dAt(i);
+                    points.Add(new GeoPoint2(corner.X, corner.Y));
+                    elevation = corner.Z;
+                }
+            }
+            else
+            {
+                // A heavy polyline of straight segments: a curve or spline fit is a polyline of arcs or curves.
+                var heavy = (DxfPolyline2d)polyline;
+                List<DxfVertex2d> vertices = heavy.ToList();
+                lines = heavy.Closed && heavy.PolyType == DxfPoly2dType.SimplePoly && vertices.Count >= 3;
+
+                for (int i = 0; lines && i < vertices.Count; i++)
+                {
+                    lines = vertices[i].Bulge == 0.0;
+                    GeoPoint3 corner = heavy.VertexPosition(vertices[i]);
+                    points.Add(new GeoPoint2(corner.X, corner.Y));
+                    elevation = corner.Z;
+                }
             }
 
             if (!lines)
@@ -200,16 +231,21 @@ namespace OpenCAD2D
             }
 
             yield return CadPrompt.ForKeyword("Erase polyline?", new[] { "Yes", "No" }, "No");
-            MakeWipeout(c, points, c.Input.Is("Yes") ? polyline.Handle : null);
+            MakeWipeout(c, points, elevation, c.Input.Is("Yes") ? polyline.Handle : null);
         }
 
         /// <summary>
         /// Makes the wipeout of corners in the world, closed on the first, in the current layer; with the polyline of a handle
         /// erased in the same step. The frame is the square on the box of the corners at their lowest corner, as AutoCAD's
         /// WIPEOUT writes it, where <see cref="DxfWipeout.SetFrom"/> lays it on the box and the origin both: the corners are
-        /// framed from the origin, and the wipeout moved to where they stand.
+        /// framed from the origin, and the wipeout moved to where they stand, up to the elevation of their plane.
         /// </summary>
-        private static void MakeWipeout(CadCommandContext c, IReadOnlyList<GeoPoint2> corners, string erased)
+        private static void MakeWipeout(
+            CadCommandContext c,
+            IReadOnlyList<GeoPoint2> corners,
+            double elevation,
+            string erased
+        )
         {
             IReadOnlyList<GeoPoint2> world = corners;
 
@@ -242,7 +278,7 @@ namespace OpenCAD2D
                 return;
             }
 
-            wipeout.TransformBy(GeoTransform3.Translation(new GeoVector3(minX, minY, 0.0)));
+            wipeout.TransformBy(GeoTransform3.Translation(new GeoVector3(minX, minY, elevation)));
             Current(c, wipeout);
 
             c.Apply(erased == null ? null : new[] { new CadEditRecord(CadEditRecordKind.Erased, erased) }, s =>

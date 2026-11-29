@@ -176,10 +176,15 @@ namespace OpenCAD2D
 
             if (c.Database.Orthomode)
             {
-                place =
-                    Math.Abs(at.X - other.X) > Math.Abs(at.Y - other.Y)
-                        ? new GeoPoint2(at.X, other.Y)
-                        : new GeoPoint2(other.X, at.Y);
+                // Ortho follows the axes of the UCS, as AutoCAD's does: in a UCS turned 30 degrees the line goes level in it.
+                CadUcs ucs = c.Session.Ucs;
+                GeoPoint2 held = ucs.ToUcs(Flat(other));
+                GeoPoint2 pointed = ucs.ToUcs(at);
+                place = ucs.ToWorld(
+                    Math.Abs(pointed.X - held.X) > Math.Abs(pointed.Y - held.Y)
+                        ? new GeoPoint2(pointed.X, held.Y)
+                        : new GeoPoint2(held.X, pointed.Y)
+                );
             }
 
             var now = new GeoPoint3(place.X, place.Y, moved.Z);

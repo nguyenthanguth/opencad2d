@@ -327,6 +327,28 @@ namespace OpenCAD2D
                 var away = new GeoVector2(side.X - near.X, side.Y - near.Y);
                 double length = distance < 0.0 ? away.Length : distance;
 
+                // Through a point past an end of an open arc, ellipse, polyline or spline, where its nearest point is that end:
+                // the distance is that to the line tangent there, and the side the point stands of it, as AutoCAD measures it.
+                bool beyond = false;
+                GeoVector3 tangent = default;
+
+                if (distance < 0.0 && !straight && !curve.Closed)
+                {
+                    double slack = session.Tolerance.EqualPoint;
+
+                    if (near.DistanceTo(curve.StartPoint) <= slack || near.DistanceTo(curve.EndPoint) <= slack)
+                    {
+                        tangent = curve.GetFirstDerivative(near);
+                        double speed = Math.Sqrt(tangent.X * tangent.X + tangent.Y * tangent.Y);
+                        beyond = speed > 0.0;
+
+                        if (beyond)
+                        {
+                            length = Math.Abs(tangent.X * away.Y - tangent.Y * away.X) / speed;
+                        }
+                    }
+                }
+
                 if (!(length > session.Tolerance.EqualPoint))
                 {
                     return null;
@@ -335,13 +357,22 @@ namespace OpenCAD2D
                 switch (curve)
                 {
                     case DxfArc arc:
-                        made = arc.GetOffsetCurves(Outside(arc.Center, side, arc.Radius) ? length : -length);
+                        bool outsideArc = beyond
+                            ? away.X * (near.X - arc.Center.X) + away.Y * (near.Y - arc.Center.Y) > 0.0
+                            : Outside(arc.Center, side, arc.Radius);
+                        made = arc.GetOffsetCurves(outsideArc ? length : -length);
                         break;
                     case DxfCircle circle:
                         made = circle.GetOffsetCurves(Outside(circle.Center, side, circle.Radius) ? length : -length);
                         break;
                     case DxfEllipse ellipse:
-                        made = ellipse.GetOffsetCurves(OutsideEllipse(ellipse, side) ? length : -length);
+                        // Beyond an end the outer side is that of the normal that points away from the centre.
+                        bool outsideEllipse = beyond
+                            ? (away.X * tangent.Y - away.Y * tangent.X)
+                                * ((near.X - ellipse.Center.X) * tangent.Y - (near.Y - ellipse.Center.Y) * tangent.X)
+                                > 0.0
+                            : OutsideEllipse(ellipse, side);
+                        made = ellipse.GetOffsetCurves(outsideEllipse ? length : -length);
                         break;
                     default:
                         // A line goes to the left of its way above nought, a polyline and a spline to the right, seen from above.

@@ -1591,6 +1591,8 @@ namespace OpenCAD2D
                             curve is DxfLine
                             || curve is DxfArc
                             || curve is DxfPolyline
+                            || curve is DxfPolyline2d
+                            || curve is DxfPolyline3d
                             || curve is DxfEllipse
                             || curve is DxfSpline
                         )
@@ -1720,10 +1722,11 @@ namespace OpenCAD2D
                 case DxfArc arc:
                     parameter = atStart ? arc.StartParam - more / arc.Radius : arc.EndParam + more / arc.Radius;
                     break;
-                case DxfPolyline polyline:
-                    int segment = atStart ? 0 : polyline.NumberOfVertices - 2;
-                    double run =
-                        polyline.GetDistanceAtParameter(segment + 1) - polyline.GetDistanceAtParameter(segment);
+                case DxfPolyline _:
+                case DxfPolyline2d _:
+                case DxfPolyline3d _:
+                    int segment = atStart ? 0 : (int)Math.Round(curve.EndParam) - 1;
+                    double run = curve.GetDistanceAtParameter(segment + 1) - curve.GetDistanceAtParameter(segment);
 
                     if (!(run > eps))
                     {
@@ -1731,7 +1734,7 @@ namespace OpenCAD2D
                         return false;
                     }
 
-                    parameter = atStart ? -more / run : polyline.EndParam + more / run;
+                    parameter = atStart ? -more / run : curve.EndParam + more / run;
                     break;
                 case DxfEllipse ellipse:
                     parameter = EllipseReach(ellipse, atStart, more);
@@ -1874,8 +1877,9 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Puts the pieces kept of a curve in its place, one undo record: a line, an arc, a ray, a polyline, an elliptical arc or
-        /// a spline keeps its handle with the first piece where that is of its kind, as AutoCAD keeps the object, and the other
-        /// pieces are new; any other curve is erased and the pieces added.
+        /// a spline keeps its handle with the first piece where that is of its kind, as AutoCAD keeps the object, a circle cut
+        /// to an arc keeps it with the arc (AutoCAD 2021 leaves ARC:181 where CIRCLE:181 was), and the other pieces are new; any
+        /// other curve, a heavy 2D or a 3D polyline among them, is erased and the pieces added, as AutoCAD makes new ones.
         /// </summary>
         private static bool Replace(CadCommandContext c, string handle, List<DxfCurve> kept, string how)
         {
@@ -1883,14 +1887,18 @@ namespace OpenCAD2D
             CadSpace space = c.Document.FindSpace(handle);
             bool inPlace =
                 kept.Count > 0
-                && kept[0].GetType() == entity.GetType()
                 && (
-                    entity is DxfLine
-                    || entity is DxfArc
-                    || entity is DxfRay
-                    || entity is DxfPolyline
-                    || entity is DxfEllipse
-                    || entity is DxfSpline
+                    (
+                        kept[0].GetType() == entity.GetType()
+                        && (
+                            entity is DxfLine
+                            || entity is DxfArc
+                            || entity is DxfRay
+                            || entity is DxfPolyline
+                            || entity is DxfEllipse
+                            || entity is DxfSpline
+                        )
+                    ) || (entity is DxfCircle && kept[0] is DxfArc)
                 );
             var planned = new[]
             {
