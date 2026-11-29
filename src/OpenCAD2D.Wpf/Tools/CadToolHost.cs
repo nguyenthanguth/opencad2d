@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -277,7 +278,11 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>Ends every tool's process at once and closes the channel of the tools. Calling it again does nothing.</summary>
+        /// <summary>
+        /// Tells every tool's process to leave, so that its <c>@on_unload</c> functions run, waits for them for no more than
+        /// <see cref="StopAfter"/> altogether, then ends what is left at once and closes the channel of the tools. A tool in the middle
+        /// of a command is not waited for. Calling it again does nothing.
+        /// </summary>
         public void Dispose()
         {
             if (_disposed)
@@ -286,6 +291,13 @@ namespace OpenCAD2D.Wpf
             }
 
             _disposed = true;
+            List<CadToolProcess> leaving = _tools.Select(t => t.Leave()).Where(p => p != null).ToList();
+            var waited = Stopwatch.StartNew();
+
+            foreach (CadToolProcess process in leaving)
+            {
+                process.WaitForEnd(StopAfter - waited.Elapsed);
+            }
 
             foreach (CadFolderTool tool in _tools)
             {

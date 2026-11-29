@@ -20,7 +20,7 @@ from collections.abc import Callable, Iterable, Sequence
 from typing import Any, cast
 
 from ._drawing import Documents, Drawing, Entity, point3
-from ._remote import _RemoteBackend  # pyright: ignore[reportPrivateUsage]
+from ._remote import _RemoteBackend, tool_channel  # pyright: ignore[reportPrivateUsage]
 
 _net: Any = importlib.import_module("System")
 _geo: Any = importlib.import_module("GeometryHelper.Geometry")
@@ -255,11 +255,22 @@ def _refused(error: Any) -> ValueError:
     return ValueError(str(error.Message))
 
 
+def _setting_app() -> Any:
+    """The connection a setting is asked on: the runtime's own, or, on the thread of the snap finders, one of that thread's own,
+    for the runtime's connection is held while a command of the tool waits at a prompt and a finder must not wait for the user."""
+    assert runtime is not None
+    if not getattr(_finder, "active", False):
+        return runtime.app
+    app = getattr(_finder, "app", None)
+    if app is None:
+        app = _finder.app = tool_channel() or runtime.app
+    return app
+
+
 def get_setting(name: str) -> Any:
     """The value of a setting of this tool, asked of the app over the channel of the tools; it works in or out of a run."""
-    assert runtime is not None
     try:
-        return runtime.app.GetToolSetting(name)
+        return _setting_app().GetToolSetting(name)
     except (_remote.CadRemoteException, _net.ArgumentException) as error:
         raise _refused(error) from None
 
@@ -280,7 +291,7 @@ def put_setting(name: str, value: object) -> None:
     elif isinstance(value, str):
         wire = _net.String(value)
     try:
-        runtime.app.SetToolSetting(name, wire)
+        _setting_app().SetToolSetting(name, wire)
     except (_remote.CadRemoteException, _net.ArgumentException) as error:
         raise _refused(error) from None
 

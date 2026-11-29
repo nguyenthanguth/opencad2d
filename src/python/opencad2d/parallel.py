@@ -20,6 +20,7 @@ import importlib
 import math
 import multiprocessing
 import os
+import pickle
 import time
 import traceback
 from collections.abc import Callable, Iterable
@@ -91,9 +92,21 @@ def _call(function: Callable[[T, int], R], index: int, item: T, seed: int) -> Ou
     started = time.perf_counter()
     try:
         value = function(item, seed)
-    except Exception:  # noqa: BLE001  (every failure of an item is that item's result)
+    except KeyboardInterrupt:
+        raise
+    except BaseException:  # noqa: BLE001  (every failure of an item is that item's result, ``SystemExit`` too)
         return Outcome(index, seed, None, traceback.format_exc().rstrip(), time.perf_counter() - started)
     return Outcome(index, seed, value, None, time.perf_counter() - started)
+
+
+def _call_pooled(function: Callable[[T, int], R], index: int, item: T, seed: int) -> bytes:
+    """Runs one item in a worker of the pool and gives its ``Outcome`` pickled here, so that the caller unpickles it itself: a
+    value that pickles but cannot be rebuilt would else break the pool's own thread and every item still to come with it."""
+    outcome = _call(function, index, item, seed)
+    try:
+        return pickle.dumps(outcome)
+    except Exception as error:  # noqa: BLE001  (a value that does not pickle is that item's error)
+        return pickle.dumps(Outcome(index, seed, None, f"{type(error).__name__}: {error}", outcome.seconds))
 
 
 @dataclass
@@ -220,6 +233,19 @@ def _run_timed(
                     else:
                         lose(slot, "a worker process ended before it had an item" if slot.ready else "a worker process ended before it was ready")
                     continue
+                except Exception as error:  # noqa: BLE001  (a value that cannot be rebuilt here is that item's error; the pipe is framed, so the worker goes on)
+                    if slot.index is not None:
+                        outcomes[slot.index] = Outcome(
+                            slot.index,
+                            seeds[slot.index],
+                            None,
+                            f"{type(error).__name__}: {error}",
+                            time.monotonic() - slot.started,
+                        )
+                        slot.index = None
+                    else:
+                        lose(slot, "a worker process sent what could not be read")
+                    continue
                 if slot.index is None:
                     slot.ready = True
                 else:
@@ -260,10 +286,10 @@ def run_many(
     ``synth.generate(s)``) gives the same value for any ``workers`` and on every run. ``workers`` is the number of processes
     (None: one per core; never more than there are items or ``MAX_WORKERS``, 61, which Windows allows a pool, so a larger
     number is 61); 1 runs the items one after the other in the caller's process,
-    which starts no pool and loads nothing again. An item that raises is an ``Outcome`` with ``error`` and the others go on;
+    which starts no pool and loads nothing again. An item that raises (``SystemExit`` too) is an ``Outcome`` with ``error`` and the others go on;
     a worker that dies (the process killed, memory out) fails the items still waiting or running, each with an error, as the
     pool is gone with it, and keeps the values already collected. Ctrl+C (or any exception out of the call) cancels the items
-    not yet started and raises at once; those running finish in the background. The function, the items and the values must be picklable for ``workers`` above 1.
+    not yet started and raises at once; the items running are not waited for (a Ctrl+C typed in a console reaches the workers too). The function, the items and the values must be picklable for ``workers`` above 1.
 
     ``timeout`` is the seconds one item may take (None: no limit). An item that runs over it is an ``Outcome`` with an ``error`` that
     starts ``TimeoutError`` and ``seconds`` as long as it ran, its worker process is stopped and a new one takes its place, and the
@@ -298,17 +324,17 @@ def run_many(
     outcomes: list[Outcome[R]] = []
     pool = ProcessPoolExecutor(max_workers=count, mp_context=multiprocessing.get_context("spawn"), initializer=_start)
     try:
-        pending: list[Future[Outcome[R]] | Exception] = []
+        pending: list[Future[bytes] | Exception] = []
         for index, item in enumerate(listed):
             try:
-                pending.append(pool.submit(_call, function, index, item, seeds[index]))
+                pending.append(pool.submit(_call_pooled, function, index, item, seeds[index]))
             except Exception as error:  # noqa: BLE001  (the pool broke while items were being handed to it)
                 pending.append(error)
         for index, future in enumerate(pending):
             try:
                 if isinstance(future, Exception):
                     raise future
-                outcomes.append(future.result())
+                outcomes.append(pickle.loads(future.result()))
             except Exception as error:  # noqa: BLE001  (a worker that died, a value that does not pickle)
                 outcomes.append(Outcome(index, seeds[index], None, f"{type(error).__name__}: {error}", 0.0))
     except BaseException:

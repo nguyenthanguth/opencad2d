@@ -396,3 +396,27 @@ def wait():
     assert server.send("escape") == "DONE"
     tool.send({"op": "cancel", "run": run})
     assert tool.receive("ended")["run"] == run
+
+
+def test_a_finder_that_raises_with_a_lone_surrogate_in_its_message_does_not_end_the_snaps_of_the_tool(
+    start_tool: Started, tool_folder: Make, drawing: Any
+) -> None:
+    source = '''
+from opencad2d.cad import snap
+
+@snap("BAD")
+def bad(request):
+    raise ValueError("a file name \\udc80 of Windows")
+
+@snap("GOOD")
+def good(request):
+    return [(1.0, 2.0)]
+'''
+    tool, _, _ = start_tool(tool_folder("Surrogate", source))
+    tool.receive("ready")
+
+    (bad,) = _ask(tool, 1, [_circle(0, 0, 1)], ["BAD"])
+    (good,) = _ask(tool, 2, [_circle(0, 0, 1)], ["GOOD"])
+
+    assert bad["error"].startswith("BAD: ValueError: a file name ")
+    assert good == {"points": [[1.0, 2.0]]}

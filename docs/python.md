@@ -308,7 +308,7 @@ from GeometryHelper.Dxf import DxfEndCap
 no_cap = getattr(DxfEndCap, "None")      # int(no_cap) is 0; int(DxfEndCap.Round) is 1
 ```
 
-The library has 33 members so named: 29 `None`, 2 `True` and 2 `False`. The stubs leave them out and the generator lists
+The library has 36 members so named: 32 `None`, 2 `True` and 2 `False`. The stubs leave them out and the generator lists
 them, so an editor does not offer them and a `getattr` returns `Any`. A parameter named `from`, `with` or `except` (14
 of them) is written `from_` in the stubs and made positional-only, because that is the way pythonnet takes it:
 `line.ToLine(0.0, 10.0)` works, `line.ToLine(from_=0.0, to=10.0)` is a `TypeError`, and the editor says so first.
@@ -1613,9 +1613,9 @@ keeps: the fonts the renderer scans, the SkiaSharp library it loads at its first
 built; none of it is shared, so every worker pays the first-call cost once (0.35 s for the first picture, see
 [Rendering without a window](#what-it-costs)). A render draws one picture at a time in a process, the renderer's caches not being
 locked against two threads, which is why the work is spread over processes. The function, the items and the values it returns must
-be picklable (a function at the top of a module, not a lambda); a value that is not is the error of its item, and the others go on.
+be picklable (a function at the top of a module, not a lambda); a value that is not, or that the caller cannot rebuild, is the error of its item, and the others go on; an item that calls `sys.exit` is its error too, in every mode.
 `timeout=` (seconds, above 0) limits one item: an item that runs over it is an `Outcome` whose `error` starts `TimeoutError` and whose `seconds` is how long it ran, its worker process is stopped and a new one takes its place, and the other items go on with the results still in the order of the items. The time counts from the moment a worker that has loaded .NET starts the item, and a run with a `timeout` uses worker processes even for `workers=1` (a limit on a process), so the function must be picklable (a lambda raises at once; the items and values that are not are the errors of their items). Ctrl+C stops the workers, running items and all, and raises at once. A worker that ends or says nothing outside an item (it has `parallel.START_TIMEOUT`, 120 s, to load .NET and say it is ready) is replaced, and after 3 such the items not yet sent are an `Outcome` with a `WorkerStartError` each and the call returns what it has instead of raising. `timeout` must be a finite number above 0 (`math.inf` is refused: leave it out for no limit). `workers=1` starts no pool and runs in the calling process, and `workers=None` takes one process for each core. A run never uses more processes than there are items or than 61, the most Windows lets a pool
-have, so `workers=100` is 61. Ctrl+C cancels the items not yet started and raises at once; those running finish in the background. The cost is the start of the pool: each worker needs about a second to start .NET, all of them at once, so it pays from tens
+have, so `workers=100` is 61. Ctrl+C cancels the items not yet started and raises at once; the items running are not waited for (a Ctrl+C typed in a console reaches the workers too, so they may end with it). The cost is the start of the pool: each worker needs about a second to start .NET, all of them at once, so it pays from tens
 of items on. Making 240 drawings with their pictures and COCO labels (`synth.generate(seed, crowding, image=...)`)
 took 16.1 s with `workers=1` and 6.7 s with `workers=4` on .NET 8, on a machine other builds were using, with the same 240 results.
 
@@ -1673,8 +1673,8 @@ not installed there, as the app brings its own copy of the package. [Python comm
 
 The wheel carries the stubs of the library, so an editor completes the .NET names and checks a script that uses them. They
 are a PEP 561 stub package per top-level namespace, `GeometryHelper-stubs` and `OpenCAD2D-stubs` (an `__init__.pyi` for each
-of the 18 namespaces of the two libraries), and `System-stubs`, the few BCL classes the library's signatures name, as pythonnet spells them: `System.Array[T]`,
-`System.Collections.Generic.List[T]`, `System.Action[...]`. They hold 827 types and 18 792 members (a member is one stub
+of the 19 namespaces of the two libraries), and `System-stubs`, the few BCL classes the library's signatures name, as pythonnet spells them: `System.Array[T]`,
+`System.Collections.Generic.List[T]`, `System.Action[...]`. They hold 938 types and 19 547 members (a member is one stub
 entry, each overload once), and the summary of each type and member as its docstring, so hovering `GeoPoint3(` in Pylance
 shows its overloads and what each does. A class written in several files shows all its summaries joined in the hover.
 The same text is on the docs site as the [Python API](../docfx/python-api/index.md), a page for each type with
@@ -1702,8 +1702,8 @@ What the stubs say, so that the editor and pythonnet agree:
 - an optional parameter whose default is null takes `None` (152 more parameters than before);
 - an enum is made from a number, `DxfEraseFlags(3)`;
 - a `[Flags]` enum has `|`, `&`, `^` and `~`, a plain enum none;
-- the 33 members named as Python keywords are left out, and a parameter named so is `from_`, positional-only;
-- two .NET types are written `Any`, `System.Double[,]` and `System.Xml.Linq.XDocument`.
+- the 36 members named as Python keywords are left out, and a parameter named so is `from_`, positional-only;
+- three .NET types are written `Any`, `System.Double[,]`, `System.Threading.Tasks.Task` and `System.Xml.Linq.XDocument`.
 
 pyright and Pylance find the stubs when the editor uses the virtual environment the wheel is installed in. The one setting
 to make: the stubs have no source, because pythonnet makes the module at run time, so every import of one warns

@@ -1,7 +1,8 @@
 """Fixtures of the tool suite: the process of a Python tool (``python -m opencad2d.tool``) driven as the app drives it.
 
-The tool process runs on coreclr only (the app starts every tool with ``OPENCAD2D_RUNTIME=coreclr``), so the suite is skipped
-on the other runtime. The app is the headless test server of the remote suite: it opens the private channel of the tools
+The tool process runs on the runtime under test (``OPENCAD2D_RUNTIME``): the app starts a tool with ``OPENCAD2D_RUNTIME=auto``,
+which is .NET 8 or later where it is installed and else the .NET Framework 4.8 of Windows, so the suite runs on both. The app is
+the headless test server of the remote suite: it opens the private channel of the tools
 (``tools``) and begins the run of a command (``run``); the test plays the part of the app's tool host, which writes the
 control messages (``run``, ``cancel``, ``unload``) on the anonymous pipe the process was started with and reads what it says
 back (``ready``, ``ended``). The server, its clients and the drawing are the remote suite's own fixtures.
@@ -32,16 +33,6 @@ server = _remote.server
 connect = _remote.connect
 app = _remote.app
 drawing = _remote.drawing
-
-
-def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
-    """The tool process runs on coreclr whatever the library under test: it is skipped for netfx."""
-    if os.environ.get("OPENCAD2D_RUNTIME") == "coreclr":
-        return
-    skip = pytest.mark.skip(reason="a tool runs on coreclr only (OPENCAD2D_RUNTIME=coreclr)")
-    for item in items:
-        if Path(str(item.fspath)).parent == Path(__file__).resolve().parent:
-            item.add_marker(skip)
 
 
 @pytest.fixture
@@ -77,7 +68,7 @@ def start_tool(server: Any) -> Iterator[Callable[..., tuple[ToolProcess, str, st
             {
                 "PYTHONUTF8": "1",
                 "PYTHONUNBUFFERED": "1",
-                "OPENCAD2D_RUNTIME": "coreclr",
+                "OPENCAD2D_RUNTIME": os.environ["OPENCAD2D_RUNTIME"],
                 "OPENCAD2D_TOOL_PIPE": pipe,
                 "OPENCAD2D_TOOL_TOKEN": token,
             }

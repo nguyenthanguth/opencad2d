@@ -20,7 +20,7 @@ summary only. The .NET reference is the full text, this reference is the shape o
 - A `params` array is an overload with a list and an overload with `*name`: `GeoPolygon2(a, b, c)` and
   `GeoPolygon2([a, b, c])` both work.
 - A parameter named as a Python keyword (`from`, `with`, `except`) is written `from_` and takes its argument by position
-  only. The 33 members named `None`, `True` or `False` are left out of the pages, as they are of the stubs: read them
+  only. The 36 members named `None`, `True` or `False` are left out of the pages, as they are of the stubs: read them
   with `getattr(DxfEndCap, "None")`. See
   [members named None, True or False](../../docs/python.md#members-named-none-true-or-false).
 - A property is read and set without parentheses. A property shown with a setter can be assigned.
