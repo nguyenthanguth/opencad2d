@@ -4,6 +4,9 @@ Older versions, from 2.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** A Python tool whose packages could not be installed no longer leaves a half-made venv behind: deleting it is tried again,
+  five times in 1.5 s, where a virus scanner or the indexer still holds a file of the pip run that has just ended (a single try that
+  failed left the folder in place).
 - **FIXED.** A save no longer writes over the drawing in place: the file is written to a temporary file beside it (`plan.dxf.<guid>.tmp`)
   and put in the place of the old one only when whole, so that a disk that fills, a share that drops or a crash part way leaves the old
   file as it was (the old way left a truncated file and no other copy). Where the replace is refused (a file another program holds) the

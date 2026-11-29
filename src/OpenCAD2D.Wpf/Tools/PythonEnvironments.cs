@@ -722,17 +722,34 @@ namespace OpenCAD2D.Wpf
             return string.Join("\n", lines.Skip(from).Select(l => l.TrimEnd())).Trim();
         }
 
-        private static void Discard(string folder)
+        /// <summary>Deletes a folder that is not kept. A file of the pip run that has just ended may be held for a moment (by a virus scanner or the indexer), so a delete that fails is tried again, five times in 1.5 s; one that still fails leaves the folder.</summary>
+        internal static void Discard(string folder)
         {
-            try
+            for (int attempt = 0; ; attempt++)
             {
-                if (Directory.Exists(folder))
+                try
                 {
-                    Directory.Delete(folder, true);
+                    if (Directory.Exists(folder))
+                    {
+                        Directory.Delete(folder, true);
+                    }
+
+                    return;
+                }
+                catch (Exception exception)
+                    when (attempt < 5 && (exception is IOException || exception is UnauthorizedAccessException))
+                {
+                    System.Threading.Thread.Sleep(50 << attempt);
+                }
+                catch (IOException)
+                {
+                    return;
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    return;
                 }
             }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
         }
     }
 
