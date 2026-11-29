@@ -116,6 +116,19 @@ namespace OpenCAD2D
             int row,
             int column,
             string fieldCode
+        ) => InsertField(document, handle, row, column, fieldCode, null);
+
+        /// <summary>
+        /// <see cref="InsertField(CadDocument, string, int, int, string)"/> for a command's session: the new field reads a system
+        /// variable through <paramref name="variable"/> (<c>CDATE</c> in <c>%&lt;\AcDiesel $(getvar,cdate)&gt;%</c>) as the session holds it.
+        /// </summary>
+        internal static CadEditResult InsertField(
+            CadDocument document,
+            string handle,
+            int row,
+            int column,
+            string fieldCode,
+            Func<string, string> variable
         )
         {
             if (fieldCode == null)
@@ -149,8 +162,15 @@ namespace OpenCAD2D
                 return CadEditResult.Refuse("The words " + fieldCode + " are not one field.");
             }
 
-            return Edit(document, handle, "Insert field", CellName(row, column), fieldCode, t =>
-                t.SetFieldCode(row, column, 0, fieldCode.Trim())
+            return Edit(
+                document,
+                handle,
+                "TABLEDIT",
+                "Insert field",
+                CellName(row, column),
+                fieldCode,
+                t => t.SetFieldCode(row, column, 0, fieldCode.Trim()),
+                variable
             );
         }
 

@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using Xunit;
@@ -459,23 +460,110 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("20261117.032105000", text.TextString);
         }
 
+        private const string ExpertField = "%<\\AcDiesel $(getvar,expert)>%";
+
+        private static CadCommandSession SessionHolding(CadDocument document, string value)
+        {
+            CadCommandSession session = Session(document);
+            Run(session, "SETVAR", "EXPERT", value);
+            return session;
+        }
+
         [Fact]
-        public void ADieselFieldOfASessionVariable_IsWorkedOutAgainByREGEN_AndNeverShowsTheErrorWords()
+        public void ADieselFieldOfASessionVariable_IsWorkedOutAgainByREGEN_WithTheValueTheSessionHoldsThen()
         {
             CadDocument document = OneText(out DxfDBText text);
-            CadCommandSession session = Session(document);
-            CadFields.Set(
-                text,
-                "%<\\AcDiesel $(getvar,cdate)>%",
-                CadCommands.FieldContext(session, CadFieldContexts.Demand)
-            );
-            string first = text.TextString;
-            Assert.DoesNotContain("??", first);
-            Assert.Matches(@"^\d{8}\.\d{6}$", first);
+            CadCommandSession session = SessionHolding(document, "1");
+            CadFields.Set(text, ExpertField, CadCommands.FieldContext(session, CadFieldContexts.Demand));
+            Assert.Equal("1", text.TextString);
 
+            Run(session, "SETVAR", "EXPERT", "3");
+            Assert.Equal("1", text.TextString);
             Run(session, "REGEN");
 
-            Assert.Matches(@"^\d{8}\.\d{6}$", text.TextString);
+            Assert.Equal("3", text.TextString);
+        }
+
+        [Fact]
+        public void ADieselFieldOfASessionVariable_IsWorkedOutAgainByAPlot_WithTheValueTheSessionHoldsThen()
+        {
+            CadDocument document = OneText(out DxfDBText text);
+            CadCommandSession session = SessionHolding(document, "1");
+            CadFields.Set(text, ExpertField, CadCommands.FieldContext(session, CadFieldContexts.Demand));
+            CadFields.SetEval(document.Database, 31);
+
+            Run(session, "SETVAR", "EXPERT", "3");
+            session.Request("-PLOT", document);
+
+            Assert.Equal("3", text.TextString);
+        }
+
+        [Fact]
+        public void AnAttributeDefinitionDefaultThatIsADieselFieldOfASessionVariable_ShowsTheValue()
+        {
+            CadDocument document = CadDocument.From(CadTemplate.CreateMetric(), "attdef.dxf");
+            CadCommandSession session = SessionHolding(document, "4");
+
+            Run(session, "-ATTDEF", Enter, "grid", "Grid letter", ExpertField, "J", "MC", P(100, 100), "3.5", "0");
+
+            DxfAttributeDefinition definition = Assert.Single(All<DxfAttributeDefinition>(document.ModelSpace));
+            Assert.Equal("4", definition.TextString);
+        }
+
+        [Fact]
+        public void AnAttributeValueTypedInTheEnhancedAttributeEditorAsADieselFieldOfASessionVariable_ShowsTheValue()
+        {
+            CadDocument document = CadDocument.From(CadTemplate.CreateMetric(), "eattedit.dxf");
+            CadCommandSession session = SessionHolding(document, "4");
+            Run(session, "-ATTDEF", Enter, "grid", "Grid letter", "A", "J", "MC", P(100, 100), "3.5", "0");
+            string[] objects = document.ModelSpace.Block.Select(e => e.Handle).ToArray();
+            Run(session, "-B", "GB", P(100, 70), objects, Enter);
+            Run(session, "-I", "GB", P(0, 0), Enter, Enter, Enter, "C");
+            int asked = 0;
+            session.UiRequested += (sender, e) =>
+            {
+                if (e.Name == "EATTEDIT")
+                {
+                    var request = (CadAttributeEditRequest)e.Payload;
+
+                    if (asked++ == 0)
+                    {
+                        request.Rows[0].Value = ExpertField;
+                        request.Action = CadDialogAction.Apply;
+                    }
+                    else
+                    {
+                        request.Action = CadDialogAction.Ok;
+                    }
+
+                    e.Handled = true;
+                }
+            };
+
+            Run(session, "EATTEDIT", new[] { Assert.Single(All<DxfBlockReference>(document.ModelSpace)).Handle });
+
+            DxfBlockReference insert = Assert.Single(All<DxfBlockReference>(document.ModelSpace));
+            Assert.Equal("4", insert.AttributeCollection.Single().TextString);
+        }
+
+        [Fact]
+        public void AFieldInsertedInATableCellThroughASession_ReadsTheSessionsVariables()
+        {
+            CadDocument document = Metric();
+            string handle = Schedule(document);
+            CadCommandSession session = SessionHolding(document, "4");
+
+            CadEditResult result = CadTableEditor.InsertField(
+                document,
+                handle,
+                2,
+                2,
+                ExpertField,
+                CadCommands.VariableLookup(session)
+            );
+
+            Assert.True(result.Succeeded, result.Message);
+            Assert.Equal("4", Table(document, handle).TextString(2, 2));
         }
 
         [Fact]

@@ -10,8 +10,9 @@ Older versions, from 2.1.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   an error, not a text comparison), `and`, `or` and `xor` work bit by bit (`$(and,6,3)` is 2, it was 1), a number is the longest one at the
   start of the text (`1abc` is 1, an exponent has two digits so `1e400` is 1e40), and a name is taken as typed (` strlen` is no function);
   `$(fix,1e20)` is -2147483648 as AutoCAD's. A result from 1E16 up is written with eight places and an exponent (`$(*,1e9,1e9)` is
-  `1.00000000E+18`) and one beyond a double is the error text. A DIESEL field of a variable the drawing's header lacks (`$(getvar,cdate)`)
-  keeps its words at open and save, and REGEN and plotting read the session's variables; `loginname` is the login.
+  `1.00000000E+18`) and one beyond a double is the error text (AutoCAD writes `0.00000000E+99`). A DIESEL field of a variable the drawing's header lacks (`$(getvar,cdate)`)
+  keeps its words at open and save, and REGEN, plotting, ATTDEF, the attribute editors and Insert Field in a table cell read the session's variables
+  (a new field shows the date, as AutoCAD does); `loginname` is the login.
 - **FIXED.** A data link that grows or shrinks its table (Update, Link Cell) moves the references of the table's formulas with the
   rows and columns it adds or takes out, as inserting and deleting a row or column does (a formula that read A6 reads A8 after two rows
   are added above it).

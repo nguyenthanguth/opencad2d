@@ -3122,8 +3122,8 @@ variable that does not exist `$(getvar,nosuch)` is `" $(GETVAR,??) "`, a divisio
 argument are empty. A number is the longest one at the start of the text (`1abc` is 1) and an exponent has two digits (`1e400` is 1e40, so
 `$(+,1e400,1)` is `"1.00000000E+40"`); `and`, `or` and `xor` work bit by bit (`$(and,6,3)` is 2). From 1E16 up a result is written with
 eight places and an exponent (`$(*,1e9,1e9)` is `"1.00000000E+18"`), and one beyond a double (`$(*,1e99,1e99,1e99,1e99)`) is the error text
-`" $(*,??) "`. In a field, where no session is asked for the system variables (the drawing opened or saved, a table cell), a `getvar` of one
-the drawing's header lacks (`cdate`) leaves the field showing the words it had; REGEN and plotting ask the session, and `loginname` is the
+`" $(*,??) "` (AutoCAD writes `"0.00000000E+99"`). In a field, where no session is asked for the system variables (the drawing opened or saved, a table cell), a `getvar` of one
+the drawing's header lacks (`cdate`) leaves the field showing the words it had (a new one, with no words yet, shows the error text); REGEN, plotting, the attribute dialogs and Insert Field in a table cell ask the session, and `loginname` is the
 login.
 `(menugroup "ACAD")` and `(vmon)` give `nil`; a non-string is `bad argument type: stringp`. `(getcname "LINE")` is `"_LINE"` and
 `(getcname "_LINE")` is `"LINE"` (capitals, the dot dropped), `nil` for an alias (`"L"`), a name no command has and a routine's `c:` command.
