@@ -686,6 +686,17 @@ namespace OpenCAD2D
 
                         foreach (DxfEntity copy in copies)
                         {
+                            // A dimension's copy draws with the original's anonymous picture, which the copy's move would leave
+                            // where it is: it is given a picture of its own, which moves with it, as COPY gives one.
+                            if (
+                                copy is DxfDimension dimension
+                                && dimension.DimBlock != null
+                                && dimension.DimBlock.IsAnonymous
+                            )
+                            {
+                                CopyPicture(s.Database, dimension, dimension.DimBlock);
+                            }
+
                             copy.TransformBy(into);
                         }
                     }

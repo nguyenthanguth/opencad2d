@@ -381,7 +381,7 @@ store it so. In a UCS other than the world's the block is defined in the axes of
 from (0, 0) to (10, 0), the objects turned back about the base point, and the reference that Convert to block leaves, like one put in that
 UCS at rotation 0, is turned by the UCS (rotation 90) so that the objects stand where they were drawn. A file WBLOCK writes holds
 its objects in the UCS axes with the base point at its origin (its INSBASE is nought), so the file inserted in the world shows them
-as they were drawn in the UCS. A block made before this, by the presenter, keeps the point chosen as its base point, and draws as it did. A selection
+as they were drawn in the UCS. A dimension is copied into the block with a picture of its own, moved with it. A block made before this, by the presenter, keeps the point chosen as its base point, and draws as it did. A selection
 holding an object the library cannot move (a 3DSOLID, a BODY, a surface, a mesh or a proxy; a REGION whose ACIS data it reads and an MLINE whose style the drawing has it can, one it cannot read or without its style it cannot) is
 kept as it stands, with the point chosen as the block's own base point, and in a UCS whose axes are not the world's the command says so: `A 3DSOLID cannot be turned to the axes of the UCS: the
 block is defined in the world axes.` WBLOCK of such a selection writes the file with the objects as they stand, the base point chosen (or the block's own) kept as the file's INSBASE where the objects cannot be moved to its origin (in the world UCS too, without a word), and says the world axes once where it also makes the block (Convert to block). A name in use asks `Block "GHB3" already exists. Redefine it? [Yes/No] <N>:`, and `?` asks `Enter block(s) to list <*>:` (names or

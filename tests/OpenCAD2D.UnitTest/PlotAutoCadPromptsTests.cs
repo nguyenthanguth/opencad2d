@@ -101,6 +101,20 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void DashPageSetup_ShowsTheEmptyDefaultsOfTheViewAndTheStyleTable_AsAutoCadWritesThem_AndAsksNoPageSetupName()
+        {
+            // AutoCAD 2021 (probe s1 of the Q2b batch): -PAGESETUP asks the device first, then the same prompts as the detailed -PLOT.
+            CadDocument document = PlotTests.Plan();
+            CadCommandSession session = Session(document);
+            Run(session, "-PAGESETUP", Enter, Enter, Enter, Enter, Enter, "View");
+            Assert.Equal("Enter view name <>:", session.PromptText);
+
+            session = Session(document);
+            Run(session, "-PAGESETUP", Enter, Enter, Enter, Enter, Enter, "Extents", "Fit", "Center", "Y");
+            Assert.Equal("Enter plot style table name or [?] (enter . for none) <>:", session.PromptText);
+        }
+
+        [Fact]
         public void TheLastTwoPrompts_HaveTheOneLetterDefaultsOfAutoCad()
         {
             CadDocument document = PlotTests.Plan();

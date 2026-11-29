@@ -256,5 +256,106 @@ namespace OpenCAD2D.UnitTest
             Near(new GeoPoint3(105, 50, 0), Assert.Single(block.OfType<DxfLine>()).StartPoint);
             Near(new GeoPoint3(110, 60, 0), Assert.Single(block.OfType<DxfCircle>()).Center);
         }
+
+        /// <summary>A metric drawing with a DIMLINEAR from (100, 0) to (160, 0) at (130, -20), drawn by the anonymous block of its own.</summary>
+        private static CadDocument WithDimension()
+        {
+            CadDocument document = CadDocument.From(CadTemplate.CreateMetric(), "dim.dxf");
+            Run(Start(document), "DIMLINEAR", P(100, 0), P(160, 0), P(130, -20));
+            Assert.NotNull(Assert.Single(All<DxfDimension>(document.ModelSpace)).DimBlock);
+            return document;
+        }
+
+        private static System.Collections.Generic.List<string> Drawn(CadDocument document) =>
+            PreviewTests
+                .Shapes(document.GetDisplay(document.ModelSpace).Items)
+                .OrderBy(x => x, StringComparer.Ordinal)
+                .ToList();
+
+        [Theory]
+        [InlineData("105,50", false)]
+        [InlineData("37.3,-12.9", false)]
+        [InlineData("105,50", true)]
+        [InlineData("0,0", true)]
+        public void ADimensionConvertedToABlock_IsDrawnWhereItWas_WhateverTheBasePoint_AlsoInATurnedUcs(
+            string basePoint,
+            bool turned
+        )
+        {
+            CadDocument document = WithDimension();
+            CadCommandSession session = Start(document);
+
+            if (turned)
+            {
+                Run(session, "UCS", "Z", "90");
+            }
+
+            System.Collections.Generic.List<string> before = Drawn(document);
+
+            Run(session, "-BLOCK", "BB", "mOde", "Convert to block", basePoint, Handles(document), Enter);
+
+            Assert.Single(All<DxfBlockReference>(document.ModelSpace));
+            Assert.Equal(before, Drawn(document));
+        }
+
+        [Fact]
+        public void ADimensionKeptByRetain_HasAPictureOfItsOwnInTheBlock_AndTheOriginalIsDrawnAsItWas()
+        {
+            CadDocument document = WithDimension();
+            CadCommandSession session = Start(document);
+            System.Collections.Generic.List<string> before = Drawn(document);
+
+            Run(session, "-BLOCK", "BB", "mOde", "Retain", "105,50", Handles(document), Enter);
+
+            DxfDimension original = Assert.Single(All<DxfDimension>(document.ModelSpace));
+            DxfDimension copy = Assert.Single(document.Database.BlockTable["BB"].OfType<DxfDimension>());
+            Assert.NotEqual(original.DimBlock.Name, copy.DimBlock.Name);
+            Assert.Equal(before, Drawn(document));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void WriteBlockOfADimension_WritesItsPictureFromTheBasePoint_AlsoInATurnedUcs(bool turned)
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "gh-q2b-" + Guid.NewGuid().ToString("N"));
+
+            try
+            {
+                CadDocument document = WithDimension();
+                CadCommandSession session = Start(document);
+                string file = Path.Combine(folder, "d1.dxf");
+
+                if (turned)
+                {
+                    Run(session, "UCS", "Z", "90");
+                }
+
+                System.Collections.Generic.List<string> drawn = Drawn(document);
+
+                // The base point typed in the UCS: the world (105, 50) either way.
+                Run(session, "-WBLOCK", file, Enter, turned ? "50,-105" : "105,50", Handles(document), Enter);
+
+                // Inserted at the base point in the same UCS, the file shows the dimension where it was drawn.
+                CadDocument other = CadDocument.From(CadTemplate.CreateMetric(), "other.dxf");
+                CadCommandSession placing = Start(other);
+
+                if (turned)
+                {
+                    Run(placing, "UCS", "Z", "90");
+                }
+
+                Run(placing, "-INSERT", "d1=" + file, turned ? "50,-105" : "105,50", "1", "1", "0");
+                Assert.Single(All<DxfBlockReference>(other.ModelSpace));
+                Assert.Equal(drawn, Drawn(other));
+            }
+            finally
+            {
+                if (Directory.Exists(folder))
+                {
+                    Directory.Delete(folder, true);
+                }
+            }
+        }
     }
 }

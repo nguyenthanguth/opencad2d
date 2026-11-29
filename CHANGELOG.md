@@ -12,10 +12,14 @@ Older versions, from 2.1.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   objects are turned back to its axes as before, from the base point. A file WBLOCK writes was already so (its INSBASE is nought). A
   selection holding an object the library cannot move (a 3DSOLID and the like) keeps the old way, the objects as they stand and
   the point chosen as the block's base point. Blocks already in a drawing are not changed; the DXF of a block made now differs from
-  what an earlier version wrote, and draws the same.
-- **CHANGED.** -PLOT writes `<>` where AutoCAD does while nothing is chosen: `Enter a page setup name <>:`, `Enter view name <>:` and
-  `Enter plot style table name or [?] (enter . for none) <>:` (the last read `<.>`, the first two had no brackets); Enter still takes
-  nothing. A table the layout has, or a view the page setup names, stands in the brackets as before.
+  what an earlier version wrote, and draws the same. A dimension in the selection is copied into the block with a picture block of its
+  own, moved with it (as COPY does); its copy shared the original's picture, which the move left where it was, so a dimension
+  blocked from a base point off the origin (or in a turned UCS) was drawn shifted by the base point.
+- **CHANGED.** -PLOT, -PAGESETUP and -EXPORT write `<>` where AutoCAD does while nothing is chosen (checked in its console): -PLOT's
+  `Enter a page setup name <>:`, and `Enter view name <>:` and `Enter plot style table name or [?] (enter . for none) <>:` in -PLOT
+  and -PAGESETUP (-EXPORT's Pdf asks the second after its detailed configuration; -PAGESETUP asks no page setup name). The style table
+  prompt read `<.>` and the other two had no brackets; Enter still takes nothing. A table the layout has, or a view the page setup
+  names, stands in the brackets as before.
 - **CHANGED.** Recent Input of the Command menu follows AutoCAD 2021 as measured in its window: it keeps 20 entries (it kept 10),
   stores a point as the absolute point it gave in the drawing's units however it was given (`@10,0` after `1,1` is `11.0000,1.0000`
   where it showed `@10.0000,0.0000`), keeps the points picked on the canvas too (it kept none), and offers nothing at Select
