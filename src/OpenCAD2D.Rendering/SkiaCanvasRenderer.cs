@@ -173,6 +173,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
+            CadImageCache.BeginPass();
             Affine2 m = page.DrawingToSheet.Then(sheetToCanvas);
             DisplayBox drawn = DisplayBox.Empty;
 
@@ -956,6 +957,7 @@ namespace OpenCAD2D.Wpf
                 throw new ArgumentNullException(nameof(document));
             }
 
+            CadImageCache.BeginPass();
             canvas.Clear(Color(space.IsBlockEditor ? options.BlockEditorBackground : options.Background, 255));
             DisplayList2 list = document.GetDisplay(space);
             Affine2 m = view.DrawingToScreen;

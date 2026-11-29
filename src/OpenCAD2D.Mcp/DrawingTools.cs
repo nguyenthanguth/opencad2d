@@ -83,13 +83,15 @@ namespace OpenCAD2D.Mcp
 
         [McpServerTool(Name = "save", ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = false)]
         [Description(
-            "Saves the drawing to its own file, or to the path given (a name ending in .dwg is a DWG, any other a DXF), which it is known by from then on and which clears the drawing's modified mark. It is the only tool that writes the drawing's own file; save_as, plot_pdf, export_svg, export_to_file and dump_drawing write other files and leave the drawing as it is."
+            "Saves the drawing to its own file, or to the full path given (a name ending in .dwg is a DWG, .dwt a DWG drawing template, .dxf or a name with no extension a DXF, any other extension is refused), which it is known by from then on and which clears the drawing's modified mark. A file that is there (a plot, another drawing) is refused unless overwrite is true. It is the only tool that writes the drawing's own file; save_as, plot_pdf, export_svg, export_to_file and dump_drawing write other files and leave the drawing as it is."
         )]
         public DrawingResult Save(
-            [Description("Where to save it; leave out to save to the drawing's own file.")] string path = null
+            [Description("The full path to save it to; leave out to save to the drawing's own file.")]
+                string path = null,
+            [Description(OverwriteText)] bool overwrite = false
         ) => _session.Run("save", true, drawing =>
             {
-                drawing.Save(path);
+                drawing.Save(string.IsNullOrEmpty(path) ? null : McpKit.SaveTarget(path, overwrite, drawing.Path));
                 return Describe(drawing);
             });
 

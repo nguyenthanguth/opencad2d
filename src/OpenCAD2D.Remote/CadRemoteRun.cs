@@ -179,7 +179,7 @@ namespace OpenCAD2D.Remote
                         list.Add(number.ToString(CultureInfo.InvariantCulture));
                         break;
                     case double number:
-                        list.Add(number.ToString("R", CultureInfo.InvariantCulture));
+                        list.Add(RemoteJson.Number(number));
                         break;
                     case GeoPoint2 point:
                         list.Add(new JsonObject().Set("x", point.X).Set("y", point.Y));

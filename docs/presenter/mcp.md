@@ -63,7 +63,12 @@ opened stops it with exit code 1. `OpenCAD2D.Mcp.exe --help` lists the options a
 With neither, no drawing is open: the agent calls `open_drawing` with a path, or `new_drawing`. With `--attach` the drawing
 is the one the user has active (or the one `open_drawing` or `new_drawing` opened in the app); `--pid <n>` picks one of
 several running apps, otherwise the one activated last is used. The app is looked for when the first tool is called, so the
-server may be started before the app is.
+server may be started before the app is. When the app is closed and started again (a new process, a new pipe), the next tool
+call finds that the process it worked with is gone and looks for the app once more. It does not go on with the new app
+unannounced, as the drawing it chose is not there and the new app's active drawing is another one: that call is refused with
+"OpenCAD2D was restarted ... open it again with open_drawing", and the next call works with the new app. An app that refuses a
+request as busy (waiting for a pick) is still the same app: the drawing chosen is kept. A server started with `--pid` is for
+that process alone and says so when it is gone.
 
 ## Safety
 
@@ -75,6 +80,13 @@ server may be started before the app is.
 - Files are written by `save` (the drawing's own file, which is in the folder it was opened from, or the path the agent gives
   it), by `save_as`, `plot_pdf`, `export_svg` and `export_to_file` (the path the agent gives; a file that
   is there is refused unless `overwrite` is true), and by `dump_drawing`, which writes only inside the debug folder.
+  `save` with a path is guarded as the others are: only `.dxf`, `.dwg` and `.dwt` (a template, written as a DWG; `.dxf` is added where there is no extension; a
+  `.pdf`, a `.txt` or any other is refused), and a file that is there (the plot of the sheet, another drawing) is refused
+  unless `overwrite` is true. The drawing's own file needs no `overwrite`: that is what `save` is for.
+- A path the agent gives is a full path (`C:\plans\A-101.dxf`). A relative one is refused, with a sentence that asks for a
+  full path, as it would be read from the folder the client started the server in, which neither the agent nor the user chooses.
+  (The one exception is `compare_drawings`, which first looks for a bare file name in the debug folder, as `dump_drawing` names
+  its files.)
   `render_png` makes its picture in memory (a temporary file under the system's temporary folder, deleted at once). Every
   other tool, the measuring, scoring and export tools included, writes nothing. Two read files by the path the agent gives:
   `check_standard` (a standard given as the path of a `.json` file) and `compare_drawings` (a DXF or DWG file, or a
@@ -115,7 +127,7 @@ tools act on handles wherever they are.
 |---|---|
 | `open_drawing(path, discard=)` | opens a DXF or DWG file as the drawing the tools work on |
 | `new_drawing(discard=)` | makes a blank drawing (AutoCAD 2013 format, layer 0 only) |
-| `save(path=)` | saves to the drawing's file, or to `path` (a name ending in `.dwg` is written as a DWG, any other as a DXF), which it is known by from then on. The only tool that writes the drawing's own file |
+| `save(path=, overwrite=)` | saves to the drawing's file, or to the full path `path` (a name ending in `.dwg` is written as a DWG, `.dwt` as a DWG drawing template, `.dxf` or no extension as a DXF; any other extension is refused), which it is known by from then on. A file that is there is refused unless `overwrite` is `true`. The only tool that writes the drawing's own file |
 | `info(layout=)` | name, file, units, layouts, the box everything of the layout is drawn in, the entity count of each kind |
 | `list_layers`, `list_text_styles`, `list_dimension_styles`, `list_blocks` | the names the drawing has, with their key settings (`list_blocks` gives the blocks an INSERT can place: no layouts, anonymous blocks, external references or `xref\|block` records) |
 | `query_entities(kinds=, layers=, box=, layout=, page=, page_size=)` | handle, kind, layer, key geometry and drawn box of each entity, in the order the drawing draws them |

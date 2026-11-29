@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.IO;
 using System.IO.Pipes;
+using System.Threading;
 
 namespace OpenCAD2D.Remote
 {
@@ -43,6 +44,13 @@ namespace OpenCAD2D.Remote
 
         /// <summary>The time a connection waits for the app to take it, in milliseconds.</summary>
         public int ConnectTimeout { get; set; } = 5000;
+
+        /// <summary>
+        /// The time a request has to be sent and answered by the app, in milliseconds; 0, the default, waits for as long as the app
+        /// takes (a long command is run before it answers). When it runs out, the pipe is closed and the request fails as a lost
+        /// connection.
+        /// </summary>
+        public int ReadTimeout { get; set; }
 
         /// <summary>The run every request is made inside, as the tools channel names it; 0 for none.</summary>
         public long RunId { get; set; }
@@ -90,9 +98,7 @@ namespace OpenCAD2D.Remote
 
                 try
                 {
-                    RemoteFrames.Write(_stream, request);
-                    JsonObject answer = RemoteFrames.Read(_stream)
-                        ?? throw new IOException("The app closed the channel.");
+                    JsonObject answer = Ask(request) ?? throw new IOException("The app closed the channel.");
 
                     if (answer.GetLong("id") != _nextId)
                     {
@@ -128,7 +134,12 @@ namespace OpenCAD2D.Remote
             }
 
             Close();
-            var stream = new NamedPipeClientStream(".", _pipe, PipeDirection.InOut, PipeOptions.None);
+            var stream = new NamedPipeClientStream(
+                ".",
+                _pipe,
+                PipeDirection.InOut,
+                ReadTimeout > 0 ? PipeOptions.Asynchronous : PipeOptions.None
+            );
 
             try
             {
@@ -158,8 +169,7 @@ namespace OpenCAD2D.Remote
                     ask.Set("token", _token);
                 }
 
-                RemoteFrames.Write(_stream, ask);
-                hello = RemoteFrames.Read(_stream) ?? throw new IOException("The app closed the channel.");
+                hello = Ask(ask) ?? throw new IOException("The app closed the channel.");
             }
             catch (IOException ex)
             {
@@ -182,6 +192,74 @@ namespace OpenCAD2D.Remote
                             + "."
                         : hello.GetString("error") ?? "The app refused the connection."
                 );
+            }
+        }
+
+        /// <summary>
+        /// Sends a message and reads its answer, null where the app closed the channel. Where <see cref="ReadTimeout"/> is set the
+        /// whole exchange has that long: a timer closes the pipe, which ends a read or a write that waits (the pipe is opened for
+        /// overlapped I/O then, as a call on the other kind cannot be ended from outside).
+        /// </summary>
+        private JsonObject Ask(JsonObject message)
+        {
+            if (ReadTimeout <= 0)
+            {
+                RemoteFrames.Write(_stream, message);
+                return RemoteFrames.Read(_stream);
+            }
+
+            NamedPipeClientStream stream = _stream;
+            var gate = new object();
+            bool finished = false;
+            bool timedOut = false;
+
+            // The timer closes the pipe only while the exchange is on: once it has ended, under the same lock, a timer that is late
+            // finds it so and leaves the pipe, good for the next request, alone.
+            using (
+                new Timer(
+                    _ =>
+                    {
+                        lock (gate)
+                        {
+                            if (!finished)
+                            {
+                                timedOut = true;
+                                stream.Dispose();
+                            }
+                        }
+                    },
+                    null,
+                    ReadTimeout,
+                    Timeout.Infinite
+                )
+            )
+            {
+                try
+                {
+                    RemoteFrames.Write(stream, message);
+                    JsonObject answer = RemoteFrames.Read(stream);
+
+                    if (answer == null && timedOut)
+                    {
+                        throw new IOException("It did not answer within " + ReadTimeout + " ms.");
+                    }
+
+                    return answer;
+                }
+                catch (Exception ex)
+                    when (timedOut
+                        && (ex is IOException || ex is ObjectDisposedException || ex is OperationCanceledException)
+                    )
+                {
+                    throw new IOException("It did not answer within " + ReadTimeout + " ms.", ex);
+                }
+                finally
+                {
+                    lock (gate)
+                    {
+                        finished = true;
+                    }
+                }
             }
         }
 
