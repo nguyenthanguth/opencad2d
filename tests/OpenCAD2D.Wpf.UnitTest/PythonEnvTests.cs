@@ -353,6 +353,157 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.False(File.Exists(built));
         }
 
+        [Theory]
+        [InlineData("demo-pkg\n")]
+        [InlineData("demo-pkg==1.0\n")]
+        [InlineData("demo-pkg>=1.0,<2\n")]
+        public void APackageWithOnlyASourceArchive_IsNotBuiltBeforeTheQuestion_NorAfter(string requirements)
+        {
+            // The dry run that lists the packages for the question must not run a package's build code: it takes wheels only.
+            string wheelhouse = Path.Combine(_root, "source-only");
+            string built = Path.Combine(_root, "built.txt");
+            SourceArchive(wheelhouse, "demo-pkg", "1.0", built);
+            PythonEnvironments asking = Environments(_root, wheelhouse);
+            asking.Confirm = Yes;
+
+            PythonEnvironment environment = asking.Prepare(Tool(_root, "Tool", requirements), MachinePython);
+
+            Assert.False(environment.IsReady);
+            Assert.False(File.Exists(built), "pip ran the package's build code.");
+            Assert.Empty(_asked);
+            Assert.False(Directory.Exists(environment.Folder));
+            Assert.Contains("wheels only", environment.Error);
+        }
+
+        [Fact]
+        public void ADependencyWithOnlyASourceArchive_IsNotBuilt()
+        {
+            string wheelhouse = Path.Combine(_root, "dependency-source-only");
+            string built = Path.Combine(_root, "built.txt");
+            Wheel(wheelhouse, "other", "1.0", new[] { "demo-pkg==1.0" });
+            SourceArchive(wheelhouse, "demo-pkg", "1.0", built);
+            PythonEnvironments asking = Environments(_root, wheelhouse);
+            asking.Confirm = Yes;
+
+            PythonEnvironment environment = asking.Prepare(Tool(_root, "Tool", "other\n"), MachinePython);
+
+            Assert.False(environment.IsReady);
+            Assert.False(File.Exists(built), "pip ran the package's build code.");
+            Assert.Empty(_asked);
+        }
+
+        [Theory]
+        [InlineData("demo-pkg\f--no-binary demo-pkg\n")]
+        [InlineData("demo-pkg\u2028--no-binary=:all:\n")]
+        public void ALineBreakOnlyPipSplitsAt_CannotSmuggleAnOptionIn_AndNothingIsBuilt(string requirements)
+        {
+            // pip reads "demo-pkg" and then an option line that would let it build: the file is refused before any pip run.
+            string wheelhouse = Path.Combine(_root, "smuggled");
+            string built = Path.Combine(_root, "built.txt");
+            SourceArchive(wheelhouse, "demo-pkg", "1.0", built);
+            PythonEnvironments asking = Environments(_root, wheelhouse);
+            asking.Confirm = Yes;
+
+            PythonEnvironment environment = asking.Prepare(Tool(_root, "Tool", requirements), MachinePython);
+
+            Assert.False(environment.IsReady);
+            Assert.Equal("requirements.txt line 1: a control character is not taken", environment.Error);
+            Assert.False(File.Exists(built));
+            Assert.Empty(_asked);
+        }
+
+        [Theory]
+        [InlineData("demo-pkg --no-binary demo-pkg\n")]
+        [InlineData("demo-pkg --no-binary=:all:\n")]
+        [InlineData("demo-pkg>=1.0 --no-binary demo-pkg\n")]
+        [InlineData("demo-pkg[x] ; python_version >= \"3\" --no-binary demo-pkg\n")]
+        [InlineData("demo-pkg --config-settings x=y --no-binary demo-pkg\n")]
+        public void AnOptionAfterTheName_CannotLetPipBuild_AndNothingIsBuilt(string requirements)
+        {
+            // pip reads every word from the first that starts with '-' as options, and --no-binary overrides --only-binary :all:.
+            string wheelhouse = Path.Combine(_root, "option-after-name");
+            string built = Path.Combine(_root, "built.txt");
+            SourceArchive(wheelhouse, "demo-pkg", "1.0", built);
+            PythonEnvironments asking = Environments(_root, wheelhouse);
+            asking.Confirm = Yes;
+
+            PythonEnvironment environment = asking.Prepare(Tool(_root, "Tool", requirements), MachinePython);
+
+            Assert.False(environment.IsReady);
+            Assert.Equal("requirements.txt line 1: options are not taken", environment.Error);
+            Assert.False(File.Exists(built));
+            Assert.Empty(_asked);
+        }
+
+        [Fact]
+        public void AVariableInTheFile_CannotPointPipAtAFolderToBuild_AndNothingIsBuilt()
+        {
+            string wheelhouse = Path.Combine(_root, "variable");
+            string built = Path.Combine(_root, "built.txt");
+            SourceArchive(wheelhouse, "demo-pkg", "1.0", built);
+            PythonEnvironments asking = Environments(_root, wheelhouse);
+            asking.Confirm = Yes;
+
+            PythonEnvironment environment = asking.Prepare(Tool(_root, "Tool", "${DEMO_FOLDER}\n"), MachinePython);
+
+            Assert.False(environment.IsReady);
+            Assert.Equal("requirements.txt line 1: a ${variable} is not taken", environment.Error);
+            Assert.False(File.Exists(built));
+        }
+
+        [Fact]
+        public void AFileWithAByteOrderMark_IsReadAsTheFileWithoutIt()
+        {
+            string tool = Tool(_root, "Tool", "demo-pkg==1.0\n");
+            File.WriteAllBytes(
+                Path.Combine(tool, "requirements.txt"),
+                new byte[] { 0xEF, 0xBB, 0xBF }
+                    .Concat(System.Text.Encoding.ASCII.GetBytes("demo-pkg==1.0\n"))
+                    .ToArray()
+            );
+
+            PythonEnvironment environment = _environments.Prepare(tool, MachinePython);
+
+            Assert.True(environment.IsReady, environment.Error);
+            Assert.Equal("1.0", Version(environment));
+        }
+
+        [Fact]
+        public void AFailureThatIsNotAMissingWheel_DoesNotSayWheelsOnly()
+        {
+            Wheel(_wheelhouse, "other", "1.0", new[] { "demo-pkg==2.0" });
+
+            PythonEnvironment environment = Prepare("Tool", "demo-pkg==1.0\nother==1.0\n");
+
+            Assert.False(environment.IsReady);
+            Assert.False(environment.Error.Contains("wheels only"), environment.Error);
+            Assert.Empty(_asked);
+        }
+
+        [Fact]
+        public void ADirectReference_IsRefused_BeforeAnyVenvOrPip()
+        {
+            string wheelhouse = Path.Combine(_root, "wheels-and-a-link");
+            string built = Path.Combine(_root, "built.txt");
+            string archive = SourceArchive(wheelhouse, "demo-pkg", "1.0", built);
+            PythonEnvironments asking = Environments(_root, wheelhouse);
+            asking.Confirm = Yes;
+
+            PythonEnvironment environment = asking.Prepare(
+                Tool(_root, "Tool", "demo-pkg @ " + new Uri(archive).AbsoluteUri + "\n"),
+                MachinePython
+            );
+
+            Assert.False(environment.IsReady);
+            Assert.Equal(
+                "requirements.txt line 1: a link or a path is not taken, only the names of packages",
+                environment.Error
+            );
+            Assert.False(File.Exists(built));
+            Assert.Empty(_asked);
+            Assert.False(Directory.Exists(environment.Folder));
+        }
+
         [Fact]
         public void ALowerBoundThatClashesWithAnotherLine_IsTakenAsWritten()
         {

@@ -1,24 +1,80 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Text.RegularExpressions;
 
 namespace OpenCAD2D.Wpf
 {
     /// <summary>
-    /// The lines of a tool's <c>requirements.txt</c>: the packages it names and nothing else. A tool names packages only, so an
-    /// option line (<c>-r other.txt</c>, <c>--index-url ...</c>, <c>-e .</c>) is refused. A line that asks for a version or
-    /// higher and nothing more, <c>numpy&gt;=1.26</c>, is installed as that version, <c>numpy==1.26</c>: it is quick, and the
+    /// The lines of a tool's <c>requirements.txt</c>: the packages it names and nothing else. A line is kept only where all of it
+    /// is a package requirement in plain ASCII: a name, optional <c>[extras]</c>, optional version clauses
+    /// (<c>numpy&gt;=1.26,&lt;2</c>, <c>pkg==1.0.*</c>, <c>pkg~=1.4</c>) and an optional <c>; marker</c> of letters, digits, spaces,
+    /// quotes, dots, brackets and comparison signs. Everything else is refused, because pip reads a line more than one way: a
+    /// word that starts with <c>-</c> turns the rest of the line into pip's options (<c>evil --no-binary evil</c> lets pip build),
+    /// <c>${NAME}</c> is replaced by a variable's value, a link, a path or an archive name is fetched and built, and a line break pip
+    /// splits at (a form feed, <c>U+2028</c>) or a byte order mark in the middle makes a second line. A line that asks for a version
+    /// or higher and nothing more, <c>numpy&gt;=1.26</c>, is installed as that version, <c>numpy==1.26</c>: it is quick, and the
     /// same on every computer. Where pip finds no wheel of <c>1.26</c> for the Python in use (a source archive does not count: pip would build it), the
     /// line is taken as written and pip picks (see <see cref="PythonEnvironments"/>).
     /// </summary>
     internal sealed class PythonRequirement
     {
+        private const string NamePattern = @"[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?";
+
+        // A version starts with a letter, digit or *, never with '-': a word that starts with '-' is an option for pip.
+        private const string ClausePattern = @"(?:===|==|!=|<=|>=|~=|<|>)[ \t]*[A-Za-z0-9*][A-Za-z0-9.*+!_-]*";
+
+        private const string NotARequirement = "not a package requirement (a name, [extras], versions and a marker)";
+
+        // The longest marker, with its ;, and the deepest brackets in it.
+        private const int MarkerCharacters = 1000;
+        private const int MarkerDepth = 32;
+
+        private const string LinkOrPath = "a link or a path is not taken, only the names of packages";
+
+        // name, optional [extras], optional version clauses, optional ; marker: the whole line, in ASCII.
+        private static readonly Regex Allowed = new Regex(
+            "^(?<name>"
+                + NamePattern
+                + @")[ \t]*(?:\[[ \t]*"
+                + NamePattern
+                + @"(?:[ \t]*,[ \t]*"
+                + NamePattern
+                + @")*[ \t]*\])?[ \t]*(?:"
+                + ClausePattern
+                + @"(?:[ \t]*,[ \t]*"
+                + ClausePattern
+                + @")*)?[ \t]*(?:;[A-Za-z0-9 \t.'""()<>=!~_,*+-]*)?$",
+            RegexOptions.CultureInvariant
+        );
+
         // name, optional [extras], >=, one version and nothing else but an optional environment marker.
         private static readonly Regex LowerBound = new Regex(
             @"^(?<name>[A-Za-z0-9][A-Za-z0-9._-]*)\s*(?<extras>\[[^\]]*\])?\s*>=\s*(?<version>[^\s,;<>=!~]+)\s*(?<marker>;.*)?$",
             RegexOptions.CultureInvariant
         );
+
+        // A comment is a # at the start or after a space or tab, as pip reads it; only ASCII spaces count, so a line with any other
+        // space before a # has it in the requirement part, where it is refused.
+        private static readonly Regex Comment = new Regex(@"(^|[ \t]+)#.*$", RegexOptions.CultureInvariant);
+
+        // The file endings pip takes for a wheel or a source archive on its own (its own list, "pip._internal.utils.filetypes").
+        private static readonly string[] ArchiveSuffixes =
+        {
+            ".whl",
+            ".zip",
+            ".tar.gz",
+            ".tgz",
+            ".tar",
+            ".tar.bz2",
+            ".tbz",
+            ".tar.xz",
+            ".txz",
+            ".tlz",
+            ".tar.lz",
+            ".tar.lzma",
+        };
 
         private PythonRequirement(string written, string pinned, string name)
         {
@@ -47,11 +103,12 @@ namespace OpenCAD2D.Wpf
         public void Unpin() => Text = Written;
 
         /// <summary>
-        /// Reads the packages of a requirements file: a blank line and a comment (<c>#</c> at the start or after a space) are
-        /// skipped, an option line is refused, every other line is a requirement for pip.
+        /// Reads the packages of a requirements file: a byte order mark at the very start is dropped, a blank line and a comment
+        /// (<c>#</c> at the start or after a space) are skipped, and every other line must be a package requirement in ASCII (see
+        /// the class remarks), else it is refused with its number.
         /// </summary>
         /// <param name="text">The file's text.</param>
-        /// <param name="error">The line to show where an option was found (<c>requirements.txt line 3: options are not taken</c>); null where all is well.</param>
+        /// <param name="error">The line to show where a line was refused (<c>requirements.txt line 3: options are not taken</c>); null where all is well.</param>
         /// <returns>The requirements in the order of the file; empty where there are none or an error was found.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the text is null.</exception>
         public static IReadOnlyList<PythonRequirement> Read(string text, out string error)
@@ -63,24 +120,39 @@ namespace OpenCAD2D.Wpf
 
             error = null;
             var requirements = new List<PythonRequirement>();
-            string[] lines = text.Replace("\r", string.Empty).Split('\n');
+
+            if (text.Length > 0 && text[0] == (char)0xFEFF)
+            {
+                text = text.Substring(1);
+            }
+
+            string[] lines = text.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None);
 
             for (int i = 0; i < lines.Length; i++)
             {
-                string line = Regex.Replace(lines[i], @"(^|\s)#.*$", string.Empty).Trim();
+                // pip splits the file at more breaks than the two above (a lone \r, \f, \v, \x1c to \x1e, \x85, U+2028, U+2029), so a
+                // line read here as one name can be two lines for pip, the second an option ("evil\f--no-binary evil"). Comments count too.
+                string refused =
+                    lines[i].Any(IsLineBreakOrControl) ? "a control character is not taken"
+                    : lines[i].TrimEnd(' ', '\t').EndsWith("\\", StringComparison.Ordinal)
+                        ? "a line that ends in a backslash is not taken"
+                    : null;
+                string line = Comment.Replace(lines[i], string.Empty).Trim(' ', '\t');
+
+                if (refused == null && line.Length > 0)
+                {
+                    refused = Refuse(line);
+                }
+
+                if (refused != null)
+                {
+                    error = "requirements.txt line " + (i + 1).ToString(CultureInfo.InvariantCulture) + ": " + refused;
+                    return new PythonRequirement[0];
+                }
 
                 if (line.Length == 0)
                 {
                     continue;
-                }
-
-                if (line[0] == '-')
-                {
-                    error =
-                        "requirements.txt line "
-                        + (i + 1).ToString(CultureInfo.InvariantCulture)
-                        + ": options are not taken";
-                    return new PythonRequirement[0];
                 }
 
                 Match bound = LowerBound.Match(line);
@@ -97,6 +169,81 @@ namespace OpenCAD2D.Wpf
             }
 
             return requirements;
+        }
+
+        private static bool TooMuchMarker(string marker)
+        {
+            int depth = 0;
+            int deepest = 0;
+
+            foreach (char c in marker)
+            {
+                depth +=
+                    c == '(' ? 1
+                    : c == ')' ? -1
+                    : 0;
+                deepest = Math.Max(deepest, depth);
+            }
+
+            return marker.Length > MarkerCharacters || deepest > MarkerDepth;
+        }
+
+        private static bool IsLineBreakOrControl(char c) =>
+            (c < ' ' && c != '\t') || c == (char)0x85 || c == (char)0x2028 || c == (char)0x2029;
+
+        // Why a line (its comment already taken off) is not a package requirement; null where it is one.
+        private static string Refuse(string line)
+        {
+            // pip reads the words of a line up to the first that starts with '-' as the requirement, and the rest as its options.
+            if (line.Split(new[] { ' ', '\t' }).Any(word => word.StartsWith("-", StringComparison.Ordinal)))
+            {
+                return "options are not taken";
+            }
+
+            if (line.IndexOfAny(new[] { '$', '{', '}' }) >= 0)
+            {
+                return "a ${variable} is not taken";
+            }
+
+            if (line.Any(c => c > 127))
+            {
+                return "only ASCII characters are taken";
+            }
+
+            string requirement = line.Split(';')[0].Trim();
+
+            if (
+                requirement.IndexOfAny(new[] { '@', '/', '\\', ':' }) >= 0
+                || requirement.StartsWith(".", StringComparison.Ordinal)
+            )
+            {
+                return LinkOrPath;
+            }
+
+            Match allowed = Allowed.Match(line);
+
+            if (!allowed.Success)
+            {
+                return NotARequirement;
+            }
+
+            // pip takes a requirement that ends like an archive for the file: the name (extras and all) and the whole of what comes
+            // before the marker ("evil==1.0.tar.gz", "evil[x]==1.whl").
+            string name = allowed.Groups["name"].Value.ToLowerInvariant();
+            string lower = requirement.ToLowerInvariant();
+
+            if (
+                ArchiveSuffixes.Any(suffix =>
+                    name.EndsWith(suffix, StringComparison.Ordinal) || lower.EndsWith(suffix, StringComparison.Ordinal)
+                )
+            )
+            {
+                return LinkOrPath;
+            }
+
+            // pip's marker parser recurses once for each open bracket and fails on a few thousand of them.
+            int semicolon = line.IndexOf(';');
+            return semicolon >= 0 && TooMuchMarker(line.Substring(semicolon)) ? NotARequirement : null;
         }
     }
 }

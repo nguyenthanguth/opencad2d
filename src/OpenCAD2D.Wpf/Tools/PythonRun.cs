@@ -1,9 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Text;
-using System.Threading;
+using System.Threading.Tasks;
 
 namespace OpenCAD2D.Wpf
 {
@@ -14,6 +15,8 @@ namespace OpenCAD2D.Wpf
     /// </summary>
     internal sealed class PythonRun
     {
+        private const int OutputMilliseconds = 10000;
+
         private PythonRun() { }
 
         /// <summary>Gets the exit code of the program; -1 where it was ended for taking longer than it was given.</summary>
@@ -25,14 +28,20 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets what the program wrote on its standard error.</summary>
         public string Error { get; private set; }
 
-        /// <summary>Runs a program and waits for it.</summary>
+        /// <summary>Runs a program and waits for it; one that takes longer than it was given is ended with every program it started, and the wait for its last output has an end of its own (10 s).</summary>
         /// <param name="program">The full path of the program.</param>
         /// <param name="arguments">Its arguments, each quoted as the C runtime reads it back.</param>
         /// <param name="timeoutMilliseconds">How long it is given before it is ended.</param>
+        /// <param name="workingDirectory">The folder it runs in; null for the app's own. pip is given the folder of the environment being made, so that a name in <c>requirements.txt</c> is never read as a path from the app's folder.</param>
         /// <returns>What it wrote and how it ended.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the program or the arguments are null.</exception>
         /// <exception cref="System.ComponentModel.Win32Exception">Thrown when the program cannot be started.</exception>
-        public static PythonRun Start(string program, IEnumerable<string> arguments, int timeoutMilliseconds)
+        public static PythonRun Start(
+            string program,
+            IEnumerable<string> arguments,
+            int timeoutMilliseconds,
+            string workingDirectory = null
+        )
         {
             if (program == null)
             {
@@ -51,6 +60,7 @@ namespace OpenCAD2D.Wpf
                 RedirectStandardError = true,
                 RedirectStandardInput = true,
                 CreateNoWindow = true,
+                WorkingDirectory = workingDirectory ?? string.Empty,
                 StandardOutputEncoding = Encoding.UTF8,
                 StandardErrorEncoding = Encoding.UTF8,
             };
@@ -60,33 +70,84 @@ namespace OpenCAD2D.Wpf
             var output = new StringBuilder();
             var error = new StringBuilder();
 
-            using (Process process = Process.Start(start))
+            // The program and everything it starts live in a job that ends them when it is closed: pip builds in children of its own.
+            IntPtr job = MakeJob();
+
+            try
             {
-                process.OutputDataReceived += (sender, e) => Append(output, e.Data);
-                process.ErrorDataReceived += (sender, e) => Append(error, e.Data);
-                process.BeginOutputReadLine();
-                process.BeginErrorReadLine();
-                process.StandardInput.Close();
-                bool ended = process.WaitForExit(timeoutMilliseconds);
-
-                if (!ended)
+                using (Process process = Process.Start(start))
                 {
-                    try
+                    if (job != IntPtr.Zero)
                     {
-                        process.Kill();
+                        CadToolNative.AssignProcessToJobObject(job, process.Handle);
                     }
-                    catch (InvalidOperationException) { }
-                }
 
-                // The overload with no time waits for the output events to finish too.
-                process.WaitForExit();
-                return new PythonRun
-                {
-                    ExitCode = ended ? process.ExitCode : -1,
-                    Output = Text(output),
-                    Error = Text(error),
-                };
+                    process.OutputDataReceived += (sender, e) => Append(output, e.Data);
+                    process.ErrorDataReceived += (sender, e) => Append(error, e.Data);
+                    process.BeginOutputReadLine();
+                    process.BeginErrorReadLine();
+                    process.StandardInput.Close();
+                    bool ended = process.WaitForExit(timeoutMilliseconds);
+
+                    if (!ended)
+                    {
+                        try
+                        {
+                            process.Kill();
+                        }
+                        catch (InvalidOperationException) { }
+                        catch (System.ComponentModel.Win32Exception) { }
+
+                        // Closing the job ends the children, which hold the pipes of the run open until they end.
+                        CloseJob(ref job);
+                    }
+
+                    // The overload with no time waits for the output events to finish too. A child that outlived the program (one
+                    // the job could not hold) keeps the pipes open, so the wait has an end: what was read by then is the output.
+                    Task.Run(() => WaitForOutput(process)).Wait(OutputMilliseconds);
+                    return new PythonRun
+                    {
+                        ExitCode = ended ? process.ExitCode : -1,
+                        Output = Text(output),
+                        Error = Text(error),
+                    };
+                }
             }
+            finally
+            {
+                CloseJob(ref job);
+            }
+        }
+
+        private static IntPtr MakeJob()
+        {
+            try
+            {
+                return CadToolProcess.MakeJob();
+            }
+            catch (IOException)
+            {
+                // No job: the program alone is ended on a timeout.
+                return IntPtr.Zero;
+            }
+        }
+
+        private static void CloseJob(ref IntPtr job)
+        {
+            if (job != IntPtr.Zero)
+            {
+                CadToolNative.CloseHandle(job);
+                job = IntPtr.Zero;
+            }
+        }
+
+        private static void WaitForOutput(Process process)
+        {
+            try
+            {
+                process.WaitForExit();
+            }
+            catch (InvalidOperationException) { }
         }
 
         private static void Append(StringBuilder text, string line)

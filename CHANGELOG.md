@@ -127,6 +127,32 @@ Older versions, from 2.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   drawing again only when it changed since its last copy, and removes the copy it wrote when the drawing is saved or closed.
 - **FIXED.** Quitting, and closing the window, let go of each drawing as CLOSE does: AutoLISP's `vlr-beginClose` reactors are raised,
   the files a routine left open are closed and the extensions are told the drawing is closed.
+- **FIXED.** A Python tool's packages no longer run any code before you say yes: the list for the question is made from wheels only
+  (`--only-binary :all:`), where pip's dry run used to build a package that came as a source archive (running its `setup.py`)
+  and to fetch a `name @ https://...` link; the install after the yes takes wheels only too. A package with no wheel for the
+  Python is refused with pip's lines and `A tool's packages come as wheels only`, and a line of `requirements.txt` that is a
+  link or a path (`name @ url`, `git+https://...`, `./pkg`, a `.whl` or `.tar.gz` file) is refused, `requirements.txt line 2: a
+  link or a path is not taken, only the names of packages`.
+- **CHANGED.** A Python tool's packages install as wheels only, before the question and after it: a package, or a dependency of
+  one, that has only a source archive is refused (`A tool's packages come as wheels only`) where pip used to build it. To use such
+  code, put it in the tool's own folder (the tool imports from there) or ask the package's author for a wheel; and a line of
+  `requirements.txt` is kept only where all of it is a package requirement in plain ASCII: a name, optional `[extras]`, optional
+  version clauses (`>=1.26,<2`, `==1.0.*`, `~=1.4`), an optional `; marker` of letters, digits, spaces, quotes, dots, brackets and
+  comparison signs, then a comment. Anything else is refused with its line number: a word that starts with `-` (pip reads it, and
+  the rest of the line, as options: `evil --no-binary evil` made it build the package), ``, a link or a path, a name that ends
+  as an archive does, a character that is not ASCII (a byte order mark only as the first character of the file), a control
+  character or line break pip splits at, and a line that ends in a backslash.
+- **FIXED.** A DCL dialog is modal to the whole app, as AutoCAD's are: a floating palette (Tool Palettes, Design Center and the
+  rest) takes no input and the taskbar cannot close the window while a routine waits in `start_dialog`, where only the window
+  under the dialog was switched off and a palette tool could start a command under the suspended routine. Each window has its
+  input back when the dialog ends, nested dialogs from the inside out.
+- **FIXED.** A DCL dialog opened with no position over a maximized window on a second monitor is centred on that monitor, not on
+  the primary one.
+- **FIXED.** A pip run of a Python tool that takes over 10 minutes is ended with every program it started (the build of a package
+  runs in children of pip), and the wait for its output has an end: before, the run waited for those children, and with it every
+  other tool's first command, which waits for the same gate.
+- **FIXED.** A cover picture of a Share tool that the decoder rejects with any error (a bad argument, an overflow, a COM error) is no
+  picture on the Download from Share card, not a crash box.
 - **FIXED.** The Intersection snap no longer shows at the sample points of a spline or an ellipse: two pieces of one curve drawn
   in pieces that meet end to end are not a crossing (an ellipse 200 by 100 gave Intersection at any of its 180 sample points
   under the cursor). A spline that crosses itself still gives Intersection at the crossing, and so does any other object

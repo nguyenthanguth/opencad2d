@@ -2932,8 +2932,10 @@ error, which the full AutoCAD run did not reach either.)
 ### The window
 
 A dialog is a window over the presenter's own, owned by it and not in the taskbar, titled with the dialog's `label` and
-placed at the point given to `new_dialog` or centred over the window. The window under it takes no input while a dialog
-is shown, and a dialog opened from an action is shown over the one it came from. The tiles are laid out at AutoCAD 2021's
+placed at the point given to `new_dialog` or centred over the window (a maximized window on a second monitor has it centred on that
+monitor's work area, not the first's). Every other window of the app takes no input while a dialog is shown, as AutoCAD's dialogs are
+modal to the whole application: a floating palette cannot start a command and the taskbar cannot close the window under a routine that waits,
+and each has its input back when the dialog ends (a window that took none before the dialog still takes none after it). A dialog opened from an action is shown over the one it came from. The tiles are laid out at AutoCAD 2021's
 sizes and drawn as the presenter draws its own dialogs: the buttons, boxes and lists of the application's theme, text in
 Segoe UI 12 pixels, a default button in the primary colour, disabled tiles greyed, and an image without a colour
 dark. Tab goes through the tiles in the order of the file (not `is_tab_stop = false` ones), `&` in a label marks the access

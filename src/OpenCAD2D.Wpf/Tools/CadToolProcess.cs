@@ -348,7 +348,7 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        private static IntPtr MakeJob()
+        internal static IntPtr MakeJob()
         {
             IntPtr job = CadToolNative.CreateJobObjectW(IntPtr.Zero, null);
 

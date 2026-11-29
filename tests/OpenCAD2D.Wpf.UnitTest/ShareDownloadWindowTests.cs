@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -641,6 +642,32 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Image cover = Descendants(window.Body).OfType<Image>().Single(i => i.Name == "Cover");
                 var picture = Assert.IsAssignableFrom<BitmapSource>(cover.Source);
                 Assert.Equal(2, picture.PixelWidth);
+                window.Close();
+            });
+        }
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(1)]
+        [InlineData(2)]
+        public async Task ACoverPictureThatCannotBeDecoded_IsNoPicture_AndTheWindowOpensAnyway(int kind)
+        {
+            // The bytes come from the network: an empty file, text, and a PNG cut short must give no cover, not a crash box.
+            byte[] png = Png();
+            byte[] picture =
+                kind == 0 ? new byte[] { 0 }
+                : kind == 1 ? Encoding.ASCII.GetBytes("<html>not found</html>")
+                : png.Take(png.Length / 2).ToArray();
+            _server.AddTool("stairs", "lisp", "Stairs", "1.0", new[] { File("stairs.lsp", StairsLsp) }, null, picture);
+            ShareDownloadViewModel dialog = Shown(Opened());
+            await Find(dialog, "stairs");
+
+            OnSta(() =>
+            {
+                var window = new ShareDownloadWindow(dialog);
+                window.Content = null;
+                Image cover = Descendants(window.Body).OfType<Image>().Single(i => i.Name == "Cover");
+                Assert.Null(cover.Source);
                 window.Close();
             });
         }

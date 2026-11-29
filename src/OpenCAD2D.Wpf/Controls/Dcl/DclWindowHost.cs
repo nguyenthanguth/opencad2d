@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using OpenCAD2D.Dcl;
@@ -20,6 +22,7 @@ namespace OpenCAD2D.Wpf
     {
         private readonly Func<Window> _main;
         private readonly Action _keyboardToWorkspace;
+        private readonly Func<IEnumerable<Window>> _windows;
         private DclMetrics _metrics;
         private int _opened;
         private readonly Dictionary<DclDialog, Shown> _open = new Dictionary<DclDialog, Shown>();
@@ -27,10 +30,16 @@ namespace OpenCAD2D.Wpf
         /// <summary>Makes a host.</summary>
         /// <param name="main">Gives the window the dialogs open over; it may give null, and a window not shown is not used.</param>
         /// <param name="keyboardToWorkspace">Gives the keyboard to the workspace (its canvas, where typing goes to the command line) when a dialog closes and the element that held it cannot take it back; it may be null.</param>
-        internal DclWindowHost(Func<Window> main, Action keyboardToWorkspace = null)
+        /// <param name="windows">Gives every window of the app, the ones a dialog switches off while it is shown, as <c>ShowDialog</c> does; null for the windows of <see cref="Application.Current"/>.</param>
+        internal DclWindowHost(
+            Func<Window> main,
+            Action keyboardToWorkspace = null,
+            Func<IEnumerable<Window>> windows = null
+        )
         {
             _main = main;
             _keyboardToWorkspace = keyboardToWorkspace;
+            _windows = windows;
         }
 
         /// <summary>
@@ -63,7 +72,7 @@ namespace OpenCAD2D.Wpf
             }
 
             var window = new DclDialogWindow(dialog);
-            var shown = new Shown(window, below, below != null && below.IsEnabled)
+            var shown = new Shown(window, below, WindowsToSwitchOff(window, below))
             {
                 Sequence = ++_opened,
                 Held = below == null ? null : Keyboard.FocusedElement as UIElement,
@@ -79,10 +88,11 @@ namespace OpenCAD2D.Wpf
             Place(window, dialog, below);
             window.Refresh();
 
-            // The window under the dialog takes no input while it is shown.
-            if (below != null)
+            // Every other window of the app takes no input while the dialog is shown: DCL dialogs are modal to the app, so a palette
+            // cannot start a command under a routine that waits in start_dialog, nor the taskbar close the window under it.
+            foreach (Window off in shown.SwitchedOff)
             {
-                below.IsEnabled = false;
+                SetEnabled(off, false);
             }
 
             window.Show();
@@ -128,12 +138,18 @@ namespace OpenCAD2D.Wpf
 
             _open.Remove(dialog);
             shown.Window.Raised -= shown.Add;
+
+            // The windows this dialog switched off, in the order it did, have their input back before its window closes, as with
+            // ShowDialog, so that closing gives the activation to the owner; the ones off before it opened stay off.
+            foreach (Window off in shown.SwitchedOff)
+            {
+                SetEnabled(off, true);
+            }
+
             shown.Window.Release();
 
             if (shown.Below != null)
             {
-                shown.Below.IsEnabled = shown.BelowWasEnabled;
-
                 if (shown.Below.IsVisible)
                 {
                     shown.Below.Activate();
@@ -152,6 +168,104 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        /// <summary>Gives the rectangle a dialog is centred over: the window's own where it is not maximized, else the work area of the monitor the window is on.</summary>
+        /// <param name="restored">The window's rectangle, in device-independent units.</param>
+        /// <param name="state">The window's state.</param>
+        /// <param name="monitorWorkArea">The work area of the window's monitor, in the same units.</param>
+        /// <returns>The rectangle to centre over.</returns>
+        internal static Rect Around(Rect restored, WindowState state, Rect monitorWorkArea) =>
+            state == WindowState.Maximized ? monitorWorkArea : restored;
+
+        // The windows a dialog over this one switches off: the window below (where it takes input) first, then every other visible
+        // window of the app that takes input, in the order the app made them.
+        private IReadOnlyList<Window> WindowsToSwitchOff(DclDialogWindow shown, Window below)
+        {
+            var off = new List<Window>();
+
+            if (below != null && below.IsEnabled)
+            {
+                off.Add(below);
+            }
+
+            IEnumerable<Window> all = _windows?.Invoke()
+                ?? Application.Current?.Windows.OfType<Window>()
+                ?? Enumerable.Empty<Window>();
+
+            foreach (Window other in all)
+            {
+                if (!ReferenceEquals(other, shown) && other.IsVisible && other.IsEnabled && !off.Contains(other))
+                {
+                    off.Add(other);
+                }
+            }
+
+            return off;
+        }
+
+        // The window's WPF input and its own: a disabled WPF window still has a working close box and taskbar menu, as
+        // ShowDialog leaves none.
+        private static void SetEnabled(Window window, bool enabled)
+        {
+            window.IsEnabled = enabled;
+            IntPtr handle = new WindowInteropHelper(window).Handle;
+
+            if (handle != IntPtr.Zero)
+            {
+                EnableWindow(handle, enabled);
+            }
+        }
+
+        // The work area (the monitor less the taskbar) of the monitor a window is on, in device-independent units; the primary
+        // monitor's where the window has no handle or the monitor cannot be read.
+        private static Rect MonitorWorkArea(Window window, DpiScale dpi)
+        {
+            IntPtr handle = new WindowInteropHelper(window).Handle;
+            var info = new MonitorInfo { Size = Marshal.SizeOf(typeof(MonitorInfo)) };
+
+            if (handle == IntPtr.Zero || !GetMonitorInfo(MonitorFromWindow(handle, MonitorDefaultToNearest), ref info))
+            {
+                return SystemParameters.WorkArea;
+            }
+
+            return new Rect(
+                info.Work.Left / dpi.DpiScaleX,
+                info.Work.Top / dpi.DpiScaleY,
+                (info.Work.Right - info.Work.Left) / dpi.DpiScaleX,
+                (info.Work.Bottom - info.Work.Top) / dpi.DpiScaleY
+            );
+        }
+
+        private const int MonitorDefaultToNearest = 2;
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct PixelRect
+        {
+            public int Left;
+            public int Top;
+            public int Right;
+            public int Bottom;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct MonitorInfo
+        {
+            public int Size;
+            public PixelRect Monitor;
+            public PixelRect Work;
+            public int Flags;
+        }
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr MonitorFromWindow(IntPtr hWnd, int flags);
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool EnableWindow(IntPtr hWnd, [MarshalAs(UnmanagedType.Bool)] bool enable);
+
         // The dialog where it was asked for, or centred over the window below it, or over the screen.
         private static void Place(DclDialogWindow window, DclDialog dialog, Window below)
         {
@@ -159,13 +273,12 @@ namespace OpenCAD2D.Wpf
             Size size = window.Chrome.DesiredSize;
             DpiScale dpi = VisualTreeHelper.GetDpi(below ?? (Visual)window);
             Rect around =
-                below != null && below.WindowState != WindowState.Maximized
-                    ? new Rect(below.Left, below.Top, below.ActualWidth, below.ActualHeight)
-                    : new Rect(
-                        SystemParameters.WorkArea.Left,
-                        SystemParameters.WorkArea.Top,
-                        SystemParameters.WorkArea.Width,
-                        SystemParameters.WorkArea.Height
+                below == null
+                    ? SystemParameters.WorkArea
+                    : Around(
+                        new Rect(below.Left, below.Top, below.ActualWidth, below.ActualHeight),
+                        below.WindowState,
+                        MonitorWorkArea(below, dpi)
                     );
             double left = around.Left + (around.Width - size.Width) / 2;
             double top = around.Top + (around.Height - size.Height) / 2;
@@ -188,18 +301,19 @@ namespace OpenCAD2D.Wpf
         // One dialog being shown: its window, the one under it, what the user did that Next has not given yet.
         private sealed class Shown
         {
-            internal Shown(DclDialogWindow window, Window below, bool belowWasEnabled)
+            internal Shown(DclDialogWindow window, Window below, IReadOnlyList<Window> switchedOff)
             {
                 Window = window;
                 Below = below;
-                BelowWasEnabled = belowWasEnabled;
+                SwitchedOff = switchedOff;
             }
 
             internal DclDialogWindow Window { get; }
 
             internal Window Below { get; }
 
-            internal bool BelowWasEnabled { get; }
+            // The windows that took input when the dialog opened and take none until it closes: the one below first.
+            internal IReadOnlyList<Window> SwitchedOff { get; }
 
             internal int Sequence { get; set; }
 
