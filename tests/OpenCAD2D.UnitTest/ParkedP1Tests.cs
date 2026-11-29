@@ -698,6 +698,99 @@ namespace OpenCAD2D.UnitTest
             Near(new GeoPoint3(5, 5, 0), Entity<DxfPolyline>(document, light.Handle).EndPoint, 1E-6);
         }
 
+        private static DxfPolyline2d HeavyOpen(double[] bulges, params GeoPoint3[] vertices) =>
+            new DxfPolyline2d(DxfPoly2dType.SimplePoly, vertices, 0.0, false, 0, 0, bulges);
+
+        private static DxfPolyline LightOpen(params GeoPoint2[] vertices)
+        {
+            var polyline = new DxfPolyline();
+
+            for (int i = 0; i < vertices.Length; i++)
+            {
+                polyline.AddVertexAt(i, vertices[i], 0, 0, 0);
+            }
+
+            return polyline;
+        }
+
+        // AutoCAD 2021 (console) never lengthens a polyline with LENGTHEN DYnamic whose end segment has no length: it says
+        // "Cannot LENGTHEN this object by dynamic point." and asks the next object, the lengthenings before it kept; the
+        // shapes are (0,0) (10,0) (10,10) (10,10) with the bulge 1 on the second vertex, (5,5) (5,5), and each as the
+        // lightweight polyline. Here the object is refused in the words of DElta, and the line lengthened first keeps its end.
+        [Theory]
+        [InlineData(0)]
+        [InlineData(1)]
+        [InlineData(2)]
+        [InlineData(3)]
+        public void LengthenDynamicOfAPolylineWithNoLengthAtItsEnd_RefusesIt_AndKeepsTheObjectsLengthenedBefore(
+            int kind
+        )
+        {
+            var line = new DxfLine(new GeoPoint3(0, 20, 0), new GeoPoint3(10, 20, 0));
+            DxfCurve polyline;
+            GeoPoint2 pick;
+            GeoPoint2 point;
+
+            switch (kind)
+            {
+                case 0:
+                    polyline = HeavyOpen(
+                        new[] { 0.0, 1.0, 0.0, 0.0 },
+                        new GeoPoint3(0, 0, 0),
+                        new GeoPoint3(10, 0, 0),
+                        new GeoPoint3(10, 10, 0),
+                        new GeoPoint3(10, 10, 0)
+                    );
+                    pick = P(14, 8);
+                    point = P(5, 5);
+                    break;
+                    polyline = HeavyOpen(
+                        new[] { 0.0, 0.0, 0.0 },
+                        new GeoPoint3(0, 0, 0),
+                        new GeoPoint3(10, 0, 0),
+                        new GeoPoint3(10, 0, 0)
+                    );
+                    pick = P(9, 0);
+                    point = P(14, 0);
+                    break;
+                    break;
+                case 2:
+                    polyline = LightOpen(P(0, 0), P(10, 0), P(10, 10), P(10, 10));
+                    pick = P(10, 9);
+                    point = P(10, 14);
+                    break;
+                default:
+                    polyline = LightOpen(P(0, 0), P(0, 0), P(10, 0));
+                    pick = P(1, 0);
+                    point = P(-4, 0);
+                    break;
+            }
+
+            CadDocument document = InModel(line, polyline);
+
+            CadCommandSession session = Start(document, "LEN", "DY", P(9, 20), P(15, 20), pick, point, Enter);
+
+            Assert.DoesNotContain(session.History, l => l.StartsWith("*Error*", StringComparison.Ordinal));
+            Assert.Contains("Cannot lengthen this object: its end segment has no length.", session.History);
+            Assert.False(session.IsRunning);
+            Near(new GeoPoint3(15, 20, 0), Entity<DxfLine>(document, line.Handle).EndPoint, 1E-6);
+        }
+
+        // AutoCAD 2021 (console): EXTEND of a lightweight polyline (0,0) (10,0) (10,0) with an edge at x = 20 says "Object does
+        // not intersect an edge." and leaves it as it is, where the same polyline without the repeat runs on to (20,0).
+        [Fact]
+        public void ExtendAPolylineWithNoLengthAtItsEnd_SaysItDoesNotIntersectAnEdge_AndLeavesIt()
+        {
+            DxfPolyline polyline = LightOpen(P(0, 0), P(10, 0), P(10, 0));
+            CadDocument document = InModel(polyline, new DxfLine(new GeoPoint3(20, -10, 0), new GeoPoint3(20, 10, 0)));
+
+            CadCommandSession session = Start(document, "EX", P(9, 0), Enter);
+
+            Assert.DoesNotContain(session.History, l => l.StartsWith("*Error*", StringComparison.Ordinal));
+            Assert.Contains("Object does not intersect an edge.", session.History);
+            Assert.Equal(3, Entity<DxfPolyline>(document, polyline.Handle).NumberOfVertices);
+            Near(P(10, 0), Entity<DxfPolyline>(document, polyline.Handle).GetPoint2dAt(2));
+        }
         #endregion
 
         #region entmod and entmake of a circle or an arc with a radius below nought

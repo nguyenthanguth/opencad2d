@@ -703,6 +703,13 @@ namespace OpenCAD2D
             atStart = (DistanceOf(curve, curve.GetClosestPointTo(P3(at), false)) ?? length) < length / 2.0;
             GeoPoint3 end = atStart ? curve.StartPoint : curve.EndPoint;
             DxfCurve run = RunOn(c, curve, atStart, out GeoVector3 way, out double sweep);
+
+            if (run == null)
+            {
+                c.Write("Object does not intersect an edge.");
+                return false;
+            }
+
             DisplayBox box = BoxOf(c, run);
             double best = double.PositiveInfinity;
             bool found = false;
@@ -749,7 +756,8 @@ namespace OpenCAD2D
         /// <summary>
         /// The shape an end of a curve runs on along, in no file: a ray from a straight end, the circle of an arc or of a
         /// polyline's arc end, the whole ellipse of an elliptical arc; with the way the end leaves and the angle the end's arc
-        /// sweeps already.
+        /// sweeps already; null where the end's segment has no length (a vertex given twice, as AutoCAD's FILLET leaves one, or a
+        /// polyline of one point), which has no way to leave by.
         /// </summary>
         private static DxfCurve RunOn(
             CadCommandContext c,
@@ -762,8 +770,15 @@ namespace OpenCAD2D
             GeoVector3 tangent = atStart
                 ? curve.GetFirstDerivative(curve.StartParam).Negate()
                 : curve.GetFirstDerivative(curve.EndParam);
-            way = tangent.Normalize();
             sweep = 0.0;
+
+            if (!(tangent.Length > Slack(c)))
+            {
+                way = default;
+                return null;
+            }
+
+            way = tangent.Normalize();
             GeoPoint3 end = atStart ? curve.StartPoint : curve.EndPoint;
 
             switch (curve)
@@ -793,7 +808,17 @@ namespace OpenCAD2D
 
                     break;
                 case DxfPolyline2d heavy:
-                    GeoPolylineArc3 chain = heavy.ToGeoPolylineArc3();
+                    GeoPolylineArc3 chain;
+
+                    try
+                    {
+                        chain = heavy.ToGeoPolylineArc3();
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        return null;
+                    }
+
                     GeoEdge3 edge = chain.GetEdgeAt(atStart ? 0 : chain.EdgeCount - 1);
 
                     if (edge.IsArc)
@@ -1847,6 +1872,13 @@ namespace OpenCAD2D
         {
             double eps = Slack(c);
             DxfCurve run = RunOn(c, curve, atStart, out _, out _);
+
+            if (run == null)
+            {
+                c.Write("Cannot lengthen this object: its end segment has no length.");
+                return false;
+            }
+
             GeoPoint3 target = run is DxfRay ray
                 ? new DxfLine(ray.BasePoint, ray.BasePoint.Add(ray.UnitDir)).GetClosestPointTo(point, true)
                 : run.GetClosestPointTo(point, false);
