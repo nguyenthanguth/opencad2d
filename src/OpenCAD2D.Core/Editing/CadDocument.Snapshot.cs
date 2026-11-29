@@ -207,6 +207,7 @@ namespace OpenCAD2D
             _undoMarks.Clear();
             _savedPosition = -1;
             _undoLimit = 0;
+            UndoListEnded = false;
             _realTimeStep = null;
             _realTimeViewStep = null;
             Reload(snapshot.Bytes, null);

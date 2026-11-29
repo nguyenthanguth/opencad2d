@@ -165,7 +165,8 @@ namespace OpenCAD2D
         /// A line given a change point: its end nearest the point moves there, the point's own place, or with ORTHOMODE on the
         /// place that keeps the line level with the snap, where the point is further along its X axis than its Y axis from the
         /// other end, else upright to it: the snap is the UCS turned by SNAPANG, and with ORTHOMODE on and SNAPANG 20 a change
-        /// point (9, -4) for the line (0, 0) to (10, 0) moves the end to (6.6616, 2.4246).
+        /// point (9, -4) for the line (0, 0) to (10, 0) moves the end to (6.6616, 2.4246). With an isometric snap (SNAPSTYL 1) the
+        /// line is held along the nearer axis of the isoplane (SNAPISOPAIR), <see cref="IsometricOrtho"/>.
         /// </summary>
         private static void ChangeLine(CadCommandContext c, DxfLine line, GeoPoint2 at)
         {
@@ -186,7 +187,16 @@ namespace OpenCAD2D
                 double[] snap = c.Session.Registry.FindVariable("SNAPANG")?.GetNumbers(c.Session);
                 double turn = snap != null && snap.Length > 0 ? snap[0] : 0.0;
 
-                if (Math.Abs(Math.IEEERemainder(turn, 2.0 * Math.PI)) > c.Session.Tolerance.EqualAngleRad)
+                double[] style = c.Session.Registry.FindVariable("SNAPSTYL")?.GetNumbers(c.Session);
+
+                if (style != null && style.Length > 0 && style[0] >= 1.0)
+                {
+                    double[] pair = c.Session.Registry.FindVariable("SNAPISOPAIR")?.GetNumbers(c.Session);
+                    place = ucs.ToWorld(
+                        IsometricOrtho(held, pointed, turn, pair != null && pair.Length > 0 ? (int)pair[0] : 0)
+                    );
+                }
+                else if (Math.Abs(Math.IEEERemainder(turn, 2.0 * Math.PI)) > c.Session.Tolerance.EqualAngleRad)
                 {
                     double cos = Math.Cos(turn);
                     double sin = Math.Sin(turn);
@@ -227,6 +237,36 @@ namespace OpenCAD2D
                     }
                 }
             );
+        }
+
+        /// <summary>
+        /// Where ortho holds a point of an isometric snap, as AutoCAD 2021's CHANGE does: on one of the two axes of the isoplane
+        /// (Left 90 and 150 degrees, Top 30 and 150, Right 30 and 90, turned by the snap angle) through the held point, at the
+        /// place the line through the pointed point along the other axis meets it. The way to the pointed point is split into its
+        /// parts along the two axes, and the axis whose part weighs more is the one held, an upright axis counting 1 and a slanted
+        /// one the cosine of 30 degrees: on the Right plane the 30 degree axis is held from -23 to 57 degrees, the upright one
+        /// from 57 to 157. With the Top plane and a line from (0, 0), the point (9, -4) is held at (7.9641, -4.5981), on the
+        /// 150 degree axis.
+        /// </summary>
+        /// <param name="held">The point that stays, in the UCS.</param>
+        /// <param name="pointed">The point given, in the UCS.</param>
+        /// <param name="turn">The snap angle, in radians.</param>
+        /// <param name="isoplane">SNAPISOPAIR: 0 Left, 1 Top, 2 Right.</param>
+        private static GeoPoint2 IsometricOrtho(GeoPoint2 held, GeoPoint2 pointed, double turn, int isoplane)
+        {
+            double first = isoplane == 1 || isoplane == 2 ? Math.PI / 6.0 : Math.PI / 2.0;
+            double second = isoplane == 2 ? Math.PI / 2.0 : 5.0 * Math.PI / 6.0;
+            var u = new GeoVector2(Math.Cos(turn + first), Math.Sin(turn + first));
+            var v = new GeoVector2(Math.Cos(turn + second), Math.Sin(turn + second));
+            var way = new GeoVector2(pointed.X - held.X, pointed.Y - held.Y);
+            double slanted = Math.Sqrt(3.0) / 2.0;
+            double onU = Cross(way, v) / Cross(u, v);
+            double onV = Cross(u, way) / Cross(u, v);
+
+            // The first axis where both weigh the same.
+            return Math.Abs(onU) * (isoplane == 0 ? 1.0 : slanted) >= Math.Abs(onV) * (isoplane == 2 ? 1.0 : slanted)
+                ? new GeoPoint2(held.X + onU * u.X, held.Y + onU * u.Y)
+                : new GeoPoint2(held.X + onV * v.X, held.Y + onV * v.Y);
         }
 
         private static IEnumerable<CadPrompt> ChangeCircleRadius(CadCommandContext c, DxfCircle circle)

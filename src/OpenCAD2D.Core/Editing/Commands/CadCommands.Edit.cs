@@ -1380,7 +1380,7 @@ namespace OpenCAD2D
             UndoSteps(c, c.Input.Kind == CadInputKind.Number ? (int)c.Input.Number : 1);
         }
 
-        /// <summary>UNDO Back: the steps taken back down to the latest mark UNDO Mark set, which is used up, and "Mark encountered"; all of them where no mark is left.</summary>
+        /// <summary>UNDO Back: the steps taken back down to the latest mark UNDO Mark set, which is used up, and "Mark encountered"; all of them where no mark is left, and "Everything has been undone" once, then "Nothing to undo", as U says it.</summary>
         private static void UndoBack(CadCommandContext c, int mark, bool marked)
         {
             var names = new List<string>();
@@ -1403,7 +1403,20 @@ namespace OpenCAD2D
                 c.Write(string.Join(" ", names));
             }
 
-            c.Write(marked ? "Mark encountered" : "Everything has been undone");
+            if (marked)
+            {
+                c.Write("Mark encountered");
+            }
+            else if (names.Count == 0 && c.Document.UndoListEnded)
+            {
+                // The list ended before, as U has said: AutoCAD 2021 asks "This will undo everything. OK?" again, and says so.
+                c.Write("Nothing to undo");
+            }
+            else
+            {
+                c.Write("Everything has been undone");
+                c.Document.UndoListEnded = true;
+            }
         }
 
         private static IEnumerable<CadPrompt> UndoOne(CadCommandContext c)
@@ -1421,7 +1434,7 @@ namespace OpenCAD2D
         /// <summary>
         /// Takes back a number of steps and writes their names on one line, as AutoCAD 2021 writes them ("LINE LINE"; a group is
         /// "GROUP LINE CIRCLE LINE", and counts as one), and "Everything has been undone" where it ran out of steps, or, under
-        /// UNDO Control One, where the one it keeps is taken back.
+        /// UNDO Control One, where the one it keeps is taken back; "Nothing to undo" where it ran out of steps a U had told were gone.
         /// </summary>
         private static void UndoSteps(CadCommandContext c, int count)
         {
@@ -1446,9 +1459,23 @@ namespace OpenCAD2D
                 c.Session.WriteOnEchoLine(string.Join(" ", names));
             }
 
-            if (ranOut || (names.Count > 0 && c.Document.UndoControl == CadUndoControl.One))
+            // The beginning of the list is told once: after it, U finds nothing to undo until REDO puts a step again. Told with the
+            // last step where the list had run out before (after UNDO Control One or None, or an earlier telling), as under One
+            // where that step is all the list holds.
+            if (names.Count == 0 && ranOut && c.Document.UndoListEnded)
+            {
+                c.Write("Nothing to undo");
+                return;
+            }
+
+            if (
+                ranOut
+                || (names.Count > 0 && c.Document.UndoControl == CadUndoControl.One)
+                || (names.Count > 0 && c.Document.UndoListEnded && !c.Document.CanUndo)
+            )
             {
                 c.Write("Everything has been undone");
+                c.Document.UndoListEnded = true;
             }
         }
 

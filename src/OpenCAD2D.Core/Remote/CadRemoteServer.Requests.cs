@@ -83,10 +83,18 @@ namespace OpenCAD2D
                 }
                 else
                 {
+                    // A dialog modal to the whole app is up (a routine waits in start_dialog): a new request is refused at once, as
+                    // the work could open a window over it and the user may take as long as they like. A run going on is not
+                    // asked: its polls and its deadline go on.
+                    RefuseWhileDialogIsUp();
+
                     // One request at a time for the whole app: a second client waits here for the first, unless the first waits
                     // for the user to pick, which can take as long as the user likes: it is told the app is busy instead.
                     while (!Monitor.TryEnter(_requests, PickLook))
                     {
+                        // A request that waited here while the dialog came up is refused too, not run after the first lets go.
+                        RefuseWhileDialogIsUp();
+
                         if (_picking)
                         {
                             throw new Refusal(
@@ -102,6 +110,7 @@ namespace OpenCAD2D
 
                     try
                     {
+                        RefuseWhileDialogIsUp();
                         answer =
                             op == RemoteOps.Command ? RunCommand(request)
                             : op == RemoteOps.Pick ? RunPick(request)
@@ -131,6 +140,15 @@ namespace OpenCAD2D
         {
             JsonObject failure = new JsonObject().Set("id", id).Set("ok", false).Set("error", message);
             return cancelled ? failure.Set("cancelled", true) : failure;
+        }
+
+        /// <summary>Refuses the request where a dialog modal to the whole app is up, when the host can say so (<see cref="ICadRemoteDialogs"/>).</summary>
+        private void RefuseWhileDialogIsUp()
+        {
+            if (_host is ICadRemoteDialogs dialogs && Dispatch(() => dialogs.IsDialogUp))
+            {
+                throw new Refusal("OpenCAD2D is busy: a dialog is open in the app. Close it and try again.");
+            }
         }
 
         /// <summary>Runs a function on the dispatcher's thread, an exception it throws thrown again on this one.</summary>

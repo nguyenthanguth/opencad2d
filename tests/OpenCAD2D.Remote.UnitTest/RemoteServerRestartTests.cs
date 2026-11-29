@@ -11,6 +11,7 @@ namespace OpenCAD2D.Remote.UnitTest
     /// A server stopped and started again under one name, as turning "Allow other programs to connect" off and on does in the app:
     /// the pipe of the first is gone when its <c>Stop</c> returns, so the second can make the first instance of that name.
     /// </summary>
+    [Collection(ViewerSpeedCollection.Name)]
     public class RemoteServerRestartTests
     {
         [Fact]

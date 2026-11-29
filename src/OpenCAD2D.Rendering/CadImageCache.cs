@@ -353,10 +353,27 @@ namespace OpenCAD2D.Wpf
             /// <summary>Notes that a scene asks for the picture in its present pass. Called with the cache's lock held.</summary>
             public void Pin(Scene scene)
             {
+                // The scene's own pin keeps its WeakReference and takes the new pass, as a frame asks for every picture and a
+                // WeakReference is a finalizable object: one is made only for a scene new to the picture.
+                WeakReference<Scene> own = null;
                 _pins.RemoveAll(pin =>
-                    !pin.Key.TryGetTarget(out Scene held) || held.Released || ReferenceEquals(held, scene)
+                {
+                    if (!pin.Key.TryGetTarget(out Scene held) || held.Released)
+                    {
+                        return true;
+                    }
+
+                    if (ReferenceEquals(held, scene))
+                    {
+                        own = pin.Key;
+                        return true;
+                    }
+
+                    return false;
+                });
+                _pins.Add(
+                    new KeyValuePair<WeakReference<Scene>, long>(own ?? new WeakReference<Scene>(scene), scene.Pass)
                 );
-                _pins.Add(new KeyValuePair<WeakReference<Scene>, long>(new WeakReference<Scene>(scene), scene.Pass));
             }
 
             /// <summary>Gets whether a scene that lives asked for the picture in its latest pass or the one before. Called with the cache's lock held.</summary>
