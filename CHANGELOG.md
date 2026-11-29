@@ -4,6 +4,31 @@ Older versions, from 2.1.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** A settings file (and the plugin startup list) in UTF-16, with or without a byte order mark, that holds an escaped quote
+  (`"Fancy\"Sans"`) is read, not taken for cut off: the check that tells a file cut short by a crash looked at bytes, so the byte
+  after a backslash was half of the quote it escapes, and the file was copied aside as `.bad` and replaced by the defaults.
+- **FIXED.** The files a user saves or exports that hold work of their own are written in one piece, a temporary file beside them and
+  the file replaced when whole, as the settings are: a new workbook and a data extraction (.xlsx, .csv, .txt), the CSV of a data link,
+  a data extraction settings file (.dxe), the list of named selection filters, the custom spelling dictionary after a word is deleted,
+  a plot style table (.ctb, .stb), a plot stamp parameter file (.pss), a publish list (.dsd), a layer state export (.las) and the
+  registry file of `vl-registry-write`. A text no XML holds (a control character) in a cell used to leave the user's workbook cut off
+  once the write had begun; it now fails the write and leaves the old file. Exports that make a new file of a drawing (PDF, pictures,
+  reports) are written as before.
+- **CHANGED.** Whether a TIFF is bitonal, which building the display asks for every IMAGE, is read from the file's header and its first
+  directory (4 KiB pages, a seek to the directory at the end of a scan) and not from the whole file: for a scan of 200 MB the answer takes
+  under 1 ms, where reading it took 87 ms with the file cached and the file's size from the disk without (up to 1 GB held in memory).
+  The result is the same.
+- **CHANGED.** UNDO Control None and One keep no copy of the drawing for steps that can no longer be undone, so 40 edits under None hold
+  one drawing in memory and under One two (under All 41), and REDO is off as AutoCAD 2021 has it: `REDO command disabled. Use UNDO C to
+  turn it on.` under None, and `Nothing to redo` under One, where a step undone is not put again (it was put again before, and kept
+  more than the one step after it).
+- **FIXED.** A viewport configuration changed (-VPORTS Save, Restore, Delete, a split, RENAME) in the same step as an edit of the drawing
+  (a RENAME that renames a configuration and a layer, a routine's command) is taken back by U and put again by REDO with it, and by a
+  command that is cancelled or fails; the configuration kept its new value before.
+- **FIXED.** `DxfDatabase.Filename` follows a Save As, DXF or DWG (a DXF is written through a stream, which left the path of the file
+  the drawing was opened from), so a relative path of an external reference is checked against the folder saved to; it takes
+  GeometryHelper 13.16.0.
+
 ## 2.1.1 (2026-11-29)
 
 - **FIXED.** A setting an `@on_unload` function sets as the app closes is written to the settings file (the save was posted to a

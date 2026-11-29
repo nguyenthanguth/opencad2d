@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace OpenCAD2D
 {
@@ -65,6 +66,8 @@ namespace OpenCAD2D
 
             _undoControl = control;
             UndoAuto = control == CadUndoControl.All;
+            ForgetRedoUnderControl();
+            DropKeptStates();
 
             if (control != CadUndoControl.All)
             {
@@ -109,14 +112,62 @@ namespace OpenCAD2D
         /// <summary>Forgets the marks of steps that are no longer done: those above the position, after an undo, a reset or steps merged.</summary>
         private void ForgetUndoMarks() => _undoMarks.RemoveAll(mark => mark > _position);
 
-        /// <summary>Under One only the last step is kept: the one before it cannot be undone.</summary>
+        /// <summary>
+        /// Under One only the last step is kept: the one before it cannot be undone. Under None none is. The drawings the steps
+        /// below the limit kept are let go of (<see cref="DropKeptStates"/>), so that a long session under either holds the drawing
+        /// as it is and one before it, not one for every edit.
+        /// </summary>
         private void LimitUndo()
         {
             if (_undoControl == CadUndoControl.One)
             {
                 _undoLimit = Math.Max(_undoLimit, _position - 1);
             }
+            else if (_undoControl == CadUndoControl.None)
+            {
+                _undoLimit = _position;
+            }
+
+            DropKeptStates();
         }
+
+        /// <summary>
+        /// Under None or One steps are not put again (REDO is off): the steps undone are forgotten at once, with the drawings they kept.
+        /// </summary>
+        private void ForgetRedoUnderControl()
+        {
+            if (_undoControl != CadUndoControl.All)
+            {
+                ForgetRedo();
+            }
+        }
+
+        /// <summary>
+        /// Lets go of the drawings kept for the positions below the undo limit, which no U reaches (the list keeps its length and
+        /// its numbering, those places holding nothing): the drawings are what an undo list weighs, a whole drawing in bytes for
+        /// every step. Done under None and One only (under All the list below a limit a reference edit set keeps its drawings, as it
+        /// always has), and not while the Block Editor or a reference edit is open, whose discard reads the state it began at.
+        /// </summary>
+        private void DropKeptStates()
+        {
+            if (_undoControl == CadUndoControl.All || _blockEditor != null || _refEdit != null)
+            {
+                return;
+            }
+
+            // The places already let go of are those from 0 up to the first one that is not.
+            for (
+                int i = Math.Min(Math.Min(_undoLimit, _position), _states.Count) - 1;
+                i >= 0 && _states[i] != null;
+                i--
+            )
+            {
+                _states[i] = null;
+            }
+        }
+
+        /// <summary>Gets the number of different drawings the undo list holds in memory: one for the drawing shown, and one for each step that U or REDO can still reach.</summary>
+        internal int KeptStateCount => _states.Where(s => s != null).Distinct().Count();
 
         /// <summary>
         /// UNDO BEgin: the steps made from now to UNDO End are a group, taken back and put again as one. Where a group is open

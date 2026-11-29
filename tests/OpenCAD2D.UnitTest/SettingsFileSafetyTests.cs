@@ -201,5 +201,51 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(CadToolPalettes.CreateStarter().ToJson(), File.ReadAllText(path));
             Assert.Equal(new[] { "palettes.json" }, Files());
         }
+
+        [Theory]
+        [InlineData("utf-16", false)]
+        [InlineData("utf-16", true)]
+        [InlineData("utf-16BE", false)]
+        [InlineData("utf-16BE", true)]
+        [InlineData("utf-8", false)]
+        public void AWholeJsonText_IsWhole_InUtf8AndInUtf16WithOrWithoutABom_EvenWithAnEscapedQuoteInAString(
+            string encodingName,
+            bool bom
+        )
+        {
+            // A UTF-16 character is two bytes, so the byte after a backslash is half of the quote it escapes.
+            string json = "{\"font\":\"A\\\"B\",\"list\":[1,2]}";
+            var encoding = Encoding.GetEncoding(encodingName);
+            byte[] body = encoding.GetBytes(json);
+            byte[] bytes = bom ? encoding.GetPreamble().Concat(body).ToArray() : body;
+
+            Assert.True(CadSettingsFile.IsWhole(bytes));
+        }
+
+        [Theory]
+        [InlineData("utf-16", false)]
+        [InlineData("utf-16BE", false)]
+        [InlineData("utf-16", true)]
+        public void ACutOffJsonText_IsNotWhole_InUtf16Either(string encodingName, bool bom)
+        {
+            var encoding = Encoding.GetEncoding(encodingName);
+            byte[] body = encoding.GetBytes("{\"font\":\"A\\\"B\",\"list\":[1,2");
+            byte[] bytes = bom ? encoding.GetPreamble().Concat(body).ToArray() : body;
+
+            Assert.False(CadSettingsFile.IsWhole(bytes));
+        }
+
+        [Fact]
+        public void AUtf16SettingsFileWithoutABom_ThatHoldsAnEscapedQuote_ReadsAndIsNotKeptAsBad()
+        {
+            string path = Path.Combine(_folder, "settings.json");
+            var settings = new GlobalSettings { UiFont = "Fancy\"Sans" };
+            File.WriteAllBytes(path, new UnicodeEncoding(false, false).GetBytes(settings.ToJson()));
+
+            GlobalSettings read = GlobalSettings.Load(path);
+
+            Assert.Equal("Fancy\"Sans", read.UiFont);
+            Assert.Equal(new[] { "settings.json" }, Files());
+        }
     }
 }

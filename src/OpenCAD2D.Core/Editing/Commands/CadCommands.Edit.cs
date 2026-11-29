@@ -1454,6 +1454,13 @@ namespace OpenCAD2D
 
         private static IEnumerable<CadPrompt> Redo(CadCommandContext c)
         {
+            // UNDO Control None turns REDO off as it does U; UNDO Control One keeps nothing to put again, which says "Nothing to redo".
+            if (c.Document.UndoControl == CadUndoControl.None)
+            {
+                c.Write("REDO command disabled. Use UNDO C to turn it on.");
+                yield break;
+            }
+
             string name = c.Document.NextRedoLabel;
 
             if (name == null || !c.Document.Redo())
