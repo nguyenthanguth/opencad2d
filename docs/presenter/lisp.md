@@ -1134,7 +1134,8 @@ extended data. Groups 1 and 3 of other records hold names and paths (an IMAGEDEF
 as they are, a `^` in a path staying one. A name or another string group with a control character makes `entmake`, `entmakex` and
 `entmod` give `nil`, and so does a real that is infinite or not a number, in an XRECORD or in extended data too. A layer name the
 drawing refuses (`"A<B>C"`) or a colour outside 0 to 256 gives `nil` too, a lineweight (`370`) that is not a standard one is stored as
-`-3`, and `entmake` of a CIRCLE with a negative radius writes `Invalid circle radius (-5.0000) defaulted to 1.0000.` and makes radius 1.
+`-3`, and `entmake` or `entmod` of a CIRCLE with a negative radius writes `Invalid circle radius (-5.0000) defaulted to 1.0000.` and
+makes radius 1, an ARC the same with `Invalid arc radius (-5.0000) defaulted to 1.0000.`; a radius of 0 is kept with no message.
 
 `entmod` of an XRECORD adds the groups after its `(100 . "AcDbXrecord")` to its data, as AutoCAD 2021 does, and never replaces or
 removes any: `(entmod (subst (cons 1 "b") (assoc 1 r) r))` of a record of `(1 . "a") (70 . 5)` leaves `(1 . "a") (70 . 5) (1 . "b") (70 . 5)`,
