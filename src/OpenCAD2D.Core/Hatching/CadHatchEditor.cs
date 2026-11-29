@@ -106,7 +106,7 @@ namespace OpenCAD2D
             CadEditResult result = Edit(document, handles, (s, h) =>
             {
                 CadHatchSettings own = settings.Clone();
-                GeoPoint2 origin = CadHatchOrigin.Of(h);
+                GeoPoint2 origin = CadHatchOrigin.Of(h, document);
                 own.OriginX = origin.X;
                 own.OriginY = origin.Y;
                 own.Associative = h.Associative;

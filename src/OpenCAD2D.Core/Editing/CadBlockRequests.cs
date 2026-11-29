@@ -172,7 +172,10 @@ namespace OpenCAD2D
         /// <summary>Gets or sets the name of the block, GRID_BUBBLE; up to 255 letters, none of &lt;&gt;/\":;?*|,=`.</summary>
         public string Name { get; set; } = string.Empty;
 
-        /// <summary>Gets or sets the base point, in world coordinates; the origin until picked or typed.</summary>
+        /// <summary>
+        /// Gets or sets the base point, in world coordinates; the origin until picked or typed. The block is defined in the axes of the
+        /// current UCS, turned about this point where the UCS is turned (see <c>BLOCK</c> in the editing guide).
+        /// </summary>
         public GeoPoint3 BasePoint { get; set; }
 
         /// <summary>Gets or sets whether the base point is asked on the command line after OK (Specify On-screen).</summary>

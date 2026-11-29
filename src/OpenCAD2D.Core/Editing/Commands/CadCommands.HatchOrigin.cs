@@ -63,7 +63,7 @@ namespace OpenCAD2D
             {
                 foreach (CadEditRecord record in planned)
                 {
-                    CadHatchOrigin.MoveTo((DxfHatch)s.Document.FindEntity(record.Handle), origin);
+                    CadHatchOrigin.MoveTo((DxfHatch)s.Document.FindEntity(record.Handle), origin, s.Document);
                 }
             });
 
