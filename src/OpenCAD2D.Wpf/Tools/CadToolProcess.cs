@@ -56,6 +56,9 @@ namespace OpenCAD2D.Wpf
         private int _killed;
         private int _disposed;
 
+        // Set once the process has ended and its pipes are read to the end, just before its exit is told.
+        private readonly ManualResetEventSlim _ended = new ManualResetEventSlim(false);
+
         private CadToolProcess(
             int id,
             IntPtr process,
@@ -278,6 +281,7 @@ namespace OpenCAD2D.Wpf
                 pipe.Dispose();
             }
 
+            _ended.Set();
             Guarded(_onExit, unchecked((int)code));
         }
 
@@ -314,6 +318,14 @@ namespace OpenCAD2D.Wpf
                 // The process has ended: nobody is left to read it.
             }
         }
+
+        /// <summary>
+        /// Waits for the process to end on its own and for its last lines to be read, for no longer than the time given. It does not
+        /// wait for the exit callback, which may need the thread that is waiting here.
+        /// </summary>
+        /// <param name="limit">The longest to wait.</param>
+        /// <returns>True where the process had ended in time.</returns>
+        public bool WaitForEnd(TimeSpan limit) => _ended.Wait(limit < TimeSpan.Zero ? TimeSpan.Zero : limit);
 
         /// <summary>
         /// Ends the process and everything it started, at once, as closing its job does. Does nothing once the process has ended

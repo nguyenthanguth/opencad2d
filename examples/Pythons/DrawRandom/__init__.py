@@ -122,6 +122,8 @@ def random_objects() -> None:
     else:
         while True:
             second = get_point("Specify opposite corner", base=first)
+            if second is None:  # Enter: no second corner, so no area; the command ends.
+                return
             if not isinstance(second, str) and abs(second.X - first.X) > GAP and abs(second.Y - first.Y) > GAP:
                 break
             write("The two corners must differ in x and in y.")

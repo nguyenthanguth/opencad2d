@@ -300,7 +300,25 @@ namespace OpenCAD2D.Wpf
             Raise(nameof(IsCommandRunning));
         }
 
-        /// <summary>Ends the tools at the close of the window: every process is ended and the channel of the tools closed.</summary>
-        internal void DisposePython() => _pythonTools?.Dispose();
+        /// <summary>
+        /// Ends the tools at the close of the window: every process is told to leave and ended, and the channel of the tools closed.
+        /// A setting an unloader set is written to the settings file here, for the save posted to the window's thread will never run.
+        /// </summary>
+        internal void DisposePython()
+        {
+            _pythonTools?.Dispose();
+            bool pending;
+
+            lock (_pluginSettingsGate)
+            {
+                pending = _pluginSettingsSavePosted;
+                _pluginSettingsSavePosted = false;
+            }
+
+            if (pending)
+            {
+                SavePluginSettings();
+            }
+        }
     }
 }

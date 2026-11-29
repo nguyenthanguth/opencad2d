@@ -500,6 +500,12 @@ namespace OpenCAD2D.Wpf
                     _live = null;
                 }
 
+                // An unloaded tool kept its token for the unloaders; they have run, or the process was ended.
+                if (_unloaded)
+                {
+                    _host.Server.RevokeToken(_token);
+                }
+
                 Snaps.Clear();
 
                 foreach (CadRemoteToolRun run in live.Runs.Values.OrderBy(r => r.Id).ToList())
@@ -541,6 +547,14 @@ namespace OpenCAD2D.Wpf
 
         private void Output(Live live, string line)
         {
+            // A tool that is leaving has no run to write to, and the app closing may have nobody on the thread of the drawings to take
+            // the line: it goes to the log, as what the unloaders print is documented to.
+            if (_unloaded)
+            {
+                _host.Say(Name + ": " + line);
+                return;
+            }
+
             _host.Dispatcher.Invoke(() =>
             {
                 if (live.Session != null)
@@ -623,7 +637,9 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Unloads the tool: its process is told to leave (its <c>@on_unload</c> functions run) and ended after 5 seconds where it
-        /// does not, its runs are cancelled, and its commands run no more. Nothing waits for the process.
+        /// does not, its runs are cancelled, and its commands run no more. Nothing waits for the process. The tool's token is taken
+        /// back once the process has gone, so that an unloader can still read and set the tool's settings; where a command is in the
+        /// middle of a run it is taken back at once, which refuses the run's next request.
         /// </summary>
         public void Unload()
         {
@@ -634,14 +650,42 @@ namespace OpenCAD2D.Wpf
 
             _unloaded = true;
             Snaps.Close();
-            _host.Server.RevokeToken(_token);
             Live live = _live;
+
+            if (live == null || live.Runs.Count > 0)
+            {
+                _host.Server.RevokeToken(_token);
+            }
 
             if (live != null)
             {
                 live.Process.Send(RemoteJson.Write(new JsonObject().Set("op", "unload")));
                 Watch(live, 0, () => Stop(live, null, "The tool " + Name + " did not leave within 5 s and was ended."));
             }
+        }
+
+        /// <summary>
+        /// Tells the process to leave, as <see cref="Unload"/> does, for the app is closing and its caller will wait for it: the
+        /// process, or null where there is none to wait for (none alive, or a command in the middle of a run, which the process
+        /// would not hear of before it ended).
+        /// </summary>
+        internal CadToolProcess Leave()
+        {
+            Live live = _live;
+
+            if (live == null || live.Runs.Count > 0 || live.Process.WasKilled)
+            {
+                return null;
+            }
+
+            if (!_unloaded)
+            {
+                _unloaded = true;
+                Snaps.Close();
+                live.Process.Send(RemoteJson.Write(new JsonObject().Set("op", "unload")));
+            }
+
+            return live.Process;
         }
 
         /// <summary>Ends the process at once and takes the token back: the app is closing.</summary>

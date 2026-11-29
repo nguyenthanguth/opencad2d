@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import importlib
 import json
+import os
 from types import TracebackType
 from typing import Any
 
@@ -607,12 +608,25 @@ class App:
         return drawing.net.SendCommand(text)
 
 
+def tool_channel() -> Any | None:
+    """A new connection to the channel of the tools, with the pipe and the token the app gave this process; None where it gave
+    none, as in a process that is no tool."""
+    pipe = os.environ.get("OPENCAD2D_TOOL_PIPE")
+    token = os.environ.get("OPENCAD2D_TOOL_TOKEN")
+    if not pipe or not token:
+        return None
+    return _remote.CadApplication(pipe, token)
+
+
 def connect(pid: int | None = None, drawing: str | None = None) -> App:
     """Connect to a running OpenCAD2D: the only one, the one with process id ``pid``, or the one that has the file
     ``drawing`` open. It needs "Allow other programs to connect" on in the app's Global settings::
 
         with connect() as app:
             app.new().add_line((0, 0), (100, 0))
+
+    Inside a tool of the app, ``connect()`` with no argument connects to the channel of the tools, the app that started the tool:
+    that needs no setting, and it is the app's own even where several are running.
 
     Example:
         with connect() as app:                # the only OpenCAD2D running
@@ -623,6 +637,10 @@ def connect(pid: int | None = None, drawing: str | None = None) -> App:
     CadApplication = _remote.CadApplication
     if pid is not None and drawing is not None:
         raise ValueError(f"Give the process id ({pid}) or the drawing ({drawing!r}), not both.")
+    if pid is None and drawing is None:
+        channel = tool_channel()
+        if channel is not None:
+            return App(channel)
     if drawing is not None:
         return App(CadApplication.ForDocument(drawing))
     if pid is None:

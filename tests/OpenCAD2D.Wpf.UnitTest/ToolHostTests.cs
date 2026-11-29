@@ -752,6 +752,125 @@ def bye():
         }
 
         [Fact]
+        public void ADisposedHost_TellsEachToolToLeave_AndWaitsForItsOnUnloadFunctionsBeforeEndingIt()
+        {
+            const string source =
+                @"
+import sys
+from opencad2d.cad import command, on_unload
+
+@command('HELLO')
+def hello():
+    print('hello')
+
+@on_unload
+def bye():
+    print('bye', file=sys.stderr)
+";
+            Scene scene = new Scene(_python);
+
+            try
+            {
+                CadFolderTool tool = scene.Add(_python, "Hello", source, "HELLO");
+                scene.Run("HELLO");
+                Assert.True(tool.IsRunning);
+
+                scene.Dispose();
+
+                // Not waited for: the line of the unloader must be in the log by the time the host is gone.
+                Assert.Contains("Hello: bye", scene.LogLines());
+            }
+            finally
+            {
+                scene.Dispose();
+            }
+        }
+
+        [Fact]
+        [Trait("Category", "Timing")]
+        public void AToolInTheMiddleOfACommand_IsNotWaitedFor_WhenTheHostIsDisposed()
+        {
+            const string source =
+                @"
+from opencad2d.cad import command, get_point, on_unload
+
+@command('ASK')
+def ask():
+    get_point('Where')
+
+@on_unload
+def bye():
+    print('never said')
+";
+            Scene scene = new Scene(_python);
+
+            try
+            {
+                CadFolderTool tool = scene.Add(_python, "Ask", source, "ASK");
+                scene.App.OnApp(() => scene.Session.Start("ASK"));
+                scene.WaitUntil(
+                    () => tool.IsRunning && scene.App.OnApp(() => scene.Session.IsRunning),
+                    60,
+                    "The command never began."
+                );
+                Thread.Sleep(1500);
+
+                var watch = Stopwatch.StartNew();
+                scene.Dispose();
+
+                // The command waits at its prompt, so the process could not hear of the unload: it is ended at once, not after 5 s.
+                Assert.True(watch.Elapsed.TotalSeconds < 4, "Dispose took " + watch.Elapsed.TotalSeconds + " s.");
+                Assert.DoesNotContain("Ask: never said", scene.LogLines());
+            }
+            finally
+            {
+                scene.Dispose();
+            }
+        }
+
+        [Fact]
+        public void AnUnloadedTool_KeepsItsToken_UntilItsOnUnloadFunctionsHaveRun()
+        {
+            const string source =
+                @"
+import sys
+from opencad2d.cad import _tool, command, on_unload
+
+@command('HELLO')
+def hello():
+    print('hello')
+
+@on_unload
+def bye():
+    try:
+        print('documents', len(list(_tool.runtime.app.Documents)), file=sys.stderr)
+    except Exception as error:
+        print('refused', type(error).__name__, file=sys.stderr)
+";
+
+            using (var scene = new Scene(_python))
+            {
+                CadFolderTool tool = scene.Add(_python, "Hello", source, "HELLO");
+                scene.Run("HELLO");
+
+                tool.Unload();
+
+                scene.WaitUntil(
+                    () =>
+                        scene
+                            .LogLines()
+                            .Any(l =>
+                                l.StartsWith("Hello: documents", StringComparison.Ordinal)
+                                || l.StartsWith("Hello: refused", StringComparison.Ordinal)
+                            ),
+                    20,
+                    "The unloader never said."
+                );
+                Assert.Contains("Hello: documents 1", scene.LogLines());
+            }
+        }
+
+        [Fact]
         public void NoProcessIsLeft_AfterTheHostIsDisposed_ForTheJobEndsThemAll()
         {
             const string source =

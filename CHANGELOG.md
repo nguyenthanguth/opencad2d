@@ -4,6 +4,36 @@ Older versions, from 2.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** A setting an `@on_unload` function sets as the app closes is written to the settings file (the save was posted to a
+  window thread that no longer ran, so it was lost). `run_many` called from a tool folder the app imports by its path (named like a
+  module, or with a dot) raises a `ValueError` that says why for more than one worker or a `timeout`, where the workers could not
+  import the function and failed with a traceback each.
+- **FIXED.** A Python tool's snap finder that reads `setting()` is answered while a command of the same tool waits at a prompt
+  (`get_point`, `get_entity`, `cmd(..., PAUSE)`): the finder's thread has a connection of its own to the channel of the tools, where
+  before it waited for the prompt's, so the tool's snaps were dead while the user picked a point for it (the question went
+  unanswered until the prompt ended).
+- **FIXED.** `@on_unload` runs when the app closes, as the guide says: each tool's process is told to leave and given up to 5
+  seconds altogether to run its unloaders before it is ended (a tool in the middle of a command is ended at once). A tool's token
+  is taken back only after its unloaders have run, so an unloader can read and set the tool's settings; what an unloader prints goes
+  to the app's log. The `on_unload` example no longer calls `write`, which raises there.
+- **FIXED.** `connect()` inside a Python tool connects to the channel of the tools, the app that started the tool, as the guide says:
+  it needs no "Allow other programs to connect" and is the right app when several are running (before it raised "No OpenCAD2D is
+  running" with the setting off). `connect(pid=...)` and `connect(drawing=...)` look for a running app as before.
+- **FIXED.** Text a tool command printed without ending the line, before it failed or was cancelled, no longer starts the first line of
+  the next command (`abchello`): it is written to its own run, or dropped where the app has ended the run.
+- **FIXED.** `run_many` no longer lets one item bring the run down: a value the caller cannot rebuild is that item's error with a
+  timeout (it raised out of the call) and in the pool (it broke the pool, failing every item after it), and an item that calls
+  `sys.exit` is its error in the pool, with `workers=1` and with a timeout (it raised `SystemExit` out of the call, or was a
+  lost worker).
+- **FIXED.** A tool whose folder is named like a module that is loaded or installed (`json`, `queue`) or has a dot or a space in its name
+  (`Stairs.v2`) loads and binds its commands: it is imported by its path under a name of its own. A snap finder that raises with a
+  lone surrogate in its message (an unpaired one in a Windows file name) no longer ends the tool's snap thread for good: the question
+  is answered with an error and the next is answered.
+- **FIXED.** The DrawRandom Python sample (PYRANDOM) ends cleanly on Enter at "Specify opposite corner" instead of failing with an
+  `AttributeError`.
+- **FIXED.** The guide's stub numbers are those of the generator now (938 types, 19 547 members, 19 namespaces, 36 members named
+  `None`, `True` or `False`, three types written `Any`), the Ctrl+C sentence for the pool path of `run_many` says that the running
+  items are not waited for, and the tool tests of `tests/python` run on both runtimes, as a tool does on a machine without .NET 8.
 - **FIXED.** A save no longer writes over the drawing in place: the file is written to a temporary file beside it (`plan.dxf.<guid>.tmp`)
   and put in the place of the old one only when whole, so that a disk that fills, a share that drops or a crash part way leaves the old
   file as it was (the old way left a truncated file and no other copy). Where the replace is refused (a file another program holds) the

@@ -171,3 +171,53 @@ def test_a_value_out_of_range_or_a_name_not_declared_is_a_value_error_in_the_app
     ]
     assert "Text height" in lines[0] and "0.1" in lines[0] and "1000" in lines[0]
     assert "nope" in lines[1]
+
+
+LATE_ANSWER = 1.0
+
+WAITING = (
+    SOURCE
+    + '''
+from opencad2d.cad import get_point
+
+@command("WAIT")
+def wait():
+    print("waiting", file=sys.stderr)
+    get_point("Where")
+'''
+)
+
+
+@pytest.mark.timing
+def test_a_finder_that_reads_a_setting_is_answered_while_a_command_of_the_tool_waits_at_a_prompt(
+    start_tool: Started,
+    tool_folder: Make,
+    declared: Callable[[], tuple[str, str]],
+    run_command: Run,
+    drawing: Any,
+    server: Any,
+) -> None:
+    pipe, token = declared()
+    tool, _, _ = start_tool(
+        tool_folder("Circles", WAITING), {"OPENCAD2D_TOOL_PIPE": pipe, "OPENCAD2D_TOOL_TOKEN": token}
+    )
+    tool.receive("ready")
+    run = run_command(tool, "WAIT", token)
+    _line(tool, "waiting")
+    database = DxfDatabase("AC1027")
+    circle = DxfCircle(GeoPoint3(0, 0, 0), GeoVector3(0, 0, 1), 1)
+    database.ModelSpace.AppendEntity(circle)
+
+    tool.send(
+        {
+            "op": "snap",
+            "id": 1,
+            "fragment": str(database.ToText()),
+            "items": [{"keyword": "CTOP", "ref": str(circle.Handle), "handle": "1A", "blocks": []}],
+        }
+    )
+
+    assert tool.receive("snapped", LATE_ANSWER)["answers"] == [{"points": [[2.5, 0.0]]}]
+    assert server.send("escape") == "DONE"
+    tool.send({"op": "cancel", "run": run})
+    assert tool.receive("ended")["run"] == run

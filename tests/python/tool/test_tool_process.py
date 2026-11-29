@@ -273,3 +273,34 @@ def test_the_end_of_the_control_pipe_is_the_end_of_the_process(
     tool.to_tool.close()
 
     assert tool.ended_within(30) < 30
+
+
+def _example_of(function: Callable[..., Any]) -> str:
+    """The code of the ``Example:`` block of a function's docstring, taken out and unindented."""
+    import textwrap
+
+    doc = function.__doc__ or ""
+    return textwrap.dedent(doc.split("Example:\n", 1)[1])
+
+
+def test_the_example_of_on_unload_runs_in_an_unloader_and_its_line_goes_to_the_log(
+    start_tool: Started, tool_folder: Make, run_command: Run, drawing: Any
+) -> None:
+    from opencad2d.cad import on_unload
+
+    source = (
+        "from opencad2d.cad import command, on_unload, write\n"
+        "@command('HELLO')\n"
+        "def hello():\n"
+        "    print('hello')\n\n" + _example_of(on_unload)
+    )
+    tool, _, token = start_tool(tool_folder("Hello", source))
+    tool.receive("ready")
+    run_command(tool, "HELLO", token)
+    tool.receive("ended")
+
+    tool.send({"op": "unload"})
+
+    assert tool.ended_within(30) < 30
+    assert tool.stdout == ["the tool is gone"]
+    assert tool.stderr == []

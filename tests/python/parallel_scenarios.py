@@ -3,6 +3,7 @@ so they live at the top of a module and not in a test."""
 
 import hashlib
 import random
+import sys
 import time
 from typing import Any
 
@@ -27,3 +28,26 @@ def flaky(item: int, seed: int) -> int:
 def unpicklable(item: int, seed: int) -> Any:
     """Item 1 returns a value that cannot travel back from the worker; the others return their number."""
     return (lambda: item) if item == 1 else item
+
+
+def _cannot_be_rebuilt() -> Any:
+    raise ValueError("this value cannot be rebuilt")
+
+
+class Stubborn:
+    """A value that pickles in the worker and raises when the parent unpickles it."""
+
+    def __reduce__(self) -> tuple[Any, tuple[()]]:
+        return _cannot_be_rebuilt, ()
+
+
+def stubborn(item: int, seed: int) -> Any:
+    """Item 1 returns a value the parent cannot rebuild; the others return their number."""
+    return Stubborn() if item == 1 else item
+
+
+def leaves(item: int, seed: int) -> int:
+    """Item 1 calls ``sys.exit(3)``; the others return their number."""
+    if item == 1:
+        sys.exit(3)
+    return item

@@ -16,9 +16,11 @@ from __future__ import annotations
 
 import contextlib
 import importlib
+import importlib.util
 import json
 import os
 import queue
+import re
 import signal
 import sys
 import threading
@@ -43,7 +45,8 @@ class _Control:
 
     def send(self, message: dict[str, Any]) -> None:
         """Writes one line; the app has gone when the pipe is broken, and the tool goes with it."""
-        data = (json.dumps(message, ensure_ascii=False) + "\n").encode("utf-8")
+        # A lone surrogate (an unpaired one in a Windows file name) has no UTF-8: it goes as the \udXXX escape JSON has for it.
+        data = (json.dumps(message, ensure_ascii=False) + "\n").encode("utf-8", "backslashreplace")
         try:
             with self._lock:
                 self.writer.write(data)
@@ -95,6 +98,33 @@ def _shielded(action: Any) -> Any:
     return action()
 
 
+def _imports_by_name(folder: Path) -> bool:
+    """Whether the folder's name, looked up on ``sys.path``, finds this folder: a name of a module of no one else's. A folder named
+    like a module that is loaded or installed (``json``), or with a dot or a space in its name, finds another or none."""
+    if not folder.name.isidentifier() or not (folder / "__init__.py").is_file():
+        return False
+    try:
+        spec = importlib.util.find_spec(folder.name)
+    except (ImportError, ValueError):
+        return False
+    return spec is not None and spec.origin is not None and Path(spec.origin).resolve() == (folder / "__init__.py").resolve()
+
+
+def _import_by_path(folder: Path) -> None:
+    """Imports the folder's ``__init__.py`` as a package of a name of its own, so that no other module of that name is in the way."""
+    name = "opencad2d_tool_" + re.sub(r"\W", "_", folder.name)  # the start is the one opencad2d.parallel refuses for workers
+    spec = importlib.util.spec_from_file_location(name, folder / "__init__.py", submodule_search_locations=[str(folder)])
+    if spec is None or spec.loader is None:
+        raise ImportError(f"The folder {folder} has no __init__.py to import.")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        sys.modules.pop(name, None)
+        raise
+
+
 def _import_tool(folder: Path) -> str | None:
     """Imports the tool's package; None, or the line that says why it could not be."""
     searched = [str(folder.parent)]
@@ -103,7 +133,10 @@ def _import_tool(folder: Path) -> str | None:
         if path not in sys.path:
             sys.path.append(path)
     try:
-        importlib.import_module(folder.name)
+        if _imports_by_name(folder):
+            importlib.import_module(folder.name)
+        else:
+            _import_by_path(folder)
         return None
     except BaseException as error:
         traceback.print_exc()
@@ -182,6 +215,10 @@ def _finish(runtime: _tool.Runtime, failure: str | None, cancelled: bool) -> Non
     """Leaves the run: a failed one is told to the app (which writes the line and takes the changes back); a cancelled one has
     been ended by the app already, and where it has not (the tool raised ``KeyboardInterrupt`` itself) is ended the same way."""
     run = runtime.run
+    # What the command printed and left on a line without its end goes to its run now (or is dropped where the app has ended the
+    # run), and not to the first line of the next command.
+    with contextlib.suppress(Exception):
+        _tool_flush()
     if run is not None:
         text = failure or "Cancelled."
         runtime.abandon()
@@ -251,8 +288,15 @@ def main(argv: list[str]) -> int:
             question = questions.get()
             if question is None:
                 return
-            answers = _tool.answer_snap(runtime.snaps, question)
-            control.send({"op": "snapped", "id": question["id"], "answers": answers})
+            try:
+                answers = _tool.answer_snap(runtime.snaps, question)
+                control.send({"op": "snapped", "id": question["id"], "answers": answers})
+            except Exception as error:  # noqa: BLE001  (one question that fails never ends the answers of the tool)
+                traceback.print_exc()
+                items: list[Any] = question.get("items") or []
+                failed = [{"error": f"the question could not be answered: {type(error).__name__}"} for _ in items]
+                with contextlib.suppress(Exception):
+                    control.send({"op": "snapped", "id": question.get("id"), "answers": failed})
 
     threading.Thread(target=answer_snaps, name="opencad2d.tool snaps", daemon=True).start()
     threading.Thread(target=listen, name="opencad2d.tool control", daemon=True).start()

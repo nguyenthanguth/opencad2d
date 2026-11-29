@@ -212,8 +212,10 @@ offers a plugin's commands, and the function runs with no arguments as a run of 
 name; what it returns is ignored. An `alias` is taken when no command or alias has it. `uses_selection` makes `get_selection()`
 return the objects selected before the command started, without asking, as MOVE does, and ask only when none were. The
 module-level code of `__init__.py` runs when the process starts, before the first command, outside any run; a function marked
-`@on_unload` is the twin of a plugin's `Terminate` and runs when the tool is unloaded or the app closes (an error in it is one
-line and the unload goes on). A prompt asked at module level (`get_point` and the others) raises
+`@on_unload` is the twin of a plugin's `Terminate` and runs when the tool is unloaded or the app closes (an error in it is a
+traceback in the log and the unload goes on; what it prints goes to the log, and `write` and the prompts do not work in it, for no
+command is running; when the app closes it waits for the unloaders for 5 seconds at most, and a tool in the middle of a command is
+ended at once; keep an unloader to the tool's own state and its settings, for what needs the app's window, `documents` or `connect()`, may wait until that time is up). A prompt asked at module level (`get_point` and the others) raises
 `RuntimeError: get_point works only while a command of the tool runs.` and the tool is not loaded: its first command writes
 `STAIRSPY: the tool Stairs could not be loaded: RuntimeError: get_point works only while a command of the tool runs.` AutoLISP
 answers such a prompt from the command line, since a routine loads in the session itself; a tool's process has no run to ask in

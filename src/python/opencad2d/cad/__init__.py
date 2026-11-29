@@ -349,7 +349,11 @@ def command(
 
 def on_unload(function: F) -> F:
     """Run the decorated function when the tool is unloaded, loaded again or the app closes: the twin of a plugin's
-    ``Terminate``. An error in it is one line on the command line and the unload goes on.
+    ``Terminate``. An error in it is a traceback in the app's log and the unload goes on. No command is running then, so what
+    it prints goes to the app's log; ``write``, the prompts and ``active_drawing`` do not work in it, and ``setting`` and
+    ``set_setting`` do. When the app closes it waits for the unloaders for 5 seconds at most, and a tool in the middle of a
+    command is ended at once. Keep an unloader to the tool's own state and its settings: what needs the app's window (``documents``,
+    ``connect()``) may wait until that time is up.
 
         @on_unload
         def bye() -> None:
@@ -358,7 +362,7 @@ def on_unload(function: F) -> F:
     Example:
         @on_unload
         def bye() -> None:
-            write("the tool is gone")       # written when the tool is unloaded, loaded again, or the app closes
+            print("the tool is gone")       # in the app's log when the tool is unloaded, loaded again, or the app closes
     """
     if _tool.runtime is not None:
         _tool.runtime.unloaders.append(function)

@@ -252,6 +252,45 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void ASettingSetByAnUnloader_WhenTheAppCloses_IsInTheSettingsFileAtOnce_WithNoDispatcherPumping()
+        {
+            string folder = Tool(
+                "Setter",
+                "from opencad2d.cad import command, on_unload, set_setting, write\n"
+                    + "@command('SETTER')\n"
+                    + "def setter():\n"
+                    + "    write('ran')\n"
+                    + "@on_unload\n"
+                    + "def bye():\n"
+                    + "    set_setting('count', 7)\n",
+                "{ \"name\": \"Setter\", \"commands\": [ \"SETTER\" ], \"settings\": [ { \"name\": \"count\", \"kind\": \"integer\", \"default\": 3, \"minimum\": 1, \"maximum\": 10 } ] }"
+            );
+
+            OnWindowThread(() =>
+            {
+                MainViewModel model = Window();
+
+                try
+                {
+                    Assert.Equal(AppLoadStatusKind.Loaded, model.LoadApplication(folder).Kind);
+                    model.Execute("SETTER");
+                    WaitFor(model, () => Said(model, "ran") && !model.Session.IsRunning, "SETTER did not end.");
+                    Assert.DoesNotContain(
+                        "Setter/count",
+                        File.ReadAllText(Path.Combine(_folder.FullPath, "settings.json"))
+                    );
+                }
+                finally
+                {
+                    // The app has closed: the window's thread is not pumping the work posted to it.
+                    model.DisposePython();
+                }
+
+                Assert.Contains("Setter/count=7", File.ReadAllText(Path.Combine(_folder.FullPath, "settings.json")));
+            });
+        }
+
+        [Fact]
         public void ATool_WithAPackage_AsksOnTheCommandLine_AndAYesInstallsItAndRunsTheCommand()
         {
             string wheelhouse = Path.Combine(_folder.FullPath, "wheelhouse");
