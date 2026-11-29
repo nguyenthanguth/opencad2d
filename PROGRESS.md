@@ -218,10 +218,13 @@ area is being fixed.
       for, settings written once a minute, autosave only when changed). Wpf: MainViewModel and its partial files.
 - [x] R10 DONE 2026-11-29 (5 faults: exact PDF/xref scale and BLOCK base point, Find and Replace, Global settings,
       sheet set dialogs; numbers parse in the invariant culture throughout). Wpf: the other view models.
-- [ ] R11 Wpf: Controls A-L (dialogs and panels).
-- [ ] R12 Wpf: Controls M-Z, Controls/Dcl, Themes, Tools, Plugins, Rendering, the App.
-- [ ] R13 Mcp, Remote (client), Rendering (headless).
-- [ ] R14 Python: src/python, tools/OpenCAD2D.PyStubs, tools/python, examples.
+- [x] R11 DONE 2026-11-29 (11 faults: logoff asks once, hand-over at start-up, pan capture, one crash box). Wpf: Controls A-L (dialogs and panels).
+- [x] R12 DONE 2026-11-29 (security: requirements allow-list and wheels-only pip, re-attacked twice; DCL modal to the
+      app; released in 2.1.1). Wpf: Controls M-Z, Controls/Dcl, Themes, Tools, Plugins, Rendering, the App.
+- [x] R13 DONE 2026-11-29 (MCP save guard, attach re-find, exact numbers on .NET Framework, picture cache).
+      Mcp, Remote (client), Rendering (headless).
+- [x] R14 DONE 2026-11-29 (11 faults: tool channel for snap settings, on_unload at close, connect() in a tool).
+      Python: src/python, tools/OpenCAD2D.PyStubs, tools/python, examples.
 - Parked from the review (each with its finding file under .claude/tmp/review):
   - R1: Recent Input feeds back the rounded value (AutoCAD check needed).
   - R2: OFFSET Through on an arc, FILLET Polyline duplicate vertices, CHANGE with ORTHOMODE in a UCS, WIPEOUT from a
@@ -252,8 +255,16 @@ area is being fixed.
   - R7: memory per step under UNDO Control None/One (and REDO under None); a viewport-configuration setting not taken
     back with a shared undo step; hyperlinks run through the shell with no warning (AutoCAD check needed);
     DxfDatabase.Filename keeps the old path after a DXF Save As (needs a GeometryHelper Save overload).
-- [ ] R15 The rest: tests (quality, flakiness, leaks into %AppData%), .github workflows, installer, docs against the
+- [x] R15 DONE 2026-11-29 (uninstall association, release tag check, timing filters, pinned actions). The rest: tests (quality, flakiness, leaks into %AppData%), .github workflows, installer, docs against the
       code, CLAUDE.md and README.
+  - R11: tiled model viewports redraw every other tile on the UI thread after each edit (L7, not measured).
+  - R12: a window shown while a DCL dialog is up stays enabled; a wheel's own direct-reference dependency relies on the
+    index refusing it (PyPI does); the print writer renders the whole space once per band.
+  - R13: a pass per caller for the picture cache (a preview between canvas frames can unpin a scene over the cap); the
+    exact number reader covers 1E-290..1E290 on .NET Framework.
+  - R14: run_many from a tool imported by path runs inline only; Esc then close within 5 s can lengthen the close.
+  - R15: the CadRemoteServer.Stop race (Join(2000)) unproven; a real install/uninstall on a VM for the association and
+    samples; the clipboard test uses the real Win32 clipboard.
 
 ## The website and Share (planned 2026-11-23)
 
