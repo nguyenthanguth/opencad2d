@@ -4,6 +4,12 @@ Older versions, from 2.1.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** -LAYOUT Delete of the layout that holds `*Paper_Space` leaves the layout that follows its own handle, as AutoCAD 2021
+  does (checked in its console: with Layout1, handle 59, deleted from Layout1 and Layout2, handle 5E, Layout2 is listed with the
+  handle 5E and the block `*Paper_Space`); the deleted layout's handle stayed on the layout that took its place, so a sheet of a
+  sheet set that named Layout1 found Layout2 for it without a word, and a publish of the set printed Layout2 twice and never said
+  Layout1's sheet was missing. Now Layout1's sheet is reported "Layout not found" and Layout2 is published once. Needs the core
+  library 13.16.1.
 - **FIXED.** The recall list of the command line (Up and Down) keeps the last 500 lines typed; it grew by every line of a session,
   those of Remote, the MCP and scripts among them, and kept them all.
 - **FIXED.** Save As to another folder leaves the row of the file the drawing came from in the Drawings list (the full view), as the

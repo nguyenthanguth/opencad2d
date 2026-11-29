@@ -1062,9 +1062,12 @@ sheet shown, the next tab is shown (else the one before it), and where it was th
 AutoCAD 2021 leaves a drawing one; the tabs left keep their numbers (Layout1 1, C 3, D 4), as AutoCAD keeps them, and the next new
 layout takes the number after the highest. The sheet whose block is `*Paper_Space`, drawn in the ENTITIES section, cannot just go: a
 DXF without that block is refused by AutoCAD 2021 ("Missing Default entry *Paper_Space in SymbolTable:BLOCK_RECORD"), so the layout
-that follows it (the last one where there is none) is moved into its place, with its page settings and everything in its sheet,
-under its own name, its viewports keeping the colour, linetype, lineweight, transparency and plot style a layer is overridden to in them (Copy gives its copies the same).
-The named views saved in the layout taken out stay in the drawing in no layout, as AutoCAD 2021 leaves the views of a deleted layout (checked in its console), and the views saved in the layout that was moved stay in it.
+that follows it (the last one where there is none) takes the block: what was drawn in the deleted sheet goes, what was drawn in its own is
+put in the block, and the layout keeps its own name, tab, page settings and handle, as AutoCAD 2021 leaves it (checked in its console: Layout2 had
+the handle 5E before Layout1 was deleted and has it after). A sheet of a sheet set that names the deleted layout by its handle is therefore missing,
+and the sheet of the layout that followed is still found. Its viewports keep the colour, linetype, lineweight, transparency and plot style a layer is
+overridden to in them (Copy gives its copies the same).
+The named views saved in the layout taken out stay in the drawing in no layout, as AutoCAD 2021 leaves the views of a deleted layout (checked in its console), and the views saved in the layout that took the block stay in it.
 Model is refused by Copy, Delete and Rename (`May not delete Model tab.`), and a name with one of the characters < > / \ " : ; ? * | , = or a backtick in it, or
 longer than 255 letters, by New, Rename and Copy. Each option is one undo step.
 

@@ -2048,7 +2048,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Gives each layout an edit added (LAYOUT New) a space of its own, after the others, as its tab is the last; a layout an
-        /// edit renamed (LAYOUT Rename) a space of its new name in the place of its old one; takes the space of a layout an edit
+        /// edit renamed (LAYOUT Rename) a space of its new name in the place of its old one; a layout that took the block
+        /// *Paper_Space from the one deleted a space on the block; takes the space of a layout an edit
         /// erased (-LAYOUT Delete) out, the next tab shown where it was the one shown, else the one before it, the new Layout1 that
         /// replaces a deleted only sheet among them.
         /// </summary>
@@ -2083,10 +2084,15 @@ namespace OpenCAD2D
                 if (
                     !space.IsModel
                     && space.Layout != null
-                    && !string.Equals(space.Name, space.Layout.LayoutName, StringComparison.Ordinal)
+                    && (
+                        !string.Equals(space.Name, space.Layout.LayoutName, StringComparison.Ordinal)
+                        || space.Block.IsErased
+                    )
                 )
                 {
-                    _spaces[i] = new CadSpace(this, space.Layout.LayoutName, false, space.Block, space.Layout);
+                    // A layout that took the block *Paper_Space from the one deleted (-LAYOUT Delete) has its old block gone.
+                    DxfBlockTableRecord block = space.Block.IsErased ? space.Layout.BlockTableRecord : space.Block;
+                    _spaces[i] = new CadSpace(this, space.Layout.LayoutName, false, block, space.Layout);
                     _displays.Remove(space);
                     _indexes.Remove(space);
                     _stale.Remove(space);
