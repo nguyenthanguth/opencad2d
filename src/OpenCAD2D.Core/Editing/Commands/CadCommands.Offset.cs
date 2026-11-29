@@ -327,6 +327,28 @@ namespace OpenCAD2D
                 var away = new GeoVector2(side.X - near.X, side.Y - near.Y);
                 double length = distance < 0.0 ? away.Length : distance;
 
+                // Through a point past an end of an open arc, ellipse, polyline or spline, where its nearest point is that end:
+                // the distance is that to the line tangent there, and the side the point stands of it, as AutoCAD measures it.
+                bool beyond = false;
+                GeoVector3 tangent = default;
+
+                if (distance < 0.0 && !straight && !curve.Closed)
+                {
+                    double slack = session.Tolerance.EqualPoint;
+
+                    if (near.DistanceTo(curve.StartPoint) <= slack || near.DistanceTo(curve.EndPoint) <= slack)
+                    {
+                        tangent = Way(curve, near, slack);
+                        double speed = Math.Sqrt(tangent.X * tangent.X + tangent.Y * tangent.Y);
+                        beyond = speed > 0.0;
+
+                        if (beyond)
+                        {
+                            length = Math.Abs(tangent.X * away.Y - tangent.Y * away.X) / speed;
+                        }
+                    }
+                }
+
                 if (!(length > session.Tolerance.EqualPoint))
                 {
                     return null;
@@ -335,17 +357,26 @@ namespace OpenCAD2D
                 switch (curve)
                 {
                     case DxfArc arc:
-                        made = arc.GetOffsetCurves(Outside(arc.Center, side, arc.Radius) ? length : -length);
+                        bool outsideArc = beyond
+                            ? away.X * (near.X - arc.Center.X) + away.Y * (near.Y - arc.Center.Y) > 0.0
+                            : Outside(arc.Center, side, arc.Radius);
+                        made = arc.GetOffsetCurves(outsideArc ? length : -length);
                         break;
                     case DxfCircle circle:
                         made = circle.GetOffsetCurves(Outside(circle.Center, side, circle.Radius) ? length : -length);
                         break;
                     case DxfEllipse ellipse:
-                        made = ellipse.GetOffsetCurves(OutsideEllipse(ellipse, side) ? length : -length);
+                        // Beyond an end the outer side is that of the normal that points away from the centre.
+                        bool outsideEllipse = beyond
+                            ? (away.X * tangent.Y - away.Y * tangent.X)
+                                * ((near.X - ellipse.Center.X) * tangent.Y - (near.Y - ellipse.Center.Y) * tangent.X)
+                                > 0.0
+                            : OutsideEllipse(ellipse, side);
+                        made = ellipse.GetOffsetCurves(outsideEllipse ? length : -length);
                         break;
                     default:
                         // A line goes to the left of its way above nought, a polyline and a spline to the right, seen from above.
-                        GeoVector3 way = curve.GetFirstDerivative(near);
+                        GeoVector3 way = Way(curve, near, session.Tolerance.EqualPoint);
                         double left = way.X * away.Y - way.Y * away.X;
                         double signed = straight ? (left > 0.0 ? length : -length) : (left < 0.0 ? length : -length);
                         made = curve.GetOffsetCurvesGivenPlaneNormal(PlanUp, signed);
@@ -368,6 +399,45 @@ namespace OpenCAD2D
             }
 
             return made;
+        }
+
+        /// <summary>
+        /// The way a curve runs at a point of it: its first derivative there. At an end of a polyline whose end segment has no
+        /// length, a vertex given twice, the way of the nearest segment that has one, as AutoCAD takes it: the polyline (0, 0),
+        /// (10, 0), (10, 10), (10, 10) runs up at its last vertex, as it does without the repeat.
+        /// </summary>
+        /// <param name="curve">The curve.</param>
+        /// <param name="at">The point, on the curve.</param>
+        /// <param name="slack">The length below which a segment has none.</param>
+        private static GeoVector3 Way(DxfCurve curve, GeoPoint3 at, double slack)
+        {
+            GeoVector3 way = curve.GetFirstDerivative(at);
+
+            if (
+                Math.Sqrt(way.X * way.X + way.Y * way.Y) > slack
+                || !(curve is DxfPolyline || curve is DxfPolyline2d || curve is DxfPolyline3d)
+            )
+            {
+                return way;
+            }
+
+            bool atEnd = at.DistanceTo(curve.EndPoint) <= at.DistanceTo(curve.StartPoint);
+
+            for (
+                double parameter = atEnd ? curve.EndParam - 0.5 : curve.StartParam + 0.5;
+                parameter > curve.StartParam && parameter < curve.EndParam;
+                parameter += atEnd ? -1.0 : 1.0
+            )
+            {
+                GeoVector3 along = curve.GetFirstDerivative(parameter);
+
+                if (Math.Sqrt(along.X * along.X + along.Y * along.Y) > slack)
+                {
+                    return along;
+                }
+            }
+
+            return way;
         }
 
         private static bool Outside(GeoPoint3 center, GeoPoint2 point, double radius) =>

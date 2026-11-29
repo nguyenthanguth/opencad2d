@@ -271,10 +271,16 @@ area is being fixed.
 The maintainer asked to work through the items parked by the review above. Six batches, each a fixer in a worktree
 (tests red first, AutoCAD 2021 checked in accoreconsole where behaviour is in doubt), then a reviewer, then merge.
 
-- [ ] P1 Core editing against AutoCAD: Recent Input value (R1); OFFSET Through on an arc, FILLET Polyline duplicate
+- [x] P1 Core editing against AutoCAD: Recent Input value (R1); OFFSET Through on an arc, FILLET Polyline duplicate
       vertices, CHANGE with ORTHOMODE in a UCS, WIPEOUT from heavy/elevated polylines, in-place TRIM of old-style and 3D
       polylines and circle to arc (R2); entmod circle negative radius and the ARC radius message (R6); hyperlink shell
       warning (R7).
+      DONE 2026-11-29 (parked/P1, three review rounds; also LENGTHEN on old-style polylines, OFFSET side at a zero-length
+      end, WIPEOUT of meshes refused, CHANGE ortho follows SNAPANG). Parked: Recent Input (cannot be checked headless);
+      FILLET Polyline on a closed polyline starts its ring at another vertex than AutoCAD (same shape); CHANGE ortho
+      ignores the isometric snap (SNAPSTYL 1); AutoCAD 2021's console refuses LENGTHEN DYnamic on every polyline ("Cannot
+      LENGTHEN this object by dynamic point.") where the presenter runs it: check in the GUI; OFFSET `Way` steps only
+      past zero-length end segments, not an interior vertex given twice.
 - [x] P2 Blocks: BLOCK/-BLOCK/WBLOCK define the block in the current UCS as AutoCAD 2021 (R4); BATTMAN Apply then Sync;
       GROUPEDIT with an object in several groups; hatch origin on a pattern that is not built in; DesignCenter stale copy.
       DONE 2026-11-29 (parked/P2, two review rounds). Parked: the block base point stored at (0,0,0) as AutoCAD does
