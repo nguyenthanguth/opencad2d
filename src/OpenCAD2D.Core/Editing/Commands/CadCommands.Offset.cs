@@ -31,13 +31,15 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForPoint(
-                    "Specify offset distance",
-                    null,
-                    new[] { "Through", "Erase", "Layer" },
-                    distance < 0.0 ? "Through" : Length(distance),
-                    true
-                );
+                yield return CadPrompt
+                    .ForPoint(
+                        "Specify offset distance",
+                        null,
+                        new[] { "Through", "Erase", "Layer" },
+                        distance < 0.0 ? "Through" : Length(distance),
+                        true
+                    )
+                    .TakingDistance();
 
                 if (c.Input.Is("Through"))
                 {
@@ -402,9 +404,10 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// The way a curve runs at a point of it: its first derivative there. At an end of a polyline whose end segment has no
+        /// The way a curve runs at a point of it: its first derivative there. At a vertex of a polyline whose segment there has no
         /// length, a vertex given twice, the way of the nearest segment that has one, as AutoCAD takes it: the polyline (0, 0),
-        /// (10, 0), (10, 10), (10, 10) runs up at its last vertex, as it does without the repeat.
+        /// (10, 0), (10, 10), (10, 10) runs up at its last vertex, as it does without the repeat, and (0, 0), (10, 0), (10, 0),
+        /// (10, 10) runs up at its second, as it does without the repeat.
         /// </summary>
         /// <param name="curve">The curve.</param>
         /// <param name="at">The point, on the curve.</param>
@@ -421,13 +424,21 @@ namespace OpenCAD2D
                 return way;
             }
 
-            bool atEnd = at.DistanceTo(curve.EndPoint) <= at.DistanceTo(curve.StartPoint);
+            // The vertex given twice: the segments after it, as a polyline's way at a vertex is that of the segment that follows,
+            // then the ones before it, for a repeat at the end.
+            int vertex = (int)Math.Round(curve.GetParameterAtPoint(at));
 
-            for (
-                double parameter = atEnd ? curve.EndParam - 0.5 : curve.StartParam + 0.5;
-                parameter > curve.StartParam && parameter < curve.EndParam;
-                parameter += atEnd ? -1.0 : 1.0
-            )
+            for (double parameter = vertex + 0.5; parameter < curve.EndParam; parameter += 1.0)
+            {
+                GeoVector3 along = curve.GetFirstDerivative(parameter);
+
+                if (Math.Sqrt(along.X * along.X + along.Y * along.Y) > slack)
+                {
+                    return along;
+                }
+            }
+
+            for (double parameter = vertex - 0.5; parameter > curve.StartParam; parameter -= 1.0)
             {
                 GeoVector3 along = curve.GetFirstDerivative(parameter);
 

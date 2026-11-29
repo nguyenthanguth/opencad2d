@@ -16,6 +16,25 @@ Older versions, from 2.1.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 - **CHANGED.** -PLOT writes `<>` where AutoCAD does while nothing is chosen: `Enter a page setup name <>:`, `Enter view name <>:` and
   `Enter plot style table name or [?] (enter . for none) <>:` (the last read `<.>`, the first two had no brackets); Enter still takes
   nothing. A table the layout has, or a view the page setup names, stands in the brackets as before.
+- **CHANGED.** Recent Input of the Command menu follows AutoCAD 2021 as measured in its window: it keeps 20 entries (it kept 10),
+  stores a point as the absolute point it gave in the drawing's units however it was given (`@10,0` after `1,1` is `11.0000,1.0000`
+  where it showed `@10.0000,0.0000`), keeps the points picked on the canvas too (it kept none), and offers nothing at Select
+  objects (it offered "Selection set (2 items)"). A radius, offset or other distance prompt lists the distances typed at that
+  command first, then, after a line, those typed at other commands and the distance of each point from the origin (CIRCLE 2,2 then
+  the radius prompt offers 2.8284), and an angle prompt the same with the angles of the points. Input from a script, a LISP
+  `(command)` and a menu macro is not kept, as in AutoCAD, nor what a Remote client, a tool of Python or the MCP feeds, nor the
+  points SKETCH and REVCLOUD Freehand take from each move of the mouse. OFFSET's distance prompt keeps and offers the distances
+  typed at it, as AutoCAD does (it offered points). The two corners of a window made at a command's Select objects (clicked, dragged or typed) are kept like any point; the implied
+  window at the Command prompt keeps none.
+- **NEW.** The INPUTHISTORYMODE variable, 0 to 15 and 15 as AutoCAD 2021 starts, kept in the settings of this machine: 2 offers the
+  entries of the prompt's own kind, 4 those from other input in one list, 15 both with a line between, and 0, 1 or 8 hide Recent
+  Input. Bit 1 is said to be the history of the command line and dynamic input and bit 8 markers for the recent points; neither is
+  built, and AutoCAD 2021's menu shows no difference for them.
+- **FIXED.** LENGTHEN Dynamic refuses an open lightweight polyline, an old-style 2D polyline, a 3D polyline and a spline with
+  `Cannot LENGTHEN this object by dynamic point.` and asks the next object, as AutoCAD 2021 does (checked in its window); it ran the
+  end on of a polyline. A closed polyline, a circle, a whole ellipse, a ray, a construction line and a text say `Cannot LENGTHEN this
+  object.` in capitals (they said `Cannot lengthen this object.`), and so does a spline that Delta,
+  Percent or Total would run on, where it said `Cannot lengthen this object: a spline is shortened, not run on.`
 - **FIXED.** The Plot dialog (PLOT), PREVIEW, the Page Setup Manager (PAGESETUP) and the layout name -PLOT offers as its default take
   the current layout while a viewport of it is worked through (after MSPACE), as AutoCAD does with its current tab; they took
   Model, whose page setup they then showed and changed. -PAGESETUP already did. The corners the Window< button of the Plot dialog picks
@@ -62,9 +81,11 @@ Older versions, from 2.1.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 - **FIXED.** OK in Drafting Settings no longer rounds the polar increment angle to four places when the box was not touched: a
   POLARANG of 22.123456 was written back as 22.1235 by every OK. An OK that touches nothing writes back the very degrees
   the settings hold, so POLARANG 30 stays exactly 30.0.
-- **FIXED.** An Attach dialog (external reference, image, PDF) whose scale box holds no number ("2,5x", an empty box) refuses OK
-  with "The scale must be a number." and stays open, where it read the box as 1 without a word. The insertion point boxes and the
-  angle box do the same ("The insertion point must be numbers.", "The rotation must be a number."), where they read as 0.
+- **FIXED.** An Attach dialog (external reference, image, PDF) whose scale box holds no number ("2,5x", an empty box), or 0,
+  refuses OK and stays open, where it read the box as 1 without a word. It says it in the words of AutoCAD 2021's own dialogs,
+  read from its resource files: "Invalid scale factor. Please enter non-zero numbers." for an external reference and "Invalid
+  scale factor." for an image or a PDF. The insertion point boxes and the angle box do the same ("Invalid insertion point.",
+  "Invalid rotation setting."), where they read as 0.
 - **FIXED.** The Sheet Set Manager's Publish, Publish Dialog Box and eTransmit on a row the set's file no longer has say "The part
   ... is no longer in the sheet set: refresh the palette." and do nothing; with every row of the selection gone the selection was
   empty, which stands for the whole set, and the whole set was published or sent. The Open in drawing editor of New Sheet says "The sheet is
@@ -82,11 +103,26 @@ Older versions, from 2.1.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   (12, 10) (it gave y = -4.4721). A point whose nearest place is inside the curve gives the same as before. A polyline
   whose end vertex is given twice (FILLET Polyline leaves one after an arc) gives the same copy as without the repeat, on the
   side of the point, where the copy of a polyline (0, 0), (10, 0), (10, 10), (10, 10) went to the left whatever side the point
-  stood.
+  stood. A vertex given twice in the middle does the same: on (0, 0), (10, 0), (10, 0), (2, 9), Through (12, 1) puts the
+  copy on the side of the point as it does without the repeat, where it went to the other side.
 - **FIXED.** CHANGE with ORTHOMODE on squares the line to the axes of the UCS, as AutoCAD does, not to the world's: with the UCS
   turned 30 degrees, LINE (0, 0) to (10, 0) given the point (9, -4) of the UCS ends at (9, 0) of the UCS (7.794, 4.5), where the end
   went level in the world. SNAPANG turns those axes, as AutoCAD 2021 does: with SNAPANG 20 and ORTHOMODE on, the same line given
-  (9, -4) ends at (6.6616, 2.4246), along the snap's turned X axis from (0, 0).
+  (9, -4) ends at (6.6616, 2.4246), along the snap's turned X axis from (0, 0). With an isometric snap (SNAPSTYL 1) the line is
+  held along an axis of the isoplane (SNAPISOPAIR), as AutoCAD 2021 does, where it was held to the rectangular axes: LINE (0, 0)
+  to (10, 0) given (9, -4) ends at (9, -5.1962) on the Left plane, (7.9641, -4.5981) on the Top and (0, -9.1962) on the Right,
+  on the axis the way to the point lies nearer (an upright axis counted 1 and a slanted one the cosine of 30 degrees), at the
+  place the line along the plane's other axis through the point meets it. SNAPANG turns the axes.
+- **FIXED.** U says "Nothing to undo" once "Everything has been undone" has been said, until REDO puts a step again, as AutoCAD
+  2021 does (checked in its console): LINE, LINE, U, U, U, U writes "LINE", "LINE", "Everything has been undone", "Nothing to
+  undo"; under UNDO Control One, LINE, U, REDO, U, U writes "LINE" and "Everything has been undone", "LINE" and "Everything has
+  been redone", "LINE" and "Everything has been undone", "Nothing to undo". It said "Everything has been undone" every time.
+  UNDO Control One or None, which throw the list away, make the next U say "Nothing to undo" at once. UNDO Back follows the same
+  rule: after "Everything has been undone" it asks "This will undo everything. OK?" again and says "Nothing to undo".
+- **FIXED.** A request another program sends (Remote, the MCP, a Python tool) while a DCL dialog is up is refused at once, "OpenCAD2D
+  is busy: a dialog is open in the app. Close it and try again.", as one is while the app waits for a pick: the dialog is modal to
+  the whole app, and the work could open a window over it. A command already running keeps its own time limit; a save is still
+  waited for.
 - **FIXED.** WIPEOUT Polyline takes a closed old-style 2D POLYLINE of straight segments (it asked again with no word), puts the
   wipeout of a polyline with an elevation at that elevation (a LWPOLYLINE at 10 made a wipeout at Z 0), and says `Invalid polyline
   type selected.` and ends for a 3D polyline, a polyface mesh or a polygon mesh, as AutoCAD 2021 does.
@@ -95,12 +131,9 @@ Older versions, from 2.1.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 - **NEW.** LENGTHEN works on an old-style 2D POLYLINE and a 3D polyline (it said `Cannot lengthen this object.`): lengthening keeps
   the handle, shortening makes a new object, both as AutoCAD 2021 does; the end of (0, 0, 0), (10, 0, 0), (10, 10, 5) given
   Delta 3 goes to (10, 12.6833, 6.3416).
-  Dynamic runs an arc end of an old-style 2D POLYLINE on the arc's circle, as it does for a lightweight polyline (that is how the
-  presenter lengthens a polyline by Dynamic; AutoCAD 2021's console refuses Dynamic on a polyline, not yet checked in its window).
-- **FIXED.** LENGTHEN Dynamic and EXTEND of a polyline whose last segment has no length (a vertex given twice, as FILLET Polyline
-  leaves one) no longer fail with `Cannot normalize a zero-length vector.` and undo the objects lengthened before it: Dynamic says
-  `Cannot lengthen this object: its end segment has no length.` and asks the next object, and EXTEND says `Object does not intersect
-  an edge.`, as AutoCAD 2021 does for EXTEND.
+- **FIXED.** EXTEND of a polyline whose last segment has no length (a vertex given twice, as FILLET Polyline leaves one) no longer
+  fails with `Cannot normalize a zero-length vector.` and undoes the objects extended before it: it says `Object does not intersect
+  an edge.` and asks the next object, as AutoCAD 2021 does.
 - **FIXED.** `entmod` of a CIRCLE with a negative radius writes `Invalid circle radius (-5.0000) defaulted to 1.0000.` and sets the
   radius to 1, and an ARC, with `entmake` too, the same with `arc`, as AutoCAD 2021 does (the radius stayed -5).
 - **FIXED.** DIESEL (a DieselExpression field, `(menucmd "M=...")`) writes AutoCAD's words where a call cannot be worked out, each with

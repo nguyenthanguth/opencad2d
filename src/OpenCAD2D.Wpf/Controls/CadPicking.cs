@@ -280,7 +280,9 @@ namespace OpenCAD2D.Wpf
             CadCommandSession session,
             DisplayBox box,
             bool crossing,
-            bool shift
+            bool shift,
+            GeoPoint2? pressed = null,
+            GeoPoint2? released = null
         )
         {
             if (session != null && session.IsRunning)
@@ -288,6 +290,11 @@ namespace OpenCAD2D.Wpf
                 if (!WantsObjects(session))
                 {
                     return new string[0];
+                }
+
+                if (pressed.HasValue && released.HasValue)
+                {
+                    session.DragCorners(pressed.Value, released.Value);
                 }
 
                 PickIndex index = document.GetPickIndex(space);

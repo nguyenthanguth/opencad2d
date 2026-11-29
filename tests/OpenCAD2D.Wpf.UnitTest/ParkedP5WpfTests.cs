@@ -135,7 +135,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             dialog.ScaleX = "2,5x";
 
             Assert.False(dialog.Close(CadDialogAction.Ok));
-            Assert.Equal("The scale must be a number.", dialog.Error);
+            Assert.Equal("Invalid scale factor. Please enter non-zero numbers.", dialog.Error);
             Assert.Equal(CadDialogAction.PickPoint, request.Action);
             Assert.Equal(0.0, request.Point.X, 12);
             Assert.Equal(1.0, request.Scale.X, 12);
@@ -143,7 +143,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             // A box left empty is no number either.
             dialog.ScaleX = string.Empty;
             Assert.False(dialog.Close(CadDialogAction.Ok));
-            Assert.Equal("The scale must be a number.", dialog.Error);
+            Assert.Equal("Invalid scale factor. Please enter non-zero numbers.", dialog.Error);
 
             // Typing a number takes the words away, and OK goes through.
             dialog.ScaleX = "2";
@@ -155,8 +155,33 @@ namespace OpenCAD2D.Wpf.UnitTest
             dialog.UniformScale = false;
             dialog.ScaleY = "abc";
             Assert.False(dialog.Close(CadDialogAction.Ok));
-            Assert.Equal("The scale must be a number.", dialog.Error);
+            Assert.Equal("Invalid scale factor. Please enter non-zero numbers.", dialog.Error);
             Assert.True(dialog.Close(CadDialogAction.Cancel));
+        }
+
+        // AutoCAD 2021's resources: the external reference dialog (acadres.dll) says "Invalid scale factor. Please enter non-zero
+        // numbers."; the image dialog (acISMuiRes.dll) and the underlay dialogs (AcUnderlay.resources.dll) say "Invalid scale factor."
+        [Theory]
+        [InlineData(CadAttachKind.Image, "abc")]
+        [InlineData(CadAttachKind.Image, "0")]
+        [InlineData(CadAttachKind.Pdf, "abc")]
+        [InlineData(CadAttachKind.Pdf, "0")]
+        public void AttachDialog_ForAnImageOrAPdf_RefusesAScaleInTheShorterWordsOfItsOwnDialog(
+            CadAttachKind kind,
+            string scale
+        )
+        {
+            var request = new CadAttachRequest(DocumentIn(DxfUnits.Millimeters), kind)
+            {
+                Action = CadDialogAction.PickPoint,
+            };
+            var dialog = new AttachReferenceViewModel(request) { SpecifyPointOnScreen = false };
+            dialog.SpecifyScaleOnScreen = false;
+            dialog.ScaleX = scale;
+
+            Assert.False(dialog.Close(CadDialogAction.Ok));
+            Assert.Equal("Invalid scale factor.", dialog.Error);
+            Assert.Equal(CadDialogAction.PickPoint, request.Action);
         }
 
         [Fact]
@@ -175,7 +200,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             dialog.X = "10x";
 
             Assert.False(dialog.Close(CadDialogAction.Ok));
-            Assert.Equal("The insertion point must be numbers.", dialog.Error);
+            Assert.Equal("Invalid insertion point.", dialog.Error);
             Assert.Equal(CadDialogAction.PickPoint, request.Action);
             Assert.Equal(0.0, request.Point.X, 12);
 
@@ -183,12 +208,12 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Equal(string.Empty, dialog.Error);
             dialog.Z = string.Empty;
             Assert.False(dialog.Close(CadDialogAction.Ok));
-            Assert.Equal("The insertion point must be numbers.", dialog.Error);
+            Assert.Equal("Invalid insertion point.", dialog.Error);
 
             dialog.Z = "0";
             dialog.Angle = "abc";
             Assert.False(dialog.Close(CadDialogAction.Ok));
-            Assert.Equal("The rotation must be a number.", dialog.Error);
+            Assert.Equal("Invalid rotation setting.", dialog.Error);
             Assert.Equal(CadDialogAction.PickPoint, request.Action);
             Assert.Equal(0.0, request.Rotation, 12);
 

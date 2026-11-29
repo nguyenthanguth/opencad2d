@@ -188,7 +188,8 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(Settings, session.History.Last());
             Run(session, Esc, "U");
 
-            Assert.Equal("Everything has been undone", session.History.Last());
+            // AutoCAD 2021 (console): UNDO Control None, LINE, UNDO All, U writes "Nothing to undo", not "Everything has been undone".
+            Assert.Equal("Nothing to undo", session.History.Last());
             Assert.Null(document.FindEntity("A1"));
         }
 
@@ -212,7 +213,9 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "U");
 
-            Assert.Equal("Everything has been undone", session.History.Last());
+            // AutoCAD 2021 (console): UNDO Control One, LINE, LINE, U, U writes "LINE" and "Everything has been undone", then
+            // "Nothing to undo"; the line made before the control stays.
+            Assert.Equal("Nothing to undo", session.History.Last());
             Assert.Null(document.FindEntity("A2"));
 
             Run(session, "UNDO");
@@ -315,6 +318,158 @@ namespace OpenCAD2D.UnitTest
             Assert.Single(document.NextUndo.Records);
             Assert.True(document.Undo());
             Assert.Equal("ZOOM", document.NextUndo.Name);
+        }
+
+        // AutoCAD 2021 (console, through standard input, nothing else between the commands): LINE, LINE, U, U, U, U writes "LINE",
+        // "LINE", "Everything has been undone", "Nothing to undo"; LINE, U, REDO, U, U, U writes "LINE", "LINE" and "Everything
+        // has been redone", "LINE", "Everything has been undone", "Nothing to undo". A U that finds the undo list at its beginning
+        // says so once; then it says there is nothing, until a REDO puts a step again.
+        [Fact]
+        public void U_WhenTheListHasRunOut_SaysEverythingUndoneOnce_ThenNothingToUndo_UntilARedoPutsAStepAgain()
+        {
+            CadDocument document = Plan();
+            CadCommandSession session = Session(document);
+            Erase(session, "A1");
+
+            Run(session, "U");
+            Assert.Equal("ERASE", session.History.Last());
+            Run(session, "REDO");
+            Run(session, "U");
+            Assert.Equal("ERASE", session.History.Last());
+
+            Run(session, "U");
+            Assert.Equal("Everything has been undone", session.History.Last());
+            Run(session, "U");
+            Assert.Equal("Nothing to undo", session.History.Last());
+            Run(session, "U");
+            Assert.Equal("Nothing to undo", session.History.Last());
+        }
+
+        // AutoCAD 2021 (console): U as the first command of a drawing says "Everything has been undone", the next "Nothing to
+        // undo"; after a LINE, U writes "LINE" and "Everything has been undone" together, and the next U "Nothing to undo".
+        [Fact]
+        public void UOnADrawingWithNoStep_SaysEverythingUndoneOnce_AndAStepMadeAfterwardsIsTakenBackWithThatSaying()
+        {
+            CadDocument document = Plan();
+            CadCommandSession session = Session(document);
+
+            Run(session, "U");
+            Assert.Equal("Everything has been undone", session.History.Last());
+            Run(session, "U");
+            Assert.Equal("Nothing to undo", session.History.Last());
+
+            Erase(session, "A1");
+            Run(session, "U");
+
+            Assert.Equal(
+                new[] { "ERASE", "Everything has been undone" },
+                session.History.Skip(session.History.Count - 2)
+            );
+            Run(session, "U");
+            Assert.Equal("Nothing to undo", session.History.Last());
+        }
+
+        // AutoCAD 2021 (console): UNDO Control One, LINE, U, REDO, U, U, U writes "LINE" and "Everything has been undone", "LINE"
+        // and "Everything has been redone", "LINE" and "Everything has been undone", then "Nothing to undo" twice.
+        [Fact]
+        public void ControlOne_TheSecondUAfterARedo_SaysNothingToUndo()
+        {
+            CadDocument document = Plan();
+            CadCommandSession session = Session(document);
+            Run(session, "UNDO", "C", "O");
+            Erase(session, "A1");
+
+            Run(session, "U");
+            Run(session, "REDO");
+            Run(session, "U");
+
+            Assert.Equal(
+                new[] { "ERASE", "Everything has been undone" },
+                session.History.Skip(session.History.Count - 2)
+            );
+            Assert.NotNull(document.FindEntity("A1"));
+
+            Run(session, "U");
+            Assert.Equal("Nothing to undo", session.History.Last());
+            Run(session, "U");
+            Assert.Equal("Nothing to undo", session.History.Last());
+        }
+
+        // AutoCAD 2021 (console): LINE, LINE, UNDO Control One, U writes "Nothing to undo" at once, the two lines stay; a LINE
+        // made then is taken back by U with "LINE" and "Everything has been undone", and the next U says "Nothing to undo".
+        // Turning the control to None and back to All does the same.
+        [Theory]
+        [InlineData("O")]
+        [InlineData("N")]
+        public void SettingControlOneOrNone_ThrowsTheListAway_SoTheNextUSaysNothingToUndo(string control)
+        {
+            CadDocument document = Plan();
+            CadCommandSession session = Session(document);
+            Erase(session, "A1", "A2");
+            Run(session, "UNDO", "C", control);
+
+            if (control == "N")
+            {
+                Run(session, "UNDO", "A");
+            }
+
+            Run(session, "U");
+            Assert.Equal("Nothing to undo", session.History.Last());
+            Assert.Null(document.FindEntity("A2"));
+
+            Erase(session, "A3");
+            Run(session, "U");
+            Assert.Equal(
+                new[] { "ERASE", "Everything has been undone" },
+                session.History.Skip(session.History.Count - 2)
+            );
+            Run(session, "U");
+            Assert.Equal("Nothing to undo", session.History.Last());
+        }
+
+        // AutoCAD 2021 (console): LINE, LINE, UNDO Back, Y writes "LINE LINE" and "Everything has been undone", and U then says
+        // "Nothing to undo"; a second UNDO Back, Y after a LINE, UNDO Back, Y asks "This will undo everything. OK? <Y>" again
+        // and says "Nothing to undo". REDO puts the steps again.
+        [Fact]
+        public void UndoBack_SaysEverythingUndoneOnce_ThenNothingToUndo_ForItAndForU()
+        {
+            CadDocument document = Plan();
+            CadCommandSession session = Session(document);
+            Erase(session, "A1", "A2");
+
+            Run(session, "UNDO", "B", "Y");
+            Assert.Equal(
+                new[] { "ERASE ERASE", "Everything has been undone" },
+                session.History.Skip(session.History.Count - 2)
+            );
+
+            Run(session, "U");
+            Assert.Equal("Nothing to undo", session.History.Last());
+
+            Run(session, "UNDO", "B", "Y");
+            Assert.Equal("Nothing to undo", session.History.Last());
+            Assert.Equal("This will undo everything. OK? <Y> Y", session.History[session.History.Count - 2]);
+        }
+
+        [Fact]
+        public void AResetFromBytes_GivesTheDrawingANewListEnd_SoTheNextUSaysEverythingUndoneAgain()
+        {
+            CadDocument document = Plan();
+            CadCommandSession session = Session(document);
+            Erase(session, "A1");
+            CadSnapshot snapshot = document.TakeSnapshot();
+            Erase(session, "A2");
+
+            // Control One lets go of the drawing the snapshot kept, so the reset reads it again from its bytes; it throws the list
+            // away, and U has said so.
+            Run(session, "UNDO", "C", "O");
+            Run(session, "U");
+            Assert.Equal("Nothing to undo", session.History.Last());
+            document.Reset(snapshot);
+
+            Run(session, "U");
+
+            Assert.Equal("Everything has been undone", session.History.Last());
         }
     }
 }

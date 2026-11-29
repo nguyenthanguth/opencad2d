@@ -1,45 +1,126 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
 
 namespace OpenCAD2D
 {
     /// <summary>
-    /// The answers typed at the prompts, which the Recent Input menu of the canvas offers again, as AutoCAD 2021's with its
-    /// INPUTHISTORYMODE 15: those of every command of the session, kept apart by what the prompt asked, the points and numbers
-    /// written in the drawing's units and the selection sets named by their count, "Selection set (3 items)".
+    /// The answers given at the prompts, which the Recent Input menu of the canvas offers again, as AutoCAD 2021 keeps them
+    /// (measured in its window): the points typed or picked, written as the absolute point they gave in the drawing's units, and
+    /// the numbers typed at a prompt for a distance, an angle or a whole number, the newest first, 20 at most.
     /// </summary>
     public sealed partial class CadCommandSession
     {
-        // How many answers of each kind are kept.
-        private const int RecentInputCount = 10;
+        // How many entries a kind of prompt keeps, and how many a list shows.
+        private const int RecentInputCount = 20;
 
-        // The answers typed, the newest first, for each kind of prompt that keeps them.
-        private readonly Dictionary<CadPromptKind, List<string>> _recentInput =
-            new Dictionary<CadPromptKind, List<string>>();
+        // One answer kept: a point (kind Point, with the point in the UCS) or a number typed at a prompt of its kind by a command.
+        // Order counts the answers given; FirstOrder is the order of the first time a point was given, which the distance or
+        // angle derived from it keeps when the point is given again.
+        private sealed class RecentEntry
+        {
+            public RecentEntry(
+                CadPromptKind kind,
+                string text,
+                string command,
+                GeoPoint2? point,
+                long order,
+                long firstOrder
+            )
+            {
+                Kind = kind;
+                Text = text;
+                Command = command;
+                Point = point;
+                Order = order;
+                FirstOrder = firstOrder;
+            }
 
-        // The selection sets answered at Select objects, the newest first, each the handles that were taken.
-        private readonly List<string[]> _recentSets = new List<string[]>();
+            public CadPromptKind Kind { get; }
+
+            public string Text { get; }
+
+            public string Command { get; }
+
+            public GeoPoint2? Point { get; }
+
+            public long Order { get; }
+
+            public long FirstOrder { get; }
+        }
+
+        // The answers kept, the newest first.
+        private readonly List<RecentEntry> _recent = new List<RecentEntry>();
+
+        private long _recentOrder;
+
+        // Whether the answers now given come from a script (the SCRIPT command) or from a program (a Remote client, a tool of
+        // Python or the MCP), which AutoCAD does not keep either.
+        private bool _scriptFeeding;
+
+        private bool _programFeeding;
+
+        // The first corner of the window being asked at Select objects, for the corner opposite it that the box gives.
+        private GeoPoint2? _windowCorner;
+
+        // The corners a box was dragged between, pressed and released, which the canvas gives just before the box takes objects.
+        private GeoPoint2? _dragFrom;
+
+        private GeoPoint2? _dragTo;
+
+        /// <summary>Tells the session the corners a box about to take objects was dragged between, so that Recent Input keeps them as they were pressed and released.</summary>
+        /// <param name="pressed">The corner the button went down at, in the coordinates of the space.</param>
+        /// <param name="released">The corner it was let go at.</param>
+        internal void DragCorners(GeoPoint2 pressed, GeoPoint2 released)
+        {
+            _dragFrom = pressed;
+            _dragTo = released;
+        }
+
+        // The host's INPUTHISTORYMODE, read each time the list is made; 15 where the host gives none.
+        internal Func<int> InputHistoryModeSource { get; set; } = () => 15;
+
+        // AutoCAD's INPUTHISTORYMODE as the host has it, 0 to 15, 15 as AutoCAD 2021 starts: bit 2 offers the entries of the
+        // prompt's own kind (the numbers the command itself was given at a prompt of that kind), bit 4 those from other input
+        // (numbers other commands were given and the distance or angle of each point from the origin); with neither, 0, 1 and
+        // 8 among them, nothing is offered. The points are one list for every command, shown with 2 or 4. Bit 1 is said to be the
+        // history of the command line and dynamic input, and bit 8 markers for the recent points: neither is built, and the
+        // window's menu showed no difference for them.
+        private int InputHistoryMode => InputHistoryModeSource();
 
         /// <summary>
-        /// Gets the answers typed at prompts of the kind the prompt waiting asks, the newest first and each once, ten at most:
-        /// points typed at a prompt for a point (as <c>100,0</c>, <c>@0,50</c> or a distance along the rubber band), numbers
-        /// at one for a distance, an angle or a whole number, written in the drawing's units (<c>100.0000,0.0000</c> at
-        /// LUNITS 2 and LUPREC 4), and at Select objects the sets of objects answered, "Selection set (2 items)". A point
-        /// picked on the canvas and an option keyword are not kept. After LINE's 0,0 then 100,0, the next point offers
-        /// 100.0000,0.0000 and 0.0000,0.0000; empty where the prompt asks for something else or no command runs.
+        /// Gets the answers the prompt waiting is offered again, the newest first and each once, 20 at most: at a prompt for a
+        /// point the points given, typed (as <c>100,0</c>, <c>@0,50</c> or a distance along the rubber band) or picked, each
+        /// written as the absolute point in the drawing's units (<c>100.0000,50.0000</c> at LUNITS 2 and LUPREC 4, however it was
+        /// given), the same for every command; at a prompt for a distance, an angle or a whole number the numbers typed at
+        /// a prompt of that kind by the command running (<see cref="RecentInputOwnCount"/> of them), then those of other
+        /// commands and, for a distance or an angle, the distance of each point given from the origin or its angle, newest
+        /// first. Nothing is offered at Select objects, nor for what a script, a routine of AutoLISP or a menu macro answered,
+        /// nor where INPUTHISTORYMODE offers none, nor for the points a prompt that follows the cursor (SKETCH, REVCLOUD's
+        /// Freehand) is answered with; empty too where no command runs. A point is kept in the coordinates of the UCS current when
+        /// it was given; whether AutoCAD keeps it in the UCS or the world's is not known. After LINE's 0,0 then 100,0 the
+        /// next point offers 100.0000,0.0000 and 0.0000,0.0000, and CIRCLE's radius prompt, after a centre 2,2, 2.8284.
         /// </summary>
-        public IReadOnlyList<string> RecentInput =>
-            Prompt == null ? Array.Empty<string>()
-            : Prompt.Kind == CadPromptKind.Selection ? _recentSets.Select(Named).ToList()
-            : _recentInput.TryGetValue(Prompt.Kind, out List<string> typed) ? typed
-            : (IReadOnlyList<string>)Array.Empty<string>();
+        public IReadOnlyList<string> RecentInput => OfferedInput(out _);
+
+        /// <summary>
+        /// Gets how many entries at the head of <see cref="RecentInput"/> are the command's own, which AutoCAD 2021 sets apart from
+        /// the others by a line; 0 where the list has no such line.
+        /// </summary>
+        internal int RecentInputOwnCount
+        {
+            get
+            {
+                OfferedInput(out int own);
+                return own;
+            }
+        }
 
         /// <summary>
         /// Answers the prompt waiting with an entry of <see cref="RecentInput"/>, as the Recent Input menu does: the text typed
-        /// again, or at Select objects the set of objects again, those of it that are still in the drawing.
+        /// again.
         /// </summary>
         /// <param name="index">The entry's place in <see cref="RecentInput"/>, from nought.</param>
         /// <returns>Whether the prompt took it; false where there is no such entry.</returns>
@@ -47,82 +128,249 @@ namespace OpenCAD2D
         {
             IReadOnlyList<string> recent = RecentInput;
 
-            if (index < 0 || index >= recent.Count)
-            {
-                return false;
-            }
-
-            return Prompt.Kind == CadPromptKind.Selection ? FeedSelection(_recentSets[index]) : Feed(recent[index]);
+            return index >= 0 && index < recent.Count && Feed(recent[index]);
         }
 
-        /// <summary>The name AutoCAD gives a set of objects in Recent Input: "Selection set (3 items)".</summary>
-        private static string Named(string[] set) =>
-            "Selection set (" + set.Length.ToString(CultureInfo.InvariantCulture) + " items)";
-
-        /// <summary>Keeps a set of objects answered at Select objects, the newest first, one of the same objects moved to the top.</summary>
-        private void RememberSet(IReadOnlyList<string> handles)
+        private List<string> OfferedInput(out int own)
         {
-            if (_refeeding || handles.Count == 0)
+            own = 0;
+
+            if (Prompt == null || (InputHistoryMode & 6) == 0)
+            {
+                return new List<string>();
+            }
+
+            CadPromptKind kind = Prompt.TakesDistance ? CadPromptKind.Distance : Prompt.Kind;
+
+            if (kind == CadPromptKind.Point)
+            {
+                return _recent
+                    .Where(e => e.Kind == CadPromptKind.Point)
+                    .Take(RecentInputCount)
+                    .Select(e => e.Text)
+                    .ToList();
+            }
+
+            if (kind != CadPromptKind.Distance && kind != CadPromptKind.Angle && kind != CadPromptKind.Integer)
+            {
+                return new List<string>();
+            }
+
+            // The numbers the command was given, and the others: those of other commands and what the points give.
+            string command = Current?.Name;
+            List<RecentEntry> mine = _recent.Where(e => e.Kind == kind && e.Command == command).ToList();
+            List<RecentEntry> others = _recent
+                .Where(e => e.Kind == kind && e.Command != command)
+                .Concat(Derived(kind))
+                .ToList();
+            bool wantsMine = (InputHistoryMode & 2) != 0;
+            bool wantsOthers = (InputHistoryMode & 4) != 0;
+
+            if (wantsMine && !wantsOthers)
+            {
+                return Texts(mine, new HashSet<string>(StringComparer.Ordinal));
+            }
+
+            if (!wantsMine)
+            {
+                mine.AddRange(others);
+                return Texts(
+                    mine.OrderByDescending(e => e.Order).ThenBy(e => e.Text, StringComparer.Ordinal),
+                    new HashSet<string>(StringComparer.Ordinal)
+                );
+            }
+
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            List<string> list = Texts(mine, seen);
+            List<string> rest = Texts(
+                others.OrderByDescending(e => e.Order).ThenBy(e => e.Text, StringComparer.Ordinal),
+                seen
+            );
+            own = list.Count > 0 && rest.Count > 0 ? list.Count : 0;
+            list.AddRange(rest);
+            return list.Take(RecentInputCount).ToList();
+        }
+
+        // The texts of entries in the order given, each once (those already in seen left out), 20 at most.
+        private static List<string> Texts(IEnumerable<RecentEntry> entries, HashSet<string> seen) =>
+            entries.Where(e => seen.Add(e.Text)).Select(e => e.Text).Take(RecentInputCount).ToList();
+
+        // The entries a point gives at a prompt for a distance (its distance from the origin of the UCS) or an angle (its angle
+        // there), at the place of the first time it was given.
+        private IEnumerable<RecentEntry> Derived(CadPromptKind kind)
+        {
+            if (kind == CadPromptKind.Integer)
+            {
+                yield break;
+            }
+
+            DxfDatabase database = Document.Database;
+
+            foreach (RecentEntry entry in _recent.Where(e => e.Kind == CadPromptKind.Point))
+            {
+                GeoPoint2 point = entry.Point.Value;
+                string text;
+
+                if (kind == CadPromptKind.Distance)
+                {
+                    text = CadUnits.Length(
+                        Math.Sqrt(point.X * point.X + point.Y * point.Y),
+                        database.Lunits,
+                        database.Luprec
+                    );
+                }
+                else
+                {
+                    double turn = Math.Atan2(point.Y, point.X);
+                    text = CadUnits.Angle(turn < 0.0 ? turn + 2.0 * Math.PI : turn, database.Aunits, database.Auprec);
+                }
+
+                yield return new RecentEntry(kind, text, null, null, entry.FirstOrder, entry.FirstOrder);
+            }
+        }
+
+        /// <summary>Whether what is answered now is not kept: it comes from a point modifier, a routine of AutoLISP, a menu macro or a script.</summary>
+        private bool InputIsUnrecorded =>
+            _refeeding
+            || _lispFeeding
+            || _macroFeeding
+            || _scriptFeeding
+            || _programFeeding
+            || (Prompt != null && Prompt.Tracks);
+
+        /// <summary>Runs what a program feeds the session, a Remote client, a tool or the MCP, none of which Recent Input keeps.</summary>
+        /// <param name="feed">What feeds the session.</param>
+        /// <returns>What it returned.</returns>
+        internal bool FeedForProgram(Func<bool> feed)
+        {
+            bool was = _programFeeding;
+            _programFeeding = true;
+
+            try
+            {
+                return feed();
+            }
+            finally
+            {
+                _programFeeding = was;
+            }
+        }
+
+        /// <summary>Keeps an answer given at the prompt: a point, however it was given, or a number typed at a prompt for a distance, an angle or a whole number.</summary>
+        private void RememberAnswer(CadInput input, GeoPoint2? point)
+        {
+            if (Prompt == null || InputIsUnrecorded)
             {
                 return;
             }
 
-            string[] set = handles.OrderBy(h => h, StringComparer.OrdinalIgnoreCase).ToArray();
-            _recentSets.RemoveAll(s => s.SequenceEqual(set, StringComparer.OrdinalIgnoreCase));
-            _recentSets.Insert(0, set);
-
-            if (_recentSets.Count > RecentInputCount)
+            if (point.HasValue)
             {
-                _recentSets.RemoveAt(_recentSets.Count - 1);
+                RememberPoint(point.Value);
+                return;
             }
-        }
 
-        /// <summary>Keeps an answer typed at a prompt for a point, a distance, an angle or a whole number, the newest first.</summary>
-        private void RememberTyped(CadInput input)
-        {
+            CadPromptKind kind = Prompt.TakesDistance ? CadPromptKind.Distance : Prompt.Kind;
+            DxfDatabase database = Document.Database;
+
+            // A prompt for a point that takes a distance (OFFSET's) is answered with it as text.
+            bool number =
+                input.Kind == CadInputKind.Number
+                || (
+                    Prompt.TakesDistance
+                    && input.Kind == CadInputKind.Text
+                    && CadUnits.TryLength((input.Text ?? string.Empty).Trim(), database.Lunits, out _)
+                );
+
             if (
-                Prompt == null
-                || _refeeding
+                !number
                 || string.IsNullOrWhiteSpace(input.Text)
-                || (input.Kind != CadInputKind.Point && input.Kind != CadInputKind.Number)
+                || (kind != CadPromptKind.Distance && kind != CadPromptKind.Angle && kind != CadPromptKind.Integer)
             )
             {
                 return;
-            }
-
-            CadPromptKind kind = Prompt.Kind;
-
-            if (
-                kind != CadPromptKind.Point
-                && kind != CadPromptKind.Distance
-                && kind != CadPromptKind.Angle
-                && kind != CadPromptKind.Integer
-            )
-            {
-                return;
-            }
-
-            if (!_recentInput.TryGetValue(kind, out List<string> typed))
-            {
-                typed = new List<string>();
-                _recentInput[kind] = typed;
             }
 
             string text = InDrawingUnits(input.Text.Trim(), kind);
-            typed.RemoveAll(t => string.Equals(t, text, StringComparison.OrdinalIgnoreCase));
-            typed.Insert(0, text);
+            string command = Current?.Name;
+            _recent.RemoveAll(e => e.Kind == kind && e.Command == command && e.Text == text);
+            Keep(new RecentEntry(kind, text, command, null, ++_recentOrder, 0));
+        }
 
-            if (typed.Count > RecentInputCount)
+        /// <summary>
+        /// Keeps the corners of a box that took objects at Select objects: the corner opposite the first corner asked, where the
+        /// window was asked at the prompt, else the lower left and the upper right of a box; the canvas gives the corners a box was
+        /// dragged or clicked between (<see cref="DragCorners"/>), which are kept as they were.
+        /// </summary>
+        private void RememberWindow(DisplayBox box)
+        {
+            if (_dragFrom.HasValue && _dragTo.HasValue)
             {
-                typed.RemoveAt(typed.Count - 1);
+                RememberPoint(_dragFrom.Value);
+                RememberPoint(_dragTo.Value);
+                _dragFrom = null;
+                _dragTo = null;
+                _windowCorner = null;
+                return;
+            }
+
+            if (_windowCorner.HasValue)
+            {
+                GeoPoint2 first = _windowCorner.Value;
+                _windowCorner = null;
+                RememberPoint(
+                    new GeoPoint2(
+                        Math.Abs(first.X - box.MinX) <= Math.Abs(first.X - box.MaxX) ? box.MaxX : box.MinX,
+                        Math.Abs(first.Y - box.MinY) <= Math.Abs(first.Y - box.MaxY) ? box.MaxY : box.MinY
+                    )
+                );
+                return;
+            }
+
+            RememberPoint(new GeoPoint2(box.MinX, box.MinY));
+            RememberPoint(new GeoPoint2(box.MaxX, box.MaxY));
+        }
+
+        /// <summary>Keeps a point given in the drawing, typed or picked, the newest first; a point given again moves to the top.</summary>
+        /// <param name="point">The point, in the drawing's units.</param>
+        private void RememberPoint(GeoPoint2 point)
+        {
+            if (InputIsUnrecorded)
+            {
+                return;
+            }
+
+            DxfDatabase database = Document.Database;
+            GeoPoint2 inUcs = Ucs.ToUcs(point);
+            string text =
+                CadUnits.Length(inUcs.X, database.Lunits, database.Luprec)
+                + ","
+                + CadUnits.Length(inUcs.Y, database.Lunits, database.Luprec);
+            RecentEntry before = _recent.FirstOrDefault(e => e.Kind == CadPromptKind.Point && e.Text == text);
+            _recent.Remove(before);
+            long order = ++_recentOrder;
+            Keep(new RecentEntry(CadPromptKind.Point, text, null, inUcs, order, before?.FirstOrder ?? order));
+        }
+
+        // Puts an entry first, and drops the oldest of its kind beyond the 20 kept.
+        private void Keep(RecentEntry entry)
+        {
+            _recent.Insert(0, entry);
+            int kept = 0;
+
+            for (int i = 0; i < _recent.Count; i++)
+            {
+                if (_recent[i].Kind == entry.Kind && ++kept > RecentInputCount)
+                {
+                    _recent.RemoveAt(i--);
+                }
             }
         }
 
         /// <summary>
-        /// An answer written in the drawing's units, as Recent Input shows it: each number of a point (<c>100,0</c>,
-        /// <c>@0,50</c>, <c>#10,20</c>, <c>@50&lt;45</c>) or of a distance as the drawing writes a length (LUNITS and LUPREC),
-        /// the angle after a &lt; or of an angle as it writes an angle (AUNITS and AUPREC), the prefixes kept; a whole number,
-        /// and an answer that does not read as numbers of the units, as it was typed.
+        /// An answer written in the drawing's units, as Recent Input shows it: a distance as the drawing writes a length (LUNITS
+        /// and LUPREC), an angle as it writes an angle (AUNITS and AUPREC); a whole number, and an answer that does not read as
+        /// a number of the units, as it was typed.
         /// </summary>
         private string InDrawingUnits(string text, CadPromptKind kind)
         {
@@ -132,59 +380,17 @@ namespace OpenCAD2D
             }
 
             DxfDatabase database = Document.Database;
-            int start = 0;
 
-            while (start < text.Length && (text[start] == '@' || text[start] == '#' || text[start] == '*'))
+            if (kind == CadPromptKind.Angle)
             {
-                start++;
+                return CadUnits.TryAngle(text, database.Aunits, out double angle)
+                    ? CadUnits.Angle(angle, database.Aunits, database.Auprec)
+                    : text;
             }
 
-            var written = new List<string>();
-
-            foreach (string part in text.Substring(start).Split(','))
-            {
-                string[] polar = part.Split('<');
-
-                if (polar.Length > 2)
-                {
-                    return text;
-                }
-
-                string first;
-
-                if (kind == CadPromptKind.Angle && polar.Length == 1)
-                {
-                    if (!CadUnits.TryAngle(part, database.Aunits, out double angle))
-                    {
-                        return text;
-                    }
-
-                    first = CadUnits.Angle(angle, database.Aunits, database.Auprec);
-                }
-                else
-                {
-                    if (!CadUnits.TryLength(polar[0], database.Lunits, out double length))
-                    {
-                        return text;
-                    }
-
-                    first = CadUnits.Length(length, database.Lunits, database.Luprec);
-                }
-
-                if (polar.Length == 2)
-                {
-                    if (!CadUnits.TryAngle(polar[1], database.Aunits, out double turned))
-                    {
-                        return text;
-                    }
-
-                    first += "<" + CadUnits.Angle(turned, database.Aunits, database.Auprec);
-                }
-
-                written.Add(first);
-            }
-
-            return text.Substring(0, start) + string.Join(",", written);
+            return CadUnits.TryLength(text, database.Lunits, out double length)
+                ? CadUnits.Length(length, database.Lunits, database.Luprec)
+                : text;
         }
     }
 }

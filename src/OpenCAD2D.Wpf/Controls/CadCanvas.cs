@@ -4467,7 +4467,16 @@ namespace OpenCAD2D.Wpf
             }
 
             var box = new DisplayBox(Math.Min(x0, x1), Math.Min(y0, y1), Math.Max(x0, x1), Math.Max(y0, y1));
-            CadPicking.BoxDone(document, WorkSpace, Session, box, b.X < a.X, remove);
+            CadPicking.BoxDone(
+                document,
+                WorkSpace,
+                Session,
+                box,
+                b.X < a.X,
+                remove,
+                new GeoPoint2(x0, y0),
+                new GeoPoint2(x1, y1)
+            );
             SelectionChanged?.Invoke(this, EventArgs.Empty);
         }
 

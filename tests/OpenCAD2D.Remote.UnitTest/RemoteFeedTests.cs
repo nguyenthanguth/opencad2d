@@ -177,6 +177,26 @@ namespace OpenCAD2D.Remote.UnitTest
         }
 
         [Fact]
+        public async Task WhatTheRunFeeds_IsNotKeptAsRecentInput_AsWhatAScriptFeedsIsNot()
+        {
+            using (var scene = new Scene())
+            {
+                // A text and a point fed through the server; the pause leaves LINE at its next point.
+                Task pending = Task.Run(() =>
+                    scene.Joined.RunCommand("LINE", "10,10", new GeoPoint2(20, 20), CadRemoteRun.Pause)
+                );
+                await scene.WaitForPrompt(p =>
+                    !p.IsWaiting && p.Text.IndexOf("next point", StringComparison.OrdinalIgnoreCase) >= 0
+                );
+
+                Assert.Empty(scene.OnApp(() => scene.Session.RecentInput.ToList()));
+
+                scene.OnApp(() => scene.Session.Escape());
+                await Assert.ThrowsAsync<CadRemoteException>(() => pending);
+            }
+        }
+
+        [Fact]
         public void ACommandStillAskingAfterTheLastAnswer_IsEnded_AndTheRunGoesOn()
         {
             using (var scene = new Scene())

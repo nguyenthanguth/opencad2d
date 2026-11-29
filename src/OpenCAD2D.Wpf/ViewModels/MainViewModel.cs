@@ -2093,6 +2093,7 @@ namespace OpenCAD2D.Wpf
 
             file.Drafting = ReadDrafting(document);
             file.Session = new CadCommandSession(document, Commands());
+            file.Session.InputHistoryModeSource = () => _settings.InputHistoryMode;
             document.FieldVariable = CadCommands.VariableLookup(file.Session);
             file.Session.PromptChanged += OnPromptChanged;
             file.Session.TypedWordTaker = word =>
@@ -2274,6 +2275,12 @@ namespace OpenCAD2D.Wpf
         public Func<CadGetFileRequest, string> AskGetFile { get; set; }
 
         private IDclHost _dclHost;
+
+        /// <summary>
+        /// Gets whether a routine of any open drawing waits in <c>start_dialog</c>: a DCL dialog is up, modal to the whole app. Read
+        /// on the window's thread, which the dialog's pushed frame keeps running, by the work sent from other threads.
+        /// </summary>
+        internal bool IsDclDialogUp => _files.Values.Any(f => f.Session != null && f.Session.HasDclDialogUp);
 
         /// <summary>
         /// Gets or sets what shows the DCL dialogs of AutoLISP's <c>new_dialog</c> and <c>start_dialog</c>, given to the session

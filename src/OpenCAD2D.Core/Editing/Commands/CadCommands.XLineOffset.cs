@@ -182,13 +182,15 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForPoint(
-                    "Specify offset distance",
-                    null,
-                    new[] { "Through" },
-                    distance < 0.0 ? "Through" : Length(distance),
-                    true
-                );
+                yield return CadPrompt
+                    .ForPoint(
+                        "Specify offset distance",
+                        null,
+                        new[] { "Through" },
+                        distance < 0.0 ? "Through" : Length(distance),
+                        true
+                    )
+                    .TakingDistance();
 
                 if (c.Input.Is("Through") || (c.Input.IsNone && distance < 0.0))
                 {
