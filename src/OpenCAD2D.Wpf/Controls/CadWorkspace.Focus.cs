@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 
 namespace OpenCAD2D.Wpf
@@ -34,6 +35,17 @@ namespace OpenCAD2D.Wpf
 
             return drawingShown && !(focused is TextBoxBase) && !(focused is ComboBox) && !(focused is PasswordBox);
         }
+
+        /// <summary>
+        /// Says what holds the keyboard once the application menu is left out: where the menu is closed and the element holding it
+        /// is inside the menu (its search box, which the popup may not have let go of yet), nothing holds it.
+        /// </summary>
+        /// <param name="focused">The element that holds the keyboard now; null when none does.</param>
+        /// <param name="menu">The application menu.</param>
+        /// <param name="menuOpen">Whether the menu's popup is open.</param>
+        /// <returns>The element, or null where it is inside a menu that is closed.</returns>
+        internal static IInputElement HeldOutsideClosedMenu(IInputElement focused, Visual menu, bool menuOpen) =>
+            !menuOpen && focused is Visual held && menu.IsAncestorOf(held) ? null : focused;
 
         /// <summary>
         /// Gives the keyboard to the canvas once the layout and the bindings have settled, where <see cref="CanvasTakesKeyboard"/>
@@ -78,7 +90,12 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            if (CanvasTakesKeyboard(Keyboard.FocusedElement, drawingShown))
+            if (
+                CanvasTakesKeyboard(
+                    HeldOutsideClosedMenu(Keyboard.FocusedElement, AppMenu, AppMenuPopup.IsOpen),
+                    drawingShown
+                )
+            )
             {
                 Keyboard.Focus(CanvasView);
             }

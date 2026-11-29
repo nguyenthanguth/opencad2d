@@ -204,6 +204,31 @@ namespace OpenCAD2D.Wpf.UnitTest
             });
         }
 
+        [Fact]
+        public void AnElementInsideTheApplicationMenu_HoldsNothing_OnceTheMenuIsClosed()
+        {
+            OnSta(() =>
+            {
+                var search = new TextBox();
+                var menu = new StackPanel { Children = { new Border { Child = search } } };
+                var elsewhere = new TextBox();
+
+                // Closed: the search box the popup has not let go of is not holding the keyboard, so the canvas takes it.
+                Assert.Null(CadWorkspace.HeldOutsideClosedMenu(search, menu, false));
+                Assert.True(
+                    CadWorkspace.CanvasTakesKeyboard(CadWorkspace.HeldOutsideClosedMenu(search, menu, false), false)
+                );
+
+                // Open, the menu keeps it; and a box outside the menu, or nothing, is as it was.
+                Assert.Same(search, CadWorkspace.HeldOutsideClosedMenu(search, menu, true));
+                Assert.Same(elsewhere, CadWorkspace.HeldOutsideClosedMenu(elsewhere, menu, false));
+                Assert.Null(CadWorkspace.HeldOutsideClosedMenu(null, menu, false));
+                Assert.False(
+                    CadWorkspace.CanvasTakesKeyboard(CadWorkspace.HeldOutsideClosedMenu(elsewhere, menu, false), false)
+                );
+            });
+        }
+
         private MainViewModel Model() =>
             new MainViewModel { SettingsPath = Path.Combine(_folder.FullPath, "settings.json") };
 
