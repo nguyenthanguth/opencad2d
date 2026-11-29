@@ -268,17 +268,23 @@ namespace OpenCAD2D.UnitTest
             Near(P(topX, 10), corners[corners.Count - 1], 1E-6);
         }
 
-        // The same polyline with a vertex in the middle given twice, (0,0) (10,0) (10,0) (2,9), a sharp turn: a point whose nearest point is
-        // that vertex puts the copy on its side as it does without the repeat, the way being that of the nearest segment that has
-        // a length, not the zero derivative of the repeat.
+        // AutoCAD 2021 (console): a LWPOLYLINE (0,0) (10,0) (10,0) (2,9), a vertex in the middle given twice and a sharp turn, with
+        // OFFSET Through a point whose nearest place is that vertex gives the same copy as without the repeat: Through (12,1) gives
+        // (0,-2.2361) (14.9794,-2.2361) (3.6713,10.4856), (13,2) (0,-3.6056) (18.029,-3.6056) (4.6948,11.3954), (14,1) (0,-4.1231)
+        // (19.1815,-4.1231) (5.0816,11.7392) and (12,-2) (0,-2.8284) (16.2985,-2.8284) (4.114,10.8791). The way is that of the
+        // nearest segment that has a length, not the zero derivative of the repeat.
         [Theory]
-        [InlineData(12, -2)]
-        [InlineData(12, 1)]
-        [InlineData(13, 2)]
-        [InlineData(14, 1)]
+        [InlineData(12, -2, -2.8284, 16.2985, 4.114, 10.8791)]
+        [InlineData(12, 1, -2.2361, 14.9794, 3.6713, 10.4856)]
+        [InlineData(13, 2, -3.6056, 18.029, 4.6948, 11.3954)]
+        [InlineData(14, 1, -4.1231, 19.1815, 5.0816, 11.7392)]
         public void OffsetOfAPolylineWithAMiddleVertexGivenTwice_PutsTheCopyOnThePointsSide_AsWithoutTheRepeat(
             double x,
-            double y
+            double y,
+            double lowY,
+            double rightX,
+            double topX,
+            double topY
         )
         {
             List<GeoPoint2> Offset(bool repeated)
@@ -307,6 +313,11 @@ namespace OpenCAD2D.UnitTest
             Near(plain[0], twice[0], 1E-6);
             Near(plain[plain.Count - 1], twice[twice.Count - 1], 1E-6);
             Assert.All(plain, corner => Assert.Contains(twice, p => (p - corner).Length < 1E-6));
+
+            // AutoCAD's own corners, to its four decimals.
+            Near(P(0, lowY), twice[0], 1E-3);
+            Assert.Contains(twice, p => (p - P(rightX, lowY)).Length < 1E-3);
+            Near(P(topX, topY), twice[twice.Count - 1], 1E-3);
         }
 
         #endregion

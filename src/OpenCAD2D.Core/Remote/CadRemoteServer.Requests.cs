@@ -83,6 +83,14 @@ namespace OpenCAD2D
                 }
                 else
                 {
+                    // A dialog modal to the whole app is up (a routine waits in start_dialog): a new request is refused at once, as
+                    // the work could open a window over it and the user may take as long as they like. A run going on is not
+                    // asked: its polls and its deadline go on.
+                    if (_host is ICadRemoteDialogs dialogs && Dispatch(() => dialogs.IsDialogUp))
+                    {
+                        throw new Refusal("OpenCAD2D is busy: a dialog is open in the app. Close it and try again.");
+                    }
+
                     // One request at a time for the whole app: a second client waits here for the first, unless the first waits
                     // for the user to pick, which can take as long as the user likes: it is told the app is busy instead.
                     while (!Monitor.TryEnter(_requests, PickLook))

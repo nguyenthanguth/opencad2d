@@ -1380,7 +1380,7 @@ namespace OpenCAD2D
             UndoSteps(c, c.Input.Kind == CadInputKind.Number ? (int)c.Input.Number : 1);
         }
 
-        /// <summary>UNDO Back: the steps taken back down to the latest mark UNDO Mark set, which is used up, and "Mark encountered"; all of them where no mark is left.</summary>
+        /// <summary>UNDO Back: the steps taken back down to the latest mark UNDO Mark set, which is used up, and "Mark encountered"; all of them where no mark is left, and "Everything has been undone" once, then "Nothing to undo", as U says it.</summary>
         private static void UndoBack(CadCommandContext c, int mark, bool marked)
         {
             var names = new List<string>();
@@ -1403,7 +1403,20 @@ namespace OpenCAD2D
                 c.Write(string.Join(" ", names));
             }
 
-            c.Write(marked ? "Mark encountered" : "Everything has been undone");
+            if (marked)
+            {
+                c.Write("Mark encountered");
+            }
+            else if (names.Count == 0 && c.Document.UndoListEnded)
+            {
+                // The list ended before, as U has said: AutoCAD 2021 asks "This will undo everything. OK?" again, and says so.
+                c.Write("Nothing to undo");
+            }
+            else
+            {
+                c.Write("Everything has been undone");
+                c.Document.UndoListEnded = true;
+            }
         }
 
         private static IEnumerable<CadPrompt> UndoOne(CadCommandContext c)

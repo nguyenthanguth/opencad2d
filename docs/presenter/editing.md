@@ -2969,7 +2969,7 @@ asking again; Mark puts a mark in the history of steps, marks stacking, and Back
 uses it up, `Mark encountered`, the next Back going to the mark before it; Back asks `This will undo everything. OK? <Y>` where no
 mark is left, as it does for a mark whose step an undo has taken back, which is gone. The names of the steps UNDO, U and Back take back stand
 on one line, `LINE LINE` for `UNDO 2`, and `Everything has been undone` follows where it ran out of steps; it is said once, and
-the next U says `Nothing to undo` until REDO puts a step again. BEgin makes the
+the next U says `Nothing to undo` until REDO puts a step again, and so does Back (it asks `This will undo everything. OK? <Y>` and says `Nothing to undo`). BEgin makes the
 commands that follow, to End, one group: U and REDO take it whole and write `GROUP LINE CIRCLE LINE` for the steps in the
 order they were made; U inside an open group takes one step of it, and a second BEgin closes the group open and starts a new
 one; End with no group open says nothing. Control asks `Enter an UNDO control option [All/None/One/Combine/Layer] <All>:`:

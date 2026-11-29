@@ -63,9 +63,12 @@ Older versions, from 2.1.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   2021 does (checked in its console): LINE, LINE, U, U, U, U writes "LINE", "LINE", "Everything has been undone", "Nothing to
   undo"; under UNDO Control One, LINE, U, REDO, U, U writes "LINE" and "Everything has been undone", "LINE" and "Everything has
   been redone", "LINE" and "Everything has been undone", "Nothing to undo". It said "Everything has been undone" every time.
-  UNDO Control One or None, which throw the list away, make the next U say "Nothing to undo" at once.
-- **FIXED.** Work another program sends while a DCL dialog is up (a Remote, MCP or Python request) waits for the dialog to close,
-  as it waits for a save; a window the work opened would have taken input over the dialog, which is modal to the whole app.
+  UNDO Control One or None, which throw the list away, make the next U say "Nothing to undo" at once. UNDO Back follows the same
+  rule: after "Everything has been undone" it asks "This will undo everything. OK?" again and says "Nothing to undo".
+- **FIXED.** A request another program sends (Remote, the MCP, a Python tool) while a DCL dialog is up is refused at once, "OpenCAD2D
+  is busy: a dialog is open in the app. Close it and try again.", as one is while the app waits for a pick: the dialog is modal to
+  the whole app, and the work could open a window over it. A command already running keeps its own time limit; a save is still
+  waited for.
 - **FIXED.** WIPEOUT Polyline takes a closed old-style 2D POLYLINE of straight segments (it asked again with no word), puts the
   wipeout of a polyline with an elevation at that elevation (a LWPOLYLINE at 10 made a wipeout at Z 0), and says `Invalid polyline
   type selected.` and ends for a 3D polyline, a polyface mesh or a polygon mesh, as AutoCAD 2021 does.

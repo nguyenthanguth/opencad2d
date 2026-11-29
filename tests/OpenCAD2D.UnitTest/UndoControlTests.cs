@@ -426,5 +426,50 @@ namespace OpenCAD2D.UnitTest
             Run(session, "U");
             Assert.Equal("Nothing to undo", session.History.Last());
         }
+
+        // AutoCAD 2021 (console): LINE, LINE, UNDO Back, Y writes "LINE LINE" and "Everything has been undone", and U then says
+        // "Nothing to undo"; a second UNDO Back, Y after a LINE, UNDO Back, Y asks "This will undo everything. OK? <Y>" again
+        // and says "Nothing to undo". REDO puts the steps again.
+        [Fact]
+        public void UndoBack_SaysEverythingUndoneOnce_ThenNothingToUndo_ForItAndForU()
+        {
+            CadDocument document = Plan();
+            CadCommandSession session = Session(document);
+            Erase(session, "A1", "A2");
+
+            Run(session, "UNDO", "B", "Y");
+            Assert.Equal(
+                new[] { "ERASE ERASE", "Everything has been undone" },
+                session.History.Skip(session.History.Count - 2)
+            );
+
+            Run(session, "U");
+            Assert.Equal("Nothing to undo", session.History.Last());
+
+            Run(session, "UNDO", "B", "Y");
+            Assert.Equal("Nothing to undo", session.History.Last());
+            Assert.Equal("This will undo everything. OK? <Y> Y", session.History[session.History.Count - 2]);
+        }
+
+        [Fact]
+        public void AResetFromBytes_GivesTheDrawingANewListEnd_SoTheNextUSaysEverythingUndoneAgain()
+        {
+            CadDocument document = Plan();
+            CadCommandSession session = Session(document);
+            Erase(session, "A1");
+            CadSnapshot snapshot = document.TakeSnapshot();
+            Erase(session, "A2");
+
+            // Control One lets go of the drawing the snapshot kept, so the reset reads it again from its bytes; it throws the list
+            // away, and U has said so.
+            Run(session, "UNDO", "C", "O");
+            Run(session, "U");
+            Assert.Equal("Nothing to undo", session.History.Last());
+            document.Reset(snapshot);
+
+            Run(session, "U");
+
+            Assert.Equal("Everything has been undone", session.History.Last());
+        }
     }
 }

@@ -427,9 +427,10 @@ the UI thread of its own. **Another program that asks the app meanwhile is not m
 also listed with no drawings when its window is busy with a long command (a regeneration, a big hatch) and does not answer within
 2 seconds: `GetRunning()` waits that long for each app, not for as long as the command takes.
 
-While a DCL dialog is up (a routine waits in `start_dialog`), work another program sends waits for the dialog to close, as it waits
-for a save to end, asked again every few milliseconds: the dialog is modal to the whole app, and a window the work opened would be
-usable over it. A program that asks meanwhile gets its answer once the user has closed the dialog.
+While a DCL dialog is up (a routine waits in `start_dialog`), a new request from another program is refused at once, as one is while
+a pick waits: `OpenCAD2D is busy: a dialog is open in the app. Close it and try again.` The dialog is modal to the whole app, and
+the work could open a window over it. A command already running when the dialog comes up keeps the time limit it was given and
+answers that it is not done; a save, unlike a dialog, is waited for.
 
 ## The setting
 

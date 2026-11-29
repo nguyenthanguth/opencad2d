@@ -15,6 +15,7 @@ namespace OpenCAD2D.Wpf
         : ICadRemoteHost,
             ICadRemoteDispatcher,
             ICadRemoteOwnerThread,
+            ICadRemoteDialogs,
             ICadRemoteDiagnostics
     {
         private readonly MainViewModel _model;
@@ -74,8 +75,9 @@ namespace OpenCAD2D.Wpf
             }
 
             // The meter of a save lets the window's thread run what is queued on it while the file is written; the work waits
-            // for the save to end, asked again every few milliseconds, rather than change the drawing half written. It waits too
-            // while a DCL dialog is up, which is modal to the whole app: a window the work opened would take input over it.
+            // for the save to end, asked again every few milliseconds, rather than change the drawing half written. A DCL dialog,
+            // modal to the whole app, is not waited for: the server refuses a new request while one is up (<see cref="IsDialogUp"/>),
+            // and the polls of a run already going pass through here.
             bool ran = false;
 
             while (!ran)
@@ -83,7 +85,7 @@ namespace OpenCAD2D.Wpf
                 _dispatcher.Invoke(
                     () =>
                     {
-                        if (!_model.IsSaving && !_model.IsDclDialogUp)
+                        if (!_model.IsSaving)
                         {
                             ran = true;
                             action();
@@ -100,6 +102,9 @@ namespace OpenCAD2D.Wpf
         }
 
         public bool IsOwnerThread() => _dispatcher.CheckAccess();
+
+        /// <summary>Gets whether a DCL dialog is up (a routine waits in <c>start_dialog</c>): modal to the whole app.</summary>
+        public bool IsDialogUp => _model.IsDclDialogUp;
 
         public string CrashLogPath => _crashLog;
 
