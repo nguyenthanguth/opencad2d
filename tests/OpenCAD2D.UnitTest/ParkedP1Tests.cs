@@ -666,13 +666,12 @@ namespace OpenCAD2D.UnitTest
             Assert.NotNull(document.FindEntity(handle));
         }
 
-        // The presenter runs a heavy polyline's end on as it does a lightweight one's: heavy POLYLINE (0,0) (10,0) (10,10) with
-        // the bulge 1 on the second vertex (a semicircle about (10,5)), LENGTHEN DYnamic with the end picked at (14,8) and the
-        // point (5,5) puts the end on (5,5), a further half turn round the circle, as the LWPOLYLINE does. This is not AutoCAD's
-        // answer: its 2021 console refuses DYnamic on every polyline ("Cannot LENGTHEN this object by dynamic point."), not yet
-        // checked in its window.
+        // AutoCAD 2021 (window, LENGTHEN DYnamic with the end picked): a heavy or a lightweight polyline is refused, the heavy
+        // POLYLINE (0,0) (10,0) (10,10) with the bulge 1 on the second vertex and the lightweight one alike, with "Cannot
+        // LENGTHEN this object by dynamic point." and the same prompt again, "Select an object to change"; the
+        // presenter used to run the end on round the arc's circle ("Specify new end point:").
         [Fact]
-        public void LengthenDynamicOfAHeavyPolylineWhoseEndIsAnArc_RunsOnTheArcsCircle_AsALightweightOneDoes()
+        public void LengthenDynamicOfAHeavyPolylineWhoseEndIsAnArc_IsRefused_AsALightweightOneIs()
         {
             DxfPolyline2d heavy = new DxfPolyline2d(
                 DxfPoly2dType.SimplePoly,
@@ -688,16 +687,21 @@ namespace OpenCAD2D.UnitTest
             light.AddVertexAt(1, P(10, 0), 1, 0, 0);
             light.AddVertexAt(2, P(10, 10), 0, 0, 0);
             CadDocument document = InModel(heavy);
+            string before = document.Database.ToText();
 
-            CadCommandSession session = Start(document, "LEN", "DY", P(14, 8), P(5, 5), Enter);
+            CadCommandSession session = Start(document, "LEN", "DY", P(14, 8));
 
-            Assert.DoesNotContain(session.History, l => l.StartsWith("Cannot lengthen", StringComparison.Ordinal));
-            Near(new GeoPoint3(5, 5, 0), Entity<DxfPolyline2d>(document, heavy.Handle).EndPoint, 1E-6);
+            Assert.Contains("Cannot LENGTHEN this object by dynamic point.", session.History);
+            Assert.StartsWith("Select an object to change", session.PromptText, StringComparison.Ordinal);
+            Assert.Equal(before, document.Database.ToText());
 
             document = InModel(light);
-            Start(document, "LEN", "DY", P(14, 8), P(5, 5), Enter);
+            before = document.Database.ToText();
+            session = Start(document, "LEN", "DY", P(14, 8));
 
-            Near(new GeoPoint3(5, 5, 0), Entity<DxfPolyline>(document, light.Handle).EndPoint, 1E-6);
+            Assert.Contains("Cannot LENGTHEN this object by dynamic point.", session.History);
+            Assert.StartsWith("Select an object to change", session.PromptText, StringComparison.Ordinal);
+            Assert.Equal(before, document.Database.ToText());
         }
 
         private static DxfPolyline2d HeavyOpen(double[] bulges, params GeoPoint3[] vertices) =>
@@ -715,24 +719,21 @@ namespace OpenCAD2D.UnitTest
             return polyline;
         }
 
-        // LENGTHEN DYnamic of a polyline whose end segment has no length is refused in the words of DElta and the next object
-        // asked, the lengthenings before it kept (AutoCAD 2021's console refuses DYnamic on a polyline whatever its end); the
-        // shapes are heavy (0,0) (10,0) (10,10) (10,10) with the bulge 1 on the second vertex, heavy (0,0) (10,0) (10,0), the
-        // lightweight (0,0) (10,0) (10,10) (10,10), and the lightweight (0,0) (0,0) (10,0) picked at its start; the line
-        // lengthened first keeps its end.
+        // LENGTHEN DElta of a polyline whose end segment has no length is refused in its own words and the next object asked,
+        // the lengthenings before it kept (it was DYnamic that said it before AutoCAD 2021's window showed Dynamic refused on
+        // every polyline); the shapes are heavy (0,0) (10,0) (10,10) (10,10) with the bulge 1 on the second vertex, heavy (0,0)
+        // (10,0) (10,0), the lightweight (0,0) (10,0) (10,10) (10,10), and the lightweight (0,0) (0,0) (10,0) picked at its
+        // start; the line lengthened first keeps its end.
         [Theory]
         [InlineData(0)]
         [InlineData(1)]
         [InlineData(2)]
         [InlineData(3)]
-        public void LengthenDynamicOfAPolylineWithNoLengthAtItsEnd_RefusesIt_AndKeepsTheObjectsLengthenedBefore(
-            int kind
-        )
+        public void LengthenDeltaOfAPolylineWithNoLengthAtItsEnd_RefusesIt_AndKeepsTheObjectsLengthenedBefore(int kind)
         {
             var line = new DxfLine(new GeoPoint3(0, 20, 0), new GeoPoint3(10, 20, 0));
             DxfCurve polyline;
             GeoPoint2 pick;
-            GeoPoint2 point;
 
             switch (kind)
             {
@@ -745,7 +746,6 @@ namespace OpenCAD2D.UnitTest
                         new GeoPoint3(10, 10, 0)
                     );
                     pick = P(14, 8);
-                    point = P(5, 5);
                     break;
                 case 1:
                     polyline = HeavyOpen(
@@ -755,28 +755,196 @@ namespace OpenCAD2D.UnitTest
                         new GeoPoint3(10, 0, 0)
                     );
                     pick = P(9, 0);
-                    point = P(14, 0);
                     break;
                 case 2:
                     polyline = LightOpen(P(0, 0), P(10, 0), P(10, 10), P(10, 10));
                     pick = P(10, 9);
-                    point = P(10, 14);
                     break;
                 default:
                     polyline = LightOpen(P(0, 0), P(0, 0), P(10, 0));
                     pick = P(1, 0);
-                    point = P(-4, 0);
                     break;
             }
 
             CadDocument document = InModel(line, polyline);
 
-            CadCommandSession session = Start(document, "LEN", "DY", P(9, 20), P(15, 20), pick, point, Enter);
+            CadCommandSession session = Start(document, "LEN", "DE", "5", P(9, 20), pick, Enter);
 
             Assert.DoesNotContain(session.History, l => l.StartsWith("*Error*", StringComparison.Ordinal));
             Assert.Contains("Cannot lengthen this object: its end segment has no length.", session.History);
             Assert.False(session.IsRunning);
             Near(new GeoPoint3(15, 20, 0), Entity<DxfLine>(document, line.Handle).EndPoint, 1E-6);
+        }
+
+        // AutoCAD 2021 (window and console): LENGTHEN DYnamic refuses an open lightweight polyline of one segment or of three,
+        // one with an arc segment, an old-style 2D polyline, a 3D polyline and a spline with "Cannot LENGTHEN this object by
+        // dynamic point." and asks "Select an object to change" again; a point that hits nothing prints nothing.
+        // The object stays as it was.
+        [Theory]
+        [InlineData(0)]
+        [InlineData(1)]
+        [InlineData(2)]
+        [InlineData(3)]
+        [InlineData(4)]
+        [InlineData(5)]
+        public void LengthenDynamicOfAnOpenPolylineOrSpline_IsRefused_AndAsksTheObjectAgain(int kind)
+        {
+            DxfCurve curve;
+
+            switch (kind)
+            {
+                case 0:
+                    curve = LightOpen(P(0, 0), P(100, 0));
+                    break;
+                case 1:
+                    curve = LightOpen(P(0, 0), P(100, 0), P(100, 50));
+                    break;
+                case 2:
+                    var arced = new DxfPolyline();
+                    arced.AddVertexAt(0, P(0, 0), 0, 0, 0);
+                    arced.AddVertexAt(1, P(100, 0), 0.5, 0, 0);
+                    arced.AddVertexAt(2, P(100, 50), 0, 0, 0);
+                    curve = arced;
+                    break;
+                case 3:
+                    curve = HeavyOpen(
+                        new[] { 0.0, 0.0, 0.0 },
+                        new GeoPoint3(0, 0, 0),
+                        new GeoPoint3(100, 0, 0),
+                        new GeoPoint3(100, 50, 0)
+                    );
+                    break;
+                case 4:
+                    curve = new DxfPolyline3d(
+                        DxfPoly3dType.SimplePoly,
+                        new[] { new GeoPoint3(0, 0, 0), new GeoPoint3(100, 0, 0), new GeoPoint3(100, 50, 5) },
+                        false
+                    );
+                    break;
+                default:
+                    curve = AnOpenSpline();
+                    break;
+            }
+
+            CadDocument document = InModel(curve);
+            string before = document.Database.ToText();
+
+            CadCommandSession session = Start(document, "LEN", "DY", kind == 5 ? P(0, 0) : P(50, 0));
+
+            Assert.Contains("Cannot LENGTHEN this object by dynamic point.", session.History);
+            Assert.DoesNotContain(session.History, l => l == "Specify new end point:");
+            Assert.True(session.IsRunning);
+            Assert.StartsWith("Select an object to change", session.PromptText, StringComparison.Ordinal);
+
+            // A point that hits nothing prints nothing and asks again.
+            int lines = session.History.Count;
+            Run(session, P(500, 500));
+            Assert.StartsWith("Select an object to change", session.PromptText, StringComparison.Ordinal);
+            Assert.Equal(before, document.Database.ToText());
+            Assert.DoesNotContain(session.History.Skip(lines), l => l.StartsWith("Cannot", StringComparison.Ordinal));
+        }
+
+        private static DxfSpline AnOpenSpline() =>
+            new DxfSpline(
+                2,
+                false,
+                false,
+                false,
+                new[] { new GeoPoint3(0, 0, 0), new GeoPoint3(50, 100, 0), new GeoPoint3(100, 0, 0) },
+                new[] { 0.0, 0, 0, 1, 1, 1 },
+                null,
+                0,
+                0
+            );
+
+        // AutoCAD 2021 (window): a closed polyline is refused with "Cannot LENGTHEN this object." in capitals, by DYnamic and
+        // by DElta alike.
+        [Theory]
+        [InlineData("DY")]
+        [InlineData("DE")]
+        public void LengthenOfAClosedPolyline_SaysCannotLengthenThisObject_InAutoCadsCapitals(string mode)
+        {
+            CadDocument document = InModel(Square(100));
+            string before = document.Database.ToText();
+
+            CadCommandSession session =
+                mode == "DE" ? Start(document, "LEN", "DE", "5", P(50, 0)) : Start(document, "LEN", "DY", P(50, 0));
+
+            Assert.Contains("Cannot LENGTHEN this object.", session.History);
+            Assert.DoesNotContain(session.History, l => l.StartsWith("Cannot lengthen", StringComparison.Ordinal));
+            Assert.Equal(before, document.Database.ToText());
+        }
+
+        // AutoCAD 2021 (window): a circle, a whole ellipse, a ray, a construction line and a text are refused in capitals too.
+        [Theory]
+        [InlineData(0)]
+        [InlineData(1)]
+        [InlineData(2)]
+        [InlineData(3)]
+        [InlineData(4)]
+        public void LengthenOfACircleAWholeEllipseARayAConstructionLineAndAText_SaysCannotLengthenThisObject_InCapitals(
+            int kind
+        )
+        {
+            CadDocument document;
+            GeoPoint2 pick = P(10, 0);
+
+            switch (kind)
+            {
+                case 0:
+                    document = InModel(new DxfCircle(new GeoPoint3(0, 0, 0), Up, 10));
+                    break;
+                case 1:
+                    document = InModel(
+                        new DxfEllipse(new GeoPoint3(0, 0, 0), Up, new GeoVector3(20, 0, 0), 0.5, 0, 2 * Math.PI)
+                    );
+                    pick = P(20, 0);
+                    break;
+                case 2:
+                    document = InModel(
+                        new DxfRay { BasePoint = new GeoPoint3(0, 0, 0), UnitDir = new GeoVector3(1, 0, 0) }
+                    );
+                    break;
+                case 3:
+                    document = InModel(
+                        new DxfXline { BasePoint = new GeoPoint3(0, 0, 0), UnitDir = new GeoVector3(1, 0, 0) }
+                    );
+                    break;
+                default:
+                    // The text of the plan, NOTE 5 high at (0, 200).
+                    document = Plan();
+                    pick = P(5, 202);
+                    break;
+            }
+
+            CadCommandSession session = Start(document, "LEN", "DE", "5", pick);
+
+            Assert.Contains("Cannot LENGTHEN this object.", session.History);
+            Assert.DoesNotContain(session.History, l => l.StartsWith("Cannot lengthen", StringComparison.Ordinal));
+        }
+
+        // AutoCAD 2021 (console, fit spline 179.884 long): DElta 10, Percent 150 and Total 300 would run the end on and are
+        // refused with "Cannot LENGTHEN this object."; DElta -10, Percent 50 and Total 80 shorten it.
+        [Fact]
+        public void LengthenDeltaOfASplineThatWouldRunOn_SaysCannotLengthenThisObject_AndShorteningStillWorks()
+        {
+            DxfSpline spline = AnOpenSpline();
+            CadDocument document = InModel(spline);
+            string before = document.Database.ToText();
+
+            CadCommandSession session = Start(document, "LEN", "DE", "10", P(0, 0));
+
+            Assert.Contains("Cannot LENGTHEN this object.", session.History);
+            Assert.DoesNotContain(session.History, l => l.StartsWith("Cannot lengthen", StringComparison.Ordinal));
+            Assert.Equal(before, document.Database.ToText());
+
+            spline = AnOpenSpline();
+            document = InModel(spline);
+            double length = spline.GetDistanceAtParameter(spline.EndParam);
+            Start(document, "LEN", "DE", "-10", P(0, 0), Enter);
+
+            DxfSpline shorter = All<DxfSpline>(document.ModelSpace).Single();
+            Assert.Equal(length - 10, shorter.GetDistanceAtParameter(shorter.EndParam), 3);
         }
 
         // AutoCAD 2021 (console): EXTEND of a lightweight polyline (0,0) (10,0) (10,0) with an edge at x = 20 says "Object does

@@ -572,10 +572,14 @@ circle cut to an arc keeps its handle too, as the ARC (the console shows CIRCLE:
 and a 3D polyline are erased and drawn again, as AutoCAD 2021 makes new objects of them when they are cut or shortened.
 LENGTHEN lengthens an old-style or a 3D polyline too, in place with the handle kept (a 3D one along its own direction: the end
 of (0, 0, 0), (10, 0, 0), (10, 10, 5) given Delta 3 goes to (10, 12.6833, 6.3416)).
-LENGTHEN Dynamic of an old-style polyline whose end is an arc runs on the arc's circle, as for a lightweight one; this is the
-presenter's own behaviour, since AutoCAD 2021's console refuses Dynamic on a polyline (not yet checked in its window). On a polyline
-whose last segment has no length (a vertex given twice) Dynamic says `Cannot lengthen this object: its end segment has no length.`
-and asks the next object, the lengthenings before it kept, and EXTEND says `Object does not intersect an edge.`, as AutoCAD 2021 does.
+LENGTHEN Dynamic runs on a line, an arc and an elliptical arc only, as AutoCAD 2021 does (checked in its window): on an open
+lightweight polyline of one segment or more, an old-style 2D polyline, a 3D polyline or a spline it says `Cannot LENGTHEN this
+object by dynamic point.` and asks "Select an object to change" again, the object as it was. Every other refusal is `Cannot LENGTHEN
+this object.` in capitals: a closed polyline (Dynamic and Delta alike), a circle, a whole ellipse, a ray, a construction line, a
+multiline, a text, and a spline Delta, Percent or Total would run on (Delta -10, Percent 50 and Total 80 shorten a spline of 179.884 as
+AutoCAD does). On a polyline whose last segment has no length (a vertex given twice) Delta says `Cannot lengthen this object: its end
+segment has no length.` and asks the next object, the lengthenings before it kept, and EXTEND says `Object does not intersect an edge.`,
+as AutoCAD 2021 does.
 OFFSET Through a point past an end of an open arc, ellipse, polyline or spline measures to the line tangent at that end, as
 AutoCAD 2021 does, not to the end or to the circle: on the arc of radius 10 about (0, 0) from 30 to 100 degrees, Through (12, -6)
 gives the arc of radius 7.3923 (12 cos 30 degrees less 6 sin 30 degrees), and on the polyline (0, 0), (10, 0), (10, 10), Through
