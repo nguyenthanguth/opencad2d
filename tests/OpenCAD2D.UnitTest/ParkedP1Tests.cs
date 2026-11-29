@@ -168,6 +168,106 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(2.0, near.Y, 2);
         }
 
+        // AutoCAD 2021 (console), the spline through (0,0) (10,5) (20,0) (control points (0,0) (3.333,2.5) (10,7.5) (16.667,2.5)
+        // (20,0), the knots 0 0 0 0 11.18 22.36 22.36 22.36 22.36), OFFSET Through picked at (10,5): the point (-5,-3), past the
+        // first end, gives a curve from (-0.36, 0.48) to (20.36, 0.48); (-3,3) gives (-2.52, 3.36) to (22.52, 3.36).
+        [Theory]
+        [InlineData(-5, -3, -0.36, 20.36, 0.48)]
+        [InlineData(-3, 3, -2.52, 22.52, 3.36)]
+        [InlineData(25, -3, -0.36, 20.36, 0.48)]
+        public void OffsetThroughAPointBeyondAnEndOfASpline_GivesTheDistanceToTheEndsTangent(
+            double x,
+            double y,
+            double startX,
+            double endX,
+            double endsY
+        )
+        {
+            var spline = new DxfSpline(
+                3,
+                false,
+                false,
+                false,
+                new[]
+                {
+                    new GeoPoint3(0, 0, 0),
+                    new GeoPoint3(10.0 / 3.0, 2.5, 0),
+                    new GeoPoint3(10, 7.5, 0),
+                    new GeoPoint3(50.0 / 3.0, 2.5, 0),
+                    new GeoPoint3(20, 0, 0),
+                },
+                new[] { 0.0, 0, 0, 0, 11.1803, 22.3607, 22.3607, 22.3607, 22.3607 },
+                null,
+                0,
+                0
+            );
+            CadDocument document = InModel(spline);
+            string handle = spline.Handle;
+
+            Start(document, "OFFSET", "T", P(10, 5), P(x, y), Enter);
+
+            DxfSpline made = All<DxfSpline>(document.ModelSpace).Single(s => s.Handle != handle);
+            Assert.Equal(startX, made.StartPoint.X, 2);
+            Assert.Equal(endsY, made.StartPoint.Y, 2);
+            Assert.Equal(endX, made.EndPoint.X, 2);
+            Assert.Equal(endsY, made.EndPoint.Y, 2);
+        }
+
+        // AutoCAD 2021 (console): LWPOLYLINE (0,0) (10,0) (10,10) gives the same copy with its last vertex given twice (as FILLET
+        // Polyline leaves one after an arc) as without the repeat: OFFSET Through picked at (5,0) with (12,14), or OFFSET 2 with
+        // the side point (12,14), gives (0,-2) (12,-2) (12,10). The way of an end whose segment has no length is that of the
+        // nearest segment that has one; the first vertex given twice, with (-5,-3), gives (0,-3) (13,-3) (13,10).
+        [Theory]
+        [InlineData(false, false, 12, 14, 12.0, -2.0, 12.0)]
+        [InlineData(false, true, 12, 14, 12.0, -2.0, 12.0)]
+        [InlineData(true, false, -5, -3, 13.0, -3.0, 13.0)]
+        [InlineData(true, true, -5, -3, 13.0, -3.0, 13.0)]
+        public void OffsetOfAPolylineWhoseEndSegmentHasNoLength_PutsTheCopyOnThePointsSide(
+            bool atStart,
+            bool byDistance,
+            double x,
+            double y,
+            double rightX,
+            double lowY,
+            double topX
+        )
+        {
+            var polyline = new DxfPolyline();
+            int at = 0;
+
+            if (atStart)
+            {
+                polyline.AddVertexAt(at++, P(0, 0), 0, 0, 0);
+            }
+
+            polyline.AddVertexAt(at++, P(0, 0), 0, 0, 0);
+            polyline.AddVertexAt(at++, P(10, 0), 0, 0, 0);
+            polyline.AddVertexAt(at++, P(10, 10), 0, 0, 0);
+
+            if (!atStart)
+            {
+                polyline.AddVertexAt(at, P(10, 10), 0, 0, 0);
+            }
+
+            CadDocument document = InModel(polyline);
+            string handle = polyline.Handle;
+
+            if (byDistance)
+            {
+                Start(document, "OFFSET", Math.Abs(lowY).ToString(), P(5, 0), P(x, y), Enter);
+            }
+            else
+            {
+                Start(document, "OFFSET", "T", P(5, 0), P(x, y), Enter);
+            }
+
+            DxfPolyline made = All<DxfPolyline>(document.ModelSpace).Single(p => p.Handle != handle);
+            List<GeoPoint2> corners = Enumerable.Range(0, made.NumberOfVertices).Select(made.GetPoint2dAt).ToList();
+            Near(P(0, lowY), corners[0], 1E-6);
+            Assert.Contains(corners, p => (p - P(rightX, lowY)).Length < 1E-6);
+            Near(P(topX, 10), corners[corners.Count - 1], 1E-6);
+        }
+
         #endregion
 
         #region FILLET of a polyline whose radius uses a whole side
@@ -286,6 +386,42 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(1.0359, end.Y, 4);
         }
 
+        // AutoCAD 2021 (console): LINE (0,0) (10,0), ORTHOMODE 1 and SNAPANG 20, CHANGE with the change point (9,-4) moves the end
+        // to (6.66162, 2.42463), along the snap's turned X axis from (0,0); with (-3,2) the start goes to (-0.8365, -3.94416),
+        // along the turned X axis from (10,0). In a UCS turned 30 degrees the snap turns from the UCS: the end goes to (4.55682,
+        // 5.43061) with (9,-4) of the UCS, and the start to (1.90606, 6.79162) with (-3,2).
+        [Theory]
+        [InlineData(0.0, 9, -4, false, 6.66162, 2.42463)]
+        [InlineData(0.0, -3, 2, true, -0.8365, -3.94416)]
+        [InlineData(30.0, 9, -4, false, 4.55682, 5.43061)]
+        [InlineData(30.0, -3, 2, true, 1.90606, 6.79162)]
+        public void ChangePointWithOrthomodeAndSnapAngle_HoldsTheLineAlongTheSnapsTurnedAxes(
+            double ucsDegrees,
+            double x,
+            double y,
+            bool moveStart,
+            double movedX,
+            double movedY
+        )
+        {
+            var line = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0));
+            CadDocument document = InModel(line);
+            document.Database.Orthomode = true;
+            CadUcs ucs = CadUcs.InPlane(P(0, 0), Degrees(ucsDegrees));
+            document.Ucs.SetCurrent(ucs);
+            string handle = line.Handle;
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+            session.Registry.AddVariable(CadSystemVariable.Angle("SNAPANG", () => Degrees(20), v => { }));
+
+            Run(session, "CHANGE", new[] { handle }, Enter, ucs.ToWorld(P(x, y)));
+
+            DxfLine changed = Entity<DxfLine>(document, handle);
+            GeoPoint3 moved = moveStart ? changed.StartPoint : changed.EndPoint;
+            Assert.Equal(movedX, moved.X, 4);
+            Assert.Equal(movedY, moved.Y, 4);
+        }
+
         #endregion
 
         #region WIPEOUT Polyline of a heavy or an elevated polyline
@@ -378,6 +514,39 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Contains("Invalid polyline type selected.", session.History);
             Assert.False(session.IsRunning);
+            Assert.Empty(All<DxfWipeout>(document.ModelSpace));
+        }
+
+        // AutoCAD 2021 (console): WIPEOUT Polyline with a polyface mesh (PFACE, group 70 of 64) or a polygon mesh (3DMESH 2 2,
+        // group 70 of 16) picked writes "Invalid polyline type selected." and ends, as it does for a 3D polyline.
+        [Fact]
+        public void WipeoutPolylineOfAPolyfaceOrPolygonMesh_SaysItIsTheWrongType_AndEnds()
+        {
+            var polyface = new DxfPolyFaceMesh();
+            var polygon = new DxfPolygonMesh(
+                DxfPolyMeshType.SimpleMesh,
+                2,
+                2,
+                new[]
+                {
+                    new GeoPoint3(0, 0, 0),
+                    new GeoPoint3(10, 0, 0),
+                    new GeoPoint3(0, 10, 0),
+                    new GeoPoint3(10, 10, 0),
+                },
+                false,
+                false
+            );
+            CadDocument document = InModel(polyface, polygon);
+
+            foreach (DxfEntity mesh in new DxfEntity[] { polyface, polygon })
+            {
+                CadCommandSession session = Start(document, "WIPEOUT", "P", new[] { mesh.Handle });
+
+                Assert.Contains("Invalid polyline type selected.", session.History);
+                Assert.False(session.IsRunning);
+            }
+
             Assert.Empty(All<DxfWipeout>(document.ModelSpace));
         }
 
@@ -495,6 +664,38 @@ namespace OpenCAD2D.UnitTest
             handle = spatial.Handle;
             Start(document, "LEN", "DE", "3", P(10, 9), Enter);
             Assert.NotNull(document.FindEntity(handle));
+        }
+
+        // AutoCAD 2021 (console) runs a heavy polyline's end on as it does a lightweight one's: heavy POLYLINE (0,0) (10,0)
+        // (10,10) with the bulge 1 on the second vertex (a semicircle about (10,5)), LENGTHEN DYnamic with the end picked at
+        // (14,8) and the point (5,5) puts the end on (5,5), a further half turn round the circle, as the LWPOLYLINE does.
+        [Fact]
+        public void LengthenDynamicOfAHeavyPolylineWhoseEndIsAnArc_RunsOnTheArcsCircle_AsALightweightOneDoes()
+        {
+            DxfPolyline2d heavy = new DxfPolyline2d(
+                DxfPoly2dType.SimplePoly,
+                new[] { new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0), new GeoPoint3(10, 10, 0) },
+                0.0,
+                false,
+                0,
+                0,
+                new[] { 0.0, 1.0, 0.0 }
+            );
+            var light = new DxfPolyline();
+            light.AddVertexAt(0, P(0, 0), 0, 0, 0);
+            light.AddVertexAt(1, P(10, 0), 1, 0, 0);
+            light.AddVertexAt(2, P(10, 10), 0, 0, 0);
+            CadDocument document = InModel(heavy);
+
+            CadCommandSession session = Start(document, "LEN", "DY", P(14, 8), P(5, 5), Enter);
+
+            Assert.DoesNotContain(session.History, l => l.StartsWith("Cannot lengthen", StringComparison.Ordinal));
+            Near(new GeoPoint3(5, 5, 0), Entity<DxfPolyline2d>(document, heavy.Handle).EndPoint, 1E-6);
+
+            document = InModel(light);
+            Start(document, "LEN", "DY", P(14, 8), P(5, 5), Enter);
+
+            Near(new GeoPoint3(5, 5, 0), Entity<DxfPolyline>(document, light.Handle).EndPoint, 1E-6);
         }
 
         #endregion

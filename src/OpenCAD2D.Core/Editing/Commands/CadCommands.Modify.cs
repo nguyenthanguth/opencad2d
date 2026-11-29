@@ -792,6 +792,18 @@ namespace OpenCAD2D
                     }
 
                     break;
+                case DxfPolyline2d heavy:
+                    GeoPolylineArc3 chain = heavy.ToGeoPolylineArc3();
+                    GeoEdge3 edge = chain.GetEdgeAt(atStart ? 0 : chain.EdgeCount - 1);
+
+                    if (edge.IsArc)
+                    {
+                        GeoArc3 heavyArc = edge.ToArc();
+                        sweep = Math.Abs(heavyArc.SweptAngle);
+                        return new DxfCircle(heavyArc.Center, heavyArc.Normal, heavyArc.Radius);
+                    }
+
+                    break;
             }
 
             return new DxfRay { BasePoint = end, UnitDir = way };

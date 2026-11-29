@@ -163,7 +163,9 @@ namespace OpenCAD2D
 
         /// <summary>
         /// A line given a change point: its end nearest the point moves there, the point's own place, or with ORTHOMODE on the
-        /// place that keeps the line horizontal, where the point is further along x than y of the other end, else vertical.
+        /// place that keeps the line level with the snap, where the point is further along its X axis than its Y axis from the
+        /// other end, else upright to it: the snap is the UCS turned by SNAPANG, and with ORTHOMODE on and SNAPANG 20 a change
+        /// point (9, -4) for the line (0, 0) to (10, 0) moves the end to (6.6616, 2.4246).
         /// </summary>
         private static void ChangeLine(CadCommandContext c, DxfLine line, GeoPoint2 at)
         {
@@ -176,15 +178,34 @@ namespace OpenCAD2D
 
             if (c.Database.Orthomode)
             {
-                // Ortho follows the axes of the UCS, as AutoCAD's does: in a UCS turned 30 degrees the line goes level in it.
+                // Ortho follows the axes of the snap, as AutoCAD's does: those of the UCS, turned by SNAPANG where the window keeps
+                // one. In a UCS turned 30 degrees the line goes level in it; with SNAPANG 20 as well, along 50 degrees of the world.
                 CadUcs ucs = c.Session.Ucs;
                 GeoPoint2 held = ucs.ToUcs(Flat(other));
                 GeoPoint2 pointed = ucs.ToUcs(at);
-                place = ucs.ToWorld(
-                    Math.Abs(pointed.X - held.X) > Math.Abs(pointed.Y - held.Y)
-                        ? new GeoPoint2(pointed.X, held.Y)
-                        : new GeoPoint2(held.X, pointed.Y)
-                );
+                double[] snap = c.Session.Registry.FindVariable("SNAPANG")?.GetNumbers(c.Session);
+                double turn = snap != null && snap.Length > 0 ? snap[0] : 0.0;
+
+                if (Math.Abs(Math.IEEERemainder(turn, 2.0 * Math.PI)) > c.Session.Tolerance.EqualAngleRad)
+                {
+                    double cos = Math.Cos(turn);
+                    double sin = Math.Sin(turn);
+                    double along = (pointed.X - held.X) * cos + (pointed.Y - held.Y) * sin;
+                    double across = (pointed.Y - held.Y) * cos - (pointed.X - held.X) * sin;
+                    place = ucs.ToWorld(
+                        Math.Abs(along) > Math.Abs(across)
+                            ? new GeoPoint2(held.X + along * cos, held.Y + along * sin)
+                            : new GeoPoint2(held.X - across * sin, held.Y + across * cos)
+                    );
+                }
+                else
+                {
+                    place = ucs.ToWorld(
+                        Math.Abs(pointed.X - held.X) > Math.Abs(pointed.Y - held.Y)
+                            ? new GeoPoint2(pointed.X, held.Y)
+                            : new GeoPoint2(held.X, pointed.Y)
+                    );
+                }
             }
 
             var now = new GeoPoint3(place.X, place.Y, moved.Z);

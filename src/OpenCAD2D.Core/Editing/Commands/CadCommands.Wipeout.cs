@@ -159,11 +159,12 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Polyline: "Select a closed polyline:" asked again where the pick is no polyline, a 3D polyline refused ("Invalid
-        /// polyline type selected.") and a polyline not closed or of arcs refused ("The polyline must be closed and made up of
-        /// only line segments."), each ending the command, then "Erase polyline? [Yes/No] &lt;No&gt;:". A lightweight or a heavy
-        /// 2D polyline is taken, as AutoCAD takes both. The wipeout has the polyline's corners, in their order, in its plane:
-        /// a polyline at an elevation of 10 gives a wipeout at Z 10.
+        /// Polyline: "Select a closed polyline:" asked again where the pick is no polyline, a 3D polyline, a polyface mesh or a
+        /// polygon mesh refused ("Invalid polyline type selected.") and a polyline not closed or of arcs refused ("The polyline
+        /// must be closed and made up of only line segments."), each ending the command, then
+        /// "Erase polyline? [Yes/No] &lt;No&gt;:". A lightweight or a heavy 2D polyline is taken, as AutoCAD takes both. The
+        /// wipeout has the polyline's corners, in their order, in its plane: a polyline at an elevation of 10 gives a wipeout
+        /// at Z 10.
         /// </summary>
         private static IEnumerable<CadPrompt> WipeoutOfPolyline(CadCommandContext c)
         {
@@ -180,7 +181,7 @@ namespace OpenCAD2D
 
                 polyline = c.Document.FindEntity(c.Input.Handles[0]);
 
-                if (polyline is DxfPolyline3d)
+                if (polyline is DxfPolyline3d || polyline is DxfPolyFaceMesh || polyline is DxfPolygonMesh)
                 {
                     c.Write("Invalid polyline type selected.");
                     yield break;

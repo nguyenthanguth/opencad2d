@@ -8,18 +8,23 @@ Older versions, from 2.1.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   as AutoCAD 2021 does, where it measured to the end (or, for an arc, to the circle through the point): on the arc of radius 10
   about (0, 0) from 30 to 100 degrees, Through (12, -6) gives the arc of radius 7.3923 (it gave 21.4958), and Through (6, -12)
   makes nothing, as AutoCAD makes nothing; on the polyline (0, 0), (10, 0), (10, 10), Through (12, 14) gives (0, -2), (12, -2),
-  (12, 10) (it gave y = -4.4721). A point whose nearest place is inside the curve gives the same as before.
+  (12, 10) (it gave y = -4.4721). A point whose nearest place is inside the curve gives the same as before. A polyline
+  whose end vertex is given twice (FILLET Polyline leaves one after an arc) gives the same copy as without the repeat, on the
+  side of the point, where the copy of a polyline (0, 0), (10, 0), (10, 10), (10, 10) went to the left whatever side the point
+  stood.
 - **FIXED.** CHANGE with ORTHOMODE on squares the line to the axes of the UCS, as AutoCAD does, not to the world's: with the UCS
   turned 30 degrees, LINE (0, 0) to (10, 0) given the point (9, -4) of the UCS ends at (9, 0) of the UCS (7.794, 4.5), where the end
-  went level in the world. SNAPANG is not read yet.
+  went level in the world. SNAPANG turns those axes, as AutoCAD 2021 does: with SNAPANG 20 and ORTHOMODE on, the same line given
+  (9, -4) ends at (6.6616, 2.4246), along the snap's turned X axis from (0, 0).
 - **FIXED.** WIPEOUT Polyline takes a closed old-style 2D POLYLINE of straight segments (it asked again with no word), puts the
   wipeout of a polyline with an elevation at that elevation (a LWPOLYLINE at 10 made a wipeout at Z 0), and says `Invalid polyline
-  type selected.` and ends for a 3D polyline, as AutoCAD 2021 does.
+  type selected.` and ends for a 3D polyline, a polyface mesh or a polygon mesh, as AutoCAD 2021 does.
 - **FIXED.** TRIM and BREAK of a circle keep its handle: the ARC they leave is the circle's object (AutoCAD 2021: CIRCLE:181
   becomes ARC:181), so a group, an associative dimension or a Remote client that held the handle still holds it.
 - **NEW.** LENGTHEN works on an old-style 2D POLYLINE and a 3D polyline (it said `Cannot lengthen this object.`): lengthening keeps
   the handle, shortening makes a new object, both as AutoCAD 2021 does; the end of (0, 0, 0), (10, 0, 0), (10, 10, 5) given
   Delta 3 goes to (10, 12.6833, 6.3416).
+  Dynamic runs an arc end of an old-style 2D POLYLINE on the arc's circle, as it does for a lightweight polyline.
 - **FIXED.** `entmod` of a CIRCLE with a negative radius writes `Invalid circle radius (-5.0000) defaulted to 1.0000.` and sets the
   radius to 1, and an ARC, with `entmake` too, the same with `arc`, as AutoCAD 2021 does (the radius stayed -5).
 

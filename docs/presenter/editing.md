@@ -563,11 +563,12 @@ circle cut to an arc keeps its handle too, as the ARC (the console shows CIRCLE:
 and a 3D polyline are erased and drawn again, as AutoCAD 2021 makes new objects of them when they are cut or shortened.
 LENGTHEN lengthens an old-style or a 3D polyline too, in place with the handle kept (a 3D one along its own direction: the end
 of (0, 0, 0), (10, 0, 0), (10, 10, 5) given Delta 3 goes to (10, 12.6833, 6.3416)).
+LENGTHEN Dynamic of an old-style polyline whose end is an arc runs on the arc's circle, as for a lightweight one.
 OFFSET Through a point past an end of an open arc, ellipse, polyline or spline measures to the line tangent at that end, as
 AutoCAD 2021 does, not to the end or to the circle: on the arc of radius 10 about (0, 0) from 30 to 100 degrees, Through (12, -6)
 gives the arc of radius 7.3923 (12 cos 30 degrees less 6 sin 30 degrees), and on the polyline (0, 0), (10, 0), (10, 10), Through
 (12, 14) gives (0, -2), (12, -2), (12, 10). Where the nearest place of the curve is a vertex inside it, or the point stands
-beside the curve, the distance is the usual one. FILLET Polyline and RECTANG Fillet whose radius uses a whole side (5 on a square of
+beside the curve, the distance is the usual one. A polyline whose end vertex is given twice, as FILLET Polyline leaves one after an arc, is taken by the way of its nearest segment that has a length, so the copy goes to the side of the point as it does without the repeat. FILLET Polyline and RECTANG Fillet whose radius uses a whole side (5 on a square of
 10) keep the two vertices at each seam, one for the end of one arc and one for the start of the next, as AutoCAD 2021 keeps them.
 Esc in the middle of MLINE makes nothing: AutoCAD 2021 adds the multiline to the drawing only when the command ends (its
 drawing holds no entity while MLINE asks the next point), and the presenter does the same; the console cannot send Esc, so this
@@ -3012,7 +3013,8 @@ CHANGE (`-CH`) asks `Select objects:` and then `Specify change point or [Propert
 the end of each line nearest it, so a line from (0, 0) to (100, 0) given (110, 5) ends at (110, 5), and with ORTHOMODE on
 keeps the line horizontal or vertical in the current UCS (the other end fixed, along its x where the point is further along x than y,
 else along y: with the UCS turned 30 degrees, LINE (0, 0) to (10, 0) given the point (9, -4) of the UCS ends at (9, 0) of the UCS,
-(7.794, 4.5) in the world, as AutoCAD 2021 gives it; SNAPANG is not read); a lone circle takes the distance from its centre as its
+(7.794, 4.5) in the world, as AutoCAD 2021 gives it; with SNAPANG 20 the axes are turned by it, and the same line given (9, -4)
+ends at (6.6616, 2.4246)); a lone circle takes the distance from its centre as its
 radius, a circle from (200, 0) of 10 given (215, 0) becomes 15.
 Among several objects the point is for the lines only, and each circle, text and block says `Change point ignored` and asks
 its own questions. Enter asks them too: `Specify new circle radius <no change>:`, and for a text `Specify new text
@@ -3167,7 +3169,7 @@ WIPEOUT asks `Specify first point or [Frames/Polyline] <Polyline>:`. Points are 
 `Specify next point or [Undo]:` and from the fourth `Specify next point or [Close/Undo]:`; Close or Enter makes the wipeout
 (Enter before the third point makes none). Polyline asks `Select a closed polyline:` (a pick that is no polyline is asked
 again) and takes a lightweight or an old-style 2D polyline of straight segments, as AutoCAD 2021 does; it refuses a polyline not
-closed or of arcs with `The polyline must be closed and made up of only line segments.` and a 3D polyline with `Invalid polyline
+closed or of arcs with `The polyline must be closed and made up of only line segments.` and a 3D polyline, a polyface mesh or a polygon mesh with `Invalid polyline
 type selected.`, each ending the command, and asks `Erase polyline? [Yes/No] <No>:`; the wipeout lies at the polyline's elevation
 (an elevation of 10 gives a wipeout at Z 10), and Yes erases the polyline in the same undo step. Frames asks `Enter mode [ON/OFF/Display but not
 plot] <ON>:` and sets WIPEOUTFRAME 1, 0 or 2, which is the variable of the same name, one undo step. The wipeout is
