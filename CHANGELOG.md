@@ -11,9 +11,11 @@ Older versions, from 2.1.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 - **FIXED.** OK in Drafting Settings no longer rounds the polar increment angle to four places when the box was not touched: a
   POLARANG of 22.123456 was written back as 22.1235 by every OK. An OK that touches nothing writes back the very degrees
   the settings hold, so POLARANG 30 stays exactly 30.0.
-- **FIXED.** An Attach dialog (external reference, image, PDF) whose scale box holds no number ("2,5x", an empty box) refuses OK
-  with "The scale must be a number." and stays open, where it read the box as 1 without a word. The insertion point boxes and the
-  angle box do the same ("The insertion point must be numbers.", "The rotation must be a number."), where they read as 0.
+- **FIXED.** An Attach dialog (external reference, image, PDF) whose scale box holds no number ("2,5x", an empty box), or 0,
+  refuses OK and stays open, where it read the box as 1 without a word. It says it in the words of AutoCAD 2021's own dialogs,
+  read from its resource files: "Invalid scale factor. Please enter non-zero numbers." for an external reference and "Invalid
+  scale factor." for an image or a PDF. The insertion point boxes and the angle box do the same ("Invalid insertion point.",
+  "Invalid rotation setting."), where they read as 0.
 - **FIXED.** The Sheet Set Manager's Publish, Publish Dialog Box and eTransmit on a row the set's file no longer has say "The part
   ... is no longer in the sheet set: refresh the palette." and do nothing; with every row of the selection gone the selection was
   empty, which stands for the whole set, and the whole set was published or sent. The Open in drawing editor of New Sheet says "The sheet is
@@ -31,11 +33,23 @@ Older versions, from 2.1.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   (12, 10) (it gave y = -4.4721). A point whose nearest place is inside the curve gives the same as before. A polyline
   whose end vertex is given twice (FILLET Polyline leaves one after an arc) gives the same copy as without the repeat, on the
   side of the point, where the copy of a polyline (0, 0), (10, 0), (10, 10), (10, 10) went to the left whatever side the point
-  stood.
+  stood. A vertex given twice in the middle does the same: on (0, 0), (10, 0), (10, 0), (2, 9), Through (12, 1) puts the
+  copy on the side of the point as it does without the repeat, where it went to the other side.
 - **FIXED.** CHANGE with ORTHOMODE on squares the line to the axes of the UCS, as AutoCAD does, not to the world's: with the UCS
   turned 30 degrees, LINE (0, 0) to (10, 0) given the point (9, -4) of the UCS ends at (9, 0) of the UCS (7.794, 4.5), where the end
   went level in the world. SNAPANG turns those axes, as AutoCAD 2021 does: with SNAPANG 20 and ORTHOMODE on, the same line given
-  (9, -4) ends at (6.6616, 2.4246), along the snap's turned X axis from (0, 0).
+  (9, -4) ends at (6.6616, 2.4246), along the snap's turned X axis from (0, 0). With an isometric snap (SNAPSTYL 1) the line is
+  held along an axis of the isoplane (SNAPISOPAIR), as AutoCAD 2021 does, where it was held to the rectangular axes: LINE (0, 0)
+  to (10, 0) given (9, -4) ends at (9, -5.1962) on the Left plane, (7.9641, -4.5981) on the Top and (0, -9.1962) on the Right,
+  on the axis the way to the point lies nearer (an upright axis counted 1 and a slanted one the cosine of 30 degrees), at the
+  place the line along the plane's other axis through the point meets it. SNAPANG turns the axes.
+- **FIXED.** U says "Nothing to undo" once "Everything has been undone" has been said, until REDO puts a step again, as AutoCAD
+  2021 does (checked in its console): LINE, LINE, U, U, U, U writes "LINE", "LINE", "Everything has been undone", "Nothing to
+  undo"; under UNDO Control One, LINE, U, REDO, U, U writes "LINE" and "Everything has been undone", "LINE" and "Everything has
+  been redone", "LINE" and "Everything has been undone", "Nothing to undo". It said "Everything has been undone" every time.
+  UNDO Control One or None, which throw the list away, make the next U say "Nothing to undo" at once.
+- **FIXED.** Work another program sends while a DCL dialog is up (a Remote, MCP or Python request) waits for the dialog to close,
+  as it waits for a save; a window the work opened would have taken input over the dialog, which is modal to the whole app.
 - **FIXED.** WIPEOUT Polyline takes a closed old-style 2D POLYLINE of straight segments (it asked again with no word), puts the
   wipeout of a polyline with an elevation at that elevation (a LWPOLYLINE at 10 made a wipeout at Z 0), and says `Invalid polyline
   type selected.` and ends for a 3D polyline, a polyface mesh or a polygon mesh, as AutoCAD 2021 does.

@@ -843,6 +843,7 @@ namespace OpenCAD2D
 
             List<CadUndoStep> redone = StepsToRedo(out int position);
             _position = position;
+            UndoListEnded = false;
             LimitUndo();
             _realTimeStep = null;
             _realTimeViewStep = null;

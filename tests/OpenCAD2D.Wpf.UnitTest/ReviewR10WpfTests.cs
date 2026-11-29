@@ -94,7 +94,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             dialog.ScaleX = "0";
 
             Assert.False(dialog.Close(CadDialogAction.Ok));
-            Assert.Equal("Value must be positive and nonzero.", dialog.Error);
+            Assert.Equal("Invalid scale factor. Please enter non-zero numbers.", dialog.Error);
             Assert.Equal(CadDialogAction.PickPoint, request.Action);
             Assert.Equal(0.0, request.Point.X, 12);
             Assert.Equal(1.0, request.Scale.X, 12);
@@ -111,7 +111,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             dialog.UniformScale = false;
             dialog.ScaleY = "0";
             Assert.False(dialog.Close(CadDialogAction.Ok));
-            Assert.Equal("Value must be positive and nonzero.", dialog.Error);
+            Assert.Equal("Invalid scale factor. Please enter non-zero numbers.", dialog.Error);
 
             // Cancel is never refused.
             Assert.True(dialog.Close(CadDialogAction.Cancel));

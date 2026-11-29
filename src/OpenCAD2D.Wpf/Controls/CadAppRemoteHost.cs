@@ -74,7 +74,8 @@ namespace OpenCAD2D.Wpf
             }
 
             // The meter of a save lets the window's thread run what is queued on it while the file is written; the work waits
-            // for the save to end, asked again every few milliseconds, rather than change the drawing half written.
+            // for the save to end, asked again every few milliseconds, rather than change the drawing half written. It waits too
+            // while a DCL dialog is up, which is modal to the whole app: a window the work opened would take input over it.
             bool ran = false;
 
             while (!ran)
@@ -82,7 +83,7 @@ namespace OpenCAD2D.Wpf
                 _dispatcher.Invoke(
                     () =>
                     {
-                        if (!_model.IsSaving)
+                        if (!_model.IsSaving && !_model.IsDclDialogUp)
                         {
                             ran = true;
                             action();

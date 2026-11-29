@@ -2275,6 +2275,12 @@ namespace OpenCAD2D.Wpf
         private IDclHost _dclHost;
 
         /// <summary>
+        /// Gets whether a routine of any open drawing waits in <c>start_dialog</c>: a DCL dialog is up, modal to the whole app. Read
+        /// on the window's thread, which the dialog's pushed frame keeps running, by the work sent from other threads.
+        /// </summary>
+        internal bool IsDclDialogUp => _files.Values.Any(f => f.Session != null && f.Session.HasDclDialogUp);
+
+        /// <summary>
         /// Gets or sets what shows the DCL dialogs of AutoLISP's <c>new_dialog</c> and <c>start_dialog</c>, given to the session
         /// of every drawing, the ones open now and the ones opened later. Null, as it is until set, makes <c>new_dialog</c> give
         /// nil, as AutoCAD's console does.

@@ -463,6 +463,61 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(movedY, moved.Y, 4);
         }
 
+        // AutoCAD 2021 (console): LINE (0,0) (10,0), SNAPMODE 0, ORTHOMODE 1, SNAPSTYL 1, CHANGE with the change point (9,-4) moves
+        // the end along the nearer axis of the isoplane (Left SNAPISOPAIR 0: 90 and 150 degrees; Top 1: 30 and 150; Right 2: 30
+        // and 90) from (0,0), to where the line through the point along the other axis meets it: Left (9,-5.19615), Top
+        // (7.9641,-4.59808), Right (0,-9.19615); with (-3,2) the start goes to (-3,7.50555), (1.76795,4.75278) and
+        // (-3,-7.50555); with (3,8) to (3,4.04145), (-0.4282,6.02073) and (10,12.04145). With SNAPANG 20 the axes turn by it: the
+        // end goes to (8.06149,-1.42146) on the Left plane, (10.76383,-1.89795) on the Top and (3.73824,-10.27072) on the Right.
+        // Which axis is held turns at 57 degrees on the Right plane: a point 10 from (0,0) at 56 degrees gives (5.592,3.228), on
+        // the 30 degree axis, and at 58 degrees (0,5.421), on the upright one; at 336 degrees (0,-9.342) and at 338 (9.272,5.353).
+        [Theory]
+        [InlineData(0, 0.0, 9, -4, false, 9.0, -5.19615)]
+        [InlineData(1, 0.0, 9, -4, false, 7.9641, -4.59808)]
+        [InlineData(2, 0.0, 9, -4, false, 0.0, -9.19615)]
+        [InlineData(0, 0.0, -3, 2, true, -3.0, 7.50555)]
+        [InlineData(1, 0.0, -3, 2, true, 1.76795, 4.75278)]
+        [InlineData(2, 0.0, -3, 2, true, -3.0, -7.50555)]
+        [InlineData(0, 0.0, 3, 8, true, 3.0, 4.04145)]
+        [InlineData(1, 0.0, 3, 8, true, -0.4282, 6.02073)]
+        [InlineData(2, 0.0, 3, 8, true, 10.0, 12.04145)]
+        [InlineData(0, 20.0, 9, -4, false, 8.06149, -1.42146)]
+        [InlineData(1, 20.0, 9, -4, false, 10.76383, -1.89795)]
+        [InlineData(2, 20.0, 9, -4, false, 3.73824, -10.27072)]
+        [InlineData(2, 0.0, 5.59193, 8.29038, false, 5.592, 3.228)]
+        [InlineData(2, 0.0, 5.29919, 8.48048, false, 0.0, 5.421)]
+        [InlineData(2, 0.0, 9.13545, -4.06737, false, 0.0, -9.342)]
+        [InlineData(2, 0.0, 9.27184, -3.74607, false, 9.272, 5.353)]
+        public void ChangePointWithOrthomodeInAnIsometricSnap_HoldsTheLineAlongTheIsoplanesAxes(
+            int isoplane,
+            double snapDegrees,
+            double x,
+            double y,
+            bool moveStart,
+            double movedX,
+            double movedY
+        )
+        {
+            var line = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0));
+            CadDocument document = InModel(line);
+            document.Database.Orthomode = true;
+            string handle = line.Handle;
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+            session.Registry.AddVariable(CadSystemVariable.Angle("SNAPANG", () => Degrees(snapDegrees), v => { }));
+            session.Registry.AddVariable(CadSystemVariable.Integer("SNAPSTYL", 0, 1, () => 1, v => { }));
+            session.Registry.AddVariable(CadSystemVariable.Integer("SNAPISOPAIR", 0, 2, () => isoplane, v => { }));
+
+            Run(session, "CHANGE", new[] { handle }, Enter, P(x, y));
+
+            DxfLine changed = Entity<DxfLine>(document, handle);
+            GeoPoint3 moved = moveStart ? changed.StartPoint : changed.EndPoint;
+
+            // AutoCAD gave five decimals, so the measure is a hundredth of a thousandth.
+            Assert.True(Math.Abs(movedX - moved.X) < 1E-4, "x " + moved.X);
+            Assert.True(Math.Abs(movedY - moved.Y) < 1E-4, "y " + moved.Y);
+        }
+
         #endregion
 
         #region WIPEOUT Polyline of a heavy or an elevated polyline

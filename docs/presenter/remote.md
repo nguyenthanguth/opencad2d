@@ -427,6 +427,10 @@ the UI thread of its own. **Another program that asks the app meanwhile is not m
 also listed with no drawings when its window is busy with a long command (a regeneration, a big hatch) and does not answer within
 2 seconds: `GetRunning()` waits that long for each app, not for as long as the command takes.
 
+While a DCL dialog is up (a routine waits in `start_dialog`), work another program sends waits for the dialog to close, as it waits
+for a save to end, asked again every few milliseconds: the dialog is modal to the whole app, and a window the work opened would be
+usable over it. A program that asks meanwhile gets its answer once the user has closed the dialog.
+
 ## The setting
 
 Global settings › Save and export › Other programs: **Allow other programs to connect**, on by default and kept in the settings

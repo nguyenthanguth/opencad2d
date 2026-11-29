@@ -1421,7 +1421,7 @@ namespace OpenCAD2D
         /// <summary>
         /// Takes back a number of steps and writes their names on one line, as AutoCAD 2021 writes them ("LINE LINE"; a group is
         /// "GROUP LINE CIRCLE LINE", and counts as one), and "Everything has been undone" where it ran out of steps, or, under
-        /// UNDO Control One, where the one it keeps is taken back.
+        /// UNDO Control One, where the one it keeps is taken back; "Nothing to undo" where it ran out of steps a U had told were gone.
         /// </summary>
         private static void UndoSteps(CadCommandContext c, int count)
         {
@@ -1446,9 +1446,23 @@ namespace OpenCAD2D
                 c.Session.WriteOnEchoLine(string.Join(" ", names));
             }
 
-            if (ranOut || (names.Count > 0 && c.Document.UndoControl == CadUndoControl.One))
+            // The beginning of the list is told once: after it, U finds nothing to undo until REDO puts a step again. Told with the
+            // last step where the list had run out before (after UNDO Control One or None, or an earlier telling), as under One
+            // where that step is all the list holds.
+            if (names.Count == 0 && ranOut && c.Document.UndoListEnded)
+            {
+                c.Write("Nothing to undo");
+                return;
+            }
+
+            if (
+                ranOut
+                || (names.Count > 0 && c.Document.UndoControl == CadUndoControl.One)
+                || (names.Count > 0 && c.Document.UndoListEnded && !c.Document.CanUndo)
+            )
             {
                 c.Write("Everything has been undone");
+                c.Document.UndoListEnded = true;
             }
         }
 
