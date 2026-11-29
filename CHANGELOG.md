@@ -34,6 +34,9 @@ Older versions, from 2.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 - **FIXED.** The guide's stub numbers are those of the generator now (938 types, 19 547 members, 19 namespaces, 36 members named
   `None`, `True` or `False`, three types written `Any`), the Ctrl+C sentence for the pool path of `run_many` says that the running
   items are not waited for, and the tool tests of `tests/python` run on both runtimes, as a tool does on a machine without .NET 8.
+- **FIXED.** A Python tool whose packages could not be installed no longer leaves a half-made venv behind: deleting it is tried again,
+  five times in 1.5 s, where a virus scanner or the indexer still holds a file of the pip run that has just ended (a single try that
+  failed left the folder in place).
 - **FIXED.** A save no longer writes over the drawing in place: the file is written to a temporary file beside it (`plan.dxf.<guid>.tmp`)
   and put in the place of the old one only when whole, so that a disk that fills, a share that drops or a crash part way leaves the old
   file as it was (the old way left a truncated file and no other copy). Where the replace is refused (a file another program holds) the
