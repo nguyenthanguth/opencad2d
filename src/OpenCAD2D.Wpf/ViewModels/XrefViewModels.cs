@@ -1182,7 +1182,8 @@ namespace OpenCAD2D.Wpf
         /// Writes what the dialog holds into the request and says what it was closed with. A number still as the box first
         /// showed it is the request's own number, not the shown text read back. A scale typed as 0 is refused as AutoCAD
         /// does: nothing is written, the request keeps its action, <see cref="Error"/> says "Value must be positive and
-        /// nonzero.", and the result is false.
+        /// nonzero.", and the result is false. A scale box that holds no number ("2,5x", an empty box) is refused the same way,
+        /// <see cref="Error"/> saying "The scale must be a number.", rather than read as 1.
         /// </summary>
         /// <param name="action">OK or Cancel.</param>
         /// <returns>False where OK was refused and the dialog stays open; true otherwise.</returns>
@@ -1191,10 +1192,17 @@ namespace OpenCAD2D.Wpf
             if (action == CadDialogAction.Ok)
             {
                 bool zero = false;
-                double x = Scale(_scaleX, _shownScaleX, 1.0, ref zero);
+                bool unread = false;
+                double x = Scale(_scaleX, _shownScaleX, 1.0, ref zero, ref unread);
                 bool own = Request.UniformScale || !IsXref;
-                double y = own ? x : Scale(_scaleY, _shownScaleY, x, ref zero);
-                double z = own ? x : Scale(_scaleZ, _shownScaleZ, x, ref zero);
+                double y = own ? x : Scale(_scaleY, _shownScaleY, x, ref zero, ref unread);
+                double z = own ? x : Scale(_scaleZ, _shownScaleZ, x, ref zero, ref unread);
+
+                if (unread && !Request.SpecifyScaleOnScreen)
+                {
+                    Refuse("The scale must be a number.");
+                    return false;
+                }
 
                 if (zero && !Request.SpecifyScaleOnScreen)
                 {
@@ -1230,9 +1238,11 @@ namespace OpenCAD2D.Wpf
         private static double Read(string text, ShownNumber shown, double fallback) =>
             BlockNumbers.TryRead(text, shown, out double value) ? value : fallback;
 
-        private static double Scale(string text, ShownNumber shown, double fallback, ref bool zero)
+        private static double Scale(string text, ShownNumber shown, double fallback, ref bool zero, ref bool unread)
         {
-            double value = Read(text, shown, fallback);
+            bool read = BlockNumbers.TryRead(text, shown, out double value);
+            unread |= !read;
+            value = read ? value : fallback;
             zero |= value == 0.0;
             return value;
         }

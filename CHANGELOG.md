@@ -4,6 +4,24 @@ Older versions, from 2.1.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** The recall list of the command line (Up and Down) keeps the last 500 lines typed; it grew by every line of a session,
+  those of Remote, the MCP and scripts among them, and kept them all.
+- **FIXED.** Save As to another folder leaves the row of the file the drawing came from in the Drawings list (the full view), as the
+  file is still on the disk; the row came back only at Refresh.
+- **FIXED.** OK in Drafting Settings no longer rounds the polar increment angle to four places when the box was not touched: a
+  POLARANG of 22.123456 was written back as 22.1235 by every OK.
+- **FIXED.** An Attach dialog (external reference, image, PDF) whose scale box holds no number ("2,5x", an empty box) refuses OK
+  with "The scale must be a number." and stays open, where it read the box as 1 without a word.
+- **FIXED.** The Sheet Set Manager's Publish, Publish Dialog Box and eTransmit on a row the set's file no longer has say "The part
+  ... is no longer in the sheet set: refresh the palette." and do nothing; with every row of the selection gone the selection was
+  empty, which stands for the whole set, and the whole set was published or sent. The Open in drawing editor of New Sheet says the
+  same where the sheet is not in the tree.
+- **FIXED.** The other tiles of model space (-VPORTS 2 to 4) are drawn a quarter of a second after the last edit once drawing them
+  took 50 ms or more, keeping their old pictures meanwhile; three tiles over 100 000 lines took about 0.4 s on the window's thread
+  after every edit, so Undo held down or a script of edits was that much slower for each.
+- **FIXED.** -LAYOUT Delete of the layout that holds `*Paper_Space` leaves the named views saved in it in no layout, and keeps the views
+  of the layout moved into its place in that layout, as AutoCAD 2021 treats the views of a deleted layout (checked in its console:
+  they stay in the VIEW table); the views of the deleted layout showed as the next layout's, and the next layout's as no one's.
 - **FIXED.** BLOCK, -BLOCK and WBLOCK in a UCS other than the world's define the block in the axes of the UCS, as AutoCAD 2021 does
   (checked in its console): in UCS Z 90 a line drawn from 0,0 to 10,0 is stored from (0, 0) to (10, 0) in the block, where it was stored
   along the world's X as (0, 10), and an INSERT put later in that UCS at rotation 0 shows the block as it was drawn. The reference that

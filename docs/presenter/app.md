@@ -447,7 +447,7 @@ tab that shows only while a plugin has added a panel to it (see [Command plugins
 |---|---|
 | Esc | closes the AutoComplete list; then cancels the command; then clears the selection |
 | Space, Enter | runs the row chosen of the AutoComplete list; else ends a command or a prompt; Enter alone runs the last command again |
-| Up, Down | move the row chosen of the AutoComplete list; with the list closed, recall what was typed before |
+| Up, Down | move the row chosen of the AutoComplete list; with the list closed, recall what was typed before (the last 500 lines; an older one is let go, so a long session of Remote or script lines does not grow the list without end) |
 | Ctrl+O | opens a DWG or DXF (see [DWG files](#dwg-files)) |
 | Ctrl+W | switches selection cycling on and off, as AutoCAD 2021 |
 | Ctrl+S, Ctrl+Shift+S | saves, saves as |
@@ -933,7 +933,7 @@ at once, as one opened or closed joins or leaves the list at once. The chips cou
 and two files beside them in the folder, "All 2" and "DWG/DXF 2" rather than "All 4"; where every open drawing is of one kind
 the chip names it ("DWG 2"). Search, a double click, the right-click menu and the items of plugins work as in the full list.
 The Refresh button looks in the folders in the full view only; in this one it does nothing, and the full view shows what it showed
-before until Refresh is pressed (`MainViewModel.Refresh()` from code looks in the folders in either view). A drawing that has a file name but no file on disk yet sits under "Not saved". A file is told from another by its path as the drawing keeps it, so the same file opened through two spellings of its path (a UNC path and a mapped drive) shows twice. The tooltip of the button says what a click does now: "Show open drawings only", or "Show
+before until Refresh is pressed (`MainViewModel.Refresh()` from code looks in the folders in either view). A drawing that has a file name but no file on disk yet sits under "Not saved". Save As to another folder (or another name) leaves the row of the file the drawing came from in the full view, closed, as the file is still on the disk. A file is told from another by its path as the drawing keeps it, so the same file opened through two spellings of its path (a UNC path and a mapped drive) shows twice. The tooltip of the button says what a click does now: "Show open drawings only", or "Show
 every file of the folder". The choice is kept in the settings file (`GlobalSettings.DrawingsShowOpenOnly`, `drawingsShowOpenOnly`
 under `panels`), so the list opens as it was left; a settings file with no value for it reads as on, one that stores false keeps it off, and Reset to defaults of Global settings, once applied, turns it on.
 `MainViewModel.DrawingsShowOpenOnly` sets it from code.

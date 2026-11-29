@@ -373,7 +373,9 @@ namespace OpenCAD2D
         /// follows (probed: with Layout1 deleted, Layout2 listed with the block *Paper_Space), so the layout that follows, the
         /// last where there is none, is moved into this one's place: the page settings and the entities of the next one are put
         /// in this layout, which takes its name, and the next one is taken out. A drawing left with no sheet gets the new
-        /// Layout1 the same way. The viewport 1 of the sheet stays the one this layout has.
+        /// Layout1 the same way. The viewport 1 of the sheet stays the one this layout has. The views saved in the layout taken
+        /// out are left in no layout, as AutoCAD 2021 leaves them, and the views of the next layout are put in the one that takes
+        /// its place, which keeps this layout's handle.
         /// </summary>
         private static void RemoveHolderOfPaperSpace(DxfDatabase database, DxfLayout layout)
         {
@@ -419,11 +421,32 @@ namespace OpenCAD2D
                 CarryOverrides(database, database, moved, database.WblockCloneObjects(moved, block), true);
             }
 
+            // A view saved in a layout names it by its handle, and this layout's handle stays with the one that takes its place.
+            // The views of the layout taken out are in no layout then, as AutoCAD 2021 leaves them (probed: they stay in the VIEW
+            // table), and those of the next layout, whose handle goes, are in the layout that now has its content.
+            List<DxfViewTableRecord> paperViews = database.ViewTable.Where(v => v.IsPaperspaceView).ToList();
+            List<DxfViewTableRecord> ofThis = paperViews.Where(v => IsLayout(v.Layout, layout)).ToList();
+            List<DxfViewTableRecord> ofNext = paperViews.Where(v => IsLayout(v.Layout, next)).ToList();
+
+            foreach (DxfViewTableRecord view in ofThis)
+            {
+                view.Layout = null;
+            }
+
+            foreach (DxfViewTableRecord view in ofNext)
+            {
+                view.Layout = layout;
+            }
+
             DxfBlockTableRecord nextBlock = next.BlockTableRecord;
             database.LayoutDictionary.Remove(next.LayoutName);
             nextBlock.Remove();
             layout.LayoutName = name;
         }
+
+        /// <summary>Whether a layout a view names is a given one, by handle; false where the view names none.</summary>
+        private static bool IsLayout(DxfLayout named, DxfLayout layout) =>
+            named != null && string.Equals(named.Handle, layout.Handle, StringComparison.OrdinalIgnoreCase);
 
         #endregion
 

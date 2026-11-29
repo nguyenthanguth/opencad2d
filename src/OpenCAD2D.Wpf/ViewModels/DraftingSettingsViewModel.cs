@@ -118,6 +118,8 @@ namespace OpenCAD2D.Wpf
         private string _snapX;
         private string _snapY;
         private string _increment;
+        private readonly string _shownIncrement;
+        private readonly double _shownDegrees;
         private string _notice = string.Empty;
 
         internal DraftingSettingsViewModel(MainViewModel model, string tab)
@@ -142,7 +144,8 @@ namespace OpenCAD2D.Wpf
             _isGridOn = model.Toggles.First(t => t.Name == "GRID").IsOn;
             _isPolarOn = model.Toggles.First(t => t.Name == "POLAR").IsOn;
             _isTrackingOn = model.Toggles.First(t => t.Name == "OTRACK").IsOn;
-            _increment = Text(model.Snap.PolarAngle * 180.0 / Math.PI);
+            _shownDegrees = model.Snap.PolarAngle * 180.0 / Math.PI;
+            _increment = _shownIncrement = Text(_shownDegrees);
             SelectAllCommand = new DelegateCommand(_ => SetAll(true));
             ClearAllCommand = new DelegateCommand(_ => SetAll(false));
             ApplyCommand = new DelegateCommand(_ => Apply());
@@ -322,7 +325,12 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            if (!Positive(_increment, out double degrees) || degrees > 360.0)
+            // The box still as it was shown stands for the angle itself, which the box shows to four places only.
+            double degrees = _shownDegrees;
+
+            bool untouched = _increment == _shownIncrement && degrees > 0.0 && degrees <= 360.0;
+
+            if (!untouched && (!Positive(_increment, out degrees) || degrees > 360.0))
             {
                 Notice = "The increment angle must be a number above nought, 360 at most.";
                 return false;
