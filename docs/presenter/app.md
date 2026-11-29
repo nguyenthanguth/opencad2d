@@ -1002,6 +1002,36 @@ drawings derives from `CadAppHost` to add its parts: the host's protected member
 the model drawing into the view model, make a drawing before the file is opened, draw its dialogs and select what its
 options name. A host of its own does the same.
 
+### The start-up window
+
+OpenCAD2D.exe shows a start-up window as soon as it starts, as AutoCAD does: 600 by 340 pixels with no frame, the mark and the
+name of the app, "Free 2D CAD for Windows", its version (`Version 2.1.1`, from the exe), the step the start is at, the copyright
+and a thin bar. It is drawn on a thread of its own, so it paints while the main thread builds the window, and it is centred on
+the monitor the main window opens on (the one it was closed on, see [Where the window opens](#where-the-window-opens); the middle
+of the screen where no place is kept). It is not topmost and not on the taskbar, so a question the start asks (a plugin outside the
+trusted folders, the packages of a Python tool) comes up above it. It closes, with no fade, when the main window has drawn its
+content for the first time, or at once where the start hands its file to an OpenCAD2D that is already running.
+
+The steps come in the order `CadAppHost.Run` does them, each with its place on the bar, which never goes back and moves by no
+timer:
+
+| Step | Bar |
+|---|---|
+| Starting OpenCAD2D… | 0 % |
+| Building the ribbon and palettes… | 5 % |
+| Reading settings… | 40 % |
+| Loading plugins… | 50 % |
+| Preparing Python… (not where `EnablePython` is false) | 75 % |
+| Opening plan.dxf… (only with a drawing on the command line; the file name, not the path) | 80 % |
+| Starting Remote… (only where Global settings allow Remote) | 85 % |
+| Opening the window… | 95 % |
+
+A step the start skips is not shown and the bar goes on to the next. The fonts, the LISP files and the Python tools load after the
+window is shown and are not steps. There is no start-up window for `--screenshot`, `--register` or `--unregister`, none in a
+test, and none for a presenter hosted in another program: `CadAppHost` reports the steps through
+`CadAppHost.StartProgress`, an `Action<CadStartStep>` that is null unless the app sets it, and `Program.Main` of OpenCAD2D gives it
+the `Report` of a `CadSplash`. A host of its own that wants a window of its own for the start takes the same callback.
+
 ### The icon and the file association
 
 OpenCAD2D has an icon of its own at 16, 24, 32, 48 and 256 pixels: on a white rounded tile, a blue O holds a C, and the

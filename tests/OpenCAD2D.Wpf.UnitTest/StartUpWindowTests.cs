@@ -1,0 +1,348 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Reflection.Emit;
+using System.Threading;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Xunit;
+
+namespace OpenCAD2D.Wpf.UnitTest
+{
+    /// <summary>
+    /// The start-up window: the steps the host reports, in order and with their places on the bar; the words it shows; the monitor
+    /// it goes to; and its picture, drawn with no window shown.
+    /// </summary>
+    public sealed class StartUpWindowTests
+    {
+        /// <summary>Runs the steps of a start as <see cref="CadAppHost.Run"/> does, and gives what was reported as "text|percent".</summary>
+        private static string[] Reported(Action<CadStartSteps> start)
+        {
+            var seen = new List<string>();
+            start(new CadStartSteps(step => seen.Add(step.Text + "|" + step.Percent)));
+            return seen.ToArray();
+        }
+
+        [Fact]
+        public void AStartWithPythonADrawingAndRemote_ReportsEveryStep_InTheOrderTheHostDoesThem()
+        {
+            string[] seen = Reported(steps =>
+            {
+                steps.Starting();
+                steps.Ribbon();
+                steps.Settings();
+                steps.Plugins();
+                steps.Python();
+                steps.Opening(@"D:\plans\room.dxf");
+                steps.Remote();
+                steps.Window();
+                steps.Done();
+            });
+
+            Assert.Equal(
+                new[]
+                {
+                    "Starting OpenCAD2D…|0",
+                    "Building the ribbon and palettes…|5",
+                    "Reading settings…|40",
+                    "Loading plugins…|50",
+                    "Preparing Python…|75",
+                    "Opening room.dxf…|80",
+                    "Starting Remote…|85",
+                    "Opening the window…|95",
+                    "|100",
+                },
+                seen
+            );
+        }
+
+        [Fact]
+        public void AStartThatSkipsPythonTheDrawingAndRemote_ShowsNoneOfThem_AndTheBarGoesOnToTheNextStep()
+        {
+            string[] seen = Reported(steps =>
+            {
+                steps.Starting();
+                steps.Ribbon();
+                steps.Settings();
+                steps.Plugins();
+                steps.Window();
+                steps.Done();
+            });
+
+            Assert.Equal(
+                new[]
+                {
+                    "Starting OpenCAD2D…|0",
+                    "Building the ribbon and palettes…|5",
+                    "Reading settings…|40",
+                    "Loading plugins…|50",
+                    "Opening the window…|95",
+                    "|100",
+                },
+                seen
+            );
+        }
+
+        [Fact]
+        public void SeveralDrawingsOfTheCommandLine_EachNamedByItsFileNameAlone_AtTheSamePlaceOnTheBar()
+        {
+            string[] seen = Reported(steps =>
+            {
+                steps.Opening(@"D:\plans\a.dxf");
+                steps.Opening(@"D:\plans\b.dwg");
+            });
+
+            Assert.Equal(new[] { "Opening a.dxf…|80", "Opening b.dwg…|80" }, seen);
+        }
+
+        [Fact]
+        public void AStepThatWouldTakeTheBarBack_IsNotReported()
+        {
+            string[] seen = Reported(steps =>
+            {
+                steps.Plugins();
+                steps.Ribbon();
+                steps.Starting();
+                steps.Remote();
+                steps.Settings();
+                steps.Window();
+            });
+
+            Assert.Equal(new[] { "Loading plugins…|50", "Starting Remote…|85", "Opening the window…|95" }, seen);
+        }
+
+        [Fact]
+        public void AHostWithNoCallback_ReportsNothingAndDoesNotFail()
+        {
+            var steps = new CadStartSteps(null);
+            steps.Starting();
+            steps.Window();
+            steps.Done();
+            Assert.Null(new CadAppHost("OpenCAD2D", "x").StartProgress);
+        }
+
+        [Fact]
+        public void TheEndOfTheStart_IsTheOnlyStepThatClosesTheWindow()
+        {
+            var steps = new List<CadStartStep>();
+            var reporter = new CadStartSteps(steps.Add);
+            reporter.Starting();
+            reporter.Window();
+            reporter.Done();
+
+            Assert.Equal(new[] { false, false, true }, steps.Select(s => s.IsDone).ToArray());
+        }
+
+        [Fact]
+        public void AStep_RefusesAPercentOffTheBar_AndNoText()
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => new CadStartStep("x", -1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new CadStartStep("x", 101));
+            Assert.Throws<ArgumentNullException>(() => new CadStartStep(null, 5));
+        }
+
+        [Fact]
+        public void TheVersionLine_IsTheThreePartVersionOfTheAssembly_AndTheCopyrightLineItsCopyrightAndTheLicence()
+        {
+            Assembly app = Dynamic(new Version(2, 1, 1, 0), "Copyright © 2026 Nguyen Thang");
+            Assert.Equal("Version 2.1.1", CadSplashText.VersionLine(app));
+            Assert.Equal("Copyright © 2026 Nguyen Thang · MIT License", CadSplashText.CopyrightLine(app));
+            Assert.Equal("MIT License", CadSplashText.CopyrightLine(Dynamic(new Version(1, 0, 0, 0), null)));
+        }
+
+        [Fact]
+        public void TheBarsFill_IsTheStepsShareOfTheTrack()
+        {
+            Assert.Equal(0.0, CadSplashText.FillWidth(new CadStartStep("a", 0)), 6);
+            Assert.Equal(29.9, CadSplashText.FillWidth(new CadStartStep("a", 5)), 6);
+            Assert.Equal(299.0, CadSplashText.FillWidth(new CadStartStep("a", 50)), 6);
+            Assert.Equal(568.1, CadSplashText.FillWidth(new CadStartStep("a", 95)), 6);
+            Assert.Equal(598.0, CadSplashText.FillWidth(new CadStartStep("a", 100)), 6);
+        }
+
+        private static readonly CadScreenArea[] TwoMonitors =
+        {
+            new CadScreenArea(0, 0, 1920, 1040, true),
+            new CadScreenArea(1920, 0, 2560, 1400, false),
+        };
+
+        [Fact]
+        public void TheMonitor_IsTheOneTheSavedWindowStandsOn()
+        {
+            var onTheRight = new CadWindowPlacement(2100, 100, 1600, 900, false, 1.0);
+            Assert.True(CadSplashPlacer.TryChooseArea(onTheRight, TwoMonitors, 1.0, out CadScreenArea area));
+            Assert.Equal(1920, area.Left);
+
+            var onTheLeft = new CadWindowPlacement(100, 100, 1600, 900, false, 1.0);
+            Assert.True(CadSplashPlacer.TryChooseArea(onTheLeft, TwoMonitors, 1.0, out area));
+            Assert.Equal(0, area.Left);
+        }
+
+        [Fact]
+        public void TheMonitor_OfAWindowSavedMaximised_IsThatOfItsRestoredRectangle()
+        {
+            var maximised = new CadWindowPlacement(2000, 50, 1500, 800, true, 1.0);
+            Assert.True(CadSplashPlacer.TryChooseArea(maximised, TwoMonitors, 1.0, out CadScreenArea area));
+            Assert.Equal(1920, area.Left);
+        }
+
+        [Fact]
+        public void TheMonitor_OfAWindowSavedWhereNoMonitorIsNow_IsTheMainOne_AsTheMainWindowsIs()
+        {
+            // The right monitor was unplugged: the window was saved at 2100 and the main monitor is the only one.
+            var gone = new CadWindowPlacement(2100, 100, 1600, 900, false, 1.0);
+            Assert.True(CadSplashPlacer.TryChooseArea(gone, new[] { TwoMonitors[0] }, 1.0, out CadScreenArea area));
+            Assert.Equal(0, area.Left);
+
+            // Far off every monitor, with the main one the second in the list.
+            var far = new CadWindowPlacement(9000, 9000, 1600, 900, false, 1.0);
+            CadScreenArea[] listed = { TwoMonitors[1], TwoMonitors[0] };
+            Assert.True(CadSplashPlacer.TryChooseArea(far, listed, 1.0, out area));
+            Assert.True(area.IsPrimary);
+        }
+
+        [Fact]
+        public void TheMonitor_OfAMonitorLeftOfTheMainOne_HasANegativeLeftEdge()
+        {
+            CadScreenArea[] listed = { new CadScreenArea(-1920, 0, 1920, 1040, false), TwoMonitors[0] };
+            var onTheLeft = new CadWindowPlacement(-1800, 80, 1600, 900, false, 1.0);
+            Assert.True(CadSplashPlacer.TryChooseArea(onTheLeft, listed, 1.0, out CadScreenArea area));
+            Assert.Equal(-1920, area.Left);
+        }
+
+        [Fact]
+        public void WithNoSavedWindowOrNoMonitor_NoMonitorIsChosen_AndTheWindowIsCentredByWindowsAsTheMainOneIs()
+        {
+            Assert.False(CadSplashPlacer.TryChooseArea(null, TwoMonitors, 1.0, out _));
+            var saved = new CadWindowPlacement(100, 100, 1600, 900, false, 1.0);
+            Assert.False(CadSplashPlacer.TryChooseArea(saved, new CadScreenArea[0], 1.0, out _));
+            Assert.False(CadSplashPlacer.TryChooseArea(saved, null, 1.0, out _));
+        }
+
+        [Fact]
+        public void TheWindow_IsCentredInTheWorkArea_ToWholePixels_AndInDeviceIndependentUnits()
+        {
+            CadSplashPlacer.Centre(TwoMonitors[0], 1.0, 600.0, 340.0, out double left, out double top);
+            Assert.Equal(660.0, left, 6);
+            Assert.Equal(350.0, top, 6);
+
+            // 150 per cent: the work area is 2880 by 1560 pixels at 2880 across; the window 900 by 510 pixels.
+            var scaled = new CadScreenArea(2880, 0, 2880, 1560, false);
+            CadSplashPlacer.Centre(scaled, 1.5, 600.0, 340.0, out left, out top);
+            Assert.Equal((2880.0 + 990.0) / 1.5, left, 6);
+            Assert.Equal(525.0 / 1.5, top, 6);
+
+            // An area smaller than the window leaves it at the area's top left.
+            CadSplashPlacer.Centre(new CadScreenArea(100, 50, 400, 300, true), 1.0, 600.0, 340.0, out left, out top);
+            Assert.Equal(100.0, left, 6);
+            Assert.Equal(50.0, top, 6);
+        }
+
+        [Fact]
+        public void TheWindowDrawn_ShowsTheNameTheStepAndTheBarAtItsPlace_InTheColoursOfTheTheme()
+        {
+            using (var folder = new TestFolder())
+            {
+                string png = Path.Combine(folder.FullPath, "splash.png");
+                BitmapSource picture = null;
+
+                OnSta(() =>
+                {
+                    var window = new CadSplashWindow(Dynamic(new Version(2, 1, 1, 0), "Copyright © 2026 Nguyen Thang"));
+                    window.Apply(new CadStartStep("Loading plugins…", 50));
+                    picture = Draw(window.Body, png);
+                });
+
+                Assert.Equal(600, picture.PixelWidth);
+                Assert.Equal(340, picture.PixelHeight);
+                Assert.True(File.Exists(png));
+
+                // The background, the 1 pixel border, the bar's fill to half the track and its track beyond, the border under the bar.
+                Assert.Equal(0xFF1E2228u, Pixel(picture, 300, 300));
+                Assert.Equal(0xFF3A414Cu, Pixel(picture, 0, 100));
+                Assert.Equal(0xFF3D9BFFu, Pixel(picture, 100, 338));
+                Assert.Equal(0xFF3D9BFFu, Pixel(picture, 297, 338));
+                Assert.Equal(0xFF2E343Du, Pixel(picture, 302, 338));
+                Assert.Equal(0xFF2E343Du, Pixel(picture, 590, 336));
+                Assert.Equal(0xFF3A414Cu, Pixel(picture, 300, 339));
+
+                // The mark's white tile, 56 by 56 at 40 across and 48 down: a point of it between the corner and the ring of the O.
+                Assert.Equal(0xFFFFFFFFu, Pixel(picture, 54, 58));
+            }
+        }
+
+        /// <summary>An assembly made in memory with a version and, where one is given, a copyright.</summary>
+        private static Assembly Dynamic(Version version, string copyright)
+        {
+            AssemblyBuilder builder = AssemblyBuilder.DefineDynamicAssembly(
+                new AssemblyName("SplashTestApp" + Guid.NewGuid().ToString("N")) { Version = version },
+                AssemblyBuilderAccess.Run
+            );
+
+            if (copyright != null)
+            {
+                ConstructorInfo constructor = typeof(AssemblyCopyrightAttribute).GetConstructor(
+                    new[] { typeof(string) }
+                );
+                builder.SetCustomAttribute(new CustomAttributeBuilder(constructor, new object[] { copyright }));
+            }
+
+            return builder;
+        }
+
+        /// <summary>Lays a window's content out at 600 by 340 and draws it, with no window shown; written to a file as well.</summary>
+        private static BitmapSource Draw(FrameworkElement body, string path)
+        {
+            body.Measure(new Size(600, 340));
+            body.Arrange(new Rect(0, 0, 600, 340));
+            body.UpdateLayout();
+            var bitmap = new RenderTargetBitmap(600, 340, 96, 96, PixelFormats.Pbgra32);
+            bitmap.Render(body);
+            bitmap.Freeze();
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(bitmap));
+
+            using (FileStream file = File.Create(path))
+            {
+                encoder.Save(file);
+            }
+
+            return bitmap;
+        }
+
+        /// <summary>The colour of a pixel as 0xAARRGGBB.</summary>
+        private static uint Pixel(BitmapSource picture, int x, int y)
+        {
+            var bytes = new byte[4];
+            picture.CopyPixels(new Int32Rect(x, y, 1, 1), bytes, 4, 0);
+            return ((uint)bytes[3] << 24) | ((uint)bytes[2] << 16) | ((uint)bytes[1] << 8) | bytes[0];
+        }
+
+        private static void OnSta(Action action)
+        {
+            Exception failure = null;
+            var thread = new Thread(() =>
+            {
+                try
+                {
+                    action();
+                }
+                catch (Exception ex)
+                {
+                    failure = ex;
+                }
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            thread.Join();
+
+            if (failure != null)
+            {
+                throw new InvalidOperationException("The STA thread failed.", failure);
+            }
+        }
+    }
+}

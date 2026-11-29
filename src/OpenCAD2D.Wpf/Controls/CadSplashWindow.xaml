@@ -1,0 +1,231 @@
+<Window
+    x:Class="OpenCAD2D.Wpf.CadSplashWindow"
+    x:ClassModifier="internal"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="OpenCAD2D"
+    Width="600"
+    Height="340"
+    WindowStyle="None"
+    ResizeMode="NoResize"
+    ShowInTaskbar="False"
+    ShowActivated="False"
+    Topmost="False"
+    WindowStartupLocation="CenterScreen"
+    Background="#1E2228"
+>
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/OpenCAD2D.Wpf;component/Themes/Dark.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+
+            <!-- The mark of the app, the drawing of Icons\make-icons.ps1 in units of 256: the white tile, the O, the C and AD. -->
+            <SolidColorBrush x:Key="MarkBlue" Color="#1F6FD6" />
+            <SolidColorBrush x:Key="MarkTileEdge" Color="#D5DBE3" />
+
+            <!-- The line art: outlines in the border colour, the centre lines the blue of the app at 45 per cent. -->
+            <SolidColorBrush x:Key="CentreLine" Color="#732F86E0" />
+            <SolidColorBrush x:Key="Dimension" Color="#4A5260" />
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <Border
+        x:Name="Root"
+        MouseLeftButtonDown="OnHeaderDown"
+        Background="{StaticResource GhBg}"
+        BorderBrush="{StaticResource GhBorder}"
+        BorderThickness="1"
+        TextElement.FontFamily="{StaticResource GhFont}"
+        TextElement.Foreground="{StaticResource GhText}"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display"
+    >
+        <Grid ClipToBounds="True">
+            <!-- A plate with a bore, four holes and a 200 dimension: decoration, in the top right corner. -->
+            <Canvas
+                Width="320"
+                Height="300"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Top"
+                IsHitTestVisible="False"
+            >
+                <Rectangle
+                    Canvas.Left="60"
+                    Canvas.Top="50"
+                    Width="200"
+                    Height="150"
+                    RadiusX="6"
+                    RadiusY="6"
+                    Stroke="{StaticResource GhBorder}"
+                    StrokeThickness="1.25"
+                />
+                <Ellipse
+                    Canvas.Left="126"
+                    Canvas.Top="91"
+                    Width="68"
+                    Height="68"
+                    Stroke="{StaticResource GhBorder}"
+                    StrokeThickness="1.25"
+                />
+                <Ellipse
+                    Canvas.Left="138"
+                    Canvas.Top="103"
+                    Width="44"
+                    Height="44"
+                    Stroke="{StaticResource GhBorder}"
+                    StrokeThickness="1.25"
+                />
+                <Ellipse
+                    Canvas.Left="85"
+                    Canvas.Top="75"
+                    Width="22"
+                    Height="22"
+                    Stroke="{StaticResource GhBorder}"
+                    StrokeThickness="1.25"
+                />
+                <Ellipse
+                    Canvas.Left="213"
+                    Canvas.Top="75"
+                    Width="22"
+                    Height="22"
+                    Stroke="{StaticResource GhBorder}"
+                    StrokeThickness="1.25"
+                />
+                <Ellipse
+                    Canvas.Left="85"
+                    Canvas.Top="153"
+                    Width="22"
+                    Height="22"
+                    Stroke="{StaticResource GhBorder}"
+                    StrokeThickness="1.25"
+                />
+                <Ellipse
+                    Canvas.Left="213"
+                    Canvas.Top="153"
+                    Width="22"
+                    Height="22"
+                    Stroke="{StaticResource GhBorder}"
+                    StrokeThickness="1.25"
+                />
+                <Path
+                    Data="M60,214 L60,244 M260,214 L260,244 M60,236 L260,236 M60,236 L70,233 L70,239 Z M260,236 L250,233 L250,239 Z"
+                    Stroke="{StaticResource GhBorder}"
+                    StrokeThickness="1.25"
+                />
+                <Path
+                    Data="M36,125 L284,125 M160,26 L160,224 M80,86 L112,86 M96,70 L96,102 M208,86 L240,86 M224,70 L224,102 M80,164 L112,164 M96,148 L96,180 M208,164 L240,164 M224,148 L224,180"
+                    Stroke="{StaticResource CentreLine}"
+                    StrokeThickness="1"
+                    StrokeDashArray="14 4 2 4"
+                />
+                <TextBlock
+                    Canvas.Left="0"
+                    Canvas.Top="218"
+                    Width="320"
+                    TextAlignment="Center"
+                    FontSize="11"
+                    Foreground="{StaticResource Dimension}"
+                    Text="200"
+                />
+            </Canvas>
+
+            <Viewbox
+                Width="56"
+                Height="56"
+                Margin="40,48,0,0"
+                HorizontalAlignment="Left"
+                VerticalAlignment="Top"
+                Stretch="Fill"
+            >
+                <Canvas Width="256" Height="256">
+                    <Rectangle
+                        Canvas.Left="18"
+                        Canvas.Top="18"
+                        Width="220"
+                        Height="220"
+                        RadiusX="42"
+                        RadiusY="42"
+                        Fill="White"
+                        Stroke="{StaticResource MarkTileEdge}"
+                        StrokeThickness="4"
+                    />
+                    <Ellipse
+                        Canvas.Left="44"
+                        Canvas.Top="44"
+                        Width="168"
+                        Height="168"
+                        Stroke="{StaticResource MarkBlue}"
+                        StrokeThickness="24"
+                    />
+                    <Path
+                        Data="M165.2,94.5 A50,50 0 1 0 165.2,161.5"
+                        Stroke="{StaticResource MarkBlue}"
+                        StrokeThickness="20"
+                    />
+                    <Path
+                        Fill="{StaticResource MarkBlue}"
+                        Data="M114.05,145.5 L123.25,110.5 H134.75 L143.95,145.5 H137.15 L135.25,137.8 H122.75 L120.85,145.5 Z M124.3,131.7 H133.7 L129.45,114.65 H128.55 Z M145.15,145.5 V139.7 H149.75 V116.3 H145.15 V110.5 H159.55 Q166.6,110.5 170.28,114.08 Q173.95,117.65 173.95,124.7 V131.3 Q173.95,138.35 170.28,141.93 Q166.6,145.5 159.55,145.5 Z M156.35,139.5 H159.65 Q163.65,139.5 165.5,137.4 Q167.35,135.3 167.35,131.5 V124.5 Q167.35,120.65 165.5,118.58 Q163.65,116.5 159.65,116.5 H156.35 Z"
+                    />
+                </Canvas>
+            </Viewbox>
+
+            <StackPanel Margin="40,124,0,0" HorizontalAlignment="Left" VerticalAlignment="Top">
+                <TextBlock
+                    FontSize="36"
+                    FontWeight="SemiBold"
+                    LineHeight="44"
+                    LineStackingStrategy="BlockLineHeight"
+                    Text="OpenCAD2D"
+                />
+                <TextBlock
+                    Margin="0,4,0,0"
+                    FontSize="14"
+                    LineHeight="20"
+                    LineStackingStrategy="BlockLineHeight"
+                    Foreground="{StaticResource GhTextMuted}"
+                    Text="Free 2D CAD for Windows"
+                />
+                <TextBlock
+                    x:Name="VersionText"
+                    Margin="0,12,0,0"
+                    FontSize="12"
+                    LineHeight="16"
+                    LineStackingStrategy="BlockLineHeight"
+                    Foreground="{StaticResource GhTextMuted}"
+                />
+            </StackPanel>
+
+            <!-- The step on the left, the copyright on the right, 16 apart at least. -->
+            <Grid Margin="40,0,40,22" VerticalAlignment="Bottom">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock
+                    x:Name="StepText"
+                    FontSize="12"
+                    LineHeight="16"
+                    LineStackingStrategy="BlockLineHeight"
+                    TextTrimming="CharacterEllipsis"
+                />
+                <TextBlock
+                    x:Name="CopyrightText"
+                    Grid.Column="1"
+                    Margin="16,0,0,0"
+                    VerticalAlignment="Bottom"
+                    FontSize="11"
+                    LineHeight="16"
+                    LineStackingStrategy="BlockLineHeight"
+                    Foreground="{StaticResource GhTextMuted}"
+                />
+            </Grid>
+
+            <!-- The bar: 3 high, flush with the bottom border; the fill grows left to right by the step's place, with no animation. -->
+            <Grid Height="3" VerticalAlignment="Bottom" Background="{StaticResource GhHeader}">
+                <Border x:Name="Fill" Width="0" HorizontalAlignment="Left" Background="{StaticResource GhAccent}" />
+            </Grid>
+        </Grid>
+    </Border>
+</Window>
