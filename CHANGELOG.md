@@ -72,8 +72,11 @@ Older versions, from 2.1.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 - **FIXED.** A data link that grows or shrinks its table (Update, Link Cell) moves the references of the table's formulas with the
   rows and columns it adds or takes out, as inserting and deleting a row or column does (a formula that read A6 reads A8 after two rows
   are added above it).
-- **FIXED.** Deleting a cell style gives its cells back to the style of their row (they keep the look written into them), so that a
-  cell style made afterwards, which takes the same id, no longer takes them over. One undo step.
+- **FIXED.** A cell style a table uses is not deleted (Manage Cell Styles, Delete): "The cell style "Heavy" is used by 1 table and cannot
+  be deleted." The table is left as it was, on an open layer or a locked one, as AutoCAD 2021 refuses it (checked in its console:
+  `AcDbTableStyle::deleteCellStyle` answers eCannotBeErasedByCaller and `isCellStyleInUse` is true once a cell names the style, whatever
+  the layer); give the cells another cell style (or By Row/Column) first. Deleting a cell style used to rewrite the cells of every table
+  that named it, on locked layers and outside the working set of a reference edited in place as well, and gave them back to their row.
 - **FIXED.** A number in scientific form (`3e9`, `1.5E-3*2`, `2E+2`) is read in a field's `\AcExpr` and in a table formula; it was "not a
   number" (`####`).
 - **FIXED.** `cvunit` converts temperatures (kelvin, celsius or centigrade, rankine, fahrenheit) with AutoCAD's own factors and offsets:

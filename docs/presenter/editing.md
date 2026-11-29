@@ -2272,8 +2272,8 @@ lineweight and colour chosen; the linetype, double line and its spacing are grey
 The Cell Styles box lists the table style's cell styles, Title, Header and Data and those made with Create New Cell Style… (a
 name and the cell style it starts with, kept in the table style's CELLSTYLEMAP, id 101 on:
 [`DxfTableStyle.AddCellStyle`](xref:GeometryHelper.Dxf.DxfTableStyle.AddCellStyle(System.String,System.String))), and Manage Cell Styles…
-(New, Rename, Delete; Title, Header and Data stay; the cells that had a cell style deleted go back to the style of their row, keeping the look
-written into them, so that a cell style made later does not take them over). A cell given a cell style takes its look as its own overrides and its id in
+(New, Rename, Delete; Title, Header and Data stay; a cell style a table has a cell in is not deleted, as AutoCAD 2021 refuses it: give the cells another style first).
+A cell given a cell style takes its look as its own overrides and its id in
 its TABLECONTENT ([`DxfTable.SetCellStyleId`](xref:GeometryHelper.Dxf.DxfTable.SetCellStyleId(System.Int32,System.Int32,System.Int32))); the
 user's cell styles stay in a DXF, a DWG keeps the three and the looks the cells were given. Insert › Block… puts a block of the
 drawing in the cell as a block cell (AutoFit, or a scale, and a turn; the cell's block attributes take their definitions' text:

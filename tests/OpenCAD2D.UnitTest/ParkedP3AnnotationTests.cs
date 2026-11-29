@@ -323,21 +323,47 @@ namespace OpenCAD2D.UnitTest
             return Assert.Single(EditingDrawings.All<DxfTable>(document.ModelSpace)).Handle;
         }
 
+        // AutoCAD 2021 (acdb24's AcDbTableStyle::deleteCellStyle, run in accoreconsole on a table committed to the drawing, on
+        // an open layer and on a locked one alike) answers eCannotBeErasedByCaller for a cell style a table uses, and
+        // isCellStyleInUse is true: it deletes a cell style no table uses, and no table is rewritten.
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void ACellStyleATableUses_IsNotDeleted_OnAnOpenLayerOrALockedOne_AndTheTableIsAsItWas(bool lockedLayer)
+        {
+            CadDocument document = Metric();
+            string handle = Schedule(document);
+            document.Database.LayerTable.Add(new DxfLayerTableRecord { Name = "PLAN" });
+            Table(document, handle).Layer = "PLAN";
+            Assert.True(CadTableEditor.CreateCellStyle(document, "Standard", "Heavy", "Header").Succeeded);
+            Assert.True(CadTableEditor.SetCellStyle(document, handle, new DxfCellRange(3, 0, 4, 1), "Heavy").Succeeded);
+            Assert.True(!lockedLayer || CadLayerEditor.SetLocked(document, "PLAN", true).Succeeded);
+            CadUndoStep step = document.NextUndo;
+
+            CadEditResult result = CadTableEditor.DeleteCellStyle(document, "Standard", "Heavy");
+
+            Assert.True(result.Refused);
+            Assert.Equal("The cell style \"Heavy\" is used by 1 table and cannot be deleted.", result.Message);
+            DxfTable table = Table(document, handle);
+            Assert.Equal(101, table.GetCellStyleId(3, 0));
+            Assert.Equal(101, table.GetCellStyleId(4, 1));
+            Assert.Equal("Heavy", CadTableEditor.CellStyleOf(table, 3, 0));
+            Assert.Contains("Heavy", CadTableEditor.CellStyleNames(table));
+            Assert.Same(step, document.NextUndo);
+        }
+
         [Fact]
-        public void ACellStyleDeleted_ReturnsItsCellsToTheirRow_SoANewStyleOfTheSameIdDoesNotTakeThemOver_AndUndoGivesThemBack()
+        public void ACellStyleNoTableUsesAnyMore_IsDeleted_SoANewStyleOfTheSameIdTakesNoCellOver_AndUndoBringsItBack()
         {
             CadDocument document = Metric();
             string handle = Schedule(document);
             Assert.True(CadTableEditor.CreateCellStyle(document, "Standard", "Heavy", "Header").Succeeded);
             Assert.True(CadTableEditor.SetCellStyle(document, handle, new DxfCellRange(3, 0, 4, 1), "Heavy").Succeeded);
-            Assert.Equal(101, Table(document, handle).GetCellStyleId(3, 0));
+            Assert.True(CadTableEditor.DeleteCellStyle(document, "Standard", "Heavy").Refused);
 
+            // The cells given back to their row, the style goes.
+            Assert.True(CadTableEditor.SetCellStyle(document, handle, new DxfCellRange(3, 0, 4, 1), null).Succeeded);
             Assert.True(CadTableEditor.DeleteCellStyle(document, "Standard", "Heavy").Succeeded);
-
-            DxfTable table = Table(document, handle);
-            Assert.Equal(0, table.GetCellStyleId(3, 0));
-            Assert.Equal(0, table.GetCellStyleId(4, 1));
-            Assert.Equal("Data", CadTableEditor.CellStyleOf(table, 3, 0));
 
             Assert.True(CadTableEditor.CreateCellStyle(document, "Standard", "Light", "Data").Succeeded);
             Assert.Equal("Data", CadTableEditor.CellStyleOf(Table(document, handle), 3, 0));
@@ -345,8 +371,7 @@ namespace OpenCAD2D.UnitTest
 
             Assert.True(document.Undo());
             Assert.True(document.Undo());
-            Assert.Equal("Heavy", CadTableEditor.CellStyleOf(Table(document, handle), 3, 0));
-            Assert.Equal(101, Table(document, handle).GetCellStyleId(4, 1));
+            Assert.Contains("Heavy", CadTableEditor.CellStyleNames(Table(document, handle)));
         }
 
         // 4: exponent literals
