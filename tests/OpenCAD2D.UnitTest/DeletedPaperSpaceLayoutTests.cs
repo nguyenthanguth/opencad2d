@@ -175,8 +175,9 @@ namespace OpenCAD2D.UnitTest
 
         /// <summary>
         /// Replays what AutoCAD 2021 was probed with in accoreconsole, from a drawing of Layout1 alone: the steps (N name, D name, R
-        /// old new), then the one layout left is named by the first LayoutN that no layout has carried (the ones deleted earlier and
-        /// the one being deleted counted, by the names they had when they went), on the tab after the highest.
+        /// old new, U to undo, REDO to redo), then the one layout left is named by the first LayoutN that no layout has carried (the
+        /// ones deleted earlier and the one being deleted counted, by the names they had when they went, a delete that is undone
+        /// not counted), on the tab after the highest.
         /// </summary>
         [Theory]
         [InlineData("D Layout1", "Layout2", 2)]
@@ -185,6 +186,9 @@ namespace OpenCAD2D.UnitTest
         [InlineData("N X;N Y;D Y;D Layout1;D X", "Layout2", 3)]
         [InlineData("N B;D Layout1;D B", "Layout2", 3)]
         [InlineData("R Layout1 Plan;D Plan", "Layout1", 2)]
+        [InlineData("N Layout2;R Layout2 Foo;D Layout1;D Foo", "Layout2", 3)]
+        [InlineData("R Layout1 Plan;N Layout1;D Layout1;U;R Layout1 Q;D Plan;D Q", "Layout1", 3)]
+        [InlineData("R Layout1 Plan;N Layout1;D Layout1;U;REDO;D Plan", "Layout2", 2)]
         public void MinusLayout_DeleteOfTheOnlySheet_NamesTheNewLayoutByTheFirstLayoutNNoLayoutCarried(
             string steps,
             string name,
@@ -196,6 +200,12 @@ namespace OpenCAD2D.UnitTest
 
             foreach (string step in steps.Split(';'))
             {
+                if (step == "U" || step == "REDO")
+                {
+                    Assert.True(step == "U" ? document.Undo() : document.Redo());
+                    continue;
+                }
+
                 string[] words = step.Split(' ');
                 Run(
                     session,

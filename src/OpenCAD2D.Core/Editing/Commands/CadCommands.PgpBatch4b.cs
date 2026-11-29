@@ -260,16 +260,18 @@ namespace OpenCAD2D
                 }
 
                 DxfLayout layout = space.Layout;
+                HashSet<string> names = c.Document.CopyOfDeletedLayoutNames();
                 CadEditResult deleted = c.Apply(
                     new[]
                     {
                         new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete layout", space.Name, null),
                     },
-                    s => RemoveLayout(s.Database, layout, c.Document.DeletedLayoutNames)
+                    s => RemoveLayout(s.Database, layout, names)
                 );
 
                 if (deleted.Succeeded)
                 {
+                    c.Document.NoteLayoutDeleted(space.Name);
                     c.Write("Layout \"" + typed + "\" deleted.");
                 }
             }
@@ -352,7 +354,7 @@ namespace OpenCAD2D
         /// The name AutoCAD 2021 gives the layout that replaces the last sheet deleted: the first LayoutN that no layout of the
         /// drawing has and none deleted in the session had (probed in accoreconsole: a drawing of Layout1 alone, Layout1 deleted,
         /// leaves Layout2; Layout2 deleted then, Layout3; a Layout1 renamed Plan and deleted, Layout1 again; Layout1 deleted while
-        /// B existed and B deleted then, Layout2). The names deleted are kept by the document, not saved in the file.
+        /// B existed and B deleted then, Layout2). The names deleted are kept by the document, not saved in the file; an Undo of a delete takes its name back out.
         /// </summary>
         private static string NewLayoutName(DxfDatabase database, ISet<string> deleted)
         {

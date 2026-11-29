@@ -471,6 +471,7 @@ namespace OpenCAD2D
             }
 
             DxfLayout layout = space.Layout;
+            HashSet<string> deleted = document.CopyOfDeletedLayoutNames();
             Check(
                 document.ApplyEdit(
                     "LAYOUT",
@@ -478,9 +479,10 @@ namespace OpenCAD2D
                     {
                         new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete layout", space.Name, null),
                     },
-                    s => CadCommands.RemoveLayout(s.Database, layout, document.DeletedLayoutNames)
+                    s => CadCommands.RemoveLayout(s.Database, layout, deleted)
                 )
             );
+            document.NoteLayoutDeleted(space.Name);
             return new[] { space.Name };
         }
 

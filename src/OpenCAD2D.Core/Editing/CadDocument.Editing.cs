@@ -728,6 +728,7 @@ namespace OpenCAD2D
             }
 
             _layerMade = null;
+            ForgetGroupLayouts();
             ReadAround();
             return false;
         }
@@ -748,6 +749,7 @@ namespace OpenCAD2D
             List<CadEditRecord> records = _groupRecords;
             string name = _groupName;
             _groupDepth = 0;
+            ForgetGroupLayouts();
             _layerBefore = _layerSetDepth == 0 ? null : _layerBefore;
             _groupRecords = null;
             _groupName = null;
@@ -852,6 +854,81 @@ namespace OpenCAD2D
             return true;
         }
 
+        /// <summary>
+        /// A copy of the names of the layouts deleted in this session (see <see cref="NoteLayoutDeleted"/>), letter case ignored,
+        /// for a delete to add the name of the layout it takes out to and name the layout that replaces the last sheet by.
+        /// </summary>
+        internal HashSet<string> CopyOfDeletedLayoutNames() =>
+            new HashSet<string>(_layoutsDeleted.Keys, StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// Notes that a delete of a layout of the name succeeded: the name joins the names deleted in the session, as AutoCAD 2021
+        /// keeps them, and goes with the step the delete is in, so that an Undo of it takes the name back out (probed: Layout1
+        /// deleted and the delete undone, Layout1 is named by the next replacement again) and a Redo gives it again. A delete in a
+        /// group is tied to the step the group makes, and taken back with the group where it fails.
+        /// </summary>
+        /// <param name="name">The name the layout had when it was deleted.</param>
+        internal void NoteLayoutDeleted(string name)
+        {
+            CountLayoutName(name, 1);
+
+            if (_groupDepth > 0)
+            {
+                _groupLayoutsDeleted = _groupLayoutsDeleted ?? new List<string>();
+                _groupLayoutsDeleted.Add(name);
+            }
+            else if (LastStep != null)
+            {
+                LastStep.LayoutsDeleted = LastStep.LayoutsDeleted ?? new List<string>();
+                LastStep.LayoutsDeleted.Add(name);
+            }
+        }
+
+        /// <summary>Takes the names of the deletes of a group that did not hold out of the names deleted in the session.</summary>
+        private void ForgetGroupLayouts()
+        {
+            if (_groupLayoutsDeleted == null)
+            {
+                return;
+            }
+
+            foreach (string name in _groupLayoutsDeleted)
+            {
+                CountLayoutName(name, -1);
+            }
+
+            _groupLayoutsDeleted = null;
+        }
+
+        /// <summary>Moves the names of the layouts a step deleted: out of the names deleted in the session when it is undone, in again when it is redone.</summary>
+        private void MoveLayoutNames(CadUndoStep step, bool undo)
+        {
+            if (step.LayoutsDeleted == null)
+            {
+                return;
+            }
+
+            foreach (string name in step.LayoutsDeleted)
+            {
+                CountLayoutName(name, undo ? -1 : 1);
+            }
+        }
+
+        private void CountLayoutName(string name, int by)
+        {
+            _layoutsDeleted.TryGetValue(name, out int count);
+            count += by;
+
+            if (count > 0)
+            {
+                _layoutsDeleted[name] = count;
+            }
+            else
+            {
+                _layoutsDeleted.Remove(name);
+            }
+        }
+
         /// <summary>The records of steps taken back or put again together, in the order given.</summary>
         private static IReadOnlyList<CadEditRecord> RecordsOf(List<CadUndoStep> steps)
         {
@@ -893,6 +970,7 @@ namespace OpenCAD2D
             {
                 MoveViews(step.Records, undo);
                 MoveLayerSets(step, undo);
+                MoveLayoutNames(step, undo);
 
                 if (shared)
                 {
@@ -1415,6 +1493,7 @@ namespace OpenCAD2D
                 _realTimeStep = _steps[_position - 1] = new CadUndoStep(before.Name, joined.ToArray())
                 {
                     GroupId = before.GroupId,
+                    LayoutsDeleted = before.LayoutsDeleted,
                 };
                 _states[_position] = Keep();
                 ReadAround();
@@ -1430,6 +1509,8 @@ namespace OpenCAD2D
                 GroupId = _undoGroup,
             };
             TieLayerSets(step);
+            step.LayoutsDeleted = _groupLayoutsDeleted;
+            _groupLayoutsDeleted = null;
             _steps.Add(step);
             _states.Add(Keep());
             _position++;
