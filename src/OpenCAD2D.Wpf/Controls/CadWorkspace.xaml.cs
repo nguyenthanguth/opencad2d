@@ -67,6 +67,10 @@ namespace OpenCAD2D.Wpf
             new System.Windows.Threading.DispatcherTimer();
         private AppMenuViewModel _appMenu;
         private MainViewModel _model;
+        private Window _deactivatedOn;
+
+        /// <summary>The window lost the focus: the AutoComplete list closes.</summary>
+        private void OnWindowDeactivated(object sender, EventArgs e) => _model?.CloseSuggestions();
 
         /// <summary>The title bar's search box: Enter starts the first command found, Escape empties the box.</summary>
         private void OnTitleSearchKey(object sender, KeyEventArgs e)
@@ -212,9 +216,16 @@ namespace OpenCAD2D.Wpf
             {
                 Window window = Window.GetWindow(this);
 
-                if (window != null)
+                // Loaded comes again each time the workspace is put in a window: the handler is on a window once.
+                if (window != null && window != _deactivatedOn)
                 {
-                    window.Deactivated += (w, a) => _model?.CloseSuggestions();
+                    if (_deactivatedOn != null)
+                    {
+                        _deactivatedOn.Deactivated -= OnWindowDeactivated;
+                    }
+
+                    window.Deactivated += OnWindowDeactivated;
+                    _deactivatedOn = window;
                 }
             };
         }
@@ -863,6 +874,7 @@ namespace OpenCAD2D.Wpf
                 _model.TableLiveChanged -= OnTableLiveChanged;
                 _model.TableCellChanged -= OnTableCellChanged;
                 _model.PropertyChanged -= OnModelPropertyChanged;
+                DetachViewUtility(_model);
                 ForgetHistory();
             }
 

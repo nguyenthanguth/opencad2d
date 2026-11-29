@@ -104,12 +104,15 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>The extensions named, without dots or stars, in the order given, none twice.</summary>
+        /// <summary>
+        /// The extensions named, without dots or stars, in the order given, none twice. They part at <c>;</c>, as AutoCAD's list does, and at
+        /// <c>|</c>, which the dialog's own filter would take for its separator and refuse.
+        /// </summary>
         private static List<string> ExtensionsOf(CadGetFileRequest request)
         {
             var found = new List<string>();
 
-            foreach (string part in (request.Extension ?? string.Empty).Split(';'))
+            foreach (string part in (request.Extension ?? string.Empty).Split(';', '|'))
             {
                 string extension = part.Trim().TrimStart('*').TrimStart('.');
 

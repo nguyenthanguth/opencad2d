@@ -196,17 +196,18 @@ namespace OpenCAD2D.Wpf
 
             // The first app of the name claims the channel at once, before its settings and plugins load, so that a drawing
             // opened from Explorer meanwhile is handed on; a start with a file that finds it taken hands the file over and ends.
+            // A file handed over meanwhile is kept, not opened, until the window runs: a dialog of the start (the question of an
+            // untrusted plugin) runs the messages and so the hand-over, long before the window and its view model exist.
             Dispatcher ui = Dispatcher.CurrentDispatcher;
-            CadForwardedFiles forwarded = null;
             CadAppWindow window = null;
+            MainViewModel model = null;
+            bool running = false;
+            var forwarded = new CadForwardedFiles(
+                () => running && !model.IsOpening && !model.IsSaving && !ComponentDispatcher.IsThreadModal,
+                p => model.Open(p)
+            );
             string channelName = CadLaunchChannel.NameFor(AppName);
-            CadLaunchChannel channel = CadLaunchChannel.TryClaim(channelName, path => ui.BeginInvoke(
-                    new Action(() =>
-                    {
-                        BringToFront(window);
-                        forwarded.Add(path);
-                    })
-                ));
+            CadLaunchChannel channel = CadLaunchChannel.TryClaim(channelName, HandOver(ui, () => window, forwarded));
             IReadOnlyList<string> forward =
                 channel == null ? CadLaunchChannel.FilesToForward(args) : Array.Empty<string>();
 
@@ -235,7 +236,7 @@ namespace OpenCAD2D.Wpf
             }
 
             var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
-            var model = new MainViewModel
+            model = new MainViewModel
             {
                 Clipboard = new CadWindowsClipboard(),
                 FilterListsPath = Path.Combine(PluginFolder, "filter.nfl"),
@@ -244,7 +245,16 @@ namespace OpenCAD2D.Wpf
             window = new CadAppWindow(model, AppName);
 
             // An exception nobody catches is written to crash.log; one of the window's thread is shown and the app goes on.
-            CadCrashLog.Install(app, AppName, () => model.Session?.LastCommandName);
+            CadCrashLog.Install(app, AppName, () => model.Session?.LastCommandName, autosave: model.Autosave);
+
+            // Windows logging off, shutting down or restarting does not close the window by its x: the drawings with changes
+            // are asked about here, and the end of the session is stopped where the answer is Cancel, as AutoCAD stops it.
+            app.SessionEnding += SessionEndingHandler(model);
+
+            // A session end another program vetoes is not reported: the answer is forgotten when the window is next activated or used.
+            window.Activated += (s, e) => model.SessionEndAnswered = false;
+            window.PreviewKeyDown += (s, e) => model.SessionEndAnswered = false;
+            window.PreviewMouseDown += (s, e) => model.SessionEndAnswered = false;
 
             // What the engine could not work out and went on without (a field that threw) is written to crash.log too, not fatal.
             GeometryHelperLog.Writer = CadCrashLog.LogWriter(null, () => model.Session?.LastCommandName);
@@ -355,10 +365,6 @@ namespace OpenCAD2D.Wpf
 
             // A drawing handed over by a later start opens when no other is opening and no dialog is up, and is tried again
             // when either ends; a command running does not hold it back, as clicking another drawing's tab does not.
-            forwarded = new CadForwardedFiles(
-                () => !model.IsOpening && !model.IsSaving && !ComponentDispatcher.IsThreadModal,
-                p => model.Open(p)
-            );
             Action retry = forwarded.Retry;
             model.PropertyChanged += (s, e) =>
             {
@@ -381,6 +387,10 @@ namespace OpenCAD2D.Wpf
             // pipe leaves the app running without it.
             CadRemoteSwitch remote = StartRemote(model, window);
 
+            // The window runs: a drawing handed over while the app started opens now.
+            running = true;
+            ui.BeginInvoke(DispatcherPriority.Background, retry);
+
             try
             {
                 return app.Run(window);
@@ -393,6 +403,47 @@ namespace OpenCAD2D.Wpf
                 plugins.Dispose();
             }
         }
+
+        /// <summary>
+        /// What the launch channel does with the path a later start hands over: on the window's thread, brings the window to
+        /// the front where it exists yet, and gives the path to <paramref name="forwarded"/>, which keeps it until the app can open it.
+        /// </summary>
+        /// <param name="ui">The window's dispatcher.</param>
+        /// <param name="window">Gives the main window; null before it is made.</param>
+        /// <param name="forwarded">The paths waiting to open.</param>
+        /// <returns>The callback of the channel.</returns>
+        internal static Action<string> HandOver(Dispatcher ui, Func<Window> window, CadForwardedFiles forwarded) =>
+            path =>
+                ui.BeginInvoke(
+                    new Action(() =>
+                    {
+                        Window shown = window();
+
+                        if (shown != null)
+                        {
+                            BringToFront(shown);
+                        }
+
+                        forwarded.Add(path);
+                    })
+                );
+
+        /// <summary>
+        /// The handler of <see cref="Application.SessionEnding"/>: Windows logging off, shutting down or restarting does not close
+        /// the window, so its question is asked here. The drawings with changes not saved are asked about once
+        /// (<see cref="MainViewModel.AskSaveBeforeExit"/>, which lets no drawing go, as another program may still stop the session), and the end of the session is cancelled where the user answers Cancel,
+        /// or a save fails.
+        /// </summary>
+        /// <param name="model">The view model of the window.</param>
+        /// <returns>The handler.</returns>
+        internal static SessionEndingCancelEventHandler SessionEndingHandler(MainViewModel model) =>
+            (s, e) =>
+            {
+                e.Cancel = !model.AskSaveBeforeExit();
+
+                // The shutdown that follows closes the window, whose own question is not asked a second time.
+                model.SessionEndAnswered = !e.Cancel;
+            };
 
         /// <summary>
         /// Brings the window to the front for a drawing handed over: restored if minimized, then activated. The start that

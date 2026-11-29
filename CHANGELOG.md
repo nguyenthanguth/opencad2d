@@ -38,6 +38,24 @@ Older versions, from 2.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   The clocks of TIME now start when the drawing is opened, not when TIME is first used.
 - **FIXED.** PASTECLIP of viewports copied on a layout into model space no longer puts VIEWPORT objects there: they are left out and
   said, and the other objects pasted.
+- **FIXED.** Windows logging off, shutting down or restarting no longer ends OpenCAD2D with no question: the app asks
+  "Save changes to ...?" for the drawings with changes, as AutoCAD does, and Cancel stops the logoff or shutdown. Before, 9 minutes
+  of work since the last autosave were lost to a Windows Update restart.
+- **FIXED.** A drawing double-clicked in Explorer while the first start still shows a startup question (a plugin outside the
+  trusted folders) no longer ends in "Object reference not set to an instance of an object" with the drawing never opened: it is
+  kept and opens once the window runs.
+- **FIXED.** A pan with the middle button no longer sticks on when Alt+Tab, the Windows key or a prompt of another program takes the
+  mouse away: the view stopped following the mouse with no button held. Esc ends a pan too, and a box or a grip press that loses
+  the mouse is dropped.
+- **FIXED.** A fault that comes back while the "An error occurred" box is up (a timer or a render pass raising it again) is written
+  to crash.log but no longer stacks a second box on the first. A fatal error is written once, not twice, and an out of memory error
+  first saves the autosave copies of the drawings with changes and says so in its box. A crash log path the system refuses
+  (`C:\a:b`) no longer throws from the log.
+- **FIXED.** `(getfiled "Pick" "" "dwg|dxf" 0)` opens the dialog (with `dwg;dxf` as the filter) instead of "internal error".
+- **FIXED.** Esc closes the Blocks palette, Load/Unload Applications and the Geometric Tolerance Symbol and Material Condition
+  pickers; Enter in the "Save changes to ...?" question answers Save, as in AutoCAD.
+- **FIXED.** DRAWINGRECOVERY shows one Drawing Recovery palette, brought to the front and given the new list, not another palette
+  on top each time it is typed.
 - **FIXED.** In the app (.NET 8) AutoLISP `open`, `load` and `load_dialog` read a file that is not UTF-8 as UTF-8 and wrote with
   no encoding named as UTF-8: an ANSI `.lsp` or `.dcl` with `é` came out as `caf?`, and `(write-line "café Ā" f)` wrote UTF-8 bytes
   (`C3 A9`) where AutoCAD writes `E9 20 5C 55 2B 30 31 30 30` (the system's ANSI page, `\U+0100` for a letter it lacks). The page

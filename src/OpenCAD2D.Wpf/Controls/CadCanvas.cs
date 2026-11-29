@@ -1597,12 +1597,13 @@ namespace OpenCAD2D.Wpf
             SelectionChanged?.Invoke(this, EventArgs.Empty);
         }
 
-        /// <summary>Stops a box being dragged, or turns the grips Shift made hot cold, as the first Esc does.</summary>
+        /// <summary>Stops a pan, a box being dragged, or turns the grips Shift made hot cold, as the first Esc does.</summary>
         /// <returns>Whether there was one to stop.</returns>
         public bool CancelGesture()
         {
             bool any =
                 _menu != null
+                || _panFrom.HasValue
                 || _boxFrom.HasValue
                 || _cycler.IsArmed
                 || (_hot.Count > 0 && !_gripEditing)
@@ -1611,6 +1612,12 @@ namespace OpenCAD2D.Wpf
             CancelTableGesture();
             CloseGripMenu();
             _cycler.Disarm();
+
+            if (_panFrom.HasValue)
+            {
+                EndPan();
+            }
+
             _boxFrom = null;
             _lasso = null;
             _boxing = false;
@@ -1629,6 +1636,54 @@ namespace OpenCAD2D.Wpf
             }
 
             return any;
+        }
+
+        /// <summary>Ends a pan: the idle cursor back, and the picture drawn at the next frame rather than after the wait.</summary>
+        private void EndPan()
+        {
+            _panFrom = null;
+            Cursor = IdleCursor;
+
+            if (IsSettling)
+            {
+                _settle.Stop();
+                RequestRender();
+            }
+        }
+
+        /// <summary>
+        /// The mouse taken from the canvas while a button is held (Alt+Tab, the Windows key, a prompt of another program): the
+        /// button-up goes elsewhere, so a pan ends here, or the view would follow the mouse with no button held. A press that
+        /// began a box or a grip stretch is dropped too, once the handlers that released the capture themselves have run.
+        /// </summary>
+        protected override void OnLostMouseCapture(MouseEventArgs e)
+        {
+            base.OnLostMouseCapture(e);
+
+            if (_panFrom.HasValue)
+            {
+                EndPan();
+            }
+
+            if (_gripPress.HasValue || (_boxFrom.HasValue && !_boxOpen))
+            {
+                Dispatcher.BeginInvoke(new Action(DropPressWithoutCapture));
+            }
+        }
+
+        /// <summary>Says whether the left button is held now; the test of <see cref="DropPressWithoutCapture"/>, replaceable in a test.</summary>
+        internal Func<bool> LeftButtonHeld { get; set; } = () => Mouse.LeftButton == MouseButtonState.Pressed;
+
+        /// <summary>
+        /// A press of the left button that no longer holds the mouse and was not ended by a button-up: dropped. Where the left
+        /// button is still held (the capture went to a middle-button pan that ended) the press goes on.
+        /// </summary>
+        private void DropPressWithoutCapture()
+        {
+            if (!IsMouseCaptured && !LeftButtonHeld() && (_gripPress.HasValue || (_boxFrom.HasValue && !_boxOpen)))
+            {
+                CancelGesture();
+            }
         }
 
         /// <summary>A picture decoded on a worker thread: the canvas draws again on its own thread.</summary>
@@ -2016,17 +2071,8 @@ namespace OpenCAD2D.Wpf
             }
             else if (e.ChangedButton == MouseButton.Middle && _panFrom.HasValue)
             {
-                _panFrom = null;
-                Cursor = IdleCursor;
+                EndPan();
                 ReleaseMouseCapture();
-
-                if (IsSettling)
-                {
-                    // The pan has ended: the picture is drawn at the next frame rather than after the wait.
-                    _settle.Stop();
-                    RequestRender();
-                }
-
                 e.Handled = true;
             }
             else if (e.ChangedButton == MouseButton.Left && _gripPress.HasValue)

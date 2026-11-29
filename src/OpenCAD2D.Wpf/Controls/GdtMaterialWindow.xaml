@@ -75,6 +75,7 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnClose"
+                        IsCancel="True"
                         ToolTip="Close, the condition left as it was"
                     />
                     <TextBlock

@@ -1529,7 +1529,7 @@ A missing folder or no match is `nil`. `(vl-file-copy "C:/work/dir/a.lsp" "C:/wo
 
 `(getfiled title default ext flags)` shows the window's file dialog and gives the path the user chose, or `nil` when the
 user cancelled. `title` is the dialog's title, `default` the file or folder it starts at, `ext` the kinds of file offered
-without dots (`"dwg;dxf"`, several with a semicolon; `""` for any), and `flags` is a sum: 1 a new file, which makes it a save
+without dots (`"dwg;dxf"`, several with a semicolon or a bar; `""` for any), and `flags` is a sum: 1 a new file, which makes it a save
 dialog that asks before it replaces a file unless 32 is added, 4 any extension, 16 `default` is a folder. A session with no
 window gives `nil`, as AutoCAD's console does: `(getfiled "Select a file" "" "txt" 0)` is `nil`. FILEDIA is not read. A host
 that draws its own dialog handles the request `"GETFILED"` of [`CadCommandSession.UiRequested`](xref:OpenCAD2D.CadCommandSession),

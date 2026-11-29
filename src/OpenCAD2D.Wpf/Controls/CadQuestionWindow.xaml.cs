@@ -84,6 +84,9 @@ namespace OpenCAD2D.Wpf
             question.ThirdButton.Visibility = Visibility.Visible;
             question.NoButton.IsCancel = false;
             question.ThirdButton.IsCancel = true;
+
+            // Enter answers Save, as AutoCAD's "Save changes" question does.
+            question.YesButton.IsDefault = true;
             question.Glyph.Data = System.Windows.Media.Geometry.Parse("M5 3h11l3 3v15H5zM8 3v5h7V3M8 21v-7h8v7");
             question.Glyph.Stroke = (Brush)question.FindResource("GhAccent");
             return question;

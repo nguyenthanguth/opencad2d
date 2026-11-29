@@ -75,6 +75,7 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnClose"
+                        IsCancel="True"
                         ToolTip="Close, the symbol left as it was"
                     />
                     <TextBlock Text="Symbol" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />

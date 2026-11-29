@@ -127,6 +127,13 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
+        /// Gets or sets whether the question of a session end was answered (Windows logging off): the shutdown that follows closes
+        /// the window, whose <see cref="ConfirmExit"/> then does not ask again, and only lets the drawings go. Another program can
+        /// still veto the session, which WPF does not report; the window clears this when it is next activated or used.
+        /// </summary>
+        public bool SessionEndAnswered { get; set; }
+
+        /// <summary>
         /// Says whether the window may close: with documents not saved, <see cref="AskSaveAll"/> is asked once for all of them,
         /// and Save saves each; Cancel, or a save that fails, keeps the window open. Where it may close, each drawing is let go
         /// as CLOSE lets it go (its routines' reactors and files, the extensions told, its autosave copy removed), the one
@@ -135,6 +142,36 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         /// <returns>Whether the window may close.</returns>
         public bool ConfirmExit()
+        {
+            if (IsSaving || (!SessionEndAnswered && !AskSaveBeforeExit()))
+            {
+                return false;
+            }
+
+            List<KnownFile> open = _files
+                .Values.Where(f => f.Document != null)
+                .OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(f => f.Path, StringComparer.Ordinal)
+                .ToList();
+
+            foreach (KnownFile file in open.Where(f => f != _current).Concat(open.Where(f => f == _current)).ToList())
+            {
+                EndCommands(file.Session);
+                Release(file);
+            }
+
+            SaveCommandUse();
+            return true;
+        }
+
+        /// <summary>
+        /// The question of <see cref="ConfirmExit"/> alone, for a session that may still be vetoed (Windows logging off, which
+        /// another program can stop): with documents not saved, <see cref="AskSaveAll"/> is asked once for all of them, and Save
+        /// saves each; Cancel, or a save that fails, is false. Nothing is let go, so the app stays whole where the session goes on.
+        /// While a drawing is being saved it is false.
+        /// </summary>
+        /// <returns>Whether the app may end: nothing is left unsaved that the user wants.</returns>
+        public bool AskSaveBeforeExit()
         {
             // A save in progress is not cut short: the window stays open (work the window posts waits for the save, see
             // RunWhenNotSaving).
@@ -168,19 +205,6 @@ namespace OpenCAD2D.Wpf
                 }
             }
 
-            List<KnownFile> open = _files
-                .Values.Where(f => f.Document != null)
-                .OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase)
-                .ThenBy(f => f.Path, StringComparer.Ordinal)
-                .ToList();
-
-            foreach (KnownFile file in open.Where(f => f != _current).Concat(open.Where(f => f == _current)).ToList())
-            {
-                EndCommands(file.Session);
-                Release(file);
-            }
-
-            SaveCommandUse();
             return true;
         }
 
