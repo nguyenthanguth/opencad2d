@@ -387,6 +387,18 @@ namespace OpenCAD2D.Mcp.UnitTest
         }
 
         [Fact]
+        public async Task Undo_and_redo_say_no_step_was_taken_under_UNDO_Control_None()
+        {
+            await using Bench bench = await Bench.Start("app", scripts: true);
+            await bench.Add("add_line", ("start", new[] { 0.0, 0.0 }), ("end", new[] { 10.0, 0.0 }));
+            await bench.Call("run_command", ("text", "UNDO\nC\nN\n"));
+
+            Assert.False((bool)(await bench.Call("undo"))["undone"]);
+            Assert.False((bool)(await bench.Call("redo"))["redone"]);
+            Assert.Equal(1, await bench.Count("LINE"));
+        }
+
+        [Fact]
         public async Task Undo_and_redo_are_refused_while_the_users_line_or_text_waits_for_an_answer()
         {
             await using Bench bench = await Bench.Start("app", scripts: true);

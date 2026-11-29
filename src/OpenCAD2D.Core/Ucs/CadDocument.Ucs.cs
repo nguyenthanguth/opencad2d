@@ -11,6 +11,9 @@ namespace OpenCAD2D
         /// <summary>The setting the records of -XREF Unload carry: the reference unloaded or loaded again, put back by U and REDO with the drawing left to its state.</summary>
         internal const string XrefUnloadProperty = "XREFUNLOAD";
 
+        /// <summary>The name of the step and of the setting the records of a change of the viewport configurations carry (-VPORTS): the tiles and the saved configurations, kept in memory and written into the drawing at a save.</summary>
+        internal const string VportsProperty = "VPORTS";
+
         private CadUcsManager _ucs;
 
         /// <summary>
@@ -23,7 +26,9 @@ namespace OpenCAD2D
         /// <summary>
         /// Puts the systems back, or forward, as the records of a step say, where the step changed the drawing as well: the
         /// drawing read again for it does not hold them, as it holds the setting of a viewport (the steps of settings alone are
-        /// put back by <see cref="MoveSettings"/>). The old systems from the last record back, or the new ones from the first on.
+        /// put back by <see cref="MoveSettings"/>); so are the settings kept in memory, which no reading of the drawing brings
+        /// back: -XREF Unload and the viewport configurations. The old values from the last record back, or the new ones from the
+        /// first on.
         /// </summary>
         private void MoveUcs(IReadOnlyList<CadEditRecord> records, bool undo)
         {
@@ -31,7 +36,14 @@ namespace OpenCAD2D
             {
                 CadEditRecord record = records[undo ? records.Count - 1 - k : k];
 
-                if (record.Replay != null && (record.Property == UcsProperty || record.Property == XrefUnloadProperty))
+                if (
+                    record.Replay != null
+                    && (
+                        record.Property == UcsProperty
+                        || record.Property == XrefUnloadProperty
+                        || record.Property == VportsProperty
+                    )
+                )
                 {
                     record.Replay(this, !undo);
                 }

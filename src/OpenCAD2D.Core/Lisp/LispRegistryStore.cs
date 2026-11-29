@@ -316,7 +316,7 @@ namespace OpenCAD2D.Lisp
                 Directory.CreateDirectory(folder);
             }
 
-            File.WriteAllText(file, text.ToString(), new UTF8Encoding(false));
+            CadSettingsFile.ReplacingText(file, text.ToString(), new UTF8Encoding(false));
         }
 
         private static string Escape(string text) =>

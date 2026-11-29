@@ -666,7 +666,7 @@ namespace OpenCAD2D
                     Directory.CreateDirectory(folder);
                 }
 
-                File.WriteAllText(FilePath, ToNfl(), new System.Text.UTF8Encoding(false));
+                CadSettingsFile.ReplacingText(FilePath, ToNfl(), new System.Text.UTF8Encoding(false));
             }
             catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
             {

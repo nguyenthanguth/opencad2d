@@ -58424,11 +58424,15 @@
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDatabase.Filename">
             <summary>
-            Gets the full path of the file the drawing was last opened from or saved to, as AutoCAD's <c>Filename</c> gives the
+            Gets or sets the full path of the file the drawing was last opened from or saved to, as AutoCAD's <c>Filename</c> gives the
             file of a drawing: <c>C:\Plans\plan.dxf</c> once <c>Open(@"C:\Plans\plan.dxf")</c> has read it, the path of a copy
             once <see cref="M:GeometryHelper.Dxf.DxfDatabase.Save(System.String)"/> has written one; null for a drawing opened from a stream or a text, and not saved to
-            a path since.
+            a path since. A program that writes the drawing through a stream (<see cref="M:GeometryHelper.Dxf.DxfDatabase.Save(System.IO.Stream)"/>, which leaves the
+            path as it was) to put it in a file of its own, a temporary file swapped in when whole, sets it to the path of the
+            file once that is done, as a save to the path does; the folder of it is where a relative path of an external reference
+            is looked for from then on. <see cref="P:GeometryHelper.Dxf.DxfDatabase.OriginalFileName"/> is not changed by it.
             </summary>
+            <exception cref="T:System.ArgumentException">Thrown when the value is empty or all white space; null clears it.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDatabase.OriginalFileName">
             <summary>

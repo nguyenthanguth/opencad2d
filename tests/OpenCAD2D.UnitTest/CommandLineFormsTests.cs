@@ -773,6 +773,37 @@ namespace OpenCAD2D.UnitTest
             Assert.Single(All<DxfLine>(document.Spaces[2]));
         }
 
+        [Fact]
+        public void MinusLayout_SaveAs_ReplacesATemplateInOnePiece_ACopyOpenForReadingKeepsTheOldBytes()
+        {
+            CadDocument document = Sheets();
+            CadCommandSession session = Start(document, "-LAYOUT", "SA", "Layout1");
+            string file = Path.Combine(_folder, "sa5.dwt");
+            File.WriteAllBytes(file, Enumerable.Repeat((byte)'o', 6000).ToArray());
+            byte[] seen = new byte[6000];
+            int count;
+
+            // Held open where it may be replaced, as a program that has the template open but lets it be deleted does.
+            using (
+                var reader = new FileStream(
+                    file,
+                    FileMode.Open,
+                    FileAccess.Read,
+                    FileShare.ReadWrite | FileShare.Delete
+                )
+            )
+            {
+                Run(session, file);
+                count = reader.Read(seen, 0, seen.Length);
+            }
+
+            // A file written over in place would show the reader the new bytes or none; one replaced whole leaves it the old ones.
+            Assert.Equal(6000, count);
+            Assert.All(seen, b => Assert.Equal((byte)'o', b));
+            Assert.Single(CadDrawingFile.Open(file).Layouts, l => l.LayoutName == "Layout1");
+            Assert.Equal(new[] { "sa5.dwt" }, Directory.GetFiles(_folder, "sa5*").Select(Path.GetFileName).ToArray());
+        }
+
         #endregion
 
         #region -XBIND
