@@ -14,8 +14,8 @@ namespace OpenCAD2D.Wpf
     /// paints while the main thread builds the window, loads the plugins and reads the settings; the steps cross to it
     /// without waiting. It is centred on the monitor the main window opens on (<see cref="CadSplashPlacer"/>), shows above no
     /// other window and has no fade. A question the start asks (a plugin outside the trusted folders, the packages of a C# plugin)
-    /// would be hidden behind it, so the host reports the end of the start when its thread first goes modal and the window is
-    /// closed before the question is on screen.
+    /// would be hidden behind it, so the host reports the end of the start as a question is shown and the window closes then,
+    /// the report waiting for it to go.
     /// </summary>
     /// <remarks>
     /// An app starts it before anything else and gives <see cref="Report"/> to <see cref="CadAppHost.StartProgress"/>:
@@ -103,7 +103,8 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Shows a step: its line and the bar at its place; the end of the start (<see cref="CadStartStep.IsDone"/>) closes the
-        /// window, and the call then waits (a second at most) for it to be gone. Called from any thread; any other step returns at once.
+        /// window; where the end is that of a question (<see cref="CadStartStep.IsQuestion"/>) the call waits (a second at most) for it
+        /// to be gone. Called from any thread; any other report returns at once.
         /// </summary>
         /// <param name="step">The step.</param>
         /// <exception cref="ArgumentNullException">Thrown when the step is null.</exception>
@@ -116,8 +117,12 @@ namespace OpenCAD2D.Wpf
 
             if (step.IsDone)
             {
-                // The end of the start comes just before a question is shown: the window must be gone by then.
                 _closed = true;
+            }
+
+            if (step.IsQuestion)
+            {
+                // The thread of the start is about to show a question: the window must be gone before it does.
                 _dispatcher.Invoke(new Action(() => Apply(step)), TimeSpan.FromSeconds(1), DispatcherPriority.Send);
             }
             else

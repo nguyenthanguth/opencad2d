@@ -15,7 +15,11 @@ namespace OpenCAD2D.Wpf
         /// <exception cref="ArgumentNullException">Thrown when the text is null.</exception>
         /// <exception cref="ArgumentOutOfRangeException">Thrown when the percent is below 0 or above 100.</exception>
         public CadStartStep(string text, int percent)
+            : this(text, percent, false) { }
+
+        internal CadStartStep(string text, int percent, bool isQuestion)
         {
+            IsQuestion = isQuestion;
             Text = text ?? throw new ArgumentNullException(nameof(text));
 
             if (percent < 0 || percent > 100)
@@ -34,6 +38,13 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets whether this is the end of the start: the window is shown, and the start-up window goes.</summary>
         public bool IsDone => Percent >= 100;
+
+        /// <summary>
+        /// Gets whether the end of the start came because a question of the start is about to be shown, with the thread of the start
+        /// blocked on it: a window that would hide the question must be gone before the report returns. The other ends only ask the
+        /// window to go.
+        /// </summary>
+        public bool IsQuestion { get; }
     }
 
     /// <summary>
@@ -89,10 +100,16 @@ namespace OpenCAD2D.Wpf
         internal void Window() => Report("Opening the window…", 95);
 
         /// <summary>
-        /// The window has drawn its content, a question of the start has made the thread modal, or the start was handed to a running
-        /// app: 100 %, which closes the start-up window. Reported once; the steps that follow are not reported.
+        /// The window has drawn its content, or the start was handed to a running app: 100 %, which closes the start-up window.
+        /// Reported once; the steps that follow are not reported.
         /// </summary>
         internal void Done() => Report(string.Empty, 100);
+
+        /// <summary>
+        /// A question of the start is shown (its dialog makes the thread modal): the same end, marked as that of a question, which a
+        /// start-up window must be gone for before the report returns.
+        /// </summary>
+        internal void DoneForQuestion() => Report(string.Empty, 100, true);
 
         /// <summary>The name of a file without its folder; a path .NET Framework cannot parse (a bar in it) is cut at its last slash.</summary>
         private static string NameOf(string file)
@@ -107,7 +124,7 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        private void Report(string text, int percent)
+        private void Report(string text, int percent, bool isQuestion = false)
         {
             if (_report == null || percent < _percent || (percent == 100 && _percent == 100))
             {
@@ -115,7 +132,7 @@ namespace OpenCAD2D.Wpf
             }
 
             _percent = percent;
-            _report(new CadStartStep(text, percent));
+            _report(new CadStartStep(text, percent, isQuestion));
         }
     }
 }

@@ -237,21 +237,23 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void TheHostsRun_ReportsEveryStepInOrder_AndAnEndAtOnceWhenTheStartGoesModal()
+        public void TheHostsRun_ReportsEveryStepInOrder_AndTheEndAsAQuestionIsShown_ToItsOwnFilesAlone()
         {
             string settings = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
                 "OpenCAD2D",
                 "settings.json"
             );
-            byte[] before = File.Exists(settings) ? File.ReadAllBytes(settings) : null;
+            string crash = Path.Combine(Path.GetDirectoryName(settings), "crash.log");
+            byte[] settingsBefore = File.Exists(settings) ? File.ReadAllBytes(settings) : null;
+            byte[] crashBefore = File.Exists(crash) ? File.ReadAllBytes(crash) : null;
+            string[] listingBefore = Listing(Path.GetDirectoryName(settings));
 
             using (var folder = new TestFolder())
             {
                 string room = folder.Write("room.dxf", TestFiles.Room(out _, out _));
 
-                // No drawing on the command line: that step is skipped. (Starting Remote, 85, is dropped from what was reported: it
-                // comes before the window only where the user's settings allow Remote.)
+                // No drawing on the command line, and Remote off in the settings: those two steps are skipped.
                 Assert.Equal(
                     new[]
                     {
@@ -262,10 +264,10 @@ namespace OpenCAD2D.Wpf.UnitTest
                         "Preparing Python…|75",
                         "Opening the window…|95",
                     },
-                    RunHost(folder.FullPath, false, new string[0])
+                    RunHost(folder.FullPath, "plain", false, new string[0])
                 );
 
-                // With one: its name only.
+                // With a drawing (its name only) and Remote on.
                 Assert.Equal(
                     new[]
                     {
@@ -275,13 +277,14 @@ namespace OpenCAD2D.Wpf.UnitTest
                         "Loading plugins…|50",
                         "Preparing Python…|75",
                         "Opening room.dxf…|80",
+                        "Starting Remote…|85",
                         "Opening the window…|95",
                     },
-                    RunHost(folder.FullPath, false, new[] { room })
+                    RunHost(folder.FullPath, "file", true, new[] { room })
                 );
 
                 // A question of the start (an untrusted plugin, the packages of a C# plugin) makes the thread modal: the end of the
-                // start is reported then, so that the start-up window does not stay over the question.
+                // start is reported then, as that of a question (?), so that the start-up window goes as the question is shown.
                 Assert.Equal(
                     new[]
                     {
@@ -291,23 +294,41 @@ namespace OpenCAD2D.Wpf.UnitTest
                         "Loading plugins…|50",
                         "Preparing Python…|75",
                         "Opening the window…|95",
-                        "|100",
+                        "|100?",
                     },
-                    RunHost(folder.FullPath, true, new string[0])
+                    RunHost(folder.FullPath, "modal", false, new string[0])
                 );
             }
 
-            Assert.Equal(before, File.Exists(settings) ? File.ReadAllBytes(settings) : null);
+            // The user's own files were not read or written: no settings, no copy of them, no crash log.
+            Assert.Equal(settingsBefore, File.Exists(settings) ? File.ReadAllBytes(settings) : null);
+            Assert.Equal(crashBefore, File.Exists(crash) ? File.ReadAllBytes(crash) : null);
+            Assert.Equal(listingBefore, Listing(Path.GetDirectoryName(settings)));
         }
+
+        /// <summary>The names in a folder with their sizes and times, as text; empty for a folder that is not there.</summary>
+        private static string[] Listing(string folder) =>
+            Directory.Exists(folder)
+                ? Directory
+                    .GetFileSystemEntries(folder)
+                    .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
+                    .Select(f => f + "|" + new FileInfo(f).LastWriteTimeUtc.Ticks)
+                    .ToArray()
+                : new string[0];
 
         /// <summary>
         /// Runs a host in a domain of its own, as the screenshot tests do, until its callback throws, with no window shown, and
-        /// gives what it reported as "text|percent". Without <paramref name="modal"/> the callback stops the start at the step
-        /// before the window; with it, the callback makes the thread modal at the step before the window (a stand-in for a question), and stops the
-        /// start at the end of the start, which is then reported on the spot.
+        /// gives what it reported as "text|percent", the end of a question marked "?". The host keeps its settings and its crash log
+        /// in a folder of this run's own (<paramref name="name"/> under <paramref name="folder"/>), the settings with Remote on or
+        /// off as given. Without a modal run the callback stops the start at the step before the window and then makes the thread
+        /// modal once more, which must report nothing; with <paramref name="name"/> "modal" the callback makes the thread modal at the
+        /// step before the window (a stand-in for a question) and the start stops at the end that is reported on the spot.
         /// </summary>
-        private static string[] RunHost(string folder, bool modal, string[] args)
+        private static string[] RunHost(string folder, string name, bool remote, string[] args)
         {
+            string own = Path.Combine(folder, name);
+            Directory.CreateDirectory(own);
+            new GlobalSettings { AllowRemoteConnections = remote }.Save(Path.Combine(own, "settings.json"));
             string steps = null;
             OnSta(() =>
             {
@@ -323,8 +344,8 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                 try
                 {
-                    domain.SetData("folder", folder);
-                    domain.SetData("modal", modal);
+                    domain.SetData("folder", own);
+                    domain.SetData("modal", name == "modal");
                     domain.SetData("args", args);
                     domain.DoCallBack(RunHostInThisDomain);
                     steps = (string)domain.GetData("steps");
@@ -334,10 +355,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                     AppDomain.Unload(domain);
                 }
             });
-            return steps
-                .Split('\n')
-                .Where(l => l.Length > 0 && !l.StartsWith("Starting Remote", StringComparison.Ordinal))
-                .ToArray();
+            return steps.Split('\n').Where(l => l.Length > 0).ToArray();
         }
 
         private sealed class StopTheStart : Exception { }
@@ -345,14 +363,23 @@ namespace OpenCAD2D.Wpf.UnitTest
         private static void RunHostInThisDomain()
         {
             AppDomain domain = AppDomain.CurrentDomain;
+            string own = (string)domain.GetData("folder");
             bool modal = (bool)domain.GetData("modal");
+
+            // The settings and the crash log are the run's own: nothing of the user's is read or written.
+            MainViewModel.DefaultSettingsPath = Path.Combine(own, "settings.json");
+            CadCrashLog.DefaultPath = Path.Combine(own, "crash.log");
+
             var seen = new List<string>();
+
             // A name of its own, so that no app that runs holds the launch channel the host claims.
             string name = "StartUpTest" + Guid.NewGuid().ToString("N");
-            var host = new CadAppHost(name, (string)domain.GetData("folder")) { EnablePython = true };
+            var host = new CadAppHost(name, own) { EnablePython = true };
             host.StartProgress = step =>
             {
-                seen.Add(step.Text.Replace(name, "OpenCAD2D") + "|" + step.Percent);
+                seen.Add(
+                    step.Text.Replace(name, "OpenCAD2D") + "|" + step.Percent + (step.IsQuestion ? "?" : string.Empty)
+                );
 
                 if (step.IsDone)
                 {
@@ -377,7 +404,47 @@ namespace OpenCAD2D.Wpf.UnitTest
             }
             catch (StopTheStart) { }
 
+            // Run has ended: a thread made modal now is no question of the start and reports nothing.
+            int reported = seen.Count;
+            System.Windows.Interop.ComponentDispatcher.PushModal();
+            System.Windows.Interop.ComponentDispatcher.PopModal();
+            Assert.Equal(reported, seen.Count);
+
             domain.SetData("steps", string.Join("\n", seen));
+        }
+
+        [Fact]
+        public void TheEndOfAQuestion_IsMarked_AndOtherEndsAreNot()
+        {
+            var steps = new List<CadStartStep>();
+            var reporter = new CadStartSteps(steps.Add, "OpenCAD2D");
+            reporter.Window();
+            reporter.DoneForQuestion();
+            reporter.Done();
+            Assert.Equal(new[] { false, true }, steps.Select(x => x.IsQuestion).ToArray());
+
+            steps.Clear();
+            var plain = new CadStartSteps(steps.Add, "OpenCAD2D");
+            plain.Done();
+            plain.DoneForQuestion();
+            Assert.Equal(new[] { false }, steps.Select(x => x.IsQuestion).ToArray());
+        }
+
+        [Fact]
+        public void TheStartUpWindow_IsGoneWhenTheReportOfAQuestionReturns_AndOtherEndsOnlyAskItToGo()
+        {
+            using (var folder = new TestFolder())
+            {
+                string none = Path.Combine(folder.FullPath, "none.json");
+                CadSplash asked = CadSplash.Start(none, "OpenCAD2D", false);
+                asked.Report(new CadStartStep("Loading plugins…", 50));
+                asked.Report(new CadStartStep(string.Empty, 100, true));
+                Assert.True(asked.WaitForEnd(10000), "The window of a question's end did not end.");
+
+                CadSplash drawn = CadSplash.Start(none, "OpenCAD2D", false);
+                drawn.Report(new CadStartStep(string.Empty, 100));
+                Assert.True(drawn.WaitForEnd(10000), "The window of the end of the start did not end.");
+            }
         }
 
         [Fact]

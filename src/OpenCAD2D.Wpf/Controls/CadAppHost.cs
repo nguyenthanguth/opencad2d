@@ -127,9 +127,10 @@ namespace OpenCAD2D.Wpf
         /// Gets or sets where <see cref="Run"/> reports the steps of the start, for a start-up window to show: starting, the ribbon
         /// and palettes, the settings, the plugins, Python, the drawing of the command line, Remote and the window, each with its
         /// place on the bar (<see cref="CadStartStep"/>), and last the end of the start, which comes when the window has drawn
-        /// its content, when the start has handed its file to an app that is running, or when a question of the start (a plugin
-        /// outside the trusted folders, the packages of a C# plugin) makes the thread modal; steps after the end are not reported. A step the start skips is not reported. Called
-        /// on the thread of <see cref="Run"/>, so a window that shows the steps takes them across to its own thread
+        /// its content, when the start has handed its file to an app that is running, or as soon as a question of the
+        /// start (a plugin outside the trusted folders, the packages of a C# plugin) is shown, which the report waits for the window
+        /// to leave (<see cref="CadStartStep.IsQuestion"/>); steps after the end are not reported. A step the start skips is not
+        /// reported. Called on the thread of <see cref="Run"/>, so a window that shows the steps takes them across to its own thread
         /// (<see cref="CadSplash.Report"/>). Null, the default, reports nothing, so a presenter hosted in another program, and a
         /// test, show no start-up window.
         /// </summary>
@@ -222,8 +223,10 @@ namespace OpenCAD2D.Wpf
 
             // A question of the start (a plugin outside the trusted folders, the NuGet packages of a C# plugin) is a dialog that makes
             // this thread modal, and a start-up window on a thread of its own could hide it for good: the end of the start is
-            // reported then, so that the window is gone before the question is on screen.
-            ComponentDispatcher.EnterThreadModal += (s, e) => steps.Done();
+            // reported then, and the window closes as the question is shown. Only the questions of the start count: the handler is
+            // taken out when the window has drawn, when the start is handed over and when Run ends.
+            EventHandler questionAsked = (s, e) => steps.DoneForQuestion();
+            ComponentDispatcher.EnterThreadModal += questionAsked;
             Dispatcher ui = Dispatcher.CurrentDispatcher;
             CadAppWindow window = null;
             MainViewModel model = null;
@@ -248,6 +251,7 @@ namespace OpenCAD2D.Wpf
             )
             {
                 // The window this start would have opened never comes: the start-up window goes at once.
+                ComponentDispatcher.EnterThreadModal -= questionAsked;
                 steps.Done();
 
                 // Every file of the command line, in order; the running app opens them one after another.
@@ -298,7 +302,6 @@ namespace OpenCAD2D.Wpf
 
             // Global settings: read from the user's file, a value that does not read falling back to its default; applied at once.
             steps.Settings();
-            model.SettingsPath = GlobalSettings.DefaultPath;
             model.ApplySettings(GlobalSettings.Load(model.SettingsPath));
 
             // The window opens where it was closed, fitted to the monitors there are now, and notes where it stands as it closes;
@@ -360,6 +363,7 @@ namespace OpenCAD2D.Wpf
             drawn = (s, e) =>
             {
                 window.ContentRendered -= drawn;
+                ComponentDispatcher.EnterThreadModal -= questionAsked;
                 steps.Done();
                 model.WarmUpFonts();
                 model.SettingsApplied += (sender, changed) => model.WarmUpFonts();
@@ -444,6 +448,7 @@ namespace OpenCAD2D.Wpf
             }
             finally
             {
+                ComponentDispatcher.EnterThreadModal -= questionAsked;
                 channel?.Dispose();
                 remote.Stop();
                 model.DisposePython();

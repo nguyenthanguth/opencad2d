@@ -29,8 +29,11 @@ namespace OpenCAD2D.Wpf
 
         private static readonly object Gate = new object();
 
-        /// <summary>Gets the file the log is kept in: %AppData%\OpenCAD2D\crash.log.</summary>
-        internal static string DefaultPath =>
+        /// <summary>
+        /// Gets or sets the file the log is kept in: %AppData%\OpenCAD2D\crash.log until set. A test that runs the host sets a file of
+        /// its own, so that none of them writes the user's.
+        /// </summary>
+        internal static string DefaultPath { get; set; } =
             Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
                 "OpenCAD2D",

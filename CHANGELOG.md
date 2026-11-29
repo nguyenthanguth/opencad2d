@@ -8,7 +8,7 @@ Older versions, from 2.1.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   version and the copyright, the step the start is at (Building the ribbon and palettes…, Reading settings…, Loading plugins…,
   Preparing Python…, Opening plan.dxf…, Starting Remote…, Opening the window…) and a bar that moves by the step, never back. It is drawn
   on a thread of its own, centred on the monitor the main window opens on, and closes when the main window has drawn, or at once when the
-  start hands its file to an OpenCAD2D that is already running, or before a question of the start is shown (an untrusted plugin, the
+  start hands its file to an OpenCAD2D that is already running, or as soon as a question of the start is shown (an untrusted plugin, the
   packages of a C# plugin), which it would otherwise hide. A start with `--screenshot`, `--register` or `--unregister`, a test and
   a presenter hosted in another program show none (`CadAppHost.StartProgress` is null unless the app sets it). It does not slow the
   start (time to the main window's first draw, median of 6 runs: 2.00 s without, 1.91 s with, within noise).
