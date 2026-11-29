@@ -338,6 +338,17 @@ namespace OpenCAD2D.Wpf.UnitTest
                 dialog.NewName = "Bold";
                 dialog.Rename();
                 Assert.Equal(new[] { "Title", "Header", "Data", "Bold" }, dialog.Styles.ToArray());
+
+                // The cell still has the style: AutoCAD does not delete a cell style a table uses.
+                dialog.Delete();
+                Assert.Equal("The cell style \"Bold\" is used by 1 table and cannot be deleted.", dialog.Message);
+                Assert.Equal(new[] { "Title", "Header", "Data", "Bold" }, dialog.Styles.ToArray());
+                Assert.True(
+                    CadTableEditor
+                        .SetCellStyle(document, TableOf(model).Handle, new DxfCellRange(3, 1, 3, 1), null)
+                        .Succeeded
+                );
+                dialog.Selected = "Bold";
                 dialog.Delete();
                 Assert.Equal(new[] { "Title", "Header", "Data" }, dialog.Styles.ToArray());
                 return true;

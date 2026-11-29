@@ -117,6 +117,42 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Equal(841.89, double.Parse(box.Groups[2].Value, CultureInfo.InvariantCulture), 2);
         }
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void TwoSheetsThatRoundToTheSameWholePoints_EachGetTheirOwnExactMediaBox(bool wideFirst)
+        {
+            CadDocument document = Plan();
+            var jobs = new List<CadPlotJob>();
+
+            // ISO A3 on its side is 1190.5512 by 841.8898 points and a custom 420.1 by 297 mm one 1190.8346 by 841.8898:
+            // both are 1191 by 842 to whole points.
+            var sheets = new[] { CadPaper.Standard[3], new CadPaper("Wide", 420.1, 297, 0, 0, 0, 0) };
+
+            foreach (CadPaper paper in wideFirst ? sheets.AsEnumerable().Reverse() : sheets)
+            {
+                CadPlotSettings settings = AtOneToTwenty();
+                settings.Paper = paper;
+                settings.Landscape = true;
+                settings.FitToPaper = true;
+                jobs.Add(new CadPlotJob(document.ModelSpace, settings, DisplayBox.Empty, null));
+            }
+
+            using var folder = new TestFolder();
+            string file = Path.Combine(folder.FullPath, "two.pdf");
+            CadPdfWriter.WritePages(file, document, jobs);
+            byte[] pdf = File.ReadAllBytes(file);
+
+            string[] boxes = Regex
+                .Matches(Latin(pdf), @"/MediaBox \[0 0 ([0-9.]+) ([0-9.]+)\]")
+                .Cast<Match>()
+                .Select(m => m.Groups[1].Value + " " + m.Groups[2].Value)
+                .ToArray();
+            string[] expected = { "1190.5512 841.8898", "1190.8346 841.8898" };
+            Assert.Equal(wideFirst ? expected.AsEnumerable().Reverse() : expected, boxes);
+            Pdf.AssertCrossReferencesPointAtTheirObjects(pdf);
+        }
+
         [Fact]
         public void LinesKeepTheirLineweight_TheThinnestWhereLineweightsAreOff_AndMonochromePlotsTheRedFrameBlack()
         {
