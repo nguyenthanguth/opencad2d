@@ -471,6 +471,40 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// The placing a block of the objects is made with: <paramref name="placing"/>, or null, said, where an object cannot be
+        /// turned. The library keeps a 3DSOLID, a BODY, a surface, a mesh or a proxy as the file has it and cannot move it (only
+        /// a REGION and an MLINE of the unknown entities it can), so a block holding one is defined in the world axes, its objects as they stand,
+        /// rather than refused.
+        /// </summary>
+        private static GeoTransform3 PlacingFor(
+            CadCommandContext c,
+            IEnumerable<DxfEntity> objects,
+            GeoTransform3 placing
+        )
+        {
+            if (placing == null)
+            {
+                return null;
+            }
+
+            DxfUnknownEntity fixedOne = objects
+                .OfType<DxfUnknownEntity>()
+                .FirstOrDefault(e => e.DxfName != "REGION" && e.DxfName != "MLINE");
+
+            if (fixedOne == null)
+            {
+                return placing;
+            }
+
+            c.Write(
+                "A "
+                    + fixedOne.DxfName
+                    + " cannot be turned to the axes of the UCS: the block is defined in the world axes."
+            );
+            return null;
+        }
+
+        /// <summary>
         /// Makes the block a request describes, one edit: a new block, or the block of the name defined again where
         /// <see cref="CadBlockDefinitionRequest.Redefine"/> says so, holding copies of the objects in the axes of the current UCS
         /// (turned about the base point where the UCS is turned, as <see cref="UcsPlacing"/> says), its origin the base point; the
@@ -548,7 +582,11 @@ namespace OpenCAD2D
 
             CadSpace space = c.Space;
             GeoPoint3 origin = request.BasePoint;
-            GeoTransform3 placing = UcsPlacing(c.Session.Ucs, origin, c.Session.Tolerance);
+            GeoTransform3 placing = PlacingFor(
+                c,
+                handles.Select(h => c.Document.FindEntity(h)),
+                UcsPlacing(c.Session.Ucs, origin, c.Session.Tolerance)
+            );
 
             if (request.ObjectAction != CadBlockObjectAction.Retain)
             {
@@ -1979,7 +2017,11 @@ namespace OpenCAD2D
                         .Where(e => e != null)
                         .ToList();
                     shift = GeoPoint3.Origin - request.BasePoint;
-                    placing = UcsPlacing(c.Session.Ucs, request.BasePoint, c.Session.Tolerance);
+                    placing = PlacingFor(
+                        c,
+                        entities,
+                        UcsPlacing(c.Session.Ucs, request.BasePoint, c.Session.Tolerance)
+                    );
 
                     if (entities.Count == 0)
                     {

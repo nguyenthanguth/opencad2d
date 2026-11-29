@@ -374,11 +374,15 @@ Annotative is shown, toggled and kept as annotative text is kept: the definition
 again; mOde asks `Choose mode for selected object conversion [Convert to block/Retain/Delete] <Delete>:` and the base point
 again, Retain keeping the objects, Convert to block putting a reference where they were and Delete, the default, erasing them. In
 a UCS other than the world's, BLOCK, -BLOCK and WBLOCK define the block in the axes of the UCS, as AutoCAD 2021 does (checked in
-its console): in UCS Z 90 a line drawn from 0,0 to 10,0 is stored in the block from (0, 0) to (10, 0), the objects turned back
+its console, for where the objects stand): in UCS Z 90 a line drawn from 0,0 to 10,0 is stored in the block from (0, 0) to (10, 0), the objects turned back
 about the base point, and the reference that Convert to block leaves, like one put in that UCS at rotation 0, is turned by the UCS
 (rotation 90) so that the objects stand where they were drawn. A file WBLOCK writes holds its objects in the UCS axes with the
-base point at its origin, so the file inserted in the world shows them as they were drawn in the UCS. A UCS that only moves the
-origin changes nothing in how the block is stored. A name in use asks `Block "GHB3" already exists. Redefine it? [Yes/No] <N>:`, and `?` asks `Enter block(s) to list <*>:` (names or
+base point at its origin, so the file inserted in the world shows them as they were drawn in the UCS. The block's base point is the
+point chosen, in world coordinates, with the objects turned about it; AutoCAD stores (0, 0, 0) there and the objects relative to the
+chosen point, which draws the same. A UCS that only moves the origin changes nothing in how the presenter stores the block. A selection
+holding an object the library cannot move (a 3DSOLID, a BODY, a surface, a mesh or a proxy; a REGION and an MLINE it can) is
+defined in the world axes, the objects as they stand, and the command says so: `A 3DSOLID cannot be turned to the axes of the UCS: the
+block is defined in the world axes.` A name in use asks `Block "GHB3" already exists. Redefine it? [Yes/No] <N>:`, and `?` asks `Enter block(s) to list <*>:` (names or
 patterns, letters of either case the same), writes `Defined blocks.`, each block that matches quoted and indented two spaces in
 the order of the names, and the table of counts of what matched (user blocks, external references, dependent blocks, unnamed
 blocks), and ends the command. An external reference is listed with `Xref: resolved` (`unloaded`, `not found`) and each block

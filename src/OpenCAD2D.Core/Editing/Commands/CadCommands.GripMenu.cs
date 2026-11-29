@@ -326,12 +326,15 @@ namespace OpenCAD2D
             GeoPoint2 centre = CadGrips.Of(c.Document.FindEntity(handle))[gripIndex].Point;
             bool scale = action == CadGripAction.HatchScale;
             bool angle = action == CadGripAction.HatchAngle;
+            // The pattern file is read once for the command, not at every cursor move of the preview.
+            CadHatchPattern pattern =
+                scale || angle ? null : CadGrips.HatchPatternOf(c.Document.FindEntity(handle), c.Document);
             CadPreview preview = CadPreview.Reshaping(c, handle, (e, point) =>
             {
                 GeoVector2 way = point - centre;
                 return scale ? CadGrips.HatchScaleAt(e, way.Length)
                     : angle ? CadGrips.HatchAngleAt(e, Math.Atan2(way.Y, way.X))
-                    : CadGrips.HatchOriginAt(e, point, c.Document);
+                    : CadGrips.HatchOriginAt(e, point, pattern);
             });
             c.Write(
                 scale ? "** HATCH SCALE **"

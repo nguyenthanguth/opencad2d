@@ -36,16 +36,19 @@ namespace OpenCAD2D
         /// <param name="hatch">The hatch.</param>
         /// <param name="document">The document whose support folders the pattern file is looked for in; null to look in the presenter's own set alone.</param>
         /// <returns>The origin, in the plane of the hatch.</returns>
-        internal static GeoPoint2 Of(DxfHatch hatch, CadDocument document = null)
+        internal static GeoPoint2 Of(DxfHatch hatch, CadDocument document = null) =>
+            Of(hatch, HasLines(hatch) ? PatternOf(hatch, document) : null);
+
+        /// <summary>
+        /// Gets the origin a hatch's pattern is laid from, as <see cref="Of(DxfHatch, CadDocument)"/> does, from the pattern already
+        /// found (<see cref="PatternOf"/>), for a caller that asks again and again of one hatch and reads its file once.
+        /// </summary>
+        /// <param name="hatch">The hatch.</param>
+        /// <param name="pattern">The pattern the hatch was laid from; null where there is none, the origin then (0, 0).</param>
+        /// <returns>The origin, in the plane of the hatch.</returns>
+        internal static GeoPoint2 Of(DxfHatch hatch, CadHatchPattern pattern)
         {
-            if (!HasLines(hatch))
-            {
-                return new GeoPoint2(0.0, 0.0);
-            }
-
-            CadHatchPattern pattern = PatternOf(hatch, document);
-
-            if (pattern == null)
+            if (!HasLines(hatch) || pattern == null)
             {
                 return new GeoPoint2(0.0, 0.0);
             }
@@ -75,7 +78,7 @@ namespace OpenCAD2D
         /// name on the document's support path (ZIGLINE in ZIGLINE.pat), as AutoCAD finds a custom pattern; null where there is
         /// none, or no document to look through.
         /// </summary>
-        private static CadHatchPattern PatternOf(DxfHatch hatch, CadDocument document)
+        internal static CadHatchPattern PatternOf(DxfHatch hatch, CadDocument document)
         {
             CadHatchPattern pattern = CadPatternFile.FindBuiltIn(hatch.PatternName);
             string name = (hatch.PatternName ?? string.Empty).Trim();
@@ -113,16 +116,24 @@ namespace OpenCAD2D
         /// <summary>Lays a hatch's pattern from another origin, each line's base point moved by what the origin moves.</summary>
         /// <param name="hatch">The hatch.</param>
         /// <param name="origin">The new origin, in the plane of the hatch.</param>
-        /// <param name="document">The document the pattern file is looked for through, as <see cref="Of"/> takes it.</param>
+        /// <param name="document">The document the pattern file is looked for through, as <see cref="Of(DxfHatch, CadDocument)"/> takes it.</param>
         /// <returns>False, nothing moved, for a hatch with no lines of its own (<see cref="HasLines"/>).</returns>
-        internal static bool MoveTo(DxfHatch hatch, GeoPoint2 origin, CadDocument document = null)
+        internal static bool MoveTo(DxfHatch hatch, GeoPoint2 origin, CadDocument document = null) =>
+            MoveTo(hatch, origin, HasLines(hatch) ? PatternOf(hatch, document) : null);
+
+        /// <summary>Lays a hatch's pattern from another origin, as <see cref="MoveTo(DxfHatch, GeoPoint2, CadDocument)"/> does, from the pattern already found.</summary>
+        /// <param name="hatch">The hatch.</param>
+        /// <param name="origin">The new origin, in the plane of the hatch.</param>
+        /// <param name="pattern">The pattern the hatch was laid from (<see cref="PatternOf"/>); null where there is none.</param>
+        /// <returns>False, nothing moved, for a hatch with no lines of its own (<see cref="HasLines"/>).</returns>
+        internal static bool MoveTo(DxfHatch hatch, GeoPoint2 origin, CadHatchPattern pattern)
         {
             if (!HasLines(hatch))
             {
                 return false;
             }
 
-            GeoPoint2 was = Of(hatch, document);
+            GeoPoint2 was = Of(hatch, pattern);
             double dx = origin.X - was.X;
             double dy = origin.Y - was.Y;
             var lines = new List<DxfPatternDefinition>();

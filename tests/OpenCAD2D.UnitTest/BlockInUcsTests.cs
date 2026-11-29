@@ -10,11 +10,13 @@ using static OpenCAD2D.UnitTest.EditingDrawings;
 namespace OpenCAD2D.UnitTest
 {
     /// <summary>
-    /// BLOCK, -BLOCK, WBLOCK and ATTREDEF in a UCS that is not the world's, as AutoCAD 2021 does them (checked in accoreconsole,
-    /// probes a7 and b1 to b3 of the P2 batch): the block is defined in the axes of the UCS, so a line drawn along the UCS X axis
-    /// is stored along the block's X axis; the INSERT that Convert to block leaves, and one put later in the same UCS at rotation
-    /// 0, is turned by the UCS so the objects stand where they were; a file written by WBLOCK holds its objects in the UCS axes
-    /// with the base point at its origin. A UCS that only moves the origin changes nothing in how a block is stored.
+    /// BLOCK, -BLOCK, WBLOCK and ATTREDEF in a UCS that is not the world's. In its axes the block is defined as AutoCAD 2021
+    /// defines it (checked in accoreconsole, probes a7 and b1 to b3 of the P2 batch): a line drawn along the UCS X axis is stored
+    /// along the block's X axis; the INSERT that Convert to block leaves, and one put later in the same UCS at rotation 0, is
+    /// turned by the UCS so the objects stand where they were; a file written by WBLOCK holds its objects in the UCS axes with the
+    /// base point at its origin. The base point of a block is not AutoCAD's: AutoCAD stores (0, 0, 0) as the block's base point
+    /// and the objects relative to the chosen one, where the presenter keeps the chosen point in the world and the objects
+    /// turned about it, which draws the same. A UCS that only moves the origin changes nothing in how the presenter stores a block.
     /// </summary>
     public class BlockInUcsTests
     {
@@ -344,6 +346,101 @@ namespace OpenCAD2D.UnitTest
             database.ModelSpace.AppendEntity(insert);
             Near(new GeoPoint3(0, -1, 0), new GeoPoint3(insert.Normal.X, insert.Normal.Y, insert.Normal.Z), 1E-9);
             Near(new GeoPoint3(10, 0, 5), insert.BlockTransform.Transform(new GeoPoint3(10, 5, 0)));
+        }
+
+        /// <summary>A metric drawing with one line and a 3DSOLID, which the library keeps as the file has it and cannot move.</summary>
+        private static CadDocument WithLineAndSolid()
+        {
+            DxfDatabase database = CadTemplate.CreateMetric();
+            database.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(0, 10, 0)));
+            string text = database.ToText();
+            string newline = text.Contains("\r\n") ? "\r\n" : "\n";
+            int end = text.IndexOf(
+                "ENDSEC",
+                text.IndexOf("ENTITIES", StringComparison.Ordinal),
+                StringComparison.Ordinal
+            );
+            int insertAt = text.LastIndexOf("  0", end, StringComparison.Ordinal);
+            string solid = string.Join(
+                newline,
+                "  0",
+                "3DSOLID",
+                "  5",
+                "FFF1",
+                "100",
+                "AcDbEntity",
+                "  8",
+                "0",
+                "100",
+                "AcDbModelerGeometry",
+                " 70",
+                "     1",
+                "  1",
+                "SOLID-DATA",
+                string.Empty
+            );
+            DxfDatabase parsed = DxfDatabase.Parse(text.Insert(insertAt, solid));
+            Assert.Equal("3DSOLID", Assert.Single(parsed.ModelSpace.OfType<DxfUnknownEntity>()).DxfName);
+            return CadDocument.From(parsed, "solid.dxf");
+        }
+
+        [Fact]
+        public void ABlockOfALineAndA3DSolid_InATurnedUcs_IsDefinedInTheWorldAxes_AndSaysSo()
+        {
+            CadDocument document = WithLineAndSolid();
+            CadCommandSession session = Start(document);
+            Run(session, "UCS", "Z", "90");
+
+            Run(session, "-BLOCK", "BB", "0,0", Handles(document), Enter);
+
+            DxfBlockTableRecord block = document.Database.BlockTable["BB"];
+            DxfLine line = Assert.Single(block.OfType<DxfLine>());
+            Near(new GeoPoint3(0, 10, 0), line.EndPoint);
+            Assert.Equal("3DSOLID", Assert.Single(block.OfType<DxfUnknownEntity>()).DxfName);
+            Assert.Empty(document.ModelSpace.Block);
+            Assert.Contains(session.History, l => l.Contains("world axes"));
+        }
+
+        [Fact]
+        public void ConvertToBlockOfA3DSolid_InATurnedUcs_LeavesAnInsertNotTurned_ForTheBlockIsInTheWorldAxes()
+        {
+            CadDocument document = WithLineAndSolid();
+            CadCommandSession session = Start(document);
+            Run(session, "UCS", "Z", "90");
+
+            Run(session, "-BLOCK", "BB", "mOde", "Convert to block", "0,0", Handles(document), Enter);
+
+            DxfBlockReference insert = Assert.Single(All<DxfBlockReference>(document.ModelSpace));
+            Assert.Equal(0.0, insert.Rotation, 9);
+            Near(new GeoPoint3(0, 10, 0), insert.BlockTransform.Transform(new GeoPoint3(0, 10, 0)));
+        }
+
+        [Fact]
+        public void WriteBlockOfALineAndA3DSolid_InATurnedUcs_WritesTheFileInTheWorldAxes_AndSaysSo()
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "gh-p2-" + Guid.NewGuid().ToString("N"));
+
+            try
+            {
+                CadDocument document = WithLineAndSolid();
+                CadCommandSession session = Start(document);
+                Run(session, "UCS", "Z", "90");
+                string file = Path.Combine(folder, "w2.dxf");
+
+                Run(session, "-WBLOCK", file, Enter, "0,0", Handles(document), Enter);
+
+                DxfDatabase written = DxfDatabase.Open(file);
+                Near(new GeoPoint3(0, 10, 0), Assert.Single(written.ModelSpace.OfType<DxfLine>()).EndPoint);
+                Assert.Single(written.ModelSpace.OfType<DxfUnknownEntity>());
+                Assert.Contains(session.History, l => l.Contains("world axes"));
+            }
+            finally
+            {
+                if (Directory.Exists(folder))
+                {
+                    Directory.Delete(folder, true);
+                }
+            }
         }
 
         [Fact]

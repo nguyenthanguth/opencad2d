@@ -10,6 +10,8 @@ Older versions, from 2.1.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   Convert to block leaves is turned by the UCS (rotation 90) so that the drawing looks unchanged, and a file WBLOCK writes holds its
   objects in the UCS axes with the base point at its origin. ATTREDEF defines its new block the same way and puts each reference at the
   rotation of the old one, as AutoCAD's routine does. A UCS that only moves the origin changes nothing.
+  A selection holding a 3DSOLID, a BODY, a surface, a mesh or a proxy, which the library cannot move, makes its block in the world axes and says
+  so (`A 3DSOLID cannot be turned to the axes of the UCS: the block is defined in the world axes.`) rather than failing.
 - **FIXED.** BATTMAN keeps the values of a renamed tag when the rename is applied first and synchronized after: Apply with "Apply
   changes to existing references" off, then Sync in the same dialog (or after Select block), gives each INSERT the value of the tag it
   had, where it gave the new tag its default and dropped the old attribute.
