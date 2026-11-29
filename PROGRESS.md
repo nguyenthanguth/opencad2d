@@ -435,22 +435,29 @@ while the maintainer is away). Release 2.2.0 after the four batches.
       DONE 2026-11-30 (plan/Q2; transcripts .claude/tmp/q2acad): "Everything has been undone" once, then
       "Nothing to undo"; Control One/None throws the list away; UNDO Back follows. Parked: REDO after a U that undid
       nothing should say "REDO must immediately follow the U or UNDO command." (t1, t8, p5).
-- [ ] 11. `<>` defaults missing.
+- [x] 11. `<>` defaults missing.
       - Now: "Enter a page setup name" (CadCommands.Plot.cs:169) and the plot style table prompt with no table show no
         `<>`; AutoCAD writes `<>` (`Enter plot style table name or [?] (enter . for none) <>:`).
       - Fix: add the empty default as AutoCAD shows it, checked in accoreconsole for each prompt.
+      DONE 2026-11-30 (plan/Q2b; probes .claude/tmp/q2b): -PLOT, -PAGESETUP and -EXPORT write `<>` on the
+      page setup name, view name and plot style table prompts as AutoCAD. Parked: -EXPORT Pdf offers <monochrome.ctb>
+      (a new CadPlotSettings' default table) where AutoCAD offers <>.
 - [x] 12. Attach (XATTACH and friends) wording not checked.
       - Now: the Attach dialog refuses a non-numeric point, angle or scale with our own words ("The scale must be a
         number." in AttachReferenceViewModel).
       - Fix: take AutoCAD's words from the GUI or the help pages (acad.exe probe) and use them.
       DONE 2026-11-30 (plan/Q2): "Invalid insertion point.", "Invalid rotation setting.", the xref
       dialog's "Invalid scale factor. Please enter non-zero numbers." and the image/PDF dialogs' "Invalid scale factor.".
-- [ ] 13. Block base point stored as AutoCAD does.
+- [x] 13. Block base point stored as AutoCAD does.
       - Now: MakeBlock stores the block's Origin = the base point and the objects at their world places; AutoCAD stores
         (0,0,0) and the objects moved by minus the base point. Same look, other DXF.
       - Fix: move the clones by minus the base point and store (0,0,0) in BLOCK, -BLOCK, WBLOCK+Convert and ATTREDEF;
         the INSERT goes at the base point. Check against AutoCAD's DXF of the same BLOCK.
       - Test: BLOCK at base 105,50: record origin 0,0,0, a line's start moved by -105,-50, the drawing looks the same.
+      DONE 2026-11-30 (plan/Q2b): record origin (0,0,0), objects moved by minus the base point in
+      BLOCK, -BLOCK, WBLOCK+Convert and ATTREDEF; a dimension copy gets a picture of its own; an object the library
+      cannot move keeps the old storage. Blocks made before keep their origin. Parked: an annotative dimension through
+      -BLOCK off the origin is untested.
 - [x] 18. CHANGE with ORTHOMODE ignores the isometric snap (SNAPSTYL 1).
       - Fix: read SNAPSTYL/SNAPISOPAIR as SNAPANG is read and snap to the isoplane's axes. Test per isoplane.
       DONE 2026-11-30 (plan/Q2): AutoCAD's oblique rule per isoplane, 16 transcript cases. Parked: the

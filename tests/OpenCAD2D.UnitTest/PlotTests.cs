@@ -429,7 +429,7 @@ namespace OpenCAD2D.UnitTest
             Run(session, "PLOT");
             Assert.Equal("Detailed plot configuration? [Yes/No] <No>:", session.PromptText);
             Run(session, Enter, Enter);
-            Assert.Equal("Enter a page setup name:", session.PromptText);
+            Assert.Equal("Enter a page setup name <>:", session.PromptText);
             Run(session, "A3 plan");
             Assert.Equal("<A3 plan> not found.", session.History.Last());
             Run(session, Enter, Enter, Enter, Enter, Enter);

@@ -201,7 +201,7 @@ namespace OpenCAD2D
             {
                 while (true)
                 {
-                    yield return CadPrompt.ForString("Enter a page setup name").AllowingSpaces();
+                    yield return CadPrompt.ForString("Enter a page setup name").ShowingEmptyDefault().AllowingSpaces();
 
                     if (c.Input.Kind != CadInputKind.Text || c.Input.Text.Trim().Length == 0)
                     {
@@ -492,10 +492,9 @@ namespace OpenCAD2D
 
                 while (true)
                 {
-                    yield return CadPrompt.ForString(
-                        "Enter view name",
-                        settings.ViewName.Length > 0 ? settings.ViewName : null
-                    );
+                    yield return CadPrompt
+                        .ForString("Enter view name", settings.ViewName.Length > 0 ? settings.ViewName : null)
+                        .ShowingEmptyDefault();
                     string typed =
                         c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"') : settings.ViewName;
 
@@ -711,10 +710,14 @@ namespace OpenCAD2D
                     c.Document.PlotStyleFolder,
                     !c.Document.Database.PlotStyleMode
                 );
-                string table = settings.StyleSheet.Length == 0 ? "." : settings.StyleSheet;
                 yield return CadPrompt
-                    .ForKeywordOrText("Enter plot style table name or", new[] { "?" }, table)
-                    .WithWordsAfterKeywords(" (enter . for none)");
+                    .ForKeywordOrText(
+                        "Enter plot style table name or",
+                        new[] { "?" },
+                        settings.StyleSheet.Length == 0 ? null : settings.StyleSheet
+                    )
+                    .WithWordsAfterKeywords(" (enter . for none)")
+                    .ShowingEmptyDefault();
 
                 if (c.Input.Is("?"))
                 {

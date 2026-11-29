@@ -373,15 +373,17 @@ Annotative is shown, toggled and kept as annotative text is kept: the definition
 -BLOCK asks the base point as `Specify insertion base point or [Annotative/mOde]:`. Annotative asks `Create annotative block [Yes/No] <Y>:` and, whatever the answer, `Orient relative to sheet in paper space viewports [Yes/No] <N>:`, then the base point
 again; mOde asks `Choose mode for selected object conversion [Convert to block/Retain/Delete] <Delete>:` and the base point
 again, Retain keeping the objects, Convert to block putting a reference where they were and Delete, the default, erasing them. In
-a UCS other than the world's, BLOCK, -BLOCK and WBLOCK define the block in the axes of the UCS, as AutoCAD 2021 does (checked in
-its console, for where the objects stand): in UCS Z 90 a line drawn from 0,0 to 10,0 is stored in the block from (0, 0) to (10, 0), the objects turned back
-about the base point, and the reference that Convert to block leaves, like one put in that UCS at rotation 0, is turned by the UCS
-(rotation 90) so that the objects stand where they were drawn. A file WBLOCK writes holds its objects in the UCS axes with the
-base point at its origin, so the file inserted in the world shows them as they were drawn in the UCS. The block's base point is the
-point chosen, in world coordinates, with the objects turned about it; AutoCAD stores (0, 0, 0) there and the objects relative to the
-chosen point, which draws the same. A UCS that only moves the origin changes nothing in how the presenter stores the block. A selection
+a block holds its base point as AutoCAD 2021 stores it (checked in its console): the block's own base point is (0, 0, 0) and its objects
+are moved by minus the point chosen, so -BLOCK at 105,50 of a line from (105, 50) to (115, 50) and a circle of radius 5 about (110, 60)
+stores the line from (0, 0) to (10, 0) and the circle about (5, 10), and the reference that Convert to block leaves, like one inserted
+at 105,50, stands at the point chosen and shows them where they were. BLOCK, -BLOCK, WBLOCK with Convert to block and ATTREDEF all
+store it so. In a UCS other than the world's the block is defined in the axes of the UCS as well: in UCS Z 90 a line drawn from 0,0 to 10,0 is stored in the block
+from (0, 0) to (10, 0), the objects turned back about the base point, and the reference that Convert to block leaves, like one put in that
+UCS at rotation 0, is turned by the UCS (rotation 90) so that the objects stand where they were drawn. A file WBLOCK writes holds
+its objects in the UCS axes with the base point at its origin (its INSBASE is nought), so the file inserted in the world shows them
+as they were drawn in the UCS. A dimension is copied into the block with a picture of its own, moved with it. A block made before this, by the presenter, keeps the point chosen as its base point, and draws as it did. A selection
 holding an object the library cannot move (a 3DSOLID, a BODY, a surface, a mesh or a proxy; a REGION whose ACIS data it reads and an MLINE whose style the drawing has it can, one it cannot read or without its style it cannot) is
-defined in the world axes, the objects as they stand, and the command says so: `A 3DSOLID cannot be turned to the axes of the UCS: the
+kept as it stands, with the point chosen as the block's own base point, and in a UCS whose axes are not the world's the command says so: `A 3DSOLID cannot be turned to the axes of the UCS: the
 block is defined in the world axes.` WBLOCK of such a selection writes the file with the objects as they stand, the base point chosen (or the block's own) kept as the file's INSBASE where the objects cannot be moved to its origin (in the world UCS too, without a word), and says the world axes once where it also makes the block (Convert to block). A name in use asks `Block "GHB3" already exists. Redefine it? [Yes/No] <N>:`, and `?` asks `Enter block(s) to list <*>:` (names or
 patterns, letters of either case the same), writes `Defined blocks.`, each block that matches quoted and indented two spaces in
 the order of the names, and the table of counts of what matched (user blocks, external references, dependent blocks, unnamed
@@ -3513,7 +3515,8 @@ anew at its point, scale, rotation and normal: an attribute whose tag the new bl
 of its definition, one the new block lacks is dropped. As AutoCAD's does, the new references are drawn on the current layer, not that of
 the old ones, and what an old reference carried (ATTEDIT's formats, extended data) is left behind; a reference on a locked layer is left
 as it is, and a new block with no attribute that is not constant is refused (`New block has no attributes.`). The block is defined in the
-axes of the current UCS, as -BLOCK defines it, and each new reference stands at the rotation of the old one, as AutoCAD's routine puts
+axes of the current UCS, as -BLOCK defines it, and its base point is (0, 0, 0) with the objects moved by minus the point chosen, as
+-BLOCK stores it: each new reference stands at the point of the old one, at the rotation of the old one, as AutoCAD's routine puts
 it. One undo step.
 
 **MEASUREGEOM Quick** is the option the prompt now offers beside Mode: `Enter an option [Distance/Radius/Angle/ARea/Quick/Mode/eXit]

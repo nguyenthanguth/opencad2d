@@ -139,7 +139,7 @@ namespace OpenCAD2D.UnitTest
             Run(session, "-PLOT", "Y", Enter, Enter, "ISO A3", Enter, "L", Enter);
             Assert.StartsWith("Enter plot area [Display/Extents/Limits/View/Window] <", session.PromptText);
             Run(session, "V");
-            Assert.Equal("Enter view name:", session.PromptText);
+            Assert.Equal("Enter view name <>:", session.PromptText);
             Run(session, Enter);
             Assert.Equal("No view specified.  You must enter a view name.", session.History.Last());
             Run(session, "x");

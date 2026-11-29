@@ -268,8 +268,8 @@ namespace OpenCAD2D.Wpf.UnitTest
                 {
                     for (int i = 0; i + 1 < xy.Length; i += 2)
                     {
-                        Assert.InRange(xy[i], 90 - 1E-6, 110 + 1E-6);
-                        Assert.InRange(xy[i + 1], 70 - 1E-6, 110 + 1E-6);
+                        Assert.InRange(xy[i], -10 - 1E-6, 10 + 1E-6);
+                        Assert.InRange(xy[i + 1], 0 - 1E-6, 40 + 1E-6);
                     }
                 });
             }

@@ -14,9 +14,9 @@ namespace OpenCAD2D.UnitTest
     /// defines it (checked in accoreconsole, probes a7 and b1 to b3 of the P2 batch): a line drawn along the UCS X axis is stored
     /// along the block's X axis; the INSERT that Convert to block leaves, and one put later in the same UCS at rotation 0, is
     /// turned by the UCS so the objects stand where they were; a file written by WBLOCK holds its objects in the UCS axes with the
-    /// base point at its origin. The base point of a block is not AutoCAD's: AutoCAD stores (0, 0, 0) as the block's base point
-    /// and the objects relative to the chosen one, where the presenter keeps the chosen point in the world and the objects
-    /// turned about it, which draws the same. A UCS that only moves the origin changes nothing in how the presenter stores a block.
+    /// base point at its origin. The base point of a block is AutoCAD's: (0, 0, 0), the objects relative to the chosen one and
+    /// turned back to the UCS axes (probe b1: a moved and turned UCS, base point 5,0, gave the block's base point (0, 0, 0) and the
+    /// line from (0, 0) to (10, 0)); a UCS that only moves the origin stores it the same way.
     /// </summary>
     public class BlockInUcsTests
     {
@@ -69,7 +69,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void ABlockMadeInAMovedAndTurnedUcs_KeepsItsBasePointInTheWorld_AndTurnsItsObjectsAboutIt()
+        public void ABlockMadeInAMovedAndTurnedUcs_StoresABasePointOfNought_AndTheObjectsInTheUcsAxesFromTheBasePoint()
         {
             CadDocument document = WithLine(new GeoPoint3(100, 55, 0), new GeoPoint3(100, 65, 0));
             CadCommandSession session = Start(document);
@@ -78,17 +78,17 @@ namespace OpenCAD2D.UnitTest
             Run(session, "-BLOCK", "BB", "5,0", Handles(document), Enter);
 
             DxfBlockTableRecord block = document.Database.BlockTable["BB"];
-            Near(new GeoPoint3(100, 55, 0), block.Origin);
+            Near(new GeoPoint3(0, 0, 0), block.Origin);
             DxfLine line = Assert.Single(block.OfType<DxfLine>());
-            Near(new GeoPoint3(100, 55, 0), line.StartPoint);
-            Near(new GeoPoint3(110, 55, 0), line.EndPoint);
+            Near(new GeoPoint3(0, 0, 0), line.StartPoint);
+            Near(new GeoPoint3(10, 0, 0), line.EndPoint);
 
             Run(session, "-INSERT", "BB", "5,0", "1", "1", "0");
 
             DxfBlockReference insert = Assert.Single(All<DxfBlockReference>(document.ModelSpace));
             Near(new GeoPoint3(100, 55, 0), insert.Position);
             Assert.Equal(Quarter, insert.Rotation, 9);
-            Near(new GeoPoint3(100, 65, 0), insert.BlockTransform.Transform(new GeoPoint3(110, 55, 0)));
+            Near(new GeoPoint3(100, 65, 0), insert.BlockTransform.Transform(new GeoPoint3(10, 0, 0)));
         }
 
         [Fact]
@@ -123,7 +123,7 @@ namespace OpenCAD2D.UnitTest
             DxfLine kept = Assert.Single(All<DxfLine>(document.ModelSpace));
             Near(new GeoPoint3(100, 65, 0), kept.EndPoint);
             DxfLine line = Assert.Single(document.Database.BlockTable["BB"].OfType<DxfLine>());
-            Near(new GeoPoint3(110, 55, 0), line.EndPoint);
+            Near(new GeoPoint3(10, 0, 0), line.EndPoint);
             Assert.Empty(All<DxfBlockReference>(document.ModelSpace));
         }
 
@@ -152,7 +152,7 @@ namespace OpenCAD2D.UnitTest
             DxfBlockReference insert = Assert.Single(All<DxfBlockReference>(document.ModelSpace));
             Assert.Equal(Quarter, insert.Rotation, 9);
             DxfLine line = Assert.Single(document.Database.BlockTable["BB"].OfType<DxfLine>());
-            Near(new GeoPoint3(110, 55, 0), line.EndPoint);
+            Near(new GeoPoint3(10, 0, 0), line.EndPoint);
         }
 
         [Fact]
@@ -174,7 +174,7 @@ namespace OpenCAD2D.UnitTest
             DxfAttributeDefinition stored = Assert.Single(
                 document.Database.BlockTable["BB"].OfType<DxfAttributeDefinition>()
             );
-            Near(new GeoPoint3(100, 58, 0), stored.Position);
+            Near(new GeoPoint3(0, 3, 0), stored.Position);
             Assert.Equal(0.0, Math.Atan2(Math.Sin(stored.Rotation), Math.Cos(stored.Rotation)), 9);
             DxfBlockReference insert = Assert.Single(All<DxfBlockReference>(document.ModelSpace));
             DxfAttributeReference attribute = Assert.Single(insert.AttributeCollection);
@@ -264,7 +264,7 @@ namespace OpenCAD2D.UnitTest
                 DxfLine written = Assert.Single(DxfDatabase.Open(file).ModelSpace.OfType<DxfLine>());
                 Near(new GeoPoint3(10, 0, 0), written.EndPoint);
                 DxfLine line = Assert.Single(document.Database.BlockTable["w2"].OfType<DxfLine>());
-                Near(new GeoPoint3(110, 55, 0), line.EndPoint);
+                Near(new GeoPoint3(10, 0, 0), line.EndPoint);
                 DxfBlockReference insert = Assert.Single(All<DxfBlockReference>(document.ModelSpace));
                 Assert.Equal(Quarter, insert.Rotation, 9);
                 Near(new GeoPoint3(100, 65, 0), insert.BlockTransform.Transform(line.EndPoint));
@@ -279,7 +279,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void AUcsThatOnlyMovesTheOrigin_ChangesNothingInHowTheBlockIsStored()
+        public void AUcsThatOnlyMovesTheOrigin_StoresTheBlockFromNoughtLikeTheWorldUcs()
         {
             CadDocument document = WithLine(new GeoPoint3(105, 50, 0), new GeoPoint3(115, 50, 0));
             CadCommandSession session = Start(document);
@@ -288,10 +288,10 @@ namespace OpenCAD2D.UnitTest
             Run(session, "-BLOCK", "BB", "5,0", Handles(document), Enter);
 
             DxfBlockTableRecord block = document.Database.BlockTable["BB"];
-            Near(new GeoPoint3(105, 50, 0), block.Origin);
+            Near(new GeoPoint3(0, 0, 0), block.Origin);
             DxfLine line = Assert.Single(block.OfType<DxfLine>());
-            Near(new GeoPoint3(105, 50, 0), line.StartPoint);
-            Near(new GeoPoint3(115, 50, 0), line.EndPoint);
+            Near(new GeoPoint3(0, 0, 0), line.StartPoint);
+            Near(new GeoPoint3(10, 0, 0), line.EndPoint);
         }
 
         [Fact]
@@ -523,6 +523,26 @@ namespace OpenCAD2D.UnitTest
             DxfBlockReference insert = Assert.Single(All<DxfBlockReference>(document.ModelSpace));
             Assert.Equal(0.0, insert.Rotation, 9);
             Near(new GeoPoint3(0, 10, 0), insert.BlockTransform.Transform(new GeoPoint3(0, 10, 0)));
+        }
+
+        [Fact]
+        public void ABlockOfALineAndA3DSolid_InTheWorldUcs_WithABasePointOffTheOrigin_KeepsTheBasePointAsItsOrigin_AndMovesNothing()
+        {
+            // The library cannot move the 3DSOLID, so the objects stay as they stand and the base point stays in the record, as
+            // before; nothing is said, for the axes are the world's.
+            CadDocument document = WithLineAndSolid();
+            CadCommandSession session = Start(document);
+
+            Run(session, "-BLOCK", "BB", "mOde", "Convert to block", "5,5", Handles(document), Enter);
+
+            DxfBlockTableRecord block = document.Database.BlockTable["BB"];
+            Near(new GeoPoint3(5, 5, 0), block.Origin);
+            Near(new GeoPoint3(0, 10, 0), Assert.Single(block.OfType<DxfLine>()).EndPoint);
+            Assert.Single(block.OfType<DxfUnknownEntity>());
+            DxfBlockReference insert = Assert.Single(All<DxfBlockReference>(document.ModelSpace));
+            Near(new GeoPoint3(5, 5, 0), insert.Position);
+            Near(new GeoPoint3(0, 10, 0), insert.BlockTransform.Transform(new GeoPoint3(0, 10, 0)));
+            Assert.DoesNotContain(session.History, l => l.Contains("world axes"));
         }
 
         [Fact]

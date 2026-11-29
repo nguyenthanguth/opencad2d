@@ -471,18 +471,26 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// The placing a block of the objects is made with: <paramref name="placing"/>, or null, said, where an object cannot be
-        /// turned. The library keeps a 3DSOLID, a BODY, a surface, a mesh or a proxy as the file has it and cannot move it (only
-        /// a REGION whose ACIS data it reads, and an MLINE whose style the drawing has, of the unknown entities it can), so a
-        /// block holding one is defined in the world axes, its objects as they stand, rather than refused.
+        /// How a block of the objects stands in the world, as AutoCAD stores it: the transformation that takes the block's
+        /// coordinates to the world, the base point at the block's (0, 0, 0) and the axes of the UCS (<see cref="UcsPlacing"/>) as
+        /// the block's. A block made at the base point 105,50 of a line from (105, 50) to (115, 50) holds the line from (0, 0) to
+        /// (10, 0), and an INSERT at (105, 50) puts it back. Null where nothing is moved (a base point at the world's origin in
+        /// axes that are the world's), and null, said where the UCS is turned, where an object cannot be moved: the library keeps
+        /// a 3DSOLID, a BODY, a surface, a mesh or a proxy as the file has it and cannot move it (only a REGION whose ACIS data it
+        /// reads, and an MLINE whose style the drawing has, of the unknown entities it can), so a block holding one is made as it
+        /// always was, the objects as they stand and the base point as the block's own, rather than refused.
         /// </summary>
         private static GeoTransform3 PlacingFor(
             CadCommandContext c,
             IEnumerable<DxfEntity> objects,
-            GeoTransform3 placing
+            GeoPoint3 basePoint
         )
         {
-            if (placing == null)
+            Tolerance tolerance = c.Session.Tolerance;
+            GeoTransform3 turned = UcsPlacing(c.Session.Ucs, basePoint, tolerance);
+            bool moved = (basePoint - GeoPoint3.Origin).Length > tolerance.EqualPoint;
+
+            if (turned == null && !moved)
             {
                 return null;
             }
@@ -491,14 +499,19 @@ namespace OpenCAD2D
 
             if (fixedOne == null)
             {
-                return placing;
+                GeoTransform3 move = GeoTransform3.Translation(basePoint.ToVector());
+                return turned == null ? move : turned * move;
             }
 
-            c.Write(
-                (fixedOne.DxfName == "MLINE" ? "An " : "A ")
-                    + fixedOne.DxfName
-                    + " cannot be turned to the axes of the UCS: the block is defined in the world axes."
-            );
+            if (turned != null)
+            {
+                c.Write(
+                    (fixedOne.DxfName == "MLINE" ? "An " : "A ")
+                        + fixedOne.DxfName
+                        + " cannot be turned to the axes of the UCS: the block is defined in the world axes."
+                );
+            }
+
             return null;
         }
 
@@ -532,9 +545,10 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Makes the block a request describes, one edit: a new block, or the block of the name defined again where
-        /// <see cref="CadBlockDefinitionRequest.Redefine"/> says so, holding copies of the objects in the axes of the current UCS
-        /// (turned about the base point where the UCS is turned, as <see cref="UcsPlacing"/> says), its origin the base point; the
-        /// objects kept, erased, or erased and an INSERT of the block put where they were, turned by the UCS.
+        /// <see cref="CadBlockDefinitionRequest.Redefine"/> says so, holding copies of the objects moved by minus the base point
+        /// and in the axes of the current UCS (<see cref="PlacingFor"/>), its own origin (0, 0, 0), as AutoCAD stores it; the
+        /// objects kept, erased, or erased and an INSERT of the block put at the base point, turned by the UCS, where they were.
+        /// A block of an object the library cannot move keeps the objects as they stand and the base point as its origin.
         /// False where the block was refused (a bad or taken name, a block that would place itself) or the edit failed, said why.
         /// </summary>
         internal static bool MakeBlock(CadCommandContext c, CadBlockDefinitionRequest request)
@@ -607,14 +621,13 @@ namespace OpenCAD2D
             }
 
             CadSpace space = c.Space;
-            GeoPoint3 origin = request.BasePoint;
+            GeoPoint3 basePoint = request.BasePoint;
             GeoTransform3 placing = request.PlacingDecided
                 ? request.Placing
-                : PlacingFor(
-                    c,
-                    handles.Select(h => c.Document.FindEntity(h)),
-                    UcsPlacing(c.Session.Ucs, origin, c.Session.Tolerance)
-                );
+                : PlacingFor(c, handles.Select(h => c.Document.FindEntity(h)), basePoint);
+
+            // The block's own origin is nought where its objects are moved to it, else the base point they were not moved from.
+            GeoPoint3 origin = placing != null ? GeoPoint3.Origin : basePoint;
 
             if (request.ObjectAction != CadBlockObjectAction.Retain)
             {
@@ -666,13 +679,24 @@ namespace OpenCAD2D
                 {
                     IReadOnlyList<DxfEntity> copies = s.Database.WblockCloneObjects(entities, record);
 
-                    // The block is defined in the axes of the UCS: its objects turned back about the base point.
+                    // The block is defined from the base point, in the axes of the UCS: its objects moved and turned back.
                     if (placing != null)
                     {
                         GeoTransform3 into = placing.Inverse(c.Session.Tolerance);
 
                         foreach (DxfEntity copy in copies)
                         {
+                            // A dimension's copy draws with the original's anonymous picture, which the copy's move would leave
+                            // where it is: it is given a picture of its own, which moves with it, as COPY gives one.
+                            if (
+                                copy is DxfDimension dimension
+                                && dimension.DimBlock != null
+                                && dimension.DimBlock.IsAnonymous
+                            )
+                            {
+                                CopyPicture(s.Database, dimension, dimension.DimBlock);
+                            }
+
                             copy.TransformBy(into);
                         }
                     }
@@ -690,7 +714,7 @@ namespace OpenCAD2D
 
                 if (request.ObjectAction == CadBlockObjectAction.ConvertToBlock)
                 {
-                    var insert = new DxfBlockReference(origin, record);
+                    var insert = new DxfBlockReference(basePoint, record);
 
                     if (placing != null)
                     {
@@ -2048,11 +2072,7 @@ namespace OpenCAD2D
                         .ToList();
                     shift = GeoPoint3.Origin - request.BasePoint;
                     basePoint = request.BasePoint;
-                    placing = PlacingFor(
-                        c,
-                        entities,
-                        UcsPlacing(c.Session.Ucs, request.BasePoint, c.Session.Tolerance)
-                    );
+                    placing = PlacingFor(c, entities, request.BasePoint);
 
                     if (entities.Count == 0)
                     {
@@ -2084,12 +2104,8 @@ namespace OpenCAD2D
                     if (placing != null || shift.X != 0.0 || shift.Y != 0.0 || shift.Z != 0.0)
                     {
                         // In the axes of the UCS, as a block made of them is, the base point at the origin.
-                        GeoTransform3 move = GeoTransform3.Translation(shift);
-
-                        if (placing != null)
-                        {
-                            move = move * placing.Inverse(c.Session.Tolerance);
-                        }
+                        GeoTransform3 move =
+                            placing != null ? placing.Inverse(c.Session.Tolerance) : GeoTransform3.Translation(shift);
 
                         foreach (DxfEntity copy in copies)
                         {

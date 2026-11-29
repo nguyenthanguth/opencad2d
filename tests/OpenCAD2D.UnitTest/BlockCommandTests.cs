@@ -103,13 +103,13 @@ namespace OpenCAD2D.UnitTest
 
             Assert.False(session.IsRunning);
             DxfBlockTableRecord block = document.Database.BlockTable["GRID_BUBBLE"];
-            Assert.Equal(new GeoPoint3(100, 70, 0), block.Origin);
+            Assert.Equal(new GeoPoint3(0, 0, 0), block.Origin);
             Assert.Equal("Grid bubble, 10 mm circle", block.Comments);
             Assert.Equal(DxfBlockScaling.Uniform, block.BlockScaling);
             Assert.False(block.Explodable);
             Assert.Equal(DxfUnits.Millimeters, block.Units);
             Assert.Equal(2, block.Count);
-            Near(new GeoPoint3(100, 100, 0), Assert.Single(block.OfType<DxfCircle>()).Center);
+            Near(new GeoPoint3(0, 30, 0), Assert.Single(block.OfType<DxfCircle>()).Center);
 
             DxfBlockReference insert = Assert.Single(All<DxfBlockReference>(document.ModelSpace));
             Assert.Single(document.ModelSpace.Block);
@@ -280,17 +280,17 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = WithGridBubble();
             document.Database.BlockTable["GB"].Units = DxfUnits.Centimeters;
 
-            // The base point is the definition's (100, 100), 30 above the block's origin (100, 70): 300 millimetres once the
+            // The base point is the definition's (0, 30), 30 above the block's origin (0, 0): 300 millimetres once the
             // block's centimetres are made the drawing's millimetres, all of which the insertion point takes back.
-            CadCommandSession session = Start(document, "-INSERT", "GB", "B", P(100, 100));
+            CadCommandSession session = Start(document, "-INSERT", "GB", "B", P(0, 30));
             Affine2 dragged = session.Prompt.Drag.Transform(P(500, 500));
-            Near(P(500, 500), new GeoPoint2(dragged.X(100, 100), dragged.Y(100, 100)));
+            Near(P(500, 500), new GeoPoint2(dragged.X(0, 30), dragged.Y(0, 30)));
             Run(session, P(500, 500), Enter, Enter, Enter, Enter);
 
             Assert.False(session.IsRunning);
             DxfBlockReference insert = Assert.Single(All<DxfBlockReference>(document.ModelSpace));
             Assert.Equal(new GeoVector3(10, 10, 10), insert.ScaleFactors);
-            Near(new GeoPoint3(500, 500, 0), insert.BlockTransform.Transform(new GeoPoint3(100, 100, 0)), 1E-9);
+            Near(new GeoPoint3(500, 500, 0), insert.BlockTransform.Transform(new GeoPoint3(0, 30, 0)), 1E-9);
         }
 
         [Fact]
@@ -320,7 +320,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("B", inserts[1].AttributeCollection[0].TextString);
 
             // The centre of the circle, 30 above the base point, halved and turned half round: 15 below (50, 0).
-            Near(new GeoPoint3(50, -15, 0), inserts[1].BlockTransform.Transform(new GeoPoint3(100, 100, 0)), 1E-9);
+            Near(new GeoPoint3(50, -15, 0), inserts[1].BlockTransform.Transform(new GeoPoint3(0, 30, 0)), 1E-9);
             UndoesToStart(document, start, "INSERT");
         }
 
@@ -369,7 +369,7 @@ namespace OpenCAD2D.UnitTest
                 List<DxfBlockReference> inserts = All<DxfBlockReference>(document.ModelSpace);
                 Assert.Equal(new[] { "GB", "bubbles" }, inserts.Select(i => i.Name).ToArray());
                 Assert.Equal("D", inserts[0].AttributeCollection[0].TextString);
-                Near(new GeoPoint3(10, 50, 0), inserts[0].BlockTransform.Transform(new GeoPoint3(100, 100, 0)), 1E-9);
+                Near(new GeoPoint3(10, 50, 0), inserts[0].BlockTransform.Transform(new GeoPoint3(0, 30, 0)), 1E-9);
                 Assert.Single(document.Database.BlockTable["bubbles"].OfType<DxfLine>());
                 AssertReopens(document);
             }

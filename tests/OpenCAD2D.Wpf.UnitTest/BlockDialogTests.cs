@@ -60,7 +60,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 MakeBubble(model);
 
                 DxfBlockTableRecord block = model.Document.Database.BlockTable["GB"];
-                Assert.Equal(new GeoPoint3(100, 70, 0), block.Origin);
+                Assert.Equal(new GeoPoint3(0, 0, 0), block.Origin);
                 Assert.Equal(3, block.Count);
                 DxfBlockReference insert = Assert.Single(model.Document.ModelSpace.Block.OfType<DxfBlockReference>());
                 Assert.Equal("A", Assert.Single(insert.AttributeCollection).TextString);

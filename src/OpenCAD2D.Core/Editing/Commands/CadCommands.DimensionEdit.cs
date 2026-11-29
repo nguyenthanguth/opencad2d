@@ -518,6 +518,28 @@ namespace OpenCAD2D
             });
         }
 
+        /// <summary>
+        /// Gives a copy of a dimension a picture block of its own, a copy of the picture <paramref name="picture"/> its original
+        /// is drawn by (and of the picture of each annotation scale), so that moving the copy moves what it draws and leaves the
+        /// original's picture where it is.
+        /// </summary>
+        internal static void CopyPicture(DxfDatabase database, DxfDimension copy, DxfBlockTableRecord picture)
+        {
+            var own = new DxfBlockTableRecord { Name = "*D" };
+            database.BlockTable.Add(own);
+
+            foreach (DxfEntity part in picture)
+            {
+                if (!part.IsErased)
+                {
+                    own.AppendEntity(part.Clone());
+                }
+            }
+
+            copy.DimBlock = own;
+            CopyContextPictures(database, copy, own);
+        }
+
         /// <summary>Gives a dimension a picture block of its own where another dimension draws with the same one, as a copy does.</summary>
         internal static void OwnPicture(DxfDatabase database, DxfDimension dimension)
         {
@@ -576,19 +598,7 @@ namespace OpenCAD2D
             CadOwnerTag.Remove(copy);
             s.Append(space, copy);
             copy.KeepExtensionOf(entity);
-            var own = new DxfBlockTableRecord { Name = "*D" };
-            s.Database.BlockTable.Add(own);
-
-            foreach (DxfEntity part in picture)
-            {
-                if (!part.IsErased)
-                {
-                    own.AppendEntity(part.Clone());
-                }
-            }
-
-            copy.DimBlock = own;
-            CopyContextPictures(s.Database, copy, own);
+            CopyPicture(s.Database, copy, picture);
             copy.TransformBy(transform);
             CopyBreaks(s.Document, entity, copy, transform);
             return copy;

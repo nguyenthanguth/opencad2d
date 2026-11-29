@@ -138,21 +138,21 @@ namespace OpenCAD2D.UnitTest
             Assert.NotEmpty(drag.Items);
             Assert.DoesNotContain(drag.Items, i => i is DisplayText2);
 
-            // The circle's centre, 30 above the base point (100, 70), comes 30 above the cursor.
+            // The circle's centre, 30 above the base point (the block's (0, 0)), comes 30 above the cursor.
             Affine2 moved = drag.Transform(P(500, 500));
-            Near(P(500, 530), new GeoPoint2(moved.X(100, 100), moved.Y(100, 100)));
+            Near(P(500, 530), new GeoPoint2(moved.X(0, 30), moved.Y(0, 30)));
 
             Run(session, P(500, 500));
             Assert.Equal("Enter X scale factor, specify opposite corner, or [Corner/XYZ] <1>:", session.PromptText);
             Affine2 corner = session.Prompt.Drag.Transform(P(502, 501));
-            Near(P(520, 530), new GeoPoint2(corner.X(110, 100), corner.Y(110, 100)));
+            Near(P(520, 530), new GeoPoint2(corner.X(10, 30), corner.Y(10, 30)));
 
             Run(session, "2", Enter);
             Assert.Equal("Specify rotation angle <0>:", session.PromptText);
 
-            // (110, 100) is (10, 30) from the base point: doubled and turned a quarter, (-60, 20) from (500, 500).
+            // (10, 30) is 10 right and 30 above the base point: doubled and turned a quarter, (-60, 20) from (500, 500).
             Affine2 turned = session.Prompt.Drag.Transform(P(500, 510));
-            var dragged = new GeoPoint2(turned.X(110, 100), turned.Y(110, 100));
+            var dragged = new GeoPoint2(turned.X(10, 30), turned.Y(10, 30));
             Near(P(440, 520), dragged);
 
             Run(session, "90", Enter);
@@ -160,7 +160,7 @@ namespace OpenCAD2D.UnitTest
             Assert.False(session.IsRunning);
             GeoPoint3 placed = Assert
                 .Single(All<DxfBlockReference>(document.ModelSpace))
-                .BlockTransform.Transform(new GeoPoint3(110, 100, 0));
+                .BlockTransform.Transform(new GeoPoint3(10, 30, 0));
             Near(new GeoPoint3(dragged.X, dragged.Y, 0), placed);
         }
 
@@ -265,8 +265,8 @@ namespace OpenCAD2D.UnitTest
         }
 
         /// <summary>
-        /// GB defined again as AutoCAD's BLOCK would leave it: LEVEL (default L0) at (100, 60) first, then GRID left on its
-        /// baseline at (100, 95), 5 high, the circle kept.
+        /// GB defined again as AutoCAD's BLOCK would leave it, its base point (0, 0, 0): LEVEL (default L0) at (0, -10) first, then
+        /// GRID left on its baseline at (0, 25), 5 high, the circle kept.
         /// </summary>
         private static void Redefine(CadDocument document)
         {
@@ -277,9 +277,9 @@ namespace OpenCAD2D.UnitTest
                 old.Erase();
             }
 
-            record.AppendEntity(new DxfCircle(new GeoPoint3(100, 100, 0), new GeoVector3(0, 0, 1), 10.0));
-            record.AppendEntity(new DxfAttributeDefinition(new GeoPoint3(100, 60, 0), "L0", "LEVEL", "Level", null));
-            var grid = new DxfAttributeDefinition(new GeoPoint3(100, 95, 0), "A", "GRID", "Grid letter", null);
+            record.AppendEntity(new DxfCircle(new GeoPoint3(0, 30, 0), new GeoVector3(0, 0, 1), 10.0));
+            record.AppendEntity(new DxfAttributeDefinition(new GeoPoint3(0, -10, 0), "L0", "LEVEL", "Level", null));
+            var grid = new DxfAttributeDefinition(new GeoPoint3(0, 25, 0), "A", "GRID", "Grid letter", null);
             record.AppendEntity(grid);
             grid.Height = 5.0;
             document.Regen();
@@ -435,10 +435,10 @@ namespace OpenCAD2D.UnitTest
                 Assert.False(session.IsRunning);
                 DxfBlockTableRecord block = document.Database.BlockTable["GB"];
                 Assert.Equal(3, block.Count);
-                Assert.Equal(new GeoPoint3(100, 70, 0), block.Origin);
+                Assert.Equal(new GeoPoint3(0, 0, 0), block.Origin);
                 DxfBlockReference insert = Assert.Single(All<DxfBlockReference>(document.ModelSpace));
                 Assert.Equal("D", insert.AttributeCollection.Single().TextString);
-                Near(new GeoPoint3(10, 50, 0), insert.BlockTransform.Transform(new GeoPoint3(100, 100, 0)), 1E-9);
+                Near(new GeoPoint3(10, 50, 0), insert.BlockTransform.Transform(new GeoPoint3(0, 30, 0)), 1E-9);
                 AssertReopens(document);
                 UndoesToStart(document, start, "-INSERT");
             }

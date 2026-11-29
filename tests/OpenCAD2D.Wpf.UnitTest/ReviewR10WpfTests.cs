@@ -170,9 +170,19 @@ namespace OpenCAD2D.Wpf.UnitTest
             model.Execute("1234.5678,987.6543");
 
             Assert.Equal(2, shown);
+
+            // The point picked is the base point: the block holds the line from nought, as AutoCAD stores it, and the INSERT
+            // that replaces the line stands at the point picked.
             DxfBlockTableRecord block = model.Document.Database.BlockTable["P"];
-            Assert.Equal(1234.5678, block.Origin.X, 9);
-            Assert.Equal(987.6543, block.Origin.Y, 9);
+            Assert.Equal(0.0, block.Origin.X, 9);
+            Assert.Equal(0.0, block.Origin.Y, 9);
+            DxfLine line = Assert.Single(block.OfType<DxfLine>());
+            Assert.Equal(0.0, line.StartPoint.X, 9);
+            Assert.Equal(0.0, line.StartPoint.Y, 9);
+            Assert.Equal(1300 - 1234.5678, line.EndPoint.X, 9);
+            DxfBlockReference insert = Assert.Single(model.Document.ModelSpace.Block.OfType<DxfBlockReference>());
+            Assert.Equal(1234.5678, insert.Position.X, 9);
+            Assert.Equal(987.6543, insert.Position.Y, 9);
         }
 
         private FindReplaceViewModel Finding(out CadDocument document, params string[] texts)
