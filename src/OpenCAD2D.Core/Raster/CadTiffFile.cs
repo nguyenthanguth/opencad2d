@@ -45,7 +45,42 @@ namespace OpenCAD2D
                 return false;
             }
 
-            var tiff = new Reader(d);
+            return Read(new Reader(d), d, pixels, out raster);
+        }
+
+        /// <summary>
+        /// Reads the size, resolution and kind of a TIFF from a stream without reading the file: its 8-byte header, its first
+        /// directory and the values the directory points at, which a writer often leaves at the end of a scan of hundreds of
+        /// megabytes. The result is that of <see cref="TryRead"/> with no pixels asked for.
+        /// </summary>
+        /// <param name="stream">The file, seekable.</param>
+        /// <param name="raster">The picture; null where the file is no TIFF this reads.</param>
+        internal static bool TryDescribe(Stream stream, out CadRaster raster)
+        {
+            raster = null;
+            var head = new byte[8];
+            stream.Position = 0;
+            int read = 0;
+
+            while (read < head.Length)
+            {
+                int n = stream.Read(head, read, head.Length - read);
+
+                if (n <= 0)
+                {
+                    return false;
+                }
+
+                read += n;
+            }
+
+            return LooksLikeTiff(head) && Read(new Reader(stream), null, false, out raster);
+        }
+
+        /// <summary>Reads a TIFF through its directory reader; <paramref name="d"/> is null, and no pixels asked for, where the reader is over a stream.</summary>
+        private static bool Read(Reader tiff, byte[] d, bool pixels, out CadRaster raster)
+        {
+            raster = null;
             Dictionary<int, Entry> tags = tiff.Directory();
 
             if (tags == null)
@@ -587,32 +622,77 @@ namespace OpenCAD2D
         /// <summary>The directory of a TIFF and its values, read in the file's byte order.</summary>
         private sealed class Reader
         {
-            private readonly byte[] _d;
+            /// <summary>The bytes the file's pages are read in when it is read from a stream: 4 KiB.</summary>
+            private const int PageSize = 4096;
+
+            private readonly long _length;
+            private readonly Func<long, byte> _byte;
 
             internal Reader(byte[] d)
             {
-                _d = d;
+                _length = d.Length;
+                _byte = at => d[at];
                 LittleEndian = d[0] == 'I';
+            }
+
+            /// <summary>Reads the directory and its values from a stream, a page at a time, the pixels never touched.</summary>
+            /// <param name="stream">The file, seekable.</param>
+            internal Reader(Stream stream)
+            {
+                var page = new byte[PageSize];
+                long first = -1;
+                int have = 0;
+                _length = stream.Length;
+                _byte = at =>
+                {
+                    long start = at - at % PageSize;
+
+                    if (start != first)
+                    {
+                        stream.Position = start;
+                        have = 0;
+
+                        while (have < PageSize)
+                        {
+                            int n = stream.Read(page, have, PageSize - have);
+
+                            if (n <= 0)
+                            {
+                                break;
+                            }
+
+                            have += n;
+                        }
+
+                        first = start;
+                    }
+
+                    return at - start < have ? page[at - start] : (byte)0;
+                };
+                LittleEndian = _byte(0) == 'I';
             }
 
             internal bool LittleEndian { get; }
 
             internal int U16(long at) =>
-                at < 0 || at + 2 > _d.Length ? 0
-                : LittleEndian ? _d[at] | (_d[at + 1] << 8)
-                : (_d[at] << 8) | _d[at + 1];
+                at < 0 || at + 2 > _length ? 0
+                : LittleEndian ? _byte(at) | (_byte(at + 1) << 8)
+                : (_byte(at) << 8) | _byte(at + 1);
 
             internal long U32(long at) =>
-                at < 0 || at + 4 > _d.Length ? 0
+                at < 0 || at + 4 > _length ? 0
                 : LittleEndian
-                    ? (long)_d[at] | ((long)_d[at + 1] << 8) | ((long)_d[at + 2] << 16) | ((long)_d[at + 3] << 24)
-                : ((long)_d[at] << 24) | ((long)_d[at + 1] << 16) | ((long)_d[at + 2] << 8) | _d[at + 3];
+                    ? (long)_byte(at)
+                        | ((long)_byte(at + 1) << 8)
+                        | ((long)_byte(at + 2) << 16)
+                        | ((long)_byte(at + 3) << 24)
+                : ((long)_byte(at) << 24) | ((long)_byte(at + 1) << 16) | ((long)_byte(at + 2) << 8) | _byte(at + 3);
 
             internal Dictionary<int, Entry> Directory()
             {
                 long ifd = U32(4);
 
-                if (ifd < 8 || ifd + 2 > _d.Length)
+                if (ifd < 8 || ifd + 2 > _length)
                 {
                     return null;
                 }
@@ -624,7 +704,7 @@ namespace OpenCAD2D
                 {
                     long at = ifd + 2 + 12L * i;
 
-                    if (at + 12 > _d.Length)
+                    if (at + 12 > _length)
                     {
                         break;
                     }
@@ -679,7 +759,7 @@ namespace OpenCAD2D
                     || e.Type == 10
                     || e.Type == 11
                     || e.Type == 12
-                    || e.At + size * e.Count > _d.Length
+                    || e.At + size * e.Count > _length
                 )
                 {
                     return new long[0];
@@ -691,7 +771,7 @@ namespace OpenCAD2D
                 {
                     long at = e.At + i * size;
                     values[i] =
-                        size == 1 ? _d[at]
+                        size == 1 ? _byte(at)
                         : size == 2 ? U16(at)
                         : U32(at);
                 }
@@ -707,7 +787,7 @@ namespace OpenCAD2D
 
             internal double[] Rational(Dictionary<int, Entry> tags, int tag)
             {
-                if (!tags.TryGetValue(tag, out Entry e) || e.Type != 5 || e.Count < 1 || e.At + 8 > _d.Length)
+                if (!tags.TryGetValue(tag, out Entry e) || e.Type != 5 || e.Count < 1 || e.At + 8 > _length)
                 {
                     return new double[0];
                 }

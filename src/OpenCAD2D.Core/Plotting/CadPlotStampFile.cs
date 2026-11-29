@@ -49,15 +49,18 @@ namespace OpenCAD2D
             byte[] text = Encoding.ASCII.GetBytes(ParameterText());
             byte[] stream = Zlib(text);
 
-            using (var file = new FileStream(path, FileMode.Create, FileAccess.Write))
+            CadSettingsFile.Replacing(path, temp =>
             {
-                byte[] head = Encoding.ASCII.GetBytes(PiaHead);
-                file.Write(head, 0, head.Length);
-                file.Write(BitConverter.GetBytes(Adler32(stream, 0, stream.Length)), 0, 4);
-                file.Write(BitConverter.GetBytes(text.Length), 0, 4);
-                file.Write(BitConverter.GetBytes(stream.Length), 0, 4);
-                file.Write(stream, 0, stream.Length);
-            }
+                using (var file = new FileStream(temp, FileMode.Create, FileAccess.Write))
+                {
+                    byte[] head = Encoding.ASCII.GetBytes(PiaHead);
+                    file.Write(head, 0, head.Length);
+                    file.Write(BitConverter.GetBytes(Adler32(stream, 0, stream.Length)), 0, 4);
+                    file.Write(BitConverter.GetBytes(text.Length), 0, 4);
+                    file.Write(BitConverter.GetBytes(stream.Length), 0, 4);
+                    file.Write(stream, 0, stream.Length);
+                }
+            });
         }
 
         /// <summary>

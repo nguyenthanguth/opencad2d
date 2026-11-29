@@ -646,7 +646,11 @@ namespace OpenCAD2D
             {
                 // A name with characters no path takes (<> mm) is refused as a file not written, not thrown.
                 path = CadLayerStates.LasPath(c.Document, typed);
-                File.WriteAllText(path, CadLayerStates.ExportText(c.Database, name));
+                CadSettingsFile.ReplacingText(
+                    path,
+                    CadLayerStates.ExportText(c.Database, name),
+                    new System.Text.UTF8Encoding(false)
+                );
                 return null;
             }
             catch (Exception exception)

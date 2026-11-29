@@ -5,10 +5,13 @@ namespace OpenCAD2D.Lisp
 {
     /// <summary>
     /// The table <c>cvunit</c> converts by, of our own: lengths (mm, cm, m, km, inch, foot, yard, mile), angles (degree,
-    /// radian, grad), areas and volumes (a length with "square" or "cubic" before it), masses (g, kg, lb) and times (second,
-    /// minute, hour, day), each by its name or its short form in letters of either case. A unit is a factor to the base of its
-    /// kind (millimetre, radian, square millimetre, cubic millimetre, gram, second), so 1 inch is 25.4 and 90 degrees are
-    /// 1.5708 radians. A name that is not in the table, or two units of different kinds, give no conversion.
+    /// radian, grad), areas and volumes (a length with "square" or "cubic" before it), masses (g, kg, lb), times (second,
+    /// minute, hour, day) and temperatures (kelvin, celsius, rankine, fahrenheit), each by its name or its short form in letters
+    /// of either case. A unit is a factor to the base of its kind (millimetre, radian, square millimetre, cubic millimetre,
+    /// gram, second), so 1 inch is 25.4 and 90 degrees are 1.5708 radians. A temperature is also an offset, as in AutoCAD's
+    /// acad.unt, whose own factors and offsets are used: the value times the factor plus the offset is the value in the base,
+    /// so 100 celsius is 212.0 fahrenheit (to the 9 places AutoCAD gives, 211.9999999920584 where it writes 15) and 0 kelvin
+    /// is -459.67 fahrenheit. A name that is not in the table, or two units of different kinds, give no conversion.
     /// </summary>
     internal static class LispUnitTable
     {
@@ -20,19 +23,24 @@ namespace OpenCAD2D.Lisp
             Volume,
             Mass,
             Time,
+            Temperature,
         }
 
         private readonly struct Unit
         {
-            internal Unit(UnitKind kind, double factor)
+            internal Unit(UnitKind kind, double factor, double offset = 0.0)
             {
                 Kind = kind;
                 Factor = factor;
+                Offset = offset;
             }
 
             internal UnitKind Kind { get; }
 
             internal double Factor { get; }
+
+            /// <summary>What is added to the value times the factor to get the value in the base: nought for all but the temperatures that do not start at the base's zero.</summary>
+            internal double Offset { get; }
         }
 
         private static readonly Dictionary<string, Unit> Units = Build();
@@ -59,7 +67,11 @@ namespace OpenCAD2D.Lisp
                 return false;
             }
 
-            result = value * source.Factor / target.Factor;
+            // The units with no offset are converted as they always were, down to the sign of a nought.
+            result =
+                source.Offset == 0.0 && target.Offset == 0.0
+                    ? value * source.Factor / target.Factor
+                    : (value * source.Factor + source.Offset - target.Offset) / target.Factor;
             return true;
         }
 
@@ -104,14 +116,29 @@ namespace OpenCAD2D.Lisp
             Add(units, UnitKind.Time, 60.0, "min", "minute", "minutes");
             Add(units, UnitKind.Time, 3600.0, "h", "hr", "hour", "hours");
             Add(units, UnitKind.Time, 86400.0, "d", "day", "days");
+
+            // Temperatures as AutoCAD's acad.unt defines them: a factor and an offset to its base unit.
+            Add(units, UnitKind.Temperature, 1.6863043358E-10, 0.0, "kelvin", "k");
+            Add(units, UnitKind.Temperature, 1.6863043358E-10, 4.6061402932E-8, "celsius", "centigrade", "c");
+            Add(units, UnitKind.Temperature, 9.3683574212E-11, 0.0, "rankine");
+            Add(units, UnitKind.Temperature, 9.3683574212E-11, 4.30635285578E-8, "fahrenheit");
             return units;
         }
 
-        private static void Add(Dictionary<string, Unit> units, UnitKind kind, double factor, params string[] names)
+        private static void Add(Dictionary<string, Unit> units, UnitKind kind, double factor, params string[] names) =>
+            Add(units, kind, factor, 0.0, names);
+
+        private static void Add(
+            Dictionary<string, Unit> units,
+            UnitKind kind,
+            double factor,
+            double offset,
+            params string[] names
+        )
         {
             foreach (string name in names)
             {
-                units[name] = new Unit(kind, factor);
+                units[name] = new Unit(kind, factor, offset);
             }
         }
     }

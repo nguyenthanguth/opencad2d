@@ -354,7 +354,8 @@ namespace OpenCAD2D.Mcp
 
         /// <summary>
         /// Whether what the command line wrote after U or REDO says a step was taken: a line that is not the command's echo and not
-        /// the sentence that says there was none (<paramref name="none"/>).
+        /// the sentence that says there was none (<paramref name="none"/>), nor the line that says the command is turned off
+        /// (UNDO Control None: "U command disabled", "REDO command disabled").
         /// </summary>
         private static bool TookBack(IReadOnlyList<string> output, string none) =>
             output.Any(l =>
@@ -362,7 +363,8 @@ namespace OpenCAD2D.Mcp
                 string line = l.Trim();
                 return line.Length > 0
                     && !line.StartsWith("Command:", StringComparison.OrdinalIgnoreCase)
-                    && line.IndexOf(none, StringComparison.OrdinalIgnoreCase) < 0;
+                    && line.IndexOf(none, StringComparison.OrdinalIgnoreCase) < 0
+                    && line.IndexOf("command disabled", StringComparison.OrdinalIgnoreCase) < 0;
             });
 
         public string Save(string path)

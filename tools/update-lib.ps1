@@ -6,7 +6,7 @@ Builds the core library, GeometryHelper, in Release and copies it into Lib\.
 OpenCAD2D uses GeometryHelper (geometry, DXF and DWG) as a binary: Lib\GeometryHelper.dll with its XML documentation
 (its PDB is embedded in the DLL). This script builds the GeometryHelper repository, by default the clone beside this
 one (..\GeometryHelper), copies the two files into Lib\ and writes Lib\VERSION.txt with the version and the commit the
-DLL was built from. A clone with changes not committed is refused unless -AllowDirty is given, so that VERSION.txt
+DLL was built from. The XML is written with LF line endings. A clone with changes not committed is refused unless -AllowDirty is given, so that VERSION.txt
 always names the source of the DLL.
 
 .EXAMPLE
@@ -41,7 +41,10 @@ if ($LASTEXITCODE -ne 0) {
 $bin = Join-Path $source 'src\GeometryHelper\bin\Release\netstandard2.0'
 $lib = Join-Path $root 'Lib'
 New-Item -ItemType Directory -Force $lib | Out-Null
-Copy-Item (Join-Path $bin 'GeometryHelper.dll'), (Join-Path $bin 'GeometryHelper.xml') $lib -Force
+Copy-Item (Join-Path $bin 'GeometryHelper.dll') $lib -Force
+# The compiler writes the XML with CRLF; the repository keeps every text file LF, UTF-8 without a BOM.
+$xml = [System.IO.File]::ReadAllText((Join-Path $bin 'GeometryHelper.xml')).Replace("`r`n", "`n")
+[System.IO.File]::WriteAllText((Join-Path $lib 'GeometryHelper.xml'), $xml, (New-Object System.Text.UTF8Encoding $false))
 
 $version = ((Get-Item (Join-Path $lib 'GeometryHelper.dll')).VersionInfo.ProductVersion -split '\+')[0]
 $note = if ($dirty) { ' (with changes not committed)' } else { '' }

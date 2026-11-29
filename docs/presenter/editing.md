@@ -2186,7 +2186,9 @@ one range in the table's TABLECONTENT as AutoCAD links one. DATALINKUPDATE asks 
 link] <Update>:` then `Select objects or [Data link/all data linKs]:` (tables, a link by name with `?` to list, or all) and
 says `n data link(s) updated successfully.`, `could not be updated`, `written out successfully`, `could not be written out` or
 `do not allow their data to be written out`, as AutoCAD 2021's string tables give them. An update reads the source again and
-makes each table's block the size of the data again; Write puts the table's cells back in the workbook (a cell with a formula
+makes each table's block the size of the data again, the rows and columns it adds or takes out moving the references of the table's
+formulas as Insert and Delete of a row or column do (a formula in B1 that reads A6, with two rows added in the block above it, reads
+A8 afterwards); Write puts the table's cells back in the workbook (a cell with a formula
 is left) or the CSV file, the other cells and parts as they were. The cell menu's Data Links (Edit Data Link, Update Table Data
 Links, Download Changes from Source File, Upload User Changes to Source File, Detach Data Link) and the ribbon's Link Cell,
 Download from Source and Upload to Source do the same.
@@ -2267,7 +2269,8 @@ lineweight and colour chosen; the linetype, double line and its spacing are grey
 The Cell Styles box lists the table style's cell styles, Title, Header and Data and those made with Create New Cell Style… (a
 name and the cell style it starts with, kept in the table style's CELLSTYLEMAP, id 101 on:
 [`DxfTableStyle.AddCellStyle`](xref:GeometryHelper.Dxf.DxfTableStyle.AddCellStyle(System.String,System.String))), and Manage Cell Styles…
-(New, Rename, Delete; Title, Header and Data stay). A cell given a cell style takes its look as its own overrides and its id in
+(New, Rename, Delete; Title, Header and Data stay; the cells that had a cell style deleted go back to the style of their row, keeping the look
+written into them, so that a cell style made later does not take them over). A cell given a cell style takes its look as its own overrides and its id in
 its TABLECONTENT ([`DxfTable.SetCellStyleId`](xref:GeometryHelper.Dxf.DxfTable.SetCellStyleId(System.Int32,System.Int32,System.Int32))); the
 user's cell styles stay in a DXF, a DWG keeps the three and the looks the cells were given. Insert › Block… puts a block of the
 drawing in the cell as a block cell (AutoFit, or a scale, and a turn; the cell's block attributes take their definitions' text:
@@ -2284,7 +2287,10 @@ division by nought, shows `#####`, and so does a formula that reads its own cell
 does not go round again, so it is the same at every update). Sum, Average and Count take ranges and cells (`Sum(A1:A3, C1)`); an empty cell counts nought
 in a sum and is left out of an average and a count; a range typed past the table is cut to it. Rows and columns put in or taken out of the table
 move the references of its formulas as AutoCAD 2021 moves them: with a row put in above row 4, `=Sum(A3:A5)` becomes `=Sum(A3:A6)`, with row 4
-taken out `=Sum(A3:A4)`, a `$` anchor going along, and a reference to a cell taken out becoming `#ERR` (`#####`).
+taken out `=Sum(A3:A4)`, a `$` anchor going along, and a reference to a cell taken out becoming `#ERR` (`#####`). A number may be written
+in scientific form, `3e9`, `1.5E-3*2`, `2E+2` (with digits after the `e`), in a formula of a cell and in a field's `\AcExpr`: it is a real
+number, never a whole one. In a field a whole number past 32 bits shows `####` (`3000000000`, `2147483647+1`) and `3e9` or
+`3000000000.0` does not; a cell shows `3000000000` as that number.
 
 MLEADERSTYLE (MLS), and the last item of the multileader style box of the Annotate tab, show the Multileader Style
 Manager ([`CadMLeaderStyleEditor`](xref:OpenCAD2D.CadMLeaderStyleEditor)): Set Current, New…, Modify…
@@ -2676,6 +2682,10 @@ nil); one undo step. A drawing of R12 has no object to keep it in, and says so. 
 a plot and of a PDF, where 1 plots them. TRANSPARENCY applies to any image selected, as AutoCAD 2021's does, though only a
 bitonal one has a background to make transparent.
 
+Whether a TIFF is bitonal is read from its header and its first directory only (the directory of a scan is often at the end of
+the file), a page of 4 KiB at a time, so that a drawing with a few scans of 200 MB shows at once: the answer for a file of
+200 MB took 87 ms from the whole file and takes under 1 ms.
+
 Selecting images (and nothing else; a wipeout is no image) shows the contextual Image tab (green, as the Array tab is): Adjust
 (Brightness, Contrast and Fade, each a slider and a box from 0 to 100, greyed where an image selected is bitonal), Clipping (Create
 Clipping Boundary, which runs IMAGECLIP, New boundary, on the one image, and Remove Clipping, which gives the images their whole
@@ -2953,10 +2963,12 @@ on one line, `LINE LINE` for `UNDO 2`, and `Everything has been undone` follows 
 commands that follow, to End, one group: U and REDO take it whole and write `GROUP LINE CIRCLE LINE` for the steps in the
 order they were made; U inside an open group takes one step of it, and a second BEgin closes the group open and starts a new
 one; End with no group open says nothing. Control asks `Enter an UNDO control option [All/None/One/Combine/Layer] <All>:`:
-None turns U off (`U command disabled.  Use UNDO command to turn it on`) and UNDO then asks that option alone, Enter being
-All; One keeps the last command alone, UNDO asking `Enter an option [Control] <1>:` (`Requires an integer value 1, or option
-keyword.` to anything but 1 and Control), and U writing `Everything has been undone` after it; the steps made before None
-or One was set, and while None was on, cannot be undone once All is back. None and One show `Auto = Off` and All `Auto = On`.
+None turns U off (`U command disabled.  Use UNDO command to turn it on`) and REDO off (`REDO command disabled. Use UNDO C to
+turn it on.`), and UNDO then asks that option alone, Enter being All; One keeps the last command alone, UNDO asking `Enter an
+option [Control] <1>:` (`Requires an integer value 1, or option keyword.` to anything but 1 and Control), U writing
+`Everything has been undone` after it, and REDO putting a step just undone back (`Everything has been redone`), saying `Nothing to redo` for one undone before One was set, which setting One forgets; the steps
+made before None or One was set, and while None was on, cannot be undone once All is back. Neither keeps a copy of the drawing
+for each step: a session of 40 edits under None holds one drawing in memory, under One two, under All 41. None and One show `Auto = Off` and All `Auto = On`.
 Auto asks `Enter UNDO Auto mode [ON/OFF] <On>:` (the current setting is the default) and is kept and shown; the presenter has
 no menu macros that run several commands, which it groups. Combine and Layer ask `Combine zoom and pan operations?
 [Yes/No] <Yes>:` and `Combine layer dialog operations? [Yes/No] <Yes>:` (`Yes or No, please.` to anything else); Combine No

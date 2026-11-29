@@ -9,7 +9,7 @@ using Microsoft.Win32.SafeHandles;
 namespace OpenCAD2D
 {
     /// <summary>
-    /// How the app's own small files (the settings, the plugin startup list and trusted folders, the tool palettes) are
+    /// How the app's own small files (the settings, the plugin startup list and trusted folders, the tool palettes) and the files a user saves or exports are
     /// written and kept: a write goes to a temporary file in the same folder and replaces the file only when whole, so a crash
     /// or a power cut inside a write leaves the old file; and a file that does not read is copied aside before the defaults
     /// are used, so that the next save never writes them over what the user had.
@@ -32,13 +32,58 @@ namespace OpenCAD2D
         /// <exception cref="UnauthorizedAccessException">Thrown when the file may not be written; the old file is as it was.</exception>
         internal static void Write(string path, string text, Encoding encoding)
         {
+            Directory.CreateDirectory(Path.GetDirectoryName(ResolveLink(Path.GetFullPath(path))));
+            ReplacingText(path, text, encoding);
+        }
+
+        /// <summary>
+        /// Writes a file in one piece as <see cref="Write"/> does, for a file the caller's own code writes: <paramref name="fill"/>
+        /// is given the name of a temporary file beside the file and writes the whole content there, and the file is replaced
+        /// only when it returns. A fault inside it, an XML character a text cannot hold, a full disk, leaves the old file as it
+        /// was. The folder is not made: a missing one is a <see cref="DirectoryNotFoundException"/>, as a plain write gives. Where no
+        /// file may be made in the folder but the file may be changed (a share's access list), <paramref name="fill"/> is given a
+        /// temporary file in the system's temporary folder instead, and the bytes it wrote are copied over the file when it returns, as a
+        /// plain write does; a fault inside it leaves the old file there too.
+        /// </summary>
+        /// <param name="path">The file.</param>
+        /// <param name="fill">Writes the content to the file it is given; it must not leave the file open.</param>
+        /// <exception cref="IOException">Thrown when the file cannot be written; the old file is as it was.</exception>
+        /// <exception cref="UnauthorizedAccessException">Thrown when the file may not be written; the old file is as it was.</exception>
+        internal static void Replacing(string path, Action<string> fill)
+        {
             string full = ResolveLink(Path.GetFullPath(path));
-            Directory.CreateDirectory(Path.GetDirectoryName(full));
             string temp = TempName(full);
 
             try
             {
-                File.WriteAllText(temp, text, encoding);
+                try
+                {
+                    fill(temp);
+                }
+                catch (UnauthorizedAccessException exception) when (!File.Exists(temp) && File.Exists(full))
+                {
+                    // A folder where the file may be changed but no file made (a share's ACL): written elsewhere, then copied over the file, as a plain write was.
+                    GeometryHelperLog.Debug(
+                        "CadSettingsFile: no file may be made beside "
+                            + full
+                            + "; it is written elsewhere and copied over: "
+                            + exception.Message
+                    );
+                    string elsewhere = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".tmp");
+
+                    try
+                    {
+                        fill(elsewhere);
+                        File.Copy(elsewhere, full, true);
+                    }
+                    finally
+                    {
+                        Discard(elsewhere);
+                    }
+
+                    return;
+                }
+
                 Replace(temp, full);
             }
             finally
@@ -46,6 +91,23 @@ namespace OpenCAD2D
                 Discard(temp);
             }
         }
+
+        /// <summary>Writes a file in one piece as <see cref="Replacing"/> does, from its bytes.</summary>
+        /// <param name="path">The file.</param>
+        /// <param name="bytes">The content.</param>
+        /// <exception cref="IOException">Thrown when the file cannot be written; the old file is as it was.</exception>
+        /// <exception cref="UnauthorizedAccessException">Thrown when the file may not be written; the old file is as it was.</exception>
+        internal static void ReplacingBytes(string path, byte[] bytes) =>
+            Replacing(path, temp => File.WriteAllBytes(temp, bytes));
+
+        /// <summary>Writes a file in one piece as <see cref="Replacing"/> does, from its text.</summary>
+        /// <param name="path">The file.</param>
+        /// <param name="text">The text.</param>
+        /// <param name="encoding">The encoding.</param>
+        /// <exception cref="IOException">Thrown when the file cannot be written; the old file is as it was.</exception>
+        /// <exception cref="UnauthorizedAccessException">Thrown when the file may not be written; the old file is as it was.</exception>
+        internal static void ReplacingText(string path, string text, Encoding encoding) =>
+            Replacing(path, temp => File.WriteAllText(temp, text, encoding));
 
         /// <summary>The name of a temporary file beside a file.</summary>
         /// <param name="full">The file.</param>
@@ -155,10 +217,11 @@ namespace OpenCAD2D
         /// after a value as a whole document (<c>{"units":{"decimal":"Point"</c> reads, with the rest left at its defaults), so a
         /// file cut short by a crash is told by this instead.
         /// </summary>
-        /// <param name="json">The text as UTF-8 bytes.</param>
+        /// <param name="json">The text as bytes: UTF-8, or UTF-16 of either order, with or without a byte order mark (the JSON reader takes all of them).</param>
         /// <returns>False where an object or array is still open, or a string, at the end.</returns>
         internal static bool IsWhole(byte[] json)
         {
+            json = AsUtf8(json);
             int depth = 0;
             bool inString = false;
 
@@ -192,6 +255,41 @@ namespace OpenCAD2D
             }
 
             return depth == 0 && !inString;
+        }
+
+        /// <summary>
+        /// The bytes of a JSON text as UTF-8: a text in UTF-16 is told by its byte order mark, or by a first character of
+        /// plain ASCII, whose other byte is a NUL (<c>7B 00</c> for <c>{</c> in little endian, <c>00 7B</c> in big endian), and
+        /// is decoded, so that the scan of <see cref="IsWhole"/> meets one byte per structural character and a backslash is
+        /// followed by the character it escapes, not by half of it.
+        /// </summary>
+        /// <param name="bytes">The text's bytes.</param>
+        /// <returns>The same array where the text is not UTF-16; its UTF-8 bytes where it is.</returns>
+        private static byte[] AsUtf8(byte[] bytes)
+        {
+            Encoding utf16 = null;
+
+            if (bytes.Length >= 2)
+            {
+                if (bytes[0] == 0xFF && bytes[1] == 0xFE)
+                {
+                    utf16 = Encoding.Unicode;
+                }
+                else if (bytes[0] == 0xFE && bytes[1] == 0xFF)
+                {
+                    utf16 = Encoding.BigEndianUnicode;
+                }
+                else if (bytes[0] != 0 && bytes[1] == 0)
+                {
+                    utf16 = Encoding.Unicode;
+                }
+                else if (bytes[0] == 0 && bytes[1] != 0)
+                {
+                    utf16 = Encoding.BigEndianUnicode;
+                }
+            }
+
+            return utf16 == null ? bytes : Encoding.UTF8.GetBytes(utf16.GetString(bytes));
         }
 
         /// <summary>

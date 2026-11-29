@@ -480,6 +480,9 @@ namespace OpenCAD2D
                 _at++;
             }
 
+            int mantissaEnd = _at;
+            _at = CadFieldFormula.ExponentEnd(_text, _at);
+
             if (
                 _at == start
                 || !double.TryParse(
@@ -493,7 +496,7 @@ namespace OpenCAD2D
                 throw new FormatException("A formula expects a number.");
             }
 
-            if (_text.IndexOf('.', start, _at - start) >= 0)
+            if (_at > mantissaEnd || _text.IndexOf('.', start, _at - start) >= 0)
             {
                 _real = true;
             }

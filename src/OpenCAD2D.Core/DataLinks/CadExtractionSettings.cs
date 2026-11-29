@@ -223,7 +223,7 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(path));
             }
 
-            File.WriteAllText(path, ToXml().ToString(), new UTF8Encoding(false));
+            CadSettingsFile.ReplacingText(path, ToXml().ToString(), new UTF8Encoding(false));
         }
 
         /// <summary>Reads a .dxe file of the presenter's.</summary>

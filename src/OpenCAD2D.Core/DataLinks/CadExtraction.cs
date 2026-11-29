@@ -662,7 +662,7 @@ namespace OpenCAD2D
                     text.Append("\r\n");
                 }
 
-                File.WriteAllText(path, text.ToString(), new UTF8Encoding(false));
+                CadSettingsFile.ReplacingText(path, text.ToString(), new UTF8Encoding(false));
             }
             else
             {

@@ -2506,7 +2506,7 @@ namespace OpenCAD2D
                     definition.AlignmentPoint = request.Second ?? request.Point;
                 }
 
-                SetValue(definition, value, s.Document);
+                SetValue(definition, value, FieldContext(c.Session, CadFieldContexts.Demand));
                 definition.Invisible = request.Invisible;
                 definition.Constant = request.Constant;
                 definition.Verifiable = request.Verify;
@@ -2793,7 +2793,13 @@ namespace OpenCAD2D
                         DxfAttributeReference attribute = insert.AttributeCollection.First(a =>
                             string.Equals(a.Handle, pair.Value.Handle, StringComparison.OrdinalIgnoreCase)
                         );
-                        Write(attribute, pair.Key, pair.Value, s.Database, s.Document);
+                        Write(
+                            attribute,
+                            pair.Key,
+                            pair.Value,
+                            s.Database,
+                            FieldContext(c.Session, CadFieldContexts.Demand)
+                        );
                     }
                 }
             );
@@ -2821,13 +2827,13 @@ namespace OpenCAD2D
         /// attribute dialogs puts it (<c>%&lt;\AcVar Date \f "dd/MM/yyyy"&gt;%</c>), becomes a field of the text, and the words of a
         /// text that held a field, with none now, take it away. Plain words are written as they are, in one line.
         /// </summary>
-        private static void SetValue(DxfDBText attribute, string value, CadDocument document)
+        private static void SetValue(DxfDBText attribute, string value, CadFieldContext context)
         {
             string words = (value ?? string.Empty).Replace("\r", string.Empty).Replace("\n", " ");
 
-            if (document != null && (words.IndexOf("%<", StringComparison.Ordinal) >= 0 || CadFields.Has(attribute)))
+            if (context != null && (words.IndexOf("%<", StringComparison.Ordinal) >= 0 || CadFields.Has(attribute)))
             {
-                CadFields.Set(attribute, words, new CadFieldContext(document));
+                CadFields.Set(attribute, words, context);
             }
             else
             {
@@ -2841,12 +2847,12 @@ namespace OpenCAD2D
             CadAttributeRow old,
             CadAttributeRow row,
             DxfDatabase database,
-            CadDocument document = null
+            CadFieldContext context = null
         )
         {
             if (row.Value != old.Value)
             {
-                SetValue(attribute, row.Value, document);
+                SetValue(attribute, row.Value, context);
             }
 
             if (row.TextStyle != old.TextStyle && row.TextStyle != null)
