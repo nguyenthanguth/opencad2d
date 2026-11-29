@@ -4,6 +4,18 @@ Older versions, from 2.1.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **CHANGED.** A block made by BLOCK, -BLOCK, WBLOCK with Convert to block and ATTREDEF holds its base point as AutoCAD 2021 stores it
+  (checked in its console): the block's own base point is (0, 0, 0) and its objects are moved by minus the point chosen, where the
+  presenter kept the point chosen as the block's base point and the objects where they stood. -BLOCK BB at 105,50 of a line from
+  (105, 50) to (115, 50) and a circle of radius 5 about (110, 60) now stores the line from (0, 0) to (10, 0) and the circle about
+  (5, 10), and the reference Convert to block leaves stands at (105, 50), so the drawing looks as it did; in a UCS that is turned the
+  objects are turned back to its axes as before, from the base point. A file WBLOCK writes was already so (its INSBASE is nought). A
+  selection holding an object the library cannot move (a 3DSOLID and the like) keeps the old way, the objects as they stand and
+  the point chosen as the block's base point. Blocks already in a drawing are not changed; the DXF of a block made now differs from
+  what an earlier version wrote, and draws the same.
+- **CHANGED.** -PLOT writes `<>` where AutoCAD does while nothing is chosen: `Enter a page setup name <>:`, `Enter view name <>:` and
+  `Enter plot style table name or [?] (enter . for none) <>:` (the last read `<.>`, the first two had no brackets); Enter still takes
+  nothing. A table the layout has, or a view the page setup names, stands in the brackets as before.
 - **FIXED.** The Plot dialog (PLOT), PREVIEW, the Page Setup Manager (PAGESETUP) and the layout name -PLOT offers as its default take
   the current layout while a viewport of it is worked through (after MSPACE), as AutoCAD does with its current tab; they took
   Model, whose page setup they then showed and changed. -PAGESETUP already did. The corners the Window< button of the Plot dialog picks

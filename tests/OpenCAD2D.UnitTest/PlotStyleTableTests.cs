@@ -678,7 +678,7 @@ namespace OpenCAD2D.UnitTest
                 EditingDrawings.Run(session, EditingDrawings.Enter);
             }
 
-            Assert.Equal("Enter plot style table name or [?] (enter . for none) <.>:", session.PromptText);
+            Assert.Equal("Enter plot style table name or [?] (enter . for none) <>:", session.PromptText);
             EditingDrawings.Run(session, "?");
             Assert.Contains("Available plot style tables.", session.History);
             Assert.Contains("  \"site.ctb\"", session.History);

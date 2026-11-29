@@ -327,7 +327,11 @@ namespace OpenCAD2D
                         .Append(_afterKeywords);
                 }
 
-                if (!string.IsNullOrEmpty(Default))
+                if (string.IsNullOrEmpty(Default) && _showsEmptyDefault)
+                {
+                    text.Append(" <>");
+                }
+                else if (!string.IsNullOrEmpty(Default))
                 {
                     if (_defaultAfterColon)
                     {
@@ -476,6 +480,19 @@ namespace OpenCAD2D
         internal CadPrompt WithSpaceBeforeColon()
         {
             _spaceBeforeColon = true;
+            return this;
+        }
+
+        // Whether an empty default is written as "<>", as AutoCAD writes "Enter a page setup name <>:" before one is chosen.
+        private bool _showsEmptyDefault;
+
+        /// <summary>
+        /// Writes "&lt;&gt;" where the prompt has no default, as AutoCAD 2021 writes -PLOT's "Enter a page setup name &lt;&gt;:", "Enter view
+        /// name &lt;&gt;:" and "Enter plot style table name or [?] (enter . for none) &lt;&gt;:" while nothing is chosen: Enter takes nothing.
+        /// </summary>
+        internal CadPrompt ShowingEmptyDefault()
+        {
+            _showsEmptyDefault = true;
             return this;
         }
 

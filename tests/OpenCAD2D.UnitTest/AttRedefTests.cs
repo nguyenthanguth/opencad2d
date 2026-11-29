@@ -177,13 +177,18 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void TheBasePointIsTheNewBlocksOrigin()
+        public void TheBasePointIsWhereTheNewBlocksOriginStandsInItsObjects_TheBlocksOwnOriginBeingNought()
         {
             Fixture f = Build();
 
             Run(Session(f.Document), "ATTREDEF", "TB", NewObjects(f), Enter, P(5, 0));
 
-            Near(new GeoPoint3(5, 0, 0), f.Document.Database.BlockTable["TB"].Origin);
+            // As AutoCAD stores it: the objects moved by minus the base point, (0, 0, 0) as the block's base point.
+            DxfBlockTableRecord block = f.Document.Database.BlockTable["TB"];
+            Near(new GeoPoint3(0, 0, 0), block.Origin);
+            DxfLine line = Assert.Single(block.OfType<DxfLine>());
+            Near(new GeoPoint3(-5, 0, 0), line.StartPoint);
+            Near(new GeoPoint3(25, 0, 0), line.EndPoint);
         }
 
         [Fact]
@@ -195,7 +200,10 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "ATTREDEF", "TB", NewObjects(f), Enter, P(5, 0));
 
-            Near(new GeoPoint3(5, 0, 0), f.Document.Database.BlockTable["TB"].Origin);
+            // (5, 0) is the world's (5, 0): the line from (0, 0) is 5 to the left of the block's origin.
+            DxfBlockTableRecord block = f.Document.Database.BlockTable["TB"];
+            Near(new GeoPoint3(0, 0, 0), block.Origin);
+            Near(new GeoPoint3(-5, 0, 0), Assert.Single(block.OfType<DxfLine>()).StartPoint);
         }
 
         [Fact]

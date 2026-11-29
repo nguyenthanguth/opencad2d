@@ -173,8 +173,9 @@ namespace OpenCAD2D
         public string Name { get; set; } = string.Empty;
 
         /// <summary>
-        /// Gets or sets the base point, in world coordinates; the origin until picked or typed. The block is defined in the axes of the
-        /// current UCS, turned about this point where the UCS is turned (see <c>BLOCK</c> in the editing guide).
+        /// Gets or sets the base point, in world coordinates; the origin until picked or typed. The block holds its objects moved by
+        /// minus this point and in the axes of the current UCS, its own base point (0, 0, 0), as AutoCAD stores it, and the INSERT
+        /// that replaces the objects stands here (see <c>BLOCK</c> in the editing guide).
         /// </summary>
         public GeoPoint3 BasePoint { get; set; }
 
@@ -217,7 +218,7 @@ namespace OpenCAD2D
         /// <summary>Whether the caller has already decided how the block stands in the world (<see cref="Placing"/>) and said so, as WBLOCK does for its Convert to block: the block is made with it and the UCS is not looked at again.</summary>
         internal bool PlacingDecided { get; set; }
 
-        /// <summary>The transformation of the block into the world where <see cref="PlacingDecided"/>; null for the world axes.</summary>
+        /// <summary>The transformation of the block's coordinates into the world where <see cref="PlacingDecided"/>; null where the objects are kept as they stand.</summary>
         internal GeoTransform3 Placing { get; set; }
 
         /// <summary>Gets or sets what the window's dialog was closed with; Cancel until set.</summary>

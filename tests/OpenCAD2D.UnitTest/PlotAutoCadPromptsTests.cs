@@ -73,9 +73,31 @@ namespace OpenCAD2D.UnitTest
                 "Y"
             );
 
-            Assert.Equal("Enter plot style table name or [?] (enter . for none) <.>:", session.PromptText);
+            Assert.Equal("Enter plot style table name or [?] (enter . for none) <>:", session.PromptText);
             Run(session, "nosuch.ctb");
             Assert.Equal("<nosuch.ctb> not found.", session.History.Last());
+        }
+
+        [Fact]
+        public void ThePromptsOfNothingYetChosen_ShowAnEmptyDefault_AsAutoCadWritesIt()
+        {
+            // AutoCAD 2021 (probes p1 to p5 of the Q2b batch): "Enter a page setup name <>:", "Enter view name <>:" and "Enter plot style
+            // table name or [?] (enter . for none) <>:" in a drawing that has none of them; a table the layout has stands in the brackets.
+            CadDocument document = PlotTests.Plan();
+            CadCommandSession session = Session(document);
+            Run(session, "-PLOT", Enter, Enter);
+            Assert.Equal("Enter a page setup name <>:", session.PromptText);
+
+            session = Detailed(document, Enter, Enter, Enter, Enter, Enter, Enter, "View");
+            Assert.Equal("Enter view name <>:", session.PromptText);
+
+            session = Detailed(document, Enter, Enter, Enter, Enter, Enter, Enter, "Extents", "Fit", "Center", "Y");
+            Assert.Equal("Enter plot style table name or [?] (enter . for none) <>:", session.PromptText);
+
+            var settings = new CadPlotSettings { StyleSheet = "Site plots.ctb" };
+            Assert.True(settings.ApplyTo(document, document.ModelSpace).Succeeded);
+            session = Detailed(document, Enter, Enter, Enter, Enter, Enter, Enter, "Extents", "Fit", "Center", "Y");
+            Assert.Equal("Enter plot style table name or [?] (enter . for none) <Site plots.ctb>:", session.PromptText);
         }
 
         [Fact]
