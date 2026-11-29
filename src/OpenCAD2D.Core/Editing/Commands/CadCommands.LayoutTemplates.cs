@@ -555,7 +555,7 @@ namespace OpenCAD2D
                     .ToList()
             )
             {
-                RemoveLayout(copy, other);
+                RemoveLayout(copy, other, new HashSet<string>(StringComparer.OrdinalIgnoreCase));
             }
 
             if (!keepModelSpace)

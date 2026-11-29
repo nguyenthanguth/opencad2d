@@ -320,12 +320,175 @@ The maintainer asked to work through the items parked by the review above. Six b
       sheets rounding to the same points share a MediaBox; PDF output written in place; Attach point/angle wording and
       "The scale must be a number." not checked against AutoCAD's words.
 - [ ] Leftovers from the parked batches (2026-11-29): each batch's "Parked" line above; the WPF items left in P5.
+      Planned 2026-11-29 as Q1-Q4 below; waiting for the maintainer's word to start.
 - [x] Install and uninstall in Windows Sandbox DONE 2026-11-29 (a clean Windows with no .NET 8; script and logs in
       .claude/tmp/sandbox): A, a first install of 2.1.1 (version, six samples, bundled Python, .dxf associated to this
       exe, a DXF opened and drawn by --screenshot), then uninstall (folder and association gone: the R15 fix holds);
       B, 2.1.0, a sample edited and one deleted, settings written, upgrade to 2.1.1 (edited sample kept, deleted one
       restored as documented, settings kept, association names the exe), then uninstall (folder and association gone,
       settings kept). 32 of 32 checks passed.
+
+## Plan 2026-11-29 (leftovers and three app requests; start only on the maintainer's word)
+
+What is left after P1-P6, with the fix proposed for each, plus three requests from the maintainer (Q4). Numbers are kept
+as in the list shown to the maintainer on 2026-11-29. Sources: the review notes in .claude/tmp/review (P1b, P2, P2b, P3,
+P3b, P4, P4b, P5, P6, P6b, R5b, R13).
+
+How each batch runs: a fixer in a worktree writes the test first and shows it red, then the fix; AutoCAD 2021 is checked in
+accoreconsole where the behaviour is in doubt; a reviewer reads `main...branch`; main is merged in, a full check runs, then
+`git merge --no-ff` into main, push, Telegram. A core change is made, tested and committed in GeometryHelper first, then
+`pwsh tools\update-lib.ps1`, and Lib is committed with the batch. Order: Q1, Q2, Q4, Q3 (Q3 needs acad.exe, best run
+while the maintainer is away). Release 2.2.0 after the four batches.
+
+### Q1. Wrong results (fix first)
+
+- [x] 1. Sheet set: deleting the layout that holds *Paper_Space makes its sheet point at the next layout.
+      DONE 2026-11-30 (plan/Q1a, five review rounds; GeometryHelper 13.16.1 at 00ad225c). As AutoCAD 2021: the next
+      layout takes *Paper_Space and keeps its handle, tab, sheet viewport, last active viewport, entity handles and draw
+      order; the deleted layout's sheet is reported missing in a publish; deleting the only sheet makes the first LayoutN
+      neither live nor deleted in the session (Undo gives the name back, Redo does not take it again) on the next tab.
+      Parked: a drawing that opens with Layout1 and Layout2 in accoreconsole gave Layout1 for `R Layout2 Foo; D Layout1;
+      D Foo` where the rule gives Layout2 (transcripts in the Q1a fixer's scratchpad probe t1.out/s1.out, not kept);
+      the same name deleted twice with one delete undone and redone can be counted once too few.
+      - Now: `-LAYOUT D Layout1` moves Layout2's content into *Paper_Space, and the deleted Layout1's handle stays on the
+        layout that now carries Layout2's name. `CadSheetSetDrawings.Find` looks up the handle first, the name second, so
+        the sheet of Layout1 resolves to Layout2 without a word. PUBLISH of the set prints Layout2 twice and never says
+        Layout1's sheet is missing.
+      - Fix (core, GeometryHelper): when the paper-space layout is deleted, the layout that takes *Paper_Space keeps its
+        own handle (swap the block records' contents, or re-point the layout objects so handles follow layouts, not
+        blocks). Then update Lib. If the core change turns out too wide, fall back here: Find refuses a handle whose
+        layout name differs from the sheet's stored name and reports the sheet missing.
+      - Test: a set with sheets of Layout1 and Layout2, delete Layout1, publish: Layout2 once, Layout1 reported missing.
+        A core test that the surviving layout's handle is unchanged.
+- [ ] 2. The PAGESETUP dialog, PREVIEW and -PLOT's default layout take Model while a layout viewport is active.
+      - Now: they use `c.Space` (`Document.WorkingSpace`), which is Model space after MSPACE in a layout. AutoCAD uses
+        the current layout (CTAB). -PAGESETUP was fixed in P6 with `Document.CurrentSpace`; the others were not.
+      - Fix: use `Document.CurrentSpace` in the PAGESETUP dialog's start, PREVIEW and the default of -PLOT's "Enter a
+        layout name" prompt (CadCommands.Plot.cs).
+      - Test: Layout1 current, a viewport entered (assert WorkingSpace is Model), then each command: the layout's
+        settings are the ones used or changed, Model's untouched.
+- [ ] 3. Fields in attributes and sheet set fields lose session-only variables.
+      - Now: `%<\AcDiesel $(getvar,cdate)>%` in an attribute or attdef shows the date after UPDATEFIELD but the error
+        words after REGEN, open, save or plot, because those paths (`CadFields.Set(attribute, words, new
+        CadFieldContext(document))` from ATTDEF, EATTEDIT, the sheet set field paths) pass no session variable lookup.
+        CDATE, USERS1-5 and other variables not in the DXF header are affected.
+      - Fix: pass `CadCommands.VariableLookup(session)` wherever a session exists (as UPDATEFIELD already does); where
+        none exists, a missing variable means "cannot be evaluated" and the field keeps its last text.
+      - Test: ATTDEF with that value, REGEN, then save and open: the text is a date both times, never "$(GETVAR,??)".
+- [ ] 4. PDF: two sheets whose sizes round to the same whole points get the same exact MediaBox.
+      - Now: CadPdfWriter (about line 777) replaces "/MediaBox [0 0 1191 842]" with the exact size by text; two pages that
+        round alike but differ in their exact size (A3 and a custom 420.1 x 297 mm) both take the first one's size.
+      - Fix: patch each page's own dictionary (by its object number in the xref), not by matching the text.
+      - Test: a PUBLISH of two such sheets; read the PDF and check each page's MediaBox against its own paper.
+- [ ] 5. PDF written in place.
+      - Now: `File.WriteAllBytes(path, pdf)` (CadPdfWriter lines 64 and 244) writes over the old file; a failure halfway
+        (disk full, the file open in a viewer) leaves a broken or empty PDF.
+      - Fix: write through the same "temporary file, then replace" helper the settings writers use since P4
+        (CadSettingsFile.ReplacingBytes or its Rendering twin).
+      - Test: as the P4 writers' AssertReplacedWhole tests: a write that throws partway leaves the old file whole.
+- [ ] 6. Whole-file tests missing for two writers.
+      - Now: the layer state export (.las, CadCommands.LayerStates.cs:649) is in CHANGELOG as written whole but has no
+        AssertReplacedWhole test; the layout template write (CadCommands.LayoutTemplates.cs:508, ReplacingBytes) is in
+        neither CHANGELOG/app.md nor a test.
+      - Fix: add both tests; add the layout template writer to CHANGELOG and app.md.
+- [ ] 7. Table: ReleaseCells changes cell style ids without the edit gate.
+      - Now: deleting a cell style (CadTableEditor.CellStyles.cs:240, ReleaseCells) rewrites the cells of every table that
+        used it, also on a locked layer or outside the REFEDIT working set.
+      - Fix: check each table through the same gate other table edits use; a table that cannot be edited keeps its ids
+        and the command says how many tables were skipped (check AutoCAD's behaviour first in accoreconsole).
+      - Test: a table on a locked layer using the style; delete the style; the table is unchanged.
+- [ ] 8. BLOCK in a turned UCS fails on a REGION the core cannot read or an MLINE with a missing style.
+      - Now: `PlacingFor` (CadCommands.Blocks.cs:496) treats every REGION and MLINE as movable. A REGION bounded by a spline
+        (ACIS the core cannot read) throws NotSupportedException in TransformRegion, the edit is taken back, no block.
+      - Fix: count a REGION movable only when `GetRegionShape() != null`, an MLINE only when its style exists; otherwise
+        use the world-axes fallback with its message, as for other unknown entities.
+      - Test: a REGION with junk SAT parsed from DXF text, UCS Z 90, -BLOCK with a line: the block is made in world axes.
+- [ ] 9. -WBLOCK of an object that cannot be turned, with a base point off the origin.
+      - Now: it says "the block is defined in the world axes." and then fails with "Cannot write ..."; WBLOCK with the
+        Convert option prints the world-axes line twice (WBLOCK and MakeBlock both call PlacingFor).
+      - Fix: in that case write the file with Insbase = the base point and no shift; pass WBLOCK's decided placing to
+        MakeBlock so the line is printed once.
+      - Test: UCS Z 90, -WBLOCK f.dxf, base 5,5, a line and a 3DSOLID: the file is written, read back with Insbase 5,5;
+        Convert prints the line once.
+
+### Q2. AutoCAD wording, small parity, clean-up
+
+- [ ] 10. UNDO Control One: the second U after a REDO says "Everything has been undone".
+      - Now: UndoSteps (CadCommands.Edit.cs:1406) writes it whenever no step is left; AutoCAD's transcript says "Nothing
+        to undo" in that case, but "Everything has been undone" right after UNDO C O.
+      - Fix: first find AutoCAD's rule with more accoreconsole transcripts (LINE, U, REDO, U, U; and UNDO C O, U, U), then
+        match it. If no clear rule shows, leave it and note the transcripts.
+- [ ] 11. `<>` defaults missing.
+      - Now: "Enter a page setup name" (CadCommands.Plot.cs:169) and the plot style table prompt with no table show no
+        `<>`; AutoCAD writes `<>` (`Enter plot style table name or [?] (enter . for none) <>:`).
+      - Fix: add the empty default as AutoCAD shows it, checked in accoreconsole for each prompt.
+- [ ] 12. Attach (XATTACH and friends) wording not checked.
+      - Now: the Attach dialog refuses a non-numeric point, angle or scale with our own words ("The scale must be a
+        number." in AttachReferenceViewModel).
+      - Fix: take AutoCAD's words from the GUI or the help pages (acad.exe probe) and use them.
+- [ ] 13. Block base point stored as AutoCAD does.
+      - Now: MakeBlock stores the block's Origin = the base point and the objects at their world places; AutoCAD stores
+        (0,0,0) and the objects moved by minus the base point. Same look, other DXF.
+      - Fix: move the clones by minus the base point and store (0,0,0) in BLOCK, -BLOCK, WBLOCK+Convert and ATTREDEF;
+        the INSERT goes at the base point. Check against AutoCAD's DXF of the same BLOCK.
+      - Test: BLOCK at base 105,50: record origin 0,0,0, a line's start moved by -105,-50, the drawing looks the same.
+- [ ] 18. CHANGE with ORTHOMODE ignores the isometric snap (SNAPSTYL 1).
+      - Fix: read SNAPSTYL/SNAPISOPAIR as SNAPANG is read and snap to the isoplane's axes. Test per isoplane.
+- [ ] 19. OFFSET's side test (`Way`, Offset.cs:404-441) steps only past zero-length end segments.
+      - Fix: also skip an interior vertex given twice. Test: a polyline with a repeated middle vertex, offset through a
+        point near it: the copy goes to the point's side.
+- [ ] 22. A window opened by a Remote, MCP or Python request while a DCL dialog is up stays usable.
+      - Now: `CadAppRemoteHost.Invoke` checks only `IsSaving`, so a request dispatched into the DCL dialog's frame that
+        opens a palette or dialog leaves it enabled.
+      - Fix: while a DCL dialog is up, switch off windows the request opens (or have Invoke wait for the dialog as it waits
+        for a save). Test without a window: the host's state says the request waits until the dialog closes.
+- [ ] 25. RemoteServerRestartTests swaps the global log writer outside a collection.
+      - Fix: put the class in `[Collection(ViewerSpeedCollection.Name)]`.
+- [ ] 26. CadImageCache `Entry.Pin` makes a new `WeakReference<Scene>` on every fetch (CadImageCache.cs:354-360).
+      - Fix: reuse the entry's WeakReference when the scene already has one; allocate only for a new scene.
+      - Check: results unchanged; a count of allocations per frame in a test.
+
+### Q3. AutoCAD GUI checks (acad.exe, our PID only, never the maintainer's AutoCAD)
+
+- [ ] 20. Recent Input (the right-click list of recent values): check its order, its length and which prompts it shows
+      on in AutoCAD 2021, then match.
+- [ ] 21. LENGTHEN DYnamic on polylines: AutoCAD 2021's console refuses it on every polyline ("Cannot LENGTHEN this
+      object by dynamic point."); check in the GUI and do the same if the GUI refuses too.
+- [ ] 24. The Publish window's copy path: needs a real window; drive the app in a test desktop session, or leave it to
+      the maintainer's checks.
+
+### Q4. Requests from the maintainer, 2026-11-29 (design first in the app UI Design artifact J3yNSVKeLNqd6aJnnVQMZ3)
+
+- [ ] a. Start-up window while OpenCAD2D.exe loads, as AutoCAD's.
+      - Want: a small window (logo, version, a line naming the step and a progress bar) shown at once when the exe starts:
+        settings, fonts and resources, the ribbon, plugins (Plugins folder), Lisps, Python tools, then the first drawing;
+        it closes when the main window is shown.
+      - Plan: design it in the artifact; show it from Program.cs on its own UI thread (so it paints while the main thread
+        loads) or as the first window on the main thread with each step reported through a small IProgress; measure the
+        start time before and after (it must not slow the start). No window for --screenshot, Remote-only or test runs.
+      - Test: the step list and their order through the progress reporter, without a window.
+- [ ] b. The canvas has no keyboard focus after start-up and the first new drawing.
+      - Now: after starting OpenCAD2D.exe and the first NEW, typing a command does nothing until the canvas is clicked.
+      - Plan: find who keeps focus (probably the ribbon or the start tab); when a drawing is opened, made or switched to,
+        give keyboard focus to the canvas (Keyboard.Focus after the tab is loaded, at Loaded priority) so typed keys go to
+        the command line as AutoCAD.
+      - Test: a Wpf test (no window shown) that the canvas is the focus target after NEW; and a look in the run copy.
+- [ ] c. Remember the main window on close and restore it.
+      - Now: nothing is saved; the window always starts at its default size.
+      - Plan: on close save in settings.json: maximised or not, the restored bounds (RestoreBounds when maximised), the
+        monitor. On start: put the window back; if that place is no longer on any monitor (a screen removed, a lower
+        resolution), fall back to the main screen's work area; never start minimised. Per-monitor DPI respected.
+      - Test: the clamp (a rectangle off every monitor comes back on screen) and the read/write of the settings, without a
+        window and without touching %AppData%\OpenCAD2D.
+
+### Left as they are (rare; numbers in the P1, P3 and P5 lines above)
+
+- 14. DIESEL number edges: $(*,1e99,1e99) is 1.00000000E+99 in AutoCAD, E+198 here; an overflow is 0.00000000E+99
+  there, the error text here; 9999999999999998 is 1.00000000E+16 there; the 16-digit fixed form.
+- 15. rtos with a mode past 5 (AutoCAD: 1e20 in mode 9 gives 1.00E+20; modes 6, 7 and 10 give odd results).
+- 16. Data link growth: rows added after the linked block are not taken into a Sum ending at the block (as Insert Row).
+- 17. FILLET Polyline on a closed polyline starts its vertex ring at another vertex than AutoCAD; same shape.
+- 23. Repaint pump during a save: every request that changes a drawing already waits for the save.
 
 ## The website and Share (planned 2026-11-23)
 
