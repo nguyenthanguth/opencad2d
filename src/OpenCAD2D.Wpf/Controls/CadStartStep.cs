@@ -45,17 +45,20 @@ namespace OpenCAD2D.Wpf
     internal sealed class CadStartSteps
     {
         private readonly Action<CadStartStep> _report;
+        private readonly string _appName;
         private int _percent = -1;
 
         /// <summary>Makes the reporter of one start.</summary>
         /// <param name="report">Where the steps go; null for a start that shows nothing.</param>
-        internal CadStartSteps(Action<CadStartStep> report)
+        /// <param name="appName">The name of the app, as "OpenCAD2D", for the first step.</param>
+        internal CadStartSteps(Action<CadStartStep> report, string appName)
         {
             _report = report;
+            _appName = appName;
         }
 
-        /// <summary>The program started and claims the app's launch channel: 0 %.</summary>
-        internal void Starting() => Report("Starting OpenCAD2D…", 0);
+        /// <summary>The program started and claims the app's launch channel: 0 %, "Starting " and the app's name.</summary>
+        internal void Starting() => Report("Starting " + _appName + "…", 0);
 
         /// <summary>The view model, the window with its ribbon, palettes and themes: 5 %.</summary>
         internal void Ribbon() => Report("Building the ribbon and palettes…", 5);
@@ -71,7 +74,13 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>A drawing of the command line is opened: 80 %; the file's name only, not its path.</summary>
         /// <param name="file">The path of the drawing.</param>
-        internal void Opening(string file) => Report("Opening " + System.IO.Path.GetFileName(file) + "…", 80);
+        internal void Opening(string file)
+        {
+            if (_report != null)
+            {
+                Report("Opening " + NameOf(file) + "…", 80);
+            }
+        }
 
         /// <summary>The remote server starts: 85 %.</summary>
         internal void Remote() => Report("Starting Remote…", 85);
@@ -79,12 +88,28 @@ namespace OpenCAD2D.Wpf
         /// <summary>The window is about to run: 95 %.</summary>
         internal void Window() => Report("Opening the window…", 95);
 
-        /// <summary>The window has drawn its content (or the start was handed to a running app): 100 %, which closes the start-up window.</summary>
+        /// <summary>
+        /// The window has drawn its content, a question of the start has made the thread modal, or the start was handed to a running
+        /// app: 100 %, which closes the start-up window. Reported once; the steps that follow are not reported.
+        /// </summary>
         internal void Done() => Report(string.Empty, 100);
+
+        /// <summary>The name of a file without its folder; a path .NET Framework cannot parse (a bar in it) is cut at its last slash.</summary>
+        private static string NameOf(string file)
+        {
+            try
+            {
+                return System.IO.Path.GetFileName(file);
+            }
+            catch (ArgumentException)
+            {
+                return file.Substring(file.LastIndexOfAny(new[] { '\\', '/' }) + 1);
+            }
+        }
 
         private void Report(string text, int percent)
         {
-            if (_report == null || percent < _percent)
+            if (_report == null || percent < _percent || (percent == 100 && _percent == 100))
             {
                 return;
             }

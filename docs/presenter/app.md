@@ -1004,13 +1004,16 @@ options name. A host of its own does the same.
 
 ### The start-up window
 
-OpenCAD2D.exe shows a start-up window as soon as it starts, as AutoCAD does: 600 by 340 pixels with no frame, the mark and the
+OpenCAD2D.exe shows a start-up window as soon as it starts, as AutoCAD does: 600 by 340 device-independent units with no frame, the mark and the
 name of the app, "Free 2D CAD for Windows", its version (`Version 2.1.1`, from the exe), the step the start is at, the copyright
 and a thin bar. It is drawn on a thread of its own, so it paints while the main thread builds the window, and it is centred on
 the monitor the main window opens on (the one it was closed on, see [Where the window opens](#where-the-window-opens); the middle
-of the screen where no place is kept). It is not topmost and not on the taskbar, so a question the start asks (a plugin outside the
-trusted folders, the packages of a Python tool) comes up above it. It closes, with no fade, when the main window has drawn its
-content for the first time, or at once where the start hands its file to an OpenCAD2D that is already running.
+of the screen where no place is kept). It is not topmost, not on the taskbar and does not move, as AutoCAD's does not. It closes,
+with no fade, when the main window has drawn its content for the first time, or at once where the start hands its file to an
+OpenCAD2D that is already running. It also closes before a question of the start is shown (the plugin outside the trusted
+folders, or the NuGet packages a C# plugin asks to download), as it is on a thread of its own and would stay over the question, which has
+no taskbar button to find it by; the steps that follow are then not shown. Python's pip question does not come at the start, it
+comes with the first run of a tool.
 
 The steps come in the order `CadAppHost.Run` does them, each with its place on the bar, which never goes back and moves by no
 timer:
@@ -1030,7 +1033,7 @@ A step the start skips is not shown and the bar goes on to the next. The fonts, 
 window is shown and are not steps. There is no start-up window for `--screenshot`, `--register` or `--unregister`, none in a
 test, and none for a presenter hosted in another program: `CadAppHost` reports the steps through
 `CadAppHost.StartProgress`, an `Action<CadStartStep>` that is null unless the app sets it, and `Program.Main` of OpenCAD2D gives it
-the `Report` of a `CadSplash`. A host of its own that wants a window of its own for the start takes the same callback.
+the `Report` of its start-up window. The first step is "Starting " and the host's `AppName`. A host of its own that wants a window of its own for the start takes the same callback.
 
 ### The icon and the file association
 

@@ -127,7 +127,8 @@ namespace OpenCAD2D.Wpf
         /// Gets or sets where <see cref="Run"/> reports the steps of the start, for a start-up window to show: starting, the ribbon
         /// and palettes, the settings, the plugins, Python, the drawing of the command line, Remote and the window, each with its
         /// place on the bar (<see cref="CadStartStep"/>), and last the end of the start, which comes when the window has drawn
-        /// its content or the start has handed its file to an app that is running. A step the start skips is not reported. Called
+        /// its content, when the start has handed its file to an app that is running, or when a question of the start (a plugin
+        /// outside the trusted folders, the packages of a C# plugin) makes the thread modal; steps after the end are not reported. A step the start skips is not reported. Called
         /// on the thread of <see cref="Run"/>, so a window that shows the steps takes them across to its own thread
         /// (<see cref="CadSplash.Report"/>). Null, the default, reports nothing, so a presenter hosted in another program, and a
         /// test, show no start-up window.
@@ -216,8 +217,13 @@ namespace OpenCAD2D.Wpf
             // opened from Explorer meanwhile is handed on; a start with a file that finds it taken hands the file over and ends.
             // A file handed over meanwhile is kept, not opened, until the window runs: a dialog of the start (the question of an
             // untrusted plugin) runs the messages and so the hand-over, long before the window and its view model exist.
-            var steps = new CadStartSteps(StartProgress);
+            var steps = new CadStartSteps(StartProgress, AppName);
             steps.Starting();
+
+            // A question of the start (a plugin outside the trusted folders, the NuGet packages of a C# plugin) is a dialog that makes
+            // this thread modal, and a start-up window on a thread of its own could hide it for good: the end of the start is
+            // reported then, so that the window is gone before the question is on screen.
+            ComponentDispatcher.EnterThreadModal += (s, e) => steps.Done();
             Dispatcher ui = Dispatcher.CurrentDispatcher;
             CadAppWindow window = null;
             MainViewModel model = null;

@@ -32,7 +32,6 @@
 
     <Border
         x:Name="Root"
-        MouseLeftButtonDown="OnHeaderDown"
         Background="{StaticResource GhBg}"
         BorderBrush="{StaticResource GhBorder}"
         BorderThickness="1"

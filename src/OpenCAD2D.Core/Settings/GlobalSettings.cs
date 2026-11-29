@@ -1811,7 +1811,7 @@ namespace OpenCAD2D
             private void Text(string group, string name, Action<string> set) => Take(group, name, e => set(e.Value));
 
             // The group of the main window is read whole: a file with a value of it missing or not valid keeps no placement.
-            private void ReadMainWindow()
+            internal void ReadMainWindow()
             {
                 XElement group = _root.Element("mainWindow");
 

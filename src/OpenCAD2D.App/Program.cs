@@ -16,6 +16,9 @@ namespace OpenCAD2D.App
     /// </summary>
     public static class Program
     {
+        /// <summary>The name of the app, in its start-up window, its title bar and its launch channel.</summary>
+        private const string AppName = "OpenCAD2D";
+
         /// <summary>The entry point.</summary>
         /// <param name="args">The command-line arguments.</param>
         /// <returns>The exit code.</returns>
@@ -27,7 +30,11 @@ namespace OpenCAD2D.App
 
             // The start-up window, at once and on a thread of its own, for a start that opens the window; none for --screenshot,
             // --register or --unregister. It closes when the main window has drawn, or when Run ends, whatever way.
-            using (CadSplash splash = CadAppHost.ShowsWindow(args) ? CadSplash.Start(GlobalSettings.DefaultPath) : null)
+            using (
+                CadSplash splash = CadAppHost.ShowsWindow(args)
+                    ? CadSplash.Start(GlobalSettings.DefaultPath, AppName)
+                    : null
+            )
             {
                 return Start(args, splash);
             }
@@ -39,7 +46,7 @@ namespace OpenCAD2D.App
             string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
             string folder = Path.Combine(appData, "OpenCAD2D");
 
-            var host = new CadAppHost("OpenCAD2D", folder) { EnablePython = true };
+            var host = new CadAppHost(AppName, folder) { EnablePython = true };
 
             if (splash != null)
             {
