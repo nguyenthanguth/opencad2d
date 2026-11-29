@@ -19,7 +19,7 @@ Older versions, from 2.1.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   they went. Deleting Layout1 leaves Layout2 on tab 2 and deleting that one Layout3 on tab 3; a Layout1 renamed Plan and deleted
   leaves Layout1 on tab 2; it was always Layout1, on tab 1. The names deleted are kept for the session by the document, not saved in
   the file, and an Undo of the delete takes its name back out (checked in the console: Layout1 deleted and the delete undone, a
-  later replacement may be named Layout1 again) and a Redo gives it again. The MCP tool delete_layout does the same.
+  later replacement may be named Layout1 again) and a Redo does not give it again (also checked there). The MCP tool delete_layout does the same.
 - **FIXED.** The recall list of the command line (Up and Down) keeps the last 500 lines typed; it grew by every line of a session,
   those of Remote, the MCP and scripts among them, and kept them all.
 - **FIXED.** Save As to another folder leaves the row of the file the drawing came from in the Drawings list (the full view), as the

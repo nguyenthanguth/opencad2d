@@ -190,7 +190,7 @@ namespace OpenCAD2D
 
         // The names of the layouts deleted in this session, letter case ignored, with how many deletes of the steps held name each, as
         // AutoCAD 2021 keeps them to name the layout that replaces the last sheet deleted; an undo takes the name of its step back out
-        // and a redo gives it again (see NoteLayoutDeleted). Not saved in the file; looked up and copied, never enumerated into a result.
+        // and a redo does not give it again (probed, see NoteLayoutDeleted). Not saved in the file; looked up and copied, never enumerated into a result.
         private readonly Dictionary<string, int> _layoutsDeleted = new Dictionary<string, int>(
             StringComparer.OrdinalIgnoreCase
         );

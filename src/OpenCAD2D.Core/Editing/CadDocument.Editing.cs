@@ -864,7 +864,8 @@ namespace OpenCAD2D
         /// <summary>
         /// Notes that a delete of a layout of the name succeeded: the name joins the names deleted in the session, as AutoCAD 2021
         /// keeps them, and goes with the step the delete is in, so that an Undo of it takes the name back out (probed: Layout1
-        /// deleted and the delete undone, Layout1 is named by the next replacement again) and a Redo gives it again. A delete in a
+        /// deleted and the delete undone, Layout1 is named by the next replacement again) and a Redo does not give it again (probed: the
+        /// delete redone, Layout1 is still named by the next replacement). A delete in a
         /// group is tied to the step the group makes, and taken back with the group where it fails.
         /// </summary>
         /// <param name="name">The name the layout had when it was deleted.</param>
@@ -900,17 +901,17 @@ namespace OpenCAD2D
             _groupLayoutsDeleted = null;
         }
 
-        /// <summary>Moves the names of the layouts a step deleted: out of the names deleted in the session when it is undone, in again when it is redone.</summary>
+        /// <summary>Takes the names of the layouts a step deleted out of the names deleted in the session when it is undone; a redo gives none again, as AutoCAD 2021 does not.</summary>
         private void MoveLayoutNames(CadUndoStep step, bool undo)
         {
-            if (step.LayoutsDeleted == null)
+            if (step.LayoutsDeleted == null || !undo)
             {
                 return;
             }
 
             foreach (string name in step.LayoutsDeleted)
             {
-                CountLayoutName(name, undo ? -1 : 1);
+                CountLayoutName(name, -1);
             }
         }
 
