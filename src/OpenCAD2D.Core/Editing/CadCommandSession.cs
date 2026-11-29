@@ -1167,6 +1167,11 @@ namespace OpenCAD2D
                 return false;
             }
 
+            if (window.HasValue)
+            {
+                RememberWindow(window.Value);
+            }
+
             var found = new List<string>();
 
             foreach (string handle in handles)
@@ -1970,6 +1975,7 @@ namespace OpenCAD2D
             DropSecondPoint();
             ClearGathering();
             ResetOptions();
+            _windowCorner = null;
             LastOutcome = outcome;
 
             if (cleared)

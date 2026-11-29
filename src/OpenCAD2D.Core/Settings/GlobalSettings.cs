@@ -424,7 +424,8 @@ namespace OpenCAD2D
         /// Gets or sets what the Recent Input of the Command menu offers, as AutoCAD's INPUTHISTORYMODE, 0 to 15 and 15 by
         /// default, kept on this machine as AutoCAD keeps it in the registry (not in the drawing: a drawing saved with it
         /// set has no such variable in its header): 2 the entries of the prompt's own kind, 4 those from other input, both for
-        /// 15; with neither the item is not shown. See <see cref="CadCommandSession.InputHistoryMode"/>.
+        /// 15; with neither the item is not shown. Bit 1 is said to be the history of the command line and dynamic input and bit 8
+        /// markers for the recent points; neither is built, and AutoCAD 2021's menu showed no difference for them.
         /// </summary>
         /// <exception cref="ArgumentOutOfRangeException">Thrown when the value is out of range.</exception>
         public int InputHistoryMode

@@ -947,6 +947,25 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(length - 10, shorter.GetDistanceAtParameter(shorter.EndParam), 3);
         }
 
+        // AutoCAD 2021 (console, the same spline): Percent 150 and Total 300 run the end on and are refused as Delta 10 is.
+        [Theory]
+        [InlineData("P", "150")]
+        [InlineData("T", "300")]
+        public void LengthenPercentOrTotalOfASplineThatWouldRunOn_SaysCannotLengthenThisObject(
+            string mode,
+            string value
+        )
+        {
+            CadDocument document = InModel(AnOpenSpline());
+            string before = document.Database.ToText();
+
+            CadCommandSession session = Start(document, "LEN", mode, value, P(0, 0));
+
+            Assert.Contains("Cannot LENGTHEN this object.", session.History);
+            Assert.DoesNotContain(session.History, l => l.StartsWith("Cannot lengthen", StringComparison.Ordinal));
+            Assert.Equal(before, document.Database.ToText());
+        }
+
         // AutoCAD 2021 (console): EXTEND of a lightweight polyline (0,0) (10,0) (10,0) with an edge at x = 20 says "Object does
         // not intersect an edge." and leaves it as it is, where the same polyline without the repeat runs on to (20,0).
         [Fact]

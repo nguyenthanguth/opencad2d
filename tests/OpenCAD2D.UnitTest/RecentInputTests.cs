@@ -101,7 +101,7 @@ namespace OpenCAD2D.UnitTest
         {
             // AutoCAD 2021 (window): radii 10, 25, 10 list 10.0000, 25.0000; 10, 10.0, 7.12345 list 7.1235, 10.0000.
             CadCommandSession session = Started("CIRCLE", "0,0", "10", "CIRCLE", "0,0", "25", "CIRCLE", "0,0", "10.0");
-            session.InputHistoryMode = 2;
+            session.InputHistoryModeSource = () => 2;
             Run(session, "CIRCLE", "0,0");
 
             Assert.Equal(new[] { "10.0000", "25.0000" }, session.RecentInput);
@@ -142,14 +142,13 @@ namespace OpenCAD2D.UnitTest
         {
             // AutoCAD 2021 (window, E1 to E3): CIRCLE 5,0 radius 7 then CIRCLE 5,0 offered 7 then, after a line, the others; OFFSET,
             // with nothing of its own, offered one list, the radius among the others; after 3 typed at OFFSET, CIRCLE
-            // offered 7, a line, then 3 and the distance of 5,0. (OFFSET's distance prompt is a prompt for a point here, so
-            // FILLET's radius stands for it.)
+            // offered 7, a line, then 3 and the distance of 5,0.
             CadCommandSession session = Started("CIRCLE", "5,0", "7", "CIRCLE", "5,0");
 
             Assert.Equal(new[] { "7.0000", "5.0000" }, session.RecentInput);
             Assert.Equal(1, session.RecentInputOwnCount);
 
-            Run(session, Esc, "FILLET", "R");
+            Run(session, Esc, "OFFSET");
 
             Assert.Equal(new[] { "7.0000", "5.0000" }, session.RecentInput);
             Assert.Equal(0, session.RecentInputOwnCount);
@@ -158,6 +157,75 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Equal(new[] { "7.0000", "3.0000", "5.0000" }, session.RecentInput);
             Assert.Equal(1, session.RecentInputOwnCount);
+        }
+
+        [Fact]
+        public void OffsetsDistancePrompt_OffersTheDistances_AndChoosingOneFeedsTheNumber()
+        {
+            // AutoCAD 2021 (window, E2): OFFSET asked for its distance offered the distances, the radius typed at CIRCLE among them.
+            CadCommandSession session = Started("CIRCLE", "5,0", "7", Esc, "OFFSET");
+
+            Assert.StartsWith("Specify offset distance", session.PromptText, StringComparison.Ordinal);
+            Assert.Equal(new[] { "7.0000", "5.0000" }, session.RecentInput);
+            Assert.True(session.FeedRecentInput(0));
+            Assert.StartsWith("Select object to offset", session.PromptText, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void ThePointsAPromptThatFollowsTheCursorIsAnsweredWith_AreNotKept()
+        {
+            // SKETCH's pen moves and REVCLOUD Freehand's cursor are answered with a point at each move of the mouse.
+            CadCommandSession session = Started("LINE", "1,1", "@10,0", Esc, "SKETCH", P(100, 100));
+
+            for (int i = 1; i <= 10; i++)
+            {
+                Run(session, P(100 + i, 100));
+            }
+
+            Run(session, Enter, Esc, "LINE");
+
+            Assert.Equal(new[] { "100.0000,100.0000", "11.0000,1.0000", "1.0000,1.0000" }, session.RecentInput);
+        }
+
+        [Fact]
+        public void TheCornersOfAWindowAtSelectObjects_AreKept_TheSecondNewest()
+        {
+            // AutoCAD 2021 (window, runSEL): a window picked in MOVE gave 11.7102,-8.9154 (the second corner) then -15.6275,8.5487.
+            CadCommandSession session = Started("MOVE");
+            var box = new DisplayBox(-15.6275, -8.9154, 11.7102, 8.5487);
+
+            Assert.True(session.StartWindow(P(-15.6275, 8.5487)));
+            Assert.True(session.EndWindow());
+            Assert.True(session.FeedSelection(new[] { "A1" }, box, true));
+            Run(session, Enter);
+
+            Assert.StartsWith("Specify base point", session.PromptText, StringComparison.Ordinal);
+            Assert.Equal(new[] { "11.7102,-8.9154", "-15.6275,8.5487" }, session.RecentInput);
+        }
+
+        [Fact]
+        public void ABoxDraggedAtSelectObjects_KeepsItsLowerLeftAndUpperRightCorners()
+        {
+            CadCommandSession session = Started("MOVE");
+
+            session.FeedSelection(new[] { "A1" }, new DisplayBox(-15.0, -9.0, 12.0, 8.0), true);
+            Run(session, Enter);
+
+            Assert.Equal(new[] { "12.0000,8.0000", "-15.0000,-9.0000" }, session.RecentInput);
+        }
+
+        [Fact]
+        public void WhatAProgramFeeds_IsNotKept_AsWhatAScriptFeeds()
+        {
+            // A Remote client, a tool of Python and the MCP feed through FeedForProgram.
+            CadCommandSession session = Started("LINE");
+
+            Assert.True(session.FeedForProgram(() => session.Feed("1,1")));
+            Assert.True(session.FeedForProgram(() => session.Feed(P(2, 2))));
+            Assert.Empty(session.RecentInput);
+
+            Run(session, "3,3");
+            Assert.Equal(new[] { "3.0000,3.0000" }, session.RecentInput);
         }
 
         [Theory]
@@ -172,7 +240,7 @@ namespace OpenCAD2D.UnitTest
             // AutoCAD 2021 (window): CIRCLE 0,0 10, then LINE 1,1 2,2, then CIRCLE 3,3. Mode 0, 1 and 8 show no Recent Input;
             // 2 the radius typed alone; 4 the radius with the distances, newest first, one list; 15 the radius, a line, the distances.
             CadCommandSession session = Started("CIRCLE", "0,0", "10", "LINE", "1,1", "2,2", Enter, "CIRCLE", "3,3");
-            session.InputHistoryMode = mode;
+            session.InputHistoryModeSource = () => mode;
 
             Assert.Equal(count, session.RecentInput.Count);
             Assert.Equal(own, session.RecentInputOwnCount);
@@ -202,7 +270,7 @@ namespace OpenCAD2D.UnitTest
         {
             // AutoCAD 2021 (window): points typed at LINE show at its next point with 2, 4 and 15, and are hidden with 0, 1 and 8.
             CadCommandSession session = Started("LINE", "0,0", "1,1", "2,2");
-            session.InputHistoryMode = mode;
+            session.InputHistoryModeSource = () => mode;
 
             Assert.Equal(count, session.RecentInput.Count);
         }

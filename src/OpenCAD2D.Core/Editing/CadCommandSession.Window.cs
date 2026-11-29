@@ -47,6 +47,7 @@ namespace OpenCAD2D
                 return StartWindowInSelection(corner);
             }
 
+            RememberPoint(corner);
             _windowCommand = new CadCommand("SELECT", c => WindowBody(c, corner));
             Run(_windowCommand, Array.Empty<string>());
             return true;
@@ -104,6 +105,8 @@ namespace OpenCAD2D
                 return false;
             }
 
+            RememberPoint(corner);
+            _windowCorner = corner;
             _windowAfter = Prompt.Text;
             _windowInSelection = true;
             _windowWritten = false;

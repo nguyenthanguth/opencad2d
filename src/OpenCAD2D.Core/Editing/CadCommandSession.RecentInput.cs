@@ -56,17 +56,25 @@ namespace OpenCAD2D
 
         private long _recentOrder;
 
-        // Whether the answers now given come from a script (the SCRIPT command), which AutoCAD does not keep.
+        // Whether the answers now given come from a script (the SCRIPT command) or from a program (a Remote client, a tool of
+        // Python or the MCP), which AutoCAD does not keep either.
         private bool _scriptFeeding;
 
-        /// <summary>
-        /// Gets or sets AutoCAD's INPUTHISTORYMODE, 0 to 15, 15 as AutoCAD 2021 starts, which says what <see cref="RecentInput"/>
-        /// offers: bit 2 the entries of the prompt's own kind (the numbers the command itself was given at a prompt of that kind),
-        /// bit 4 the entries from other input (numbers other commands were given and the distance or angle of each point from the
-        /// origin); with neither, 0, 1 and 8 among them, nothing is offered. The points are one list for every command, shown
-        /// with 2 or 4. What bits 1 and 8 do is not known: AutoCAD 2021's menu showed no difference for them.
-        /// </summary>
-        public int InputHistoryMode { get; set; } = 15;
+        private bool _programFeeding;
+
+        // The first corner of the window being asked at Select objects, for the corner opposite it that the box gives.
+        private GeoPoint2? _windowCorner;
+
+        // The host's INPUTHISTORYMODE, read each time the list is made; 15 where the host gives none.
+        internal Func<int> InputHistoryModeSource { get; set; } = () => 15;
+
+        // AutoCAD's INPUTHISTORYMODE as the host has it, 0 to 15, 15 as AutoCAD 2021 starts: bit 2 offers the entries of the
+        // prompt's own kind (the numbers the command itself was given at a prompt of that kind), bit 4 those from other input
+        // (numbers other commands were given and the distance or angle of each point from the origin); with neither, 0, 1 and
+        // 8 among them, nothing is offered. The points are one list for every command, shown with 2 or 4. Bit 1 is said to be the
+        // history of the command line and dynamic input, and bit 8 markers for the recent points: neither is built, and the
+        // window's menu showed no difference for them.
+        private int InputHistoryMode => InputHistoryModeSource();
 
         /// <summary>
         /// Gets the answers the prompt waiting is offered again, the newest first and each once, 20 at most: at a prompt for a
@@ -76,7 +84,9 @@ namespace OpenCAD2D
         /// a prompt of that kind by the command running (<see cref="RecentInputOwnCount"/> of them), then those of other
         /// commands and, for a distance or an angle, the distance of each point given from the origin or its angle, newest
         /// first. Nothing is offered at Select objects, nor for what a script, a routine of AutoLISP or a menu macro answered,
-        /// nor where <see cref="InputHistoryMode"/> offers none; empty too where no command runs. After LINE's 0,0 then 100,0 the
+        /// nor where INPUTHISTORYMODE offers none, nor for the points a prompt that follows the cursor (SKETCH, REVCLOUD's
+        /// Freehand) is answered with; empty too where no command runs. A point is kept in the coordinates of the UCS current when
+        /// it was given; whether AutoCAD keeps it in the UCS or the world's is not known. After LINE's 0,0 then 100,0 the
         /// next point offers 100.0000,0.0000 and 0.0000,0.0000, and CIRCLE's radius prompt, after a centre 2,2, 2.8284.
         /// </summary>
         public IReadOnlyList<string> RecentInput => OfferedInput(out _);
@@ -85,7 +95,7 @@ namespace OpenCAD2D
         /// Gets how many entries at the head of <see cref="RecentInput"/> are the command's own, which AutoCAD 2021 sets apart from
         /// the others by a line; 0 where the list has no such line.
         /// </summary>
-        public int RecentInputOwnCount
+        internal int RecentInputOwnCount
         {
             get
             {
@@ -116,7 +126,7 @@ namespace OpenCAD2D
                 return new List<string>();
             }
 
-            CadPromptKind kind = Prompt.Kind;
+            CadPromptKind kind = Prompt.TakesDistance ? CadPromptKind.Distance : Prompt.Kind;
 
             if (kind == CadPromptKind.Point)
             {
@@ -206,7 +216,31 @@ namespace OpenCAD2D
         }
 
         /// <summary>Whether what is answered now is not kept: it comes from a point modifier, a routine of AutoLISP, a menu macro or a script.</summary>
-        private bool InputIsUnrecorded => _refeeding || _lispFeeding || _macroFeeding || _scriptFeeding;
+        private bool InputIsUnrecorded =>
+            _refeeding
+            || _lispFeeding
+            || _macroFeeding
+            || _scriptFeeding
+            || _programFeeding
+            || (Prompt != null && Prompt.Tracks);
+
+        /// <summary>Runs what a program feeds the session, a Remote client, a tool or the MCP, none of which Recent Input keeps.</summary>
+        /// <param name="feed">What feeds the session.</param>
+        /// <returns>What it returned.</returns>
+        internal bool FeedForProgram(Func<bool> feed)
+        {
+            bool was = _programFeeding;
+            _programFeeding = true;
+
+            try
+            {
+                return feed();
+            }
+            finally
+            {
+                _programFeeding = was;
+            }
+        }
 
         /// <summary>Keeps an answer given at the prompt: a point, however it was given, or a number typed at a prompt for a distance, an angle or a whole number.</summary>
         private void RememberAnswer(CadInput input, GeoPoint2? point)
@@ -222,10 +256,20 @@ namespace OpenCAD2D
                 return;
             }
 
-            CadPromptKind kind = Prompt.Kind;
+            CadPromptKind kind = Prompt.TakesDistance ? CadPromptKind.Distance : Prompt.Kind;
+            DxfDatabase database = Document.Database;
+
+            // A prompt for a point that takes a distance (OFFSET's) is answered with it as text.
+            bool number =
+                input.Kind == CadInputKind.Number
+                || (
+                    Prompt.TakesDistance
+                    && input.Kind == CadInputKind.Text
+                    && CadUnits.TryLength((input.Text ?? string.Empty).Trim(), database.Lunits, out _)
+                );
 
             if (
-                input.Kind != CadInputKind.Number
+                !number
                 || string.IsNullOrWhiteSpace(input.Text)
                 || (kind != CadPromptKind.Distance && kind != CadPromptKind.Angle && kind != CadPromptKind.Integer)
             )
@@ -237,6 +281,30 @@ namespace OpenCAD2D
             string command = Current?.Name;
             _recent.RemoveAll(e => e.Kind == kind && e.Command == command && e.Text == text);
             Keep(new RecentEntry(kind, text, command, null, ++_recentOrder, 0));
+        }
+
+        /// <summary>
+        /// Keeps the corners of a box that took objects at Select objects: the corner opposite the first corner asked, where the
+        /// window was asked at the prompt, else the lower left and the upper right of a box dragged (its own two corners are not
+        /// told to the session).
+        /// </summary>
+        private void RememberWindow(DisplayBox box)
+        {
+            if (_windowCorner.HasValue)
+            {
+                GeoPoint2 first = _windowCorner.Value;
+                _windowCorner = null;
+                RememberPoint(
+                    new GeoPoint2(
+                        Math.Abs(first.X - box.MinX) <= Math.Abs(first.X - box.MaxX) ? box.MaxX : box.MinX,
+                        Math.Abs(first.Y - box.MinY) <= Math.Abs(first.Y - box.MaxY) ? box.MaxY : box.MinY
+                    )
+                );
+                return;
+            }
+
+            RememberPoint(new GeoPoint2(box.MinX, box.MinY));
+            RememberPoint(new GeoPoint2(box.MaxX, box.MaxY));
         }
 
         /// <summary>Keeps a point given in the drawing, typed or picked, the newest first; a point given again moves to the top.</summary>

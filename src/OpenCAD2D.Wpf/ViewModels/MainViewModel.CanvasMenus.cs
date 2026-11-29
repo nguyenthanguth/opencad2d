@@ -239,7 +239,6 @@ namespace OpenCAD2D.Wpf
                 new CadMenuItemViewModel("Enter", Enter, accessKey: 'E'),
                 new CadMenuItemViewModel("Cancel", Escape, accessKey: 'C'),
             };
-            session.InputHistoryMode = _settings.InputHistoryMode;
             IReadOnlyList<string> recent = session.RecentInput;
 
             // The answers given before at prompts of this kind, newest first, as AutoCAD fills Recent Input as it runs; the

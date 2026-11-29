@@ -10,10 +10,13 @@ Older versions, from 2.1.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   objects (it offered "Selection set (2 items)"). A radius, offset or other distance prompt lists the distances typed at that
   command first, then, after a line, those typed at other commands and the distance of each point from the origin (CIRCLE 2,2 then
   the radius prompt offers 2.8284), and an angle prompt the same with the angles of the points. Input from a script, a LISP
-  `(command)` and a menu macro is not kept, as in AutoCAD.
+  `(command)` and a menu macro is not kept, as in AutoCAD, nor what a Remote client, a tool of Python or the MCP feeds, nor the
+  points SKETCH and REVCLOUD Freehand take from each move of the mouse. OFFSET's distance prompt keeps and offers the distances
+  typed at it, as AutoCAD does (it offered points). The corners of a window made at Select objects are kept like any point.
 - **NEW.** The INPUTHISTORYMODE variable, 0 to 15 and 15 as AutoCAD 2021 starts, kept in the settings of this machine: 2 offers the
   entries of the prompt's own kind, 4 those from other input in one list, 15 both with a line between, and 0, 1 or 8 hide Recent
-  Input. What bits 1 and 8 do is not known (AutoCAD 2021's menu shows no difference for them).
+  Input. Bit 1 is said to be the history of the command line and dynamic input and bit 8 markers for the recent points; neither is
+  built, and AutoCAD 2021's menu shows no difference for them.
 - **FIXED.** LENGTHEN Dynamic refuses an open lightweight polyline, an old-style 2D polyline, a 3D polyline and a spline with
   `Cannot LENGTHEN this object by dynamic point.` and asks the next object, as AutoCAD 2021 does (checked in its window); it ran the
   end on of a polyline. A closed polyline, a circle, a whole ellipse, a ray, a construction line and a text say `Cannot LENGTHEN this
@@ -59,10 +62,9 @@ Older versions, from 2.1.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 - **NEW.** LENGTHEN works on an old-style 2D POLYLINE and a 3D polyline (it said `Cannot lengthen this object.`): lengthening keeps
   the handle, shortening makes a new object, both as AutoCAD 2021 does; the end of (0, 0, 0), (10, 0, 0), (10, 10, 5) given
   Delta 3 goes to (10, 12.6833, 6.3416).
-- **FIXED.** LENGTHEN Delta and EXTEND of a polyline whose last segment has no length (a vertex given twice, as FILLET Polyline
-  leaves one) no longer fail with `Cannot normalize a zero-length vector.` and undo the objects lengthened before it: Delta says
-  `Cannot lengthen this object: its end segment has no length.` and asks the next object, and EXTEND says `Object does not intersect
-  an edge.`, as AutoCAD 2021 does for EXTEND.
+- **FIXED.** EXTEND of a polyline whose last segment has no length (a vertex given twice, as FILLET Polyline leaves one) no longer
+  fails with `Cannot normalize a zero-length vector.` and undoes the objects extended before it: it says `Object does not intersect
+  an edge.` and asks the next object, as AutoCAD 2021 does.
 - **FIXED.** `entmod` of a CIRCLE with a negative radius writes `Invalid circle radius (-5.0000) defaulted to 1.0000.` and sets the
   radius to 1, and an ARC, with `entmake` too, the same with `arc`, as AutoCAD 2021 does (the radius stayed -5).
 - **FIXED.** DIESEL (a DieselExpression field, `(menucmd "M=...")`) writes AutoCAD's words where a call cannot be worked out, each with
