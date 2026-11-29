@@ -427,40 +427,53 @@ while the maintainer is away). Release 2.2.0 after the four batches.
 
 ### Q2. AutoCAD wording, small parity, clean-up
 
-- [ ] 10. UNDO Control One: the second U after a REDO says "Everything has been undone".
+- [x] 10. UNDO Control One: the second U after a REDO says "Everything has been undone".
       - Now: UndoSteps (CadCommands.Edit.cs:1406) writes it whenever no step is left; AutoCAD's transcript says "Nothing
         to undo" in that case, but "Everything has been undone" right after UNDO C O.
       - Fix: first find AutoCAD's rule with more accoreconsole transcripts (LINE, U, REDO, U, U; and UNDO C O, U, U), then
         match it. If no clear rule shows, leave it and note the transcripts.
+      DONE 2026-11-30 (plan/Q2; transcripts .claude/tmp/q2acad): "Everything has been undone" once, then
+      "Nothing to undo"; Control One/None throws the list away; UNDO Back follows. Parked: REDO after a U that undid
+      nothing should say "REDO must immediately follow the U or UNDO command." (t1, t8, p5).
 - [ ] 11. `<>` defaults missing.
       - Now: "Enter a page setup name" (CadCommands.Plot.cs:169) and the plot style table prompt with no table show no
         `<>`; AutoCAD writes `<>` (`Enter plot style table name or [?] (enter . for none) <>:`).
       - Fix: add the empty default as AutoCAD shows it, checked in accoreconsole for each prompt.
-- [ ] 12. Attach (XATTACH and friends) wording not checked.
+- [x] 12. Attach (XATTACH and friends) wording not checked.
       - Now: the Attach dialog refuses a non-numeric point, angle or scale with our own words ("The scale must be a
         number." in AttachReferenceViewModel).
       - Fix: take AutoCAD's words from the GUI or the help pages (acad.exe probe) and use them.
+      DONE 2026-11-30 (plan/Q2): "Invalid insertion point.", "Invalid rotation setting.", the xref
+      dialog's "Invalid scale factor. Please enter non-zero numbers." and the image/PDF dialogs' "Invalid scale factor.".
 - [ ] 13. Block base point stored as AutoCAD does.
       - Now: MakeBlock stores the block's Origin = the base point and the objects at their world places; AutoCAD stores
         (0,0,0) and the objects moved by minus the base point. Same look, other DXF.
       - Fix: move the clones by minus the base point and store (0,0,0) in BLOCK, -BLOCK, WBLOCK+Convert and ATTREDEF;
         the INSERT goes at the base point. Check against AutoCAD's DXF of the same BLOCK.
       - Test: BLOCK at base 105,50: record origin 0,0,0, a line's start moved by -105,-50, the drawing looks the same.
-- [ ] 18. CHANGE with ORTHOMODE ignores the isometric snap (SNAPSTYL 1).
+- [x] 18. CHANGE with ORTHOMODE ignores the isometric snap (SNAPSTYL 1).
       - Fix: read SNAPSTYL/SNAPISOPAIR as SNAPANG is read and snap to the isoplane's axes. Test per isoplane.
-- [ ] 19. OFFSET's side test (`Way`, Offset.cs:404-441) steps only past zero-length end segments.
+      DONE 2026-11-30 (plan/Q2): AutoCAD's oblique rule per isoplane, 16 transcript cases. Parked: the
+      cursor's ortho in an isometric snap still squares the point.
+- [x] 19. OFFSET's side test (`Way`, Offset.cs:404-441) steps only past zero-length end segments.
       - Fix: also skip an interior vertex given twice. Test: a polyline with a repeated middle vertex, offset through a
         point near it: the copy goes to the point's side.
-- [ ] 22. A window opened by a Remote, MCP or Python request while a DCL dialog is up stays usable.
+      DONE 2026-11-30 (plan/Q2): Way scans from the point's parameter; AutoCAD's corners asserted.
+- [x] 22. A window opened by a Remote, MCP or Python request while a DCL dialog is up stays usable.
       - Now: `CadAppRemoteHost.Invoke` checks only `IsSaving`, so a request dispatched into the DCL dialog's frame that
         opens a palette or dialog leaves it enabled.
       - Fix: while a DCL dialog is up, switch off windows the request opens (or have Invoke wait for the dialog as it waits
         for a save). Test without a window: the host's state says the request waits until the dialog closes.
-- [ ] 25. RemoteServerRestartTests swaps the global log writer outside a collection.
+      DONE 2026-11-30 (plan/Q2): while a DCL dialog is up a new or waiting Remote/MCP/Python
+      request is refused at once ("OpenCAD2D is busy: a dialog is open in the app. Close it and try again."); a save is
+      still waited for; a running tool's own feeds are not refused.
+- [x] 25. RemoteServerRestartTests swaps the global log writer outside a collection.
       - Fix: put the class in `[Collection(ViewerSpeedCollection.Name)]`.
-- [ ] 26. CadImageCache `Entry.Pin` makes a new `WeakReference<Scene>` on every fetch (CadImageCache.cs:354-360).
+      DONE 2026-11-30 (plan/Q2).
+- [x] 26. CadImageCache `Entry.Pin` makes a new `WeakReference<Scene>` on every fetch (CadImageCache.cs:354-360).
       - Fix: reuse the entry's WeakReference when the scene already has one; allocate only for a new scene.
       - Check: results unchanged; a count of allocations per frame in a test.
+      DONE 2026-11-30 (plan/Q2): the scene's WeakReference is reused; timings unchanged.
 
 ### Q3. AutoCAD GUI checks (acad.exe, our PID only, never the maintainer's AutoCAD)
 

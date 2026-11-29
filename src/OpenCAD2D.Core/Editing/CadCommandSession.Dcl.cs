@@ -15,6 +15,9 @@ namespace OpenCAD2D
         /// </summary>
         internal IDclHost DclHost { get; set; }
 
+        /// <summary>Gets whether a routine of this session waits in <c>start_dialog</c>: a dialog is up, from before its window opens to after it closes.</summary>
+        internal bool HasDclDialogUp => _lisp != null && _lisp.RunningDialogs > 0;
+
         /// <summary>Gets the DCL files this document's routines loaded, by the ids <c>load_dialog</c> gave.</summary>
         internal DclLibrary DclLibrary => _dclLibrary ?? (_dclLibrary = new DclLibrary(DclSearchFolders));
 

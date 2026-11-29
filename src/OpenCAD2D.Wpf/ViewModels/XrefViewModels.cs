@@ -1196,12 +1196,12 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Writes what the dialog holds into the request and says what it was closed with. A number still as the box first
-        /// showed it is the request's own number, not the shown text read back. A scale typed as 0 is refused as AutoCAD
-        /// does: nothing is written, the request keeps its action, <see cref="Error"/> says "Value must be positive and
-        /// nonzero.", and the result is false. A scale box that holds no number ("2,5x", an empty box) is refused the same way,
-        /// <see cref="Error"/> saying "The scale must be a number.", rather than read as 1. The insertion point
-        /// boxes and the angle box are refused the same way, with "The insertion point must be numbers." and "The rotation must
-        /// be a number.", rather than read as 0, unless that one is asked on the command line.
+        /// showed it is the request's own number, not the shown text read back. A scale typed as 0, or a scale box that holds no
+        /// number ("2,5x", an empty box), is refused in the words of AutoCAD's own dialogs: nothing is written, the request
+        /// keeps its action, <see cref="Error"/> says "Invalid scale factor. Please enter non-zero numbers." for an external
+        /// reference and "Invalid scale factor." for an image or a PDF, and the result is false, rather than read as 1. The
+        /// insertion point boxes and the angle box are refused the same way, with "Invalid insertion point." and "Invalid rotation
+        /// setting.", rather than read as 0, unless that one is asked on the command line.
         /// </summary>
         /// <param name="action">OK or Cancel.</param>
         /// <returns>False where OK was refused and the dialog stays open; true otherwise.</returns>
@@ -1216,15 +1216,9 @@ namespace OpenCAD2D.Wpf
                 double y = own ? x : Scale(_scaleY, _shownScaleY, x, ref zero, ref unread);
                 double z = own ? x : Scale(_scaleZ, _shownScaleZ, x, ref zero, ref unread);
 
-                if (unread && !Request.SpecifyScaleOnScreen)
+                if ((unread || zero) && !Request.SpecifyScaleOnScreen)
                 {
-                    Refuse("The scale must be a number.");
-                    return false;
-                }
-
-                if (zero && !Request.SpecifyScaleOnScreen)
-                {
-                    Refuse("Value must be positive and nonzero.");
+                    Refuse(IsXref ? "Invalid scale factor. Please enter non-zero numbers." : "Invalid scale factor.");
                     return false;
                 }
 
@@ -1235,7 +1229,7 @@ namespace OpenCAD2D.Wpf
 
                 if (!pointRead && !Request.SpecifyPointOnScreen)
                 {
-                    Refuse("The insertion point must be numbers.");
+                    Refuse("Invalid insertion point.");
                     return false;
                 }
 
@@ -1243,7 +1237,7 @@ namespace OpenCAD2D.Wpf
 
                 if (!angleRead && !Request.SpecifyRotationOnScreen)
                 {
-                    Refuse("The rotation must be a number.");
+                    Refuse("Invalid rotation setting.");
                     return false;
                 }
 

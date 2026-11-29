@@ -49,12 +49,21 @@ namespace OpenCAD2D
         /// <summary>Gets or sets UNDO Control Layer, the layer dialog's operations combined; kept and shown, false until set, as AutoCAD 2021 reads it on the machine measured.</summary>
         internal bool UndoLayer { get; set; }
 
+        /// <summary>
+        /// Gets or sets whether U has told that the undo list is at its beginning ("Everything has been undone"), or the list was
+        /// thrown away by UNDO Control One or None: U then says "Nothing to undo" and not the same words again, until REDO puts a
+        /// step again. AutoCAD 2021 says it once: U twice on a drawing with no step writes "Everything has been undone" and then
+        /// "Nothing to undo", and so does the U that finds nothing left after the steps were taken back one at a time.
+        /// </summary>
+        internal bool UndoListEnded { get; set; }
+
         /// <summary>Gets whether UNDO BEgin has opened a group that UNDO End has not closed.</summary>
         internal bool IsUndoGroupOpen => _undoGroup != 0;
 
         /// <summary>
         /// Sets what UNDO Control keeps. None and One drop the steps made so far (they cannot be undone, nor can those made while
-        /// None is on once All is back) and turn Auto off; All turns it on, as AutoCAD 2021 shows it.
+        /// None is on once All is back) and turn Auto off, and U says "Nothing to undo" at once (<see cref="UndoListEnded"/>); All turns
+        /// Auto on, as AutoCAD 2021 shows it.
         /// </summary>
         /// <param name="control">The control.</param>
         internal void SetUndoControl(CadUndoControl control)
@@ -62,6 +71,11 @@ namespace OpenCAD2D
             if (control != CadUndoControl.All || _undoControl == CadUndoControl.None)
             {
                 _undoLimit = _position;
+            }
+
+            if (control != CadUndoControl.All)
+            {
+                UndoListEnded = true;
             }
 
             _undoControl = control;

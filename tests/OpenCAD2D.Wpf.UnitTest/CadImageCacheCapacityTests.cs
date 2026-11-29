@@ -103,6 +103,83 @@ namespace OpenCAD2D.Wpf.UnitTest
             }
         }
 
+        // The weak references the pictures of one file hold their scenes by, read from the cache's private entry.
+        private static object[] PinReferences(string path)
+        {
+            Type cache = typeof(CadImageCache);
+            var entries = (System.Collections.IDictionary)
+                cache
+                    .GetField(
+                        "Entries",
+                        System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static
+                    )
+                    .GetValue(null);
+            var found = new System.Collections.Generic.List<object>();
+
+            lock (cache
+                .GetField("Lock", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
+                .GetValue(null))
+            {
+                foreach (System.Collections.DictionaryEntry pair in entries)
+                {
+                    if (!((string)pair.Key).StartsWith(path + "|", StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+
+                    var pins = (System.Collections.IEnumerable)
+                        pair
+                            .Value.GetType()
+                            .GetField(
+                                "_pins",
+                                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance
+                            )
+                            .GetValue(pair.Value);
+
+                    foreach (object pin in pins)
+                    {
+                        found.Add(pin.GetType().GetProperty("Key").GetValue(pin, null));
+                    }
+                }
+            }
+
+            return found.ToArray();
+        }
+
+        [Fact]
+        public void ASceneAskingForThePictureFrameAfterFrame_KeepsTheOneWeakReferenceItFirstMade()
+        {
+            string folder = Folder();
+
+            try
+            {
+                string path = Picture(folder, 60);
+
+                using (var canvas = new CadImageCache.Scene())
+                {
+                    CadImageCache.BeginPass(canvas);
+                    CadImageCache.Get(path, 91, true, canvas);
+                    object[] first = PinReferences(path);
+                    Assert.Single(first);
+
+                    // Fifty more frames of a pan: the pin is renewed for each, and no new weak reference is made for it.
+                    for (int frame = 0; frame < 50; frame++)
+                    {
+                        CadImageCache.BeginPass(canvas);
+                        CadImageCache.Get(path, 91, true, canvas);
+                    }
+
+                    object[] later = PinReferences(path);
+                    Assert.Single(later);
+                    Assert.Same(first[0], later[0]);
+                }
+            }
+            finally
+            {
+                Directory.Delete(folder, true);
+            }
+        }
+
         [Fact]
         public void APlotOrPreviewBetweenTwoFramesOfTheCanvas_DoesNotLetGoThePicturesOfTheCanvasScene()
         {

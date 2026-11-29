@@ -584,7 +584,7 @@ OFFSET Through a point past an end of an open arc, ellipse, polyline or spline m
 AutoCAD 2021 does, not to the end or to the circle: on the arc of radius 10 about (0, 0) from 30 to 100 degrees, Through (12, -6)
 gives the arc of radius 7.3923 (12 cos 30 degrees less 6 sin 30 degrees), and on the polyline (0, 0), (10, 0), (10, 10), Through
 (12, 14) gives (0, -2), (12, -2), (12, 10). Where the nearest place of the curve is a vertex inside it, or the point stands
-beside the curve, the distance is the usual one. A polyline whose end vertex is given twice, as FILLET Polyline leaves one after an arc, is taken by the way of its nearest segment that has a length, so the copy goes to the side of the point as it does without the repeat. FILLET Polyline and RECTANG Fillet whose radius uses a whole side (5 on a square of
+beside the curve, the distance is the usual one. A polyline whose end vertex is given twice, as FILLET Polyline leaves one after an arc, is taken by the way of its nearest segment that has a length (the one after the vertex, else the one before), so the copy goes to the side of the point as it does without the repeat; a vertex given twice in the middle is taken the same way. FILLET Polyline and RECTANG Fillet whose radius uses a whole side (5 on a square of
 10) keep the two vertices at each seam, one for the end of one arc and one for the start of the next, as AutoCAD 2021 keeps them.
 Esc in the middle of MLINE makes nothing: AutoCAD 2021 adds the multiline to the drawing only when the command ends (its
 drawing holds no entity while MLINE asks the next point), and the presenter does the same; the console cannot send Esc, so this
@@ -2972,14 +2972,15 @@ Layer = No` (Yes once Combine and Layer were answered Yes; AutoCAD 2021 on the m
 asking again; Mark puts a mark in the history of steps, marks stacking, and Back takes the steps back down to the latest mark and
 uses it up, `Mark encountered`, the next Back going to the mark before it; Back asks `This will undo everything. OK? <Y>` where no
 mark is left, as it does for a mark whose step an undo has taken back, which is gone. The names of the steps UNDO, U and Back take back stand
-on one line, `LINE LINE` for `UNDO 2`, and `Everything has been undone` follows where it ran out of steps. BEgin makes the
+on one line, `LINE LINE` for `UNDO 2`, and `Everything has been undone` follows where it ran out of steps; it is said once, and
+the next U says `Nothing to undo` until REDO puts a step again, and so does Back (it asks `This will undo everything. OK? <Y>` and says `Nothing to undo`). BEgin makes the
 commands that follow, to End, one group: U and REDO take it whole and write `GROUP LINE CIRCLE LINE` for the steps in the
 order they were made; U inside an open group takes one step of it, and a second BEgin closes the group open and starts a new
 one; End with no group open says nothing. Control asks `Enter an UNDO control option [All/None/One/Combine/Layer] <All>:`:
 None turns U off (`U command disabled.  Use UNDO command to turn it on`) and REDO off (`REDO command disabled. Use UNDO C to
 turn it on.`), and UNDO then asks that option alone, Enter being All; One keeps the last command alone, UNDO asking `Enter an
 option [Control] <1>:` (`Requires an integer value 1, or option keyword.` to anything but 1 and Control), U writing
-`Everything has been undone` after it, and REDO putting a step just undone back (`Everything has been redone`), saying `Nothing to redo` for one undone before One was set, which setting One forgets; the steps
+`Everything has been undone` after it and `Nothing to undo` for every U after that (setting One or None throws the list away, so the next U says it at once), and REDO putting a step just undone back (`Everything has been redone`), saying `Nothing to redo` for one undone before One was set, which setting One forgets; the steps
 made before None or One was set, and while None was on, cannot be undone once All is back. Neither keeps a copy of the drawing
 for each step: a session of 40 edits under None holds one drawing in memory, under One two, under All 41. None and One show `Auto = Off` and All `Auto = On`.
 Auto asks `Enter UNDO Auto mode [ON/OFF] <On>:` (the current setting is the default) and is kept and shown; the presenter has
@@ -3054,7 +3055,11 @@ the end of each line nearest it, so a line from (0, 0) to (100, 0) given (110, 5
 keeps the line horizontal or vertical in the current UCS (the other end fixed, along its x where the point is further along x than y,
 else along y: with the UCS turned 30 degrees, LINE (0, 0) to (10, 0) given the point (9, -4) of the UCS ends at (9, 0) of the UCS,
 (7.794, 4.5) in the world, as AutoCAD 2021 gives it; with SNAPANG 20 the axes are turned by it, and the same line given (9, -4)
-ends at (6.6616, 2.4246)); a lone circle takes the distance from its centre as its
+ends at (6.6616, 2.4246)). With an isometric snap (SNAPSTYL 1) the line is held along an axis of the isoplane (SNAPISOPAIR: Left
+90 and 150 degrees, Top 30 and 150, Right 30 and 90, turned by SNAPANG), as AutoCAD 2021 holds it: the way to the point is split
+along the two axes of the plane, the axis whose part weighs more is held (an upright axis counting 1 and a slanted one the cosine
+of 30 degrees) and the point goes where the line along the other axis through it meets that axis, so the line (0, 0) to (10, 0)
+given (9, -4) ends at (9, -5.1962) on the Left plane, (7.9641, -4.5981) on the Top and (0, -9.1962) on the Right; a lone circle takes the distance from its centre as its
 radius, a circle from (200, 0) of 10 given (215, 0) becomes 15.
 Among several objects the point is for the lines only, and each circle, text and block says `Change point ignored` and asks
 its own questions. Enter asks them too: `Specify new circle radius <no change>:`, and for a text `Specify new text

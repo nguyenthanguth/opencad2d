@@ -268,6 +268,58 @@ namespace OpenCAD2D.UnitTest
             Near(P(topX, 10), corners[corners.Count - 1], 1E-6);
         }
 
+        // AutoCAD 2021 (console): a LWPOLYLINE (0,0) (10,0) (10,0) (2,9), a vertex in the middle given twice and a sharp turn, with
+        // OFFSET Through a point whose nearest place is that vertex gives the same copy as without the repeat: Through (12,1) gives
+        // (0,-2.2361) (14.9794,-2.2361) (3.6713,10.4856), (13,2) (0,-3.6056) (18.029,-3.6056) (4.6948,11.3954), (14,1) (0,-4.1231)
+        // (19.1815,-4.1231) (5.0816,11.7392) and (12,-2) (0,-2.8284) (16.2985,-2.8284) (4.114,10.8791). The way is that of the
+        // nearest segment that has a length, not the zero derivative of the repeat.
+        [Theory]
+        [InlineData(12, -2, -2.8284, 16.2985, 4.114, 10.8791)]
+        [InlineData(12, 1, -2.2361, 14.9794, 3.6713, 10.4856)]
+        [InlineData(13, 2, -3.6056, 18.029, 4.6948, 11.3954)]
+        [InlineData(14, 1, -4.1231, 19.1815, 5.0816, 11.7392)]
+        public void OffsetOfAPolylineWithAMiddleVertexGivenTwice_PutsTheCopyOnThePointsSide_AsWithoutTheRepeat(
+            double x,
+            double y,
+            double lowY,
+            double rightX,
+            double topX,
+            double topY
+        )
+        {
+            List<GeoPoint2> Offset(bool repeated)
+            {
+                var polyline = new DxfPolyline();
+                int at = 0;
+                polyline.AddVertexAt(at++, P(0, 0), 0, 0, 0);
+                polyline.AddVertexAt(at++, P(10, 0), 0, 0, 0);
+
+                if (repeated)
+                {
+                    polyline.AddVertexAt(at++, P(10, 0), 0, 0, 0);
+                }
+
+                polyline.AddVertexAt(at, P(2, 9), 0, 0, 0);
+                CadDocument document = InModel(polyline);
+                string handle = polyline.Handle;
+                Start(document, "OFFSET", "T", P(5, 0), P(x, y), Enter);
+                DxfPolyline made = All<DxfPolyline>(document.ModelSpace).Single(p => p.Handle != handle);
+                return Enumerable.Range(0, made.NumberOfVertices).Select(made.GetPoint2dAt).ToList();
+            }
+
+            List<GeoPoint2> plain = Offset(false);
+            List<GeoPoint2> twice = Offset(true);
+
+            Near(plain[0], twice[0], 1E-6);
+            Near(plain[plain.Count - 1], twice[twice.Count - 1], 1E-6);
+            Assert.All(plain, corner => Assert.Contains(twice, p => (p - corner).Length < 1E-6));
+
+            // AutoCAD's own corners, to its four decimals.
+            Near(P(0, lowY), twice[0], 1E-3);
+            Assert.Contains(twice, p => (p - P(rightX, lowY)).Length < 1E-3);
+            Near(P(topX, topY), twice[twice.Count - 1], 1E-3);
+        }
+
         #endregion
 
         #region FILLET of a polyline whose radius uses a whole side
@@ -420,6 +472,61 @@ namespace OpenCAD2D.UnitTest
             GeoPoint3 moved = moveStart ? changed.StartPoint : changed.EndPoint;
             Assert.Equal(movedX, moved.X, 4);
             Assert.Equal(movedY, moved.Y, 4);
+        }
+
+        // AutoCAD 2021 (console): LINE (0,0) (10,0), SNAPMODE 0, ORTHOMODE 1, SNAPSTYL 1, CHANGE with the change point (9,-4) moves
+        // the end along the nearer axis of the isoplane (Left SNAPISOPAIR 0: 90 and 150 degrees; Top 1: 30 and 150; Right 2: 30
+        // and 90) from (0,0), to where the line through the point along the other axis meets it: Left (9,-5.19615), Top
+        // (7.9641,-4.59808), Right (0,-9.19615); with (-3,2) the start goes to (-3,7.50555), (1.76795,4.75278) and
+        // (-3,-7.50555); with (3,8) to (3,4.04145), (-0.4282,6.02073) and (10,12.04145). With SNAPANG 20 the axes turn by it: the
+        // end goes to (8.06149,-1.42146) on the Left plane, (10.76383,-1.89795) on the Top and (3.73824,-10.27072) on the Right.
+        // Which axis is held turns at 57 degrees on the Right plane: a point 10 from (0,0) at 56 degrees gives (5.59193,3.2285), on
+        // the 30 degree axis, and at 58 degrees (0,5.42099), on the upright one; at 336 degrees (0,-9.34172) and at 338 (9.27184,5.3531).
+        [Theory]
+        [InlineData(0, 0.0, 9, -4, false, 9.0, -5.19615)]
+        [InlineData(1, 0.0, 9, -4, false, 7.9641, -4.59808)]
+        [InlineData(2, 0.0, 9, -4, false, 0.0, -9.19615)]
+        [InlineData(0, 0.0, -3, 2, true, -3.0, 7.50555)]
+        [InlineData(1, 0.0, -3, 2, true, 1.76795, 4.75278)]
+        [InlineData(2, 0.0, -3, 2, true, -3.0, -7.50555)]
+        [InlineData(0, 0.0, 3, 8, true, 3.0, 4.04145)]
+        [InlineData(1, 0.0, 3, 8, true, -0.4282, 6.02073)]
+        [InlineData(2, 0.0, 3, 8, true, 10.0, 12.04145)]
+        [InlineData(0, 20.0, 9, -4, false, 8.06149, -1.42146)]
+        [InlineData(1, 20.0, 9, -4, false, 10.76383, -1.89795)]
+        [InlineData(2, 20.0, 9, -4, false, 3.73824, -10.27072)]
+        [InlineData(2, 0.0, 5.59193, 8.29038, false, 5.59193, 3.2285)]
+        [InlineData(2, 0.0, 5.29919, 8.48048, false, 0.0, 5.42099)]
+        [InlineData(2, 0.0, 9.13545, -4.06737, false, 0.0, -9.34172)]
+        [InlineData(2, 0.0, 9.27184, -3.74607, false, 9.27184, 5.3531)]
+        public void ChangePointWithOrthomodeInAnIsometricSnap_HoldsTheLineAlongTheIsoplanesAxes(
+            int isoplane,
+            double snapDegrees,
+            double x,
+            double y,
+            bool moveStart,
+            double movedX,
+            double movedY
+        )
+        {
+            var line = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0));
+            CadDocument document = InModel(line);
+            document.Database.Orthomode = true;
+            string handle = line.Handle;
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+            session.Registry.AddVariable(CadSystemVariable.Angle("SNAPANG", () => Degrees(snapDegrees), v => { }));
+            session.Registry.AddVariable(CadSystemVariable.Integer("SNAPSTYL", 0, 1, () => 1, v => { }));
+            session.Registry.AddVariable(CadSystemVariable.Integer("SNAPISOPAIR", 0, 2, () => isoplane, v => { }));
+
+            Run(session, "CHANGE", new[] { handle }, Enter, P(x, y));
+
+            DxfLine changed = Entity<DxfLine>(document, handle);
+            GeoPoint3 moved = moveStart ? changed.StartPoint : changed.EndPoint;
+
+            // AutoCAD gave five decimals, so the measure is a hundredth of a thousandth.
+            Assert.True(Math.Abs(movedX - moved.X) < 1E-4, "x " + moved.X);
+            Assert.True(Math.Abs(movedY - moved.Y) < 1E-4, "y " + moved.Y);
         }
 
         #endregion
