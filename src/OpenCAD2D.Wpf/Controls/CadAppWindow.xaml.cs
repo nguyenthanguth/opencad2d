@@ -32,8 +32,10 @@ namespace OpenCAD2D.Wpf
                 }
             );
             DataContext = model;
-            StateChanged += (s, e) =>
-                Workspace.Margin = WindowState == WindowState.Maximized ? new Thickness(7) : new Thickness(0);
+            StateChanged += (s, e) => KeepInsideScreen();
+
+            // A window made maximised before it is shown (the one the app puts back as it was closed) is laid out as one too.
+            Loaded += (s, e) => KeepInsideScreen();
 
             // Drawings with changes not saved are asked about once, for all of them, before the window closes.
             Closing += (s, e) => e.Cancel = !Model.ConfirmExit();
@@ -47,6 +49,10 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the workspace the window holds.</summary>
         public CadWorkspace WorkspaceView => Workspace;
+
+        /// <summary>Maximised, the frame of the window lies 7 px outside the screen on every side: the workspace is kept that far in.</summary>
+        private void KeepInsideScreen() =>
+            Workspace.Margin = WindowState == WindowState.Maximized ? new Thickness(7) : new Thickness(0);
 
         private void OnMinimise(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
 

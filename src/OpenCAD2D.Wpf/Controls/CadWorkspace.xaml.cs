@@ -222,9 +222,11 @@ namespace OpenCAD2D.Wpf
                     if (_deactivatedOn != null)
                     {
                         _deactivatedOn.Deactivated -= OnWindowDeactivated;
+                        _deactivatedOn.Activated -= OnWindowActivated;
                     }
 
                     window.Deactivated += OnWindowDeactivated;
+                    window.Activated += OnWindowActivated;
                     _deactivatedOn = window;
                 }
             };
@@ -1767,6 +1769,10 @@ namespace OpenCAD2D.Wpf
                         System.Windows.Threading.DispatcherPriority.Loaded
                     );
                     return;
+                case nameof(MainViewModel.Document):
+                    // A drawing made, opened or switched to (or the last one closed): the canvas takes the keyboard when it can.
+                    QueueCanvasFocus(true);
+                    return;
                 case nameof(MainViewModel.RecentHistory):
                     // Before the first line, the welcome line stands for the history.
                     ShowWelcome();
@@ -1854,6 +1860,7 @@ namespace OpenCAD2D.Wpf
             }
 
             AppMenu.DataContext = null;
+            QueueCanvasFocus(false);
         }
 
         /// <summary>

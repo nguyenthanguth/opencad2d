@@ -902,6 +902,33 @@ underlay or an array whose owner answers `MoveOnly` or `ReadOnly`, as the cut ci
 opens no tab, and one that no owner is registered for, being `ReadOnly` as well, opens none. Two hatches selected, one free and
 one the owner only lets move, open the Hatch Editor over the free one.
 
+### Where the keyboard goes
+
+As in AutoCAD, a letter typed with the canvas holding the keyboard goes to the command line, so a command can be typed with no
+click on the canvas first. The canvas takes the keyboard when a drawing is made (NEW), opened or switched to (a tab or a row of
+DRAWINGS), from whatever held it last, a button or the list of drawings; it does not take it from a box the user is typing in
+(the command line, a value of Properties, a combo box). It also takes it when the window is activated again, after a dialog
+closes or the user comes back from another program, and when the application menu closes, but only where nothing holds the keyboard,
+so a box left half typed is left as it was. With no drawing open (the start screen) nothing is taken.
+
+### Where the window opens
+
+The main window opens where it was closed: its size and place, and whether it was maximised. It is kept in the settings file
+as `mainWindow` (`GlobalSettings.MainWindow`, a `CadWindowPlacement`) when the window closes, a close the user cancels at the
+question about unsaved drawings keeping nothing. The rectangle is the one the window has when not maximised, so a window
+closed maximised comes back maximised and, restored, to its old size; it is in pixels of the whole screen (all monitors side by
+side, so a monitor left of the main one has negative values), with the scale of the screen it stood on (1 for 96 dpi, 1.5 for
+144), which keeps its size the same in device-independent units where the scale has changed. A file with no `mainWindow`, or one
+that does not read (a width of 0, a value missing), gives no placement and the window opens at 1 600 by 960 in the middle
+of the screen, as before.
+
+The saved rectangle is fitted to the monitors there are now. The monitor is the one the window covers most (the main one where two
+cover it equally); a window that shows less than 100 pixels across or down on any monitor, as after a monitor is unplugged or the
+resolution lowered, is taken as off the screen and opens centred on the main monitor's work area (the screen less the taskbar).
+Otherwise the window is pushed inside its monitor's work area and cut to it where it is larger, and never made smaller than its
+least size, 960 by 600. A window closed while minimised is kept as it was before (maximised or not) and the app never
+starts minimised.
+
 ### Docking and sizing the panels
 
 DRAWINGS and PROPERTIES are each docked left or right of the canvas. Dragging a panel's title shows, past 8 pixels, a band on

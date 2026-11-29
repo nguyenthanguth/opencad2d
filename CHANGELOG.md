@@ -4,6 +4,13 @@ Older versions, from 2.1.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **NEW.** The main window opens where it was closed: the same size, place and monitor, maximised if it was. Kept in the
+  settings file as `mainWindow` (`GlobalSettings.MainWindow`); a file with none opens the window as before. If that place is on no
+  monitor now (a monitor unplugged, a lower resolution) or shows less than 100 pixels of the window, the window opens centred on the
+  main monitor's work area; one half off the screen is pushed inside it. It is never started minimised.
+- **FIXED.** The canvas has the keyboard after a drawing is made, opened or switched to, and after a dialog closes: a command typed
+  after the first NEW reaches the command line with no click on the canvas first, as in AutoCAD. A box the user is typing in
+  (the command line, a value of Properties) keeps the keyboard.
 - **FIXED.** The recall list of the command line (Up and Down) keeps the last 500 lines typed; it grew by every line of a session,
   those of Remote, the MCP and scripts among them, and kept them all.
 - **FIXED.** Save As to another folder leaves the row of the file the drawing came from in the Drawings list (the full view), as the
