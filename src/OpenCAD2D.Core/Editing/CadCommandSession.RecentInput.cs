@@ -65,6 +65,20 @@ namespace OpenCAD2D
         // The first corner of the window being asked at Select objects, for the corner opposite it that the box gives.
         private GeoPoint2? _windowCorner;
 
+        // The corners a box was dragged between, pressed and released, which the canvas gives just before the box takes objects.
+        private GeoPoint2? _dragFrom;
+
+        private GeoPoint2? _dragTo;
+
+        /// <summary>Tells the session the corners a box about to take objects was dragged between, so that Recent Input keeps them as they were pressed and released.</summary>
+        /// <param name="pressed">The corner the button went down at, in the coordinates of the space.</param>
+        /// <param name="released">The corner it was let go at.</param>
+        internal void DragCorners(GeoPoint2 pressed, GeoPoint2 released)
+        {
+            _dragFrom = pressed;
+            _dragTo = released;
+        }
+
         // The host's INPUTHISTORYMODE, read each time the list is made; 15 where the host gives none.
         internal Func<int> InputHistoryModeSource { get; set; } = () => 15;
 
@@ -285,11 +299,21 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Keeps the corners of a box that took objects at Select objects: the corner opposite the first corner asked, where the
-        /// window was asked at the prompt, else the lower left and the upper right of a box dragged (its own two corners are not
-        /// told to the session).
+        /// window was asked at the prompt, else the lower left and the upper right of a box; the canvas gives the corners a box was
+        /// dragged or clicked between (<see cref="DragCorners"/>), which are kept as they were.
         /// </summary>
         private void RememberWindow(DisplayBox box)
         {
+            if (_dragFrom.HasValue && _dragTo.HasValue)
+            {
+                RememberPoint(_dragFrom.Value);
+                RememberPoint(_dragTo.Value);
+                _dragFrom = null;
+                _dragTo = null;
+                _windowCorner = null;
+                return;
+            }
+
             if (_windowCorner.HasValue)
             {
                 GeoPoint2 first = _windowCorner.Value;

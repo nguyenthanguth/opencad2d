@@ -12,7 +12,8 @@ Older versions, from 2.1.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   the radius prompt offers 2.8284), and an angle prompt the same with the angles of the points. Input from a script, a LISP
   `(command)` and a menu macro is not kept, as in AutoCAD, nor what a Remote client, a tool of Python or the MCP feeds, nor the
   points SKETCH and REVCLOUD Freehand take from each move of the mouse. OFFSET's distance prompt keeps and offers the distances
-  typed at it, as AutoCAD does (it offered points). The corners of a window made at Select objects are kept like any point.
+  typed at it, as AutoCAD does (it offered points). The two corners of a window made at a command's Select objects (clicked, dragged or typed) are kept like any point; the implied
+  window at the Command prompt keeps none.
 - **NEW.** The INPUTHISTORYMODE variable, 0 to 15 and 15 as AutoCAD 2021 starts, kept in the settings of this machine: 2 offers the
   entries of the prompt's own kind, 4 those from other input in one list, 15 both with a line between, and 0, 1 or 8 hide Recent
   Input. Bit 1 is said to be the history of the command line and dynamic input and bit 8 markers for the recent points; neither is

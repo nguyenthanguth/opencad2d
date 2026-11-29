@@ -1976,6 +1976,8 @@ namespace OpenCAD2D
             ClearGathering();
             ResetOptions();
             _windowCorner = null;
+            _dragFrom = null;
+            _dragTo = null;
             LastOutcome = outcome;
 
             if (cleared)

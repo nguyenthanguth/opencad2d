@@ -47,7 +47,6 @@ namespace OpenCAD2D
                 return StartWindowInSelection(corner);
             }
 
-            RememberPoint(corner);
             _windowCommand = new CadCommand("SELECT", c => WindowBody(c, corner));
             Run(_windowCommand, Array.Empty<string>());
             return true;
@@ -175,6 +174,7 @@ namespace OpenCAD2D
             Echo(echo);
             _option = keyword;
             _windowFirst = null;
+            _windowCorner = null;
             AskNextPoint();
             return true;
         }

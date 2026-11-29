@@ -292,6 +292,8 @@ namespace OpenCAD2D
 
             if (_option == "Window" || _option == "Crossing" || _option == "BOX")
             {
+                RememberPoint(point);
+
                 if (_band.Count == 1)
                 {
                     CadSelectionBandKind kind =
@@ -309,6 +311,7 @@ namespace OpenCAD2D
                     Math.Max(first.X, point.X),
                     Math.Max(first.Y, point.Y)
                 );
+                _windowCorner = null;
                 bool crossing = _option == "Crossing" || (_option == "BOX" && point.X < first.X);
                 PickIndex index = Document.GetPickIndex(Document.WorkingSpace);
                 List<string> found = TakenByWindow(crossing ? index.Crossing(box) : index.Window(box), true);

@@ -215,6 +215,45 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void TheOppositeCornerTypedAtSelectObjects_IsKept_AndABoxDraggedAfterKeepsItsPressedAndReleasedCorners()
+        {
+            // The first corner starts the window, the opposite corner is typed at "Specify opposite corner".
+            CadCommandSession session = Started("MOVE");
+
+            Assert.True(session.StartWindow(P(-10, -10)));
+            Run(session, "50,60");
+            Run(session, Enter);
+
+            Assert.StartsWith("Specify base point", session.PromptText, StringComparison.Ordinal);
+            Assert.Equal(new[] { "50.0000,60.0000", "-10.0000,-10.0000" }, session.RecentInput);
+            Run(session, Esc, "MOVE");
+
+            // A box dragged from (10,0) to (0,10), pressed and released at those corners, keeps them as they were.
+            session.DragCorners(P(10, 0), P(0, 10));
+            Assert.True(session.FeedSelection(new[] { "A1" }, new DisplayBox(0, 0, 10, 10), true));
+            Run(session, Enter);
+
+            Assert.Equal(
+                new[] { "0.0000,10.0000", "10.0000,0.0000", "50.0000,60.0000", "-10.0000,-10.0000" },
+                session.RecentInput
+            );
+        }
+
+        [Fact]
+        public void AFenceStartedFromAWindowsFirstCorner_LeavesNoStaleCornerForTheNextBox()
+        {
+            CadCommandSession session = Started("MOVE");
+
+            Assert.True(session.StartWindow(P(100, 100)));
+            Run(session, "F", "0,0", "10,0", Enter);
+            Assert.True(session.FeedSelection(new[] { "A1" }, new DisplayBox(0, 0, 10, 10), true));
+            Run(session, Enter);
+
+            // Both corners of the box, not the one opposite the corner of the abandoned window.
+            Assert.Equal(new[] { "10.0000,10.0000", "0.0000,0.0000", "100.0000,100.0000" }, session.RecentInput);
+        }
+
+        [Fact]
         public void WhatAProgramFeeds_IsNotKept_AsWhatAScriptFeeds()
         {
             // A Remote client, a tool of Python and the MCP feed through FeedForProgram.
