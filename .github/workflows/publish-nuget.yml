@@ -5,6 +5,8 @@ name: Publish NuGet
 # GitHub Release is published, beside publish-python.yml, so the wheel and the packages of a version go out together, and
 # attaches the packages to that release. Run by hand, it publishes the version of Directory.Build.props and attaches the
 # packages to the release named in `tag`, if any. The model is GeometryHelper's release.yml.
+# The first step, tools/check-release.ps1, fails a release whose tag is not v + OpenCAD2DVersion, and a run by hand from a
+# branch other than main (unless allow_branch is set).
 #
 # The packages depend on the GeometryHelper package of the version Lib\VERSION.txt names: they are built with
 # -p:GeometryHelperFromPackage=true, which compiles against that package instead of Lib (Directory.Build.targets), so a
@@ -19,6 +21,10 @@ on:
         description: 'The release to attach the packages to (as v1.0.0); empty for none'
         required: false
         default: ''
+      allow_branch:
+        description: 'Allow a run by hand from a branch other than main (it publishes from that branch)'
+        type: boolean
+        default: false
 
 jobs:
   publish:
@@ -36,6 +42,16 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Check the release is of the version in Directory.Build.props
+        # First, before anything is built: a release v2.1.1 over a props file that says 2.1.0 would pack 2.1.0, and
+        # --skip-duplicate would end green with nothing published. A run by hand from a branch other than main is refused.
+        env:
+          EVENT: ${{ github.event_name }}
+          TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.tag }}
+          REF: ${{ github.ref }}
+          ALLOW_BRANCH: ${{ inputs.allow_branch }}
+        run: tools/check-release.ps1 -EventName $env:EVENT -Tag $env:TAG -Ref $env:REF -AllowBranch $env:ALLOW_BRANCH
+
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '8.0.x'
@@ -44,13 +60,14 @@ jobs:
         run: dotnet build OpenCAD2D.slnx -c Release -warnaserror --no-incremental
 
       - name: Test
-        # The suites of the two packages; the timing tests are left out on a shared runner, as in build.yml.
+        # The suites of the two packages and of the plugins; the timing tests are left out of every one on a shared runner,
+        # as in build.yml, so that a slow runner cannot fail the job after the wheel and the setup have gone out.
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           $filter = 'Category!=Timing'
           dotnet test tests/OpenCAD2D.UnitTest/OpenCAD2D.UnitTest.csproj -c Release --no-build --filter $filter
-          dotnet test tests/OpenCAD2D.Remote.UnitTest/OpenCAD2D.Remote.UnitTest.csproj -c Release --no-build
-          dotnet test tests/OpenCAD2D.Plugins.UnitTest/OpenCAD2D.Plugins.UnitTest.csproj -c Release --no-build
+          dotnet test tests/OpenCAD2D.Remote.UnitTest/OpenCAD2D.Remote.UnitTest.csproj -c Release --no-build --filter $filter
+          dotnet test tests/OpenCAD2D.Plugins.UnitTest/OpenCAD2D.Plugins.UnitTest.csproj -c Release --no-build --filter $filter
 
       - name: Pack against the GeometryHelper package
         run: |
@@ -81,7 +98,7 @@ jobs:
 
       - name: Log in to nuget.org (trusted publishing)
         id: nuget-login
-        uses: NuGet/login@v1
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
         with:
           user: nguyenthanguth
 

@@ -60,7 +60,12 @@ Name: "associate"; Description: "Associate .dxf and .dwg files with {#AppName}";
 [Files]
 ; Everything dotnet publish wrote: the exe, the .NET runtime, the libraries, the support folders, Plugins\DrawingInfo, Plugins\DrawRandom and Plugins\HelloWorld; and python\runtime, the Python 3.12 that make-installer.ps1 laid out (with its
 ; LICENSE.txt), which Python tools run on where the machine has no Python of its own.
-Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#PublishDir}\*"; DestDir: "{app}"; Excludes: "\Plugins\*,\Pythons\*"; Flags: ignoreversion recursesubdirs createallsubdirs
+; The samples (Plugins and Pythons), put in place only where a file is not there yet: an upgrade does not overwrite a sample
+; the user edited. A sample folder the user deleted comes back with the next setup, as Inno Setup cannot tell a deleted file
+; from one never installed.
+Source: "{#PublishDir}\Plugins\*"; DestDir: "{app}\Plugins"; Flags: onlyifdoesntexist recursesubdirs createallsubdirs
+Source: "{#PublishDir}\Pythons\*"; DestDir: "{app}\Pythons"; Flags: onlyifdoesntexist recursesubdirs createallsubdirs
 ; The notices of the libraries and wheels the app carries (NuGet client, Newtonsoft.Json, pythonnet, clr_loader, cffi, pycparser), as their licences ask.
 Source: "..\..\src\OpenCAD2D.Core\THIRD-PARTY-NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
 
@@ -77,21 +82,16 @@ Filename: "{app}\{#AppExe}"; Parameters: "--register"; Flags: runhidden; Tasks: 
 ; setup, so the uninstaller would leave them (and the python folder) behind.
 Type: filesandordirs; Name: "{app}\python\opencad2d\__pycache__"
 Type: filesandordirs; Name: "{app}\python\opencad2d\cad\__pycache__"
+; The same for a sample Python tool: its folder is imported as a package, so the first run writes its __pycache__.
+Type: filesandordirs; Name: "{app}\Pythons\DrawingInfo\__pycache__"
+Type: filesandordirs; Name: "{app}\Pythons\DrawRandom\__pycache__"
+Type: filesandordirs; Name: "{app}\Pythons\HelloWorld\__pycache__"
 ; The bundled Python writes __pycache__ folders through its Lib the first time a tool runs on it: the whole folder goes.
 Type: filesandordirs; Name: "{app}\python\runtime"
 
 [UninstallRun]
-; Takes the association out, but only where it names this install: an OpenCAD2D registered from another folder (a copy
-; run from a USB stick, a build folder) keeps its own.
-Filename: "{app}\{#AppExe}"; Parameters: "--unregister"; Flags: runhidden; RunOnceId: "Unregister"; Check: AssociationIsThisInstall
-
-[Code]
-// True when the Open command of OpenCAD2D.Drawing in the user's registry names the exe of this install.
-function AssociationIsThisInstall: Boolean;
-var
-  Command: String;
-begin
-  Result :=
-    RegQueryStringValue(HKCU, 'Software\Classes\OpenCAD2D.Drawing\shell\open\command', '', Command)
-    and (Pos(Lowercase(ExpandConstant('{app}\{#AppExe}')), Lowercase(Command)) > 0);
-end;
+; Takes the association out. No Check here: Inno Setup evaluates a Check when it stores the entry at install time, before the
+; [Run] of --register has written the key, so a check on the registry would never be true on a first install. The exe decides
+; when it runs: --unregister leaves an association that names another folder's OpenCAD2D.exe (a copy run from a USB stick, a
+; build folder) and removes the one that names this install, or none.
+Filename: "{app}\{#AppExe}"; Parameters: "--unregister"; Flags: runhidden; RunOnceId: "Unregister"

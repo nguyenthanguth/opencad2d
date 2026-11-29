@@ -82,7 +82,12 @@ namespace OpenCAD2D.Remote.UnitTest
                 Window = new WindowHost(Host);
                 Directory.CreateDirectory(_folder);
                 ICadRemoteHost served = window ? (ICadRemoteHost)Window : Host;
-                _server = new CadRemoteServer(served, new InlineDispatcher(Host.Gate), _folder, "diag");
+                _server = new CadRemoteServer(
+                    served,
+                    new InlineDispatcher(Host.Gate),
+                    _folder,
+                    Guid.NewGuid().ToString("N").Substring(0, 8)
+                );
                 _server.Start();
                 App = new CadApplication(_folder);
             }

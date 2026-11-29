@@ -4,6 +4,14 @@ Older versions, from 2.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Uninstalling OpenCAD2D removes the .dxf and .dwg file association on a first install too: the uninstaller's check of
+  the registry ran when the setup was run, before the association existed, so it never ran `--unregister` and a double-click on a DXF
+  afterwards said "Windows cannot find ...OpenCAD2D.exe". `OpenCAD2D.exe --unregister` now decides when it runs: it leaves an
+  association that names another folder's OpenCAD2D.exe and removes one that names itself.
+- **FIXED.** A setup over an installed OpenCAD2D no longer overwrites a sample Plugin or Python tool you edited (a sample folder you
+  deleted comes back), and uninstalling removes the `__pycache__` that running a sample Python tool wrote.
+- **FIXED.** `OpenCAD2D.exe --screenshot` removes its settings and plugin folders under the temporary folder when it ends, and those
+  of earlier runs that were killed or are a day old; they piled up (1 960 folders, 137 MB after a test run).
 - **FIXED.** A save no longer writes over the drawing in place: the file is written to a temporary file beside it (`plan.dxf.<guid>.tmp`)
   and put in the place of the old one only when whole, so that a disk that fills, a share that drops or a crash part way leaves the old
   file as it was (the old way left a truncated file and no other copy). Where the replace is refused (a file another program holds) the

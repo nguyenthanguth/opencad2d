@@ -70,7 +70,7 @@ program). It came out of the GeometryHelper repository in November 2026, with it
 | `src/OpenCAD2D.Mcp` | the MCP server `OpenCAD2D.Mcp.exe` (net8.0 console), installed beside the app |
 | `src/OpenCAD2D.Remote` | the client library other programs drive a running app with |
 | `src/python` | the Python package `opencad2d` (wheel), its examples |
-| `tests/` | the xUnit suites (net48; Plugins also on net8.0-windows), `tests/python` (pytest), `tests/Shared` |
+| `tests/` | the xUnit suites (net48; Plugins also on net8.0-windows; Mcp and PyStubs on net8.0 only), `tests/python` (pytest), `tests/Shared` |
 | `tools/OpenCAD2D.PyStubs`, `tools/python` | the Python stub generator and the wheel, stub and pytest scripts |
 | `examples/` | the sample plugins as source folders (`DrawingInfo`, `DrawRandom`, `HelloWorld`), shipped in `Plugins`, and the sample Python tools in `examples/Pythons`, shipped in `Pythons` |
 | `docs/` | the guides (`docs/presenter`, `docs/python.md`) |
