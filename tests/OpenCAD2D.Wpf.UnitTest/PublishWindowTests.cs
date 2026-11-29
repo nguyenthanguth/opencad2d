@@ -8,6 +8,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using GeometryHelper.Dxf;
@@ -647,6 +648,110 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Assert.Equal(3, sheets.Items.Count);
                     window.Close();
                 });
+            }
+        }
+
+        // AutoCAD 2021's Publish dialog has a Number of copies box, 1 by default, offered for the plotter named in the page setup
+        // and dimmed for a PDF; here the box is bound to the options the list keeps (the part of the window the view model's
+        // own tests do not reach), the window laid out offscreen and never shown.
+        [Fact]
+        public void TheNumberOfCopiesBox_IsBoundToTheOptions_TakesOneToNinetyNine_AndIsOffForAPdf()
+        {
+            using (var folder = new TestFolder())
+            {
+                CadPublishList list = TwoLayoutsAndAFile(folder, out _);
+                var model = new PublishViewModel(list);
+                OnSta(() =>
+                {
+                    _ = PackUriHelper.UriSchemePack;
+                    var window = new PublishWindow(model);
+                    FrameworkElement body = window.Body;
+                    object context = window.DataContext;
+                    window.Content = null;
+                    body.DataContext = context;
+                    body.Measure(new Size(800, 640));
+                    body.Arrange(new Rect(0, 0, 800, 640));
+                    body.UpdateLayout();
+
+                    TextBox copies = Descendants(body)
+                        .OfType<TextBox>()
+                        .Single(t => AutomationProperties.GetName(t) == "Number of copies");
+
+                    // A new list publishes a PDF, which has no copies; one for the plotter in the page setup has the box on, at 1.
+                    Assert.False(copies.IsEnabled);
+                    model.PublishTo = PublishViewModel.PlotterEntry;
+                    Assert.True(copies.IsEnabled);
+                    Assert.Equal("1", copies.Text);
+
+                    // What is typed reaches the options at each key, as the box binds with PropertyChanged.
+                    copies.Text = "3";
+                    Assert.Equal(3, list.Options.Copies);
+                    Assert.Equal("3", model.CopiesText);
+                    copies.Text = "99";
+                    Assert.Equal(99, list.Options.Copies);
+
+                    // A number out of 1 to 99, or no number, leaves the options as they were and is refused when Publish is pressed.
+                    foreach (string refused in new[] { "0", "100", "two", string.Empty })
+                    {
+                        copies.Text = refused;
+                        Assert.Equal(99, list.Options.Copies);
+                        Assert.False(model.Accept());
+                        Assert.Equal("The number of copies must be between 1 and 99.", model.Message);
+                    }
+
+                    copies.Text = "2";
+                    Assert.True(model.Accept());
+                    Assert.Equal(2, list.Options.Copies);
+
+                    model.PublishTo = PublishViewModel.PdfEntry;
+                    Assert.False(copies.IsEnabled);
+                    window.Close();
+                });
+            }
+        }
+
+        // PUBLISH keeps the options of the last Publish and hands each later dialog a copy of them: what a dialog changes and
+        // cancels does not reach the next one.
+        [Fact]
+        public void TheOptionsPublishKeeps_AreCopiedToEachDialog_NotSharedBetweenThem()
+        {
+            using (var folder = new TestFolder())
+            {
+                string sitePath = Site(folder, "site.dxf", CadPaper.Standard[3]);
+                var model = new MainViewModel();
+                Assert.True(model.Open(sitePath));
+                string pdf = Path.Combine(folder.FullPath, "set.pdf");
+                model.ShowPublish = dialog =>
+                {
+                    dialog.CopiesText = "4";
+                    dialog.FileName = pdf;
+                    return dialog.Accept();
+                };
+                model.Execute("PUBLISH");
+
+                PublishViewModel second = null;
+                model.ShowPublish = dialog =>
+                {
+                    second = dialog;
+                    Assert.Equal("4", dialog.CopiesText);
+                    dialog.CopiesText = "5";
+                    Assert.Equal(5, dialog.Options.Copies);
+                    return false;
+                };
+                model.Execute("PUBLISH");
+
+                PublishViewModel third = null;
+                model.ShowPublish = dialog =>
+                {
+                    third = dialog;
+                    return false;
+                };
+                model.Execute("PUBLISH");
+
+                Assert.Equal("4", third.CopiesText);
+                Assert.Equal(4, third.Options.Copies);
+                Assert.Equal(5, second.Options.Copies);
+                Assert.NotSame(second.Options, third.Options);
             }
         }
 

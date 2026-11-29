@@ -209,7 +209,10 @@ namespace OpenCAD2D
             || !state.Run.Session.IsNested
             || !ReferenceEquals(state.Run.Session.Prompt, state.Paused);
 
-        private static bool FeedOne(CadCommandSession session, object answer)
+        private static bool FeedOne(CadCommandSession session, object answer) =>
+            session.FeedForProgram(() => FeedAnswer(session, answer));
+
+        private static bool FeedAnswer(CadCommandSession session, object answer)
         {
             switch (answer)
             {

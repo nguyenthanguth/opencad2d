@@ -464,12 +464,22 @@ while the maintainer is away). Release 2.2.0 after the four batches.
 
 ### Q3. AutoCAD GUI checks (acad.exe, our PID only, never the maintainer's AutoCAD)
 
-- [ ] 20. Recent Input (the right-click list of recent values): check its order, its length and which prompts it shows
+- [x] 20. Recent Input (the right-click list of recent values): check its order, its length and which prompts it shows
       on in AutoCAD 2021, then match.
-- [ ] 21. LENGTHEN DYnamic on polylines: AutoCAD 2021's console refuses it on every polyline ("Cannot LENGTHEN this
+      DONE 2026-11-30 (plan/Q3; GUI evidence .claude/tmp/review/Q3.md): 20 entries newest first, repeats
+      collapse, resolved points and picks (window corners too) kept, own entries then a separator, derived distances and
+      angles, OFFSET's distance prompt counts as a distance, nothing at Select objects, input from scripts, LISP, macros,
+      Remote/MCP/Python and tracking prompts not kept, INPUTHISTORYMODE (setting canvas.inputHistoryMode). Parked: UCS or
+      world storage unmeasured; bits 1 and 8 not built; a point refused by its prompt is still kept; the first point of a
+      two-point distance is not kept; the implied window at the Command prompt keeps no corner.
+- [x] 21. LENGTHEN DYnamic on polylines: AutoCAD 2021's console refuses it on every polyline ("Cannot LENGTHEN this
       object by dynamic point."); check in the GUI and do the same if the GUI refuses too.
-- [ ] 24. The Publish window's copy path: needs a real window; drive the app in a test desktop session, or leave it to
+      DONE 2026-11-30 (plan/Q3): refused on open polylines and splines ("...by dynamic point."), other
+      refusals in AutoCAD's capitals, a spline that would run on refused. Parked: LENGTHEN's first prompt lacks "or [Undo]".
+- [x] 24. The Publish window's copy path: needs a real window; drive the app in a test desktop session, or leave it to
       the maintainer's checks.
+      DONE 2026-11-30 (plan/Q3): window-free tests of the copies box and the options clone. Parked: Copy
+      Selected Sheets (a missing feature).
 
 ### Q4. Requests from the maintainer, 2026-11-29 (design first in the app UI Design artifact J3yNSVKeLNqd6aJnnVQMZ3)
 

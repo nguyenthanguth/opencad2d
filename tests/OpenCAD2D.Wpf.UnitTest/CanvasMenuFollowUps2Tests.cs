@@ -188,7 +188,8 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             CadMenuItemViewModel recent = Item(model.CanvasMenu(), "Recent Input");
 
-            Assert.Equal(new[] { "@0.0000,50.5000", "1000.0000,0.0000", "0.0000,0.0000" }, Headers(recent.Items));
+            // A relative answer is kept as the point it gave, as AutoCAD 2021's list shows it.
+            Assert.Equal(new[] { "1000.0000,50.5000", "1000.0000,0.0000", "0.0000,0.0000" }, Headers(recent.Items));
 
             Item(recent.Items, "1000.0000,0.0000").Command.Execute(null);
 
@@ -197,15 +198,13 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void TheCommandMenusRecentInput_AtSelectObjects_OffersTheSelectionSetsAsAutoCadNamesThem()
+        public void TheCommandMenusRecentInput_AtSelectObjects_HasNoItem_AsAutoCad2021Has()
         {
             var database = new DxfDatabase("AC1027");
             var first = new DxfLine(P3(0, 0), P3(100, 0));
             var second = new DxfLine(P3(0, 50), P3(100, 50));
-            var third = new DxfLine(P3(0, 100), P3(100, 100));
             database.ModelSpace.AppendEntity(first);
             database.ModelSpace.AppendEntity(second);
-            database.ModelSpace.AppendEntity(third);
             MainViewModel model = Open(database);
 
             // With 4 the Command menu shows at Select objects, which offers no options of its own.
@@ -213,17 +212,72 @@ namespace OpenCAD2D.Wpf.UnitTest
             model.StartCommand("MOVE");
             model.Session.FeedSelection(new[] { first.Handle, second.Handle });
             model.Session.Enter();
-            model.Escape();
+            model.Execute("0,0");
+            model.Execute("10,0");
             model.StartCommand("MOVE");
 
+            Assert.Empty(model.Session.RecentInput);
+            Assert.DoesNotContain("Recent Input", Headers(model.CanvasMenu()));
+        }
+
+        [Fact]
+        public void TheCommandMenusRecentInput_SetsTheEntriesOfTheCommandApartByALine_AndFollowsInputHistoryMode()
+        {
+            var database = new DxfDatabase("AC1027");
+            MainViewModel model = Open(database);
+            model.StartCommand("CIRCLE");
+            model.Execute("0,0");
+            model.Execute("10");
+            model.StartCommand("LINE");
+            model.Execute("1,1");
+            model.Execute("2,2");
+            model.Escape();
+            model.StartCommand("CIRCLE");
+            model.Execute("3,3");
+
+            // INPUTHISTORYMODE 15: the radii typed at CIRCLE, a line, then the distances of the points.
             CadMenuItemViewModel recent = Item(model.CanvasMenu(), "Recent Input");
+            Assert.Equal(
+                new[] { "10.0000", string.Empty, "4.2426", "2.8284", "1.4142", "0.0000" },
+                Headers(recent.Items)
+            );
 
-            Assert.Equal(new[] { "Selection set (2 items)" }, Headers(recent.Items));
-            Item(recent.Items, "Selection set (2 items)").Command.Execute(null);
-            model.Session.Enter();
+            // 4: one list, newest first; 2: the radii typed alone.
+            model.Settings.InputHistoryMode = 4;
+            recent = Item(model.CanvasMenu(), "Recent Input");
+            Assert.Equal(new[] { "4.2426", "2.8284", "1.4142", "10.0000", "0.0000" }, Headers(recent.Items));
+            model.Settings.InputHistoryMode = 2;
+            recent = Item(model.CanvasMenu(), "Recent Input");
+            Assert.Equal(new[] { "10.0000" }, Headers(recent.Items));
 
-            Assert.True(model.IsCommandRunning);
-            Assert.StartsWith("Specify base point", model.Session.PromptText, StringComparison.Ordinal);
+            // 0, 1 and 8: no item.
+            foreach (int mode in new[] { 0, 1, 8 })
+            {
+                model.Settings.InputHistoryMode = mode;
+                Assert.DoesNotContain("Recent Input", Headers(model.CanvasMenu()));
+            }
+
+            // An entry after the line answers the prompt too.
+            model.Settings.InputHistoryMode = 15;
+            recent = Item(model.CanvasMenu(), "Recent Input");
+            Item(recent.Items, "2.8284").Command.Execute(null);
+            Assert.False(model.IsCommandRunning);
+        }
+
+        [Fact]
+        public void InputHistoryMode_IsAutoCadsVariable_0To15_Of15AtStart()
+        {
+            MainViewModel model = Open(new DxfDatabase("AC1027"));
+
+            model.Execute("INPUTHISTORYMODE");
+            Assert.Equal("Enter new value for INPUTHISTORYMODE <15>:", model.Prompt);
+            model.Execute("16");
+            Assert.Contains("Requires an integer between 0 and 15.", model.History);
+            model.Execute("6");
+
+            Assert.Equal(6, model.Settings.InputHistoryMode);
+            model.Execute("INPUTHISTORYMODE");
+            Assert.Equal("Enter new value for INPUTHISTORYMODE <6>:", model.Prompt);
         }
     }
 }
