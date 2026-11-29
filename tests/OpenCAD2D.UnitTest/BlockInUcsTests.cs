@@ -508,7 +508,7 @@ namespace OpenCAD2D.UnitTest
             Near(new GeoPoint3(0, 10, 0), Assert.Single(block.OfType<DxfLine>()).EndPoint);
             Assert.Equal("MLINE", Assert.Single(block.OfType<DxfUnknownEntity>()).DxfName);
             Assert.Empty(document.ModelSpace.Block);
-            Assert.Contains(session.History, l => l.Contains("A MLINE cannot be turned") && l.Contains("world axes"));
+            Assert.Contains(session.History, l => l.Contains("An MLINE cannot be turned") && l.Contains("world axes"));
         }
 
         [Fact]
@@ -543,6 +543,36 @@ namespace OpenCAD2D.UnitTest
                 Near(new GeoPoint3(0, 10, 0), Assert.Single(written.ModelSpace.OfType<DxfLine>()).EndPoint);
                 Assert.Single(written.ModelSpace.OfType<DxfUnknownEntity>());
                 Assert.Contains(session.History, l => l.Contains("world axes"));
+            }
+            finally
+            {
+                if (Directory.Exists(folder))
+                {
+                    Directory.Delete(folder, true);
+                }
+            }
+        }
+
+        [Fact]
+        public void WriteBlockOfABlockHoldingA3DSolid_WithABaseOffTheOrigin_WritesTheFileWithThatInsbase()
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "gh-p2-" + Guid.NewGuid().ToString("N"));
+
+            try
+            {
+                CadDocument document = WithLineAndSolid();
+                CadCommandSession session = Start(document);
+                Run(session, "-BLOCK", "BB", "5,5", Handles(document), Enter);
+                Near(new GeoPoint3(5, 5, 0), document.Database.BlockTable["BB"].Origin);
+                string file = Path.Combine(folder, "w8.dxf");
+
+                Run(session, "-WBLOCK", file, "BB");
+
+                Assert.DoesNotContain(session.History, l => l.StartsWith("Cannot write", StringComparison.Ordinal));
+                DxfDatabase written = DxfDatabase.Open(file);
+                Near(new GeoPoint3(5, 5, 0), written.Insbase);
+                Near(new GeoPoint3(0, 10, 0), Assert.Single(written.ModelSpace.OfType<DxfLine>()).EndPoint);
+                Assert.Single(written.ModelSpace.OfType<DxfUnknownEntity>());
             }
             finally
             {
@@ -599,6 +629,7 @@ namespace OpenCAD2D.UnitTest
                 Run(session, "-WBLOCK", file, Enter, "5,5", Handles(document), Enter);
 
                 Assert.DoesNotContain(session.History, l => l.StartsWith("Cannot write", StringComparison.Ordinal));
+                Assert.DoesNotContain(session.History, l => l.Contains("cannot be"));
                 DxfDatabase written = DxfDatabase.Open(file);
                 Near(new GeoPoint3(5, 5, 0), written.Insbase);
                 Near(new GeoPoint3(0, 10, 0), Assert.Single(written.ModelSpace.OfType<DxfLine>()).EndPoint);

@@ -612,6 +612,38 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void ADieselFieldOfASessionVariable_IsWorkedOutAgainByQSAVE_WithTheValueTheSessionHoldsThen()
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "gh-qsave-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+
+            try
+            {
+                CadDocument document = CadDocument.From(CadTemplate.CreateMetric(), "q.dxf");
+                string path = Path.Combine(folder, "q.dxf");
+                document.SaveAs(path);
+                CadCommandSession session = Session(document);
+                Run(session, "SETVAR", "EXPERT", "1");
+                Run(session, "-ATTDEF", Enter, "grid", "Grid letter", ExpertField, "J", "MC", P(100, 100), "3.5", "0");
+                DxfAttributeDefinition definition = Assert.Single(All<DxfAttributeDefinition>(document.ModelSpace));
+                Assert.Equal("1", definition.TextString);
+
+                Run(session, "SETVAR", "EXPERT", "3");
+                Run(session, "QSAVE");
+
+                Assert.Equal("3", Assert.Single(All<DxfAttributeDefinition>(document.ModelSpace)).TextString);
+                Assert.Equal(
+                    "3",
+                    Assert.Single(All<DxfAttributeDefinition>(CadDocument.Open(path).ModelSpace)).TextString
+                );
+            }
+            finally
+            {
+                Directory.Delete(folder, true);
+            }
+        }
+
+        [Fact]
         public void AFieldInsertedInATableCellThroughASession_ReadsTheSessionsVariables()
         {
             CadDocument document = Metric();

@@ -495,7 +495,7 @@ namespace OpenCAD2D
             }
 
             c.Write(
-                "A "
+                (fixedOne.DxfName == "MLINE" ? "An " : "A ")
                     + fixedOne.DxfName
                     + " cannot be turned to the axes of the UCS: the block is defined in the world axes."
             );
@@ -2019,6 +2019,7 @@ namespace OpenCAD2D
             string leftOut;
             DxfDatabase target = CadTemplate.CreateMetric();
             DxfUnits units = request.Units;
+            GeoPoint3 basePoint = GeoPoint3.Origin;
 
             switch (request.Source)
             {
@@ -2032,6 +2033,7 @@ namespace OpenCAD2D
                     DxfBlockTableRecord record = c.Database.BlockTable[request.BlockName];
                     entities = record.ToList();
                     shift = GeoPoint3.Origin - record.Origin;
+                    basePoint = record.Origin;
                     units = record.Units == DxfUnits.Undefined ? units : record.Units;
                     break;
                 case CadWriteBlockSource.EntireDrawing:
@@ -2045,6 +2047,7 @@ namespace OpenCAD2D
                         .Where(e => e != null)
                         .ToList();
                     shift = GeoPoint3.Origin - request.BasePoint;
+                    basePoint = request.BasePoint;
                     placing = PlacingFor(
                         c,
                         entities,
@@ -2057,25 +2060,19 @@ namespace OpenCAD2D
                         return;
                     }
 
-                    // An object the library cannot move (a 3DSOLID, a REGION it cannot read) stays where it stands: the file keeps
-                    // every object as it is, and the base point as its own INSBASE instead of moving the objects to the origin.
-                    if (entities.OfType<DxfUnknownEntity>().Any(e => !CanBeTurned(e)))
-                    {
-                        if (
-                            UcsPlacing(c.Session.Ucs, request.BasePoint, c.Session.Tolerance) == null
-                            && shift.Length > c.Session.Tolerance.EqualVector
-                        )
-                        {
-                            c.Write(
-                                "An object cannot be moved to the base point: the file keeps the objects where they stand, the base point its INSBASE."
-                            );
-                        }
-
-                        shift = new GeoVector3(0.0, 0.0, 0.0);
-                        target.Insbase = request.BasePoint;
-                    }
-
                     break;
+            }
+
+            // An object the library cannot move (a 3DSOLID, a REGION it cannot read, an MLINE without its style) stays where it
+            // stands: the file keeps every object as it is, and the base point as its own INSBASE instead of moving the objects
+            // to the origin, so that inserted at that base point it shows them where they were.
+            if (
+                request.Source != CadWriteBlockSource.EntireDrawing
+                && entities.OfType<DxfUnknownEntity>().Any(e => !CanBeTurned(e))
+            )
+            {
+                shift = new GeoVector3(0.0, 0.0, 0.0);
+                target.Insbase = basePoint;
             }
 
             try

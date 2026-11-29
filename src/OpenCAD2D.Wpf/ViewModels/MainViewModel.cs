@@ -2093,6 +2093,7 @@ namespace OpenCAD2D.Wpf
 
             file.Drafting = ReadDrafting(document);
             file.Session = new CadCommandSession(document, Commands());
+            document.FieldVariable = CadCommands.VariableLookup(file.Session);
             file.Session.PromptChanged += OnPromptChanged;
             file.Session.TypedWordTaker = word =>
                 ReferenceEquals(_current?.Session, file.Session) && TakeSnapOverride(file.Session, word);

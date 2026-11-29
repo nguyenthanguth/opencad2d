@@ -31,7 +31,7 @@ namespace OpenCAD2D.Wpf
     {
         private static readonly object Writing = new object();
 
-        /// <summary>Writes a plot of a space to a PDF file of one page, replacing a file of the name in one piece: the PDF is written beside it and the file replaced when it is whole, so a full disk or a viewer holding the file leaves the old PDF as it was.</summary>
+        /// <summary>Writes a plot of a space to a PDF file of one page, replacing a file of the name in one piece: the PDF is written beside it and the file replaced when it is whole, so a write that fails halfway (a full disk) leaves the old PDF as it was.</summary>
         /// <param name="path">The file.</param>
         /// <param name="document">The document.</param>
         /// <param name="space">The space plotted.</param>

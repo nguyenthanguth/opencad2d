@@ -6,19 +6,25 @@ Older versions, from 2.1.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 - **FIXED.** The Plot dialog (PLOT), PREVIEW, the Page Setup Manager (PAGESETUP) and the layout name -PLOT offers as its default take
   the current layout while a viewport of it is worked through (after MSPACE), as AutoCAD does with its current tab; they took
-  Model, whose page setup they then showed and changed. -PAGESETUP already did.
+  Model, whose page setup they then showed and changed. -PAGESETUP already did. The corners the Window< button of the Plot dialog picks
+  through that viewport are model points and are taken to where they stand on the paper (AutoCAD's -PLOT takes a window's corners as
+  paper coordinates, checked in its console); they were kept as model coordinates, a window of the layout in the wrong place.
+- **FIXED.** A save from the window or from QSAVE, SAVEAS or SAVE works out the fields of the drawing again with the session's system
+  variables, as FIELDEVAL's save bit asks and AutoCAD does: a DIESEL field of `$(getvar,cdate)` or `$(getvar,expert)`, which the DXF
+  header does not hold, kept the words it showed at the last edit and was written so.
 - **FIXED.** BLOCK, -BLOCK and WBLOCK in a UCS that is turned make the block in the world axes, saying so, where the selection holds a
   REGION whose ACIS data the library cannot read (a spline-bounded one) or an MLINE whose style the drawing has not, as they do for a
   3DSOLID; they counted every REGION and MLINE as movable, and the edit failed with "not supported", taken back, no block.
-- **FIXED.** -WBLOCK and WBLOCK of a 3DSOLID or another object the library cannot move, with a base point off the origin, write the file
-  as the objects stand with the base point as the file's INSBASE (they said the block was defined in the world axes and then failed
-  with "Cannot write ..."; in the world UCS they failed without a word, and now say `An object cannot be moved to the base point`);
-  Convert to block says the world axes once, not twice.
+- **FIXED.** -WBLOCK and WBLOCK of a 3DSOLID or another object the library cannot move (an unreadable REGION, an MLINE without its
+  style), with a base point off the origin, or of a block with such an object whose base point is off the origin, write the file with
+  the objects as they stand and the base point as the file's INSBASE; they said the block was defined in the world axes (in a turned
+  UCS) and then failed with "Cannot write ...", in the world UCS and for a block as well. Convert to block says the world axes once,
+  not twice.
 - **FIXED.** A PDF of several sheets gives each page its own exact size where two sheets round to the same whole points: ISO A3 on
   its side (1190.5512 by 841.8898 points) and a sheet of 420.1 by 297 mm (1190.8346 by 841.8898) both come out of SkiaSharp as
   1191 by 842, and the second page took the first's size; each page's box is now set in its own page object.
 - **FIXED.** A PDF (PLOT, EXPORTPDF, PUBLISH) is written in one piece, a temporary file beside it and the file replaced when whole,
-  as the other files a user saves are; a full disk or a viewer holding the file left a broken or empty PDF where the old one was.
+  as the other files a user saves are; a write that failed halfway (a full disk) left a broken or empty PDF where the old one was.
 - **FIXED.** The recall list of the command line (Up and Down) keeps the last 500 lines typed; it grew by every line of a session,
   those of Remote, the MCP and scripts among them, and kept them all.
 - **FIXED.** Save As to another folder leaves the row of the file the drawing came from in the Drawings list (the full view), as the

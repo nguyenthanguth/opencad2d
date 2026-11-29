@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
 namespace OpenCAD2D
@@ -94,17 +95,45 @@ namespace OpenCAD2D
 
                     if (c.Input.IsPoint)
                     {
-                        GeoPoint2 second = c.Input.Point;
+                        // A layout's plot window is in paper coordinates; the corners picked through a viewport are model points,
+                        // taken to where they stand on the paper.
+                        GeoPoint2 a = OnPaper(c.Document, first);
+                        GeoPoint2 b = OnPaper(c.Document, c.Input.Point);
                         job.Settings.Area = CadPlotArea.Window;
                         job.Settings.Window = new DisplayBox(
-                            Math.Min(first.X, second.X),
-                            Math.Min(first.Y, second.Y),
-                            Math.Max(first.X, second.X),
-                            Math.Max(first.Y, second.Y)
+                            Math.Min(a.X, b.X),
+                            Math.Min(a.Y, b.Y),
+                            Math.Max(a.X, b.X),
+                            Math.Max(a.Y, b.Y)
                         );
                     }
                 }
             }
+        }
+
+        /// <summary>
+        /// A point picked on the canvas as a point of the paper: through the viewport worked in (a layout after MSPACE) the model
+        /// point is taken to where the viewport shows it; as it is where no viewport is worked through.
+        /// </summary>
+        private static GeoPoint2 OnPaper(CadDocument document, GeoPoint2 point)
+        {
+            DxfViewport active = document.ActiveViewport;
+
+            if (active == null)
+            {
+                return point;
+            }
+
+            foreach (DisplayItem2 item in document.GetDisplay(document.CurrentSpace).Items)
+            {
+                if (item is DisplayViewport2 viewport && viewport.Handle == active.Handle)
+                {
+                    Affine2 toPaper = viewport.ModelToPaper;
+                    return new GeoPoint2(toPaper.X(point.X, point.Y), toPaper.Y(point.X, point.Y));
+                }
+            }
+
+            return point;
         }
 
         /// <summary>

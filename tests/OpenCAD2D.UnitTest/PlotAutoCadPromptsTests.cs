@@ -1,3 +1,4 @@
+using GeometryHelper.Dxf;
 using System.Linq;
 using Xunit;
 using static OpenCAD2D.UnitTest.EditingDrawings;
@@ -218,6 +219,42 @@ namespace OpenCAD2D.UnitTest
             Assert.NotNull(job);
             Assert.Same(document.Spaces[1], job.Space);
             Assert.Equal(CadPlotSettings.Read(document, document.Spaces[1]).Paper.Label, job.Settings.Paper.Label);
+        }
+
+
+        [Fact]
+        public void ThePlotDialogsWindowPicks_InALayoutWithAViewportActive_AreTakenToPaperCoordinates()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            document.CurrentSpace = document.Spaces[1];
+            Run(session, "MV", P(10, 10), P(210, 110));
+            DxfViewport frame = All<DxfViewport>(document.CurrentSpace).Last();
+            Assert.True(document.EnterViewport(frame.Handle));
+            Affine2 toPaper = document
+                .GetDisplay(document.CurrentSpace)
+                .Items.OfType<DisplayViewport2>()
+                .Single(v => v.Handle == frame.Handle)
+                .ModelToPaper;
+            CadPlotJob job = null;
+            int shown = 0;
+            session.UiRequested += (sender, e) =>
+            {
+                job = e.Plot;
+                e.Plot.PicksWindow = shown++ == 0;
+                e.Handled = true;
+            };
+
+            // Picked on the canvas through the viewport, the corners are model points: the window is where they are on the paper.
+            Run(session, "PLOT", P(100, 200), P(400, 300));
+
+            Assert.Equal(2, shown);
+            Assert.Equal(CadPlotArea.Window, job.Settings.Area);
+            Assert.Equal(toPaper.X(100, 200), job.Settings.Window.MinX, 6);
+            Assert.Equal(toPaper.Y(100, 200), job.Settings.Window.MinY, 6);
+            Assert.Equal(toPaper.X(400, 300), job.Settings.Window.MaxX, 6);
+            Assert.Equal(toPaper.Y(400, 300), job.Settings.Window.MaxY, 6);
+            Assert.NotEqual(100.0, job.Settings.Window.MinX, 6);
         }
 
         [Fact]

@@ -251,6 +251,7 @@ namespace OpenCAD2D
 
             try
             {
+                c.Document.FieldVariable = VariableLookup(c.Session);
                 c.Document.SaveAs(choice.File, choice.Version, null, KeepsBackup(c));
             }
             catch (Exception exception)
