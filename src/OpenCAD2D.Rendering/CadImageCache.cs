@@ -42,7 +42,9 @@ namespace OpenCAD2D.Wpf
         /// <summary>
         /// Starts a pass of drawing, a frame of the canvas or a plot: the pictures asked for in this pass and the one before are the
         /// scene, and are never let go, so that a scene of more pictures than <see cref="Capacity"/> holds goes over it (softly)
-        /// rather than decoding and drawing again for ever.
+        /// rather than decoding and drawing again for ever. The count of passes is the cache's own, not one for each caller: a plot or a
+        /// preview drawn between two frames of the canvas is a pass too, and a canvas scene of pictures over the cap is let go by the
+        /// second of them; its pictures are then decoded again when the canvas next draws, which costs time and never correctness.
         /// </summary>
         internal static void BeginPass() => Interlocked.Increment(ref _pass);
 

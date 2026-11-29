@@ -8,10 +8,11 @@ namespace OpenCAD2D.Remote
 {
     /// <summary>
     /// The doubles of a message, written and read so that the double that goes in is the double that comes out on either runtime.
-    /// .NET Framework's own parser is not correctly rounded (502 of 1 000 000 coordinates written by .NET 8 read a unit in the last
+    /// .NET Framework's own parser is not correctly rounded (508 of 1 000 000 coordinates written by .NET 8 read a unit in the last
     /// place off) and its <c>"R"</c> text does not always read back (48 of 1 000 000 read wrong on .NET 8), so on the Framework the
     /// number is read here, by integers, and written in the first of 15, 16 and 17 digits that this reader reads back to it. On
-    /// .NET Core the runtime's own parser and <c>"R"</c> are exact, and are used.
+    /// .NET Core the runtime's own parser and <c>"R"</c> are exact, and are used. The reading here is exact for a number of
+    /// about 1E-290 to 1E290; a larger or smaller one, and a subnormal, is left to the runtime's parser, on the Framework as well.
     /// </summary>
     internal static class RemoteNumbers
     {
@@ -19,6 +20,9 @@ namespace OpenCAD2D.Remote
             ".NET Framework",
             StringComparison.Ordinal
         );
+
+        /// <summary>The most significant digits kept to read a number; a double's own decimal expansion is 767 at the most.</summary>
+        private const int MostDigits = 800;
 
         private static readonly double[] PowersOfTen =
         {
@@ -170,6 +174,19 @@ namespace OpenCAD2D.Remote
             }
 
             long power = exponent - fraction;
+
+            // Trailing zeros are only a power of ten. What is past 800 digits cannot change the rounding but by being there: a
+            // double's own decimal expansion is 767 digits at the most, so no halfway point is longer, and the rest is kept as one
+            // last digit 1, which stands for "more than that, and less than one more".
+            string trimmed = significant.TrimEnd('0');
+            power += significant.Length - trimmed.Length;
+            significant = trimmed;
+
+            if (significant.Length > MostDigits)
+            {
+                power += significant.Length - MostDigits - 1;
+                significant = significant.Substring(0, MostDigits) + "1";
+            }
             double result;
 
             if (significant.Length <= 15 && Math.Abs(power) <= 22)

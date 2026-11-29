@@ -9,6 +9,7 @@ namespace OpenCAD2D.Remote.UnitTest
     /// .NET 8 (<c>BitConverter.DoubleToInt64Bits</c> and its <c>"R"</c> and <c>"G17"</c> text), not by a round trip on this runtime:
     /// the Framework's own parser and its <c>"R"</c> are each wrong for some numbers.
     /// </summary>
+    [Collection(ViewerSpeedCollection.Name)]
     public class RemoteJsonDoubleTests
     {
         /// <summary>The text .NET 8 writes for a coordinate, and its bits: .NET Framework's parser reads each of them a unit in the last place off.</summary>
@@ -93,6 +94,32 @@ namespace OpenCAD2D.Remote.UnitTest
             Assert.Equal("{\"x\":0.1}", RemoteJson.Write(new JsonObject().Set("x", 0.1)));
             Assert.Equal("{\"x\":2.5}", RemoteJson.Write(new JsonObject().Set("x", 2.5)));
             Assert.Equal("0.1", RemoteJson.Number(0.1));
+        }
+
+        [Fact]
+        [Trait("Category", "Timing")]
+        public void ANumberOfThreeHundredThousandDigits_IsReadQuicklyAndRoundedByWhatIsPastTheDigitsKept()
+        {
+            string zeros = new string('0', 300000);
+            string ones = new string('1', 300000);
+
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            // 2^53 + 1 and a hair: past the half way, it rounds up, though the hair is 300 000 digits down.
+            double above = Read("9007199254740993." + zeros + "1");
+            double exactlyHalf = Read("9007199254740993." + zeros);
+            double ninth = Read("0." + ones);
+            clock.Stop();
+
+            Assert.Equal(0x4340000000000001L, BitConverter.DoubleToInt64Bits(above));
+            Assert.Equal(0x4340000000000000L, BitConverter.DoubleToInt64Bits(exactlyHalf));
+            Assert.Equal(0x3FBC71C71C71C71CL, BitConverter.DoubleToInt64Bits(ninth));
+            Assert.True(clock.ElapsedMilliseconds < 2000, "took " + clock.ElapsedMilliseconds + " ms");
+        }
+
+        private static double Read(string text)
+        {
+            object value = ((JsonArray)RemoteJson.Parse("[" + text + "]"))[0];
+            return value is long whole ? whole : (double)value;
         }
     }
 }
