@@ -4,6 +4,9 @@ Older versions, from 2.1.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** The Plot dialog (PLOT), PREVIEW, the Page Setup Manager (PAGESETUP) and the layout name -PLOT offers as its default take
+  the current layout while a viewport of it is worked through (after MSPACE), as AutoCAD does with its current tab; they took
+  Model, whose page setup they then showed and changed. -PAGESETUP already did.
 - **FIXED.** The recall list of the command line (Up and Down) keeps the last 500 lines typed; it grew by every line of a session,
   those of Remote, the MCP and scripts among them, and kept them all.
 - **FIXED.** Save As to another folder leaves the row of the file the drawing came from in the Drawings list (the full view), as the

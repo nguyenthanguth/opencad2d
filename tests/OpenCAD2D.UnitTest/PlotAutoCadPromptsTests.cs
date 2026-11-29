@@ -191,5 +191,66 @@ namespace OpenCAD2D.UnitTest
             Run(session, "U");
             Assert.Equal(layoutBefore.Paper.Label, CadPlotSettings.Read(document, document.CurrentSpace).Paper.Label);
         }
+
+        [Theory]
+        [InlineData("PLOT")]
+        [InlineData("PREVIEW")]
+        [InlineData("PAGESETUP")]
+        public void ThePlotDialogs_InALayoutWithAViewportActive_AreHandedTheLayoutNotTheModelTab(string command)
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            document.CurrentSpace = document.Spaces[1];
+            Run(session, "MV", P(10, 10), P(210, 110));
+            Assert.True(
+                document.EnterViewport(All<GeometryHelper.Dxf.DxfViewport>(document.CurrentSpace).Last().Handle)
+            );
+            Assert.Same(document.ModelSpace, document.WorkingSpace);
+            CadPlotJob job = null;
+            session.UiRequested += (sender, e) =>
+            {
+                job = e.Plot;
+                e.Handled = true;
+            };
+
+            Run(session, command);
+
+            Assert.NotNull(job);
+            Assert.Same(document.Spaces[1], job.Space);
+            Assert.Equal(CadPlotSettings.Read(document, document.Spaces[1]).Paper.Label, job.Settings.Paper.Label);
+        }
+
+        [Fact]
+        public void DashPlot_InALayoutWithAViewportActive_OffersTheLayoutAsItsDefault_AndPlotsIt()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            document.CurrentSpace = document.Spaces[1];
+            Run(session, "MV", P(10, 10), P(210, 110));
+            Assert.True(
+                document.EnterViewport(All<GeometryHelper.Dxf.DxfViewport>(document.CurrentSpace).Last().Handle)
+            );
+            CadPlotJob job = null;
+            session.UiRequested += (sender, e) =>
+            {
+                if (e.Name == "-PLOT")
+                {
+                    job = e.Plot;
+                    e.Handled = true;
+                }
+            };
+
+            Run(session, "-PLOT", "No");
+            Assert.Equal("Enter a layout name or [?] <" + document.Spaces[1].Name + ">:", session.PromptText);
+            Run(session, Enter);
+
+            for (int i = 0; i < 40 && session.IsRunning && job == null; i++)
+            {
+                Run(session, Enter);
+            }
+
+            Assert.NotNull(job);
+            Assert.Same(document.Spaces[1], job.Space);
+        }
     }
 }

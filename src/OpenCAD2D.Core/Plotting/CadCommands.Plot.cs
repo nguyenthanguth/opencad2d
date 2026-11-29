@@ -34,7 +34,7 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> PlotDialog(CadCommandContext c, string name)
         {
-            CadSpace space = c.Space;
+            CadSpace space = c.Document.CurrentSpace;
             CadPlotSettings read = CadPlotSettings.Read(c.Document, space);
             WithOutputOptions(c, read);
             var job = new CadPlotJob(space, read, c.Session.View?.VisibleBox ?? DisplayBox.Empty, null);
@@ -122,8 +122,8 @@ namespace OpenCAD2D
                 detailed = c.Input.Is("Yes");
             }
 
-            // The page of the current layout, even with a viewport worked through: -PAGESETUP asks no layout name.
-            CadSpace space = pageSetupOnly ? c.Document.CurrentSpace : c.Space;
+            // The current layout, even with a viewport worked through (WorkingSpace is then Model): its page, its name offered.
+            CadSpace space = c.Document.CurrentSpace;
 
             while (!pageSetupOnly)
             {
