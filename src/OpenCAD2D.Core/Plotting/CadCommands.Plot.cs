@@ -122,7 +122,8 @@ namespace OpenCAD2D
                 detailed = c.Input.Is("Yes");
             }
 
-            CadSpace space = c.Space;
+            // The page of the current layout, even with a viewport worked through: -PAGESETUP asks no layout name.
+            CadSpace space = pageSetupOnly ? c.Document.CurrentSpace : c.Space;
 
             while (!pageSetupOnly)
             {
@@ -686,7 +687,7 @@ namespace OpenCAD2D
 
                     foreach (string name in names)
                     {
-                        c.Write(name);
+                        c.Write("  \"" + name + "\"");
                     }
 
                     continue;

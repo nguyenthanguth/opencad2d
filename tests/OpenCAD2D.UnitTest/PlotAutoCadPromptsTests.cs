@@ -157,5 +157,39 @@ namespace OpenCAD2D.UnitTest
             Assert.False(kept.PlotWithPlotStyles);
             Assert.False(kept.PlotLineweights);
         }
+
+        [Fact]
+        public void DashPageSetup_InALayoutWithAViewportActive_SetsTheLayoutNotTheModelTab_InOneUndoStep()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            document.CurrentSpace = document.Spaces[1];
+            Run(session, "MV", P(10, 10), P(210, 110));
+            Assert.True(
+                document.EnterViewport(All<GeometryHelper.Dxf.DxfViewport>(document.CurrentSpace).Last().Handle)
+            );
+            Assert.Same(document.ModelSpace, document.WorkingSpace);
+            string a4 = CadPaper
+                .Standard.First(p => p.Label.StartsWith("ISO A4", System.StringComparison.Ordinal))
+                .Label;
+            CadPlotSettings layoutBefore = CadPlotSettings.Read(document, document.CurrentSpace);
+            CadPlotSettings modelBefore = CadPlotSettings.Read(document, document.ModelSpace);
+            Assert.NotEqual(a4, layoutBefore.Paper.Label);
+
+            Run(session, "-PAGESETUP", Enter, a4);
+
+            for (int i = 0; i < 40 && session.IsRunning; i++)
+            {
+                Run(session, Enter);
+            }
+
+            Assert.False(session.IsRunning);
+            Assert.Equal(a4, CadPlotSettings.Read(document, document.CurrentSpace).Paper.Label);
+            Assert.Equal(modelBefore.Paper.Label, CadPlotSettings.Read(document, document.ModelSpace).Paper.Label);
+
+            // One step: a single U gives the layout its own paper back.
+            Run(session, "U");
+            Assert.Equal(layoutBefore.Paper.Label, CadPlotSettings.Read(document, document.CurrentSpace).Paper.Label);
+        }
     }
 }

@@ -42,7 +42,8 @@ namespace OpenCAD2D.Wpf
         /// <summary>
         /// The passes of one caller that draws, a canvas, a preview or a plot: a renderer makes one, and gives it to every call of
         /// the cache it makes. The pictures a scene asked for in its last pass and the one before are its own, kept while it lives, so
-        /// that a plot or a preview drawn between two frames of the canvas does not count as a pass of the canvas's.
+        /// that a plot or a preview drawn between two frames of the canvas does not count as a pass of the canvas's. The cache holds a
+        /// scene weakly, so one nobody disposes of keeps nothing once it is collected.
         /// </summary>
         internal sealed class Scene : IDisposable
         {
@@ -344,18 +345,25 @@ namespace OpenCAD2D.Wpf
             /// <summary>Gets or sets the number of the last time the picture was asked for, from a clock that only goes up.</summary>
             public long Used { get; set; }
 
-            // The scenes that asked for the picture, each with the pass it asked in; a scene that is gone is dropped as one is added.
-            private readonly List<KeyValuePair<Scene, long>> _pins = new List<KeyValuePair<Scene, long>>();
+            // The scenes that asked for the picture, each with the pass it asked in. A scene is held weakly: one that nobody holds
+            // any more, as a renderer never disposed, pins nothing, and is dropped as one is added.
+            private readonly List<KeyValuePair<WeakReference<Scene>, long>> _pins =
+                new List<KeyValuePair<WeakReference<Scene>, long>>();
 
             /// <summary>Notes that a scene asks for the picture in its present pass. Called with the cache's lock held.</summary>
             public void Pin(Scene scene)
             {
-                _pins.RemoveAll(pin => pin.Key.Released || ReferenceEquals(pin.Key, scene));
-                _pins.Add(new KeyValuePair<Scene, long>(scene, scene.Pass));
+                _pins.RemoveAll(pin =>
+                    !pin.Key.TryGetTarget(out Scene held) || held.Released || ReferenceEquals(held, scene)
+                );
+                _pins.Add(new KeyValuePair<WeakReference<Scene>, long>(new WeakReference<Scene>(scene), scene.Pass));
             }
 
             /// <summary>Gets whether a scene that lives asked for the picture in its latest pass or the one before. Called with the cache's lock held.</summary>
-            public bool IsPinned() => _pins.Exists(pin => !pin.Key.Released && pin.Key.Pass - pin.Value <= 1);
+            public bool IsPinned() =>
+                _pins.Exists(pin =>
+                    pin.Key.TryGetTarget(out Scene held) && !held.Released && held.Pass - pin.Value <= 1
+                );
 
             public SKImage Image { get; set; }
 

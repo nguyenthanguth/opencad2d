@@ -28,8 +28,11 @@ namespace OpenCAD2D.Wpf.UnitTest
             _output = output;
         }
 
-        /// <summary>A plan of lines, circles, text and a solid on a sheet of A3, seeded: every band has something in it.</summary>
-        private static CadDocument Plan(int entities)
+        /// <summary>
+        /// A plan of lines, circles, text and a solid on a sheet of A3, seeded: every band has something in it. With a picture file
+        /// it holds also a raster image 80 by 60 on the plan, a wipeout over a corner of it and a hatch of lines beside it.
+        /// </summary>
+        private static CadDocument Plan(int entities, string picture = null)
         {
             var database = new DxfDatabase("AC1027");
             database.TextStyleTable["Standard"].Font = new DxfFontDescriptor("Arial", false, false, 0, 34);
@@ -79,7 +82,77 @@ namespace OpenCAD2D.Wpf.UnitTest
                     new GeoPoint3(60, 40, 0)
                 )
             );
+
+            if (picture != null)
+            {
+                DxfDBDictionary images = DxfRasterImageDef.CreateImageDictionary(database);
+                var definition = new DxfRasterImageDef(picture, new GeoVector2(32, 32));
+                images.SetAt("bands", definition);
+                var image = new DxfRasterImage(definition);
+                image.SetOrientation(new GeoPoint3(150, 100, 0), new GeoVector3(80, 0, 0), new GeoVector3(0, 60, 0));
+                database.ModelSpace.AppendEntity(image);
+
+                var mask = new DxfWipeout();
+                mask.SetFrom(
+                    new[]
+                    {
+                        new GeoPoint2(190, 130),
+                        new GeoPoint2(250, 130),
+                        new GeoPoint2(250, 170),
+                        new GeoPoint2(190, 170),
+                        new GeoPoint2(190, 130),
+                    },
+                    GeoVector3.ZAxis
+                );
+                database.ModelSpace.AppendEntity(mask);
+
+                var hatch = new DxfHatch();
+                hatch.SetHatchPattern(DxfHatchPatternType.PreDefined, "ANSI31");
+                hatch.AppendLoop(
+                    DxfHatchLoopTypes.External,
+                    new[]
+                    {
+                        new GeoPoint2(260, 100),
+                        new GeoPoint2(330, 100),
+                        new GeoPoint2(330, 160),
+                        new GeoPoint2(260, 160),
+                    },
+                    null
+                );
+                database.ModelSpace.AppendEntity(hatch);
+            }
+
             return CadDocument.From(database, "bands.dxf");
+        }
+
+        /// <summary>A picture file of 32 by 32 pixels in four colours, in a folder of its own.</summary>
+        private static string PictureIn(string folder)
+        {
+            Directory.CreateDirectory(folder);
+            string path = Path.Combine(folder, "bands.png");
+
+            using (var bitmap = new SKBitmap(32, 32))
+            {
+                for (int y = 0; y < 32; y++)
+                {
+                    for (int x = 0; x < 32; x++)
+                    {
+                        bitmap.SetPixel(
+                            x,
+                            y,
+                            new SKColor((byte)(x * 8), (byte)(y * 8), (byte)(x < 16 == y < 16 ? 200 : 40))
+                        );
+                    }
+                }
+
+                using (SKImage image = SKImage.FromBitmap(bitmap))
+                using (SKData data = image.Encode(SKEncodedImageFormat.Png, 100))
+                {
+                    File.WriteAllBytes(path, data.ToArray());
+                }
+            }
+
+            return path;
         }
 
         private static CadPlotSettings OnA3() =>
@@ -188,51 +261,65 @@ namespace OpenCAD2D.Wpf.UnitTest
         [Fact]
         public void ThePixelsOfEachBand_AreThoseOfTheWholeSpaceDrawnForThatBandAlone()
         {
-            OnSta(() =>
+            string folder = Path.Combine(Path.GetTempPath(), "bands-" + Guid.NewGuid().ToString("N"));
+
+            try
             {
-                CadDocument document = Plan(4000);
-                CadPlotSettings settings = OnA3();
-                List<BitmapSource> expected = EachBandDrawnAlone(document, settings);
-
-                DrawingVisual visual = CadPrintWriter.CreatePage(
-                    document,
-                    document.ModelSpace,
-                    settings,
-                    DisplayBox.Empty,
-                    out _
-                );
-                List<BitmapSource> bands = BandsOf(visual);
-
-                Assert.True(expected.Count >= 4, "bands: " + expected.Count);
-                Assert.Equal(expected.Count, bands.Count);
-
-                for (int i = 0; i < bands.Count; i++)
+                OnSta(() => PixelsOfEachBandAreThoseOfTheWholeSpace(PictureIn(folder)));
+            }
+            finally
+            {
+                if (Directory.Exists(folder))
                 {
-                    byte[] pixels = Pixels(bands[i]);
-
-                    Assert.Equal(expected[i].PixelWidth, bands[i].PixelWidth);
-                    Assert.Equal(expected[i].PixelHeight, bands[i].PixelHeight);
-                    // Drawing the sheet once and playing it into each band gives the antialiasing of a few edge pixels a level
-                    // or two apart (a band of 16 million bytes had 279 different, 93 pixels), and a pixel here and there a few
-                    // more: nothing a printer shows. So few, and so little, is the same page.
-                    byte[] was = Pixels(expected[i]);
-                    int differing = 0;
-                    int most = 0;
-
-                    for (int k = 0; k < was.Length; k++)
-                    {
-                        if (was[k] != pixels[k])
-                        {
-                            differing++;
-                            most = Math.Max(most, Math.Abs(was[k] - pixels[k]));
-                        }
-                    }
-
-                    Assert.True(differing <= was.Length / 10000, "band " + i + " differs in " + differing + " bytes");
-                    Assert.True(most <= 64, "band " + i + " differs by " + most);
-                    Assert.Contains(pixels, b => b != 255);
+                    Directory.Delete(folder, true);
                 }
-            });
+            }
+        }
+
+        private static void PixelsOfEachBandAreThoseOfTheWholeSpace(string picture)
+        {
+            CadDocument document = Plan(4000, picture);
+            CadPlotSettings settings = OnA3();
+            List<BitmapSource> expected = EachBandDrawnAlone(document, settings);
+
+            DrawingVisual visual = CadPrintWriter.CreatePage(
+                document,
+                document.ModelSpace,
+                settings,
+                DisplayBox.Empty,
+                out _
+            );
+            List<BitmapSource> bands = BandsOf(visual);
+
+            Assert.True(expected.Count >= 4, "bands: " + expected.Count);
+            Assert.Equal(expected.Count, bands.Count);
+
+            for (int i = 0; i < bands.Count; i++)
+            {
+                byte[] pixels = Pixels(bands[i]);
+
+                Assert.Equal(expected[i].PixelWidth, bands[i].PixelWidth);
+                Assert.Equal(expected[i].PixelHeight, bands[i].PixelHeight);
+                // Drawing the sheet once and playing it into each band gives the antialiasing of a few edge pixels a level
+                // or two apart (a band of 16 million bytes had 279 different, 93 pixels), and a pixel here and there a few
+                // more: nothing a printer shows. So few, and so little, is the same page.
+                byte[] was = Pixels(expected[i]);
+                int differing = 0;
+                int most = 0;
+
+                for (int k = 0; k < was.Length; k++)
+                {
+                    if (was[k] != pixels[k])
+                    {
+                        differing++;
+                        most = Math.Max(most, Math.Abs(was[k] - pixels[k]));
+                    }
+                }
+
+                Assert.True(differing <= was.Length / 10000, "band " + i + " differs in " + differing + " bytes");
+                Assert.True(most <= 64, "band " + i + " differs by " + most);
+                Assert.Contains(pixels, b => b != 255);
+            }
         }
 
         [Fact]

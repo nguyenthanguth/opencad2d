@@ -680,8 +680,9 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Equal("Enter plot style table name or [?] (enter . for none) <.>:", session.PromptText);
             EditingDrawings.Run(session, "?");
-            Assert.Contains("site.ctb", session.History);
-            Assert.DoesNotContain("grayscale.ctb", session.History);
+            Assert.Contains("Available plot style tables.", session.History);
+            Assert.Contains("  \"site.ctb\"", session.History);
+            Assert.DoesNotContain("  \"grayscale.ctb\"", session.History);
             EditingDrawings.Run(session, "nothing");
             Assert.Equal("<nothing> not found.", session.History.Last());
             EditingDrawings.Run(session, "SITE");

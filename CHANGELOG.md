@@ -26,13 +26,15 @@ Older versions, from 2.1.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 - **FIXED.** Turning "Allow other programs to connect" off and on again quickly, or restarting the Remote server of a process, no
   longer fails with `The pipe OpenCAD2D.<pid> could not be made: Windows error 5`: a client's connection waited in a read that closing
   its handle does not end, and kept the name of the pipe for as long as the client stayed, so a server started in its place could not
-  take it (2 of 3 runs of a loop of 100 stops and starts with a client connected failed, 8 of 8 pass now). `Stop` cancels the reads first.
+  take it (2 of 3 runs of a loop of 100 stops and starts with a client connected failed, 8 of 8 pass now). `Stop` cancels the reads first,
+  and a client's read that it cancels is the end of that connection in the log, no longer a warning with a stack.
 - **FIXED.** The Remote client reads a number exactly over the whole range of a double on .NET Framework (it had left everything
   beyond 1E290 and under 1E-290, and every subnormal, to the runtime's parser, which read 2.4703282292062327E-324 as 4.94E-324):
   300 000 random numbers of 1E-345 to 1E311 read to the bits .NET 8 gives, and only a number past 1.8E308 is left to the runtime.
 - **FIXED.** A picture of a plot, a preview or a render between two frames of the canvas no longer lets go of the pictures of the
   canvas's scene (over the cache's cap they were decoded again at the next frame): each renderer has a scene of its own in the cache of
-  decoded pictures, and the scene of a renderer that is disposed is let go like any picture.
+  decoded pictures, and the scene of a renderer that is disposed, or that nobody disposes and is collected, is let go like any picture
+  (the plot preview disposes its renderer when it closes: its pictures stayed over the cap for good).
 - **FIXED.** `run_many` runs a function of a tool folder the app imports by its path (a folder named `json`, or `Stairs.v2`) in worker
   processes, with a `timeout` too, instead of refusing it: the function is pickled as the place of its folder, and the worker imports
   the folder there.
@@ -45,9 +47,11 @@ Older versions, from 2.1.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   page setup that is not there is `<x> not found.`, a scale or an offset that is not one `<x> not a valid scale.` or `<x> not a valid
   offset.`, the plot style prompt is `Enter plot style table name or [?] (enter . for none)`, the last two prompts are `Save changes to
   page setup [Yes/No]? <N>` and `Proceed with plot [Yes/No] <Y>:`, `?` lists under `Layout(s) in drawing:`, `Available plot devices.`,
-  `Available media sizes.` and `Available plot style tables.`, and the plot area Layout offers no Center for the offset.
+  `Available media sizes.` and `Available plot style tables.` (each name in quotes, as AutoCAD writes them), and the plot area Layout
+  offers no Center for the offset.
 - **NEW.** -PAGESETUP, the command-line page setup of AutoCAD 2021: the questions of -PLOT's detailed configuration from the output
-  device on, for the current space, kept in it; nothing is plotted.
+  device on, for the current layout (the Model tab or the layout shown, even with a viewport worked through), kept in it as one undo
+  step; nothing is plotted.
 - **FIXED.** The test of the Windows clipboard (a watcher asking for the text while a copy is made) runs only where `OPENCAD2D_CLIPBOARD_TEST=1`
   (the GitHub build sets it): it wrote the real clipboard of whoever ran the suite, and lost a picture or files they had copied. The
   test that counts the folders `--screenshot` leaves under the temporary folder looks only at those of its own runs, which have a

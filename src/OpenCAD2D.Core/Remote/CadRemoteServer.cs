@@ -368,7 +368,12 @@ namespace OpenCAD2D
                 }
             }
             catch (Exception ex)
-                when (ex is IOException || ex is ObjectDisposedException || ex is InvalidOperationException)
+                when (ex is IOException
+                    || ex is ObjectDisposedException
+                    || ex is InvalidOperationException
+                    // Stop cancels the read or write the thread is in, which ends it so.
+                    || (ex is OperationCanceledException && _stopping)
+                )
             {
                 GeometryHelperLog.Debug("CadRemoteServer: a client's connection ended: " + ex.Message);
             }
