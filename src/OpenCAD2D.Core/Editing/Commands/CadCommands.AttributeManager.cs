@@ -257,7 +257,13 @@ namespace OpenCAD2D
 
                         foreach (KeyValuePair<CadAttributeDefinitionRow, CadAttributeDefinitionRow> pair in changed)
                         {
-                            WriteDefinition(Find(pair.Value.Handle), pair.Key, pair.Value, s.Database, s.Document);
+                            WriteDefinition(
+                                Find(pair.Value.Handle),
+                                pair.Key,
+                                pair.Value,
+                                s.Database,
+                                FieldContext(c.Session, CadFieldContexts.Demand)
+                            );
                         }
 
                         foreach (
@@ -395,7 +401,7 @@ namespace OpenCAD2D
             CadAttributeDefinitionRow old,
             CadAttributeDefinitionRow row,
             DxfDatabase database,
-            CadDocument document
+            CadFieldContext context
         )
         {
             if (row.Tag != old.Tag)
@@ -428,7 +434,7 @@ namespace OpenCAD2D
                 definition.LockPositionInBlock = row.LockPosition;
             }
 
-            Write(definition, TextOf(old), TextOf(row), database, document);
+            Write(definition, TextOf(old), TextOf(row), database, context);
         }
     }
 }

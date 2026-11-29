@@ -152,6 +152,13 @@ namespace OpenCAD2D
                 );
             }
 
+            // Built in a temporary file beside it and put in its place when whole, so that a text no XML holds (a control
+            // character) or a full disk never leaves the user's file cut off.
+            CadSettingsFile.Replacing(path, temp => WriteNew(temp, sheetName, sheet));
+        }
+
+        private static void WriteNew(string path, string sheetName, CadSheet sheet)
+        {
             using (var file = new FileStream(path, FileMode.Create, FileAccess.Write))
             using (var archive = new ZipArchive(file, ZipArchiveMode.Create))
             {

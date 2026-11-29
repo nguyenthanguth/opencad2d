@@ -182,10 +182,10 @@ namespace OpenCAD2D.SheetSets
             return bound;
         }
 
-        /// <summary>Gives each AcSm field of a draft the words its FIELD showed, for the evaluation to keep where the set cannot be reached.</summary>
+        /// <summary>Gives each AcSm and AcDiesel field of a draft the words its FIELD showed, for the evaluation to keep where the set cannot be reached or a variable none can give is read.</summary>
         internal static void Remember(DxfField field, DxfFieldDraft draft)
         {
-            if (draft.Evaluator == "AcSm")
+            if (draft.Evaluator == "AcSm" || draft.Evaluator == "AcDiesel")
             {
                 draft.Shown = field.ShownText();
                 return;
@@ -195,7 +195,10 @@ namespace OpenCAD2D.SheetSets
 
             for (int i = 0; i < draft.Children.Count && i < children.Length; i++)
             {
-                if (draft.Children[i].Evaluator == "AcSm" && children[i] != null)
+                if (
+                    (draft.Children[i].Evaluator == "AcSm" || draft.Children[i].Evaluator == "AcDiesel")
+                    && children[i] != null
+                )
                 {
                     draft.Children[i].Shown = children[i].ShownText();
                 }

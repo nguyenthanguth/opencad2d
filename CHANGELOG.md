@@ -24,6 +24,34 @@ Older versions, from 2.1.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 - **FIXED.** -LAYOUT Delete of the layout that holds `*Paper_Space` leaves the named views saved in it in no layout, and keeps the views
   of the layout moved into its place in that layout, as AutoCAD 2021 treats the views of a deleted layout (checked in its console:
   they stay in the VIEW table); the views of the deleted layout showed as the next layout's, and the next layout's as no one's.
+- **FIXED.** DIESEL (a DieselExpression field, `(menucmd "M=...")`) writes AutoCAD's words where a call cannot be worked out, each with
+  a space either side: `$(foo)` is ` $(FOO)?? ` (it was empty), a call with too few or too many arguments ` $(STRLEN,??) `, a word where a
+  number is needed ` $(+,??) ` or ` $(FIX,??) `, and `$(getvar,nosuch)` ` $(GETVAR,??) `. The comparisons take two numbers (`$(=,a,b)` is
+  an error, not a text comparison), `and`, `or` and `xor` work bit by bit (`$(and,6,3)` is 2, it was 1), a number is the longest one at the
+  start of the text (`1abc` is 1, an exponent has two digits so `1e400` is 1e40), and a name is taken as typed (` strlen` is no function);
+  `$(fix,1e20)` is -2147483648 as AutoCAD's. A result from 1E16 up is written with eight places and an exponent (`$(*,1e9,1e9)` is
+  `1.00000000E+18`) and one beyond a double is the error text (AutoCAD writes `0.00000000E+99`). A DIESEL field of a variable the drawing's header lacks (`$(getvar,cdate)`)
+  keeps its words at open and save, and REGEN, plotting, ATTDEF, the attribute editors and Insert Field in a table cell read the session's variables
+  (a new field shows the date, as AutoCAD does); `loginname` is the login.
+- **FIXED.** A data link that grows or shrinks its table (Update, Link Cell) moves the references of the table's formulas with the
+  rows and columns it adds or takes out, as inserting and deleting a row or column does (a formula that read A6 reads A8 after two rows
+  are added above it).
+- **FIXED.** Deleting a cell style gives its cells back to the style of their row (they keep the look written into them), so that a
+  cell style made afterwards, which takes the same id, no longer takes them over. One undo step.
+- **FIXED.** A number in scientific form (`3e9`, `1.5E-3*2`, `2E+2`) is read in a field's `\AcExpr` and in a table formula; it was "not a
+  number" (`####`).
+- **FIXED.** `cvunit` converts temperatures (kelvin, celsius or centigrade, rankine, fahrenheit) with AutoCAD's own factors and offsets:
+  `(cvunit 100 "celsius" "fahrenheit")` is 212.0 (it was `nil`).
+- **FIXED.** `done_dialog` called by an action that made another dialog with `new_dialog` ends the dialog of the action, not the new
+  one (which it left alone, so that the dialog stayed open and the call gave `(0 0)`).
+- **FIXED.** `write-char` of the two halves of a character beyond plane 0 writes the one character (it wrote each half alone, U+FFFD in
+  UTF-8); a first half that nothing follows is written alone when the file is closed.
+- **FIXED.** `angtos` in surveyor's units at precision 0 writes AutoCAD's letters: only a bearing of 89d30' to 89d31' from north or south is
+  `E` or `W` (`(angtos 0.0087 4 0)` is `"E"`, it was `"N 90d E"`), and the quarters are `"N 90d E"`, `"N 0d W"`, `"S 90d W"` and `"S 0d E"`
+  (they were `"E"`, `"N"`, `"W"` and `"S"`). The side is that of the angle as given: `(angtos 3.14159265358979 4 0)`, a hair under pi, is
+  `"N 90d W"`.
+- **FIXED.** `vla-Item` of a selection set no longer reads every member for each call: 1000 calls over a set of 20 000 lines took 2.4 s
+  and take 22 ms (the list of members is kept until the set or the drawing's entities change, and after an undo it is made again).
 - **FIXED.** BLOCK, -BLOCK and WBLOCK in a UCS other than the world's define the block in the axes of the UCS, as AutoCAD 2021 does
   (checked in its console): in UCS Z 90 a line drawn from 0,0 to 10,0 is stored from (0, 0) to (10, 0) in the block, where it was stored
   along the world's X as (0, 10), and an INSERT put later in that UCS at rotation 0 shows the block as it was drawn. The reference that
@@ -43,6 +71,33 @@ Older versions, from 2.1.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   it was taken to have been laid from (0, 0), so a hatch laid from (10, 5) and set to (0, 0) did not move.
 - **FIXED.** DesignCenter's Open Drawings tab copies a block out of the drawing as it is when the item is copied: a block redefined
   (or an edit undone) after the tab was filled came over as the old definition, from a copy read once.
+- **FIXED.** A settings file (and the plugin startup list) in UTF-16, with or without a byte order mark, that holds an escaped quote
+  (`"Fancy\"Sans"`) is read, not taken for cut off: the check that tells a file cut short by a crash looked at bytes, so the byte
+  after a backslash was half of the quote it escapes, and the file was copied aside as `.bad` and replaced by the defaults.
+- **FIXED.** The files a user saves or exports that hold work of their own are written in one piece, a temporary file beside them and
+  the file replaced when whole, as the settings are: a new workbook and a data extraction (.xlsx, .csv, .txt), the CSV of a data link,
+  a data extraction settings file (.dxe), the list of named selection filters, the custom spelling dictionary after a word is deleted,
+  a plot style table (.ctb, .stb), a plot stamp parameter file (.pss), a publish list (.dsd), a layer state export (.las), a layout
+  template (-LAYOUT Save as, .dwt and .dwg) and the registry file of `vl-registry-write`. A text no XML holds (a control character) in a cell used to leave the user's workbook cut off
+  once the write had begun; it now fails the write and leaves the old file. Where the folder lets the file be changed but no file be
+  made in it (a share's access list), the file is written in the system's temporary folder and its bytes copied over the file, as a
+  plain write would, so a text no XML holds leaves the old file there too. Exports that make a new file of a drawing (PDF, pictures,
+  reports) are written as before.
+- **CHANGED.** Whether a TIFF is bitonal, which building the display asks for every IMAGE, is read from the file's header and its first
+  directory (4 KiB pages, a seek to the directory at the end of a scan) and not from the whole file: for a scan of 200 MB the answer takes
+  under 1 ms, where reading it took 87 ms with the file cached and the file's size from the disk without (up to 1 GB held in memory).
+  The result is the same.
+- **CHANGED.** UNDO Control None and One keep no copy of the drawing for steps that can no longer be undone, so 40 edits under None hold
+  one drawing in memory and under One two (under All 41). REDO is off under None as AutoCAD 2021 has it (`REDO command disabled. Use
+  UNDO C to turn it on.`); under One it puts the step just undone back, as AutoCAD 2021 does, and says `Nothing to redo` for a step
+  undone before One was set, which setting One forgets. Under One a REDO leaves only the step redone to undo.
+- **FIXED.** A viewport configuration changed (-VPORTS Save, Restore, Delete, a split, RENAME) in the same step as an edit of the drawing
+  (a RENAME that renames a configuration and a layer, a routine's command) is taken back by U and put again by REDO with it, and by a
+  command that is cancelled or fails; the configuration kept its new value before.
+- **FIXED.** `DxfDatabase.Filename` follows a Save As, DXF or DWG (a DXF is written through a stream, which left the path of the file
+  the drawing was opened from), so a relative path of an external reference is checked against the folder saved to, and it stays on the
+  drawing after U, REDO and a command that is cancelled, which read the drawing back from bytes (it was lost there, after Open too), and a REDO after a Save As keeps the new path, not the one the drawing had when the undo left it; it takes
+  GeometryHelper 13.16.0.
 
 ## 2.1.1 (2026-11-29)
 

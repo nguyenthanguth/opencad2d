@@ -236,6 +236,9 @@ namespace OpenCAD2D
                 _at++;
             }
 
+            int mantissaEnd = _at;
+            _at = ExponentEnd(_text, _at);
+
             if (
                 _at == start
                 || !double.TryParse(
@@ -249,12 +252,44 @@ namespace OpenCAD2D
                 throw new FormatException("A formula expects a number.");
             }
 
-            if (_text.IndexOf('.', start, _at - start) >= 0)
+            if (_at > mantissaEnd || _text.IndexOf('.', start, _at - start) >= 0)
             {
                 _real = true;
             }
 
             return number;
+        }
+
+        /// <summary>
+        /// Where the exponent of a number written in scientific form ends, <c>e</c> or <c>E</c>, a sign if any, and at least one digit:
+        /// <c>3e9</c> and <c>1.5E-3</c>. The place itself where no exponent starts there, so <c>2e</c> and <c>1e+</c> leave the <c>e</c>
+        /// to be read as what it is, a name that is no number.
+        /// </summary>
+        /// <param name="text">The formula.</param>
+        /// <param name="at">Where the digits of the number end.</param>
+        /// <returns>The place after the exponent, or <paramref name="at"/>.</returns>
+        internal static int ExponentEnd(string text, int at)
+        {
+            if (at == 0 || at >= text.Length || (text[at] != 'e' && text[at] != 'E'))
+            {
+                return at;
+            }
+
+            int end = at + 1;
+
+            if (end < text.Length && (text[end] == '+' || text[end] == '-'))
+            {
+                end++;
+            }
+
+            int digits = end;
+
+            while (end < text.Length && text[end] >= '0' && text[end] <= '9')
+            {
+                end++;
+            }
+
+            return end > digits ? end : at;
         }
 
         private static double Function(string name, double x)

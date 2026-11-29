@@ -341,8 +341,10 @@ namespace OpenCAD2D.UnitTest
             Assert.NotNull(document.FindEntity("A3"));
         }
 
+        // ----- P4: UNDO Control None and One keep no undo list, and REDO is off, as AutoCAD 2021's (accoreconsole) -----
+
         [Fact]
-        public void ControlOne_KeepsOneStepAfterRedoToo()
+        public void ControlOne_PutsAStepUndoneBack_AsAutoCadSays_ButForgetsTheRedoListMadeBeforeOne()
         {
             CadDocument document = Plan();
             CadCommandSession session = Session(document);
@@ -350,16 +352,251 @@ namespace OpenCAD2D.UnitTest
             Erase(session, "A2");
             Erase(session, "A3");
             Run(session, "U", "U", "UNDO", "C", "O", "REDO", "REDO");
-            Assert.Null(document.FindEntity("A3"));
 
+            Assert.Equal("Nothing to redo", session.History.Last());
+            Assert.NotNull(document.FindEntity("A3"));
+            Assert.Null(document.FindEntity("A1"));
+
+            Erase(session, "A3");
             Run(session, "U");
             Assert.NotNull(document.FindEntity("A3"));
             Assert.Equal("Everything has been undone", session.History.Last());
 
+            // AutoCAD 2021 (accoreconsole) puts a step undone under One back: "<step>", "Everything has been redone", the drawing as it was.
+            Assert.True(document.CanRedo);
+            string label = document.NextRedoLabel;
+            Run(session, "REDO");
+
+            Assert.Equal("Everything has been redone", session.History.Last());
+            Assert.Equal(label, session.History.Reverse().Skip(1).First());
+            Assert.Null(document.FindEntity("A3"));
+            Assert.False(document.CanRedo);
+
+            Run(session, "REDO");
+
+            Assert.Equal("Nothing to redo", session.History.Last());
+
             Run(session, "U");
 
-            Assert.Null(document.FindEntity("A2"));
+            Assert.NotNull(document.FindEntity("A3"));
             Assert.Null(document.FindEntity("A1"));
+
+            Run(session, "U");
+
+            Assert.Null(document.FindEntity("A1"));
+        }
+
+        [Fact]
+        public void ControlNone_TurnsRedoOff_AsAutoCadSays_AndAStepUndoneBeforeIsNotPutBack()
+        {
+            CadDocument document = Plan();
+            CadCommandSession session = Session(document);
+            Erase(session, "A1");
+            Erase(session, "A2");
+            Run(session, "U", "UNDO", "C", "N", "REDO");
+
+            Assert.Equal("REDO command disabled. Use UNDO C to turn it on.", session.History.Last());
+            Assert.NotNull(document.FindEntity("A2"));
+            Assert.False(document.CanRedo);
+            Assert.False(document.Redo());
+        }
+
+        [Theory]
+        [InlineData("N", 1)]
+        [InlineData("O", 2)]
+        [InlineData("A", 41)]
+        public void FortyEdits_KeepAsManyDrawingsAsTheUndoControlLetsBeUndone(string control, int kept)
+        {
+            CadDocument document = Plan();
+            CadCommandSession session = Session(document);
+            Run(session, "UNDO", "C", control);
+
+            for (int i = 0; i < 40; i++)
+            {
+                Run(session, "CIRCLE", P(10 * i, 10 * i), "5");
+            }
+
+            Assert.Equal(kept, document.KeptStateCount);
+        }
+
+        [Fact]
+        public void ControlOne_AfterManyEdits_StillUndoesTheLastAndGivesTheDrawingBackAsItWas()
+        {
+            CadDocument document = Plan();
+            CadCommandSession session = Session(document);
+            Run(session, "UNDO", "C", "O");
+
+            for (int i = 0; i < 12; i++)
+            {
+                Run(session, "CIRCLE", P(10 * i, 10 * i), "5");
+            }
+
+            int before = document.Database.ModelSpace.Count();
+            Run(session, "U");
+
+            Assert.Equal(before - 1, document.Database.ModelSpace.Count());
+            Assert.False(document.CanUndo);
+        }
+
+        // ----- P4: the drawing's Filename follows a Save As, a DXF written through a stream included -----
+
+        [Theory]
+        [InlineData(".dxf")]
+        [InlineData(".dwg")]
+        public void SaveAs_GivesTheDatabaseTheNewPathAsItsFilename_ASaveToTheSameFileKeepingIt(string extension)
+        {
+            string folder = NewFolder();
+            string first = Path.Combine(folder, "plan" + extension);
+            string second = Path.Combine(folder, "other", "copy" + extension);
+            Directory.CreateDirectory(Path.GetDirectoryName(second));
+            CadDocument document = OneLine();
+
+            document.SaveAs(first);
+            Assert.Equal(first, document.Database.Filename);
+
+            document.SaveAs(second);
+            Assert.Equal(second, document.Database.Filename);
+
+            document.Save();
+            Assert.Equal(second, document.Database.Filename);
+        }
+
+        private static void AddLine(CadDocument document) =>
+            document.ApplyEdit("LINE", null, s =>
+                s.Append(s.Document.ModelSpace, new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(1, 1, 0)))
+            );
+
+        [Fact]
+        public void TheFilenameOfASaveAs_SurvivesAnUndo_ARedo_AndAGroupCancelled_ForTheDrawingIsReadBackFromBytes()
+        {
+            string folder = NewFolder();
+            string second = Path.Combine(folder, "other", "copy.dxf");
+            Directory.CreateDirectory(Path.GetDirectoryName(second));
+            CadDocument document = OneLine();
+            document.SaveAs(second);
+
+            AddLine(document);
+            Assert.True(document.Undo());
+            Assert.Equal(second, document.Database.Filename);
+
+            Assert.True(document.Redo());
+            Assert.Equal(second, document.Database.Filename);
+
+            document.BeginGroup("LINE");
+            AddLine(document);
+            document.CancelGroup();
+            Assert.Equal(second, document.Database.Filename);
+        }
+
+        [Fact]
+        public void TheFilenameOfASaveAs_IsNotTakenBackByARedoOfADrawingReadAheadBeforeIt()
+        {
+            string folder = NewFolder();
+            string first = Path.Combine(folder, "a", "plan.dxf");
+            string second = Path.Combine(folder, "b", "plan.dxf");
+            Directory.CreateDirectory(Path.GetDirectoryName(first));
+            Directory.CreateDirectory(Path.GetDirectoryName(second));
+            OneLine().SaveAs(first);
+            CadDocument document = CadDocument.Open(first);
+            AddLine(document);
+            Assert.True(document.Undo());
+            Assert.True(document.Redo());
+            Assert.True(document.Undo());
+            // The drawing the undo left, with the path it had, is what the read ahead for the redo takes whole: wait for it.
+            WaitForReadAhead(document);
+
+            document.SaveAs(second);
+            Assert.True(document.Redo());
+
+            Assert.Equal(second, document.Database.Filename);
+        }
+
+        private static void WaitForReadAhead(CadDocument document) =>
+            (
+                (System.Threading.Tasks.Task)
+                    typeof(CadDocument)
+                        .GetField(
+                            "_reading",
+                            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance
+                        )
+                        .GetValue(document)
+            ).Wait();
+
+        [Fact]
+        public void TheFilenameOfAnOpenedDrawing_SurvivesAnUndo()
+        {
+            string path = Path.Combine(NewFolder(), "plan.dxf");
+            OneLine().SaveAs(path);
+            CadDocument document = CadDocument.Open(path);
+            Assert.Equal(path, document.Database.Filename);
+
+            AddLine(document);
+            Assert.True(document.Undo());
+
+            Assert.Equal(path, document.Database.Filename);
+        }
+
+        [Fact]
+        public void ACopyOfTheDrawing_LeavesTheFilenameAsItWas()
+        {
+            string folder = NewFolder();
+            string path = Path.Combine(folder, "plan.dxf");
+            CadDocument document = OneLine();
+            document.SaveAs(path);
+
+            document.SaveCopy(Path.Combine(folder, "copy.dxf"), null);
+
+            Assert.Equal(path, document.Database.Filename);
+        }
+
+        // ----- P4: a viewport configuration kept outside the drawing is taken back with the drawing edit of its step -----
+
+        private static void MakeStepOfConfigurationAndLine(CadDocument document, Action<CadDocument> end)
+        {
+            document.BeginGroup("VPORTS");
+            document.TiledViewports.Save("Mine");
+            document.ApplyEdit("LINE", null, s =>
+                s.Append(s.Document.ModelSpace, new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(1, 1, 0)))
+            );
+            end(document);
+        }
+
+        [Fact]
+        public void AViewportConfigurationSavedInTheStepOfADrawingEdit_IsTakenBackByUAndPutAgainByRedo()
+        {
+            CadDocument document = Plan();
+            MakeStepOfConfigurationAndLine(document, d => d.EndGroup());
+            Assert.NotNull(document.TiledViewports.Saved("Mine"));
+
+            Assert.True(document.Undo());
+
+            Assert.Null(document.TiledViewports.Saved("Mine"));
+
+            Assert.True(document.Redo());
+
+            Assert.NotNull(document.TiledViewports.Saved("Mine"));
+        }
+
+        [Fact]
+        public void AViewportConfigurationSavedInAGroupThatIsCancelled_IsTakenBackWithIt()
+        {
+            CadDocument document = Plan();
+            MakeStepOfConfigurationAndLine(document, d => d.CancelGroup());
+
+            Assert.Null(document.TiledViewports.Saved("Mine"));
+        }
+
+        [Fact]
+        public void AViewportConfigurationSavedInAGroupWhoseLaterEditFails_IsTakenBackWithIt()
+        {
+            CadDocument document = Plan();
+            document.BeginGroup("VPORTS");
+            document.TiledViewports.Save("Mine");
+            CadEditResult failed = document.ApplyEdit("LINE", null, s => throw new ArgumentException("no"));
+            document.EndGroup();
+
+            Assert.False(failed.Succeeded);
+            Assert.Null(document.TiledViewports.Saved("Mine"));
         }
 
         // ----- 7: a DXF copy shows what isolation hid -----

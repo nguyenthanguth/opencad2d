@@ -281,12 +281,20 @@ The maintainer asked to work through the items parked by the review above. Six b
       (the presenter keeps the world base point; same look, other DXF); a REGION whose ACIS the core cannot read (or an
       MLINE with a missing style) still fails BLOCK in a turned UCS; -WBLOCK of an object that cannot be turned with a
       base point off the origin says "world axes" then fails as on main, and WBLOCK Convert prints that line twice.
-- [ ] P3 LISP, fields and tables: DIESEL error strings $(NAME,??) (R3); CadDataLinks row/column edits move formula
+- [x] P3 LISP, fields and tables: DIESEL error strings $(NAME,??) (R3); CadDataLinks row/column edits move formula
       references; DeleteCellStyle and a reused style id; exponent literals in AcExpr and table formulas; cvunit
       temperature, done_dialog target, write-char surrogate pairs, selection-set vla-Item, angtos precision 0 (R6).
-- [ ] P4 Files and undo: UTF-16 settings without a BOM; CadWorkbook.Write and CadExtraction atomic; other
+      DONE 2026-11-29 (parked/P3, three review rounds). Parked: DIESEL edges against AutoCAD 2021 ($(*,1e99,1e99) is
+      1.00000000E+99 there, E+198 here; an overflow is 0.00000000E+99 there, the error text here; 9999999999999998 is
+      1.00000000E+16 there); rtos mode past 5 (AutoCAD: 1e20 mode 9 gives 1.00E+20, modes 6/7/10 odd); DIESEL fixed form
+      of 16 significant digits; attribute and sheet set field paths with no session lookup; ReleaseCells without the edit
+      gate; data link growth not taken into a Sum ending at the block (as Insert Row; AutoCAD not compared).
+- [x] P4 Files and undo: UTF-16 settings without a BOM; CadWorkbook.Write and CadExtraction atomic; other
       File.WriteAllText writers of user data (R8); streaming TIFF directory read for the bitonal check (R5b);
       DxfDatabase.Filename after Save As (GeometryHelper Save overload) and UNDO Control None/One memory, VPORTS undo (R7).
+      DONE 2026-11-29 (parked/P4, three review rounds; GeometryHelper 13.16.0 with a DxfDatabase.Filename setter).
+      Parked: the second U after a REDO under UNDO Control One writes "Everything has been undone" where AutoCAD says
+      "Nothing to undo" (AutoCAD not consistent in the transcript); the .las import path has no whole-file check.
 - [ ] P5 Wpf: Repaint pump during a save, _inputs growth, Save As list row (R9); polar increment, unparseable Attach
       scale, sheet set manager stale ids (R10); tiled viewports redraw (R11); windows shown during a DCL dialog (R12);
       plot dialog/preview cost, references after a layout delete, LAYWALK fallback and publish copy tests (R5).
