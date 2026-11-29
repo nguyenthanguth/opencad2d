@@ -35,6 +35,9 @@ namespace OpenCAD2D.Wpf.UnitTest
                 using (HwndSource source = Host(workspace))
                 {
                     Assert.False(model.HasDocument);
+
+                    // The user clicked on the start screen, so the keyboard is in the workspace.
+                    Keyboard.Focus((IInputElement)workspace.FindName("FileList"));
                     Assert.NotSame(workspace.DrawingCanvas, Keyboard.FocusedElement);
 
                     model.NewDrawing();
@@ -57,6 +60,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 model.StubDialogs();
                 using (HwndSource source = Host(workspace))
                 {
+                    Keyboard.Focus((IInputElement)workspace.FindName("FileList"));
                     Assert.True(model.Open(_folder.Write("room.dxf", TestFiles.Room(out _, out _))));
                     Settle(workspace);
 
@@ -117,9 +121,9 @@ namespace OpenCAD2D.Wpf.UnitTest
         {
             OnSta(() =>
             {
-                Assert.True(CadWorkspace.CanvasTakesKeyboard(null, false));
-                Assert.True(CadWorkspace.CanvasTakesKeyboard(null, true));
-                Assert.True(CadWorkspace.CanvasTakesKeyboard(new Window(), false));
+                Assert.True(CadWorkspace.CanvasTakesKeyboard(null, null, false));
+                Assert.True(CadWorkspace.CanvasTakesKeyboard(null, null, true));
+                Assert.True(CadWorkspace.CanvasTakesKeyboard(new Window(), null, false));
             });
         }
 
@@ -128,12 +132,12 @@ namespace OpenCAD2D.Wpf.UnitTest
         {
             OnSta(() =>
             {
-                Assert.True(CadWorkspace.CanvasTakesKeyboard(new Button(), true));
-                Assert.True(CadWorkspace.CanvasTakesKeyboard(new ItemsControl(), true));
-                Assert.False(CadWorkspace.CanvasTakesKeyboard(new TextBox(), true));
-                Assert.False(CadWorkspace.CanvasTakesKeyboard(new RichTextBox(), true));
-                Assert.False(CadWorkspace.CanvasTakesKeyboard(new ComboBox(), true));
-                Assert.False(CadWorkspace.CanvasTakesKeyboard(new PasswordBox(), true));
+                Assert.True(CadWorkspace.CanvasTakesKeyboard(new Button(), null, true));
+                Assert.True(CadWorkspace.CanvasTakesKeyboard(new ItemsControl(), null, true));
+                Assert.False(CadWorkspace.CanvasTakesKeyboard(new TextBox(), null, true));
+                Assert.False(CadWorkspace.CanvasTakesKeyboard(new RichTextBox(), null, true));
+                Assert.False(CadWorkspace.CanvasTakesKeyboard(new ComboBox(), null, true));
+                Assert.False(CadWorkspace.CanvasTakesKeyboard(new PasswordBox(), null, true));
             });
         }
 
@@ -142,14 +146,14 @@ namespace OpenCAD2D.Wpf.UnitTest
         {
             OnSta(() =>
             {
-                Assert.False(CadWorkspace.CanvasTakesKeyboard(new Button(), false));
-                Assert.False(CadWorkspace.CanvasTakesKeyboard(new ItemsControl(), false));
-                Assert.False(CadWorkspace.CanvasTakesKeyboard(new TextBox(), false));
+                Assert.False(CadWorkspace.CanvasTakesKeyboard(new Button(), null, false));
+                Assert.False(CadWorkspace.CanvasTakesKeyboard(new ItemsControl(), null, false));
+                Assert.False(CadWorkspace.CanvasTakesKeyboard(new TextBox(), null, false));
             });
         }
 
         [Fact]
-        public void WhenTheApplicationMenuCloses_TheCanvasHasTheKeyboardAgain_NotTheMenu()
+        public void WhenTheApplicationMenuCloses_InAHostWithNoWindow_NothingIsTaken()
         {
             OnSta(() =>
             {
@@ -160,11 +164,10 @@ namespace OpenCAD2D.Wpf.UnitTest
                 {
                     model.NewDrawing();
                     Settle(workspace);
-                    var commandBox = (TextBox)workspace.FindName("CommandBox");
                     var popup = (Popup)workspace.FindName("AppMenuPopup");
 
-                    // The menu had the keyboard in its search box; closed, the popup gives it up and nothing holds it. A popup
-                    // opens a window of its own, so its Closed event is raised by hand, which runs the handler the XAML names.
+                    // A popup opens a window of its own, so its Closed event is raised by hand, which runs the handler the XAML
+                    // names. With no window around the workspace only a drawing shown takes the keyboard, not a menu closed.
                     Keyboard.ClearFocus();
                     Assert.Null(Keyboard.FocusedElement);
                     typeof(Popup)
@@ -172,8 +175,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                         .Invoke(popup, new object[] { EventArgs.Empty });
                     Settle(workspace);
 
-                    Assert.Same(workspace.DrawingCanvas, Keyboard.FocusedElement);
-                    Assert.NotSame(commandBox, Keyboard.FocusedElement);
+                    Assert.Null(Keyboard.FocusedElement);
                 }
             });
         }
@@ -216,7 +218,11 @@ namespace OpenCAD2D.Wpf.UnitTest
                 // Closed: the search box the popup has not let go of is not holding the keyboard, so the canvas takes it.
                 Assert.Null(CadWorkspace.HeldOutsideClosedMenu(search, menu, false));
                 Assert.True(
-                    CadWorkspace.CanvasTakesKeyboard(CadWorkspace.HeldOutsideClosedMenu(search, menu, false), false)
+                    CadWorkspace.CanvasTakesKeyboard(
+                        CadWorkspace.HeldOutsideClosedMenu(search, menu, false),
+                        null,
+                        false
+                    )
                 );
 
                 // Open, the menu keeps it; and a box outside the menu, or nothing, is as it was.
@@ -224,8 +230,128 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.Same(elsewhere, CadWorkspace.HeldOutsideClosedMenu(elsewhere, menu, false));
                 Assert.Null(CadWorkspace.HeldOutsideClosedMenu(null, menu, false));
                 Assert.False(
-                    CadWorkspace.CanvasTakesKeyboard(CadWorkspace.HeldOutsideClosedMenu(elsewhere, menu, false), false)
+                    CadWorkspace.CanvasTakesKeyboard(
+                        CadWorkspace.HeldOutsideClosedMenu(elsewhere, menu, false),
+                        null,
+                        false
+                    )
                 );
+            });
+        }
+
+        [Fact]
+        public void ADrawingMadeWhileTheKeyboardIsAway_LeavesTheBoxTheFocusScopeRemembers_SoTheCommandLineIsNotRobbed()
+        {
+            OnSta(() =>
+            {
+                MainViewModel model = Model();
+                var workspace = new CadWorkspace { DataContext = model };
+
+                // A window is a focus scope: what held the keyboard is remembered while the keyboard is elsewhere.
+                FocusManager.SetIsFocusScope(workspace, true);
+                model.StubDialogs();
+                using (HwndSource source = Host(workspace))
+                {
+                    var commandBox = (TextBox)workspace.FindName("CommandBox");
+                    Keyboard.Focus(commandBox);
+
+                    // The source lost the Win32 focus for a moment, as under load: the keyboard is nowhere, the scope remembers.
+                    Keyboard.ClearFocus();
+                    Assert.Null(Keyboard.FocusedElement);
+                    Assert.Same(commandBox, FocusManager.GetFocusedElement(workspace));
+
+                    model.NewDrawing();
+                    Settle(workspace);
+
+                    Assert.NotSame(workspace.DrawingCanvas, Keyboard.FocusedElement);
+                }
+            });
+        }
+
+        [Fact]
+        public void AnAppHostedInAnotherProgram_IsNotGivenTheKeyboardByADrawingShown_WhenNothingOfTheWorkspaceHoldsIt()
+        {
+            OnSta(() =>
+            {
+                MainViewModel model = Model();
+                var workspace = new CadWorkspace { DataContext = model };
+                FocusManager.SetIsFocusScope(workspace, true);
+                model.StubDialogs();
+                using (HwndSource source = Host(workspace))
+                {
+                    // The keyboard is in the other program's own controls: no element of WPF holds it, none is remembered.
+                    Assert.Null(Keyboard.FocusedElement);
+                    Assert.Null(FocusManager.GetFocusedElement(workspace));
+
+                    model.NewDrawing();
+                    Settle(workspace);
+
+                    Assert.Null(Keyboard.FocusedElement);
+                }
+            });
+        }
+
+        [Fact]
+        public void AnAppHostedInAnotherProgram_TakesTheKeyboard_WhereItLeftTheWorkspaceForAMomentFromAList()
+        {
+            OnSta(() =>
+            {
+                MainViewModel model = Model();
+                var workspace = new CadWorkspace { DataContext = model };
+                FocusManager.SetIsFocusScope(workspace, true);
+                model.StubDialogs();
+                using (HwndSource source = Host(workspace))
+                {
+                    var list = (IInputElement)workspace.FindName("FileList");
+                    Keyboard.Focus(list);
+                    Keyboard.ClearFocus();
+                    Assert.Null(Keyboard.FocusedElement);
+                    Assert.Same(list, FocusManager.GetFocusedElement(workspace));
+
+                    model.NewDrawing();
+                    Settle(workspace);
+
+                    Assert.Same(workspace.DrawingCanvas, Keyboard.FocusedElement);
+                }
+            });
+        }
+
+        [Fact]
+        public void WithTheKeyboardAway_TheCanvasTakesItUnlessTheFocusScopeRemembersABoxTheUserTypesIn()
+        {
+            OnSta(() =>
+            {
+                Assert.True(CadWorkspace.CanvasTakesKeyboard(null, new Button(), false));
+                Assert.True(CadWorkspace.CanvasTakesKeyboard(null, new ItemsControl(), true));
+                Assert.False(CadWorkspace.CanvasTakesKeyboard(null, new TextBox(), false));
+                Assert.False(CadWorkspace.CanvasTakesKeyboard(null, new TextBox(), true));
+                Assert.False(CadWorkspace.CanvasTakesKeyboard(new Window(), new ComboBox(), false));
+                Assert.False(CadWorkspace.CanvasTakesKeyboard(null, new PasswordBox(), false));
+                Assert.False(CadWorkspace.CanvasTakesKeyboard(new Button(), new TextBox(), false));
+            });
+        }
+
+        [Fact]
+        public void AWorkspaceWithNoWindow_MayTakeTheKeyboardOnlyForADrawingShown_AndOnlyFromWithinItself()
+        {
+            OnSta(() =>
+            {
+                var workspace = new StackPanel();
+                var inside = new Button();
+                workspace.Children.Add(inside);
+                var outside = new Button();
+
+                // The keyboard already in the workspace, or away with the scope remembering an element of it.
+                Assert.True(CadWorkspace.MayTakeWithoutWindow(true, true, inside, null, workspace));
+                Assert.True(CadWorkspace.MayTakeWithoutWindow(true, false, null, inside, workspace));
+
+                // Not for a menu closed or a window activated, not with the keyboard nowhere and nothing remembered, not
+                // with an element of another program's window remembered.
+                Assert.False(CadWorkspace.MayTakeWithoutWindow(false, true, inside, null, workspace));
+                Assert.False(CadWorkspace.MayTakeWithoutWindow(false, false, null, inside, workspace));
+                Assert.False(CadWorkspace.MayTakeWithoutWindow(true, false, null, null, workspace));
+                Assert.False(CadWorkspace.MayTakeWithoutWindow(true, false, null, outside, workspace));
+                Assert.False(CadWorkspace.MayTakeWithoutWindow(true, false, outside, inside, workspace));
             });
         }
 

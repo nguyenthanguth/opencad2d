@@ -909,7 +909,14 @@ click on the canvas first. The canvas takes the keyboard when a drawing is made 
 DRAWINGS), from whatever held it last, a button or the list of drawings; it does not take it from a box the user is typing in
 (the command line, a value of Properties, a combo box). It also takes it when the window is activated again, after a dialog
 closes or the user comes back from another program, and when the application menu closes, but only where nothing holds the keyboard,
-so a box left half typed is left as it was. With no drawing open (the start screen) nothing is taken.
+so a box left half typed is left as it was. Where the keyboard has left the window for a moment but the window still remembers a
+box typed in as its focused one (the command line, say), that box keeps it and the canvas does not take it. With no drawing open
+(the start screen) nothing is taken.
+
+A workspace hosted in another program's window, with no window of its own around it (as in Tekla Structures), is more careful,
+as the keyboard may be in that program's own controls, which WPF knows nothing of: it takes the keyboard only when a drawing is
+made, opened or switched to, and only where the keyboard is already in the workspace, or is nowhere and the workspace remembers
+one of its elements as focused. Activating the window and closing the application menu take nothing there.
 
 ### Where the window opens
 
