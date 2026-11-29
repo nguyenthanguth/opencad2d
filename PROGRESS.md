@@ -360,14 +360,20 @@ while the maintainer is away). Release 2.2.0 after the four batches.
         layout name differs from the sheet's stored name and reports the sheet missing.
       - Test: a set with sheets of Layout1 and Layout2, delete Layout1, publish: Layout2 once, Layout1 reported missing.
         A core test that the surviving layout's handle is unchanged.
-- [ ] 2. The PAGESETUP dialog, PREVIEW and -PLOT's default layout take Model while a layout viewport is active.
+- [x] 2. The PAGESETUP dialog, PREVIEW and -PLOT's default layout take Model while a layout viewport is active.
+      DONE 2026-11-30 (plan/Q1b): the dialogs and -PLOT's default take CurrentSpace; Window< corners picked
+        in a viewport are taken to the paper, typed ones are paper points (AutoCAD -PLOT probe). Parked: a corner typed in
+        the dynamic-input tooltip or built by FROM/M2P/.X is mapped like a pick.
       - Now: they use `c.Space` (`Document.WorkingSpace`), which is Model space after MSPACE in a layout. AutoCAD uses
         the current layout (CTAB). -PAGESETUP was fixed in P6 with `Document.CurrentSpace`; the others were not.
       - Fix: use `Document.CurrentSpace` in the PAGESETUP dialog's start, PREVIEW and the default of -PLOT's "Enter a
         layout name" prompt (CadCommands.Plot.cs).
       - Test: Layout1 current, a viewport entered (assert WorkingSpace is Model), then each command: the layout's
         settings are the ones used or changed, Model's untouched.
-- [ ] 3. Fields in attributes and sheet set fields lose session-only variables.
+- [x] 3. Fields in attributes and sheet set fields lose session-only variables.
+      DONE 2026-11-30 (plan/Q1b): already right since P3 for the named paths; QSAVE/SAVEAS/typed save now pass
+        the session's lookup; a variable neither the session nor the header holds keeps the field's words. Parked: a
+        mistyped variable in a field that already showed words keeps them (AutoCAD shows $(GETVAR,??)).
       - Now: `%<\AcDiesel $(getvar,cdate)>%` in an attribute or attdef shows the date after UPDATEFIELD but the error
         words after REGEN, open, save or plot, because those paths (`CadFields.Set(attribute, words, new
         CadFieldContext(document))` from ATTDEF, EATTEDIT, the sheet set field paths) pass no session variable lookup.
@@ -375,35 +381,43 @@ while the maintainer is away). Release 2.2.0 after the four batches.
       - Fix: pass `CadCommands.VariableLookup(session)` wherever a session exists (as UPDATEFIELD already does); where
         none exists, a missing variable means "cannot be evaluated" and the field keeps its last text.
       - Test: ATTDEF with that value, REGEN, then save and open: the text is a date both times, never "$(GETVAR,??)".
-- [ ] 4. PDF: two sheets whose sizes round to the same whole points get the same exact MediaBox.
+- [x] 4. PDF: two sheets whose sizes round to the same whole points get the same exact MediaBox.
+      DONE 2026-11-30 (plan/Q1b): ExactPages patches each page object by the page tree.
       - Now: CadPdfWriter (about line 777) replaces "/MediaBox [0 0 1191 842]" with the exact size by text; two pages that
         round alike but differ in their exact size (A3 and a custom 420.1 x 297 mm) both take the first one's size.
       - Fix: patch each page's own dictionary (by its object number in the xref), not by matching the text.
       - Test: a PUBLISH of two such sheets; read the PDF and check each page's MediaBox against its own paper.
-- [ ] 5. PDF written in place.
+- [x] 5. PDF written in place.
+      DONE 2026-11-30 (plan/Q1b): written through CadSettingsFile.ReplacingBytes.
       - Now: `File.WriteAllBytes(path, pdf)` (CadPdfWriter lines 64 and 244) writes over the old file; a failure halfway
         (disk full, the file open in a viewer) leaves a broken or empty PDF.
       - Fix: write through the same "temporary file, then replace" helper the settings writers use since P4
         (CadSettingsFile.ReplacingBytes or its Rendering twin).
       - Test: as the P4 writers' AssertReplacedWhole tests: a write that throws partway leaves the old file whole.
-- [ ] 6. Whole-file tests missing for two writers.
+- [x] 6. Whole-file tests missing for two writers.
+      DONE before (P4 review fixes 4d8ebd06); checked 2026-11-30.
       - Now: the layer state export (.las, CadCommands.LayerStates.cs:649) is in CHANGELOG as written whole but has no
         AssertReplacedWhole test; the layout template write (CadCommands.LayoutTemplates.cs:508, ReplacingBytes) is in
         neither CHANGELOG/app.md nor a test.
       - Fix: add both tests; add the layout template writer to CHANGELOG and app.md.
-- [ ] 7. Table: ReleaseCells changes cell style ids without the edit gate.
+- [x] 7. Table: ReleaseCells changes cell style ids without the edit gate.
+      DONE 2026-11-30 (plan/Q1b): AutoCAD refuses to delete a cell style a table uses (probe, open and
+        locked layer); DeleteCellStyle now refuses with the number of tables, ReleaseCells removed.
       - Now: deleting a cell style (CadTableEditor.CellStyles.cs:240, ReleaseCells) rewrites the cells of every table that
         used it, also on a locked layer or outside the REFEDIT working set.
       - Fix: check each table through the same gate other table edits use; a table that cannot be edited keeps its ids
         and the command says how many tables were skipped (check AutoCAD's behaviour first in accoreconsole).
       - Test: a table on a locked layer using the style; delete the style; the table is unchanged.
-- [ ] 8. BLOCK in a turned UCS fails on a REGION the core cannot read or an MLINE with a missing style.
+- [x] 8. BLOCK in a turned UCS fails on a REGION the core cannot read or an MLINE with a missing style.
+      DONE 2026-11-30 (plan/Q1b): CanBeTurned; unreadable REGION or MLINE without style use world axes.
       - Now: `PlacingFor` (CadCommands.Blocks.cs:496) treats every REGION and MLINE as movable. A REGION bounded by a spline
         (ACIS the core cannot read) throws NotSupportedException in TransformRegion, the edit is taken back, no block.
       - Fix: count a REGION movable only when `GetRegionShape() != null`, an MLINE only when its style exists; otherwise
         use the world-axes fallback with its message, as for other unknown entities.
       - Test: a REGION with junk SAT parsed from DXF text, UCS Z 90, -BLOCK with a line: the block is made in world axes.
-- [ ] 9. -WBLOCK of an object that cannot be turned, with a base point off the origin.
+- [x] 9. -WBLOCK of an object that cannot be turned, with a base point off the origin.
+      DONE 2026-11-30 (plan/Q1b): no shift and INSBASE = base point (objects) or record origin (a block),
+        also in the world UCS with no message as AutoCAD; Convert prints the world-axes line once.
       - Now: it says "the block is defined in the world axes." and then fails with "Cannot write ..."; WBLOCK with the
         Convert option prints the world-axes line twice (WBLOCK and MakeBlock both call PlacingFor).
       - Fix: in that case write the file with Insbase = the base point and no shift; pass WBLOCK's decided placing to

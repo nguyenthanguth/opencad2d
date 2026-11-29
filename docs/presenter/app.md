@@ -305,7 +305,7 @@ The presenter opens a DWG of AutoCAD 2000 to 2018 as it opens a DXF, read by the
   The files other commands write over what the user has made are written the same way, in one piece beside the file: a workbook
   or a CSV of a data link or a data extraction (.xlsx, .csv, .txt), a data extraction settings file (.dxe), the list of named
   selection filters (filter.nfl), the custom spelling dictionary after a word is deleted, a plot style table (.ctb, .stb), a plot
-  stamp parameter file (.pss), a publish list (.dsd), a layer state export (.las), a layout template (-LAYOUT Save as) and the registry
+  stamp parameter file (.pss), a publish list (.dsd), a layer state export (.las), a layout template (-LAYOUT Save as), a PDF (PLOT, EXPORTPDF and PUBLISH) and the registry
   file of `vl-registry-write` (where the folder lets the file be changed but no file be made in it, the file is written over);
   a text a workbook cannot hold (a control character) fails the write and leaves the old file. The settings, the startup list of
   plugins and the tool palettes are written so too, and a file of them that does not read is copied aside as `.bad` first.

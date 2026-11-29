@@ -251,7 +251,7 @@ namespace OpenCAD2D
 
             try
             {
-                c.Document.SaveAs(choice.File, choice.Version, null, KeepsBackup(c));
+                c.Document.SaveAs(choice.File, choice.Version, null, KeepsBackup(c), VariableLookup(c.Session));
             }
             catch (Exception exception)
                 when (exception is IOException

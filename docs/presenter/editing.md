@@ -380,9 +380,9 @@ about the base point, and the reference that Convert to block leaves, like one p
 base point at its origin, so the file inserted in the world shows them as they were drawn in the UCS. The block's base point is the
 point chosen, in world coordinates, with the objects turned about it; AutoCAD stores (0, 0, 0) there and the objects relative to the
 chosen point, which draws the same. A UCS that only moves the origin changes nothing in how the presenter stores the block. A selection
-holding an object the library cannot move (a 3DSOLID, a BODY, a surface, a mesh or a proxy; a REGION and an MLINE it can) is
+holding an object the library cannot move (a 3DSOLID, a BODY, a surface, a mesh or a proxy; a REGION whose ACIS data it reads and an MLINE whose style the drawing has it can, one it cannot read or without its style it cannot) is
 defined in the world axes, the objects as they stand, and the command says so: `A 3DSOLID cannot be turned to the axes of the UCS: the
-block is defined in the world axes.` A name in use asks `Block "GHB3" already exists. Redefine it? [Yes/No] <N>:`, and `?` asks `Enter block(s) to list <*>:` (names or
+block is defined in the world axes.` WBLOCK of such a selection writes the file with the objects as they stand, the base point chosen (or the block's own) kept as the file's INSBASE where the objects cannot be moved to its origin (in the world UCS too, without a word), and says the world axes once where it also makes the block (Convert to block). A name in use asks `Block "GHB3" already exists. Redefine it? [Yes/No] <N>:`, and `?` asks `Enter block(s) to list <*>:` (names or
 patterns, letters of either case the same), writes `Defined blocks.`, each block that matches quoted and indented two spaces in
 the order of the names, and the table of counts of what matched (user blocks, external references, dependent blocks, unnamed
 blocks), and ends the command. An external reference is listed with `Xref: resolved` (`unloaded`, `not found`) and each block
@@ -2282,8 +2282,8 @@ lineweight and colour chosen; the linetype, double line and its spacing are grey
 The Cell Styles box lists the table style's cell styles, Title, Header and Data and those made with Create New Cell Style… (a
 name and the cell style it starts with, kept in the table style's CELLSTYLEMAP, id 101 on:
 [`DxfTableStyle.AddCellStyle`](xref:GeometryHelper.Dxf.DxfTableStyle.AddCellStyle(System.String,System.String))), and Manage Cell Styles…
-(New, Rename, Delete; Title, Header and Data stay; the cells that had a cell style deleted go back to the style of their row, keeping the look
-written into them, so that a cell style made later does not take them over). A cell given a cell style takes its look as its own overrides and its id in
+(New, Rename, Delete; Title, Header and Data stay; a cell style a table has a cell in is not deleted, as AutoCAD 2021 refuses it: give the cells another style first).
+A cell given a cell style takes its look as its own overrides and its id in
 its TABLECONTENT ([`DxfTable.SetCellStyleId`](xref:GeometryHelper.Dxf.DxfTable.SetCellStyleId(System.Int32,System.Int32,System.Int32))); the
 user's cell styles stay in a DXF, a DWG keeps the three and the looks the cells were given. Insert › Block… puts a block of the
 drawing in the cell as a block cell (AutoFit, or a scale, and a turn; the cell's block attributes take their definitions' text:
