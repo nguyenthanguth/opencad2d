@@ -144,7 +144,7 @@ namespace OpenCAD2D.Wpf
             _isGridOn = model.Toggles.First(t => t.Name == "GRID").IsOn;
             _isPolarOn = model.Toggles.First(t => t.Name == "POLAR").IsOn;
             _isTrackingOn = model.Toggles.First(t => t.Name == "OTRACK").IsOn;
-            _shownDegrees = model.Snap.PolarAngle * 180.0 / Math.PI;
+            _shownDegrees = model.Settings.PolarAngle;
             _increment = _shownIncrement = Text(_shownDegrees);
             SelectAllCommand = new DelegateCommand(_ => SetAll(true));
             ClearAllCommand = new DelegateCommand(_ => SetAll(false));

@@ -60,7 +60,11 @@ namespace OpenCAD2D.Wpf
 
             if (node == null)
             {
-                _main.Say("The sheet is no longer in the sheet set: refresh the palette.");
+                _main.Say(
+                    _current?.SheetSet.Find(sheetId) == null
+                        ? "The sheet is no longer in the sheet set."
+                        : "The sheet is no longer in the sheet set: refresh the palette."
+                );
                 return false;
             }
 

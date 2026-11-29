@@ -97,6 +97,23 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Equal(15.0 * Math.PI / 180.0, model.Snap.PolarAngle, 12);
         }
 
+        [Theory]
+        [InlineData(30.0)]
+        [InlineData(15.0)]
+        [InlineData(60.0)]
+        [InlineData(7.5)]
+        [InlineData(22.123456)]
+        public void DraftingSettings_OkThatTouchesNothing_LeavesPOLARANGExactlyAsItWas(double degrees)
+        {
+            var model = new MainViewModel();
+            model.SetPolarAngle(degrees);
+
+            Assert.True(model.CreateDraftingSettings(DraftingSettingsViewModel.PolarTrackingTab).Ok());
+
+            // Degrees to radians and back does not come back for 30 (29.999999999999996): the stored degrees stand.
+            Assert.Equal(degrees, model.Settings.PolarAngle);
+        }
+
         // ----- An Attach scale that is no number is refused, not read as 1 -----
 
         private static CadDocument DocumentIn(DxfUnits units)
@@ -139,6 +156,50 @@ namespace OpenCAD2D.Wpf.UnitTest
             dialog.ScaleY = "abc";
             Assert.False(dialog.Close(CadDialogAction.Ok));
             Assert.Equal("The scale must be a number.", dialog.Error);
+            Assert.True(dialog.Close(CadDialogAction.Cancel));
+        }
+
+        [Fact]
+        public void AttachDialog_APointOrAnAngleThatIsNoNumberIsRefusedInWords_AndNothingIsWritten()
+        {
+            var request = new CadAttachRequest(DocumentIn(DxfUnits.Millimeters), CadAttachKind.Xref)
+            {
+                Action = CadDialogAction.PickPoint,
+            };
+            var dialog = new AttachReferenceViewModel(request)
+            {
+                SpecifyPointOnScreen = false,
+                SpecifyRotationOnScreen = false,
+                SpecifyScaleOnScreen = false,
+            };
+            dialog.X = "10x";
+
+            Assert.False(dialog.Close(CadDialogAction.Ok));
+            Assert.Equal("The insertion point must be numbers.", dialog.Error);
+            Assert.Equal(CadDialogAction.PickPoint, request.Action);
+            Assert.Equal(0.0, request.Point.X, 12);
+
+            dialog.X = "10";
+            Assert.Equal(string.Empty, dialog.Error);
+            dialog.Z = string.Empty;
+            Assert.False(dialog.Close(CadDialogAction.Ok));
+            Assert.Equal("The insertion point must be numbers.", dialog.Error);
+
+            dialog.Z = "0";
+            dialog.Angle = "abc";
+            Assert.False(dialog.Close(CadDialogAction.Ok));
+            Assert.Equal("The rotation must be a number.", dialog.Error);
+            Assert.Equal(CadDialogAction.PickPoint, request.Action);
+            Assert.Equal(0.0, request.Rotation, 12);
+
+            // Typing numbers takes the words away, and OK goes through; Cancel is never refused.
+            dialog.Angle = "90";
+            Assert.Equal(string.Empty, dialog.Error);
+            Assert.True(dialog.Close(CadDialogAction.Ok));
+            Assert.Equal(10.0, request.Point.X, 12);
+            Assert.Equal(Math.PI / 2.0, request.Rotation, 12);
+
+            dialog.Angle = "abc";
             Assert.True(dialog.Close(CadDialogAction.Cancel));
         }
 
@@ -218,7 +279,9 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             Assert.False(palette.OpenSheetById(id));
 
-            Assert.Contains("The sheet is no longer in the sheet set: refresh the palette.", model.History);
+            // The palette was just refreshed and the file has no such sheet either: no word about refreshing.
+            Assert.Contains("The sheet is no longer in the sheet set.", model.History);
+            Assert.DoesNotContain("The sheet is no longer in the sheet set: refresh the palette.", model.History);
         }
 
         // ----- The other tiles of model space wait for the edits to settle once a pass over them was slow -----

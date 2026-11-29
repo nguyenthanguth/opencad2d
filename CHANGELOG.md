@@ -9,13 +9,15 @@ Older versions, from 2.1.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 - **FIXED.** Save As to another folder leaves the row of the file the drawing came from in the Drawings list (the full view), as the
   file is still on the disk; the row came back only at Refresh.
 - **FIXED.** OK in Drafting Settings no longer rounds the polar increment angle to four places when the box was not touched: a
-  POLARANG of 22.123456 was written back as 22.1235 by every OK.
+  POLARANG of 22.123456 was written back as 22.1235 by every OK. An OK that touches nothing writes back the very degrees
+  the settings hold, so POLARANG 30 stays exactly 30.0.
 - **FIXED.** An Attach dialog (external reference, image, PDF) whose scale box holds no number ("2,5x", an empty box) refuses OK
-  with "The scale must be a number." and stays open, where it read the box as 1 without a word.
+  with "The scale must be a number." and stays open, where it read the box as 1 without a word. The insertion point boxes and the
+  angle box do the same ("The insertion point must be numbers.", "The rotation must be a number."), where they read as 0.
 - **FIXED.** The Sheet Set Manager's Publish, Publish Dialog Box and eTransmit on a row the set's file no longer has say "The part
   ... is no longer in the sheet set: refresh the palette." and do nothing; with every row of the selection gone the selection was
-  empty, which stands for the whole set, and the whole set was published or sent. The Open in drawing editor of New Sheet says the
-  same where the sheet is not in the tree.
+  empty, which stands for the whole set, and the whole set was published or sent. The Open in drawing editor of New Sheet says "The sheet is
+  no longer in the sheet set." where the sheet is not in the tree, adding "refresh the palette" only where the set still has it.
 - **FIXED.** The other tiles of model space (-VPORTS 2 to 4) are drawn a quarter of a second after the last edit once drawing them
   took 50 ms or more, keeping their old pictures meanwhile; three tiles over 100 000 lines took about 0.4 s on the window's thread
   after every edit, so Undo held down or a script of edits was that much slower for each.
