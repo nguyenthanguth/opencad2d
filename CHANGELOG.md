@@ -20,6 +20,29 @@ Older versions, from 2.1.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   after the first NEW reaches the command line with no click on the canvas first, as in AutoCAD. A box the user is typing in
   (the command line, a value of Properties) keeps the keyboard, also when the keyboard has left the window for a moment. A workspace
   hosted in another program, with no window of its own, takes the keyboard only for a drawing shown and only from within itself.
+- **FIXED.** The Plot dialog (PLOT), PREVIEW, the Page Setup Manager (PAGESETUP) and the layout name -PLOT offers as its default take
+  the current layout while a viewport of it is worked through (after MSPACE), as AutoCAD does with its current tab; they took
+  Model, whose page setup they then showed and changed. -PAGESETUP already did. The corners the Window< button of the Plot dialog picks
+  through that viewport are model points and are taken to where they stand on the paper (AutoCAD's -PLOT takes a window's corners as
+  paper coordinates, checked in its console); they were kept as model coordinates, a window of the layout in the wrong place.
+- **FIXED.** A save from the window or from QSAVE, SAVEAS or SAVE works out the fields of the drawing again with the session's system
+  variables, as FIELDEVAL's save bit asks and AutoCAD does: a DIESEL field of `$(getvar,cdate)` or `$(getvar,expert)`, which the DXF
+  header does not hold, kept the words it showed at the last edit and was written so. A variable neither the session nor the header
+  holds (USERS1 to USERS5) cannot be worked out, and its field keeps the words it showed, at save and at REGEN, where it was written as
+  `$(GETVAR,??)` once a session was asked.
+- **FIXED.** BLOCK, -BLOCK and WBLOCK in a UCS that is turned make the block in the world axes, saying so, where the selection holds a
+  REGION whose ACIS data the library cannot read (a spline-bounded one) or an MLINE whose style the drawing has not, as they do for a
+  3DSOLID; they counted every REGION and MLINE as movable, and the edit failed with "not supported", taken back, no block.
+- **FIXED.** -WBLOCK and WBLOCK of a 3DSOLID or another object the library cannot move (an unreadable REGION, an MLINE without its
+  style), with a base point off the origin, or of a block with such an object whose base point is off the origin, write the file with
+  the objects as they stand and the base point as the file's INSBASE; they said the block was defined in the world axes (in a turned
+  UCS) and then failed with "Cannot write ...", in the world UCS and for a block as well. Convert to block says the world axes once,
+  not twice.
+- **FIXED.** A PDF of several sheets gives each page its own exact size where two sheets round to the same whole points: ISO A3 on
+  its side (1190.5512 by 841.8898 points) and a sheet of 420.1 by 297 mm (1190.8346 by 841.8898) both come out of SkiaSharp as
+  1191 by 842, and the second page took the first's size; each page's box is now set in its own page object.
+- **FIXED.** A PDF (PLOT, EXPORTPDF, PUBLISH) is written in one piece, a temporary file beside it and the file replaced when whole,
+  as the other files a user saves are; a write that failed halfway (a full disk) left a broken or empty PDF where the old one was.
 - **FIXED.** -LAYOUT Delete of the layout that holds `*Paper_Space` leaves the layout that follows everything it had, as AutoCAD 2021
   does (checked in its console: with Layout1, handle 59, deleted from Layout1 and Layout2, handle 5E, viewport 166 and entity 16B,
   Layout2 is listed with the handle 5E, tab 2, the block `*Paper_Space`, its own sheet viewport 166, its own last active viewport and
@@ -96,8 +119,11 @@ Older versions, from 2.1.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 - **FIXED.** A data link that grows or shrinks its table (Update, Link Cell) moves the references of the table's formulas with the
   rows and columns it adds or takes out, as inserting and deleting a row or column does (a formula that read A6 reads A8 after two rows
   are added above it).
-- **FIXED.** Deleting a cell style gives its cells back to the style of their row (they keep the look written into them), so that a
-  cell style made afterwards, which takes the same id, no longer takes them over. One undo step.
+- **FIXED.** A cell style a table uses is not deleted (Manage Cell Styles, Delete): "The cell style "Heavy" is used by 1 table and cannot
+  be deleted." The table is left as it was, on an open layer or a locked one, as AutoCAD 2021 refuses it (checked in its console:
+  `AcDbTableStyle::deleteCellStyle` answers eCannotBeErasedByCaller and `isCellStyleInUse` is true once a cell names the style, whatever
+  the layer); give the cells another cell style (or By Row/Column) first. Deleting a cell style used to rewrite the cells of every table
+  that named it, on locked layers and outside the working set of a reference edited in place as well, and gave them back to their row.
 - **FIXED.** A number in scientific form (`3e9`, `1.5E-3*2`, `2E+2`) is read in a field's `\AcExpr` and in a table formula; it was "not a
   number" (`####`).
 - **FIXED.** `cvunit` converts temperatures (kelvin, celsius or centigrade, rankine, fahrenheit) with AutoCAD's own factors and offsets:
@@ -174,7 +200,7 @@ Older versions, from 2.1.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   template (-LAYOUT Save as, .dwt and .dwg) and the registry file of `vl-registry-write`. A text no XML holds (a control character) in a cell used to leave the user's workbook cut off
   once the write had begun; it now fails the write and leaves the old file. Where the folder lets the file be changed but no file be
   made in it (a share's access list), the file is written in the system's temporary folder and its bytes copied over the file, as a
-  plain write would, so a text no XML holds leaves the old file there too. Exports that make a new file of a drawing (PDF, pictures,
+  plain write would, so a text no XML holds leaves the old file there too. Exports that make a new file of a drawing (pictures,
   reports) are written as before.
 - **CHANGED.** Whether a TIFF is bitonal, which building the display asks for every IMAGE, is read from the file's header and its first
   directory (4 KiB pages, a seek to the directory at the end of a scan) and not from the whole file: for a scan of 200 MB the answer takes

@@ -1380,9 +1380,9 @@ namespace OpenCAD2D
             var diesel = new CadDiesel(name => SystemVariable(name, context), context.Now, context.Culture);
             string words = diesel.Evaluate(expression);
 
-            // With no session to ask for a variable (open, save, a table cell), one the header lacks cannot be told from one that
-            // does not exist: a field that showed words keeps them, and one that showed none shows the error text.
-            if (diesel.VariableMissed && context.Variable == null && !string.IsNullOrEmpty(field.Shown))
+            // A variable neither the session nor the header holds (USERS1 to USERS5, one this app does not register) cannot be worked
+            // out: a field that showed words keeps them, and one that showed none shows the error text.
+            if (diesel.VariableMissed && !string.IsNullOrEmpty(field.Shown))
             {
                 Done(field, format, new DxfFieldValue { Type = 4, Text = field.Shown }, field.Shown);
                 return;
