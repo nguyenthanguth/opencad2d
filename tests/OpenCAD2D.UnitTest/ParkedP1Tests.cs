@@ -469,8 +469,8 @@ namespace OpenCAD2D.UnitTest
         // (7.9641,-4.59808), Right (0,-9.19615); with (-3,2) the start goes to (-3,7.50555), (1.76795,4.75278) and
         // (-3,-7.50555); with (3,8) to (3,4.04145), (-0.4282,6.02073) and (10,12.04145). With SNAPANG 20 the axes turn by it: the
         // end goes to (8.06149,-1.42146) on the Left plane, (10.76383,-1.89795) on the Top and (3.73824,-10.27072) on the Right.
-        // Which axis is held turns at 57 degrees on the Right plane: a point 10 from (0,0) at 56 degrees gives (5.592,3.228), on
-        // the 30 degree axis, and at 58 degrees (0,5.421), on the upright one; at 336 degrees (0,-9.342) and at 338 (9.272,5.353).
+        // Which axis is held turns at 57 degrees on the Right plane: a point 10 from (0,0) at 56 degrees gives (5.59193,3.2285), on
+        // the 30 degree axis, and at 58 degrees (0,5.42099), on the upright one; at 336 degrees (0,-9.34172) and at 338 (9.27184,5.3531).
         [Theory]
         [InlineData(0, 0.0, 9, -4, false, 9.0, -5.19615)]
         [InlineData(1, 0.0, 9, -4, false, 7.9641, -4.59808)]
@@ -484,10 +484,10 @@ namespace OpenCAD2D.UnitTest
         [InlineData(0, 20.0, 9, -4, false, 8.06149, -1.42146)]
         [InlineData(1, 20.0, 9, -4, false, 10.76383, -1.89795)]
         [InlineData(2, 20.0, 9, -4, false, 3.73824, -10.27072)]
-        [InlineData(2, 0.0, 5.59193, 8.29038, false, 5.592, 3.228)]
-        [InlineData(2, 0.0, 5.29919, 8.48048, false, 0.0, 5.421)]
-        [InlineData(2, 0.0, 9.13545, -4.06737, false, 0.0, -9.342)]
-        [InlineData(2, 0.0, 9.27184, -3.74607, false, 9.272, 5.353)]
+        [InlineData(2, 0.0, 5.59193, 8.29038, false, 5.59193, 3.2285)]
+        [InlineData(2, 0.0, 5.29919, 8.48048, false, 0.0, 5.42099)]
+        [InlineData(2, 0.0, 9.13545, -4.06737, false, 0.0, -9.34172)]
+        [InlineData(2, 0.0, 9.27184, -3.74607, false, 9.27184, 5.3531)]
         public void ChangePointWithOrthomodeInAnIsometricSnap_HoldsTheLineAlongTheIsoplanesAxes(
             int isoplane,
             double snapDegrees,
