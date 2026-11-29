@@ -38,7 +38,8 @@ namespace OpenCAD2D.Wpf
     /// <c>app.exe --register</c> associates .dxf and .dwg files with the app for the user alone, under
     /// <c>HKEY_CURRENT_USER\Software\Classes</c> with no administrator: the ProgID <c>OpenCAD2D.Drawing</c>, the icon
     /// <c>drawing-file.ico</c> beside the exe, the command <c>"app.exe" "%1"</c>, and the ProgID in the Open with list of each
-    /// extension, made its default only where no program has it. <c>app.exe --unregister</c> takes that out. Both exit with
+    /// extension, made its default only where no program has it. <c>app.exe --unregister</c> takes that out, but only where the
+    /// command names this exe: an association written by an OpenCAD2D in another folder is left. Both exit with
     /// 0 when done and 1 when the registry refuses.
     /// </para>
     /// <para>
@@ -171,6 +172,12 @@ namespace OpenCAD2D.Wpf
 
             if (args.Length > 0 && string.Equals(args[0], "--screenshot", StringComparison.OrdinalIgnoreCase))
             {
+                // The settings and plugin folders of this run under the temporary folder go when the process ends (not at the end
+                // of Screenshot: a caller in this process may still read them), and those an earlier run left go now: a plugin
+                // loaded keeps its copy locked until its process has ended.
+                CleanScreenshotFolders();
+                AppDomain.CurrentDomain.ProcessExit += (sender, e) => CleanScreenshotFolders();
+
                 try
                 {
                     return Screenshot(args);
@@ -521,7 +528,8 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Associates .dxf and .dwg files with the app for the user (<c>--register</c>), or takes the association out
-        /// (<c>--unregister</c>), and says so: 0 when done, 1 when the registry refused.
+        /// (<c>--unregister</c>, only where the association names this exe: one that names another folder's exe is left), and
+        /// says so: 0 when done, 1 when the registry refused.
         /// </summary>
         internal int Associate(string option, ICadUserClasses classes, string exePath, TextWriter output)
         {
@@ -535,6 +543,12 @@ namespace OpenCAD2D.Wpf
                     string icon = Path.Combine(Path.GetDirectoryName(exePath) ?? "", "drawing-file.ico");
                     CadFileAssociation.Register(classes, AppName, exePath, File.Exists(icon) ? icon : exePath + ",0");
                     output.WriteLine(".dxf and .dwg files open with " + AppName + ": " + exePath + ".");
+                }
+                else if (CadFileAssociation.NamesAnotherExe(classes, exePath))
+                {
+                    // An OpenCAD2D registered from another folder keeps its association; the setup's uninstaller runs this
+                    // unconditionally and relies on the exe to decide.
+                    output.WriteLine(".dxf and .dwg files open with another " + AppName + ", which is left as it is.");
                 }
                 else
                 {
@@ -768,6 +782,70 @@ namespace OpenCAD2D.Wpf
                         exception
                     );
                 }
+            }
+        }
+
+        /// <summary>
+        /// Removes what screenshots kept under the temporary folder, in <c>ScreenshotSettings</c>, <c>ScreenshotPlugins</c> and
+        /// <c>ScreenshotPython</c>: the folder of this process, those named by a process id no process has any more (a run
+        /// that was killed, or whose loaded plugin kept a file locked while it ended), and any last written more than a day
+        /// ago. The folder of a process that runs is left to it. One that cannot be removed is left, and said in the log.
+        /// </summary>
+        internal static void CleanScreenshotFolders()
+        {
+            int own = Process.GetCurrentProcess().Id;
+            DateTime stale = DateTime.UtcNow.AddDays(-1);
+
+            foreach (string kind in new[] { "ScreenshotSettings", "ScreenshotPlugins", "ScreenshotPython" })
+            {
+                string parent = Path.Combine(Path.GetTempPath(), "OpenCAD2D", kind);
+
+                if (!Directory.Exists(parent))
+                {
+                    continue;
+                }
+
+                foreach (string folder in Directory.GetDirectories(parent))
+                {
+                    try
+                    {
+                        bool named = int.TryParse(
+                            Path.GetFileName(folder),
+                            NumberStyles.None,
+                            CultureInfo.InvariantCulture,
+                            out int id
+                        );
+
+                        if ((named && (id == own || !ProcessRuns(id))) || Directory.GetLastWriteTimeUtc(folder) < stale)
+                        {
+                            Directory.Delete(folder, true);
+                        }
+                    }
+                    catch (Exception exception)
+                        when (exception is IOException || exception is UnauthorizedAccessException)
+                    {
+                        GeometryHelperLog.Warn(
+                            "CadAppHost: the screenshot folder " + folder + " was not removed.",
+                            exception
+                        );
+                    }
+                }
+            }
+        }
+
+        /// <summary>Tells whether a process with this id runs.</summary>
+        private static bool ProcessRuns(int id)
+        {
+            try
+            {
+                using (Process.GetProcessById(id))
+                {
+                    return true;
+                }
+            }
+            catch (ArgumentException)
+            {
+                return false;
             }
         }
 

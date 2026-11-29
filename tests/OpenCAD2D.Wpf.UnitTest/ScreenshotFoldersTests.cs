@@ -1,0 +1,91 @@
+using System;
+using System.IO;
+using System.Linq;
+using Xunit;
+
+namespace OpenCAD2D.Wpf.UnitTest
+{
+    /// <summary>
+    /// What <c>--screenshot</c> leaves under the temporary folder: its settings and plugin folders, each named by the process
+    /// id, go when the process ends, and so do those of runs more than a day old.
+    /// </summary>
+    public sealed class ScreenshotFoldersTests
+    {
+        private static string Kept(string kind) => Path.Combine(Path.GetTempPath(), "OpenCAD2D", kind);
+
+        private static string[] Names(string kind) =>
+            Directory.Exists(Kept(kind))
+                ? Directory
+                    .GetDirectories(Kept(kind))
+                    .Select(Path.GetFileName)
+                    .OrderBy(n => n, StringComparer.Ordinal)
+                    .ToArray()
+                : new string[0];
+
+        [Fact]
+        public void TwoScreenshots_LeaveNoSettingsFolder_AndAtMostTheLastOnesPluginCopy_UnderTheTemporaryFolder()
+        {
+            string[] settings = Names("ScreenshotSettings");
+            string[] plugins = Names("ScreenshotPlugins");
+
+            using (var folder = new TestFolder())
+            {
+                string png = Path.Combine(folder.FullPath, "plugin.png");
+                string plugin = Path.Combine(folder.FullPath, "OpenCAD2D.SamplePlugin.dll");
+                File.Copy(
+                    Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "SamplePlugin", "OpenCAD2D.SamplePlugin.dll"),
+                    plugin
+                );
+
+                for (int run = 0; run < 2; run++)
+                {
+                    (int code, string output) = AppHostTests.RunApp("--screenshot", png, "--plugin", plugin);
+                    Assert.True(code == 0, output);
+                    Assert.True(File.Exists(png));
+                }
+            }
+
+            Assert.Empty(Names("ScreenshotSettings").Except(settings));
+            // The copy of a plugin a process loaded stays locked until it ends: the next screenshot removes it.
+            Assert.True(Names("ScreenshotPlugins").Except(plugins).Count() <= 1);
+        }
+
+        [Fact]
+        public void AScreenshot_RemovesTheFoldersOfRunsOlderThanADay_AndKeepsTheRecentOnes()
+        {
+            string old = Path.Combine(Kept("ScreenshotSettings"), "probe-old-" + Guid.NewGuid().ToString("N"));
+            string recent = Path.Combine(Kept("ScreenshotPlugins"), "probe-recent-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(old);
+            File.WriteAllText(Path.Combine(old, "settings.json"), "{}");
+            Directory.CreateDirectory(recent);
+            Directory.SetLastWriteTimeUtc(old, DateTime.UtcNow.AddDays(-2));
+
+            try
+            {
+                using (var folder = new TestFolder())
+                {
+                    (int code, string output) = AppHostTests.RunApp(
+                        "--screenshot",
+                        Path.Combine(folder.FullPath, "home.png"),
+                        "--tab",
+                        "home"
+                    );
+                    Assert.True(code == 0, output);
+                }
+
+                Assert.False(Directory.Exists(old), old + " was kept.");
+                Assert.True(Directory.Exists(recent), recent + " was removed.");
+            }
+            finally
+            {
+                foreach (string probe in new[] { old, recent })
+                {
+                    if (Directory.Exists(probe))
+                    {
+                        Directory.Delete(probe, true);
+                    }
+                }
+            }
+        }
+    }
+}

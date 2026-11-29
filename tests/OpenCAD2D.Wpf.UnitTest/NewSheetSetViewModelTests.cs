@@ -1124,7 +1124,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         [Fact]
         public void TheSheetSetPropertiesDialogOfTheWizard_HasTheNameAndTheDataFileReadOnly_ButNotOtherwise()
         {
-            NewSheetSetViewModel wizard = Wizard(out _);
+            using NewSheetSetViewModel wizard = Wizard(out _);
             ToDetails(wizard, false);
             CadSheetSetFile draft = null;
             wizard.AskProperties = d =>

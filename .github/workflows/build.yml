@@ -51,7 +51,7 @@ jobs:
   python:
     # The Python package opencad2d (src/python): the stubs, the wheel, and tests/python run against the wheel installed
     # in a fresh venv, once on .NET 8 and once on .NET Framework 4.8, through tools/python/verify-python.sh, the same
-    # script a developer runs. Then the Python host of the app. Python 3.11 and 3.14 are the two ends of what is tested.
+    # script a developer runs. Python 3.11 and 3.14 are the two ends of what is tested.
     runs-on: windows-latest
     strategy:
       fail-fast: false

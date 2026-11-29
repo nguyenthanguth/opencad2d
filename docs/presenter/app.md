@@ -1019,7 +1019,7 @@ JRSoftware.InnoSetup -e --scope user`), which publishes the app self-contained f
 | Python tool support | included: the `opencad2d` package and the wheels of pythonnet 3.2.1, clr_loader 0.3.1, cffi 2.1.1 and pycparser 3.12 (Python 3.11 to 3.15; `python` beside the exe, 8 wheels, 1 273 451 bytes), from which a Python's base is installed once with no network |
 | C# compiler | included, for plugins given as source: Roslyn 4.14.0 (`Microsoft.CodeAnalysis.dll` and `Microsoft.CodeAnalysis.CSharp.dll`, 9.3 MB installed) |
 | NuGet client | included, for the packages a plugin's `.csproj` names: `NuGet.Protocol` 7.9.0 (Apache-2.0), its five libraries and `Newtonsoft.Json`, 7 files and 2.9 MB installed; it downloads nothing without a yes ([a plugin as C# source](plugins.md#a-plugin-as-c-source)) |
-| Samples | `Plugins\HelloWorld`, `Plugins\DrawingInfo` and `Plugins\DrawRandom` (C# source) and `Pythons\HelloWorld`, `Pythons\DrawingInfo` and `Pythons\DrawRandom` (Python tools); delete a folder to remove its sample |
+| Samples | `Plugins\HelloWorld`, `Plugins\DrawingInfo` and `Plugins\DrawRandom` (C# source) and `Pythons\HelloWorld`, `Pythons\DrawingInfo` and `Pythons\DrawRandom` (Python tools); a later setup puts back a sample folder you deleted, but never overwrites a sample file you edited; the `__pycache__` folders Python writes in the Python samples are removed on uninstall |
 | Notices | `THIRD-PARTY-NOTICES.md` beside the exe: the fonts, the word list, NuGet, and the four Python wheels and the bundled Python |
 
 A second setup of the same or a newer version installs over the first, after closing a running OpenCAD2D. Uninstalling
@@ -1031,7 +1031,7 @@ the plot styles and the plugin list, as AutoCAD leaves its user folders. What th
 `%LocalAppData%\OpenCAD2D`: the NuGet packages of plugins (`NuGet`), the builds of source plugins (`PluginCache`), and the
 venv of each Python tool with the base they share (`python`); delete the folder to take them back, and the next use makes
 them again, after asking. Silent installs take the same switches as any
-Inno Setup: `OpenCAD2D-Setup-1.0.0.exe /VERYSILENT /SUPPRESSMSGBOXES /DIR=D:\Apps\OpenCAD2D /TASKS=""` installs with no
+Inno Setup: `OpenCAD2D-Setup-2.1.0.exe /VERYSILENT /SUPPRESSMSGBOXES /DIR=D:\Apps\OpenCAD2D /TASKS=""` installs with no
 association and no desktop shortcut.
 
 ### Crashes and the crash log

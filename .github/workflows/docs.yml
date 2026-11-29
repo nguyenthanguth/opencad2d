@@ -17,9 +17,10 @@ permissions:
   pages: write
   id-token: write
 
-# One deployment at a time; a newer push waits rather than cancelling the one in flight.
+# One deployment at a time; a newer push waits rather than cancelling the one in flight. A pull request has a group of its
+# own per branch, so that its link check is never the pending run a newer push to main cancels.
 concurrency:
-  group: pages
+  group: ${{ github.event_name == 'pull_request' && format('pages-pr-{0}', github.ref) || 'pages' }}
   cancel-in-progress: false
 
 jobs:

@@ -64,6 +64,25 @@ namespace OpenCAD2D.Wpf
             classes.NotifyShell();
         }
 
+        /// <summary>
+        /// Tells whether the association is another exe's: the Open command of the ProgID is there and does not name
+        /// <paramref name="exePath"/> (a copy run from <c>D:\Tools\OpenCAD2D.exe</c> asked about <c>C:\Apps\OpenCAD2D.exe</c>
+        /// is another install). A ProgID with no Open command, or no ProgID at all, is nobody's.
+        /// </summary>
+        /// <param name="classes">The user's classes.</param>
+        /// <param name="exePath">The full path of the app's exe.</param>
+        /// <returns>True where the association is another exe's and is to be left alone.</returns>
+        internal static bool NamesAnotherExe(ICadUserClasses classes, string exePath)
+        {
+            string command = classes.GetValue(ProgId + @"\shell\open\command", "");
+
+            return !string.IsNullOrEmpty(command)
+                && (
+                    string.IsNullOrEmpty(exePath)
+                    || command.IndexOf("\"" + exePath + "\"", StringComparison.OrdinalIgnoreCase) < 0
+                );
+        }
+
         /// <summary>Takes out what <see cref="Register"/> wrote, leaving what other programs wrote.</summary>
         /// <param name="classes">The user's classes.</param>
         internal static void Unregister(ICadUserClasses classes)

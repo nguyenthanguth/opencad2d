@@ -4,6 +4,8 @@ name: Publish installer
 # published, as publish-python.yml does for the wheel; run by hand, it keeps the setup as a workflow artifact and
 # attaches it to the release named in `tag`, if any. The version is OpenCAD2DVersion of Directory.Build.props. The setup
 # is unsigned.
+# The first step, tools/check-release.ps1, fails a release whose tag is not v + OpenCAD2DVersion, and a run by hand from a
+# branch other than main (unless allow_branch is set).
 
 on:
   release:
@@ -14,6 +16,10 @@ on:
         description: 'The release to attach the setup to (as v1.0.0); empty for none'
         required: false
         default: ''
+      allow_branch:
+        description: 'Allow a run by hand from a branch other than main (it may attach the setup to the release named)'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -30,14 +36,27 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Check the release is of the version in Directory.Build.props
+        # First, before anything is built: the setup is of the props file's version, whatever the release is called. A run
+        # by hand from a branch other than main is refused.
+        shell: pwsh
+        env:
+          EVENT: ${{ github.event_name }}
+          TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.tag }}
+          REF: ${{ github.ref }}
+          ALLOW_BRANCH: ${{ inputs.allow_branch }}
+        run: tools/check-release.ps1 -EventName $env:EVENT -Tag $env:TAG -Ref $env:REF -AllowBranch $env:ALLOW_BRANCH
+
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '8.0.x'
 
       - name: Install Inno Setup where the runner does not have it
+        # Pinned, so that a new Inno Setup cannot change the setup between two releases unseen. No test runs here: a
+        # release is cut from a commit whose build.yml run on main is green.
         run: |
           if ! command -v iscc > /dev/null 2>&1 && [ ! -f "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" ]; then
-            choco install innosetup -y
+            choco install innosetup --version=6.7.1 -y
           fi
 
       - name: Publish the app and build the setup
