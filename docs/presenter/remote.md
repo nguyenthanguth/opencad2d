@@ -430,7 +430,8 @@ also listed with no drawings when its window is busy with a long command (a rege
 While a DCL dialog is up (a routine waits in `start_dialog`), a new request from another program is refused at once, as one is while
 a pick waits: `OpenCAD2D is busy: a dialog is open in the app. Close it and try again.` The dialog is modal to the whole app, and
 the work could open a window over it. A command already running when the dialog comes up keeps the time limit it was given and
-answers that it is not done; a save, unlike a dialog, is waited for.
+answers that it is not done; a save, unlike a dialog, is waited for. A request that was waiting for another when the dialog came up is
+refused too. The feeds and steps of a tool that is already running are not refused: they cannot type into the dialog's own drawing.
 
 ## The setting
 

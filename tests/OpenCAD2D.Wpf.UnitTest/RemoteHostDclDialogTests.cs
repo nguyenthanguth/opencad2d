@@ -143,5 +143,55 @@ namespace OpenCAD2D.Wpf.UnitTest
                 }
             });
         }
+
+        [Fact]
+        public void ARequestWaitingForTheLock_WhenADclDialogComesUp_IsRefusedToo_AndDoesNotRunWhenTheFirstLetsGo()
+        {
+            PythonWindowKit.OnWindowThread(() =>
+            {
+                var (model, _, server, files) = Serve();
+
+                using (server)
+                using (
+                    CadApplication first = Client(() => new CadApplication(CadApplication.GetRunning(files).Single()))
+                )
+                using (
+                    CadApplication second = Client(() => new CadApplication(CadApplication.GetRunning(files).Single()))
+                )
+                {
+                    int before = model.Document.EntityCount;
+                    CadRemoteDocument drawing = Client(() => second.Documents.First());
+
+                    // The first request holds the lock for 600 ms (a LINE that waits for its point); the second waits for it, and
+                    // 150 ms in a dialog is up.
+                    CadRemoteException refused = Client(
+                        () =>
+                        {
+                            Task holding = Task.Run(() =>
+                                first.Documents.First().SendCommand("LINE\n", TimeSpan.FromMilliseconds(600))
+                            );
+                            System.Threading.Thread.Sleep(60);
+                            CadRemoteException caught = Assert.Throws<CadRemoteException>(() =>
+                            {
+                                drawing.Insert(
+                                    new DxfLine(
+                                        new GeometryHelper.Geometry.GeoPoint3(0, 0, 0),
+                                        new GeometryHelper.Geometry.GeoPoint3(5, 5, 0)
+                                    )
+                                );
+                                drawing.CommitChanges();
+                            });
+                            holding.Wait();
+                            return caught;
+                        },
+                        () => model.Session.Lisp.RunningDialogs = 1
+                    );
+
+                    Assert.Equal(Busy, refused.Message);
+                    model.Session.Lisp.RunningDialogs = 0;
+                    Assert.Equal(before, model.Document.EntityCount);
+                }
+            });
+        }
     }
 }
