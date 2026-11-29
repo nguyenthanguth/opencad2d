@@ -547,6 +547,46 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void AnAttributeWithADieselFieldOfCdate_ShowsADateAfterAttdefRegenSaveAndOpen_NeverTheErrorWords()
+        {
+            CadDocument document = CadDocument.From(CadTemplate.CreateMetric(), "cdate.dxf");
+            CadCommandSession session = Session(document);
+            const string pattern = @"^\d{8}\.\d{6}";
+            Run(
+                session,
+                "-ATTDEF",
+                Enter,
+                "grid",
+                "Grid letter",
+                "%<\\AcDiesel $(getvar,cdate)>%",
+                "J",
+                "MC",
+                P(100, 100),
+                "3.5",
+                "0"
+            );
+            DxfAttributeDefinition definition = Assert.Single(All<DxfAttributeDefinition>(document.ModelSpace));
+            Assert.Matches(pattern, definition.TextString);
+
+            string[] objects = document.ModelSpace.Block.Select(e => e.Handle).ToArray();
+            Run(session, "-B", "GB", P(100, 70), objects, Enter);
+            Run(session, "-I", "GB", P(0, 0), Enter, Enter, Enter, Enter);
+            Run(session, "REGEN");
+            DxfBlockReference insert = Assert.Single(All<DxfBlockReference>(document.ModelSpace));
+            Assert.Matches(pattern, insert.AttributeCollection.Single().TextString);
+            Assert.Matches(
+                pattern,
+                Assert.Single(document.Database.BlockTable["GB"].OfType<DxfAttributeDefinition>()).TextString
+            );
+
+            string path = Path.Combine(TestRun.Folder("cdate"), "cdate.dxf");
+            document.SaveAs(path);
+            CadDocument opened = CadDocument.Open(path);
+            DxfBlockReference reopened = Assert.Single(All<DxfBlockReference>(opened.ModelSpace));
+            Assert.Matches(pattern, reopened.AttributeCollection.Single().TextString);
+        }
+
+        [Fact]
         public void AFieldInsertedInATableCellThroughASession_ReadsTheSessionsVariables()
         {
             CadDocument document = Metric();
