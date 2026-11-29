@@ -149,7 +149,7 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(path));
             }
 
-            File.WriteAllText(path, ToText(sheet), new UTF8Encoding(byteOrderMark));
+            CadSettingsFile.ReplacingText(path, ToText(sheet), new UTF8Encoding(byteOrderMark));
         }
 
         /// <summary>The words of a file for cells.</summary>

@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -8,6 +9,64 @@ using GeometryHelper.Geometry;
 
 namespace OpenCAD2D.Lisp
 {
+    /// <summary>
+    /// The handles of a selection set of the object model, in the order they were added; each change counts in
+    /// <see cref="Version"/>, so that what is worked out from them is made again only after one.
+    /// </summary>
+    internal sealed class LispAxHandles : IEnumerable<string>
+    {
+        private readonly List<string> _items = new List<string>();
+
+        /// <summary>Gets how many times the handles changed.</summary>
+        internal int Version { get; private set; }
+
+        /// <summary>Gets how many handles there are.</summary>
+        internal int Count => _items.Count;
+
+        /// <summary>Adds a handle.</summary>
+        /// <param name="handle">The handle.</param>
+        internal void Add(string handle)
+        {
+            _items.Add(handle);
+            Version++;
+        }
+
+        /// <summary>Adds handles.</summary>
+        /// <param name="handles">The handles.</param>
+        internal void AddRange(IEnumerable<string> handles)
+        {
+            _items.AddRange(handles);
+            Version++;
+        }
+
+        /// <summary>Takes every handle out.</summary>
+        internal void Clear()
+        {
+            _items.Clear();
+            Version++;
+        }
+
+        /// <summary>Takes out the handles a test passes.</summary>
+        /// <param name="match">The test.</param>
+        internal void RemoveAll(Predicate<string> match)
+        {
+            if (_items.RemoveAll(match) > 0)
+            {
+                Version++;
+            }
+        }
+
+        /// <summary>Tells whether a handle passes a test.</summary>
+        /// <param name="match">The test.</param>
+        /// <returns>True where one does.</returns>
+        internal bool Exists(Predicate<string> match) => _items.Exists(match);
+
+        /// <inheritdoc/>
+        public IEnumerator<string> GetEnumerator() => _items.GetEnumerator();
+
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
     /// <summary>The handles a selection set of the object model holds, and whether <c>Delete</c> took it out of the collection.</summary>
     internal sealed class LispAxSet
     {
@@ -15,10 +74,22 @@ namespace OpenCAD2D.Lisp
         internal string Name { get; set; }
 
         /// <summary>Gets the handles in the order they were added.</summary>
-        internal List<string> Handles { get; } = new List<string>();
+        internal LispAxHandles Handles { get; } = new LispAxHandles();
 
         /// <summary>Gets or sets whether <c>Delete</c> was called.</summary>
         internal bool Deleted { get; set; }
+
+        /// <summary>Gets or sets the handles of the set that are in the drawing, as last worked out; null before.</summary>
+        internal List<string> Live { get; set; }
+
+        /// <summary>Gets or sets the <see cref="LispAxHandles.Version"/> the <see cref="Live"/> list was worked out at.</summary>
+        internal int LiveVersion { get; set; }
+
+        /// <summary>Gets or sets the database the <see cref="Live"/> list was worked out in: an undo loads a new one, whose versions start again.</summary>
+        internal DxfDatabase LiveDatabase { get; set; }
+
+        /// <summary>Gets or sets the state of the drawing's spaces the <see cref="Live"/> list was worked out at.</summary>
+        internal long LiveStamp { get; set; }
     }
 
     /// <summary>The color an AcCmColor object holds: a copy of the color of an entity or a layer, changed through its own members.</summary>
@@ -460,9 +531,25 @@ namespace OpenCAD2D.Lisp
         /// <summary>The state of a selection set value.</summary>
         internal static LispAxSet SetOf(LispVlaObject target) => (LispAxSet)target.State;
 
-        /// <summary>The handles of a set that are still entities of the drawing, by the handle they have now, each once, in the order the set has them.</summary>
+        /// <summary>
+        /// The handles of a set that are still entities of the drawing, by the handle they have now, each once, in the order the
+        /// set has them. Worked out again only where the set changed or an entity was put in a space or taken out of one since,
+        /// so that a loop of <c>Item</c> over a set of 20 000 reads each by its place. Not to be changed by the caller.
+        /// </summary>
         internal List<string> LiveHandles(LispAxSet set)
         {
+            long stamp = SpacesStamp();
+
+            if (
+                set.Live != null
+                && set.LiveVersion == set.Handles.Version
+                && set.LiveStamp == stamp
+                && ReferenceEquals(set.LiveDatabase, Document.Database)
+            )
+            {
+                return set.Live;
+            }
+
             var live = new List<string>();
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -476,7 +563,29 @@ namespace OpenCAD2D.Lisp
                 }
             }
 
+            set.Live = live;
+            set.LiveVersion = set.Handles.Version;
+            set.LiveStamp = stamp;
+            set.LiveDatabase = Document.Database;
             return live;
+        }
+
+        /// <summary>
+        /// Stands for the entities of the drawing's spaces: it differs after an entity was put into a space or taken out of one
+        /// (undo and an erase included), so that a list worked out from them can be told to be old.
+        /// </summary>
+        private long SpacesStamp()
+        {
+            long stamp = Document.UndoPosition;
+
+            foreach (CadSpace space in Document.Spaces)
+            {
+                DxfSpace entities = space.Block.EntitySpace;
+                stamp = unchecked(stamp * 31 + (entities == null ? -1 : entities.Version));
+                stamp = unchecked(stamp * 31 + (entities == null ? -1 : entities.Count));
+            }
+
+            return stamp;
         }
 
         /// <summary>A new value of a selection set: every read gives one, all of the same set.</summary>

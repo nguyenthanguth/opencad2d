@@ -1262,12 +1262,12 @@ namespace OpenCAD2D
             });
         }
 
-        /// <summary>The formulas and fields of a table's cells worked out anew after an edit of it; one that cannot be is logged and left.</summary>
-        private static void WorkOutFields(CadDocument document, DxfTable table)
+        /// <summary>The formulas and fields of a table's cells worked out anew after an edit of it, a system variable read through <paramref name="variable"/> when there is one; one that cannot be is logged and left.</summary>
+        private static void WorkOutFields(CadDocument document, DxfTable table, Func<string, string> variable)
         {
             try
             {
-                UpdateFields(document, table);
+                UpdateFields(document, table, CadFieldContexts.Demand, variable);
             }
             catch (Exception exception) when (exception is InvalidOperationException || exception is ArgumentException)
             {
@@ -1285,7 +1285,7 @@ namespace OpenCAD2D
             Action<DxfTable> change
         ) => Edit(document, handle, "TABLEDIT", property, oldValue, newValue, change);
 
-        /// <summary>One edit of a table, an undo step of the name given: planned as a change of its property, written, and its block drawn anew.</summary>
+        /// <summary>One edit of a table, an undo step of the name given: planned as a change of its property, written, and its block drawn anew; its fields read a system variable through <paramref name="variable"/> when there is one.</summary>
         private static CadEditResult Edit(
             CadDocument document,
             string handle,
@@ -1293,7 +1293,8 @@ namespace OpenCAD2D
             string property,
             string oldValue,
             string newValue,
-            Action<DxfTable> change
+            Action<DxfTable> change,
+            Func<string, string> variable = null
         ) =>
             document.ApplyEdit(
                 step,
@@ -1306,7 +1307,7 @@ namespace OpenCAD2D
                     }
 
                     change(table);
-                    WorkOutFields(s.Document, table);
+                    WorkOutFields(s.Document, table, variable);
                     Redraw(table, s.Document);
                 }
             );

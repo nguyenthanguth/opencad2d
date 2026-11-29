@@ -176,6 +176,47 @@ namespace OpenCAD2D.UnitTest
             }
         }
 
+        [Fact]
+        public void LayerStateExport_ReplacesTheLasFileInOnePiece_ACopyOpenForReadingKeepsTheOldBytes()
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "gh-las-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+
+            try
+            {
+                string file = Path.Combine(folder, "plan.las");
+                File.WriteAllBytes(file, Enumerable.Repeat((byte)'o', 6000).ToArray());
+                CadDocument document = Abc();
+                CadCommandSession session = Run(Session(document), "-LAYER", "stAte", "Save", "Plan", Enter);
+                var seen = new byte[6000];
+                int count;
+
+                // Held open where it may be replaced, as a program that has the file open but lets it be deleted does.
+                using (
+                    var reader = new FileStream(
+                        file,
+                        FileMode.Open,
+                        FileAccess.Read,
+                        FileShare.ReadWrite | FileShare.Delete
+                    )
+                )
+                {
+                    Run(session, "EXport", "Plan", file, Enter, Enter);
+                    count = reader.Read(seen, 0, seen.Length);
+                }
+
+                // A file written over in place would show the reader the new bytes or none; one replaced whole leaves it the old ones.
+                Assert.Equal(6000, count);
+                Assert.All(seen, b => Assert.Equal((byte)'o', b));
+                Assert.Equal(AutoCadPlan, File.ReadAllText(file));
+                Assert.Equal(new[] { "plan.las" }, Directory.GetFiles(folder).Select(Path.GetFileName).ToArray());
+            }
+            finally
+            {
+                Directory.Delete(folder, true);
+            }
+        }
+
         /// <summary>A file name no path takes, as the editing fuzz typed (<c>&lt;&gt; mm</c>), is a file not found or not written, not a command that fails.</summary>
         [Fact]
         public void AFileNameNoPathTakes_IsAFileNotFoundOrNotWritten_AndTheCommandGoesOn()

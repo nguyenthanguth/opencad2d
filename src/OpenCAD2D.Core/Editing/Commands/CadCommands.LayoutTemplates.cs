@@ -505,7 +505,7 @@ namespace OpenCAD2D
                         null,
                         options != null && options.IsAccepted ? options.Description : null
                     );
-                    File.WriteAllBytes(Path.GetFullPath(file), bytes);
+                    CadSettingsFile.ReplacingBytes(Path.GetFullPath(file), bytes);
 
                     if (left.Count > 0)
                     {

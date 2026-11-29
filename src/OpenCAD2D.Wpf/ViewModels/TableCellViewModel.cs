@@ -757,7 +757,16 @@ namespace OpenCAD2D.Wpf
 
             if (code != null)
             {
-                Do(d => CadTableEditor.InsertField(d, Handle, _range.TopRow, _range.LeftColumn, code));
+                Do(d =>
+                    CadTableEditor.InsertField(
+                        d,
+                        Handle,
+                        _range.TopRow,
+                        _range.LeftColumn,
+                        code,
+                        _model.Session == null ? null : CadCommands.VariableLookup(_model.Session)
+                    )
+                );
             }
         }
 

@@ -226,7 +226,11 @@ namespace OpenCAD2D
 
                 IEnumerable<string> kept = File.ReadAllLines(CustomFile, Encoding.UTF8)
                     .Where(line => !string.Equals(line.Trim(), text, StringComparison.OrdinalIgnoreCase));
-                File.WriteAllText(CustomFile, string.Concat(kept.Select(l => l + "\n")), new UTF8Encoding(false));
+                CadSettingsFile.ReplacingText(
+                    CustomFile,
+                    string.Concat(kept.Select(l => l + "\n")),
+                    new UTF8Encoding(false)
+                );
             });
         }
 

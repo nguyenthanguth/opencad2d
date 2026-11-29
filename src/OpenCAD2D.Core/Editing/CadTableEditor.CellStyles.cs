@@ -234,8 +234,46 @@ namespace OpenCAD2D
             return document.ApplyEdit(
                 CellStyleStep,
                 new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete cell style", name, null) },
-                s => StyleNamed(s.Document, tableStyleName, out _).RemoveCellStyle(name)
+                s =>
+                {
+                    DxfTableStyle own = StyleNamed(s.Document, tableStyleName, out _);
+                    ReleaseCells(s.Database, own, own.GetCellStyleId(name));
+                    own.RemoveCellStyle(name);
+                }
             );
+        }
+
+        /// <summary>
+        /// Gives the cells of every table written in a table style that name one of its cell styles back to their row, as the
+        /// cell style they named is deleted: a cell style made later takes the id of the one deleted, and cells that still named it
+        /// would be taken over by it. The cells keep the look written into them.
+        /// </summary>
+        private static void ReleaseCells(DxfDatabase database, DxfTableStyle style, int id)
+        {
+            foreach (DxfBlockTableRecord block in database.BlockTable)
+            {
+                foreach (DxfEntity entity in block)
+                {
+                    if (
+                        !(entity is DxfTable table)
+                        || !string.Equals(table.TableStyleName, style.Name, StringComparison.OrdinalIgnoreCase)
+                    )
+                    {
+                        continue;
+                    }
+
+                    for (int row = 0; row < table.NumRows; row++)
+                    {
+                        for (int column = 0; column < table.NumColumns; column++)
+                        {
+                            if (table.GetCellStyleId(row, column) == id)
+                            {
+                                table.SetCellStyleId(row, column, 0);
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         /// <summary>Renames a cell style a user made, as Rename does in Manage Cell Styles. One undo step.</summary>
