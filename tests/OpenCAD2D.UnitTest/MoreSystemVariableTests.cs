@@ -66,7 +66,7 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = Blank();
             CadCommandSession session = Start(document, "LUPREC", "2", "LINE", "0,300", "100.456,300", "@0,50");
 
-            Assert.Equal(new[] { "@0.00,50.00", "100.46,300.00", "0.00,300.00" }, session.RecentInput);
+            Assert.Equal(new[] { "100.46,350.00", "100.46,300.00", "0.00,300.00" }, session.RecentInput);
         }
 
         [Fact]

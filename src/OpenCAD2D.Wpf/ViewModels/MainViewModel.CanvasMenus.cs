@@ -29,8 +29,8 @@ namespace OpenCAD2D.Wpf
         /// Columns Equally and the rest for one table, Display Locked for viewports; none for objects of more than one kind),
         /// Clipboard, Isolate, Erase, Move, Copy Selection, Scale, Rotate, Draw Order, Group, Add Selected, Select Similar,
         /// Deselect All, Quick Select..., QuickCalc, Find..., Properties and Quick Properties. The Command menu: Enter, Cancel,
-        /// Recent Input (the answers typed at prompts of the kind asked, <see cref="CadCommandSession.RecentInput"/>, where there
-        /// are any), the prompt's options ("Close" and "Undo" at LINE's third point), Osnap Overrides (the items of
+        /// Recent Input (the answers given at prompts of the kind asked, <see cref="CadCommandSession.RecentInput"/>, where there
+        /// are any and INPUTHISTORYMODE offers them), the prompt's options ("Close" and "Undo" at LINE's third point), Osnap Overrides (the items of
         /// <see cref="SnapOverrideMenu"/>, grey where no point or object is asked), Pan and Zoom, which run 'PAN and 'ZOOM inside the
         /// command (grey in ZOOM), SteeringWheels and QuickCalc. The Grips menu: Enter, Stretch, Move, Rotate, Scale, Mirror,
         /// Base Point, Copy, Reference (in ROTATE and SCALE), Undo and Exit.
@@ -239,18 +239,29 @@ namespace OpenCAD2D.Wpf
                 new CadMenuItemViewModel("Enter", Enter, accessKey: 'E'),
                 new CadMenuItemViewModel("Cancel", Escape, accessKey: 'C'),
             };
+            session.InputHistoryMode = _settings.InputHistoryMode;
             IReadOnlyList<string> recent = session.RecentInput;
 
-            // The answers typed before at prompts of this kind, newest first, as AutoCAD fills Recent Input as it runs.
+            // The answers given before at prompts of this kind, newest first, as AutoCAD fills Recent Input as it runs; the
+            // command's own, where it has any, set apart from the others by a line.
             if (recent.Count > 0)
             {
-                items.Add(
-                    new CadMenuItemViewModel(
-                        "Recent Input",
-                        true,
-                        recent.Select((t, i) => new CadMenuItemViewModel(t, () => ChooseRecentInput(i))).ToList()
-                    )
-                );
+                int own = session.RecentInputOwnCount;
+                var entries = new List<CadMenuItemViewModel>();
+
+                for (int i = 0; i < recent.Count; i++)
+                {
+                    int index = i;
+
+                    if (i == own && own > 0)
+                    {
+                        entries.Add(CadMenuItemViewModel.Separator());
+                    }
+
+                    entries.Add(new CadMenuItemViewModel(recent[i], () => ChooseRecentInput(index)));
+                }
+
+                items.Add(new CadMenuItemViewModel("Recent Input", true, entries));
             }
 
             items.Add(CadMenuItemViewModel.Separator());
@@ -389,7 +400,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>Whether the drawing shown has a command of the name.</summary>
         private bool HasCommand(string name) => _current?.Session.Registry.Find(name) != null;
 
-        /// <summary>An entry of Recent Input chosen from the Command menu, answered as it was the first time: a point or number typed again, a set of objects selected again.</summary>
+        /// <summary>An entry of Recent Input chosen from the Command menu, answered as it was the first time: a point or number typed again.</summary>
         private void ChooseRecentInput(int index)
         {
             if (_current == null || !_current.Session.IsRunning)

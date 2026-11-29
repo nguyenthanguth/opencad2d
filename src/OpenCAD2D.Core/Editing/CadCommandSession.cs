@@ -741,6 +741,9 @@ namespace OpenCAD2D
                     return AnswerPoint(point, Prompt.Text, control);
                 case CadPromptKind.Selection:
                 case CadPromptKind.Entity:
+                    // A pick is a point given, whatever it hits: a window's corners are offered at the next point prompt.
+                    RememberPoint(point);
+
                     IReadOnlyList<string> picked = Document
                         .GetPickIndex(Document.WorkingSpace)
                         .Pick(point.X, point.Y, PickAperture);
@@ -1241,7 +1244,6 @@ namespace OpenCAD2D
                 }
             }
 
-            RememberSet(gathered);
             return Gather(gathered, false);
         }
 
@@ -1768,7 +1770,7 @@ namespace OpenCAD2D
 
         private bool Answer(CadInput input, string echo, GeoPoint2? point)
         {
-            RememberTyped(input);
+            RememberAnswer(input, point);
 
             // "Specify second point:" of a distance or an angle given by two points hands the prompt that asked its answer.
             if (_secondFor != null && _modifiers.Count == 0)
@@ -1982,7 +1984,17 @@ namespace OpenCAD2D
 
             if (script != null && outcome == CadCommandOutcome.Completed)
             {
-                RunScript(script);
+                bool scripting = _scriptFeeding;
+                _scriptFeeding = true;
+
+                try
+                {
+                    RunScript(script);
+                }
+                finally
+                {
+                    _scriptFeeding = scripting;
+                }
             }
 
             // MULTIPLE starts its command again each time it ends but by Esc, or by an error, or with nothing asked.
