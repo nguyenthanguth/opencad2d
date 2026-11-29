@@ -215,7 +215,7 @@ namespace OpenCAD2D
 
             byte[] body = ascii ? Encoding.ASCII.GetBytes(text) : Encoding.Unicode.GetBytes(text);
             byte[] bytes = ascii ? body : Combine(Encoding.Unicode.GetPreamble(), body);
-            File.WriteAllBytes(path, bytes);
+            CadSettingsFile.ReplacingBytes(path, bytes);
         }
 
         private static byte[] Combine(byte[] first, byte[] second)

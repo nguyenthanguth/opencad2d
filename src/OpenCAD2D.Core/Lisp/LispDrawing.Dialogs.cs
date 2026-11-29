@@ -31,6 +31,7 @@ namespace OpenCAD2D.Lisp
             private readonly LispInterpreter _lisp;
             private readonly CadCommandSession _session;
             private readonly List<DclDialog> _dialogs = new List<DclDialog>();
+            private readonly List<DclDialog> _acting = new List<DclDialog>();
             private DclTile _list;
             private int _listOperation;
             private int _listIndex;
@@ -390,7 +391,7 @@ namespace OpenCAD2D.Lisp
                     return false;
                 }
 
-                RunAction(action, key, given, reason, tile.ClientData, x, y);
+                RunAction(dialog, action, key, given, reason, tile.ClientData, x, y);
                 return true;
             }
 
@@ -404,7 +405,16 @@ namespace OpenCAD2D.Lisp
             /// Evaluates an action's string with the six variables bound for it alone, and given back as they were after it. An
             /// error in it ends the whole evaluation, every dialog with it (D343).
             /// </summary>
-            private void RunAction(string action, string key, string value, int reason, string data, int x, int y)
+            private void RunAction(
+                DclDialog dialog,
+                string action,
+                string key,
+                string value,
+                int reason,
+                string data,
+                int x,
+                int y
+            )
             {
                 object[] saved = ActionVariables.Select(_lisp.GetValue).ToArray();
                 _lisp.SetValue("$KEY", key);
@@ -413,6 +423,7 @@ namespace OpenCAD2D.Lisp
                 _lisp.SetValue("$DATA", data);
                 _lisp.SetValue("$X", x);
                 _lisp.SetValue("$Y", y);
+                _acting.Add(dialog);
 
                 try
                 {
@@ -424,6 +435,8 @@ namespace OpenCAD2D.Lisp
                 }
                 finally
                 {
+                    _acting.RemoveAt(_acting.Count - 1);
+
                     for (int i = 0; i < ActionVariables.Length; i++)
                     {
                         _lisp.SetValue(ActionVariables[i], saved[i]);
@@ -432,13 +445,15 @@ namespace OpenCAD2D.Lisp
             }
 
             /// <summary>
-            /// <c>(done_dialog [status])</c>: ends the dialog being shown when the action returns, with the status given, 0 by
-            /// default; gives where the dialog stood, as a list of two integers, <c>(0 0)</c> where none is being shown.
+            /// <c>(done_dialog [status])</c>: ends the dialog whose action called it when the action returns, with the status given,
+            /// 0 by default, though the action made another dialog since (<c>new_dialog</c>) or started one that has ended; called
+            /// from no action, the newest dialog. Gives where the dialog stood, as a list of two integers, <c>(0 0)</c> where none is
+            /// being shown.
             /// </summary>
             private object DoneDialog(object[] a)
             {
                 int? status = a.Length > 0 ? LispInterpreter.Int(a[0]) : (int?)null;
-                DclDialog dialog = Current;
+                DclDialog dialog = _acting.Count > 0 ? _acting[_acting.Count - 1] : Current;
 
                 if (dialog == null || !dialog.IsStarted)
                 {

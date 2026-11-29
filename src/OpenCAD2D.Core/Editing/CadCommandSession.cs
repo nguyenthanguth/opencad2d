@@ -1533,7 +1533,7 @@ namespace OpenCAD2D
             // The fields of a drawing about to be plotted are evaluated again where FIELDEVAL has the plot bit.
             if (name == "-PLOT" && document != null)
             {
-                document.UpdateFields(CadFieldContexts.Plot);
+                document.UpdateFields(CadFieldContexts.Plot, CadCommands.VariableLookup(this));
             }
 
             var args = new CadUiRequestEventArgs(name, document, payload);

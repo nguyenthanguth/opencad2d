@@ -487,7 +487,7 @@ namespace OpenCAD2D
 
             string folder = Path.GetDirectoryName(Path.GetFullPath(path));
             Directory.CreateDirectory(folder);
-            File.WriteAllBytes(path, ToBytes());
+            CadSettingsFile.ReplacingBytes(path, ToBytes());
             FileName = Path.GetFileName(path);
         }
 

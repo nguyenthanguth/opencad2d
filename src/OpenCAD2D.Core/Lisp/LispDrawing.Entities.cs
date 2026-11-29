@@ -785,6 +785,8 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
+            DefaultRadius(lisp, item.Type, changes);
+
             LispEntityData.TurnMText(item.Type, record, changes);
             LispEntityData.Apply(item.Type, record, changes);
 
@@ -1245,26 +1247,7 @@ namespace OpenCAD2D.Lisp
             LispEntityData.TurnMText(type, new List<KeyValuePair<int, object>>(), groups);
             TakeLinetypeAndColour(session.Document.Database, groups);
 
-            // A circle with a radius below nought is made with the radius 1, as AutoCAD makes it, and says so.
-            if (type == "CIRCLE")
-            {
-                int radiusAt = groups.FindIndex(p => p.Key == 40);
-                double radius =
-                    radiusAt < 0 ? 0.0
-                    : groups[radiusAt].Value is double real ? real
-                    : groups[radiusAt].Value is int whole ? whole
-                    : 0.0;
-
-                if (radius < 0.0)
-                {
-                    lisp.Write(
-                        "Invalid circle radius ("
-                            + radius.ToString("F4", CultureInfo.InvariantCulture)
-                            + ") defaulted to 1.0000.\n"
-                    );
-                    groups[radiusAt] = new KeyValuePair<int, object>(40, 1.0);
-                }
-            }
+            DefaultRadius(lisp, type, groups);
 
             // A text left on its baseline has no second point: AutoCAD keeps group 11 of its list at 0,0,0 whatever the list gave.
             if (
@@ -1456,6 +1439,38 @@ namespace OpenCAD2D.Lisp
 
                 return added;
             };
+        }
+
+        /// <summary>
+        /// Gives a circle or an arc whose list has a radius below nought the radius 1 and says so, as AutoCAD 2021 does for
+        /// <c>entmake</c> and <c>entmod</c> (console): "Invalid circle radius (-5.0000) defaulted to 1.0000." or the same with
+        /// "arc". A radius of nought is kept, with no message.
+        /// </summary>
+        private static void DefaultRadius(LispInterpreter lisp, string type, List<KeyValuePair<int, object>> groups)
+        {
+            if (type != "CIRCLE" && type != "ARC")
+            {
+                return;
+            }
+
+            int radiusAt = groups.FindIndex(p => p.Key == 40);
+            double radius =
+                radiusAt < 0 ? 0.0
+                : groups[radiusAt].Value is double real ? real
+                : groups[radiusAt].Value is int whole ? whole
+                : 0.0;
+
+            if (radius < 0.0)
+            {
+                lisp.Write(
+                    "Invalid "
+                        + (type == "CIRCLE" ? "circle" : "arc")
+                        + " radius ("
+                        + radius.ToString("F4", CultureInfo.InvariantCulture)
+                        + ") defaulted to 1.0000.\n"
+                );
+                groups[radiusAt] = new KeyValuePair<int, object>(40, 1.0);
+            }
         }
 
         /// <summary>

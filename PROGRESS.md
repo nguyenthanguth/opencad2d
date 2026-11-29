@@ -271,22 +271,36 @@ area is being fixed.
 The maintainer asked to work through the items parked by the review above. Six batches, each a fixer in a worktree
 (tests red first, AutoCAD 2021 checked in accoreconsole where behaviour is in doubt), then a reviewer, then merge.
 
-- [ ] P1 Core editing against AutoCAD: Recent Input value (R1); OFFSET Through on an arc, FILLET Polyline duplicate
+- [x] P1 Core editing against AutoCAD: Recent Input value (R1); OFFSET Through on an arc, FILLET Polyline duplicate
       vertices, CHANGE with ORTHOMODE in a UCS, WIPEOUT from heavy/elevated polylines, in-place TRIM of old-style and 3D
       polylines and circle to arc (R2); entmod circle negative radius and the ARC radius message (R6); hyperlink shell
       warning (R7).
+      DONE 2026-11-29 (parked/P1, three review rounds; also LENGTHEN on old-style polylines, OFFSET side at a zero-length
+      end, WIPEOUT of meshes refused, CHANGE ortho follows SNAPANG). Parked: Recent Input (cannot be checked headless);
+      FILLET Polyline on a closed polyline starts its ring at another vertex than AutoCAD (same shape); CHANGE ortho
+      ignores the isometric snap (SNAPSTYL 1); AutoCAD 2021's console refuses LENGTHEN DYnamic on every polyline ("Cannot
+      LENGTHEN this object by dynamic point.") where the presenter runs it: check in the GUI; OFFSET `Way` steps only
+      past zero-length end segments, not an interior vertex given twice.
 - [x] P2 Blocks: BLOCK/-BLOCK/WBLOCK define the block in the current UCS as AutoCAD 2021 (R4); BATTMAN Apply then Sync;
       GROUPEDIT with an object in several groups; hatch origin on a pattern that is not built in; DesignCenter stale copy.
       DONE 2026-11-29 (parked/P2, two review rounds). Parked: the block base point stored at (0,0,0) as AutoCAD does
       (the presenter keeps the world base point; same look, other DXF); a REGION whose ACIS the core cannot read (or an
       MLINE with a missing style) still fails BLOCK in a turned UCS; -WBLOCK of an object that cannot be turned with a
       base point off the origin says "world axes" then fails as on main, and WBLOCK Convert prints that line twice.
-- [ ] P3 LISP, fields and tables: DIESEL error strings $(NAME,??) (R3); CadDataLinks row/column edits move formula
+- [x] P3 LISP, fields and tables: DIESEL error strings $(NAME,??) (R3); CadDataLinks row/column edits move formula
       references; DeleteCellStyle and a reused style id; exponent literals in AcExpr and table formulas; cvunit
       temperature, done_dialog target, write-char surrogate pairs, selection-set vla-Item, angtos precision 0 (R6).
-- [ ] P4 Files and undo: UTF-16 settings without a BOM; CadWorkbook.Write and CadExtraction atomic; other
+      DONE 2026-11-29 (parked/P3, three review rounds). Parked: DIESEL edges against AutoCAD 2021 ($(*,1e99,1e99) is
+      1.00000000E+99 there, E+198 here; an overflow is 0.00000000E+99 there, the error text here; 9999999999999998 is
+      1.00000000E+16 there); rtos mode past 5 (AutoCAD: 1e20 mode 9 gives 1.00E+20, modes 6/7/10 odd); DIESEL fixed form
+      of 16 significant digits; attribute and sheet set field paths with no session lookup; ReleaseCells without the edit
+      gate; data link growth not taken into a Sum ending at the block (as Insert Row; AutoCAD not compared).
+- [x] P4 Files and undo: UTF-16 settings without a BOM; CadWorkbook.Write and CadExtraction atomic; other
       File.WriteAllText writers of user data (R8); streaming TIFF directory read for the bitonal check (R5b);
       DxfDatabase.Filename after Save As (GeometryHelper Save overload) and UNDO Control None/One memory, VPORTS undo (R7).
+      DONE 2026-11-29 (parked/P4, three review rounds; GeometryHelper 13.16.0 with a DxfDatabase.Filename setter).
+      Parked: the second U after a REDO under UNDO Control One writes "Everything has been undone" where AutoCAD says
+      "Nothing to undo" (AutoCAD not consistent in the transcript); the .las import path has no whole-file check.
 - [ ] P5 Wpf: Repaint pump during a save, _inputs growth, Save As list row (R9); polar increment, unparseable Attach
       scale, sheet set manager stale ids (R10); tiled viewports redraw (R11); windows shown during a DCL dialog (R12);
       plot dialog/preview cost, references after a layout delete, LAYWALK fallback and publish copy tests (R5).

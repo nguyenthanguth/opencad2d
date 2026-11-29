@@ -136,8 +136,12 @@ namespace OpenCAD2D
         /// </summary>
         public bool CanUndo => _position > UndoFloor && _groupDepth == 0 && _undoControl != CadUndoControl.None;
 
-        /// <summary>Gets whether there is a step to redo; false while a command's group of edits is open.</summary>
-        public bool CanRedo => _position < _steps.Count && _groupDepth == 0;
+        /// <summary>
+        /// Gets whether there is a step to redo; false while a command's group of edits is open, and while UNDO Control None is on,
+        /// which keeps no steps to put again (AutoCAD 2021: "REDO command disabled. Use UNDO C to turn it on."). Under One the step
+        /// just undone can be put again, as AutoCAD 2021 does; a redo list made before One was set is forgotten.
+        /// </summary>
+        public bool CanRedo => _position < _steps.Count && _groupDepth == 0 && _undoControl != CadUndoControl.None;
 
         /// <summary>Gets the step <see cref="Undo"/> would undo, or null.</summary>
         public CadUndoStep NextUndo => CanUndo ? _steps[_position - 1] : null;
@@ -1180,6 +1184,11 @@ namespace OpenCAD2D
             SaveVersion = version;
             _ucs?.Saved();
             FileName = full;
+
+            // The drawing is written through a stream (to a temporary file swapped in when whole), which leaves the Filename
+            // of the database as it was: set it to the file saved, as a save to the path does, since it is where a relative
+            // path of an external reference is looked for from.
+            Database.Filename = full;
             _hasPath = true;
             _savedPosition = _position;
             GeometryHelperLog.Info("CadDocument: saved " + full + ".");
@@ -1963,6 +1972,10 @@ namespace OpenCAD2D
             var drop = new HashSet<CadSpace>(records == null ? AllSpaces : new List<CadSpace>());
             DisplayBuilder older = _builder;
             _shownState = null;
+            // The path the drawing came from or was saved to (Save As) is the document's, not the undo state's: it is set every time,
+            // for a drawing read from bytes has none and one kept from an earlier undo carries the path it had then, so that a relative
+            // path of an external reference is still checked against the folder of the file after an undo or a redo.
+            database.Filename = Database?.Filename;
             Database = database;
             _builder = new DisplayBuilder(database, this);
             ShowDatabase(database);

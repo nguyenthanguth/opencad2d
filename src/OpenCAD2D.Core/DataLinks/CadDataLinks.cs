@@ -941,7 +941,8 @@ namespace OpenCAD2D
             }
 
             // Rows and columns of the block the data does not need are taken out, those it needs are put in at its end (or at the
-            // table's, for cells that run past it) as their last one, so that they take its look.
+            // table's, for cells that run past it) as their last one, so that they take its look. The formulas of the table follow
+            // them as they do when a user puts rows or columns in or takes them out: the references move with the cells.
             if (oldRows > rows)
             {
                 int give = Math.Min(oldRows - rows, table.NumRows - 1);
@@ -949,6 +950,7 @@ namespace OpenCAD2D
                 if (give > 0 && table.CanDeleteRows(top + rows, give))
                 {
                     table.DeleteRows(top + rows, give);
+                    CadTableEditor.MoveFormulas(table, true, top + rows, -give);
                 }
             }
 
@@ -957,10 +959,12 @@ namespace OpenCAD2D
             if (need > 0 && table.CanInsertRow(table.NumRows))
             {
                 table.InsertRowsAndInherit(table.NumRows, table.NumRows - 1, need);
+                CadTableEditor.MoveFormulas(table, true, table.NumRows - need, need);
             }
             else if (oldRows > 0 && rows > oldRows && table.CanInsertRow(top + oldRows))
             {
                 table.InsertRowsAndInherit(top + oldRows, top + oldRows - 1, rows - oldRows);
+                CadTableEditor.MoveFormulas(table, true, top + oldRows, rows - oldRows);
             }
 
             if (oldColumns > columns)
@@ -970,6 +974,7 @@ namespace OpenCAD2D
                 if (give > 0 && table.CanDeleteColumns(left + columns, give))
                 {
                     table.DeleteColumns(left + columns, give);
+                    CadTableEditor.MoveFormulas(table, false, left + columns, -give);
                 }
             }
 
@@ -978,10 +983,12 @@ namespace OpenCAD2D
             if (wide > 0 && table.CanInsertColumn(table.NumColumns))
             {
                 table.InsertColumnsAndInherit(table.NumColumns, table.NumColumns - 1, wide);
+                CadTableEditor.MoveFormulas(table, false, table.NumColumns - wide, wide);
             }
             else if (oldColumns > 0 && columns > oldColumns && table.CanInsertColumn(left + oldColumns))
             {
                 table.InsertColumnsAndInherit(left + oldColumns, left + oldColumns - 1, columns - oldColumns);
+                CadTableEditor.MoveFormulas(table, false, left + oldColumns, columns - oldColumns);
             }
 
             bool formatting = (link.UpdateOption & SkipFormat) == 0;

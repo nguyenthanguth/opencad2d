@@ -207,7 +207,7 @@ namespace OpenCAD2D
             }
 
             // The fields are evaluated again where FIELDEVAL has the regen bit.
-            session.Document.UpdateFields(CadFieldContexts.Regen);
+            session.Document.UpdateFields(CadFieldContexts.Regen, CadCommands.VariableLookup(session));
             session.ClearTemporaryGraphics();
             session.Document.Regen();
         }

@@ -888,8 +888,8 @@ namespace OpenCAD2D
             string before = State();
             string after = null;
             _document.ApplySetting(
-                "VPORTS",
-                "VPORTS",
+                CadDocument.VportsProperty,
+                CadDocument.VportsProperty,
                 State,
                 () =>
                 {

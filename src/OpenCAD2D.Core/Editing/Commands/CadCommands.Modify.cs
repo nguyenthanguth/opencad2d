@@ -703,6 +703,13 @@ namespace OpenCAD2D
             atStart = (DistanceOf(curve, curve.GetClosestPointTo(P3(at), false)) ?? length) < length / 2.0;
             GeoPoint3 end = atStart ? curve.StartPoint : curve.EndPoint;
             DxfCurve run = RunOn(c, curve, atStart, out GeoVector3 way, out double sweep);
+
+            if (run == null)
+            {
+                c.Write("Object does not intersect an edge.");
+                return false;
+            }
+
             DisplayBox box = BoxOf(c, run);
             double best = double.PositiveInfinity;
             bool found = false;
@@ -749,7 +756,8 @@ namespace OpenCAD2D
         /// <summary>
         /// The shape an end of a curve runs on along, in no file: a ray from a straight end, the circle of an arc or of a
         /// polyline's arc end, the whole ellipse of an elliptical arc; with the way the end leaves and the angle the end's arc
-        /// sweeps already.
+        /// sweeps already; null where the end's segment has no length (a vertex given twice, as AutoCAD's FILLET leaves one, or a
+        /// polyline of one point), which has no way to leave by.
         /// </summary>
         private static DxfCurve RunOn(
             CadCommandContext c,
@@ -762,8 +770,15 @@ namespace OpenCAD2D
             GeoVector3 tangent = atStart
                 ? curve.GetFirstDerivative(curve.StartParam).Negate()
                 : curve.GetFirstDerivative(curve.EndParam);
-            way = tangent.Normalize();
             sweep = 0.0;
+
+            if (!(tangent.Length > Slack(c)))
+            {
+                way = default;
+                return null;
+            }
+
+            way = tangent.Normalize();
             GeoPoint3 end = atStart ? curve.StartPoint : curve.EndPoint;
 
             switch (curve)
@@ -789,6 +804,28 @@ namespace OpenCAD2D
                         GeoArc3 arc = polyline.GetArcSegmentAt(segment);
                         sweep = Math.Abs(arc.SweptAngle);
                         return new DxfCircle(arc.Center, arc.Normal, arc.Radius);
+                    }
+
+                    break;
+                case DxfPolyline2d heavy:
+                    GeoPolylineArc3 chain;
+
+                    try
+                    {
+                        chain = heavy.ToGeoPolylineArc3();
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        return null;
+                    }
+
+                    GeoEdge3 edge = chain.GetEdgeAt(atStart ? 0 : chain.EdgeCount - 1);
+
+                    if (edge.IsArc)
+                    {
+                        GeoArc3 heavyArc = edge.ToArc();
+                        sweep = Math.Abs(heavyArc.SweptAngle);
+                        return new DxfCircle(heavyArc.Center, heavyArc.Normal, heavyArc.Radius);
                     }
 
                     break;
@@ -1591,6 +1628,8 @@ namespace OpenCAD2D
                             curve is DxfLine
                             || curve is DxfArc
                             || curve is DxfPolyline
+                            || curve is DxfPolyline2d
+                            || curve is DxfPolyline3d
                             || curve is DxfEllipse
                             || curve is DxfSpline
                         )
@@ -1720,10 +1759,11 @@ namespace OpenCAD2D
                 case DxfArc arc:
                     parameter = atStart ? arc.StartParam - more / arc.Radius : arc.EndParam + more / arc.Radius;
                     break;
-                case DxfPolyline polyline:
-                    int segment = atStart ? 0 : polyline.NumberOfVertices - 2;
-                    double run =
-                        polyline.GetDistanceAtParameter(segment + 1) - polyline.GetDistanceAtParameter(segment);
+                case DxfPolyline _:
+                case DxfPolyline2d _:
+                case DxfPolyline3d _:
+                    int segment = atStart ? 0 : (int)Math.Round(curve.EndParam) - 1;
+                    double run = curve.GetDistanceAtParameter(segment + 1) - curve.GetDistanceAtParameter(segment);
 
                     if (!(run > eps))
                     {
@@ -1731,7 +1771,7 @@ namespace OpenCAD2D
                         return false;
                     }
 
-                    parameter = atStart ? -more / run : polyline.EndParam + more / run;
+                    parameter = atStart ? -more / run : curve.EndParam + more / run;
                     break;
                 case DxfEllipse ellipse:
                     parameter = EllipseReach(ellipse, atStart, more);
@@ -1832,6 +1872,13 @@ namespace OpenCAD2D
         {
             double eps = Slack(c);
             DxfCurve run = RunOn(c, curve, atStart, out _, out _);
+
+            if (run == null)
+            {
+                c.Write("Cannot lengthen this object: its end segment has no length.");
+                return false;
+            }
+
             GeoPoint3 target = run is DxfRay ray
                 ? new DxfLine(ray.BasePoint, ray.BasePoint.Add(ray.UnitDir)).GetClosestPointTo(point, true)
                 : run.GetClosestPointTo(point, false);
@@ -1874,8 +1921,9 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Puts the pieces kept of a curve in its place, one undo record: a line, an arc, a ray, a polyline, an elliptical arc or
-        /// a spline keeps its handle with the first piece where that is of its kind, as AutoCAD keeps the object, and the other
-        /// pieces are new; any other curve is erased and the pieces added.
+        /// a spline keeps its handle with the first piece where that is of its kind, as AutoCAD keeps the object, a circle cut
+        /// to an arc keeps it with the arc (AutoCAD 2021 leaves ARC:181 where CIRCLE:181 was), and the other pieces are new; any
+        /// other curve, a heavy 2D or a 3D polyline among them, is erased and the pieces added, as AutoCAD makes new ones.
         /// </summary>
         private static bool Replace(CadCommandContext c, string handle, List<DxfCurve> kept, string how)
         {
@@ -1883,14 +1931,18 @@ namespace OpenCAD2D
             CadSpace space = c.Document.FindSpace(handle);
             bool inPlace =
                 kept.Count > 0
-                && kept[0].GetType() == entity.GetType()
                 && (
-                    entity is DxfLine
-                    || entity is DxfArc
-                    || entity is DxfRay
-                    || entity is DxfPolyline
-                    || entity is DxfEllipse
-                    || entity is DxfSpline
+                    (
+                        kept[0].GetType() == entity.GetType()
+                        && (
+                            entity is DxfLine
+                            || entity is DxfArc
+                            || entity is DxfRay
+                            || entity is DxfPolyline
+                            || entity is DxfEllipse
+                            || entity is DxfSpline
+                        )
+                    ) || (entity is DxfCircle && kept[0] is DxfArc)
                 );
             var planned = new[]
             {

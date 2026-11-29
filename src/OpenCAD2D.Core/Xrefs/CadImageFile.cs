@@ -107,11 +107,8 @@ namespace OpenCAD2D
             {
                 using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
                 {
-                    // The head of a JPEG may lie behind large EXIF data: up to 1 MB is read. A TIFF keeps its directory
-                    // where the writer left it, often at the end, so all of it is read.
-                    string extension = Path.GetExtension(path).ToLowerInvariant();
-                    long most = extension == ".tif" || extension == ".tiff" ? 1L << 30 : 1 << 20;
-                    head = new byte[(int)Math.Min(stream.Length, most)];
+                    // The head of a JPEG may lie behind large EXIF data: up to 1 MB is read.
+                    head = new byte[(int)Math.Min(stream.Length, 1 << 20)];
                     int read = 0;
 
                     while (read < head.Length)
@@ -124,6 +121,13 @@ namespace OpenCAD2D
                         }
 
                         read += n;
+                    }
+
+                    // A TIFF keeps its directory where the writer left it, often at the end of a scan of hundreds of
+                    // megabytes: it is read from the file, a page at a time, not from the head.
+                    if (CadTiffFile.LooksLikeTiff(head))
+                    {
+                        return CadTiffFile.TryDescribe(stream, out picture) && picture.Width > 0 && picture.Height > 0;
                     }
                 }
             }
