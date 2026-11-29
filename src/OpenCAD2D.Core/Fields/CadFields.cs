@@ -530,8 +530,9 @@ namespace OpenCAD2D
         /// </summary>
         /// <param name="document">The drawing.</param>
         /// <param name="reason">One of <see cref="CadFieldContexts"/>.</param>
+        /// <param name="variable">What a system variable holds as text, for the command line's session; null for none.</param>
         /// <returns>How many texts changed.</returns>
-        internal static int UpdateAll(CadDocument document, int reason)
+        internal static int UpdateAll(CadDocument document, int reason, Func<string, string> variable = null)
         {
             DxfDatabase database = document.Database;
 
@@ -562,7 +563,7 @@ namespace OpenCAD2D
 
                 try
                 {
-                    if (Update(entity, new CadFieldContext(document, reason)))
+                    if (Update(entity, new CadFieldContext(document, reason) { Variable = variable }))
                     {
                         changed++;
                     }
@@ -581,7 +582,7 @@ namespace OpenCAD2D
                 {
                     try
                     {
-                        if (CadTableEditor.UpdateFields(document, table, reason) > 0)
+                        if (CadTableEditor.UpdateFields(document, table, reason, variable) > 0)
                         {
                             CadTableEditor.Redraw(table, document);
                             changed++;
@@ -1086,7 +1087,7 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The value of a system variable as a field shows it: the session's where there is one (a real to six places), else the
-        /// header's, the current tab and the drawing's name; null where there is none.
+        /// header's, the current tab, the drawing's name and the login; null where there is none.
         /// </summary>
         internal static string SystemVariable(string name, CadFieldContext context)
         {
@@ -1109,6 +1110,8 @@ namespace OpenCAD2D
                     return string.IsNullOrEmpty(context.Document.FileName)
                         ? string.Empty
                         : Path.GetDirectoryName(context.Document.FileName) + Path.DirectorySeparatorChar;
+                case "LOGINNAME":
+                    return context.Login;
             }
 
             IReadOnlyList<DxfTypedValue> header = context.Document.Database.File.HeaderOf(
@@ -1375,7 +1378,17 @@ namespace OpenCAD2D
                 new KeyValuePair<string, DxfFieldValue>("DieselExpression", DxfFieldValue.Named(expression))
             );
             var diesel = new CadDiesel(name => SystemVariable(name, context), context.Now, context.Culture);
-            Text(field, format, diesel.Evaluate(expression));
+            string words = diesel.Evaluate(expression);
+
+            // With no session to ask for a variable (open, save, a table cell), one the header lacks cannot be told from one that
+            // does not exist: a field that showed words keeps them, and one that showed none shows the error text.
+            if (diesel.VariableMissed && context.Variable == null && !string.IsNullOrEmpty(field.Shown))
+            {
+                Done(field, format, new DxfFieldValue { Type = 4, Text = field.Shown }, field.Shown);
+                return;
+            }
+
+            Text(field, format, words);
         }
 
         private static void Formula(DxfFieldDraft field, string format)

@@ -85,6 +85,9 @@ namespace OpenCAD2D.Lisp
         /// <summary>Gets or sets the <see cref="LispAxHandles.Version"/> the <see cref="Live"/> list was worked out at.</summary>
         internal int LiveVersion { get; set; }
 
+        /// <summary>Gets or sets the database the <see cref="Live"/> list was worked out in: an undo loads a new one, whose versions start again.</summary>
+        internal DxfDatabase LiveDatabase { get; set; }
+
         /// <summary>Gets or sets the state of the drawing's spaces the <see cref="Live"/> list was worked out at.</summary>
         internal long LiveStamp { get; set; }
     }
@@ -537,7 +540,12 @@ namespace OpenCAD2D.Lisp
         {
             long stamp = SpacesStamp();
 
-            if (set.Live != null && set.LiveVersion == set.Handles.Version && set.LiveStamp == stamp)
+            if (
+                set.Live != null
+                && set.LiveVersion == set.Handles.Version
+                && set.LiveStamp == stamp
+                && ReferenceEquals(set.LiveDatabase, Document.Database)
+            )
             {
                 return set.Live;
             }
@@ -558,6 +566,7 @@ namespace OpenCAD2D.Lisp
             set.Live = live;
             set.LiveVersion = set.Handles.Version;
             set.LiveStamp = stamp;
+            set.LiveDatabase = Document.Database;
             return live;
         }
 

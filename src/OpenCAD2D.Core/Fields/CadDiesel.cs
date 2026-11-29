@@ -39,6 +39,9 @@ namespace OpenCAD2D
             _culture = culture ?? CultureInfo.InvariantCulture;
         }
 
+        /// <summary>Gets whether a <c>getvar</c> named a variable the lookup could not give since the evaluator was made, so that the words hold the error text for it.</summary>
+        internal bool VariableMissed { get; private set; }
+
         /// <summary>Evaluates the functions in a text, the rest of it left as it is.</summary>
         /// <param name="text">The expression.</param>
         /// <returns>The text with each function in it worked out.</returns>
@@ -221,7 +224,7 @@ namespace OpenCAD2D
 
         /// <summary>
         /// A number as AutoCAD's DIESEL reads one: the longest number at the start of the text after any spaces, the rest
-        /// ignored, so <c>1abc</c> is 1, <c>1e+2</c> is 100, <c>.5</c> is 0.5 and <c>0x10</c> is 0; a text with no number at its
+        /// ignored, so <c>1abc</c> is 1, <c>1e+2</c> is 100 (an exponent has two digits: <c>1e400</c> is 1e40), <c>.5</c> is 0.5 and <c>0x10</c> is 0; a text with no number at its
         /// start (<c>abc</c>, <c>-</c>, <c>nan</c>, nothing) is not one.
         /// </summary>
         private static bool Number(string text, out double value)
@@ -263,9 +266,12 @@ namespace OpenCAD2D
                     exponent++;
                 }
 
+                // AutoCAD reads two digits of an exponent: 1e400 is 1e40 there, and the 0 after is no part of the number.
+                int exponentStart = exponent;
+
                 if (Digits(text, ref exponent) > 0)
                 {
-                    at = exponent;
+                    at = Math.Min(exponent, exponentStart + 2);
                 }
             }
 
@@ -356,9 +362,18 @@ namespace OpenCAD2D
             : letter >= 'A' && letter <= 'F' ? letter - 'A' + 10
             : -1;
 
-        /// <summary>A number written as DIESEL writes one: whole where it is whole, else to eight places without the zeros after (<c>$(/,1,3)</c> is 0.33333333, as AutoCAD's).</summary>
+        /// <summary>
+        /// A number written as DIESEL writes one: whole where it is whole, else to eight places without the zeros after
+        /// (<c>$(/,1,3)</c> is 0.33333333, as AutoCAD's), and from 1E16 up with eight places and an exponent
+        /// (<c>$(*,1e9,1e9)</c> is 1.00000000E+18).
+        /// </summary>
         private static string Write(double value)
         {
+            if (Math.Abs(value) >= 1E16)
+            {
+                return value.ToString("0.00000000E+00", CultureInfo.InvariantCulture);
+            }
+
             if (Math.Abs(value - Math.Round(value)) < 1E-9 && Math.Abs(value) < 1E15)
             {
                 // Adding nought makes a negative nought a plain one: AutoCAD writes 0.
@@ -420,7 +435,8 @@ namespace OpenCAD2D
                 }
             }
 
-            return Write(total);
+            // A result beyond a double (1e99 times 1e99 times 1e99 times 1e99) is the error text, never the word for infinity.
+            return double.IsNaN(total) || double.IsInfinity(total) ? Error(name) : Write(total);
         }
 
         /// <summary>The comparisons work on two numbers and nothing else: a word, or a count of arguments other than two, is the error text.</summary>
@@ -563,7 +579,14 @@ namespace OpenCAD2D
                 return Write8(Julian(_now));
             }
 
-            return name.Length == 0 ? null : _variable(name);
+            string value = name.Length == 0 ? null : _variable(name);
+
+            if (value == null)
+            {
+                VariableMissed = true;
+            }
+
+            return value;
         }
 
         private static string Write8(double value) => value.ToString("0.00000000", CultureInfo.InvariantCulture);

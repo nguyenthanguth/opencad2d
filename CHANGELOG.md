@@ -8,7 +8,10 @@ Older versions, from 2.1.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   a space either side: `$(foo)` is ` $(FOO)?? ` (it was empty), a call with too few or too many arguments ` $(STRLEN,??) `, a word where a
   number is needed ` $(+,??) ` or ` $(FIX,??) `, and `$(getvar,nosuch)` ` $(GETVAR,??) `. The comparisons take two numbers (`$(=,a,b)` is
   an error, not a text comparison), `and`, `or` and `xor` work bit by bit (`$(and,6,3)` is 2, it was 1), a number is the longest one at the
-  start of the text (`1abc` is 1), and a name is taken as typed (` strlen` is no function); `$(fix,1e20)` is -2147483648 as AutoCAD's.
+  start of the text (`1abc` is 1, an exponent has two digits so `1e400` is 1e40), and a name is taken as typed (` strlen` is no function);
+  `$(fix,1e20)` is -2147483648 as AutoCAD's. A result from 1E16 up is written with eight places and an exponent (`$(*,1e9,1e9)` is
+  `1.00000000E+18`) and one beyond a double is the error text. A DIESEL field of a variable the drawing's header lacks (`$(getvar,cdate)`)
+  keeps its words at open and save, and REGEN and plotting read the session's variables; `loginname` is the login.
 - **FIXED.** A data link that grows or shrinks its table (Update, Link Cell) moves the references of the table's formulas with the
   rows and columns it adds or takes out, as inserting and deleting a row or column does (a formula that read A6 reads A8 after two rows
   are added above it).
@@ -24,9 +27,10 @@ Older versions, from 2.1.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   UTF-8); a first half that nothing follows is written alone when the file is closed.
 - **FIXED.** `angtos` in surveyor's units at precision 0 writes AutoCAD's letters: only a bearing of 89d30' to 89d31' from north or south is
   `E` or `W` (`(angtos 0.0087 4 0)` is `"E"`, it was `"N 90d E"`), and the quarters are `"N 90d E"`, `"N 0d W"`, `"S 90d W"` and `"S 0d E"`
-  (they were `"E"`, `"N"`, `"W"` and `"S"`).
+  (they were `"E"`, `"N"`, `"W"` and `"S"`). The side is that of the angle as given: `(angtos 3.14159265358979 4 0)`, a hair under pi, is
+  `"N 90d W"`.
 - **FIXED.** `vla-Item` of a selection set no longer reads every member for each call: 1000 calls over a set of 20 000 lines took 2.4 s
-  and take 22 ms (the list of members is kept until the set or the drawing's entities change).
+  and take 22 ms (the list of members is kept until the set or the drawing's entities change, and after an undo it is made again).
 
 ## 2.1.1 (2026-11-29)
 

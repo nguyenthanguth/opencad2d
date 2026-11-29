@@ -117,7 +117,9 @@ quarter where the bearing, rounded to the places the precision shows, is the qua
 is `"N 89d30' E"`. At precision 0 AutoCAD 2021 writes a letter for east or west only for a bearing of 89d30' up to 89d31' from north
 or south, and never one for north or south, and the presenter does the same: `(angtos 0.0087 4 0)` is `"E"` (0.4985 degrees from
 east), `(angtos 0.0088 4 0)` is `"N 89d E"`, and the quarters themselves are `(angtos 0.0 4 0)` `"N 90d E"`, `(angtos pi 4 0)`
-`"S 90d W"`, `(angtos (/ pi 2) 4 0)` `"N 0d W"` and `(angtos (* 1.5 pi) 4 0)` `"S 0d E"`.
+`"S 90d W"`, `(angtos (/ pi 2) 4 0)` `"N 0d W"` and `(angtos (* 1.5 pi) 4 0)` `"S 0d E"`. The side comes from the angle as given, not from
+the quarter it is rounded to: `(angtos 3.14159265358979 4 0)`, a hair under pi, is `"N 90d W"`, and a hair under a whole turn is
+`"S 90d E"`.
 
 ### Errors
 
@@ -3117,8 +3119,12 @@ A DIESEL call that cannot be worked out gives AutoCAD's words, with a space each
 `$(foo)` is `" $(FOO)?? "` (the name in capitals, as typed, spaces included, and no arguments), a function given too few or too many arguments
 `$(strlen)` is `" $(STRLEN,??) "`, a word where a number is needed `$(+,1,abc)` is `" $(+,??) "`, and `$(=,a,b)` too (the comparisons take two numbers), a
 variable that does not exist `$(getvar,nosuch)` is `" $(GETVAR,??) "`, a division by nought `$(/,6,0)` is `" $(/,??) "`; `$(upper)` and `$(substr)` with no
-argument are empty. A number is the longest one at the start of the text (`1abc` is 1); `and`, `or` and `xor` work bit by bit
-(`$(and,6,3)` is 2).
+argument are empty. A number is the longest one at the start of the text (`1abc` is 1) and an exponent has two digits (`1e400` is 1e40, so
+`$(+,1e400,1)` is `"1.00000000E+40"`); `and`, `or` and `xor` work bit by bit (`$(and,6,3)` is 2). From 1E16 up a result is written with
+eight places and an exponent (`$(*,1e9,1e9)` is `"1.00000000E+18"`), and one beyond a double (`$(*,1e99,1e99,1e99,1e99)`) is the error text
+`" $(*,??) "`. In a field, where no session is asked for the system variables (the drawing opened or saved, a table cell), a `getvar` of one
+the drawing's header lacks (`cdate`) leaves the field showing the words it had; REGEN and plotting ask the session, and `loginname` is the
+login.
 `(menugroup "ACAD")` and `(vmon)` give `nil`; a non-string is `bad argument type: stringp`. `(getcname "LINE")` is `"_LINE"` and
 `(getcname "_LINE")` is `"LINE"` (capitals, the dot dropped), `nil` for an alias (`"L"`), a name no command has and a routine's `c:` command.
 `(setfunhelp "c:abc" "x.chm" "topic")` and `(help "x.chm" "topic")` give their first argument, every argument having to be a string; `help` of

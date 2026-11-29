@@ -576,19 +576,21 @@ namespace OpenCAD2D.Lisp
         /// </summary>
         private static string Surveyor(double degrees, int precision)
         {
+            // The side is the raw bearing's own, as AutoCAD's: 3.14159265358979 (a hair under pi) is N 90d W and pi is S 90d W.
+            bool north = degrees < 180.0;
+            bool east = degrees < 90.0 || degrees >= 270.0;
+
             if (precision == 0)
             {
-                // The exact quarters, 1E-9 degrees of rounding allowed, stand on their quarter for the side they take.
+                // The exact quarters, 1E-9 degrees of rounding allowed, stand on their quarter, counted from the side they are on.
                 double quarters = Math.Round(degrees / 90.0);
 
                 if (Math.Abs(degrees - quarters * 90.0) < 1E-9)
                 {
-                    degrees = (quarters % 4.0) * 90.0;
+                    degrees = quarters * 90.0;
                 }
             }
 
-            bool north = degrees < 180.0;
-            bool east = degrees < 90.0 || degrees >= 270.0;
             double from = north ? Math.Abs(90.0 - degrees) : Math.Abs(270.0 - degrees);
 
             if (precision > 0)

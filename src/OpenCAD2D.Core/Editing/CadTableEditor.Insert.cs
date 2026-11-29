@@ -299,8 +299,14 @@ namespace OpenCAD2D
         /// <param name="document">The document the fields are worked out against; null to work out formulas alone.</param>
         /// <param name="table">The table.</param>
         /// <param name="reason">One of <see cref="CadFieldContexts"/>: why the fields are worked out.</param>
+        /// <param name="variable">What a system variable holds as text, for the command line's session; null for none.</param>
         /// <returns>How many cells were changed.</returns>
-        internal static int UpdateFields(CadDocument document, DxfTable table, int reason = CadFieldContexts.Demand)
+        internal static int UpdateFields(
+            CadDocument document,
+            DxfTable table,
+            int reason = CadFieldContexts.Demand,
+            Func<string, string> variable = null
+        )
         {
             IReadOnlyList<DxfCellRange> cells = table.GetFieldCells();
 
@@ -323,7 +329,7 @@ namespace OpenCAD2D
                 {
                     object result = circular.Contains(cell.TopRow * columns + cell.LeftColumn)
                         ? CadTableFormula.Error
-                        : WorkOut(document, table, cell.TopRow, cell.LeftColumn, reason);
+                        : WorkOut(document, table, cell.TopRow, cell.LeftColumn, reason, variable);
 
                     if (result == null)
                     {
@@ -521,7 +527,14 @@ namespace OpenCAD2D
         }
 
         /// <summary>What a cell's formula or field comes to: a number, the words of a field, the error text; null where it holds none to work out.</summary>
-        private static object WorkOut(CadDocument document, DxfTable table, int row, int column, int reason)
+        private static object WorkOut(
+            CadDocument document,
+            DxfTable table,
+            int row,
+            int column,
+            int reason,
+            Func<string, string> variable
+        )
         {
             string formula = table.GetFormula(row, column, 0);
 
@@ -559,15 +572,22 @@ namespace OpenCAD2D
                 return null;
             }
 
-            // An AcSm field whose set cannot be reached keeps the words the cell shows.
-            if (draft.Children[0].Evaluator == "AcSm" && table.GetValue(row, column, 0) is string shown)
+            // An AcSm field whose set cannot be reached, and a DIESEL field that reads a variable none can give, keep the words the cell shows.
+            if (
+                (draft.Children[0].Evaluator == "AcSm" || draft.Children[0].Evaluator == "AcDiesel")
+                && table.GetValue(row, column, 0) is string shown
+            )
             {
                 draft.Children[0].Shown = shown;
             }
 
             try
             {
-                return CadFields.Evaluate(draft, new CadFieldContext(document, reason) { Entity = table }, false);
+                return CadFields.Evaluate(
+                    draft,
+                    new CadFieldContext(document, reason) { Entity = table, Variable = variable },
+                    false
+                );
             }
             catch (InvalidOperationException)
             {

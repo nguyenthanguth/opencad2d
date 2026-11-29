@@ -134,6 +134,14 @@ namespace OpenCAD2D.UnitTest
         [InlineData("(* 91 (/ pi 180))", "N 1d W")]
         [InlineData("1e-7", "N 90d E")]
         [InlineData("0.0001", "N 90d E")]
+        [InlineData("3.14159265358979", "N 90d W")]
+        [InlineData("3.141592653589793", "S 90d W")]
+        [InlineData("6.28318530717958", "S 90d E")]
+        [InlineData("1.5707963267949", "N 0d W")]
+        [InlineData("4.71238898038469", "S 0d E")]
+        [InlineData("(- (* 2 pi) 1e-12)", "S 90d E")]
+        [InlineData("(- pi 1e-13)", "N 90d W")]
+        [InlineData("(+ pi 1e-13)", "S 90d W")]
         public void AngtosOfMode4AtWholeDegrees_WritesALetterOnlyWhereAutoCADDoes(string angle, string expected)
         {
             LispInterpreter lisp = NewLisp();
@@ -323,6 +331,77 @@ namespace OpenCAD2D.UnitTest
                     "(mapcar '(lambda (i) (car (vlax-safearray->list (vlax-variant-value (vla-get-startpoint (vla-item ss i)))))) '(0 1 2))"
                 )
             );
+        }
+
+        [Fact]
+        public void ItemOfASelectionSet_AfterAnUndoAndANewEdit_IsNotTakenFromTheListOfBefore()
+        {
+            CadCommandSession session = Lines(2, out string setUp);
+            Run(session, setUp);
+
+            // Typed, so that each erase and each U is a step of its own, as at AutoCAD's command line.
+            session.Feed("!(setq a (entnext) b (entnext a))");
+            string handleB = Run(session, "(cdr (assoc 5 (entget b)))");
+            string handleA = Run(session, "(cdr (assoc 5 (entget a)))");
+
+            // Erase A, undo, erase A again (the set lists [B] and keeps it), undo, erase B: the drawing then holds one line, as it
+            // did when the list was made, in the database the undo loaded, at the version its space had then.
+            session.Feed("!(entdel a)");
+            Assert.Equal("1", Run(session, "(vla-get-count ss)"));
+            session.Feed("U");
+            session.Feed("!(entdel a)");
+            Assert.Equal("1", Run(session, "(vla-get-count ss)"));
+            Assert.Equal("\"" + handleB.Trim('"') + "\"", Run(session, "(vla-get-handle (vla-item ss 0))"));
+            session.Feed("U");
+            session.Feed("!(entdel b)");
+
+            Assert.Equal("1", Run(session, "(vla-get-count ss)"));
+            Assert.Equal("\"" + handleA.Trim('"') + "\"", Run(session, "(vla-get-handle (vla-item ss 0))"));
+        }
+
+        [Fact]
+        public void CloseOfAFileWhoseLoneHalfCannotBeWritten_StillReleasesTheFile()
+        {
+            string path = Path.Combine(Path.GetTempPath(), "p3-close-" + Guid.NewGuid().ToString("N") + ".txt");
+
+            try
+            {
+                LispFile file = LispFile.Open("x", path, 'w', "utf8");
+                file.Write("\ud83d");
+                typeof(LispFile)
+                    .GetField(
+                        "_encoding",
+                        System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic
+                    )
+                    .SetValue(file, new RefusingEncoding());
+
+                Assert.Throws<InvalidOperationException>(() => file.Close());
+
+                Assert.True(file.IsClosed);
+                using (new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.None)) { }
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+        private sealed class RefusingEncoding : Encoding
+        {
+            public override int GetByteCount(char[] chars, int index, int count) =>
+                throw new InvalidOperationException();
+
+            public override int GetBytes(char[] chars, int charIndex, int charCount, byte[] bytes, int byteIndex) =>
+                throw new InvalidOperationException();
+
+            public override int GetCharCount(byte[] bytes, int index, int count) => count;
+
+            public override int GetChars(byte[] bytes, int byteIndex, int byteCount, char[] chars, int charIndex) =>
+                byteCount;
+
+            public override int GetMaxByteCount(int charCount) => charCount * 4;
+
+            public override int GetMaxCharCount(int byteCount) => byteCount;
         }
     }
 

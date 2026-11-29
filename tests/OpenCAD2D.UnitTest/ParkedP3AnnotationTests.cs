@@ -4,6 +4,7 @@ using System.IO;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using Xunit;
+using static OpenCAD2D.UnitTest.EditingDrawings;
 
 namespace OpenCAD2D.UnitTest
 {
@@ -401,5 +402,93 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void AnExponentLiteralWithNoDigitsAfterTheE_IsNoTableFormula() =>
             Assert.False(CadTableFormula.TryEvaluate("2e", (r, c) => 1.0, (r, c) => true, 2, 2, out _, out _));
+
+        // Review of P3: a variable the drawing's header lacks, DIESEL numbers beyond a double.
+
+        [Theory]
+        [InlineData("$(+,1e400,1)", "1.00000000E+40")]
+        [InlineData("$(+,1e100,1)", "10000000001")]
+        [InlineData("$(+,1e1234,0)", "1000000000000")]
+        [InlineData("$(+,1e-234,0)", "0")]
+        [InlineData("$(*,1e300,1e300)", "1.00000000E+60")]
+        [InlineData("$(*,1e9,1e9)", "1.00000000E+18")]
+        [InlineData("$(+,9e15,0)", "9000000000000000")]
+        [InlineData("$(+,1e16,0)", "1.00000000E+16")]
+        [InlineData("$(+,-1e16,0)", "-1.00000000E+16")]
+        [InlineData("$(*,123456789012345678,1)", "1.23456789E+17")]
+        [InlineData("$(+,1.99999999999e25,0)", "2.00000000E+25")]
+        [InlineData("$(+,1e999,0)", "1.00000000E+99")]
+        [InlineData("$(*,1e30,1e-30)", "1")]
+        public void ADieselNumberReadsTwoDigitsOfItsExponent_AndALargeResultIsWrittenInScientificForm(
+            string expression,
+            string expected
+        ) => Assert.Equal(expected, Diesel(expression));
+
+        [Theory]
+        [InlineData("$(*,1e99,1e99,1e99,1e99)", " $(*,??) ")]
+        [InlineData("$(+,1e99,1e99)", "2.00000000E+99")]
+        public void ADieselResultBeyondADouble_IsTheErrorText(string expression, string expected) =>
+            Assert.Equal(expected, Diesel(expression));
+
+        private static CadDocument OneText(out DxfDBText text)
+        {
+            var database = new DxfDatabase("AC1032");
+            text = new DxfDBText
+            {
+                TextString = "x",
+                Position = new GeoPoint3(0, 0, 0),
+                Height = 2.5,
+            };
+            database.ModelSpace.AppendEntity(text);
+            return CadDocument.From(database, "plan.dxf");
+        }
+
+        [Fact]
+        public void ADieselFieldOfAVariableTheHeaderLacks_KeepsItsWordsAtRegenWithNoSession()
+        {
+            CadDocument document = OneText(out DxfDBText text);
+            var shown = new CadFieldContext(document)
+            {
+                Variable = name => name == "cdate" ? "20261117.032105000" : null,
+            };
+            CadFields.Set(text, "%<\\AcDiesel $(getvar,cdate)>%", shown);
+            Assert.Equal("20261117.032105000", text.TextString);
+
+            document.UpdateFields(CadFieldContexts.Regen);
+
+            Assert.Equal("20261117.032105000", text.TextString);
+        }
+
+        [Fact]
+        public void ADieselFieldOfASessionVariable_IsWorkedOutAgainByREGEN_AndNeverShowsTheErrorWords()
+        {
+            CadDocument document = OneText(out DxfDBText text);
+            CadCommandSession session = Session(document);
+            CadFields.Set(
+                text,
+                "%<\\AcDiesel $(getvar,cdate)>%",
+                CadCommands.FieldContext(session, CadFieldContexts.Demand)
+            );
+            string first = text.TextString;
+            Assert.DoesNotContain("??", first);
+            Assert.Matches(@"^\d{8}\.\d{6}$", first);
+
+            Run(session, "REGEN");
+
+            Assert.Matches(@"^\d{8}\.\d{6}$", text.TextString);
+        }
+
+        [Fact]
+        public void ADieselFieldOfAVariableNoneHolds_IsTheErrorWordsWhereTheSessionIsAsked_AndLoginNameIsTheLoginOfTheContext()
+        {
+            CadDocument document = OneText(out DxfDBText text);
+            var context = new CadFieldContext(document) { Variable = name => null, Login = "Jane" };
+
+            CadFields.Set(text, "%<\\AcDiesel $(getvar,nosuch)>%", context);
+            Assert.Equal(" $(GETVAR,??) ", text.TextString);
+
+            CadFields.Set(text, "%<\\AcDiesel $(getvar,loginname)>%", context);
+            Assert.Equal("Jane", text.TextString);
+        }
     }
 }

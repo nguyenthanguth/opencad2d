@@ -2265,8 +2265,9 @@ does not go round again, so it is the same at every update). Sum, Average and Co
 in a sum and is left out of an average and a count; a range typed past the table is cut to it. Rows and columns put in or taken out of the table
 move the references of its formulas as AutoCAD 2021 moves them: with a row put in above row 4, `=Sum(A3:A5)` becomes `=Sum(A3:A6)`, with row 4
 taken out `=Sum(A3:A4)`, a `$` anchor going along, and a reference to a cell taken out becoming `#ERR` (`#####`). A number may be written
-in scientific form, `3e9`, `1.5E-3*2`, `2E+2` (with digits after the `e`), in a formula of a cell and in a field's `\AcExpr`: it is a real number, so
-`3e9` is not a whole number past 32 bits (which shows `####`) and `3000000000` is.
+in scientific form, `3e9`, `1.5E-3*2`, `2E+2` (with digits after the `e`), in a formula of a cell and in a field's `\AcExpr`: it is a real
+number, never a whole one. In a field a whole number past 32 bits shows `####` (`3000000000`, `2147483647+1`) and `3e9` or
+`3000000000.0` does not; a cell shows `3000000000` as that number.
 
 MLEADERSTYLE (MLS), and the last item of the multileader style box of the Annotate tab, show the Multileader Style
 Manager ([`CadMLeaderStyleEditor`](xref:OpenCAD2D.CadMLeaderStyleEditor)): Set Current, New…, Modify…

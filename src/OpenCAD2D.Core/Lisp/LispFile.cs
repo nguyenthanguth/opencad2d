@@ -193,15 +193,21 @@ namespace OpenCAD2D.Lisp
         /// <summary>Closes the file; closing it again does nothing. A first half of a pair that was never finished is written as the lone half it is.</summary>
         internal void Close()
         {
-            if (!IsClosed && _highSurrogate != '\0' && _stream != null)
+            try
             {
-                string lone = _highSurrogate.ToString();
-                _highSurrogate = '\0';
-                Put(lone);
+                if (!IsClosed && _highSurrogate != '\0' && _stream != null)
+                {
+                    string lone = _highSurrogate.ToString();
+                    _highSurrogate = '\0';
+                    Put(lone);
+                }
             }
-
-            IsClosed = true;
-            _stream?.Dispose();
+            finally
+            {
+                // The file is released also where the lone half could not be written.
+                IsClosed = true;
+                _stream?.Dispose();
+            }
         }
     }
 
