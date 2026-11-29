@@ -17,6 +17,7 @@ namespace OpenCAD2D.Lisp
         private readonly LispTextCursor _cursor;
         private readonly FileStream _stream;
         private readonly Encoding _encoding;
+        private char _highSurrogate;
 
         private LispFile(string name, char mode, LispTextCursor cursor, FileStream stream, Encoding encoding)
         {
@@ -160,19 +161,45 @@ namespace OpenCAD2D.Lisp
 
         /// <summary>
         /// Writes text, each <c>\n</c> as CR LF, and does not keep it back: what a routine wrote can be read by another
-        /// <c>open</c> before this file is closed.
+        /// <c>open</c> before this file is closed. The first half of a pair of surrogates that ends the text, a character beyond
+        /// plane 0 given to <c>write-char</c> half by half, is kept until the next text or the close, so that its two halves are
+        /// written as the one character and not each as a lone half.
         /// </summary>
         /// <param name="text">The text.</param>
         internal void Write(string text)
+        {
+            if (_highSurrogate != '\0')
+            {
+                text = _highSurrogate + text;
+                _highSurrogate = '\0';
+            }
+
+            if (text.Length > 0 && char.IsHighSurrogate(text[text.Length - 1]))
+            {
+                _highSurrogate = text[text.Length - 1];
+                text = text.Substring(0, text.Length - 1);
+            }
+
+            Put(text);
+        }
+
+        private void Put(string text)
         {
             byte[] bytes = _encoding.GetBytes(text.Replace("\n", "\r\n"));
             _stream.Write(bytes, 0, bytes.Length);
             _stream.Flush();
         }
 
-        /// <summary>Closes the file; closing it again does nothing.</summary>
+        /// <summary>Closes the file; closing it again does nothing. A first half of a pair that was never finished is written as the lone half it is.</summary>
         internal void Close()
         {
+            if (!IsClosed && _highSurrogate != '\0' && _stream != null)
+            {
+                string lone = _highSurrogate.ToString();
+                _highSurrogate = '\0';
+                Put(lone);
+            }
+
             IsClosed = true;
             _stream?.Dispose();
         }

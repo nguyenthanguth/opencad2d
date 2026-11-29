@@ -354,7 +354,7 @@ namespace OpenCAD2D
         /// does (see <see cref="CadTableFormula.Move"/>): the formula in B6 reading A3:A5, with a row put in above row 4, now in
         /// B7, reads A3:A6.
         /// </summary>
-        private static void MoveFormulas(DxfTable table, bool rows, int at, int count)
+        internal static void MoveFormulas(DxfTable table, bool rows, int at, int count)
         {
             foreach (DxfCellRange cell in new List<DxfCellRange>(table.GetFieldCells()))
             {

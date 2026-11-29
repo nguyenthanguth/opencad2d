@@ -1374,11 +1374,7 @@ namespace OpenCAD2D
             field.Data.Add(
                 new KeyValuePair<string, DxfFieldValue>("DieselExpression", DxfFieldValue.Named(expression))
             );
-            var diesel = new CadDiesel(
-                name => SystemVariable(name, context) ?? string.Empty,
-                context.Now,
-                context.Culture
-            );
+            var diesel = new CadDiesel(name => SystemVariable(name, context), context.Now, context.Culture);
             Text(field, format, diesel.Evaluate(expression));
         }
 

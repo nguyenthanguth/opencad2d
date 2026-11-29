@@ -1,0 +1,405 @@
+using System;
+using System.Globalization;
+using System.IO;
+using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
+using Xunit;
+
+namespace OpenCAD2D.UnitTest
+{
+    /// <summary>
+    /// The parked annotation items of batch P3: the words DIESEL writes where a call cannot be worked out, the references of
+    /// a data link's formulas when its rows and columns move, the cells of a deleted cell style, exponent literals in
+    /// fields and formulas. Each expected text is what AutoCAD 2021 gave in accoreconsole for the same input.
+    /// </summary>
+    public class ParkedP3AnnotationTests
+    {
+        private static readonly DateTime Moment = new DateTime(2026, 11, 17, 3, 21, 5);
+        private static readonly CultureInfo English = CultureInfo.InvariantCulture;
+
+        private static string Diesel(string expression) =>
+            new CadDiesel(
+                name => string.Equals(name, "clayer", StringComparison.OrdinalIgnoreCase) ? "0" : null,
+                Moment,
+                English
+            ).Evaluate(expression);
+
+        // 1: DIESEL errors
+
+        [Theory]
+        [InlineData("$(FOO)", " $(FOO)?? ")]
+        [InlineData("$(foo,1,2)", " $(FOO)?? ")]
+        [InlineData("$(not,1)", " $(NOT)?? ")]
+        [InlineData("$()", " $()?? ")]
+        [InlineData("$( foo )", " $( FOO )?? ")]
+        [InlineData("$( strlen,abc)", " $( STRLEN)?? ")]
+        [InlineData("$(strlen ,abc)", " $(STRLEN )?? ")]
+        [InlineData("x$(foo)y", "x $(FOO)?? y")]
+        public void ADieselFunctionThatDoesNotExist_GivesAutoCADsTextWithTheNameInCapitals(
+            string expression,
+            string expected
+        ) => Assert.Equal(expected, Diesel(expression));
+
+        [Theory]
+        [InlineData("$(strlen)", " $(STRLEN,??) ")]
+        [InlineData("$(fix)", " $(FIX,??) ")]
+        [InlineData("$(substr,abc)", " $(SUBSTR,??) ")]
+        [InlineData("$(rtos)", " $(RTOS,??) ")]
+        [InlineData("$(angtos)", " $(ANGTOS,??) ")]
+        [InlineData("$(edtime)", " $(EDTIME,??) ")]
+        [InlineData("$(edtime,2459000.5)", " $(EDTIME,??) ")]
+        [InlineData("$(if)", " $(IF,??) ")]
+        [InlineData("$(if,1)", " $(IF,??) ")]
+        [InlineData("$(=)", " $(=,??) ")]
+        [InlineData("$(=,1)", " $(=,??) ")]
+        [InlineData("$(<,1)", " $(<,??) ")]
+        [InlineData("$(=,1,2,3)", " $(=,??) ")]
+        [InlineData("$(eq)", " $(EQ,??) ")]
+        [InlineData("$(eq,a)", " $(EQ,??) ")]
+        [InlineData("$(eq,a,b,c)", " $(EQ,??) ")]
+        [InlineData("$(index)", " $(INDEX,??) ")]
+        [InlineData("$(index,0)", " $(INDEX,??) ")]
+        [InlineData("$(eval)", " $(EVAL,??) ")]
+        [InlineData("$(eval,1,2)", " $(EVAL,??) ")]
+        [InlineData("$(getenv)", " $(GETENV,??) ")]
+        [InlineData("$(getvar)", " $(GETVAR,??) ")]
+        public void ADieselFunctionGivenTooFewOrTooManyArguments_GivesAutoCADsErrorText(
+            string expression,
+            string expected
+        ) => Assert.Equal(expected, Diesel(expression));
+
+        [Theory]
+        [InlineData("$(fix,abc)", " $(FIX,??) ")]
+        [InlineData("$(fix,)", " $(FIX,??) ")]
+        [InlineData("$(+,1,abc)", " $(+,??) ")]
+        [InlineData("$(+,abc,1)", " $(+,??) ")]
+        [InlineData("$(+,1,)", " $(+,??) ")]
+        [InlineData("$(-,-,1)", " $(-,??) ")]
+        [InlineData("$(*,nan,1)", " $(*,??) ")]
+        [InlineData("$(/,Infinity,1)", " $(/,??) ")]
+        [InlineData("$(/,6,0)", " $(/,??) ")]
+        [InlineData("$(=,a,a)", " $(=,??) ")]
+        [InlineData("$(<,abc,abd)", " $(<,??) ")]
+        [InlineData("$(!=,a,b)", " $(!=,??) ")]
+        [InlineData("$(and,a,b)", " $(AND,??) ")]
+        [InlineData("$(and,)", " $(AND,??) ")]
+        [InlineData("$(or,abc,1)", " $(OR,??) ")]
+        [InlineData("$(xor,1,.5)", " $(XOR,??) ")]
+        [InlineData("$(if,x,a,b)", " $(IF,??) ")]
+        [InlineData("$(if,,a,b)", " $(IF,??) ")]
+        [InlineData("$(substr,abc,x)", " $(SUBSTR,??) ")]
+        [InlineData("$(substr,abc,2,x)", " $(SUBSTR,??) ")]
+        [InlineData("$(substr,abc,1,)", " $(SUBSTR,??) ")]
+        [InlineData("$(rtos,x)", " $(RTOS,??) ")]
+        [InlineData("$(rtos,1,x)", " $(RTOS,??) ")]
+        [InlineData("$(rtos,1,2,)", " $(RTOS,??) ")]
+        [InlineData("$(angtos,x)", " $(ANGTOS,??) ")]
+        [InlineData("$(angtos,1,,2)", " $(ANGTOS,??) ")]
+        [InlineData("$(edtime,x,YYYY)", " $(EDTIME,??) ")]
+        [InlineData("$(index,x,a)", " $(INDEX,??) ")]
+        [InlineData("$(index,,a)", " $(INDEX,??) ")]
+        [InlineData("$(+,1,$(foo))", " $(+,??) ")]
+        [InlineData("$(+,$(/,1,0),1)", " $(+,??) ")]
+        [InlineData("$(if,$(foo),a,b)", " $(IF,??) ")]
+        public void ADieselFunctionGivenAWordWhereItNeedsANumber_GivesAutoCADsErrorText(
+            string expression,
+            string expected
+        ) => Assert.Equal(expected, Diesel(expression));
+
+        [Theory]
+        [InlineData("$(getvar,nosuch)", " $(GETVAR,??) ")]
+        [InlineData("$(getvar,nosuch,x)", " $(GETVAR,??) ")]
+        [InlineData("$(getvar,)", " $(GETVAR,??) ")]
+        [InlineData("$(getvar,1)", " $(GETVAR,??) ")]
+        [InlineData("$(getvar,CLAYER )", " $(GETVAR,??) ")]
+        [InlineData("$(getvar, clayer)", "0")]
+        [InlineData("$(getvar,CLAYER,x)", "0")]
+        public void ADieselGetvarOfAVariableThatDoesNotExist_GivesAutoCADsErrorText(
+            string expression,
+            string expected
+        ) => Assert.Equal(expected, Diesel(expression));
+
+        [Theory]
+        [InlineData("$(upper)", "")]
+        [InlineData("$(substr)", "")]
+        [InlineData("$(upper,abc,def)", "ABC")]
+        [InlineData("$(strlen,a,b,c)", "1")]
+        [InlineData("$(strlen, ab)", "3")]
+        [InlineData("$(substr,abc,0)", "")]
+        [InlineData("$(substr,abc,5)", "")]
+        [InlineData("$(if,0,a)", "")]
+        [InlineData("$(if,1,a,b,c)", "a")]
+        [InlineData("$(if,0,a,b,c)", "b")]
+        [InlineData("$(if,1,a,$(foo))", "a")]
+        [InlineData("$(if,0,$(foo),b)", "b")]
+        [InlineData("$(+)", "0")]
+        [InlineData("$(*)", "1")]
+        [InlineData("$(-)", "0")]
+        [InlineData("$(/)", "0")]
+        [InlineData("$(-,5)", "5")]
+        [InlineData("$(/,2)", "2")]
+        [InlineData("$(+, 1,2 )", "3")]
+        [InlineData("$(+,1abc,1)", "2")]
+        [InlineData("$(+,+5,1)", "6")]
+        [InlineData("$(+,.5,1)", "1.5")]
+        [InlineData("$(+,1e+2,1)", "101")]
+        [InlineData("$(+,1e,1)", "2")]
+        [InlineData("$(=,1,1.0)", "1")]
+        [InlineData("$(<,2,10)", "1")]
+        [InlineData("$(!=,1,2)", "1")]
+        [InlineData("$(eq,,)", "1")]
+        [InlineData("$(eq,a,A)", "0")]
+        [InlineData("$(and,6,3)", "2")]
+        [InlineData("$(or,4,1)", "5")]
+        [InlineData("$(xor,6,3)", "5")]
+        [InlineData("$(and)", "1")]
+        [InlineData("$(or)", "0")]
+        [InlineData("$(xor)", "0")]
+        [InlineData("$(and,1,2,3)", "0")]
+        [InlineData("$(or,1.2,2.9)", "3")]
+        [InlineData("$(and,1,2.7)", "0")]
+        [InlineData("$(and,-1,5)", "5")]
+        [InlineData("$(or,0x10,0)", "16")]
+        [InlineData("$(or,3000000000,0)", "-1294967296")]
+        [InlineData("$(if,0.5,a,b)", "b")]
+        [InlineData("$(if,-1,a,b)", "a")]
+        [InlineData("$(fix,1e20)", "-2147483648")]
+        [InlineData("$(fix,-1e20)", "-2147483648")]
+        [InlineData("$(fix,-0.5)", "0")]
+        [InlineData("$(/,1,3)", "0.33333333")]
+        [InlineData("$(/,2,3)", "0.66666667")]
+        [InlineData("$(/,-1,3)", "-0.33333333")]
+        [InlineData("$(*,1.23456789012,1)", "1.23456789")]
+        [InlineData("$(*,1e-5,1)", "0.00001")]
+        [InlineData("$(*,-0.5,0)", "0")]
+        [InlineData("$(+,0.1,0.2)", "0.3")]
+        [InlineData("$(eval,)", "")]
+        [InlineData("$(getenv,x)", "")]
+        public void ADieselCallAutoCADWorksOut_GivesTheSameAsAutoCAD(string expression, string expected) =>
+            Assert.Equal(expected, Diesel(expression));
+
+        // 2: data links move the formulas
+
+        private static CadDocument LinkedTable(
+            int rows,
+            int columns,
+            string csv,
+            int row,
+            int column,
+            out string handle,
+            out string file
+        )
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "gh-p3-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            file = Path.Combine(folder, "parts.csv");
+            File.WriteAllText(file, csv);
+            var database = new DxfDatabase("AC1032");
+
+            if (database.TableStyleDictionary == null)
+            {
+                database.NamedObjectsDictionary.SetAt("ACAD_TABLESTYLE", new DxfDBDictionary());
+            }
+
+            database.TableStyleDictionary.SetAt("Standard", new DxfTableStyle());
+            var table = new DxfTable(new GeoPoint3(0, 0, 0), rows, columns, 9.0, 30.0);
+            database.ModelSpace.AppendEntity(table);
+            CadDocument document = CadDocument.From(database, "plan.dxf");
+            handle = table.Handle;
+            Assert.True(
+                CadDataLinks.Create(document, new CadDataLinkSettings { Name = "Parts", File = file }).Succeeded
+            );
+            Assert.True(CadDataLinks.LinkCells(document, handle, row, column, "Parts").Succeeded);
+            return document;
+        }
+
+        private static DxfTable Table(CadDocument document, string handle) => (DxfTable)document.FindEntity(handle);
+
+        [Fact]
+        public void ALinkThatGrowsInTheMiddleOfATable_MovesTheFormulasThatReadTheRowsBelowIt_AndUndoPutsThemBack()
+        {
+            CadDocument document = LinkedTable(
+                6,
+                2,
+                "Mark,Qty\r\nB-12,2\r\n",
+                1,
+                0,
+                out string handle,
+                out string file
+            );
+            Assert.True(CadTableEditor.SetText(document, handle, 5, 0, "7").Succeeded);
+            Assert.True(CadTableEditor.InsertFormula(document, handle, 0, 1, "=A6").Succeeded);
+            Assert.Equal("7", Table(document, handle).TextString(0, 1));
+
+            File.WriteAllText(file, "Mark,Qty\r\nB-12,2\r\nB-13,3\r\nB-14,4\r\n");
+            Assert.Equal(1, CadDataLinks.Update(document, new[] { CadDataLinks.Find(document, "Parts") }).Succeeded);
+
+            DxfTable grown = Table(document, handle);
+            Assert.Equal(8, grown.NumRows);
+            Assert.Equal("7", grown.TextString(7, 0));
+            Assert.Equal("=A8", grown.GetFormula(0, 1, 0));
+            Assert.Equal("7", grown.TextString(0, 1));
+
+            Assert.True(document.Undo());
+            Assert.Equal("=A6", Table(document, handle).GetFormula(0, 1, 0));
+        }
+
+        [Fact]
+        public void ALinkThatShrinksInTheMiddleOfATable_MovesTheFormulasThatReadTheRowsBelowIt()
+        {
+            CadDocument document = LinkedTable(
+                8,
+                2,
+                "Mark,Qty\r\nB-12,2\r\nB-13,3\r\nB-14,4\r\n",
+                1,
+                0,
+                out string handle,
+                out string file
+            );
+            Assert.True(CadTableEditor.SetText(document, handle, 7, 0, "7").Succeeded);
+            Assert.True(CadTableEditor.InsertFormula(document, handle, 0, 1, "=Sum(A2:A8)").Succeeded);
+
+            File.WriteAllText(file, "Mark,Qty\r\nB-12,2\r\n");
+            Assert.Equal(1, CadDataLinks.Update(document, new[] { CadDataLinks.Find(document, "Parts") }).Succeeded);
+
+            DxfTable shrunk = Table(document, handle);
+            Assert.Equal(6, shrunk.NumRows);
+            Assert.Equal("7", shrunk.TextString(5, 0));
+            Assert.Equal("=Sum(A2:A6)", shrunk.GetFormula(0, 1, 0));
+        }
+
+        [Fact]
+        public void ALinkThatGrowsAndShrinksInColumns_MovesTheFormulasThatReadTheColumnsRightOfIt()
+        {
+            CadDocument document = LinkedTable(
+                3,
+                4,
+                "Mark,Qty\r\nB-12,2\r\n",
+                0,
+                0,
+                out string handle,
+                out string file
+            );
+            Assert.True(CadTableEditor.SetText(document, handle, 0, 3, "9").Succeeded);
+            Assert.True(CadTableEditor.InsertFormula(document, handle, 2, 0, "=D1").Succeeded);
+            Assert.Equal("9", Table(document, handle).TextString(2, 0));
+
+            File.WriteAllText(file, "Mark,Qty,Note\r\nB-12,2,x\r\n");
+            Assert.Equal(1, CadDataLinks.Update(document, new[] { CadDataLinks.Find(document, "Parts") }).Succeeded);
+
+            DxfTable grown = Table(document, handle);
+            Assert.Equal(5, grown.NumColumns);
+            Assert.Equal("=E1", grown.GetFormula(2, 0, 0));
+            Assert.Equal("9", grown.TextString(2, 0));
+
+            File.WriteAllText(file, "Mark\r\nB-12\r\n");
+            Assert.Equal(1, CadDataLinks.Update(document, new[] { CadDataLinks.Find(document, "Parts") }).Succeeded);
+
+            DxfTable shrunk = Table(document, handle);
+            Assert.Equal(3, shrunk.NumColumns);
+            Assert.Equal("=C1", shrunk.GetFormula(2, 0, 0));
+            Assert.Equal("9", shrunk.TextString(2, 0));
+        }
+
+        // 3: a deleted cell style
+
+        private static CadDocument Metric() => CadDocument.From(CadTemplate.CreateMetric(), "metric.dxf");
+
+        private static string Schedule(CadDocument document)
+        {
+            CadCommandSession session = EditingDrawings.Session(document);
+            int next = 0;
+            session.UiRequested += (sender, e) =>
+            {
+                if (e.Name == "TABLE" && next++ == 0)
+                {
+                    ((CadInsertTableRequest)e.Payload).Action = CadDialogAction.Ok;
+                    e.Handled = true;
+                }
+            };
+            EditingDrawings.Run(session, "TABLE", EditingDrawings.P(0, 0), EditingDrawings.Esc);
+            return Assert.Single(EditingDrawings.All<DxfTable>(document.ModelSpace)).Handle;
+        }
+
+        [Fact]
+        public void ACellStyleDeleted_ReturnsItsCellsToTheirRow_SoANewStyleOfTheSameIdDoesNotTakeThemOver_AndUndoGivesThemBack()
+        {
+            CadDocument document = Metric();
+            string handle = Schedule(document);
+            Assert.True(CadTableEditor.CreateCellStyle(document, "Standard", "Heavy", "Header").Succeeded);
+            Assert.True(CadTableEditor.SetCellStyle(document, handle, new DxfCellRange(3, 0, 4, 1), "Heavy").Succeeded);
+            Assert.Equal(101, Table(document, handle).GetCellStyleId(3, 0));
+
+            Assert.True(CadTableEditor.DeleteCellStyle(document, "Standard", "Heavy").Succeeded);
+
+            DxfTable table = Table(document, handle);
+            Assert.Equal(0, table.GetCellStyleId(3, 0));
+            Assert.Equal(0, table.GetCellStyleId(4, 1));
+            Assert.Equal("Data", CadTableEditor.CellStyleOf(table, 3, 0));
+
+            Assert.True(CadTableEditor.CreateCellStyle(document, "Standard", "Light", "Data").Succeeded);
+            Assert.Equal("Data", CadTableEditor.CellStyleOf(Table(document, handle), 3, 0));
+            Assert.Equal("Data", CadTableEditor.CellStyleOf(Table(document, handle), 4, 1));
+
+            Assert.True(document.Undo());
+            Assert.True(document.Undo());
+            Assert.Equal("Heavy", CadTableEditor.CellStyleOf(Table(document, handle), 3, 0));
+            Assert.Equal(101, Table(document, handle).GetCellStyleId(4, 1));
+        }
+
+        // 4: exponent literals
+
+        [Theory]
+        [InlineData("3e9", 3e9)]
+        [InlineData("3e9+1", 3000000001.0)]
+        [InlineData("1.5E-3*2", 0.003)]
+        [InlineData("2E+2", 200.0)]
+        [InlineData("1e3+2", 1002.0)]
+        [InlineData(".5e1", 5.0)]
+        [InlineData("5.e1", 50.0)]
+        [InlineData("2*1e1", 20.0)]
+        [InlineData("-1e1", -10.0)]
+        [InlineData("(1e1)^2", 100.0)]
+        public void AnExponentLiteralInAFieldFormula_IsARealNumber(string formula, double expected)
+        {
+            Assert.True(CadFieldFormula.TryEvaluate(formula, out double value, out bool whole));
+            Assert.Equal(expected, value, 9);
+            Assert.False(whole);
+        }
+
+        [Theory]
+        [InlineData("2e")]
+        [InlineData("1e+")]
+        [InlineData("1e-")]
+        [InlineData("2E2E")]
+        [InlineData("1e2.5")]
+        public void AnExponentThatHasNoDigits_IsNoFormula(string formula) =>
+            Assert.False(CadFieldFormula.TryEvaluate(formula, out _, out _));
+
+        [Theory]
+        [InlineData("3e9", 3e9)]
+        [InlineData("1.5E-3*2", 0.003)]
+        [InlineData("1e3+A1", 1001.0)]
+        [InlineData("Sum(A1:A2)*1E1", 30.0)]
+        public void AnExponentLiteralInATableFormula_IsARealNumber(string formula, double expected)
+        {
+            bool ok = CadTableFormula.TryEvaluate(
+                formula,
+                (r, c) => r < 2 && c < 1 ? (double?)(r + 1.0) : null,
+                (r, c) => r < 2 && c < 1,
+                2,
+                2,
+                out double value,
+                out bool whole
+            );
+
+            Assert.True(ok);
+            Assert.Equal(expected, value, 9);
+            Assert.False(whole);
+        }
+
+        [Fact]
+        public void AnExponentLiteralWithNoDigitsAfterTheE_IsNoTableFormula() =>
+            Assert.False(CadTableFormula.TryEvaluate("2e", (r, c) => 1.0, (r, c) => true, 2, 2, out _, out _));
+    }
+}

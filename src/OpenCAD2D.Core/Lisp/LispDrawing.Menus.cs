@@ -29,9 +29,11 @@ namespace OpenCAD2D.Lisp
             var diesel = new CadDiesel(
                 name =>
                 {
-                    string shown = session.Registry.FindVariable(name)?.GetValue(session);
-                    return shown != null && shown.Length >= 2 && shown[0] == '"' && shown[shown.Length - 1] == '"'
-                        ? shown.Substring(1, shown.Length - 2)
+                    var variable = session.Registry.FindVariable(name);
+                    string shown = variable?.GetValue(session);
+                    return variable == null ? null
+                        : shown != null && shown.Length >= 2 && shown[0] == '"' && shown[shown.Length - 1] == '"'
+                            ? shown.Substring(1, shown.Length - 2)
                         : shown ?? string.Empty;
                 },
                 DateTime.Now,

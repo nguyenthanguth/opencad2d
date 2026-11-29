@@ -112,6 +112,13 @@ to six significant digits, and a whole value keeps a `.0`: `(/ 1 3.0)` writes `0
 `(rtos 1.005 2 2)` is `"1.01"`, rounded half away from zero. DIMZIN decides which zeros are dropped, as it does in AutoCAD:
 at 8 `(rtos 1.0 2 2)` is `"1"`.
 
+`angtos` in surveyor's units (mode 4) writes a bearing: `(angtos 0.5 4 0)` is `"N 61d E"`. From precision 1 a letter stands for the
+quarter where the bearing, rounded to the places the precision shows, is the quarter: `(angtos 0.0 4 2)` is `"E"`, `(angtos 0.0087 4 2)`
+is `"N 89d30' E"`. At precision 0 AutoCAD 2021 writes a letter for east or west only for a bearing of 89d30' up to 89d31' from north
+or south, and never one for north or south, and the presenter does the same: `(angtos 0.0087 4 0)` is `"E"` (0.4985 degrees from
+east), `(angtos 0.0088 4 0)` is `"N 89d E"`, and the quarters themselves are `(angtos 0.0 4 0)` `"N 90d E"`, `(angtos pi 4 0)`
+`"S 90d W"`, `(angtos (/ pi 2) 4 0)` `"N 0d W"` and `(angtos (* 1.5 pi) 4 0)` `"S 0d E"`.
+
 ### Errors
 
 An error stops the form and writes one line, as AutoCAD does: `(car 1)` writes `; error: bad argument type: consp 1`, and
@@ -1210,7 +1217,10 @@ point. A point of the wrong kind is `bad argument type: 2D/3D point: 5` for `(po
 or yd, mile), angles (degree, radian, grad), areas and volumes written as "square" or "cubic" before a length (`"square foot"`), masses (g,
 kg, lb) and times (second, minute, hour, day). `(cvunit 1 "inch" "mm")` is `25.4`, `(cvunit 1 "square foot" "square inch")`
 is `144.0`, `(cvunit '(1 2) "inch" "mm")` is `(25.4 50.8)`, and a unit that is unknown or does not match,
-`(cvunit 1 "inch" "gallon")`, is `nil`. The table is the presenter's own.
+`(cvunit 1 "inch" "gallon")`, is `nil`. The table is the presenter's own, with the temperatures of AutoCAD's acad.unt added:
+kelvin (`k`), celsius (`centigrade`, `c`), rankine and fahrenheit, which are converted by AutoCAD's own factors and offsets, so that
+`(cvunit 100 "celsius" "fahrenheit")` is `212.0` (211.9999999920584 to 15 places, the noise of AutoCAD's constants, which are
+used as they are), `(cvunit 0 "kelvin" "fahrenheit")` is `-459.67`, and a temperature and a length give `nil`.
 
 `(trans pt from to [disp])` converts a point or a vector between systems: 0 is the WCS, 1 the UCS, 2 the DCS (the same as the
 WCS here, since the presenter's views are in plan), 3 the paper space DCS, an entity name its ECS, or a normal as a list. With
@@ -1432,7 +1442,9 @@ nil
 ```
 
 `(read-line f)` gives `nil` at the end, again and again. `(read-char f)` gives the code of the next character, `10` for a
-line end of any kind, and `nil` at the end. `(write-line string f)` gives the string, `(write-char code f)` the code, and
+line end of any kind, and `nil` at the end. `(write-line string f)` gives the string, `(write-char code f)` the code (the two halves
+of a character beyond plane 0, `(write-char 55357 f)` and `(write-char 56832 f)`, are written as the one character, as `write-line`
+writes it, and a first half that nothing follows is written as the lone half when the file is closed), and
 `princ`, `prin1` and `print` given a file as their last argument write there and nothing on the screen (`print` writes the
 line end before and a space after, as it does on the screen). `(write-line "screen")` and `(write-char 66)`, with no file or
 with `nil`, write on the screen.
@@ -2857,6 +2869,9 @@ dialog on the command line of a session with no window prints `no dialog`.
   (The order after the exit tile's action is the presenter's choice.)
 - `(done_dialog)` before `(start_dialog)` gives `(0 0)` and does nothing; the dialog is then shown. A dialog that has
   already ended gives its status again at once, without being shown.
+- `(done_dialog)` called by an action ends the dialog whose action it is, also where the action has made another dialog with
+  `new_dialog` since (its tile functions then work on the new one, but the status and the end are the action's dialog's), and
+  where it started one that has ended; with dialogs shown inside one another each action ends its own.
 
 **What an action sees.** Inside an action, `$key` is the tile's key, `$value` its value after the use, `$reason` why it ran,
 `$data` the client data or `nil`, and `$x` and `$y` the point of a click in an image button, in the pixels of the tile, and
@@ -3097,7 +3112,13 @@ case come in the reverse of the order they were given (`("b" "a" "C" "c" "A")` g
 anything but strings in it gives `nil`. `(xstrcase "Hello")` is `"HELLO"`. `(ver)` is `"Visual LISP 2021 (en)"`.
 
 **Menus and help.** The presenter loads no menu groups, and these answer as AutoCAD 2021's console does. `(menucmd "M=$(getvar,clayer)")`
-gives the DIESEL result as a string (`"0"`; `"M=abc"` is `"abc"`), and any other string, `"P1=*"` or `"GACAD.ID_Line=~"`, gives `nil`;
+gives the DIESEL result as a string (`"0"`; `"M=abc"` is `"abc"`), and any other string, `"P1=*"` or `"GACAD.ID_Line=~"`, gives `nil`.
+A DIESEL call that cannot be worked out gives AutoCAD's words, with a space each side: a function that does not exist
+`$(foo)` is `" $(FOO)?? "` (the name in capitals, as typed, spaces included, and no arguments), a function given too few or too many arguments
+`$(strlen)` is `" $(STRLEN,??) "`, a word where a number is needed `$(+,1,abc)` is `" $(+,??) "`, and `$(=,a,b)` too (the comparisons take two numbers), a
+variable that does not exist `$(getvar,nosuch)` is `" $(GETVAR,??) "`, a division by nought `$(/,6,0)` is `" $(/,??) "`; `$(upper)` and `$(substr)` with no
+argument are empty. A number is the longest one at the start of the text (`1abc` is 1); `and`, `or` and `xor` work bit by bit
+(`$(and,6,3)` is 2).
 `(menugroup "ACAD")` and `(vmon)` give `nil`; a non-string is `bad argument type: stringp`. `(getcname "LINE")` is `"_LINE"` and
 `(getcname "_LINE")` is `"LINE"` (capitals, the dot dropped), `nil` for an alias (`"L"`), a name no command has and a routine's `c:` command.
 `(setfunhelp "c:abc" "x.chm" "topic")` and `(help "x.chm" "topic")` give their first argument, every argument having to be a string; `help` of

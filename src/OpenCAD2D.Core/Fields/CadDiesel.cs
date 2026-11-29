@@ -9,9 +9,14 @@ namespace OpenCAD2D
     /// A DIESEL expression, as the field of a DieselExpression evaluates it (checked in AutoCAD 2021's console):
     /// <c>$(if,$(&gt;,2,1),yes,no)</c> is <c>yes</c>, <c>$(substr,hello,2,3)</c> is <c>ell</c>, <c>$(/,7,2)</c> is 3.5. It knows
     /// the functions +, -, *, /, =, &lt;, &gt;, &lt;=, &gt;=, !=, and, or, xor, eq, if, upper, strlen, substr, fix, rtos, angtos,
-    /// edtime, getvar, index and eval; a function it does not know, or one given too few arguments, gives an empty text, as
-    /// AutoCAD's DIESEL does. A division by nought, a negative index and a date no DateTime holds give the error text AutoCAD's
-    /// DIESEL writes, <c>$(/,??)</c>, <c>$(INDEX,??)</c> or <c>$(EDTIME,??)</c> with a space each side; no argument can make it throw.
+    /// edtime, getvar, getenv, index and eval. Where a call cannot be worked out it writes the words AutoCAD's DIESEL writes, with
+    /// a space each side: a function it does not know gives <c>$(FOO)??</c> (<c>$(foo,1)</c> and <c>$(Foo)</c> too, the name in
+    /// capitals and taken as typed, spaces included); a known one that is given too few arguments, too many (<c>eq</c>, <c>eval</c>
+    /// and the comparisons take an exact count), a word where it needs a number (<c>$(+,1,abc)</c>, <c>$(=,a,a)</c>, <c>$(fix,)</c>), a
+    /// system variable that does not exist, a division by nought, a negative index or a date no DateTime holds gives
+    /// <c>$(STRLEN,??)</c>, <c>$(+,??)</c>, <c>$(GETVAR,??)</c>, <c>$(/,??)</c>, <c>$(INDEX,??)</c> or <c>$(EDTIME,??)</c>. A number is
+    /// the longest one at the start of the text (<c>1abc</c> is 1), as AutoCAD reads it. <c>upper</c> and <c>substr</c> with no
+    /// argument give an empty text, as AutoCAD's do. No argument can make it throw.
     /// </summary>
     internal sealed class CadDiesel
     {
@@ -24,12 +29,12 @@ namespace OpenCAD2D
         private const int MaxDepth = 256;
 
         /// <summary>Makes an evaluator.</summary>
-        /// <param name="variable">Gives the value of a system variable as text, empty where it is none.</param>
+        /// <param name="variable">Gives the value of a system variable as text, null where there is no such variable (the call then gives the error text).</param>
         /// <param name="now">The time <c>$(getvar,date)</c> gives.</param>
         /// <param name="culture">The culture of the names of days and months.</param>
         internal CadDiesel(Func<string, string> variable, DateTime now, CultureInfo culture)
         {
-            _variable = variable ?? (name => string.Empty);
+            _variable = variable ?? (name => null);
             _now = now;
             _culture = culture ?? CultureInfo.InvariantCulture;
         }
@@ -137,19 +142,21 @@ namespace OpenCAD2D
         private string Call(string call)
         {
             List<string> parts = Split(call);
-            string name = parts[0].Trim().ToLowerInvariant();
+
+            // The name is taken as it stands, spaces and all: AutoCAD does not know " strlen" or "strlen ".
+            string name = parts[0].ToLowerInvariant();
+            int count = parts.Count - 1;
 
             // A condition is worked out first and only the branch taken after it.
             if (name == "if")
             {
-                if (parts.Count < 3)
+                if (count < 2 || !Integer(Evaluate(parts[1]), out int condition))
                 {
-                    return string.Empty;
+                    return Error(name);
                 }
 
-                bool yes = Truth(Evaluate(parts[1]));
-                return yes ? Evaluate(parts[2])
-                    : parts.Count > 3 ? Evaluate(parts[3])
+                return condition != 0 ? Evaluate(parts[2])
+                    : count > 2 ? Evaluate(parts[3])
                     : string.Empty;
             }
 
@@ -173,79 +180,222 @@ namespace OpenCAD2D
                 case "<=":
                 case ">=":
                 case "!=":
-                    return args.Count < 2 ? string.Empty
-                        : Compare(name, args[0], args[1]) ? "1"
-                        : "0";
+                    return Compare(name, args);
                 case "and":
-                    return Join(args, (a, b) => a && b);
                 case "or":
-                    return Join(args, (a, b) => a || b);
                 case "xor":
-                    return Join(args, (a, b) => a ^ b);
+                    return Bits(name, args);
                 case "eq":
-                    return args.Count >= 2 && string.Equals(args[0], args[1], StringComparison.Ordinal) ? "1" : "0";
+                    return args.Count == 2
+                        ? (string.Equals(args[0], args[1], StringComparison.Ordinal) ? "1" : "0")
+                        : Error(name);
                 case "upper":
                     return args.Count > 0 ? args[0].ToUpperInvariant() : string.Empty;
                 case "strlen":
-                    return (args.Count > 0 ? args[0].Length : 0).ToString(CultureInfo.InvariantCulture);
+                    return args.Count > 0 ? args[0].Length.ToString(CultureInfo.InvariantCulture) : Error(name);
                 case "substr":
-                    return Substring(args);
+                    return args.Count == 0 ? string.Empty : Substring(args);
                 case "fix":
-                    return args.Count > 0 && Number(args[0], out double fixer)
-                        ? Math.Truncate(fixer).ToString("0", CultureInfo.InvariantCulture)
-                        : "0";
+                    return args.Count > 0 && Number(args[0], out double fixer) ? Fix(fixer) : Error(name);
                 case "rtos":
-                    return args.Count > 0 && Number(args[0], out double real) ? Rtos(real, args) : string.Empty;
+                    return Rtos(args);
                 case "angtos":
-                    return args.Count > 0 && Number(args[0], out double angle) ? Angtos(angle, args) : string.Empty;
+                    return Angtos(args);
                 case "edtime":
-                    return args.Count > 1 && Number(args[0], out double julian)
-                        ? EdTime(julian, args[1])
-                        : string.Empty;
+                    return args.Count > 1 && Number(args[0], out double julian) ? EdTime(julian, args[1]) : Error(name);
                 case "getvar":
-                    return args.Count > 0 ? Variable(args[0]) : string.Empty;
+                    return args.Count > 0 ? Variable(args[0].TrimStart()) ?? Error(name) : Error(name);
                 case "getenv":
-                    return string.Empty;
+                    return args.Count > 0 ? string.Empty : Error(name);
                 case "index":
                     return Index(args);
                 case "eval":
-                    return args.Count > 0 ? Evaluate(args[0]) : string.Empty;
+                    return args.Count == 1 ? Evaluate(args[0]) : Error(name);
                 default:
-                    return string.Empty;
+                    return " $(" + parts[0].ToUpperInvariant() + ")?? ";
             }
         }
 
         /// <summary>What AutoCAD's DIESEL writes where a function cannot be worked out: <c>$(INDEX,??)</c> with a space each side, the name in capitals.</summary>
         private static string Error(string name) => " $(" + name.ToUpperInvariant() + ",??) ";
 
-        private static bool Number(string text, out double value) =>
-            double.TryParse(text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out value);
+        /// <summary>
+        /// A number as AutoCAD's DIESEL reads one: the longest number at the start of the text after any spaces, the rest
+        /// ignored, so <c>1abc</c> is 1, <c>1e+2</c> is 100, <c>.5</c> is 0.5 and <c>0x10</c> is 0; a text with no number at its
+        /// start (<c>abc</c>, <c>-</c>, <c>nan</c>, nothing) is not one.
+        /// </summary>
+        private static bool Number(string text, out double value)
+        {
+            value = 0.0;
+            int at = 0;
 
-        private static bool Truth(string text) => Number(text, out double value) && value != 0.0;
+            while (at < text.Length && char.IsWhiteSpace(text[at]))
+            {
+                at++;
+            }
 
-        /// <summary>A number written as DIESEL writes one: whole where it is whole, else to seven places without the zeros after.</summary>
+            int start = at;
+
+            if (at < text.Length && (text[at] == '+' || text[at] == '-'))
+            {
+                at++;
+            }
+
+            int digits = Digits(text, ref at);
+
+            if (at < text.Length && text[at] == '.')
+            {
+                at++;
+                digits += Digits(text, ref at);
+            }
+
+            if (digits == 0)
+            {
+                return false;
+            }
+
+            if (at < text.Length && (text[at] == 'e' || text[at] == 'E'))
+            {
+                int exponent = at + 1;
+
+                if (exponent < text.Length && (text[exponent] == '+' || text[exponent] == '-'))
+                {
+                    exponent++;
+                }
+
+                if (Digits(text, ref exponent) > 0)
+                {
+                    at = exponent;
+                }
+            }
+
+            return double.TryParse(
+                    text.Substring(start, at - start),
+                    NumberStyles.Float,
+                    CultureInfo.InvariantCulture,
+                    out value
+                ) && !double.IsInfinity(value);
+        }
+
+        /// <summary>Moves past the ASCII digits from a place; how many there were.</summary>
+        private static int Digits(string text, ref int at)
+        {
+            int first = at;
+
+            while (at < text.Length && text[at] >= '0' && text[at] <= '9')
+            {
+                at++;
+            }
+
+            return at - first;
+        }
+
+        /// <summary>
+        /// A whole number as AutoCAD's DIESEL reads one where it works on bits and conditions: the whole number at the start of
+        /// the text after any spaces, in 32 bits as C's <c>strtol</c> gives it (<c>0x10</c> is 16, <c>010</c> is 8, <c>3000000000</c>
+        /// wraps to -1294967296, <c>1e3</c> is 1); a text that does not start with a digit after its sign (<c>.5</c>, <c>abc</c>, nothing) is not one.
+        /// </summary>
+        private static bool Integer(string text, out int value)
+        {
+            value = 0;
+            int at = 0;
+
+            while (at < text.Length && char.IsWhiteSpace(text[at]))
+            {
+                at++;
+            }
+
+            bool negative = at < text.Length && text[at] == '-';
+
+            if (at < text.Length && (text[at] == '+' || text[at] == '-'))
+            {
+                at++;
+            }
+
+            if (at >= text.Length || text[at] < '0' || text[at] > '9')
+            {
+                return false;
+            }
+
+            int radix = 10;
+
+            if (text[at] == '0')
+            {
+                if (at + 2 < text.Length && (text[at + 1] == 'x' || text[at + 1] == 'X') && HexValue(text[at + 2]) >= 0)
+                {
+                    radix = 16;
+                    at += 2;
+                }
+                else
+                {
+                    radix = 8;
+                }
+            }
+
+            long total = 0;
+
+            for (; at < text.Length; at++)
+            {
+                int digit = HexValue(text[at]);
+
+                if (digit < 0 || digit >= radix)
+                {
+                    break;
+                }
+
+                total = unchecked(total * radix + digit);
+            }
+
+            value = unchecked((int)(negative ? -total : total));
+            return true;
+        }
+
+        private static int HexValue(char letter) =>
+            letter >= '0' && letter <= '9' ? letter - '0'
+            : letter >= 'a' && letter <= 'f' ? letter - 'a' + 10
+            : letter >= 'A' && letter <= 'F' ? letter - 'A' + 10
+            : -1;
+
+        /// <summary>A number written as DIESEL writes one: whole where it is whole, else to eight places without the zeros after (<c>$(/,1,3)</c> is 0.33333333, as AutoCAD's).</summary>
         private static string Write(double value)
         {
             if (Math.Abs(value - Math.Round(value)) < 1E-9 && Math.Abs(value) < 1E15)
             {
-                return Math.Round(value).ToString("0", CultureInfo.InvariantCulture);
+                // Adding nought makes a negative nought a plain one: AutoCAD writes 0.
+                return (Math.Round(value) + 0.0).ToString("0", CultureInfo.InvariantCulture);
             }
 
-            return value.ToString("0.#######", CultureInfo.InvariantCulture);
+            return value.ToString("0.########", CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>
+        /// <c>$(fix,x)</c>: the whole part of a number; a number a 32-bit whole cannot hold gives -2147483648, as AutoCAD's does.
+        /// </summary>
+        private static string Fix(double value)
+        {
+            double whole = Math.Truncate(value);
+            return whole >= 2147483648.0 || whole <= -2147483649.0
+                ? "-2147483648"
+                : ((int)whole).ToString(CultureInfo.InvariantCulture);
         }
 
         private static string Arithmetic(string name, List<string> args)
         {
-            if (args.Count == 0 || !Number(args[0], out double total))
+            if (args.Count == 0)
             {
-                return string.Empty;
+                return name == "*" ? "1" : "0";
+            }
+
+            if (!Number(args[0], out double total))
+            {
+                return Error(name);
             }
 
             for (int i = 1; i < args.Count; i++)
             {
                 if (!Number(args[i], out double next))
                 {
-                    return string.Empty;
+                    return Error(name);
                 }
 
                 switch (name)
@@ -273,48 +423,75 @@ namespace OpenCAD2D
             return Write(total);
         }
 
-        private static bool Compare(string name, string a, string b)
+        /// <summary>The comparisons work on two numbers and nothing else: a word, or a count of arguments other than two, is the error text.</summary>
+        private static string Compare(string name, List<string> args)
         {
-            int order =
-                Number(a, out double x) && Number(b, out double y)
-                    ? x.CompareTo(y)
-                    : string.Compare(a, b, StringComparison.Ordinal);
+            if (args.Count != 2 || !Number(args[0], out double x) || !Number(args[1], out double y))
+            {
+                return Error(name);
+            }
+
+            int order = x.CompareTo(y);
+            bool result;
 
             switch (name)
             {
                 case "=":
-                    return order == 0;
+                    result = order == 0;
+                    break;
                 case "<":
-                    return order < 0;
+                    result = order < 0;
+                    break;
                 case ">":
-                    return order > 0;
+                    result = order > 0;
+                    break;
                 case "<=":
-                    return order <= 0;
+                    result = order <= 0;
+                    break;
                 case ">=":
-                    return order >= 0;
+                    result = order >= 0;
+                    break;
                 default:
-                    return order != 0;
-            }
-        }
-
-        private static string Join(List<string> args, Func<bool, bool, bool> combine)
-        {
-            bool result = args.Count == 0 ? false : Truth(args[0]);
-
-            for (int i = 1; i < args.Count; i++)
-            {
-                result = combine(result, Truth(args[i]));
+                    result = order != 0;
+                    break;
             }
 
             return result ? "1" : "0";
         }
 
+        /// <summary><c>and</c>, <c>or</c> and <c>xor</c> work bit by bit on 32-bit wholes: <c>$(and,6,3)</c> is 2, <c>$(or,4,1)</c> is 5, <c>$(xor,6,3)</c> is 5.</summary>
+        private static string Bits(string name, List<string> args)
+        {
+            if (args.Count == 0)
+            {
+                return name == "and" ? "1" : "0";
+            }
+
+            int result = 0;
+
+            for (int i = 0; i < args.Count; i++)
+            {
+                if (!Integer(args[i], out int next))
+                {
+                    return Error(name);
+                }
+
+                result =
+                    i == 0 ? next
+                    : name == "and" ? result & next
+                    : name == "or" ? result | next
+                    : result ^ next;
+            }
+
+            return result.ToString(CultureInfo.InvariantCulture);
+        }
+
         /// <summary><c>$(substr,text,from,length)</c>: the letters from the place counted from one, to the end where no length is given.</summary>
         private static string Substring(List<string> args)
         {
-            if (args.Count < 2 || !Number(args[1], out double from))
+            if (args.Count < 2 || !Number(args[1], out double from) || (args.Count > 2 && !Number(args[2], out _)))
             {
-                return string.Empty;
+                return Error("substr");
             }
 
             int start = (int)from - 1;
@@ -334,8 +511,18 @@ namespace OpenCAD2D
             return args[0].Substring(start, length);
         }
 
-        private string Rtos(double value, List<string> args)
+        private static string Rtos(List<string> args)
         {
+            if (
+                args.Count == 0
+                || !Number(args[0], out double value)
+                || (args.Count > 1 && !Number(args[1], out _))
+                || (args.Count > 2 && !Number(args[2], out _))
+            )
+            {
+                return Error("rtos");
+            }
+
             int mode = args.Count > 1 && Number(args[1], out double m) ? (int)m : 2;
             int precision = args.Count > 2 && Number(args[2], out double p) ? (int)p : 4;
             string format =
@@ -346,8 +533,18 @@ namespace OpenCAD2D
             return CadFieldFormat.Parse(format).Number(value, false);
         }
 
-        private string Angtos(double radians, List<string> args)
+        private static string Angtos(List<string> args)
         {
+            if (
+                args.Count == 0
+                || !Number(args[0], out double radians)
+                || (args.Count > 1 && !Number(args[1], out _))
+                || (args.Count > 2 && !Number(args[2], out _))
+            )
+            {
+                return Error("angtos");
+            }
+
             int mode = args.Count > 1 && Number(args[1], out double m) ? (int)m : 0;
             int precision = args.Count > 2 && Number(args[2], out double p) ? (int)p : 4;
             string format =
@@ -358,15 +555,15 @@ namespace OpenCAD2D
             return CadFieldFormat.Parse(format).Number(radians, true);
         }
 
-        /// <summary>The system variable of a name as DIESEL writes it; the date as the Julian date of the time now.</summary>
+        /// <summary>The system variable of a name as DIESEL writes it, the date as the Julian date of the time now; null where there is no such variable.</summary>
         private string Variable(string name)
         {
-            if (string.Equals(name.Trim(), "date", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(name, "date", StringComparison.OrdinalIgnoreCase))
             {
                 return Write8(Julian(_now));
             }
 
-            return _variable(name.Trim()) ?? string.Empty;
+            return name.Length == 0 ? null : _variable(name);
         }
 
         private static string Write8(double value) => value.ToString("0.00000000", CultureInfo.InvariantCulture);
@@ -382,12 +579,7 @@ namespace OpenCAD2D
 
         private static string Index(List<string> args)
         {
-            if (args.Count < 2 || !Number(args[0], out double at))
-            {
-                return string.Empty;
-            }
-
-            if (at < 0.0)
+            if (args.Count < 2 || !Number(args[0], out double at) || at < 0.0)
             {
                 return Error("index");
             }

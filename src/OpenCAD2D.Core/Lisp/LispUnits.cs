@@ -568,14 +568,27 @@ namespace OpenCAD2D.Lisp
         /// A bearing: N or S, degrees from it, E or W; or one letter for east, north, west or south. From precision 1 on the letter
         /// stands where the bearing, rounded to the places the precision shows, is the quarter itself, as AutoCAD 2021 writes it:
         /// 0.0001 degrees above east is <c>E</c> to the second (<c>N 89d59'59.6" E</c> from precision 5), and 0.001 degrees is
-        /// <c>N 89d59'56" E</c>; 0.0087 radians at precision 2 is <c>N 89d30' E</c>. Precision 0 keeps the letter for the exact
-        /// quarters (the 1E-9 degrees of rounding): AutoCAD's own whole-degree bearings near a quarter follow no rule of rounding
-        /// (0 degrees is <c>N 90d E</c> there, and 0.49 degrees <c>E</c>).
+        /// <c>N 89d59'56" E</c>; 0.0087 radians at precision 2 is <c>N 89d30' E</c>. At precision 0 AutoCAD 2021 writes a letter
+        /// for east or west only where the bearing from north or south is from 89d30' up to, not counting, 89d31' (the rounding up
+        /// to 90 degrees that leaves no whole minute over), and never one for north or south: 0.4985 degrees (0.0087 radians) is
+        /// <c>E</c>, 0.4 degrees <c>N 90d E</c>, 0.5042 degrees (0.0088 radians) <c>N 89d E</c>, and the quarters themselves
+        /// 0 <c>N 90d E</c>, pi/2 <c>N 0d W</c>, pi <c>S 90d W</c> and 3 pi/2 <c>S 0d E</c>, as measured on a scan of 0 to 360 degrees.
         /// </summary>
         private static string Surveyor(double degrees, int precision)
         {
+            if (precision == 0)
+            {
+                // The exact quarters, 1E-9 degrees of rounding allowed, stand on their quarter for the side they take.
+                double quarters = Math.Round(degrees / 90.0);
+
+                if (Math.Abs(degrees - quarters * 90.0) < 1E-9)
+                {
+                    degrees = (quarters % 4.0) * 90.0;
+                }
+            }
+
             bool north = degrees < 180.0;
-            bool east = degrees < 90.0 || degrees > 270.0;
+            bool east = degrees < 90.0 || degrees >= 270.0;
             double from = north ? Math.Abs(90.0 - degrees) : Math.Abs(270.0 - degrees);
 
             if (precision > 0)
@@ -593,14 +606,9 @@ namespace OpenCAD2D.Lisp
                     return east ? "E" : "W";
                 }
             }
-            else
+            else if (from > 89.5 - 1E-9 && from < 89.5 + 1.0 / 60.0)
             {
-                double quarters = Math.Round(degrees / 90.0);
-
-                if (Math.Abs(degrees - quarters * 90.0) < 1E-9)
-                {
-                    return "ENWS"[(int)quarters % 4].ToString();
-                }
+                return east ? "E" : "W";
             }
 
             return (north ? "N " : "S ") + Degrees(from, precision) + (east ? " E" : " W");

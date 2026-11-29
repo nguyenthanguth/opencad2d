@@ -4,6 +4,30 @@ Older versions, from 2.1.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** DIESEL (a DieselExpression field, `(menucmd "M=...")`) writes AutoCAD's words where a call cannot be worked out, each with
+  a space either side: `$(foo)` is ` $(FOO)?? ` (it was empty), a call with too few or too many arguments ` $(STRLEN,??) `, a word where a
+  number is needed ` $(+,??) ` or ` $(FIX,??) `, and `$(getvar,nosuch)` ` $(GETVAR,??) `. The comparisons take two numbers (`$(=,a,b)` is
+  an error, not a text comparison), `and`, `or` and `xor` work bit by bit (`$(and,6,3)` is 2, it was 1), a number is the longest one at the
+  start of the text (`1abc` is 1), and a name is taken as typed (` strlen` is no function); `$(fix,1e20)` is -2147483648 as AutoCAD's.
+- **FIXED.** A data link that grows or shrinks its table (Update, Link Cell) moves the references of the table's formulas with the
+  rows and columns it adds or takes out, as inserting and deleting a row or column does (a formula that read A6 reads A8 after two rows
+  are added above it).
+- **FIXED.** Deleting a cell style gives its cells back to the style of their row (they keep the look written into them), so that a
+  cell style made afterwards, which takes the same id, no longer takes them over. One undo step.
+- **FIXED.** A number in scientific form (`3e9`, `1.5E-3*2`, `2E+2`) is read in a field's `\AcExpr` and in a table formula; it was "not a
+  number" (`####`).
+- **FIXED.** `cvunit` converts temperatures (kelvin, celsius or centigrade, rankine, fahrenheit) with AutoCAD's own factors and offsets:
+  `(cvunit 100 "celsius" "fahrenheit")` is 212.0 (it was `nil`).
+- **FIXED.** `done_dialog` called by an action that made another dialog with `new_dialog` ends the dialog of the action, not the new
+  one (which it left alone, so that the dialog stayed open and the call gave `(0 0)`).
+- **FIXED.** `write-char` of the two halves of a character beyond plane 0 writes the one character (it wrote each half alone, U+FFFD in
+  UTF-8); a first half that nothing follows is written alone when the file is closed.
+- **FIXED.** `angtos` in surveyor's units at precision 0 writes AutoCAD's letters: only a bearing of 89d30' to 89d31' from north or south is
+  `E` or `W` (`(angtos 0.0087 4 0)` is `"E"`, it was `"N 90d E"`), and the quarters are `"N 90d E"`, `"N 0d W"`, `"S 90d W"` and `"S 0d E"`
+  (they were `"E"`, `"N"`, `"W"` and `"S"`).
+- **FIXED.** `vla-Item` of a selection set no longer reads every member for each call: 1000 calls over a set of 20 000 lines took 2.4 s
+  and take 22 ms (the list of members is kept until the set or the drawing's entities change).
+
 ## 2.1.1 (2026-11-29)
 
 - **FIXED.** A setting an `@on_unload` function sets as the app closes is written to the settings file (the save was posted to a
