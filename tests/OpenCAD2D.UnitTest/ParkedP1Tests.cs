@@ -268,6 +268,47 @@ namespace OpenCAD2D.UnitTest
             Near(P(topX, 10), corners[corners.Count - 1], 1E-6);
         }
 
+        // The same polyline with a vertex in the middle given twice, (0,0) (10,0) (10,0) (2,9), a sharp turn: a point whose nearest point is
+        // that vertex puts the copy on its side as it does without the repeat, the way being that of the nearest segment that has
+        // a length, not the zero derivative of the repeat.
+        [Theory]
+        [InlineData(12, -2)]
+        [InlineData(12, 1)]
+        [InlineData(13, 2)]
+        [InlineData(14, 1)]
+        public void OffsetOfAPolylineWithAMiddleVertexGivenTwice_PutsTheCopyOnThePointsSide_AsWithoutTheRepeat(
+            double x,
+            double y
+        )
+        {
+            List<GeoPoint2> Offset(bool repeated)
+            {
+                var polyline = new DxfPolyline();
+                int at = 0;
+                polyline.AddVertexAt(at++, P(0, 0), 0, 0, 0);
+                polyline.AddVertexAt(at++, P(10, 0), 0, 0, 0);
+
+                if (repeated)
+                {
+                    polyline.AddVertexAt(at++, P(10, 0), 0, 0, 0);
+                }
+
+                polyline.AddVertexAt(at, P(2, 9), 0, 0, 0);
+                CadDocument document = InModel(polyline);
+                string handle = polyline.Handle;
+                Start(document, "OFFSET", "T", P(5, 0), P(x, y), Enter);
+                DxfPolyline made = All<DxfPolyline>(document.ModelSpace).Single(p => p.Handle != handle);
+                return Enumerable.Range(0, made.NumberOfVertices).Select(made.GetPoint2dAt).ToList();
+            }
+
+            List<GeoPoint2> plain = Offset(false);
+            List<GeoPoint2> twice = Offset(true);
+
+            Near(plain[0], twice[0], 1E-6);
+            Near(plain[plain.Count - 1], twice[twice.Count - 1], 1E-6);
+            Assert.All(plain, corner => Assert.Contains(twice, p => (p - corner).Length < 1E-6));
+        }
+
         #endregion
 
         #region FILLET of a polyline whose radius uses a whole side
