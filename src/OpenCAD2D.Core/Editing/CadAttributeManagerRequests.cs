@@ -200,6 +200,13 @@ namespace OpenCAD2D
         /// <summary>Gets or sets what the window's dialog was closed with: OK, Cancel or Select block; Cancel until set.</summary>
         public CadDialogAction Action { get; set; }
 
+        /// <summary>
+        /// The blocks whose tags an Apply renamed while the INSERTs were left alone, by name: what the INSERTs still carry, for the
+        /// Sync that brings them in line, as the command keeps it across Select block.
+        /// </summary>
+        internal Dictionary<string, CadUnsyncedTags> Unsynced { get; set; } =
+            new Dictionary<string, CadUnsyncedTags>(StringComparer.OrdinalIgnoreCase);
+
         /// <summary>What the command does on <see cref="Apply"/> and <see cref="Sync"/>, the INSERTs synchronized where true.</summary>
         internal Action<bool> Applying { get; set; }
 
@@ -237,6 +244,26 @@ namespace OpenCAD2D
         /// <summary>Shows another block of <see cref="Blocks"/>, the changes made to the rows of this one applied first.</summary>
         /// <param name="block">The name of the block.</param>
         public void Show(string block) => Showing?.Invoke(block);
+    }
+
+    /// <summary>
+    /// What BATTMAN knows of a block whose definitions an Apply renamed while the INSERTs were left alone: the handles of its
+    /// definitions that are not constant, as the Apply wrote them, and the tag the INSERTs carry for each, so that a later Sync
+    /// finds each attribute under it and keeps its value. Valid only while the block still has those definitions.
+    /// </summary>
+    internal sealed class CadUnsyncedTags
+    {
+        internal CadUnsyncedTags(List<string> handles, List<string> tags)
+        {
+            Handles = handles;
+            Tags = tags;
+        }
+
+        /// <summary>The handles of the definitions, in the order of the block.</summary>
+        internal List<string> Handles { get; }
+
+        /// <summary>The tag the INSERTs carry for each, in the same order.</summary>
+        internal List<string> Tags { get; }
     }
 
     /// <summary>One attribute an INSERT is given, as the Edit Attributes dialog asks its value.</summary>

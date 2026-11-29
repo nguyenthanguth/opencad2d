@@ -38,11 +38,14 @@ namespace OpenCAD2D
                 name = first.BlockTableRecord.Name;
             }
 
+            // The tags the INSERTs still carry for definitions renamed by an Apply that left them alone, kept across Select block.
+            var unsynced = new Dictionary<string, CadUnsyncedTags>(StringComparer.OrdinalIgnoreCase);
             c.ClearsSelection = c.PreSelected.Count > 0;
 
             while (true)
             {
                 var request = new CadAttributeManagerRequest(c.Document, c.Session.AttributeManager, blocks);
+                request.Unsynced = unsynced;
                 Load(c, request, name);
                 request.Applying = sync => ApplyDefinitions(c, request, sync);
                 request.Showing = block =>
@@ -245,7 +248,12 @@ namespace OpenCAD2D
                         DxfAttributeDefinition Find(string handle) =>
                             now.First(d => string.Equals(d.Handle, handle, StringComparison.OrdinalIgnoreCase));
 
-                        formerTags = kept.Select(Find).Where(d => !d.Constant).Select(d => d.Tag).ToList();
+                        List<DxfAttributeDefinition> live = now.Where(d => !d.Constant).ToList();
+                        List<string> carried = InsertTags(request, name, live);
+                        formerTags = kept.Select(Find)
+                            .Where(d => !d.Constant)
+                            .Select(d => carried[live.FindIndex(l => l.Handle == d.Handle)])
+                            .ToList();
 
                         foreach (KeyValuePair<CadAttributeDefinitionRow, CadAttributeDefinitionRow> pair in changed)
                         {
@@ -287,11 +295,32 @@ namespace OpenCAD2D
                 {
                     return;
                 }
+
+                // The INSERTs are not brought in line yet: what they carry is remembered for the Sync that does it.
+                List<DxfAttributeDefinition> after = Definitions(c.Database.BlockTable[name]);
+
+                if (!sync)
+                {
+                    if (formerTags.SequenceEqual(after.Select(d => d.Tag), StringComparer.OrdinalIgnoreCase))
+                    {
+                        request.Unsynced.Remove(name);
+                    }
+                    else
+                    {
+                        request.Unsynced[name] = new CadUnsyncedTags(after.Select(d => d.Handle).ToList(), formerTags);
+                    }
+                }
             }
 
             if (sync && (written || InsertsOf(c.Database, name).Count > 0))
             {
+                formerTags = written ? formerTags : InsertTags(request, name, Definitions(c.Database.BlockTable[name]));
                 SyncAttributes(c, name, formerTags);
+            }
+
+            if (sync)
+            {
+                request.Unsynced.Remove(name);
             }
 
             c.CloseUndoStep();
@@ -301,6 +330,20 @@ namespace OpenCAD2D
                 Load(c, request, name);
             }
         }
+
+        /// <summary>
+        /// The tag the INSERTs of a block carry for each of its definitions that is not constant, in their order: those an Apply
+        /// left the INSERTs with when it renamed them, while the definitions are still those; else the definitions' own.
+        /// </summary>
+        private static List<string> InsertTags(
+            CadAttributeManagerRequest request,
+            string name,
+            List<DxfAttributeDefinition> definitions
+        ) =>
+            request.Unsynced.TryGetValue(name, out CadUnsyncedTags known)
+            && known.Handles.SequenceEqual(definitions.Select(d => d.Handle), StringComparer.OrdinalIgnoreCase)
+                ? known.Tags
+                : definitions.Select(d => d.Tag).ToList();
 
         /// <summary>
         /// Compares the rows of a request with its block's definitions: the rows whose definition they change, each with the

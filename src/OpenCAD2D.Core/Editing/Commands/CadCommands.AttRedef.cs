@@ -13,7 +13,8 @@ namespace OpenCAD2D
     /// rotation and normal: an attribute whose tag the new block has keeps the value it had, one new to the block gets the default
     /// of its definition, one the new block no longer has is dropped. As AutoCAD's does, the new references are drawn with the
     /// drawing's current layer, colour and linetype, not those of the old ones, and anything else an old reference carried (the
-    /// formats ATTEDIT set, extended data) is left behind. A reference on a locked layer is left as it is, and a new block with no
+    /// formats ATTEDIT set, extended data) is left behind. The new block is defined in the axes of the current UCS, as -BLOCK
+    /// defines it, and each new reference stands at the rotation of the old one. A reference on a locked layer is left as it is, and a new block with no
     /// attribute that is not constant is refused. Where the block is refused (the objects hold an INSERT of the block itself),
     /// nothing is done and every reference stands as it was.
     /// </summary>

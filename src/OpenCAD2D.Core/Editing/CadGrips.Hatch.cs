@@ -145,14 +145,14 @@ namespace OpenCAD2D
                 return CadEditResult.Refuse("This hatch has no pattern lines to lay from an origin.");
             }
 
-            GeoPoint2 was = CadHatchOrigin.Of(hatch);
+            GeoPoint2 was = CadHatchOrigin.Of(hatch, document);
             return Reshape(
                 document,
                 handle,
                 "Hatch origin",
                 CadCommands.Values(was.X, was.Y),
                 CadCommands.Values(origin.X, origin.Y),
-                () => HatchOriginAt(document.FindEntity(handle), origin)
+                () => HatchOriginAt(document.FindEntity(handle), origin, document)
             );
         }
 
@@ -216,14 +216,24 @@ namespace OpenCAD2D
         }
 
         /// <summary>Lays a hatch's pattern from a point of the world; also what the prompt of Origin Point previews on a copy.</summary>
-        internal static bool HatchOriginAt(DxfEntity entity, GeoPoint2 point)
+        internal static bool HatchOriginAt(DxfEntity entity, GeoPoint2 point, CadDocument document) =>
+            HatchOriginAt(entity, point, HatchPatternOf(entity, document));
+
+        /// <summary>The pattern a hatch was laid from, found once for a preview that sets its origin at every cursor move; null for what is no hatch, has no lines of its own, or has no pattern found.</summary>
+        internal static CadHatchPattern HatchPatternOf(DxfEntity entity, CadDocument document) =>
+            entity is DxfHatch hatch && CadHatchOrigin.HasLines(hatch)
+                ? CadHatchOrigin.PatternOf(hatch, document)
+                : null;
+
+        /// <summary>Lays a hatch's pattern from a point of the world, the pattern it was laid from already found (<see cref="HatchPatternOf"/>).</summary>
+        internal static bool HatchOriginAt(DxfEntity entity, GeoPoint2 point, CadHatchPattern pattern)
         {
             if (!(entity is DxfHatch hatch) || !point.IsValid || !IsPlan(hatch.Normal))
             {
                 return false;
             }
 
-            return CadHatchOrigin.MoveTo(hatch, Own(point, hatch.Normal.Z < 0.0));
+            return CadHatchOrigin.MoveTo(hatch, Own(point, hatch.Normal.Z < 0.0), pattern);
         }
     }
 }

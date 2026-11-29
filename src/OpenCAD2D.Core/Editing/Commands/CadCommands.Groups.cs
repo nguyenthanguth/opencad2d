@@ -151,34 +151,59 @@ namespace OpenCAD2D
 
             if (groups.Count > 1 && onePicked)
             {
-                int at = 0;
+                string accepted = null;
 
-                while (true)
+                foreach (CadPrompt prompt in ChooseGroup(c, groups, g => accepted = g))
                 {
-                    yield return CadPrompt.ForKeyword(
-                        "Object is a member of more than one group",
-                        new[] { "Accept", "Next" },
-                        "Accept"
-                    );
+                    yield return prompt;
+                }
 
-                    if (c.Input.Is("Next"))
-                    {
-                        at = (at + 1) % groups.Count;
-                        continue;
-                    }
-
-                    if (c.Input.Is("Accept") || c.Input.IsNone)
-                    {
-                        groups = new List<string> { groups[at] };
-                        break;
-                    }
-
+                if (accepted == null)
+                {
                     yield break;
                 }
+
+                groups = new List<string> { accepted };
             }
 
             c.ClearsSelection = true;
             ExplodeGroups(c, groups);
+        }
+
+        /// <summary>
+        /// "Object is a member of more than one group [Accept/Next] &lt;Accept&gt;", as UNGROUP and GROUPEDIT ask it of an object in
+        /// several groups: Next goes on to the next of <paramref name="groups"/>, round again, and Accept (or Enter) takes the one
+        /// reached, handed to <paramref name="chosen"/>; any other answer takes none.
+        /// </summary>
+        private static IEnumerable<CadPrompt> ChooseGroup(
+            CadCommandContext c,
+            List<string> groups,
+            Action<string> chosen
+        )
+        {
+            int at = 0;
+
+            while (true)
+            {
+                yield return CadPrompt.ForKeyword(
+                    "Object is a member of more than one group",
+                    new[] { "Accept", "Next" },
+                    "Accept"
+                );
+
+                if (c.Input.Is("Next"))
+                {
+                    at = (at + 1) % groups.Count;
+                    continue;
+                }
+
+                if (c.Input.Is("Accept") || c.Input.IsNone)
+                {
+                    chosen(groups[at]);
+                }
+
+                yield break;
+            }
         }
 
         private static IEnumerable<CadPrompt> AskNewGroupName(CadCommandContext c, string message, Action<string> take)

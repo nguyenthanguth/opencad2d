@@ -645,7 +645,7 @@ namespace OpenCAD2D.Wpf
             if (IsEditor)
             {
                 _hatch = Document?.FindEntity(_handles[0]) as DxfHatch;
-                _read = _hatch == null ? new CadHatchSettings() : CadCommands.HatchSettingsOf(_hatch);
+                _read = _hatch == null ? new CadHatchSettings() : CadCommands.HatchSettingsOf(_hatch, Document);
             }
 
             RaiseAll();

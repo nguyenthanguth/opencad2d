@@ -32,6 +32,25 @@ Older versions, from 2.1.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   `"N 90d W"`.
 - **FIXED.** `vla-Item` of a selection set no longer reads every member for each call: 1000 calls over a set of 20 000 lines took 2.4 s
   and take 22 ms (the list of members is kept until the set or the drawing's entities change, and after an undo it is made again).
+- **FIXED.** BLOCK, -BLOCK and WBLOCK in a UCS other than the world's define the block in the axes of the UCS, as AutoCAD 2021 does
+  (checked in its console): in UCS Z 90 a line drawn from 0,0 to 10,0 is stored from (0, 0) to (10, 0) in the block, where it was stored
+  along the world's X as (0, 10), and an INSERT put later in that UCS at rotation 0 shows the block as it was drawn. The reference that
+  Convert to block leaves is turned by the UCS (rotation 90) so that the drawing looks unchanged, and a file WBLOCK writes holds its
+  objects in the UCS axes with the base point at its origin. ATTREDEF defines its new block the same way and puts each reference at the
+  rotation of the old one, as AutoCAD's routine does. A UCS that only moves the origin changes nothing.
+  A selection holding a 3DSOLID, a BODY, a surface, a mesh or a proxy, which the library cannot move, makes its block in the world axes and says
+  so (`A 3DSOLID cannot be turned to the axes of the UCS: the block is defined in the world axes.`) rather than failing.
+- **FIXED.** BATTMAN keeps the values of a renamed tag when the rename is applied first and synchronized after: Apply with "Apply
+  changes to existing references" off, then Sync in the same dialog (or after Select block), gives each INSERT the value of the tag it
+  had, where it gave the new tag its default and dropped the old attribute.
+- **FIXED.** GROUPEDIT on an object in more than one group asks `Object is a member of more than one group [Accept/Next] <Accept>` as
+  UNGROUP does (checked in AutoCAD 2021's console), the groups offered by name, and edits the one reached; it took the first group in
+  the dictionary's order without asking.
+- **FIXED.** HATCHSETORIGIN and the Origin option of -HATCHEDIT and the Hatch Editor on a hatch whose pattern is a user's (a file of its
+  own name on the support path, ZIGLINE in ZIGLINE.pat) lay its lines from the real origin: the pattern is read from its file, where
+  it was taken to have been laid from (0, 0), so a hatch laid from (10, 5) and set to (0, 0) did not move.
+- **FIXED.** DesignCenter's Open Drawings tab copies a block out of the drawing as it is when the item is copied: a block redefined
+  (or an edit undone) after the tab was filled came over as the old definition, from a copy read once.
 
 ## 2.1.1 (2026-11-29)
 
