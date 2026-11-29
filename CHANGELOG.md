@@ -24,7 +24,12 @@ Older versions, from 2.1.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 - **NEW.** LENGTHEN works on an old-style 2D POLYLINE and a 3D polyline (it said `Cannot lengthen this object.`): lengthening keeps
   the handle, shortening makes a new object, both as AutoCAD 2021 does; the end of (0, 0, 0), (10, 0, 0), (10, 10, 5) given
   Delta 3 goes to (10, 12.6833, 6.3416).
-  Dynamic runs an arc end of an old-style 2D POLYLINE on the arc's circle, as it does for a lightweight polyline.
+  Dynamic runs an arc end of an old-style 2D POLYLINE on the arc's circle, as it does for a lightweight polyline (that is how the
+  presenter lengthens a polyline by Dynamic; AutoCAD 2021's console refuses Dynamic on a polyline, not yet checked in its window).
+- **FIXED.** LENGTHEN Dynamic and EXTEND of a polyline whose last segment has no length (a vertex given twice, as FILLET Polyline
+  leaves one) no longer fail with `Cannot normalize a zero-length vector.` and undo the objects lengthened before it: Dynamic says
+  `Cannot lengthen this object: its end segment has no length.` and asks the next object, and EXTEND says `Object does not intersect
+  an edge.`, as AutoCAD 2021 does for EXTEND.
 - **FIXED.** `entmod` of a CIRCLE with a negative radius writes `Invalid circle radius (-5.0000) defaulted to 1.0000.` and sets the
   radius to 1, and an ARC, with `entmake` too, the same with `arc`, as AutoCAD 2021 does (the radius stayed -5).
 - **FIXED.** BLOCK, -BLOCK and WBLOCK in a UCS other than the world's define the block in the axes of the UCS, as AutoCAD 2021 does

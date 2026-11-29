@@ -666,9 +666,11 @@ namespace OpenCAD2D.UnitTest
             Assert.NotNull(document.FindEntity(handle));
         }
 
-        // AutoCAD 2021 (console) runs a heavy polyline's end on as it does a lightweight one's: heavy POLYLINE (0,0) (10,0)
-        // (10,10) with the bulge 1 on the second vertex (a semicircle about (10,5)), LENGTHEN DYnamic with the end picked at
-        // (14,8) and the point (5,5) puts the end on (5,5), a further half turn round the circle, as the LWPOLYLINE does.
+        // The presenter runs a heavy polyline's end on as it does a lightweight one's: heavy POLYLINE (0,0) (10,0) (10,10) with
+        // the bulge 1 on the second vertex (a semicircle about (10,5)), LENGTHEN DYnamic with the end picked at (14,8) and the
+        // point (5,5) puts the end on (5,5), a further half turn round the circle, as the LWPOLYLINE does. This is not AutoCAD's
+        // answer: its 2021 console refuses DYnamic on every polyline ("Cannot LENGTHEN this object by dynamic point."), not yet
+        // checked in its window.
         [Fact]
         public void LengthenDynamicOfAHeavyPolylineWhoseEndIsAnArc_RunsOnTheArcsCircle_AsALightweightOneDoes()
         {
@@ -713,10 +715,11 @@ namespace OpenCAD2D.UnitTest
             return polyline;
         }
 
-        // AutoCAD 2021 (console) never lengthens a polyline with LENGTHEN DYnamic whose end segment has no length: it says
-        // "Cannot LENGTHEN this object by dynamic point." and asks the next object, the lengthenings before it kept; the
-        // shapes are (0,0) (10,0) (10,10) (10,10) with the bulge 1 on the second vertex, (5,5) (5,5), and each as the
-        // lightweight polyline. Here the object is refused in the words of DElta, and the line lengthened first keeps its end.
+        // LENGTHEN DYnamic of a polyline whose end segment has no length is refused in the words of DElta and the next object
+        // asked, the lengthenings before it kept (AutoCAD 2021's console refuses DYnamic on a polyline whatever its end); the
+        // shapes are heavy (0,0) (10,0) (10,10) (10,10) with the bulge 1 on the second vertex, heavy (0,0) (10,0) (10,0), the
+        // lightweight (0,0) (10,0) (10,10) (10,10), and the lightweight (0,0) (0,0) (10,0) picked at its start; the line
+        // lengthened first keeps its end.
         [Theory]
         [InlineData(0)]
         [InlineData(1)]
