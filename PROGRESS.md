@@ -304,6 +304,11 @@ The maintainer asked to work through the items parked by the review above. Six b
 - [ ] P5 Wpf: Repaint pump during a save, _inputs growth, Save As list row (R9); polar increment, unparseable Attach
       scale, sheet set manager stale ids (R10); tiled viewports redraw (R11); windows shown during a DCL dialog (R12);
       plot dialog/preview cost, references after a layout delete, LAYWALK fallback and publish copy tests (R5).
+      DONE 2026-11-29 (parked/P5, two review rounds). Left: the repaint pump during a save (every request that changes
+      a drawing already waits); a window a Remote/MCP/Python request opens while a DCL dialog is up is not switched off;
+      plot dialog cost already 3-7 ms; the publish window's copy path needs a real window. Parked: after deleting the
+      layout that holds *Paper_Space, a sheet set sheet of the deleted layout resolves by handle to the surviving
+      layout, so publishing the set prints that layout twice (needs the core to keep the survivor's own handle).
 - [ ] P6 Remote, rendering, Python, tests: picture cache pass per caller and the exact reader's full range (R13);
       run_many from a tool imported by path, Esc then close (R14); CadRemoteServer.Stop race, the clipboard test (R15);
       print writer per band (R12); review of the PDF writer, PLOT/PAGESETUP prompts, CCITT and TiffPixels (R5b).

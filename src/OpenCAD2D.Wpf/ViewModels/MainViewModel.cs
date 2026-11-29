@@ -36,6 +36,10 @@ namespace OpenCAD2D.Wpf
         public const string ModelViewportLabel = "[-][Model][2D Wireframe]";
 
         private const int HistoryShown = 3;
+
+        /// <summary>How many typed lines Up and Down recall: the last 500; an older one is let go, as a session of Remote or script lines would else keep every one it ever ran.</summary>
+        internal const int RecallLinesMost = 500;
+
         private static readonly NumberFormatInfo Spaced = new NumberFormatInfo
         {
             NumberGroupSeparator = " ",
@@ -1314,6 +1318,12 @@ namespace OpenCAD2D.Wpf
             if (line.Trim().Length > 0)
             {
                 _inputs.Add(line.Trim());
+
+                if (_inputs.Count > RecallLinesMost)
+                {
+                    _inputs.RemoveAt(0);
+                    _recall = _recall > 0 ? _recall - 1 : _recall;
+                }
             }
 
             if (_current == null)
@@ -1666,6 +1676,7 @@ namespace OpenCAD2D.Wpf
                     DeleteAutosaveCopies(old);
                 }
 
+                string oldFolder = file.Folder;
                 file.Path = full;
                 file.Folder = System.IO.Path.GetDirectoryName(full);
 
@@ -1679,6 +1690,9 @@ namespace OpenCAD2D.Wpf
 
                 _files[full] = file;
                 ListFolder(file.Folder);
+
+                // The file the drawing came from is still on the disk, in the list of all the files, whichever folder it was in.
+                ListFolder(oldFolder);
                 RebuildRows();
             }
 

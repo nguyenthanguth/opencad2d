@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using SkiaSharp;
 
 namespace OpenCAD2D.Wpf
@@ -165,6 +167,8 @@ namespace OpenCAD2D.Wpf
         private readonly Dictionary<int, Drawn> _pictures = new Dictionary<int, Drawn>();
         private MainViewModel _model;
         private CanvasOptions _options;
+        private DispatcherTimer _settle;
+        private TimeSpan _lastPass;
 
         /// <summary>Gets the place of a tile in an area, in device-independent pixels, with a gap between tiles.</summary>
         /// <param name="box">The tile as shares of the area, from (0, 0) at the lower left.</param>
@@ -209,7 +213,12 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         public void Refresh() => InvalidateVisual();
 
-        /// <summary>Draws the tiles again where a tile shows something other than its picture does: the drawing, its view or the highlight changed.</summary>
+        /// <summary>
+        /// Draws the tiles again where a tile shows something other than its picture does: the drawing, its view or the highlight
+        /// changed. Where the last pass that made pictures took <see cref="SlowAfter"/> or more (3 tiles over 100 000 lines take
+        /// about 0.4 s), the tiles keep their old pictures and are drawn <see cref="SettleFor"/> after the last edit instead, so
+        /// that a run of edits (Undo held down, a script) costs one pass and not one for each.
+        /// </summary>
         internal void RefreshIfChanged()
         {
             CadTiledViewports tiles = _model?.ModelTiles;
@@ -227,11 +236,46 @@ namespace OpenCAD2D.Wpf
                     !rect.IsEmpty && (!_pictures.TryGetValue(tile.Id, out Drawn kept) || !kept.Shows(KeyOf(tile, rect)))
                 )
                 {
-                    InvalidateVisual();
+                    if (_lastPass < SlowAfter)
+                    {
+                        InvalidateVisual();
+                    }
+                    else
+                    {
+                        Wait();
+                    }
+
                     return;
                 }
             }
         }
+
+        /// <summary>Waits <see cref="SettleFor"/> after the last edit before the tiles are drawn again, each edit in the meantime starting the wait over, so that a run of edits costs one pass.</summary>
+        private void Wait()
+        {
+            if (_settle == null)
+            {
+                _settle = new DispatcherTimer(DispatcherPriority.Background, Dispatcher);
+                _settle.Tick += (sender, e) =>
+                {
+                    _settle.Stop();
+                    InvalidateVisual();
+                };
+            }
+
+            _settle.Stop();
+            _settle.Interval = SettleFor;
+            _settle.Start();
+        }
+
+        /// <summary>Gets or sets how long a pass over the tiles may take before the next one waits for the edits to settle; 50 ms.</summary>
+        internal TimeSpan SlowAfter { get; set; } = TimeSpan.FromMilliseconds(50);
+
+        /// <summary>Gets or sets how long the tiles wait after the last edit before they are drawn again, once a pass was slow; 250 ms.</summary>
+        internal TimeSpan SettleFor { get; set; } = TimeSpan.FromMilliseconds(250);
+
+        /// <summary>Gets whether the tiles wait for the edits to settle before they are drawn again.</summary>
+        internal bool IsWaiting => _settle != null && _settle.IsEnabled;
 
         /// <summary>Gets how many tile pictures were made since the view was made, for the tests and the timings.</summary>
         internal int PicturesMade { get; private set; }
@@ -249,6 +293,8 @@ namespace OpenCAD2D.Wpf
 
             dc.DrawRectangle(Border, null, new Rect(0, 0, ActualWidth, ActualHeight));
             tiles.AreaAspect = ActualWidth / ActualHeight;
+            int made = PicturesMade;
+            long began = Stopwatch.GetTimestamp();
 
             foreach (CadTiledViewport tile in tiles.Tiles.Skip(1))
             {
@@ -272,6 +318,12 @@ namespace OpenCAD2D.Wpf
                     ),
                     new Point(rect.X + 10, rect.Y + 8)
                 );
+            }
+
+            // What a pass that made pictures took says whether the next one waits for the edits to settle.
+            if (PicturesMade != made)
+            {
+                _lastPass = TimeSpan.FromSeconds((Stopwatch.GetTimestamp() - began) / (double)Stopwatch.Frequency);
             }
 
             Rect current = CurrentPlace;
