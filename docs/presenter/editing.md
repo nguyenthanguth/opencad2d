@@ -372,8 +372,17 @@ height is `Specify height <2.5000>:`. Constant asks `Enter attribute value:` whe
 Annotative is shown, toggled and kept as annotative text is kept: the definition is annotative at the current annotation scale.
 -BLOCK asks the base point as `Specify insertion base point or [Annotative/mOde]:`. Annotative asks `Create annotative block [Yes/No] <Y>:` and, whatever the answer, `Orient relative to sheet in paper space viewports [Yes/No] <N>:`, then the base point
 again; mOde asks `Choose mode for selected object conversion [Convert to block/Retain/Delete] <Delete>:` and the base point
-again, Retain keeping the objects, Convert to block putting a reference where they were and Delete, the default, erasing them. A
-name in use asks `Block "GHB3" already exists. Redefine it? [Yes/No] <N>:`, and `?` asks `Enter block(s) to list <*>:` (names or
+again, Retain keeping the objects, Convert to block putting a reference where they were and Delete, the default, erasing them. In
+a UCS other than the world's, BLOCK, -BLOCK and WBLOCK define the block in the axes of the UCS, as AutoCAD 2021 does (checked in
+its console, for where the objects stand): in UCS Z 90 a line drawn from 0,0 to 10,0 is stored in the block from (0, 0) to (10, 0), the objects turned back
+about the base point, and the reference that Convert to block leaves, like one put in that UCS at rotation 0, is turned by the UCS
+(rotation 90) so that the objects stand where they were drawn. A file WBLOCK writes holds its objects in the UCS axes with the
+base point at its origin, so the file inserted in the world shows them as they were drawn in the UCS. The block's base point is the
+point chosen, in world coordinates, with the objects turned about it; AutoCAD stores (0, 0, 0) there and the objects relative to the
+chosen point, which draws the same. A UCS that only moves the origin changes nothing in how the presenter stores the block. A selection
+holding an object the library cannot move (a 3DSOLID, a BODY, a surface, a mesh or a proxy; a REGION and an MLINE it can) is
+defined in the world axes, the objects as they stand, and the command says so: `A 3DSOLID cannot be turned to the axes of the UCS: the
+block is defined in the world axes.` A name in use asks `Block "GHB3" already exists. Redefine it? [Yes/No] <N>:`, and `?` asks `Enter block(s) to list <*>:` (names or
 patterns, letters of either case the same), writes `Defined blocks.`, each block that matches quoted and indented two spaces in
 the order of the names, and the table of counts of what matched (user blocks, external references, dependent blocks, unnamed
 blocks), and ends the command. An external reference is listed with `Xref: resolved` (`unloaded`, `not found`) and each block
@@ -806,8 +815,9 @@ taken, anything else picked is left out, and a hatch on a locked layer is passed
 `Select new hatch origin:`, and lays the pattern of every hatch from the point, one undo step, nothing said. A hatch keeps
 no origin of its own: it is in the base points of its pattern lines, so the command moves each line's base point by what
 the origin moves, found from the pattern the presenter holds (ANSI32 at 30 degrees and scale 2 set to (10, 5) and then to
-(20, 20) has its first line based at (20, 20), not at (30, 25)). A pattern the presenter does not have is taken to have been
-laid from (0, 0). AutoCAD 2021 takes a hatch selected before the command (`1 found`, then `Select new hatch origin:`). A solid fill and a gradient have no lines and are left as they are; lines made by the user follow the
+(20, 20) has its first line based at (20, 20), not at (30, 25)). A pattern of a file of its own name on the support path
+(ZIGLINE in ZIGLINE.pat) is read from that file, so a hatch of it laid from (10, 5) and set to (0, 0) has its lines moved by (-10, -5);
+a pattern that neither the presenter nor such a file has is taken to have been laid from (0, 0). AutoCAD 2021 takes a hatch selected before the command (`1 found`, then `Select new hatch origin:`). A solid fill and a gradient have no lines and are left as they are; lines made by the user follow the
 hatch's spacing alone in the library, so a user-defined hatch is left as it is too, where AutoCAD moves its base point.
 
 HATCH asks `Pick internal point or [Select objects/Undo/seTtings]:` and takes, besides those words, `remove Boundaries` (the
@@ -2714,7 +2724,9 @@ to existing references" in its Settings. Found in drawing counts the INSERTs of 
 other block); the second count is that of the current space, as AutoCAD's: Found in model space on the Model tab, Found in
 current layout on a layout's, so that a block of 3 INSERTs with 2 in model space and 1 in Layout1 says 3 and 2 on the Model
 tab and 3 and 1 on Layout1. A block GB of GRID, LEVEL and REV with LEVEL moved up and synced gives each INSERT
-LEVEL then GRID, their values kept. Move Up and Move Down are greyed on a constant attribute, as AutoCAD's are. Another
+LEVEL then GRID, their values kept. A tag renamed and applied with the INSERTs left alone keeps its value on the Sync that
+follows, in the same dialog or after Select block (GRID renamed AXIS, applied, then Sync: each INSERT's value of GRID is the value of
+AXIS), the manager remembering the tags the INSERTs still carry until the block is synced. Move Up and Move Down are greyed on a constant attribute, as AutoCAD's are. Another
 block chosen in the list, or Select block, with changes not yet written asks first, as AutoCAD's manager does:
 `The attributes in the current block have been changed.` and `Do you want to save these changes?` (AutoCAD's Block
 Attribute Manager Alert), Yes writing them and No dropping them. AutoCAD has no command-line form of BATTMAN, and with no window it says so. ATTDIA 1
@@ -3441,7 +3453,9 @@ hyperlink cursor and HYPERLINKOPTIONS, which turn the tooltip and menu off, are 
 **GROUPEDIT** asks `Select group or [Name]:` (an object of the group, or Name and the group by name; an object in no group is told `Object
 is not a member of any group.`), then `Enter an option [Add objects/Remove objects/REName]:` again and again until Enter. Add and Remove ask
 the objects as -GROUP's options do (picked one by one, a group not taken whole); REName asks `Enter a new name for group or [?]:` and the
-options go on with the new name. Each edit is one undo step named GROUPEDIT. The Home tab's Group Edit button and the Group submenu's Add
+options go on with the new name. An object in more than one group asks `Object is a member of more than one group [Accept/Next]
+<Accept>:` as UNGROUP does (checked in AutoCAD 2021's console: with the line in A and B, Accept went on with A, Next with B), the groups
+offered by name, round again; the one reached is edited. Each edit is one undo step named GROUPEDIT. The Home tab's Group Edit button and the Group submenu's Add
 to Group and Remove from Group of the Edit shortcut menu start it (the last two with the option ready).
 
 **ATTREDEF**, the Express Tools command, as AutoCAD 2021's own ATTREDEF.LSP does it (run in its console to check): `Enter name of the block
@@ -3450,7 +3464,9 @@ Block:`. The block is defined again from the objects, which are used up as -BLOC
 anew at its point, scale, rotation and normal: an attribute whose tag the new block has keeps its value, a new one is given the default
 of its definition, one the new block lacks is dropped. As AutoCAD's does, the new references are drawn on the current layer, not that of
 the old ones, and what an old reference carried (ATTEDIT's formats, extended data) is left behind; a reference on a locked layer is left
-as it is, and a new block with no attribute that is not constant is refused (`New block has no attributes.`). One undo step.
+as it is, and a new block with no attribute that is not constant is refused (`New block has no attributes.`). The block is defined in the
+axes of the current UCS, as -BLOCK defines it, and each new reference stands at the rotation of the old one, as AutoCAD's routine puts
+it. One undo step.
 
 **MEASUREGEOM Quick** is the option the prompt now offers beside Mode: `Enter an option [Distance/Radius/Angle/ARea/Quick/Mode/eXit]
 <Distance>:`; Quick asks `Move cursor or [Distance/Radius/Angle/ARea/Quick/Mode/eXit] <eXit>:` and draws, as the prompt's preview under

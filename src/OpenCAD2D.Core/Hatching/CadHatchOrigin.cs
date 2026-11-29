@@ -1,5 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -8,8 +11,9 @@ namespace OpenCAD2D
     /// <summary>
     /// The origin a hatch's pattern is laid from, as HATCHSETORIGIN sets it. A hatch keeps no origin of its own: it is in the base
     /// points of its pattern lines, each one the base point its pattern gives, scaled and turned, moved by the origin. The origin
-    /// is worked back from them where the pattern is one of the presenter's own, and taken as the origin of the plane where it
-    /// is not. A solid fill and a gradient have no lines, and lines made by the user follow the hatch's spacing alone
+    /// is worked back from them where the pattern is one of the presenter's own, or is in a file of its own name on the support
+    /// path (ZIGLINE in ZIGLINE.pat), and taken as the origin of the plane where it is not. A solid fill and a gradient have no
+    /// lines, and lines made by the user follow the hatch's spacing alone
     /// (<see cref="DxfHatch.SetPatternDefinitions"/> refuses them): neither takes an origin.
     /// </summary>
     internal static class CadHatchOrigin
@@ -24,22 +28,27 @@ namespace OpenCAD2D
         /// <summary>
         /// Gets the origin a hatch's pattern is laid from: the base point of its first line less the one the presenter's pattern
         /// of that name gives it at the hatch's angle and scale (its offsets over the pattern's, for an annotative hatch whose
-        /// lines are scaled again); (0, 0) for a pattern the presenter does not have, and for a hatch with no lines of its own.
+        /// lines are scaled again); (0, 0) for a pattern neither the presenter nor a file of the support path has, and for a hatch
+        /// with no lines of its own.
         /// ANSI32 at angle 30 and scale 2 with its lines moved by (10, 5) has its first line based at (10, 5): the origin is
         /// (10, 5).
         /// </summary>
         /// <param name="hatch">The hatch.</param>
+        /// <param name="document">The document whose support folders the pattern file is looked for in; null to look in the presenter's own set alone.</param>
         /// <returns>The origin, in the plane of the hatch.</returns>
-        internal static GeoPoint2 Of(DxfHatch hatch)
+        internal static GeoPoint2 Of(DxfHatch hatch, CadDocument document = null) =>
+            Of(hatch, HasLines(hatch) ? PatternOf(hatch, document) : null);
+
+        /// <summary>
+        /// Gets the origin a hatch's pattern is laid from, as <see cref="Of(DxfHatch, CadDocument)"/> does, from the pattern already
+        /// found (<see cref="PatternOf"/>), for a caller that asks again and again of one hatch and reads its file once.
+        /// </summary>
+        /// <param name="hatch">The hatch.</param>
+        /// <param name="pattern">The pattern the hatch was laid from; null where there is none, the origin then (0, 0).</param>
+        /// <returns>The origin, in the plane of the hatch.</returns>
+        internal static GeoPoint2 Of(DxfHatch hatch, CadHatchPattern pattern)
         {
-            if (!HasLines(hatch))
-            {
-                return new GeoPoint2(0.0, 0.0);
-            }
-
-            CadHatchPattern pattern = CadPatternFile.FindBuiltIn(hatch.PatternName);
-
-            if (pattern == null)
+            if (!HasLines(hatch) || pattern == null)
             {
                 return new GeoPoint2(0.0, 0.0);
             }
@@ -64,18 +73,67 @@ namespace OpenCAD2D
             return new GeoPoint2(first.BaseX - laid[0].BaseX * factor, first.BaseY - laid[0].BaseY * factor);
         }
 
+        /// <summary>
+        /// The pattern a hatch was laid from: the presenter's own of its name, else a pattern of that name in a file of its own
+        /// name on the document's support path (ZIGLINE in ZIGLINE.pat), as AutoCAD finds a custom pattern; null where there is
+        /// none, or no document to look through.
+        /// </summary>
+        internal static CadHatchPattern PatternOf(DxfHatch hatch, CadDocument document)
+        {
+            CadHatchPattern pattern = CadPatternFile.FindBuiltIn(hatch.PatternName);
+            string name = (hatch.PatternName ?? string.Empty).Trim();
+
+            if (pattern != null || document == null || name.Length == 0)
+            {
+                return pattern;
+            }
+
+            string path = CadSupportFiles.Find(document, name + ".pat");
+
+            if (path == null)
+            {
+                return null;
+            }
+
+            try
+            {
+                return CadPatternFile
+                    .Read(path)
+                    .FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
+            }
+            catch (Exception e)
+                when (e is IOException
+                    || e is UnauthorizedAccessException
+                    || e is ArgumentException
+                    || e is NotSupportedException
+                )
+            {
+                GeometryHelperLog.Debug("CadHatchOrigin: " + path + " was not read (" + e.Message + ").");
+                return null;
+            }
+        }
+
         /// <summary>Lays a hatch's pattern from another origin, each line's base point moved by what the origin moves.</summary>
         /// <param name="hatch">The hatch.</param>
         /// <param name="origin">The new origin, in the plane of the hatch.</param>
+        /// <param name="document">The document the pattern file is looked for through, as <see cref="Of(DxfHatch, CadDocument)"/> takes it.</param>
         /// <returns>False, nothing moved, for a hatch with no lines of its own (<see cref="HasLines"/>).</returns>
-        internal static bool MoveTo(DxfHatch hatch, GeoPoint2 origin)
+        internal static bool MoveTo(DxfHatch hatch, GeoPoint2 origin, CadDocument document = null) =>
+            MoveTo(hatch, origin, HasLines(hatch) ? PatternOf(hatch, document) : null);
+
+        /// <summary>Lays a hatch's pattern from another origin, as <see cref="MoveTo(DxfHatch, GeoPoint2, CadDocument)"/> does, from the pattern already found.</summary>
+        /// <param name="hatch">The hatch.</param>
+        /// <param name="origin">The new origin, in the plane of the hatch.</param>
+        /// <param name="pattern">The pattern the hatch was laid from (<see cref="PatternOf"/>); null where there is none.</param>
+        /// <returns>False, nothing moved, for a hatch with no lines of its own (<see cref="HasLines"/>).</returns>
+        internal static bool MoveTo(DxfHatch hatch, GeoPoint2 origin, CadHatchPattern pattern)
         {
             if (!HasLines(hatch))
             {
                 return false;
             }
 
-            GeoPoint2 was = Of(hatch);
+            GeoPoint2 was = Of(hatch, pattern);
             double dx = origin.X - was.X;
             double dy = origin.Y - was.Y;
             var lines = new List<DxfPatternDefinition>();
