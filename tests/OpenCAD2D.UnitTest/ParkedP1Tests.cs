@@ -744,6 +744,7 @@ namespace OpenCAD2D.UnitTest
                     pick = P(14, 8);
                     point = P(5, 5);
                     break;
+                case 1:
                     polyline = HeavyOpen(
                         new[] { 0.0, 0.0, 0.0 },
                         new GeoPoint3(0, 0, 0),
@@ -752,7 +753,6 @@ namespace OpenCAD2D.UnitTest
                     );
                     pick = P(9, 0);
                     point = P(14, 0);
-                    break;
                     break;
                 case 2:
                     polyline = LightOpen(P(0, 0), P(10, 0), P(10, 10), P(10, 10));
