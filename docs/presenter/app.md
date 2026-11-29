@@ -305,12 +305,13 @@ The presenter opens a DWG of AutoCAD 2000 to 2018 as it opens a DXF, read by the
   The files other commands write over what the user has made are written the same way, in one piece beside the file: a workbook
   or a CSV of a data link or a data extraction (.xlsx, .csv, .txt), a data extraction settings file (.dxe), the list of named
   selection filters (filter.nfl), the custom spelling dictionary after a word is deleted, a plot style table (.ctb, .stb), a plot
-  stamp parameter file (.pss), a publish list (.dsd), a layer state export (.las) and the registry file of `vl-registry-write`;
+  stamp parameter file (.pss), a publish list (.dsd), a layer state export (.las), a layout template (-LAYOUT Save as) and the registry
+  file of `vl-registry-write` (where the folder lets the file be changed but no file be made in it, the file is written over);
   a text a workbook cannot hold (a control character) fails the write and leaves the old file. The settings, the startup list of
   plugins and the tool palettes are written so too, and a file of them that does not read is copied aside as `.bad` first.
   Remote and the MCP attached to the app save through the window's Save As and follow ISAVEBAK; only the MCP's local backend and
   plugin code calling the public `CadDocument.SaveAs` and `Save` keep no `.bak`. A Save As sets `DxfDatabase.Filename` to the new path (a
-  DXF is written through a stream, which leaves it), so a plugin reading `DxfBlock.XrefStatus` checks relative external references
+  DXF is written through a stream, which leaves it), and it stays through U, REDO and a command cancelled, so a plugin reading `DxfBlock.XrefStatus` checks relative external references
   against the folder saved to; DXFOUT and the other copies leave it. A typed SAVEAS and QSAVE of a drawing with no
   file ask, FILEDIA 0 or no window, "A drawing with this name already exists." and "Do you want to replace it? &lt;N&gt;:" where the file
   is there, and DXFOUT asks it after its settings; only Y writes (the dialogs ask it themselves). A SAVEAS to the drawing's own file does

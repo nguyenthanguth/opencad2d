@@ -344,7 +344,7 @@ namespace OpenCAD2D.UnitTest
         // ----- P4: UNDO Control None and One keep no undo list, and REDO is off, as AutoCAD 2021's (accoreconsole) -----
 
         [Fact]
-        public void ControlOne_HasNothingToRedo_AsAutoCadSays_AndTheOneStepItKeepsIsUndoneOnce()
+        public void ControlOne_PutsAStepUndoneBack_AsAutoCadSays_ButForgetsTheRedoListMadeBeforeOne()
         {
             CadDocument document = Plan();
             CadCommandSession session = Session(document);
@@ -362,11 +362,24 @@ namespace OpenCAD2D.UnitTest
             Assert.NotNull(document.FindEntity("A3"));
             Assert.Equal("Everything has been undone", session.History.Last());
 
+            // AutoCAD 2021 (accoreconsole) puts a step undone under One back: "<step>", "Everything has been redone", the drawing as it was.
+            Assert.True(document.CanRedo);
+            string label = document.NextRedoLabel;
+            Run(session, "REDO");
+
+            Assert.Equal("Everything has been redone", session.History.Last());
+            Assert.Equal(label, session.History.Reverse().Skip(1).First());
+            Assert.Null(document.FindEntity("A3"));
+            Assert.False(document.CanRedo);
+
             Run(session, "REDO");
 
             Assert.Equal("Nothing to redo", session.History.Last());
+
+            Run(session, "U");
+
             Assert.NotNull(document.FindEntity("A3"));
-            Assert.False(document.CanRedo);
+            Assert.Null(document.FindEntity("A1"));
 
             Run(session, "U");
 
@@ -389,8 +402,8 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Theory]
-        [InlineData("N", 2)]
-        [InlineData("O", 3)]
+        [InlineData("N", 1)]
+        [InlineData("O", 2)]
         [InlineData("A", 41)]
         public void FortyEdits_KeepAsManyDrawingsAsTheUndoControlLetsBeUndone(string control, int kept)
         {
@@ -403,8 +416,7 @@ namespace OpenCAD2D.UnitTest
                 Run(session, "CIRCLE", P(10 * i, 10 * i), "5");
             }
 
-            Assert.True(document.KeptStateCount <= kept, document.KeptStateCount + " drawings are kept.");
-            Assert.True(control == "A" ? document.KeptStateCount == kept : document.KeptStateCount > 0);
+            Assert.Equal(kept, document.KeptStateCount);
         }
 
         [Fact]
@@ -447,6 +459,47 @@ namespace OpenCAD2D.UnitTest
 
             document.Save();
             Assert.Equal(second, document.Database.Filename);
+        }
+
+        private static void AddLine(CadDocument document) =>
+            document.ApplyEdit("LINE", null, s =>
+                s.Append(s.Document.ModelSpace, new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(1, 1, 0)))
+            );
+
+        [Fact]
+        public void TheFilenameOfASaveAs_SurvivesAnUndo_ARedo_AndAGroupCancelled_ForTheDrawingIsReadBackFromBytes()
+        {
+            string folder = NewFolder();
+            string second = Path.Combine(folder, "other", "copy.dxf");
+            Directory.CreateDirectory(Path.GetDirectoryName(second));
+            CadDocument document = OneLine();
+            document.SaveAs(second);
+
+            AddLine(document);
+            Assert.True(document.Undo());
+            Assert.Equal(second, document.Database.Filename);
+
+            Assert.True(document.Redo());
+            Assert.Equal(second, document.Database.Filename);
+
+            document.BeginGroup("LINE");
+            AddLine(document);
+            document.CancelGroup();
+            Assert.Equal(second, document.Database.Filename);
+        }
+
+        [Fact]
+        public void TheFilenameOfAnOpenedDrawing_SurvivesAnUndo()
+        {
+            string path = Path.Combine(NewFolder(), "plan.dxf");
+            OneLine().SaveAs(path);
+            CadDocument document = CadDocument.Open(path);
+            Assert.Equal(path, document.Database.Filename);
+
+            AddLine(document);
+            Assert.True(document.Undo());
+
+            Assert.Equal(path, document.Database.Filename);
         }
 
         [Fact]

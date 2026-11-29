@@ -10,23 +10,25 @@ Older versions, from 2.1.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 - **FIXED.** The files a user saves or exports that hold work of their own are written in one piece, a temporary file beside them and
   the file replaced when whole, as the settings are: a new workbook and a data extraction (.xlsx, .csv, .txt), the CSV of a data link,
   a data extraction settings file (.dxe), the list of named selection filters, the custom spelling dictionary after a word is deleted,
-  a plot style table (.ctb, .stb), a plot stamp parameter file (.pss), a publish list (.dsd), a layer state export (.las) and the
-  registry file of `vl-registry-write`. A text no XML holds (a control character) in a cell used to leave the user's workbook cut off
-  once the write had begun; it now fails the write and leaves the old file. Exports that make a new file of a drawing (PDF, pictures,
+  a plot style table (.ctb, .stb), a plot stamp parameter file (.pss), a publish list (.dsd), a layer state export (.las), a layout
+  template (-LAYOUT Save as, .dwt and .dwg) and the registry file of `vl-registry-write`. A text no XML holds (a control character) in a cell used to leave the user's workbook cut off
+  once the write had begun; it now fails the write and leaves the old file. Where the folder lets the file be changed but no file be
+  made in it (a share's access list), the file is written over, as before. Exports that make a new file of a drawing (PDF, pictures,
   reports) are written as before.
 - **CHANGED.** Whether a TIFF is bitonal, which building the display asks for every IMAGE, is read from the file's header and its first
   directory (4 KiB pages, a seek to the directory at the end of a scan) and not from the whole file: for a scan of 200 MB the answer takes
   under 1 ms, where reading it took 87 ms with the file cached and the file's size from the disk without (up to 1 GB held in memory).
   The result is the same.
 - **CHANGED.** UNDO Control None and One keep no copy of the drawing for steps that can no longer be undone, so 40 edits under None hold
-  one drawing in memory and under One two (under All 41), and REDO is off as AutoCAD 2021 has it: `REDO command disabled. Use UNDO C to
-  turn it on.` under None, and `Nothing to redo` under One, where a step undone is not put again (it was put again before, and kept
-  more than the one step after it).
+  one drawing in memory and under One two (under All 41). REDO is off under None as AutoCAD 2021 has it (`REDO command disabled. Use
+  UNDO C to turn it on.`); under One it puts the step just undone back, as AutoCAD 2021 does, and says `Nothing to redo` for a step
+  undone before One was set, which setting One forgets. Under One a REDO leaves only the step redone to undo.
 - **FIXED.** A viewport configuration changed (-VPORTS Save, Restore, Delete, a split, RENAME) in the same step as an edit of the drawing
   (a RENAME that renames a configuration and a layer, a routine's command) is taken back by U and put again by REDO with it, and by a
   command that is cancelled or fails; the configuration kept its new value before.
 - **FIXED.** `DxfDatabase.Filename` follows a Save As, DXF or DWG (a DXF is written through a stream, which left the path of the file
-  the drawing was opened from), so a relative path of an external reference is checked against the folder saved to; it takes
+  the drawing was opened from), so a relative path of an external reference is checked against the folder saved to, and it stays on the
+  drawing after U, REDO and a command that is cancelled, which read the drawing back from bytes (it was lost there, after Open too); it takes
   GeometryHelper 13.16.0.
 
 ## 2.1.1 (2026-11-29)

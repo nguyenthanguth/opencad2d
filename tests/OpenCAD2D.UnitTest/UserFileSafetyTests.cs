@@ -2,6 +2,8 @@ using System;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text;
 using OpenCAD2D.Lisp;
 using Xunit;
@@ -210,6 +212,39 @@ namespace OpenCAD2D.UnitTest
             AssertReplacedWhole(path, () => CadPlotStyleSheet.NewColorDependent().Save(path));
 
             Assert.NotNull(CadPlotStyleSheet.Load(path));
+        }
+
+        [Fact]
+        public void AFileInAFolderThatMayNotHaveFilesMade_IsStillWrittenOver_AsAPlainWriteDoes()
+        {
+            string path = Path.Combine(_folder, "shared.ctb");
+            File.WriteAllBytes(path, Enumerable.Repeat((byte)'o', OldLength).ToArray());
+            var deny = new FileSystemAccessRule(
+                WindowsIdentity.GetCurrent().User,
+                FileSystemRights.CreateFiles,
+                InheritanceFlags.None,
+                PropagationFlags.None,
+                AccessControlType.Deny
+            );
+            var folder = new DirectoryInfo(_folder);
+            DirectorySecurity security = folder.GetAccessControl();
+            security.AddAccessRule(deny);
+            folder.SetAccessControl(security);
+
+            try
+            {
+                // The file may be changed (it took no deny), but no new file may be made beside it: the write goes over the file.
+                CadPlotStyleSheet.NewColorDependent().Save(path);
+            }
+            finally
+            {
+                security.RemoveAccessRule(deny);
+                folder.SetAccessControl(security);
+            }
+
+            Assert.NotEqual(OldLength, new FileInfo(path).Length);
+            Assert.NotNull(CadPlotStyleSheet.Load(path));
+            Assert.Equal(new[] { "shared.ctb" }, Files());
         }
 
         [Fact]

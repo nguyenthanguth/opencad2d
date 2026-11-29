@@ -2935,7 +2935,7 @@ one; End with no group open says nothing. Control asks `Enter an UNDO control op
 None turns U off (`U command disabled.  Use UNDO command to turn it on`) and REDO off (`REDO command disabled. Use UNDO C to
 turn it on.`), and UNDO then asks that option alone, Enter being All; One keeps the last command alone, UNDO asking `Enter an
 option [Control] <1>:` (`Requires an integer value 1, or option keyword.` to anything but 1 and Control), U writing
-`Everything has been undone` after it, and REDO saying `Nothing to redo` (a step undone under One is not put again); the steps
+`Everything has been undone` after it, and REDO putting a step just undone back (`Everything has been redone`), saying `Nothing to redo` for one undone before One was set, which setting One forgets; the steps
 made before None or One was set, and while None was on, cannot be undone once All is back. Neither keeps a copy of the drawing
 for each step: a session of 40 edits under None holds one drawing in memory, under One two, under All 41. None and One show `Auto = Off` and All `Auto = On`.
 Auto asks `Enter UNDO Auto mode [ON/OFF] <On>:` (the current setting is the default) and is kept and shown; the presenter has

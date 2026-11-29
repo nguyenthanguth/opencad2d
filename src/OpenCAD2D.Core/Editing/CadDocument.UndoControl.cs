@@ -132,7 +132,8 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Under None or One steps are not put again (REDO is off): the steps undone are forgotten at once, with the drawings they kept.
+        /// Setting None or One forgets the steps undone before it (AutoCAD 2021: "Nothing to redo" after UNDO Control One), with the
+        /// drawings they kept; steps undone under One afterwards are kept, one at most.
         /// </summary>
         private void ForgetRedoUnderControl()
         {

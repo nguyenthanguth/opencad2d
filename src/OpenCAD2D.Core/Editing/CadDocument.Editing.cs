@@ -137,11 +137,11 @@ namespace OpenCAD2D
         public bool CanUndo => _position > UndoFloor && _groupDepth == 0 && _undoControl != CadUndoControl.None;
 
         /// <summary>
-        /// Gets whether there is a step to redo; false while a command's group of edits is open, and while UNDO Control None or One is
-        /// on, which keep no steps to put again (AutoCAD 2021: "REDO command disabled. Use UNDO C to turn it on." under None, "Nothing
-        /// to redo" under One).
+        /// Gets whether there is a step to redo; false while a command's group of edits is open, and while UNDO Control None is on,
+        /// which keeps no steps to put again (AutoCAD 2021: "REDO command disabled. Use UNDO C to turn it on."). Under One the step
+        /// just undone can be put again, as AutoCAD 2021 does; a redo list made before One was set is forgotten.
         /// </summary>
-        public bool CanRedo => _position < _steps.Count && _groupDepth == 0 && _undoControl == CadUndoControl.All;
+        public bool CanRedo => _position < _steps.Count && _groupDepth == 0 && _undoControl != CadUndoControl.None;
 
         /// <summary>Gets the step <see cref="Undo"/> would undo, or null.</summary>
         public CadUndoStep NextUndo => CanUndo ? _steps[_position - 1] : null;
@@ -824,7 +824,6 @@ namespace OpenCAD2D
             List<CadUndoStep> undone = StepsToUndo(out int position);
             _position = position;
             ForgetUndoMarks();
-            ForgetRedoUnderControl();
             _realTimeStep = null;
             _realTimeViewStep = null;
             IReadOnlyList<CadEditRecord> records = RecordsOf(undone);
@@ -1973,6 +1972,9 @@ namespace OpenCAD2D
             var drop = new HashSet<CadSpace>(records == null ? AllSpaces : new List<CadSpace>());
             DisplayBuilder older = _builder;
             _shownState = null;
+            // A drawing read from bytes has no file name: the path the drawing came from or was saved to (Save As) stays on it, so
+            // that a relative path of an external reference is still checked against that folder after an undo.
+            database.Filename ??= Database?.Filename;
             Database = database;
             _builder = new DisplayBuilder(database, this);
             ShowDatabase(database);
