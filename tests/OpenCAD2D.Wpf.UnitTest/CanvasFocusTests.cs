@@ -321,13 +321,45 @@ namespace OpenCAD2D.Wpf.UnitTest
         {
             OnSta(() =>
             {
-                Assert.True(CadWorkspace.CanvasTakesKeyboard(null, new Button(), false));
-                Assert.True(CadWorkspace.CanvasTakesKeyboard(null, new ItemsControl(), true));
-                Assert.False(CadWorkspace.CanvasTakesKeyboard(null, new TextBox(), false));
-                Assert.False(CadWorkspace.CanvasTakesKeyboard(null, new TextBox(), true));
-                Assert.False(CadWorkspace.CanvasTakesKeyboard(new Window(), new ComboBox(), false));
-                Assert.False(CadWorkspace.CanvasTakesKeyboard(null, new PasswordBox(), false));
-                Assert.False(CadWorkspace.CanvasTakesKeyboard(new Button(), new TextBox(), false));
+                var box = new TextBox();
+                var combo = new ComboBox();
+                var password = new PasswordBox();
+                var panel = new StackPanel { Children = { box, combo, password } };
+                using (
+                    var source = new HwndSource(
+                        new HwndSourceParameters("CanvasFocusTests")
+                        {
+                            ParentWindow = new IntPtr(-3),
+                            WindowStyle = 0,
+                            Width = 300,
+                            Height = 300,
+                        }
+                    )
+                    {
+                        RootVisual = panel,
+                    }
+                )
+                {
+                    panel.Measure(new Size(300, 300));
+                    panel.Arrange(new Rect(0, 0, 300, 300));
+                    panel.UpdateLayout();
+                    Assert.True(box.IsVisible);
+
+                    Assert.True(CadWorkspace.CanvasTakesKeyboard(null, new Button(), false));
+                    Assert.True(CadWorkspace.CanvasTakesKeyboard(null, new ItemsControl(), true));
+                    Assert.False(CadWorkspace.CanvasTakesKeyboard(null, box, false));
+                    Assert.False(CadWorkspace.CanvasTakesKeyboard(null, box, true));
+                    Assert.False(CadWorkspace.CanvasTakesKeyboard(new Window(), combo, false));
+                    Assert.False(CadWorkspace.CanvasTakesKeyboard(null, password, false));
+                    Assert.False(CadWorkspace.CanvasTakesKeyboard(new Button(), box, false));
+
+                    // The same box, collapsed or disabled, cannot take the keyboard back: it keeps nothing.
+                    box.Visibility = Visibility.Collapsed;
+                    password.IsEnabled = false;
+                    panel.UpdateLayout();
+                    Assert.True(CadWorkspace.CanvasTakesKeyboard(new Window(), box, true));
+                    Assert.True(CadWorkspace.CanvasTakesKeyboard(null, password, false));
+                }
             });
         }
 
@@ -352,6 +384,77 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.False(CadWorkspace.MayTakeWithoutWindow(true, false, null, null, workspace));
                 Assert.False(CadWorkspace.MayTakeWithoutWindow(true, false, null, outside, workspace));
                 Assert.False(CadWorkspace.MayTakeWithoutWindow(true, false, outside, inside, workspace));
+            });
+        }
+
+        [Fact]
+        public void ADrawingMadeAfterTheCommandLineWasHiddenWhileItHeldTheKeyboard_GivesTheKeyboardToTheCanvas()
+        {
+            OnSta(() =>
+            {
+                MainViewModel model = Model();
+                var workspace = new CadWorkspace { DataContext = model };
+
+                // A window is a focus scope: it still remembers the command box once that is collapsed.
+                FocusManager.SetIsFocusScope(workspace, true);
+                model.StubDialogs();
+                using (HwndSource source = Host(workspace))
+                {
+                    var commandBox = (TextBox)workspace.FindName("CommandBox");
+                    Keyboard.Focus(commandBox);
+
+                    // COMMANDLINEHIDE: the box is collapsed, the keyboard falls away, the scope keeps remembering the box.
+                    model.IsCommandLineShown = false;
+                    Settle(workspace);
+                    Assert.False(commandBox.IsVisible);
+                    Assert.Same(commandBox, FocusManager.GetFocusedElement(workspace));
+
+                    // In a window the keyboard falls back to the Window; here to the workspace, which is cleared to the same: nowhere.
+                    Keyboard.ClearFocus();
+                    Assert.Null(Keyboard.FocusedElement);
+
+                    model.NewDrawing();
+                    Settle(workspace);
+
+                    Assert.Same(workspace.DrawingCanvas, Keyboard.FocusedElement);
+                }
+            });
+        }
+
+        [Fact]
+        public void ABoxTheFocusScopeRemembersButCannotTakeTheKeyboardBack_DoesNotKeepItFromTheCanvas()
+        {
+            OnSta(() =>
+            {
+                var collapsed = new TextBox { Visibility = Visibility.Collapsed };
+                var disabled = new TextBox { IsEnabled = false };
+
+                // Neither is in a window, so neither is visible: a box that is not shown or not enabled holds nothing.
+                Assert.True(CadWorkspace.CanvasTakesKeyboard(new Window(), collapsed, true));
+                Assert.True(CadWorkspace.CanvasTakesKeyboard(null, collapsed, false));
+                Assert.True(CadWorkspace.CanvasTakesKeyboard(null, disabled, true));
+            });
+        }
+
+        [Fact]
+        public void TheRealAppsStartState_ADrawingShownInAnActiveWindowWithNothingRemembered_TakesTheKeyboard()
+        {
+            OnSta(() =>
+            {
+                var workspace = new StackPanel();
+
+                // Window present and active, the keyboard nowhere or on the Window, nothing remembered, a drawing shown.
+                Assert.True(CadWorkspace.ShouldTakeCanvas(true, true, true, false, null, null, workspace));
+                Assert.True(CadWorkspace.ShouldTakeCanvas(true, true, true, false, new Window(), null, workspace));
+
+                // A collapsed command line remembered (COMMANDLINEHIDE) changes nothing.
+                var collapsed = new TextBox { Visibility = Visibility.Collapsed };
+                Assert.True(CadWorkspace.ShouldTakeCanvas(true, true, true, false, new Window(), collapsed, workspace));
+                Assert.True(CadWorkspace.ShouldTakeCanvas(true, true, false, false, null, collapsed, workspace));
+
+                // A window not active, or a box visible and enabled in use, keeps it.
+                Assert.False(CadWorkspace.ShouldTakeCanvas(true, false, true, false, null, null, workspace));
+                Assert.False(CadWorkspace.ShouldTakeCanvas(true, true, true, true, new TextBox(), null, workspace));
             });
         }
 

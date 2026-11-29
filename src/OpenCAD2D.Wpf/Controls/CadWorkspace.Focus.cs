@@ -23,8 +23,9 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Says whether the canvas takes the keyboard. Where nothing holds it (no element, or the window itself) the canvas takes
-        /// it, unless the focus scope still remembers a box the user types in (the keyboard left the window for a moment, as
-        /// under load or on the way to another window, and the command line is still the user's). Where a drawing was just shown
+        /// it, unless the focus scope still remembers a box the user types in that can take it back, shown and enabled (the keyboard
+        /// left the window for a moment, as under load or on the way to another window, and the command line is still the user's;
+        /// a command line hidden by COMMANDLINEHIDE is remembered too, but cannot take it back, so it keeps nothing). Where a drawing was just shown
         /// it also takes it from a button, a list or the ribbon, which the user was last at, and not from a box the user types in
         /// (the command line, a value of Properties, a combo box).
         /// </summary>
@@ -36,7 +37,7 @@ namespace OpenCAD2D.Wpf
         {
             if (focused == null || focused is Window)
             {
-                return !IsTypedIn(logical);
+                return !(IsTypedIn(logical) && logical is UIElement box && box.IsVisible && box.IsEnabled);
             }
 
             return drawingShown && !IsTypedIn(focused);
@@ -63,6 +64,41 @@ namespace OpenCAD2D.Wpf
         ) =>
             drawingShown
             && (keyboardWithin || (focused == null && logical is Visual shown && workspace.IsAncestorOf(shown)));
+
+        /// <summary>
+        /// The whole decision of <see cref="FocusCanvas"/>: whether the canvas takes the keyboard now. Never while the window it is in
+        /// is not the active one (a dialog or a palette holds the keyboard; the window asks again when it is activated). A workspace
+        /// with no window is careful (<see cref="MayTakeWithoutWindow"/>). Otherwise <see cref="CanvasTakesKeyboard"/> says.
+        /// </summary>
+        /// <param name="hasWindow">Whether the workspace is in a window.</param>
+        /// <param name="windowActive">Whether that window is the active one; not asked where there is no window.</param>
+        /// <param name="drawingShown">Whether a drawing was just made, opened or switched to.</param>
+        /// <param name="keyboardWithin">Whether the keyboard is in the workspace.</param>
+        /// <param name="focused">The element that holds the keyboard now, the application menu left out; null when none does.</param>
+        /// <param name="logical">The element the focus scope remembers as focused, the menu left out; null when none.</param>
+        /// <param name="workspace">The workspace.</param>
+        /// <returns>Whether the canvas takes the keyboard.</returns>
+        internal static bool ShouldTakeCanvas(
+            bool hasWindow,
+            bool windowActive,
+            bool drawingShown,
+            bool keyboardWithin,
+            IInputElement focused,
+            IInputElement logical,
+            Visual workspace
+        )
+        {
+            if (
+                hasWindow
+                    ? !windowActive
+                    : !MayTakeWithoutWindow(drawingShown, keyboardWithin, focused, logical, workspace)
+            )
+            {
+                return false;
+            }
+
+            return CanvasTakesKeyboard(focused, logical, drawingShown);
+        }
 
         private static bool IsTypedIn(IInputElement element) =>
             element is TextBoxBase || element is ComboBox || element is PasswordBox;
@@ -112,15 +148,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            // A window of the app other than this one, a palette or a dialog, holds the keyboard: the main window takes it back
-            // when it is activated, which queues this again.
             Window window = Window.GetWindow(this);
-
-            if (window != null && !window.IsActive)
-            {
-                return;
-            }
-
             bool menuOpen = AppMenuPopup.IsOpen;
             IInputElement focused = HeldOutsideClosedMenu(Keyboard.FocusedElement, AppMenu, menuOpen);
             DependencyObject scope = FocusManager.GetFocusScope(CanvasView);
@@ -130,12 +158,17 @@ namespace OpenCAD2D.Wpf
                 menuOpen
             );
 
-            if (window == null && !MayTakeWithoutWindow(drawingShown, IsKeyboardFocusWithin, focused, logical, this))
-            {
-                return;
-            }
-
-            if (CanvasTakesKeyboard(focused, logical, drawingShown))
+            if (
+                ShouldTakeCanvas(
+                    window != null,
+                    window != null && window.IsActive,
+                    drawingShown,
+                    IsKeyboardFocusWithin,
+                    focused,
+                    logical,
+                    this
+                )
+            )
             {
                 Keyboard.Focus(CanvasView);
             }

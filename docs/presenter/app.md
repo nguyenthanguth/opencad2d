@@ -910,7 +910,8 @@ DRAWINGS), from whatever held it last, a button or the list of drawings; it does
 (the command line, a value of Properties, a combo box). It also takes it when the window is activated again, after a dialog
 closes or the user comes back from another program, and when the application menu closes, but only where nothing holds the keyboard,
 so a box left half typed is left as it was. Where the keyboard has left the window for a moment but the window still remembers a
-box typed in as its focused one (the command line, say), that box keeps it and the canvas does not take it. With no drawing open
+box typed in as its focused one (the command line, say), that box keeps it and the canvas does not take it, unless the box is hidden
+(the command line after COMMANDLINEHIDE) or disabled and so could not take it back. With no drawing open
 (the start screen) nothing is taken.
 
 A workspace hosted in another program's window, with no window of its own around it (as in Tekla Structures), is more careful,
