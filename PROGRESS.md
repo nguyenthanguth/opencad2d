@@ -21,7 +21,6 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
 - [x] Text Window and command history selection (.reports/text-window): merged 2026-11-30 22:20.
 - Resumed 2026-11-30 ~16:05 (weekly usage 81%; 2-3 agents at once; PROGRESS updated at each start and end):
   - review2/V1 MERGED 20:30 (full check green; Remote restart flake once, rerun green). V6 fixer can start.
-  - (running) fix/text-window 0d3c1bfe: first full check green 20:23; main (V1) merged again, full check rerun.
   - review2/V6 e1929771 DONE by the fixer 22:10 (7 of 7 fixed, full check green, on main 092152a3); (running)
     review: fit to merge with 3 Low from the fix (restore after OwnPicture -> empty *D; refused edit leaves a layer;
     dimension with no *D block refuses all entmod) -> round 2 56097932, main merged 812f7667, full check green;
@@ -29,7 +28,8 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     Parked: zero-length DIMENSION via entmod (AutoCAD draws 0; we refuse); OwnPicture has no effect in entmod.
   - review2/V7 582085bb DONE by the fixer 21:50 (full check green but the Remote restart flake; on main 30790d82):
     review: fit to merge (docs narrowed by the leader); full check green on 58e77cb7 (main 092152a3); main 7bf49c4d
-    merged again e77851d8 (CHANGELOG union); (running) full check. Left for the V10
+    merged again e77851d8 (CHANGELOG union), full check green; MERGED 23:50 over V6 (docs-only overlap: build and
+    the LISP, system variable and history tests on the merged tree). Left for the V10
     fixer: tests for HPLAYER/ANGBASE Set with the box unchanged; angle/point boxes still rounded.
   - fix/text-window MERGED 22:20 as 7bf49c4d (full check green; python timeout and Remote flake rerun green).
   - review2/V9 1f4bee15 DONE by the fixer 22:45 (4 of 4, full check green, on main 7bf49c4d); review: fit to merge,
@@ -64,16 +64,11 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     has the same Stop pattern.
   - Review 2 reviews V1-V15 all done. Fixers left after the running ones: V9 (after text-window), V10 (after V7),
     V11, V12, V13, V14, V15.
-  - next: review2/V7 (finish: rebuild, speed test, full check, review), review2/V5 (full check, review), V6 fixer
-    after V1 lands, then V8 rest, V9-V15, viewport-config, U1-U10.
-- Paused 2026-11-30 ~15:45 at the maintainer's word (the machine lagged). State to resume from:
-  - fix/text-window e1ca7995 (Text Window, history cap 400, no undo stack, RemoveRange): needs a review of the last
-    round, merge main, full check, merge.
-  - review2/V1 c44851b1 (green before main moved): merge main (V3), full check, merge.
-  - review2/V5 56ec305b WIP (round 2 done, single tests green): full check, review, merge.
-  - review2/V7 2677619a WIP (all four done; rebuild, speed test, full check, csharpier, review).
-  - V6 findings in .claude/tmp/review2/V6.md: fixer not started (wait for V1, same file LispSelectionFilter).
-  - V8 reviewer was stopped; V9-V15 and U1-U10 not started.
+  - review2/V5 review 23:40: not yet (Medium regression: -PLOT Window of another space mapped through the current
+    viewport; Low: second-corner base, typed-then-@ turned by twist; WIP commit, no full check) -> (running) fixer
+    round 3 + clean commit + merge main + full check.
+  - next: merge V8, V9, V5 when green; then fixers V10 (now V7 is in), V11, V12, V13, V14, V15 (2-3 at once);
+    then viewport-config, U1-U10.
 - [ ] Review 2 of the whole repository (the maintainer, 2026-11-30), after the System Variables window and the Text
       Window are merged. The same areas as the first review (R1-R15, see `git show 3e44ef92:PROGRESS.md`), each a
       read-only reviewer with .claude/gk/leader/review-brief.md writing .claude/tmp/review2/Vn.md, then a fixer per

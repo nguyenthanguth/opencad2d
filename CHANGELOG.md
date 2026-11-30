@@ -16,6 +16,9 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 - **FIXED.** `vl-cmdf` inside a reactor callback gives `nil` and lets the callback go on, as AutoCAD 2021 does; it raised
   `AutoCAD command rejected` and skipped the rest of the callback (`command` keeps its error). `vl-catch-all-apply` takes the
   function alone, `(vl-catch-all-apply '(lambda () 5))` is `5`.
+- **FIXED.** SETVAR TRUSTEDPATHS asks `Enter new value for TRUSTEDPATHS, or . for none <"...">:` as AutoCAD 2021 does (checked in
+  its console), and a period clears the trusted folders; it kept the period as a folder named `.`, and the list could not be
+  emptied from the command line.
 - **NEW.** The command history is capped as AutoCAD 2021's is (checked in its window: after 6 000 numbered lines were written,
   COPYHIST gave 400 lines, the first numbered 5602, the last two being what the loop and the command themselves wrote): past the last 400 lines the oldest go, from the one history the command line, the text window and Copy
   History share, where it grew without end (10 000 lines of a long run were all kept, and a text window opened on them took

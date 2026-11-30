@@ -25,44 +25,52 @@ namespace OpenCAD2D
             registry.Add(new CadCommand("NEWSHEETSET", NewSheetSet));
 
             registry.AddVariable(
-                CadSystemVariable.Whole(
-                    "SSLOCATE",
-                    false,
-                    0,
-                    1,
-                    s => s.SheetSetOptions.Locate ? 1 : 0,
-                    (c, v) => c.Session.SheetSetOptions.Locate = v != 0
-                )
+                CadSystemVariable
+                    .Whole(
+                        "SSLOCATE",
+                        false,
+                        0,
+                        1,
+                        s => s.SheetSetOptions.Locate ? 1 : 0,
+                        (c, v) => c.Session.SheetSetOptions.Locate = v != 0
+                    )
+                    .KeptIn(CadVariableStorage.App)
             );
             registry.AddVariable(
-                CadSystemVariable.Whole(
-                    "SSMAUTOOPEN",
-                    false,
-                    0,
-                    1,
-                    s => s.SheetSetOptions.AutoOpen ? 1 : 0,
-                    (c, v) => c.Session.SheetSetOptions.AutoOpen = v != 0
-                )
+                CadSystemVariable
+                    .Whole(
+                        "SSMAUTOOPEN",
+                        false,
+                        0,
+                        1,
+                        s => s.SheetSetOptions.AutoOpen ? 1 : 0,
+                        (c, v) => c.Session.SheetSetOptions.AutoOpen = v != 0
+                    )
+                    .KeptIn(CadVariableStorage.App)
             );
             registry.AddVariable(
-                CadSystemVariable.Whole(
-                    "SSMPOLLTIME",
-                    false,
-                    CadSheetSetOptions.LeastPollSeconds,
-                    CadSheetSetOptions.MostPollSeconds,
-                    s => s.SheetSetOptions.PollSeconds,
-                    (c, v) => c.Session.SheetSetOptions.PollSeconds = v
-                )
+                CadSystemVariable
+                    .Whole(
+                        "SSMPOLLTIME",
+                        false,
+                        CadSheetSetOptions.LeastPollSeconds,
+                        CadSheetSetOptions.MostPollSeconds,
+                        s => s.SheetSetOptions.PollSeconds,
+                        (c, v) => c.Session.SheetSetOptions.PollSeconds = v
+                    )
+                    .KeptIn(CadVariableStorage.App)
             );
             registry.AddVariable(
-                CadSystemVariable.Whole(
-                    "SSMSHEETSTATUS",
-                    false,
-                    0,
-                    2,
-                    s => s.SheetSetOptions.SheetStatus,
-                    (c, v) => c.Session.SheetSetOptions.SheetStatus = v
-                )
+                CadSystemVariable
+                    .Whole(
+                        "SSMSHEETSTATUS",
+                        false,
+                        0,
+                        2,
+                        s => s.SheetSetOptions.SheetStatus,
+                        (c, v) => c.Session.SheetSetOptions.SheetStatus = v
+                    )
+                    .KeptIn(CadVariableStorage.App)
             );
             registry.AddVariable(
                 CadSystemVariable.ReadOnly(

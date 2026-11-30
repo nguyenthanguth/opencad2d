@@ -715,7 +715,7 @@ The list has a row for each variable, sorted by name: **Name**, **Value** as SET
 `0.0000,0.0000,0.0000`, `ON`), **Kind** (Whole number, Real number, Text, Point or On/off), **Kept in**, and a lock for a variable
 that can only be read. Kept in says where the value lives: **Drawing** (the header or a table of the file, saved with the drawing
 and changed as one undo step: LTSCALE, CLAYER, and the values of the header that are only read, EXTMIN, LIMMIN, TDCREATE),
-**App** (the app's settings file, Global settings: PICKBOX, SAVETIME, OSMODE) and **Not saved** (this session only, which starts
+**App** (the app's settings file, Global settings: PICKBOX, SAVETIME, OSMODE, SECURELOAD, SSMPOLLTIME) and **Not saved** (this session only, which starts
 again from its first value: CTAB, HPNAME, CMDECHO). The search box filters as it is typed, the names that hold the text first and
 then the descriptions that do, either case: `ltscale` lists CELTSCALE, CENTERLTSCALE, LTSCALE, MSLTSCALE and PSLTSCALE, then the
 variables whose description names it, and `EXTM` lists EXTMAX and EXTMIN. The chips All, Drawing, App, Not saved and Read only
@@ -726,7 +726,9 @@ The pane on the right, 292 wide, is for the variable picked: its name, where it 
 OpenCAD2D's own words with lengths in drawing units (LTSCALE: *Scales every linetype in the drawing. At 1 a dash is as long as the
 linetype says; at 50 it is fifty times longer, which suits a plot at 1:50.*), the value box with **Set**, the rule the variable
 takes (`A whole number from 0 to 32767.`, `A real number above 0.`, `0 or 1.`, `0 or 1, or ON / OFF.`, `A point: x,y.`), and a
-note on whether a set is an undo step. Enter in the box, or Set, gives the text to the variable's own SETVAR prompt as if it were
+note on whether a set is an undo step. For a real number the box holds the value whole where the list shows it rounded, as SETVAR
+shows it (DIMALTF is listed `0.0394` and held as `0.03937007874015748`), so that one digit edited keeps the rest; an angle or a
+point is held as the list shows it. Set with the box left as it was filled changes nothing and makes no undo step. Enter in the box, or Set, gives the text to the variable's own SETVAR prompt as if it were
 typed there, so the rules and the words are SETVAR's: OSMODE 40000 is refused with `Requires an integer between 0 and 32767.`,
 shown in red under the box with `OSMODE stays 4133.`, the text left selected and the row unchanged, and Esc puts the value back.
 The change is the one SETVAR makes: the reactors of AutoLISP hear it, a variable of the drawing is one undo step named SETVAR

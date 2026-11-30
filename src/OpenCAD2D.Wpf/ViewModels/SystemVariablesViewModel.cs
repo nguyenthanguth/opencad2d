@@ -16,10 +16,11 @@ namespace OpenCAD2D.Wpf
         private string _value;
         private bool _isFlashing;
 
-        internal SystemVariableRow(CadSystemVariable variable, string value)
+        internal SystemVariableRow(CadSystemVariable variable, string value, string editText)
         {
             Variable = variable;
             _value = value;
+            EditText = editText;
         }
 
         internal CadSystemVariable Variable { get; }
@@ -67,14 +68,11 @@ namespace OpenCAD2D.Wpf
             internal set => Set(ref _isFlashing, value);
         }
 
-        /// <summary>Gets the value as the value box shows it: a text without its quotes.</summary>
-        internal string EditText =>
-            Variable.Kind == CadVariableKind.Text
-            && _value.Length >= 2
-            && _value[0] == '"'
-            && _value[_value.Length - 1] == '"'
-                ? _value.Substring(1, _value.Length - 2)
-                : _value;
+        /// <summary>
+        /// Gets or sets the value as the value box holds it: a text without its quotes, a real number whole (DIMALTF is listed as
+        /// 0.0394 and held as 0.03937007874015748), so that what is set from the box is the value it was filled with.
+        /// </summary>
+        internal string EditText { get; set; }
 
         /// <inheritdoc/>
         public override string ToString() => Name + " = " + Value;
@@ -413,10 +411,10 @@ namespace OpenCAD2D.Wpf
         /// <summary>
         /// Gives the value in the box to the variable picked, as SETVAR would take it typed: through the variable's own rules and
         /// in its own words, nothing written to the command line. A value taken is set (one undo step for a variable kept in the
-        /// drawing, none for the app's), the box shows it as kept and the row follows. One refused leaves the row as it was, and
-        /// <see cref="Problem"/> says why.
+        /// drawing, none for the app's), the box shows it as kept and the row follows. A box left as it was filled sets nothing. One
+        /// refused leaves the row as it was, and <see cref="Problem"/> says why.
         /// </summary>
-        /// <returns>True where the value was taken.</returns>
+        /// <returns>True where the value was taken or was already the one held.</returns>
         public bool Set()
         {
             if (!CanSet)
@@ -426,6 +424,16 @@ namespace OpenCAD2D.Wpf
 
             SystemVariableRow row = _selected;
             string refused;
+
+            // The box left as it was filled sets nothing: the variable already holds that value, and a set of what SETVAR
+            // shows rounded (DIMALTF 0.0394 for 0.03937007874015748) would change it, with a step of undo.
+            if (string.Equals(_typed, row.EditText, StringComparison.Ordinal))
+            {
+                _problem = null;
+                RaiseDetail();
+                return true;
+            }
+
             _applying = true;
 
             try
@@ -529,13 +537,18 @@ namespace OpenCAD2D.Wpf
             foreach (SystemVariableRow row in _all)
             {
                 string value = ValueOf(row.Variable);
+                string edit = EditOf(row.Variable, value);
 
-                if (string.Equals(value, row.Value, StringComparison.Ordinal))
+                if (
+                    string.Equals(value, row.Value, StringComparison.Ordinal)
+                    && string.Equals(edit, row.EditText, StringComparison.Ordinal)
+                )
                 {
                     continue;
                 }
 
                 row.Value = value;
+                row.EditText = edit;
 
                 if (!_applying && !Moving.Contains(row.Name))
                 {
@@ -606,11 +619,16 @@ namespace OpenCAD2D.Wpf
             : names.Count == 2 ? names[0] + " and " + names[1]
             : string.Join(", ", names.Take(names.Count - 1)) + " and " + names[names.Count - 1];
 
-        private string ValueOf(CadSystemVariable variable)
+        private string ValueOf(CadSystemVariable variable) => Read(() => variable.GetValue(_session));
+
+        private string EditOf(CadSystemVariable variable, string value) =>
+            Read(() => variable.GetEditText(_session, value));
+
+        private static string Read(Func<string> read)
         {
             try
             {
-                return variable.GetValue(_session);
+                return read();
             }
             catch (Exception exception)
                 when (exception is InvalidOperationException
@@ -706,6 +724,12 @@ namespace OpenCAD2D.Wpf
             _document = null;
         }
 
+        private SystemVariableRow MakeRow(CadSystemVariable variable)
+        {
+            string value = ValueOf(variable);
+            return new SystemVariableRow(variable, value, EditOf(variable, value));
+        }
+
         /// <summary>Lists the variables of the drawing shown again: the registry of its command line, sorted by name.</summary>
         private void Rebuild()
         {
@@ -717,7 +741,7 @@ namespace OpenCAD2D.Wpf
             {
                 _all = _session
                     .Registry.Variables.OrderBy(v => v.Name, StringComparer.Ordinal)
-                    .Select(v => new SystemVariableRow(v, ValueOf(v)))
+                    .Select(v => MakeRow(v))
                     .ToList();
             }
 

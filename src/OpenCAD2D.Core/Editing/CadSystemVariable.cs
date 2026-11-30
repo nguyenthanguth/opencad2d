@@ -32,6 +32,7 @@ namespace OpenCAD2D
     public sealed class CadSystemVariable
     {
         private readonly Func<CadCommandSession, string> _show;
+        private Func<CadCommandSession, string> _edit;
         private Func<CadCommandContext, IEnumerable<CadPrompt>> _ask;
         private bool _spaces;
         private CadEditRecordKind _recordKind = CadEditRecordKind.SettingChanged;
@@ -143,6 +144,18 @@ namespace OpenCAD2D
         /// <exception cref="ArgumentNullException">Thrown when the session is null.</exception>
         public string GetValue(CadCommandSession session) =>
             _show(session ?? throw new ArgumentNullException(nameof(session)));
+
+        /// <summary>
+        /// Gets the value as the System Variables window's box holds it for editing: what <see cref="GetValue"/> gives, a text
+        /// without its quotes, except that a real number is given whole, as many digits as it needs to be read back as the
+        /// very same number (DIMALTF 0.03937007874015748 is shown 0.0394 and edited as 0.03937007874015748), so that Set on
+        /// a value left alone changes nothing and one digit edited leaves the rest as it was.
+        /// </summary>
+        /// <param name="session">The command line of the document whose value it is.</param>
+        /// <param name="shown">What <see cref="GetValue"/> gave a moment ago, which is not read again.</param>
+        /// <returns>The text.</returns>
+        internal string GetEditText(CadCommandSession session, string shown) =>
+            _edit != null ? _edit(session) : Unquoted(shown);
 
         /// <summary>
         /// Makes a whole number the app keeps, as OSMODE: asked "Enter new value for OSMODE &lt;4133&gt;:", a number outside
@@ -387,6 +400,7 @@ namespace OpenCAD2D
         )
         {
             var variable = new CadSystemVariable(name, CadVariableKind.Real, inDrawing, s => Show(get(s), plain));
+            variable._edit = s => RoundTrip(get(s));
             variable._ask = c => AskReal(c, variable, bound, plain, most, get, set, record, check);
             variable._numbers = s => new[] { get(s) };
             variable._setFromLisp = (c, v) => SetReal(c, variable, bound, most, get, set, record, check, v);
@@ -851,6 +865,30 @@ namespace OpenCAD2D
                     yield return asking.Current;
                 }
             }
+        }
+
+        /// <summary>
+        /// A real number with the fewest digits, 15 to 17, that read back as the same number: 0.03937007874015748, 0.1, 25.4. The
+        /// "R" format of .NET Framework gives 17 where 16 will do, so the digits are counted here.
+        /// </summary>
+        private static string RoundTrip(double value)
+        {
+            string text = null;
+
+            for (int digits = 15; digits <= 17; digits++)
+            {
+                text = value.ToString(
+                    "G" + digits.ToString(CultureInfo.InvariantCulture),
+                    CultureInfo.InvariantCulture
+                );
+
+                if (double.Parse(text, CultureInfo.InvariantCulture) == value)
+                {
+                    break;
+                }
+            }
+
+            return text;
         }
 
         internal static string Show(double value, bool plain) =>

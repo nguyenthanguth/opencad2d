@@ -69,7 +69,7 @@ namespace OpenCAD2D
             ["SSLOCATE"] = "1 opens the sheet set a drawing belongs to when the drawing opens, 0 does not.",
             ["SSMAUTOOPEN"] =
                 "1 opens the Sheet Set Manager by itself when a drawing of a sheet set opens, 0 leaves it closed.",
-            ["SSMPOLLTIME"] = "The seconds between two checks of the sheet set's status, 0 to 600.",
+            ["SSMPOLLTIME"] = "The seconds between two checks of the sheet set's status, 20 to 600.",
             ["SSMSHEETSTATUS"] = "How the Sheet Set Manager keeps the status of the sheets up to date, 0 to 2.",
             ["SSMSTATE"] = "Whether the Sheet Set Manager is open (1) or closed (0).",
             ["SHOWPAGESETUPFORNEWLAYOUTS"] =
