@@ -128,6 +128,7 @@ namespace OpenCAD2D
         private int _autoCompleteDelay = 300;
         private int _autoCorrectMistypes = AutoCorrectAfter;
         private int _commandLineHistoryLines = 3;
+        private int _commandHistoryLinesKept = CommandHistoryLinesKeptDefault;
         private GlobalContentType[] _contentTypes = ContentTypeNames
             .Select(n => new GlobalContentType(n, true))
             .ToArray();
@@ -198,6 +199,31 @@ namespace OpenCAD2D
         {
             get => _commandLineHistoryLines;
             set => _commandLineHistoryLines = Math.Max(0, Math.Min(CommandLineHistoryLinesMost, value));
+        }
+
+        /// <summary>Gets the lines of command history <see cref="CommandHistoryLinesKept"/> keeps by default: 400, as AutoCAD 2021 keeps (COPYHIST after 6 000 lines written gave the last 400).</summary>
+        public const int CommandHistoryLinesKeptDefault = 400;
+
+        /// <summary>Gets the fewest lines <see cref="CommandHistoryLinesKept"/> keeps: 50, as many as the command line shows at most.</summary>
+        public const int CommandHistoryLinesKeptLeast = 50;
+
+        /// <summary>Gets the most lines <see cref="CommandHistoryLinesKept"/> keeps: 100 000.</summary>
+        public const int CommandHistoryLinesKeptMost = 100000;
+
+        /// <summary>
+        /// Gets or sets how many lines of command history are kept in memory, the one history the command line, the text window
+        /// and Copy History share: 400 by default, as AutoCAD 2021 keeps (it has no setting for it, so the range is this
+        /// presenter's: 50 to 100 000). Past it the oldest lines go, as the new ones come. A value outside the range is brought to
+        /// the nearest end.
+        /// </summary>
+        public int CommandHistoryLinesKept
+        {
+            get => _commandHistoryLinesKept;
+            set =>
+                _commandHistoryLinesKept = Math.Max(
+                    CommandHistoryLinesKeptLeast,
+                    Math.Min(CommandHistoryLinesKeptMost, value)
+                );
         }
 
         /// <summary>
@@ -582,6 +608,7 @@ namespace OpenCAD2D
             w.Value("searchContent", SearchContent);
             w.Value("midStringSearch", MidStringSearch);
             w.Value("historyLines", _commandLineHistoryLines);
+            w.Value("historyKept", _commandHistoryLinesKept);
             w.Value("delayMilliseconds", _autoCompleteDelay);
             w.Value("sortAlphabetically", SortAlphabetically);
             w.Value("separateSystemVariables", SeparateSystemVariables);

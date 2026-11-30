@@ -55,7 +55,7 @@ namespace OpenCAD2D.Wpf
         /// <exception cref="InvalidOperationException">Thrown when the file cannot be opened; the message is what the command line said.</exception>
         internal CadDocument OpenForRemote(string path)
         {
-            int said = History.Count;
+            long said = HistoryAdded;
 
             if (!Open(path, false, out _) || _current == null)
             {
@@ -69,7 +69,7 @@ namespace OpenCAD2D.Wpf
         /// <exception cref="InvalidOperationException">Thrown when the template cannot be read.</exception>
         internal CadDocument NewForRemote(string template)
         {
-            int said = History.Count;
+            long said = HistoryAdded;
             CadDocument made = string.IsNullOrEmpty(template) ? NewDrawing() : NewDrawingFrom(template);
             return made
                 ?? throw new InvalidOperationException(
@@ -81,7 +81,7 @@ namespace OpenCAD2D.Wpf
         /// <exception cref="InvalidOperationException">Thrown when the drawing cannot be shown or written; the message is what the command line said.</exception>
         internal void SaveForRemote(CadDocument document)
         {
-            int said = History.Count;
+            long said = HistoryAdded;
 
             if (!ShowDocument(document) || !Save())
             {
@@ -93,7 +93,7 @@ namespace OpenCAD2D.Wpf
         /// <exception cref="InvalidOperationException">Thrown when the drawing cannot be shown or written, or the version is none a drawing is saved as.</exception>
         internal void SaveAsForRemote(CadDocument document, string path, string version)
         {
-            int said = History.Count;
+            long said = HistoryAdded;
             string type = null;
 
             if (version != null)
@@ -130,7 +130,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>Types a line on the command line of the drawing shown.</summary>
         internal void TypeForRemote(string line) => Execute(line);
 
-        /// <summary>The last line the command line said since a count of lines, else the fallback: why a call that returned false failed.</summary>
-        private string SaidSince(int count, string fallback) => History.Count > count ? History.Last() : fallback;
+        /// <summary>The last line the command line said since a mark of <see cref="HistoryAdded"/>, else the fallback: why a call that returned false failed.</summary>
+        private string SaidSince(long mark, string fallback) => HistoryAdded > mark ? History.Last() : fallback;
     }
 }
