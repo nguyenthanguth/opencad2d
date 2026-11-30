@@ -381,7 +381,7 @@ store it so. In a UCS other than the world's the block is defined in the axes of
 from (0, 0) to (10, 0), the objects turned back about the base point, and the reference that Convert to block leaves, like one put in that
 UCS at rotation 0, is turned by the UCS (rotation 90) so that the objects stand where they were drawn. A file WBLOCK writes holds
 its objects in the UCS axes with the base point at its origin (its INSBASE is nought), so the file inserted in the world shows them
-as they were drawn in the UCS. A dimension is copied into the block with a picture of its own, moved with it. A block made before this, by the presenter, keeps the point chosen as its base point, and draws as it did. A selection
+as they were drawn in the UCS. A dimension is copied into the block with a picture of its own at any base point, so that a move of the original never carries the block's picture; a table the block turns back (a UCS other than the world's) is drawn anew in a picture of its own, its rows as they are, and one only moved keeps its picture; an OLE frame is kept upright in the block, its centre where the turn puts it, as MOVE and ROTATE keep it. A block made before this, by the presenter, keeps the point chosen as its base point, and draws as it did. A selection
 holding an object the library cannot move (a 3DSOLID, a BODY, a surface, a mesh or a proxy; a REGION whose ACIS data it reads and an MLINE whose style the drawing has it can, one it cannot read or without its style it cannot) is
 kept as it stands, with the point chosen as the block's own base point, and in a UCS whose axes are not the world's the command says so: `A 3DSOLID cannot be turned to the axes of the UCS: the
 block is defined in the world axes.` WBLOCK of such a selection writes the file with the objects as they stand, the base point chosen (or the block's own) kept as the file's INSBASE where the objects cannot be moved to its origin (in the world UCS too, without a word), and says the world axes once where it also makes the block (Convert to block). A name in use asks `Block "GHB3" already exists. Redefine it? [Yes/No] <N>:`, and `?` asks `Enter block(s) to list <*>:` (names or
@@ -573,7 +573,11 @@ first piece kept is that object (its extension dictionary and extended data stay
 circle cut to an arc keeps its handle too, as the ARC (the console shows CIRCLE:181 become ARC:181), but an old-style POLYLINE
 and a 3D polyline are erased and drawn again, as AutoCAD 2021 makes new objects of them when they are cut or shortened.
 LENGTHEN lengthens an old-style or a 3D polyline too, in place with the handle kept (a 3D one along its own direction: the end
-of (0, 0, 0), (10, 0, 0), (10, 10, 5) given Delta 3 goes to (10, 12.6833, 6.3416)).
+of (0, 0, 0), (10, 0, 0), (10, 10, 5) given Delta 3 goes to (10, 12.6833, 6.3416)). EXTEND runs an open old-style 2D polyline or
+a 3D polyline on as well, as AutoCAD 2021 does (checked in its console): the end of (0, 0), (10, 0), (10, 10) picked at (10, 9)
+goes to (10, 30) on a line at y 30, the handle kept.
+LENGTHEN Percent and Total say `Value must be positive and nonzero.` for 0 or less and ask the value again, as AutoCAD 2021
+does, not the first question.
 LENGTHEN Dynamic runs on a line, an arc and an elliptical arc only, as AutoCAD 2021 does (checked in its window): on an open
 lightweight polyline of one segment or more, an old-style 2D polyline, a 3D polyline or a spline it says `Cannot LENGTHEN this
 object by dynamic point.` and asks "Select an object to change" again, the object as it was. Every other refusal is `Cannot LENGTHEN
@@ -2517,7 +2521,10 @@ the state as an edit of LAYERSTATE's one undo step, the drawing's layers left as
 the VIEW table (`db.ViewTable`), its layer snapshot the hidden state ACAD_VIEWS_ and its name, restored with it; Edit
 Boundaries and Define window ask two corners and bring the dialog back, Cancel takes the run back. UNITS shows Drawing Units
 and its Direction Control, writing LUNITS, LUPREC, AUNITS, AUPREC, ANGDIR, INSUNITS and ANGBASE on OK as one step; typed
-lengths and angles are read in those units, `1'3-1/2"` in architectural units and `100` as grads where AUNITS is 2;
+lengths and angles are read in those units, `1'3-1/2"` in architectural units and `100` as grads where AUNITS is 2; a distance
+typed at OFFSET or XLINE Offset, a radius at POLYGON, a spacing at MINSERT and the reference length of SCALE and of a grip's
+Scale are read the same way (OFFSET `1'6"` in architectural units offsets by 18, and the distances Recent Input offers there,
+`0'-7"`, can be chosen again);
 a number past the largest double, or `NaNg`, is not read as one.
 A typed angle is counted as AutoCAD counts it. A direction (the angle of `@100<30`, a text's rotation, an xline's
 angle, a hatch pattern's, the new angle of ROTATE's Reference, DIMEDIT's Rotate and Oblique) is from ANGBASE and, with
@@ -3218,7 +3225,8 @@ WIPEOUT asks `Specify first point or [Frames/Polyline] <Polyline>:`. Points are 
 again) and takes a lightweight or an old-style 2D polyline of straight segments, as AutoCAD 2021 does; it refuses a polyline not
 closed or of arcs with `The polyline must be closed and made up of only line segments.` and a 3D polyline, a polyface mesh or a polygon mesh with `Invalid polyline
 type selected.`, each ending the command, and asks `Erase polyline? [Yes/No] <No>:`; the wipeout lies at the polyline's elevation
-(an elevation of 10 gives a wipeout at Z 10), and Yes erases the polyline in the same undo step. Frames asks `Enter mode [ON/OFF/Display but not
+(an elevation of 10 gives a wipeout at Z 10), and Yes erases the polyline in the same undo step, except a polyline on a locked layer:
+`Unable to erase polyline.` and the wipeout is made, as AutoCAD 2021 does (checked in its console). Frames asks `Enter mode [ON/OFF/Display but not
 plot] <ON>:` and sets WIPEOUTFRAME 1, 0 or 2, which is the variable of the same name, one undo step. The wipeout is
 written as AutoCAD's command writes it: the frame the square on the box of the points at their lowest corner (the rectangle
 from (10, 10) to (50, 40) has the frame of side 40 at (10, 10), where `DxfWipeout.SetFrom` lays it on the origin too), the
@@ -3508,7 +3516,7 @@ is not a member of any group.`), then `Enter an option [Add objects/Remove objec
 the objects as -GROUP's options do (picked one by one, a group not taken whole); REName asks `Enter a new name for group or [?]:` and the
 options go on with the new name. An object in more than one group asks `Object is a member of more than one group [Accept/Next]
 <Accept>:` as UNGROUP does (checked in AutoCAD 2021's console: with the line in A and B, Accept went on with A, Next with B), the groups
-offered by name, round again; the one reached is edited. Each edit is one undo step named GROUPEDIT. The Home tab's Group Edit button and the Group submenu's Add
+offered newest first (the group made last first, whatever the names, as AutoCAD 2021 offers them; UNGROUP of a selection made before the command goes through its objects newest first), round again; the one reached is edited. Each edit is one undo step named GROUPEDIT. The Home tab's Group Edit button and the Group submenu's Add
 to Group and Remove from Group of the Edit shortcut menu start it (the last two with the option ready).
 
 **ATTREDEF**, the Express Tools command, as AutoCAD 2021's own ATTREDEF.LSP does it (run in its console to check): `Enter name of the block

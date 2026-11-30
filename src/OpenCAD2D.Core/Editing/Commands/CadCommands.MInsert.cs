@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using GeometryHelper.Geometry;
 
 namespace OpenCAD2D
@@ -151,9 +150,7 @@ namespace OpenCAD2D
                 }
                 else if (
                     c.Input.Kind == CadInputKind.Text
-                    && double.TryParse(c.Input.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out double typed)
-                    && !double.IsInfinity(typed)
-                    && !double.IsNaN(typed)
+                    && CadUnits.TryLength(c.Input.Text, c.Database.Lunits, out double typed)
                 )
                 {
                     rowSpacing = typed;

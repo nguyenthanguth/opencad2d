@@ -31,6 +31,39 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
       Controls M-Z, DCL, themes, tools, the app, the start-up window; V13 Mcp, Remote client, Rendering; V14 Python
       (package, stubs, tools, examples); V15 tests, workflows, installer, docs, CLAUDE.md. Areas changed most since the
       first review get the closest look: plotting/PDF, blocks, undo, Recent Input, focus and window placement, splash.
+- [ ] Tiled model viewports (.reports/viewport-config, the maintainer 2026-11-30), one fixer, design first for 1:
+      1. The View tab's Viewport Configuration list shows names only; AutoCAD 2021 shows a small picture of each layout
+         and also has Four: Right and Four: Left (cad.png). Draw the twelve pictures in the app UI artifact, then the
+         list with them and the two missing configurations (-VPORTS 4 Right/Left as AutoCAD). -> verify: the list
+         rendered offscreen against the board; -VPORTS 4 R/L tiles as AutoCAD (accoreconsole).
+      2. Objects selected in one tile show selected, with grips, in every tile, as AutoCAD (cad-select.png); the app
+         shows them in the active tile only (app-select.png). -> verify: a window-free test that every tile draws the
+         selection and grips; a look in the run copy.
+      3. Clicking from tile to tile changes their zoom (image1.png -> image2.png): the active tile's label turns
+         "[Model]" and the views move between tiles. Each tile must keep its own view (centre, height, direction) and
+         label ([Top]) whichever is active, as AutoCAD. -> verify: a test that switching the active tile N times keeps
+         every tile's view unchanged; the label text.
+- [ ] Review of the user interface against AutoCAD 2021 (the maintainer 2026-11-30), after or beside Review 2: every
+      control is tried, not only read — each item of the area runs its command from the control (window-free tests
+      or an offscreen render where a window is needed; a short look in AutoCAD 2021's GUI where the behaviour is in
+      doubt), and checks it does what AutoCAD's does, has the right state (enabled, checked, tooltip, icon), and is
+      undone as one step. Findings to .claude/tmp/review-ui/Un.md, then fixers as in Review 2:
+      U1 Home tab (Draw, Modify, Annotation, Layers, Block, Properties, Groups, Utilities, Clipboard, View);
+      U2 Insert tab (Block, Block Definition, Reference, Import, Data, Linking, Location);
+      U3 Annotate tab (Text, Dimensions, Leaders, Tables, Markup, Annotation Scaling);
+      U4 Parametric, View and Manage tabs (constraints, viewports, named views, palettes, interface, customization,
+         applications, CAD standards, SYSVDLG);
+      U5 Output and Settings tabs (plot, publish, export, page setups, Global settings pages);
+      U6 the application menu, Quick Access toolbar, file tabs and the start screen;
+      U7 the status bar (each toggle and menu: grid, snap, ortho, polar, osnap, otrack, lineweight, transparency,
+         annotation scale, workspace, units, quick properties, isolate, clean screen) and the command line (history,
+         F2 Text Window, Recent Input, AutoComplete, options clicked);
+      U8 palettes: Properties (every kind's rows and edits), Layers, Drawings, Tool Palettes, DesignCenter, Quick
+         Properties, External References, Sheet Set Manager;
+      U9 the canvas: right-click menus, grips and their menus, selection preview, the UCS icon, tiled viewports, the
+         layout tabs, paper space and viewports (MSPACE/PSPACE, VPMAX), drag and drop;
+      U10 dialogs not reached above (Layer manager, styles managers, Drafting Settings, Options-like windows,
+         Find/Replace, Attribute managers, Hatch editor, MTEXT editor), each opened, every control tried.
 - [ ] The next release carries the maximise button fix (3e44ef92) with the new work (the maintainer, 2026-11-30: no
       2.2.1 of its own).
 
@@ -70,6 +103,12 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
 - Recent Input: UCS or world storage unmeasured; INPUTHISTORYMODE bits 1 and 8 not built; a point refused by its prompt
   is still kept; the first point of a two-point distance is not kept; the implied window at the Command prompt keeps no
   corner.
+- Review 2 V2 leftovers: EXTEND of a fitted old-style polyline answers with the library's words; EXTEND of a 3D
+  polyline is truly 3D where AutoCAD projects to the UCS; ROTATE/SCALE Reference angles ignore AUNITS; a few V2
+  tests check little (XLINE Offset length, wipeout layer, LENGTHEN Total result, a heavy arc end).
+- Review 2 V3/V4 leftovers: a table copied by BLOCK Retain in the world UCS still shares its *T picture (needs a
+  GeometryHelper way to copy a table's picture; COPY then ROTATE of a table the same); UNGROUP All should ask
+  "Explode 2 groups? [Yes/No] <N>:" (AutoCAD probe u3); the click order of a selection is not recorded.
 - Publish: Copy Selected Sheets (a missing feature).
 - Start-up window: a brief flash when a start hands its file to a running app; no per-plugin line.
 - DIESEL and LISP numbers: $(*,1e99,1e99) is 1.00000000E+99 in AutoCAD, E+198 here; an overflow is 0.00000000E+99

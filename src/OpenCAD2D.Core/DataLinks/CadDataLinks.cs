@@ -720,6 +720,27 @@ namespace OpenCAD2D
                     messages.Add(link.Name + ": " + exception.Message);
                 }
 
+                if (!failures.ContainsKey(link.Handle))
+                {
+                    foreach (DxfTable target in link.GetTargets())
+                    {
+                        DxfCellRange block = RangeOf(target, link);
+
+                        if (block != null && !CanGrow(target, block, data[link.Handle]))
+                        {
+                            string why =
+                                "The rows or columns the data has grown by cannot be put in after the cells "
+                                + CadTableEditor.CellName(block.TopRow, block.LeftColumn)
+                                + " to "
+                                + CadTableEditor.CellName(block.BottomRow, block.RightColumn)
+                                + ": the table is left as it is, the rows below not written over.";
+                            failures[link.Handle] = why;
+                            messages.Add(link.Name + ": " + why);
+                            break;
+                        }
+                    }
+                }
+
                 foreach (DxfTable table in link.GetTargets())
                 {
                     planned.Add(
@@ -917,6 +938,26 @@ namespace OpenCAD2D
             CadDataSource.Read(link.ConnectionString, folder);
 
         /// <summary>
+        /// Whether <see cref="Place"/> can make room for the rows and columns a link's data has grown by: after the block, where
+        /// rows or columns follow it, so that what lies beyond is moved and not written over. A block that ends at the table's
+        /// end, or data that does not grow, needs none.
+        /// </summary>
+        internal static bool CanGrow(DxfTable table, DxfCellRange block, CadSheet data)
+        {
+            int oldRows = block.BottomRow - block.TopRow + 1;
+            int oldColumns = block.RightColumn - block.LeftColumn + 1;
+            int after = block.TopRow + oldRows;
+            int right = block.LeftColumn + oldColumns;
+
+            return (Math.Max(1, data.RowCount) <= oldRows || after >= table.NumRows || table.CanInsertRow(after))
+                && (
+                    Math.Max(1, data.ColumnCount) <= oldColumns
+                    || right >= table.NumColumns
+                    || table.CanInsertColumn(right)
+                );
+        }
+
+        /// <summary>
         /// Puts data into a table from a cell, as a link fills its cells: the rows and columns the link filled before given up
         /// or added at the end of its block to the size of the data, the cells written, the table drawn anew, the block linked
         /// as one range. The link the cells had is taken away first.
@@ -956,15 +997,15 @@ namespace OpenCAD2D
 
             int need = top + rows - table.NumRows;
 
-            if (need > 0 && table.CanInsertRow(table.NumRows))
-            {
-                table.InsertRowsAndInherit(table.NumRows, table.NumRows - 1, need);
-                CadTableEditor.MoveFormulas(table, true, table.NumRows - need, need);
-            }
-            else if (oldRows > 0 && rows > oldRows && table.CanInsertRow(top + oldRows))
+            if (oldRows > 0 && rows > oldRows && top + oldRows < table.NumRows && table.CanInsertRow(top + oldRows))
             {
                 table.InsertRowsAndInherit(top + oldRows, top + oldRows - 1, rows - oldRows);
                 CadTableEditor.MoveFormulas(table, true, top + oldRows, rows - oldRows);
+            }
+            else if (need > 0 && table.CanInsertRow(table.NumRows))
+            {
+                table.InsertRowsAndInherit(table.NumRows, table.NumRows - 1, need);
+                CadTableEditor.MoveFormulas(table, true, table.NumRows - need, need);
             }
 
             if (oldColumns > columns)
@@ -980,15 +1021,20 @@ namespace OpenCAD2D
 
             int wide = left + columns - table.NumColumns;
 
-            if (wide > 0 && table.CanInsertColumn(table.NumColumns))
-            {
-                table.InsertColumnsAndInherit(table.NumColumns, table.NumColumns - 1, wide);
-                CadTableEditor.MoveFormulas(table, false, table.NumColumns - wide, wide);
-            }
-            else if (oldColumns > 0 && columns > oldColumns && table.CanInsertColumn(left + oldColumns))
+            if (
+                oldColumns > 0
+                && columns > oldColumns
+                && left + oldColumns < table.NumColumns
+                && table.CanInsertColumn(left + oldColumns)
+            )
             {
                 table.InsertColumnsAndInherit(left + oldColumns, left + oldColumns - 1, columns - oldColumns);
                 CadTableEditor.MoveFormulas(table, false, left + oldColumns, columns - oldColumns);
+            }
+            else if (wide > 0 && table.CanInsertColumn(table.NumColumns))
+            {
+                table.InsertColumnsAndInherit(table.NumColumns, table.NumColumns - 1, wide);
+                CadTableEditor.MoveFormulas(table, false, table.NumColumns - wide, wide);
             }
 
             bool formatting = (link.UpdateOption & SkipFormat) == 0;

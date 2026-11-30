@@ -516,6 +516,62 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Gives the copy of a dimension, or of a table that is to be turned, that a block is made of a picture block of its own.
+        /// It is drawn with the original's anonymous picture (<c>*D</c>, <c>*T</c>), which a move or a turn of the original, or of
+        /// the copy, would carry along or leave behind: as COPY gives a dimension one, its picture is copied. A table's copy that
+        /// is only moved keeps the picture as it is (the library moves a shared one with the table's point); one the block turns
+        /// back is drawn anew with the document's fonts at hand, its rows as they are (<see cref="CadTableEditor.RedrawKeepingRows"/>),
+        /// in a picture of its own that the turn then carries.
+        /// </summary>
+        private static void GiveOwnPicture(CadDocument document, DxfEntity copy, bool turns)
+        {
+            if (copy is DxfDimension dimension && dimension.DimBlock != null && dimension.DimBlock.IsAnonymous)
+            {
+                CopyPicture(document.Database, dimension, dimension.DimBlock);
+            }
+            else if (
+                turns
+                && copy is DxfTable table
+                && table.BlockTableRecord != null
+                && table.BlockTableRecord.IsAnonymous
+            )
+            {
+                CadTableEditor.RedrawKeepingRows(table, document);
+            }
+        }
+
+        /// <summary>Whether a transformation turns or mirrors, and is not only a move.</summary>
+        private static bool Turns(GeoTransform3 transformation, Tolerance tolerance)
+        {
+            if (transformation == null)
+            {
+                return false;
+            }
+
+            GeoPoint3 origin = transformation.Transform(GeoPoint3.Origin);
+            return (transformation.Transform(new GeoPoint3(1, 0, 0)) - origin - GeoVector3.XAxis).Length
+                    > tolerance.EqualVector
+                || (transformation.Transform(new GeoPoint3(0, 1, 0)) - origin - GeoVector3.YAxis).Length
+                    > tolerance.EqualVector;
+        }
+
+        /// <summary>
+        /// Moves the copy of an object into the block's axes. An OLE frame is kept upright, as MOVE and ROTATE keep it (its centre
+        /// where the transformation puts it), where the library refuses to turn one.
+        /// </summary>
+        private static void TurnCopy(DxfEntity copy, GeoTransform3 transformation)
+        {
+            if (copy is DxfOle2Frame frame)
+            {
+                CadOleFrames.Transform(frame, transformation);
+            }
+            else
+            {
+                copy.TransformBy(transformation);
+            }
+        }
+
+        /// <summary>
         /// Whether the library can move an unknown entity: a REGION whose ACIS data it reads as flat faces, an MLINE drawn by a
         /// style its drawing has.
         /// </summary>
@@ -680,24 +736,16 @@ namespace OpenCAD2D
                     IReadOnlyList<DxfEntity> copies = s.Database.WblockCloneObjects(entities, record);
 
                     // The block is defined from the base point, in the axes of the UCS: its objects moved and turned back.
-                    if (placing != null)
+                    GeoTransform3 into = placing?.Inverse(c.Session.Tolerance);
+                    bool turns = Turns(into, c.Session.Tolerance);
+
+                    foreach (DxfEntity copy in copies)
                     {
-                        GeoTransform3 into = placing.Inverse(c.Session.Tolerance);
+                        GiveOwnPicture(s.Document, copy, turns);
 
-                        foreach (DxfEntity copy in copies)
+                        if (into != null)
                         {
-                            // A dimension's copy draws with the original's anonymous picture, which the copy's move would leave
-                            // where it is: it is given a picture of its own, which moves with it, as COPY gives one.
-                            if (
-                                copy is DxfDimension dimension
-                                && dimension.DimBlock != null
-                                && dimension.DimBlock.IsAnonymous
-                            )
-                            {
-                                CopyPicture(s.Database, dimension, dimension.DimBlock);
-                            }
-
-                            copy.TransformBy(into);
+                            TurnCopy(copy, into);
                         }
                     }
                 }
@@ -2109,7 +2157,7 @@ namespace OpenCAD2D
 
                         foreach (DxfEntity copy in copies)
                         {
-                            copy.TransformBy(move);
+                            TurnCopy(copy, move);
                         }
                     }
                 }
