@@ -60,12 +60,10 @@ Name: "associate"; Description: "Associate .dxf and .dwg files with {#AppName}";
 [Files]
 ; Everything dotnet publish wrote: the exe, the .NET runtime, the libraries, the support folders, Plugins\DrawingInfo, Plugins\DrawRandom and Plugins\HelloWorld; and python\runtime, the Python 3.12 that make-installer.ps1 laid out (with its
 ; LICENSE.txt), which Python tools run on where the machine has no Python of its own.
-Source: "{#PublishDir}\*"; DestDir: "{app}"; Excludes: "\Plugins\*,\Pythons\*"; Flags: ignoreversion recursesubdirs createallsubdirs
-; The samples (Plugins and Pythons), put in place only where a file is not there yet: an upgrade does not overwrite a sample
-; the user edited. A sample folder the user deleted comes back with the next setup, as Inno Setup cannot tell a deleted file
-; from one never installed.
-Source: "{#PublishDir}\Plugins\*"; DestDir: "{app}\Plugins"; Flags: onlyifdoesntexist recursesubdirs createallsubdirs
-Source: "{#PublishDir}\Pythons\*"; DestDir: "{app}\Pythons"; Flags: onlyifdoesntexist recursesubdirs createallsubdirs
+; The samples (Plugins and Pythons) are ours and are written like every other file: a setup puts them back as they ship, so a fix
+; to a sample reaches an upgraded install, and a sample edited in place or deleted comes back. A tool of the user's own goes in a
+; folder of its own beside them; setup never touches a file it does not ship.
+Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 ; The notices of the libraries and wheels the app carries (NuGet client, Newtonsoft.Json, pythonnet, clr_loader, cffi, pycparser), as their licences ask.
 Source: "..\..\src\OpenCAD2D.Core\THIRD-PARTY-NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
 

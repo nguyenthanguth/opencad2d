@@ -14,6 +14,11 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 - **FIXED.** An MCP server attached to the app kept working with a new process that took the old app's process id after a
   restart: it checked only that the process had not exited. It now compares the process's start time with the one the app
   announced (as discovery does), and treats another time, or a process it cannot look at, as the app gone.
+- **CHANGED.** The setup writes the sample tools (`Plugins\HelloWorld`, `Plugins\DrawingInfo`, `Plugins\DrawRandom` and the three
+  in `Pythons`) as they ship on every install, as it does every other file, where it kept a sample file that was already there:
+  a fix to a sample (the DrawRandom Python tool's end on Enter at the opposite corner, in 2.1.1) now reaches an installation
+  that is upgraded, and a sample you edited in place comes back as it ships. To change a sample, copy its folder to one of
+  your own; setup never touches a file it does not ship.
 - **FIXED.** A sheet set Publish to PDF no longer shares the drawings with what is sent from another program while it runs: its
   worker reads the drawings while the progress window's thread goes on, so an `ERASE` sent through Remote, MCP or Python during
   a 20-sheet publish could fail a sheet with "Collection was modified" or leave a page half changed. The Remote channel's work
@@ -173,7 +178,7 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 - **FIXED.** `$(edtime,5373485,YYYY)`, a date at the very end of what a date can hold, threw an error (failing the FIELD
   command, or a TEXT with a field); it gives `$(EDTIME,??)` as any date out of range does.
 - **FIXED.** A number written past a double (`1e400`) in a field formula (`\AcExpr (1/1e400)`) or a table formula
-  (`=1/1e400`) gave `####` in the tests and 0 in the app; it gives `####` in both, as AutoCAD 2021 shows it.
+  (`=1/1e400`) gave 0 on .NET 8 (the app, and a program using `OpenCAD2D.Core` there) and `####` on .NET Framework; it gives `####` on both, as AutoCAD 2021 shows it.
 - **FIXED.** The maximise button of the app's title bar shows Restore Down (two squares, tooltip "Restore Down") while the
   window is maximised, as Windows' own caption does; it showed the one square of Maximise in both states, and since 2.2.0
   puts the window back maximised as it was closed, a maximised window looked as if it could be maximised again.

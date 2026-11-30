@@ -14,9 +14,13 @@ namespace OpenCAD2D.UnitTest
     /// The faults of the second annotation review (V3): a data link that grows past the end of its table, a dimension blocked
     /// from the origin, a date at the edge of what DateTime holds, a number literal past a double.
     /// </summary>
-    public class ReviewV3Tests
+    public class ReviewV3Tests : IDisposable
     {
-        private static CadDocument LinkedTable(
+        private readonly ScratchFolders _scratch = new ScratchFolders();
+
+        public void Dispose() => _scratch.Dispose();
+
+        private CadDocument LinkedTable(
             int rows,
             int columns,
             string csv,
@@ -26,8 +30,7 @@ namespace OpenCAD2D.UnitTest
             out string file
         )
         {
-            string folder = Path.Combine(Path.GetTempPath(), "gh-v3-" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(folder);
+            string folder = _scratch.Make("gh-v3-");
             file = Path.Combine(folder, "parts.csv");
             File.WriteAllText(file, csv);
             var database = new DxfDatabase("AC1032");

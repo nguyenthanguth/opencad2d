@@ -1,6 +1,8 @@
 using System;
+using System.Linq;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
+using ModelContextProtocol.Protocol;
 using Xunit;
 
 namespace OpenCAD2D.Mcp.UnitTest
@@ -114,13 +116,30 @@ namespace OpenCAD2D.Mcp.UnitTest
             {
                 try
                 {
-                    picker.Session.Application.ActiveDocument.PickPoint("Pick:", null, TimeSpan.FromSeconds(4));
+                    picker.Session.Application.ActiveDocument.PickPoint("Pick:", null, TimeSpan.FromSeconds(8));
                 }
                 catch (Remote.CadRemoteException) { }
             });
-            await Task.Delay(1000);
 
-            string busy = await harness.FailAsync("info");
+            // The pick reaches the app through another process, so ask until the app says it is busy; the pick ends by
+            // itself after its 8 seconds, and a pick that is over before the app said busy fails the test.
+            string busy = null;
+
+            while (busy == null)
+            {
+                Assert.False(pick.IsCompleted, "The pick ended before the app answered that it was busy.");
+                CallToolResult result = await harness.CallRawAsync("info");
+
+                if (result.IsError == true)
+                {
+                    busy = string.Join("\n", result.Content.OfType<TextContentBlock>().Select(t => t.Text));
+                }
+                else
+                {
+                    await Task.Delay(50);
+                }
+            }
+
             await pick;
 
             Assert.Contains("busy", busy);

@@ -32,13 +32,7 @@ namespace OpenCAD2D.UnitTest
         public void Dispose()
         {
             WaitingRoutines.EndAll();
-
-            try
-            {
-                Directory.Delete(_root, true);
-            }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
+            ScratchFolders.Delete(_root);
         }
 
         private string Program => Path.Combine(_root, "app");

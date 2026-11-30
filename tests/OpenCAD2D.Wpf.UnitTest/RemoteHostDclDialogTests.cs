@@ -63,7 +63,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.True(model.Open(a));
             var host = new CadAppRemoteHost(model, () => "test", Dispatcher.CurrentDispatcher);
             string files = Path.Combine(_folder.FullPath, "remote");
-            var server = new CadRemoteServer(host, host, files, "dcl");
+            var server = new CadRemoteServer(host, host, files, "dcl-" + Guid.NewGuid().ToString("N").Substring(0, 8));
             server.Start();
             return (model, host, server, files);
         }

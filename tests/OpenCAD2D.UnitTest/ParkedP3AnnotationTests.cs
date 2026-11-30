@@ -14,8 +14,12 @@ namespace OpenCAD2D.UnitTest
     /// a data link's formulas when its rows and columns move, the cells of a deleted cell style, exponent literals in
     /// fields and formulas. Each expected text is what AutoCAD 2021 gave in accoreconsole for the same input.
     /// </summary>
-    public class ParkedP3AnnotationTests
+    public class ParkedP3AnnotationTests : IDisposable
     {
+        private readonly ScratchFolders _scratch = new ScratchFolders();
+
+        public void Dispose() => _scratch.Dispose();
+
         private static readonly DateTime Moment = new DateTime(2026, 11, 17, 3, 21, 5);
         private static readonly CultureInfo English = CultureInfo.InvariantCulture;
 
@@ -182,7 +186,7 @@ namespace OpenCAD2D.UnitTest
 
         // 2: data links move the formulas
 
-        private static CadDocument LinkedTable(
+        private CadDocument LinkedTable(
             int rows,
             int columns,
             string csv,
@@ -192,8 +196,7 @@ namespace OpenCAD2D.UnitTest
             out string file
         )
         {
-            string folder = Path.Combine(Path.GetTempPath(), "gh-p3-" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(folder);
+            string folder = _scratch.Make("gh-p3-");
             file = Path.Combine(folder, "parts.csv");
             File.WriteAllText(file, csv);
             var database = new DxfDatabase("AC1032");

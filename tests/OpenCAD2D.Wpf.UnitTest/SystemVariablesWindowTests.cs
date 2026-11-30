@@ -2,9 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Xunit;
@@ -573,6 +575,83 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             Assert.Equal(1, asked);
             Assert.Equal("LTSCALE = 1.0000", dialog.CopyText);
+        }
+
+        [DllImport("user32.dll")]
+        private static extern bool GetKeyboardState(byte[] keys);
+
+        [DllImport("user32.dll")]
+        private static extern bool SetKeyboardState(byte[] keys);
+
+        /// <summary>Stands in for the presentation source a real key press comes from.</summary>
+        private sealed class StandInSource : PresentationSource
+        {
+            public override Visual RootVisual { get; set; }
+
+            public override bool IsDisposed => false;
+
+            protected override CompositionTarget GetCompositionTargetCore() => null;
+        }
+
+        /// <summary>Presses the key down on the list of the window with Ctrl held or not, as the thread's keyboard state says it.</summary>
+        private static bool Press(ListBox list, Key key, bool control)
+        {
+            var state = new byte[256];
+            Assert.True(GetKeyboardState(state));
+            byte[] before = (byte[])state.Clone();
+
+            try
+            {
+                state[0x11] = state[0xA2] = control ? (byte)0x80 : (byte)0;
+                Assert.True(SetKeyboardState(state));
+                var args = new KeyEventArgs(Keyboard.PrimaryDevice, new StandInSource(), 0, key)
+                {
+                    RoutedEvent = Keyboard.PreviewKeyDownEvent,
+                };
+                list.RaiseEvent(args);
+                return args.Handled;
+            }
+            finally
+            {
+                SetKeyboardState(before);
+            }
+        }
+
+        [Fact]
+        public void CtrlCOnTheListOfTheWindow_PutsNameAndValueOnTheClipboardGiven_AndCWithNoCtrlPutsNothing()
+        {
+            MainViewModel model = Opened();
+            SystemVariablesViewModel dialog = Shown(model);
+            var copied = new List<string>();
+            bool plainHandled = true;
+            bool ctrlHandled = false;
+
+            OnSta(() =>
+            {
+                var window = new SystemVariablesWindow(dialog)
+                {
+                    WriteClipboardText = text =>
+                    {
+                        copied.Add(text);
+                        return true;
+                    },
+                };
+                FrameworkElement root = window.Body;
+                window.Content = null;
+                root.DataContext = dialog;
+                root.Measure(new Size(900, 560));
+                root.Arrange(new Rect(0, 0, 900, 560));
+                root.UpdateLayout();
+                ListBox list = Descendants(root).OfType<ListBox>().Single();
+                Row(dialog, "LTSCALE");
+
+                plainHandled = Press(list, Key.C, false);
+                ctrlHandled = Press(list, Key.C, true);
+            });
+
+            Assert.False(plainHandled);
+            Assert.True(ctrlHandled);
+            Assert.Equal("LTSCALE = 1.0000", Assert.Single(copied));
         }
 
         [Fact]

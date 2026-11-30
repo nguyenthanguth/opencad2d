@@ -92,9 +92,18 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     build, Mcp 433 green); MERGED 02:40.
     Left: -TEXT / -MTEXT not registered (check AutoCAD 2021 before adding); app feeds a whole line at any String
     prompt, scripts/MCP only where TakesSpaces.
-  - (running) review2/V14 fixer in .claude/worktrees/V14 (main eb6da877), findings .claude/tmp/review2/V14.md.
-  - (running) review2/V15 fixer in .claude/worktrees/V15 (main ddc8d746), findings .claude/tmp/review2/V15.md.
-  - next: review + merge V13, V14, V15 when green;
+  - review2/V14 07701efa DONE by the fixer 02:30 (5 of 5; guide numbers test added, PyStubs tests now load
+    Rendering; full check green on main eb6da877); review: Medium regression (by-path tool import now inside the
+    first item's timeout) + 2 Low docs -> (running) fixer round 2 + merge main + full check.
+  - review2/V15 8432adbe DONE by the fixer 03:00 (6 of 6; full check green but one flake:
+    SettingsFileNotOpenedTests.ASettingsFileHeldForAMomentAtLoad... got Point, rerun 3/3 green -> make it robust);
+    DECIDED: installer writes the samples as they ship (onlyifdoesntexist dropped, docs say copy a sample to change
+    it); review: fit to merge; MERGED 03:20 over V13 (CHANGELOG union: build, Mcp, Plugins, data link/settings,
+    sysvar/Remote host tests green).
+  - review2/V13 MERGED 02:40 as 8ccdee71.
+  - (running) fix/tiled-viewports in .claude/worktrees/tiled (main 8ccdee71): Tiled model viewports items 2
+    (selection in every tile) and 3 (tiles keep their views). Item 1 (preview icons) waits for the design.
+  - next: review + merge V14, V15 when green; design the 12 viewport pictures;
     then viewport-config, U1-U10.
 - [ ] Review 2 of the whole repository (the maintainer, 2026-11-30), after the System Variables window and the Text
       Window are merged. The same areas as the first review (R1-R15, see `git show 3e44ef92:PROGRESS.md`), each a

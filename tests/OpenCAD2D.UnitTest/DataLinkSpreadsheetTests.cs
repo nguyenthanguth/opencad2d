@@ -12,14 +12,13 @@ namespace OpenCAD2D.UnitTest
     /// number, comma separated files, and .xlsx workbooks built in code (shared strings, a style with a percent, a date and a
     /// fill, a named range) read back with their values, written new, and written into without touching the rest.
     /// </summary>
-    public sealed class DataLinkSpreadsheetTests
+    public sealed class DataLinkSpreadsheetTests : IDisposable
     {
-        private static string Folder()
-        {
-            string folder = Path.Combine(Path.GetTempPath(), "gh-dl-" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(folder);
-            return folder;
-        }
+        private readonly ScratchFolders _scratch = new ScratchFolders();
+
+        public void Dispose() => _scratch.Dispose();
+
+        private string Folder() => _scratch.Make("gh-dl-");
 
         /// <summary>
         /// A workbook of two sheets as a program other than Excel writes one: Parts has shared strings, a whole number, a
