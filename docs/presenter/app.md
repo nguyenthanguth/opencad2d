@@ -973,7 +973,7 @@ one the owner only lets move, open the Hatch Editor over the free one.
 As in AutoCAD, a letter typed with the canvas holding the keyboard goes to the command line, so a command can be typed with no
 click on the canvas first. The canvas takes the keyboard when a drawing is made (NEW), opened or switched to (a tab or a row of
 DRAWINGS), from whatever held it last, a button or the list of drawings; it does not take it from a box the user is typing in
-(the command line, a value of Properties, a combo box). It also takes it when the window is activated again, after a dialog
+(the command line, a value of Properties, a combo box, the in-place editor of MTEXT, TEXT and table cells). It also takes it when the window is activated again, after a dialog
 closes or the user comes back from another program, and when the application menu closes, but only where nothing holds the keyboard,
 so a box left half typed is left as it was. Where the keyboard has left the window for a moment but the window still remembers a
 box typed in as its focused one (the command line, say), that box keeps it and the canvas does not take it, unless the box is hidden
@@ -989,8 +989,10 @@ one of its elements as focused. Activating the window and closing the applicatio
 
 The main window opens where it was closed: its size and place, and whether it was maximised. It is kept in the settings file
 as `mainWindow` when the window closes, a close the user cancels at the
-question about unsaved drawings keeping nothing. The settings file is written on every close, as AutoCAD writes its profile on exit, so
-a hand edit made while the app runs is overwritten. The rectangle is the one the window has when not maximised, so a window
+question about unsaved drawings keeping nothing. The settings file is written on every close, as AutoCAD writes its profile on exit,
+but only its `mainWindow` is changed: the file is read again at the close, so a setting another running copy of OpenCAD2D saved (a
+second one started from the Start menu, a hand edit made while the app runs) stays. Where there is no file yet, the settings in use
+are written. The rectangle is the one the window has when not maximised, so a window
 closed maximised comes back maximised and, restored, to its old size; it is in pixels of the whole screen (all monitors side by
 side, so a monitor left of the main one has negative values), with the system scale it stood at (1 at 96 dpi, 1.5 at 144: the app is system-DPI aware, so the one
 scale holds on every monitor), which keeps its size the same in device-independent units where the Windows scale has changed since. A file with no `mainWindow`, or one

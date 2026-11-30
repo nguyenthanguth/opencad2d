@@ -351,6 +351,30 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void AClosing_ChangesOnlyTheWindowPlacement_SoWhatAnotherRunningCopySavedSurvives()
+        {
+            string path = Path.Combine(_folder.FullPath, "settings.json");
+            new GlobalSettings { Grid = false }.Save(path);
+            var model = new MainViewModel { SettingsPath = path };
+            model.ApplySettings(GlobalSettings.Load(path));
+
+            // A second copy of the app, started after the first, saves a setting while the first keeps running.
+            GlobalSettings other = GlobalSettings.Load(path);
+            other.Grid = true;
+            other.Save(path);
+
+            var placement = new CadWindowPlacement(120, 90, 1400, 900, true, 1.0);
+            CadWindowPlacer.OnClosing(model, new CancelEventArgs(), () => placement);
+
+            GlobalSettings read = GlobalSettings.Load(path);
+            Assert.True(read.Grid);
+            Assert.NotNull(read.MainWindow);
+            Assert.Equal(1400, read.MainWindow.Width);
+            Assert.True(read.MainWindow.IsMaximized);
+            Assert.Same(placement, model.Settings.MainWindow);
+        }
+
+        [Fact]
         public void TheAppWindowMadeMaximisedBeforeItIsShown_KeepsItsWorkspaceSevenPixelsInAtLoaded()
         {
             OnSta(() =>

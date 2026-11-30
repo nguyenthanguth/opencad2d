@@ -4,6 +4,13 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** The in-place editor of MTEXT, TEXT and table cells keeps the keyboard when the window is activated again (Alt+Tab
+  back to it, a drawing handed over from Explorer while it is open): the canvas took the keyboard from it for a moment, so the
+  next letters went to the command line and started commands.
+- **FIXED.** Closing one OpenCAD2D no longer writes its start-time copy of the settings over what a second running OpenCAD2D saved:
+  the close reads the settings file again and changes only the window's place (`mainWindow`).
+- **FIXED.** A screenshot run no longer removes the `ScreenshotSettings` and Python folders of a process that still runs once
+  they are a day old (a host that stays up for days); only a folder not named by a process id goes by age.
 - **FIXED.** AutoLISP `entmod` and `entdel` leave an object on a locked layer alone, as AutoCAD 2021 does (checked in its console):
   both give `nil`, and `entmod` no longer makes the layer it names (a routine over `(ssget "X")` used to edit or erase what the
   user had locked; `entmake` there still works). `entmod` of a DIMENSION whose picture cannot be drawn (`14` set equal to `13`, a

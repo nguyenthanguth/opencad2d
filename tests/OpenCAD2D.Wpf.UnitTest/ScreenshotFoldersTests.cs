@@ -1,4 +1,6 @@
 using System;
+using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using Xunit;
@@ -56,6 +58,43 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.Empty(Names(temporary, "ScreenshotSettings"));
                 // The copy of a plugin a process loaded stays locked until it ends: the next screenshot removes it.
                 Assert.True(Names(temporary, "ScreenshotPlugins").Length <= 1);
+            }
+        }
+
+        [Fact]
+        public void TheFolderOfAProcessThatRuns_IsLeftToIt_HoweverOldItsLastWriteTime()
+        {
+            var start = new ProcessStartInfo("ping.exe", "-n 60 127.0.0.1")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+            };
+
+            using (Process live = Process.Start(start))
+            {
+                string alive = Path.Combine(Kept("ScreenshotSettings"), live.Id.ToString(CultureInfo.InvariantCulture));
+
+                try
+                {
+                    Directory.CreateDirectory(alive);
+                    File.WriteAllText(Path.Combine(alive, "settings.json"), "{}");
+                    Directory.SetLastWriteTimeUtc(alive, DateTime.UtcNow.AddDays(-2));
+
+                    CadAppHost.CleanScreenshotFolders();
+
+                    Assert.True(Directory.Exists(alive), alive + " of a running process was removed.");
+                }
+                finally
+                {
+                    live.Kill();
+                    live.WaitForExit();
+
+                    if (Directory.Exists(alive))
+                    {
+                        Directory.Delete(alive, true);
+                    }
+                }
             }
         }
 
