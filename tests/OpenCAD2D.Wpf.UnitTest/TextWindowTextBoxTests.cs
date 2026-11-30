@@ -580,6 +580,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             long openMs = 0;
             long burstMs = 0;
             long oneByOneMs = 0;
+            long replacedMs = 0;
             TextWindowTextBoxTests.OnSta(() =>
             {
                 // The first window of a process loads the XAML and the theme, about a second; it is not what is timed.
@@ -619,6 +620,18 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                     oneByOneMs = watch.ElapsedMilliseconds;
                     Assert.True(host.IsAtEnd);
+
+                    // A hundred answers to a LISP get-function, each making the last line longer.
+                    watch.Restart();
+
+                    for (int i = 0; i < 100; i++)
+                    {
+                        model.History[model.History.Count - 1] += " " + i;
+                        host.Settle();
+                    }
+
+                    replacedMs = watch.ElapsedMilliseconds;
+                    Assert.True(host.IsAtEnd);
                     Assert.Equal(string.Join(Environment.NewLine, model.History), host.Box.Text);
                 }
             });
@@ -630,12 +643,15 @@ namespace OpenCAD2D.Wpf.UnitTest
                 + burstMs
                 + " ms, 100 one by one "
                 + oneByOneMs
+                + " ms, 100 replaced "
+                + replacedMs
                 + " ms"
                 + (listening ? " (a UI Automation client was listening)" : string.Empty);
             Console.WriteLine("text window: " + said);
             Assert.True(openMs < 2000, "Opening took " + openMs + " ms: " + said);
             Assert.True(burstMs < 2000, "A run of lines took " + burstMs + " ms: " + said);
             Assert.True(oneByOneMs < 5000, "Lines one by one took " + oneByOneMs + " ms: " + said);
+            Assert.True(replacedMs < 5000, "A hundred replaced lines took " + replacedMs + " ms: " + said);
         }
     }
 }

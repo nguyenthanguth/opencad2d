@@ -81,6 +81,7 @@
                 x:Name="History"
                 IsReadOnly="True"
                 IsReadOnlyCaretVisible="True"
+                IsUndoEnabled="False"
                 IsInactiveSelectionHighlightEnabled="True"
                 TextWrapping="NoWrap"
                 HorizontalScrollBarVisibility="Auto"

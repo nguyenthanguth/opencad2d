@@ -10292,6 +10292,7 @@ widths are those of the content: no panel has a floor of its own.
                                         x:Name="HistoryBox"
                                         IsReadOnly="True"
                                         IsReadOnlyCaretVisible="False"
+                                        IsUndoEnabled="False"
                                         TextWrapping="NoWrap"
                                         HorizontalScrollBarVisibility="Hidden"
                                         VerticalScrollBarVisibility="Auto"

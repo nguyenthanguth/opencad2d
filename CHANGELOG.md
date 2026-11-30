@@ -4,8 +4,8 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
-- **NEW.** The command history is capped as AutoCAD 2021's is (checked in its window: after 6 000 lines were written, COPYHIST
-  gave the last 400): past the last 400 lines the oldest go, from the one history the command line, the text window and Copy
+- **NEW.** The command history is capped as AutoCAD 2021's is (checked in its window: after 6 000 numbered lines were written,
+  COPYHIST gave 400 lines, the first numbered 5602, the last two being what the loop and the command themselves wrote): past the last 400 lines the oldest go, from the one history the command line, the text window and Copy
   History share, where it grew without end (10 000 lines of a long run were all kept, and a text window opened on them took
   0.4 s). AutoCAD has no setting for the number; Global settings > Canvas and cursor > Input has one, Command history kept
   (50 to 100 000, 400 by default; a settings file saved before it reads as 400), and lowering it takes the extra lines off at

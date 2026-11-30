@@ -590,7 +590,8 @@ AutoComplete works at the Command prompt only. AutoCAD 2021's help (Input Search
 list, Searching for Named Objects) describes no completion at the prompts of a running command, so none is offered there.
 
 The command history is kept to the last 400 lines, as AutoCAD 2021 keeps it (checked in its console and window: after
-6 000 lines were written, COPYHIST gave the last 400, the first of them the line 5602). AutoCAD has no setting for the number;
+6 000 numbered lines were written, COPYHIST gave 400 lines: the 398 numbered 5602 to 5999, and the two the loop's answer and
+the command itself wrote after them, so the count is of lines of the history, whatever wrote them). AutoCAD has no setting for the number;
 Global settings > Canvas and cursor > Input has one, Command history kept (`input` › `historyKept`, 50 to 100 000, 400 by
 default; a file saved before it existed reads as 400). It is the one history the command line, the text window and Copy
 History share: as new lines come the oldest go, and where a window shows them they are taken off the top of its text in place,

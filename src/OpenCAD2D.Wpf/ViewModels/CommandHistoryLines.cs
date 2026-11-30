@@ -55,10 +55,7 @@ namespace OpenCAD2D.Wpf
             CheckReentrancy();
             List<string> removed = Items.Take(count).ToList();
 
-            for (int i = 0; i < count; i++)
-            {
-                Items.RemoveAt(0);
-            }
+            ((List<string>)Items).RemoveRange(0, count);
 
             OnPropertyChanged(new PropertyChangedEventArgs(nameof(Count)));
             OnPropertyChanged(new PropertyChangedEventArgs("Item[]"));

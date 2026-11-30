@@ -352,6 +352,34 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void NeitherBox_KeepsAnUndoStack_ForItWouldHoldEveryLineThatWasEverInTheText()
+        {
+            MainViewModel model = Model(1000);
+            Say(model, 0, 300);
+
+            OnSta(() =>
+            {
+                using (var host = new TextWindowTextBoxTests.Hosted(model.History))
+                {
+                    host.Settle();
+                    Say(model, 300, 320);
+                    Keep(model, 100);
+                    host.Settle();
+
+                    Assert.False(host.Box.IsUndoEnabled);
+                    Assert.False(host.Box.CanUndo);
+                }
+
+                var workspace = new CadWorkspace { DataContext = model };
+                TextBox history = workspace.HistoryText;
+                Say(model, 320, 330);
+                Keep(model, 60);
+                Assert.False(history.IsUndoEnabled);
+                Assert.False(history.CanUndo);
+            });
+        }
+
+        [Fact]
         public void TheHistoryAboveTheCommandLine_TakesTheTopLinesOffInPlace_KeepingTheSelection()
         {
             MainViewModel model = Model(1000);
@@ -414,6 +442,26 @@ namespace OpenCAD2D.Wpf.UnitTest
         private readonly TestFolder _folder = new TestFolder();
 
         public void Dispose() => _folder.Dispose();
+
+        [Fact]
+        [Trait("Category", "Timing")]
+        public void TakingTheOldestOffAHistoryOfAHundredThousandLines_IsOneMove_NotOnePerLine()
+        {
+            var lines = new CommandHistoryLines();
+            lines.AddRange(Enumerable.Range(0, 100000).Select(i => "Line " + i).ToList());
+            NotifyCollectionChangedEventArgs seen = null;
+            lines.CollectionChanged += (s, e) => seen = e;
+
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            lines.RemoveFirst(99950);
+            long ms = watch.ElapsedMilliseconds;
+
+            Console.WriteLine("cap: 99 950 of 100 000 lines off the top " + ms + " ms");
+            Assert.Equal(50, lines.Count);
+            Assert.Equal("Line 99950", lines[0]);
+            Assert.Equal(99950, seen.OldItems.Count);
+            Assert.True(ms < 100, "Taking 99 950 lines off took " + ms + " ms.");
+        }
 
         [Fact]
         [Trait("Category", "Timing")]
