@@ -94,7 +94,8 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     prompt, scripts/MCP only where TakesSpaces.
   - review2/V14 07701efa DONE by the fixer 02:30 (5 of 5; guide numbers test added, PyStubs tests now load
     Rendering; full check green on main eb6da877); review: Medium regression (by-path tool import now inside the
-    first item's timeout) + 2 Low docs -> (running) fixer round 2 + merge main + full check.
+    first item's timeout) + 2 Low docs -> round 2 7ff47277 (Lazy resolved once at worker start), full check green
+    on main 8ccdee71; MERGED 04:35 (CHANGELOG union; build, PyStubs 77 green).
   - review2/V15 8432adbe DONE by the fixer 03:00 (6 of 6; full check green but one flake:
     SettingsFileNotOpenedTests.ASettingsFileHeldForAMomentAtLoad... got Point, rerun 3/3 green -> fixed 03:30: the
     holder is let go by a thread of its own at Highest after 100 ms, not a pool timer);
@@ -112,8 +113,8 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
   - Item 1 designed 03:50: board ViewportConfigList.dc.html in the app UI artifact (v237), twelve pictures from the
     tile list in .claude/tmp/vpicons/gen.py (AutoCAD: Four: Right = large tile left, three narrow right).
     (running) feat/vports-list in .claude/worktrees/vplist (main 826d0520): the list with pictures + -VPORTS 4 R/L.
-  - next: review + merge V14, V15 when green; design the 12 viewport pictures;
-    then viewport-config, U1-U10.
+  - (running) UI review U1 (Home tab) -> .claude/tmp/review-ui/U1.md.
+  - next: merge V14 and vports-list when green and reviewed; UI review U2-U10 (2-3 at once), then fixers.
 - [ ] Review 2 of the whole repository (the maintainer, 2026-11-30), after the System Variables window and the Text
       Window are merged. The same areas as the first review (R1-R15, see `git show 3e44ef92:PROGRESS.md`), each a
       read-only reviewer with .claude/gk/leader/review-brief.md writing .claude/tmp/review2/Vn.md, then a fixer per

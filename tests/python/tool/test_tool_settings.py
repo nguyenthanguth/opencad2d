@@ -221,3 +221,46 @@ def test_a_finder_that_reads_a_setting_is_answered_while_a_command_of_the_tool_w
     assert server.send("escape") == "DONE"
     tool.send({"op": "cancel", "run": run})
     assert tool.receive("ended")["run"] == run
+
+
+WORKERS = '''
+import sys
+from opencad2d.cad import command, setting
+from opencad2d.parallel import run_many
+
+HEIGHT = setting("textHeight")
+
+def scaled(item, seed):
+    return item * HEIGHT
+
+@command("MANY")
+def many():
+    for options in ({"workers": 1}, {"workers": 2}, {"workers": 2, "timeout": 120.0}):
+        outcomes = run_many(scaled, [1, 2], **options)
+        print("many", options, [o.value for o in outcomes], [o.error for o in outcomes], file=sys.stderr)
+'''
+
+
+@pytest.mark.parametrize("folder", ["Circles", "Stairs.v2"])
+def test_a_tool_that_reads_a_setting_at_import_gives_it_in_the_workers_of_run_many_with_or_without_a_timeout(
+    start_tool: Started,
+    tool_folder: Make,
+    declared: Callable[[], tuple[str, str]],
+    run_command: Run,
+    drawing: Any,
+    folder: str,
+) -> None:
+    pipe, token = declared()
+    tool, _, _ = start_tool(
+        tool_folder(folder, WORKERS), {"OPENCAD2D_TOOL_PIPE": pipe, "OPENCAD2D_TOOL_TOKEN": token}
+    )
+    tool.receive("ready")
+
+    run_command(tool, "MANY", token)
+
+    tool.receive("ended", timeout=240.0)
+    assert tool.stderr == [
+        "many {'workers': 1} [2.5, 5.0] [None, None]",
+        "many {'workers': 2} [2.5, 5.0] [None, None]",
+        "many {'workers': 2, 'timeout': 120.0} [2.5, 5.0] [None, None]",
+    ]

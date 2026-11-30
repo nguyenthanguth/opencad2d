@@ -12,6 +12,16 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   AutoCAD; the other tiles showed it in the active tile only. The other tiles take it from the canvas as it draws, with the same
   wait after a slow pass: a selection of 5 000 lines in a drawing of 100 000 costs the two other tiles 16 ms against 10 ms with
   nothing selected.
+- **FIXED.** `run_many` with `workers` above 1 (or a `timeout`) from a Python tool whose module reads `setting("...")` at the top
+  failed every item: the worker imports the tool again, where `setting` raised "works inside OpenCAD2D only", so the pool
+  broke (`BrokenProcessPool`) or no worker became ready (`WorkerStartError`) and the real cause was only in the app's log. A worker
+  now reads and sets the tool's settings over the channel it inherits (`[2.5, 5.0]` for `item * setting("textHeight")` over
+  `[1, 2]`), and a tool folder imported by its path (a name with a dot, or one like a loaded module) that fails to import in a worker is the `error` of each item, with its own message and outside the `timeout` (a folder imported by name still breaks the pool on an import error).
+- **FIXED.** An item of `run_many` run in a pool whose value the caller could not rebuild reported `seconds == 0.0`; it keeps
+  the time it ran, as it does with a `timeout`.
+- **FIXED.** The Python guide named the namespaces `GeometryHelper.Cad` and `GeometryHelper.Cad.Remote` (now `OpenCAD2D` and
+  `OpenCAD2D.Remote`) and the stubs' member count was 19 547 (now 19 552); the PyStubs tests check the guide's numbers against
+  the generator's report. The DrawRandom sample's arc comment said 30 to 300 degrees where the sweep is 30 to 180.
 - **FIXED.** MCP `run_command` on a drawing file split every line into words, so the text of a prompt that takes spaces came in
   pieces: `Room 101` typed on its own line at the text prompt of `TEXT` made two texts, `Room` and `101` (an attribute value,
   `ATTEDIT` and `getstring` with spaces the same). The line goes in as a script takes it: the words one at a time, a prompt for

@@ -617,7 +617,7 @@ set_setting("textHeight", 0.05)           # ValueError: The setting Text height 
 checks the value by the setting's own rules, the words a C# property of the plugin is refused in. Both work at import, in a command
 and in a snap finder, in a run or out of one, and answer on the channel of the tools with no help of the window thread, so a finder
 can read a setting while the window waits for it. A name the tool does not declare, and a value the setting refuses, raise
-`ValueError` with the app's words and change nothing; both raise `RuntimeError` in a process that is no tool.
+`ValueError` with the app's words and change nothing; both raise `RuntimeError` in a process that is no tool and was not started by one (a worker of `run_many` is).
 
 A value is kept in the settings file by the tool's name and the setting's, `Circles/textHeight=4` among the `pluginSettings`
 lines, in the invariant culture; a value equal to the default takes its line away. A tool never set keeps its defaults. Load/Unload

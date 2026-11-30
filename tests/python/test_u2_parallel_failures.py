@@ -27,3 +27,11 @@ def test_an_item_that_calls_sys_exit_is_that_items_error_in_every_mode_and_the_o
     assert [o.ok for o in outcomes] == [True, False, True]
     assert [o.value for o in outcomes if o.ok] == [0, 2]
     assert outcomes[1].error is not None and "SystemExit" in outcomes[1].error
+
+
+@pytest.mark.parametrize("timeout", [None, 60.0])
+def test_a_value_the_parent_cannot_rebuild_keeps_the_seconds_it_took_in_every_mode(timeout: float | None) -> None:
+    outcomes = run_many(work.stubborn_after_a_sleep, [0, 1, 2], workers=2, timeout=timeout)
+
+    assert outcomes[1].error is not None and "cannot be rebuilt" in outcomes[1].error
+    assert outcomes[1].seconds >= 0.2

@@ -183,7 +183,7 @@ namespace DrawRandom
                 case 1:
                     return new DxfCircle(centre, GeoVector3.ZAxis, radius);
 
-                case 2: // ARC: from a random angle, counter-clockwise by 30 to 300 degrees (the angles are radians).
+                case 2: // ARC: from a random angle, counter-clockwise by 30 to 180 degrees (the angles are radians).
                     double start = 2.0 * Math.PI * random.NextDouble();
                     double sweep = Math.PI * (1.0 / 6.0 + 5.0 / 6.0 * random.NextDouble());
                     return new DxfArc(centre, radius, start, (start + sweep) % (2.0 * Math.PI));

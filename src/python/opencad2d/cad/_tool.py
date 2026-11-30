@@ -14,6 +14,7 @@ from __future__ import annotations
 import importlib
 import io
 import math
+import os
 import threading
 import traceback
 from collections.abc import Callable, Iterable, Sequence
@@ -145,6 +146,12 @@ def in_tool() -> bool:
     return runtime is not None
 
 
+def has_tool_channel() -> bool:
+    """Say whether this process may reach the channel of the tools: it is a tool, or it was started by one and inherited the pipe
+    and the token (a worker of ``run_many``), which is enough to read and set the tool's settings."""
+    return runtime is not None or bool(os.environ.get("OPENCAD2D_TOOL_PIPE") and os.environ.get("OPENCAD2D_TOOL_TOKEN"))
+
+
 _finder = threading.local()
 """Set on the thread that answers snap questions: a finder works on what it is given, never in the run of a command."""
 
@@ -255,10 +262,21 @@ def _refused(error: Any) -> ValueError:
     return ValueError(str(error.Message))
 
 
+_worker_app: Any = None
+"""The connection a process that is no tool but was started by one asks settings on, made at the first."""
+
+
 def _setting_app() -> Any:
     """The connection a setting is asked on: the runtime's own, or, on the thread of the snap finders, one of that thread's own,
-    for the runtime's connection is held while a command of the tool waits at a prompt and a finder must not wait for the user."""
-    assert runtime is not None
+    for the runtime's connection is held while a command of the tool waits at a prompt and a finder must not wait for the user.
+    In a worker of ``run_many``, which has no runtime, it is one connection on the channel of the tools made once."""
+    global _worker_app
+    if runtime is None:
+        if _worker_app is None:
+            _worker_app = tool_channel()
+        if _worker_app is None:
+            raise RuntimeError("setting works inside OpenCAD2D only")
+        return _worker_app
     if not getattr(_finder, "active", False):
         return runtime.app
     app = getattr(_finder, "app", None)
@@ -277,7 +295,6 @@ def get_setting(name: str) -> Any:
 
 def put_setting(name: str, value: object) -> None:
     """Sets a setting of this tool through the app, which checks it by the setting's own rules."""
-    assert runtime is not None
     if value is not None and not isinstance(value, (bool, int, float, str)):
         raise TypeError(f"A setting is a number, a whole number, a bool or text, not {type(value).__name__}.")
     # A Python int would reach the app as a PyInt it cannot read, so each kind is made the .NET value it is.

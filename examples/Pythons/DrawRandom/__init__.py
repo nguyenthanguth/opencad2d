@@ -62,7 +62,7 @@ def make(drawing: Drawing, rng: random.Random, x: float, y: float, width: float,
             drawing.add_line((x, y + height), (x + width, y), **look)
     elif kind == 1:
         drawing.add_circle(centre, radius, **look)
-    elif kind == 2:  # ARC: from a random angle, counter-clockwise by 30 to 300 degrees (the angles are radians).
+    elif kind == 2:  # ARC: from a random angle, counter-clockwise by 30 to 180 degrees (the angles are radians).
         start = rng.uniform(0.0, 2.0 * math.pi)
         sweep = rng.uniform(math.pi / 6.0, math.pi)
         drawing.add_arc(centre, radius, start, (start + sweep) % (2.0 * math.pi), **look)
