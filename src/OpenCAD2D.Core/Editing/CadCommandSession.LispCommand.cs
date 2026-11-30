@@ -140,7 +140,7 @@ namespace OpenCAD2D
                 if (_history.Count > mark)
                 {
                     string last = _history[_history.Count - 1];
-                    _history.RemoveRange(mark, _history.Count - mark);
+                    TakeBackHistory(mark, _history.Count - mark);
 
                     // A refused argument ends the line of the call, and its words come under it.
                     if (muted && fed == LispFeed.Refused)
@@ -326,7 +326,7 @@ namespace OpenCAD2D
             // The form typed at the prompt wrote that prompt already, as the first line of what the argument answers.
             if (typed && _history.Count > mark && _history[mark] == promptText)
             {
-                _history.RemoveAt(mark);
+                TakeBackHistory(mark, 1);
             }
 
             // "0 found" is the answer of "Select objects:", not a refusal; the prompt is asked again with nothing wrong.
@@ -551,7 +551,7 @@ namespace OpenCAD2D
             }
 
             string last = _history[_history.Count - 1];
-            _history.RemoveAt(_history.Count - 1);
+            TakeBackHistory(_history.Count - 1, 1);
             _lispPrefix = last + " ";
             Changed();
         }

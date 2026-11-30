@@ -41,6 +41,32 @@ namespace OpenCAD2D.Wpf
             );
         }
 
+        /// <summary>Takes the newest lines off, in one <see cref="NotifyCollectionChangedAction.Remove"/> for all of them.</summary>
+        /// <param name="count">How many; none or less for nothing, no more than there are.</param>
+        /// <returns>How many were taken off.</returns>
+        internal int RemoveLast(int count)
+        {
+            count = System.Math.Min(count, Count);
+
+            if (count <= 0)
+            {
+                return 0;
+            }
+
+            CheckReentrancy();
+            int first = Count - count;
+            List<string> removed = Items.Skip(first).ToList();
+
+            ((List<string>)Items).RemoveRange(first, count);
+
+            OnPropertyChanged(new PropertyChangedEventArgs(nameof(Count)));
+            OnPropertyChanged(new PropertyChangedEventArgs("Item[]"));
+            OnCollectionChanged(
+                new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Remove, removed, first)
+            );
+            return count;
+        }
+
         /// <summary>Takes the oldest lines off, the lines kept moving up.</summary>
         /// <param name="count">How many; none or less for nothing, no more than there are.</param>
         internal void RemoveFirst(int count)

@@ -33,7 +33,10 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     fixer: tests for HPLAYER/ANGBASE Set with the box unchanged; angle/point boxes still rounded.
   - fix/text-window MERGED 22:20 as 7bf49c4d (full check green; python timeout and Remote flake rerun green).
   - review2/V9 1f4bee15 DONE by the fixer 22:45 (4 of 4, full check green, on main 7bf49c4d); review: fit to merge,
-    Low: tail take-back rebuilds both history views (selection lost), HistoryAdded doc -> (running) fixer round 2.
+    Low: tail take-back rebuilds both history views (selection lost), HistoryAdded doc -> round 2 61e56afc
+    (TryRemoveTail in place, 1000-call CMDECHO 0 routine 5.0 s -> ~3.8 s), full check green on main 7bf49c4d;
+    MERGED 00:30 over V6+V7+V8 (CHANGELOG-only overlap: build, Wpf history/sysvar, LISP, Remote tests green).
+    Left: window sync per PromptChanged still lays out the box per (command) in a CMDECHO 0 routine.
     Decided: a Recent Input item clicked at another prompt feeds nothing.
   - V9 review DONE 16:40: Medium 1 (CMDECHO 0 echoes shown, routine lines lost, SyncHistory early return), Low 3
     (REVCLOUD lengths written back, OpenDocument doc, Recent Input by position); .claude/tmp/review2/V9.md. Fixer
@@ -69,7 +72,8 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
   - review2/V5 review 23:40: not yet (Medium regression: -PLOT Window of another space mapped through the current
     viewport; Low: second-corner base, typed-then-@ turned by twist; WIP commit, no full check) -> (running) fixer
     round 3 + clean commit + merge main + full check.
-  - next: merge V8, V9, V5 when green; then fixers V10 (now V7 is in), V11, V12, V13, V14, V15 (2-3 at once);
+  - (running) review2/V10 fixer in .claude/worktrees/V10 (main 680b0958), findings .claude/tmp/review2/V10.md.
+  - next: merge V9, V5 when green; then fixers V11, V12, V13, V14, V15 (2-3 at once);
     then viewport-config, U1-U10.
 - [ ] Review 2 of the whole repository (the maintainer, 2026-11-30), after the System Variables window and the Text
       Window are merged. The same areas as the first review (R1-R15, see `git show 3e44ef92:PROGRESS.md`), each a

@@ -120,6 +120,17 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
+            // The newest lines taken off, as the session takes back what CMDECHO 0 hides: off the end of the text, in place.
+            if (
+                e.Action == NotifyCollectionChangedAction.Remove
+                && !_historyShowsWelcome
+                && e.OldStartingIndex == _model.History.Count
+                && CadReadOnlyText.TryRemoveTail(HistoryBox, _model.History, e.OldItems.Cast<string>().ToList())
+            )
+            {
+                return;
+            }
+
             if (e.Action != NotifyCollectionChangedAction.Add || e.NewItems == null)
             {
                 FillHistory();

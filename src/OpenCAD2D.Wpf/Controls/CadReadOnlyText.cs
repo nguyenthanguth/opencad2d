@@ -10,7 +10,7 @@ using System.Windows.Threading;
 namespace OpenCAD2D.Wpf
 {
     /// <summary>
-    /// Changes a line, or takes the oldest lines off the top, in the text of a read-only box that shows a list of lines (the
+    /// Changes a line, or takes the oldest lines off the top or the newest off the end, in the text of a read-only box that shows a list of lines (the
     /// history of the command line and the text window) without setting the whole text again, which would drop the reader's selection, send the view to the top and cost
     /// a pass over every line (83 ms at 10 000 lines, 842 ms at 100 000, for each answer a LISP get-function gives).
     /// </summary>
@@ -119,6 +119,65 @@ namespace OpenCAD2D.Wpf
             box.UpdateLayout();
             PutBack(box, atEnd, shifted, horizontal);
             HoldCaretScroll(box, atEnd, shifted, horizontal);
+            return true;
+        }
+
+        /// <summary>
+        /// Takes the newest lines off the end of the text, as the history does where the session takes back the echo lines that
+        /// CMDECHO 0 hides. The selection and the caret keep their places (a selection that reaches into the end keeps what is left, one
+        /// wholly inside it is gone and the caret stands at the new end), and the view stays where the reader had put it; at the
+        /// end it stays at the end.
+        /// </summary>
+        /// <param name="box">The box; its text is the lines joined by line breaks.</param>
+        /// <param name="lines">The lines now, those that were taken off the end already gone.</param>
+        /// <param name="removed">The lines taken off, the oldest first, as the box had them at its end.</param>
+        /// <returns>False where the end of the box was not those lines after <paramref name="lines"/> (or they were all of it), and nothing was changed.</returns>
+        internal static bool TryRemoveTail(TextBox box, IList<string> lines, IList<string> removed)
+        {
+            if (removed == null || removed.Count == 0 || lines.Count == 0)
+            {
+                return false;
+            }
+
+            // The line break that ended the last line kept, and the lines taken off after it.
+            string expected = string.Concat(removed.Select(l => Environment.NewLine + l));
+            int start = -Environment.NewLine.Length;
+
+            foreach (string line in lines)
+            {
+                start += line.Length + Environment.NewLine.Length;
+            }
+
+            int selectionStart = box.SelectionStart;
+            int selectionEnd = selectionStart + box.SelectionLength;
+            double vertical = box.VerticalOffset;
+            double horizontal = box.HorizontalOffset;
+            bool atEnd = vertical + box.ViewportHeight >= box.ExtentHeight - 1.0;
+
+            // The text of the box is looked at through the selection, a piece of it, never the whole of it; one character more than
+            // the lines taken off is asked for, and the box gives less where it ends there.
+            box.Select(start, expected.Length + 1);
+
+            if (box.SelectedText != expected)
+            {
+                box.Select(selectionStart, selectionEnd - selectionStart);
+                return false;
+            }
+
+            Overwrite(box, string.Empty);
+            int newStart = Moved(selectionStart, start, expected.Length, 0, false);
+            int newEnd = Moved(selectionEnd, start, expected.Length, 0, selectionEnd > selectionStart);
+            box.Select(newStart, newEnd - newStart);
+            // The view is put back at once only where the reader had left it somewhere else than at the end: it costs the box a
+            // layout of its text, which a routine that hides the echo of a thousand commands would ask for a thousand times, and a
+            // view at the end is followed to the new end by the window as it is for every line written.
+            if (!atEnd)
+            {
+                box.UpdateLayout();
+                PutBack(box, false, vertical, horizontal);
+            }
+
+            HoldCaretScroll(box, atEnd, vertical, horizontal);
             return true;
         }
 

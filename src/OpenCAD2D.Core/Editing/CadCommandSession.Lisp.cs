@@ -250,9 +250,22 @@ namespace OpenCAD2D
         // closes it, and the start of an evaluation forgets it.
         private int _openLine = -1;
 
-        // The first line of the history that was added to after it was written, int.MaxValue for none: a window that shows the
-        // history has the shorter line and takes the longer (TakeHistoryExtension).
+        // The first line of the history that was added to or taken back after it was written, int.MaxValue for none: a window
+        // that shows the history has the shorter line, or the line taken back, and takes what the history has now
+        // (TakeHistoryExtension).
         private int _extendedFrom = int.MaxValue;
+
+        /// <summary>
+        /// Takes lines back out of the history, as the echo and prompt lines of a command are that CMDECHO 0 hides, and tells a
+        /// window that follows the history, which may have copied them already, to take them back too (<see cref="TakeHistoryExtension"/>).
+        /// </summary>
+        /// <param name="index">The index of the first line.</param>
+        /// <param name="count">How many.</param>
+        private void TakeBackHistory(int index, int count)
+        {
+            _extendedFrom = Math.Min(_extendedFrom, index);
+            _history.RemoveRange(index, count);
+        }
 
         /// <summary>Whether the last line of the history is one a routine left open.</summary>
         private bool HasOpenLine => _openLine >= 0 && _openLine == _history.Count - 1;
@@ -315,10 +328,11 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Tells a window that follows the history which lines it already has were made longer since, once: the first of them.
-        /// A line of the history is made longer where the text of a routine is continued (<see cref="WriteLisp"/>).
+        /// Tells a window that follows the history which lines it already has were made longer or taken back since, once: the
+        /// first of them. A line of the history is made longer where the text of a routine is continued (<see cref="WriteLisp"/>),
+        /// and lines are taken back where CMDECHO 0 hides the echo of a command that was written.
         /// </summary>
-        /// <param name="index">The index of the first line made longer.</param>
+        /// <param name="index">The index of the first line made longer or taken back.</param>
         /// <returns>False where no line was.</returns>
         internal bool TakeHistoryExtension(out int index)
         {

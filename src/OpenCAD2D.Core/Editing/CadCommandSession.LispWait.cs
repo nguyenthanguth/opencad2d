@@ -795,7 +795,8 @@ namespace OpenCAD2D
             if (_history.Count > line + 1 && _history[line] == echo)
             {
                 _history[line] += " " + _history[line + 1];
-                _history.RemoveAt(line + 1);
+                _extendedFrom = Math.Min(_extendedFrom, line);
+                TakeBackHistory(line + 1, 1);
             }
 
             if (!string.IsNullOrWhiteSpace(rest))
