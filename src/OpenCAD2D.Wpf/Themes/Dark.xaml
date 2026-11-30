@@ -563,6 +563,47 @@
         </Setter>
     </Style>
 
+    <local:ViewportPictureConverter x:Key="GhViewportPicture" />
+
+    <!--
+    An item of the Viewport Configuration list: the picture of its tiles, 24 square, then its name, 28 high as the design's
+    board draws it; the colours and the hover are those of GhMenuItem. The picture is found by the item's header.
+    -->
+    <Style x:Key="GhPictureMenuItem" TargetType="MenuItem">
+        <Setter Property="Foreground" Value="{StaticResource GhText}" />
+        <Setter Property="ToolTipService.ShowOnDisabled" Value="True" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="MenuItem">
+                    <Border x:Name="Row" Background="Transparent" Height="28" MinWidth="198" Padding="6,0,10,0">
+                        <DockPanel>
+                            <Image
+                                DockPanel.Dock="Left"
+                                Width="24"
+                                Height="24"
+                                Margin="0,0,8,0"
+                                Source="{Binding Header, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource GhViewportPicture}}"
+                            />
+                            <ContentPresenter
+                                ContentSource="Header"
+                                VerticalAlignment="Center"
+                                RecognizesAccessKey="False"
+                            />
+                        </DockPanel>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsHighlighted" Value="True">
+                            <Setter TargetName="Row" Property="Background" Value="{StaticResource GhSelected}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Foreground" Value="{StaticResource GhTextMuted}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- An item of a menu that opens a menu of its own to the right, as "Point Filters" of the Shift+right-click menu. -->
     <Style x:Key="GhSubmenuItem" TargetType="MenuItem">
         <Setter Property="Foreground" Value="{StaticResource GhText}" />

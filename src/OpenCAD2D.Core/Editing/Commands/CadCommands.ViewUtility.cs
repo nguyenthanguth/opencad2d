@@ -82,6 +82,9 @@ namespace OpenCAD2D
         /// model space; in a layout the prompts of MVIEW. 2, 3 and 4 split the current viewport, each change one undo step.
         /// MOde asks "Apply viewport configuration to [Display/Current viewport] &lt;Display&gt;:", which the Viewports dialog
         /// starts with, and asks the options again; 2, 3 and 4 split the current viewport in either mode, as AutoCAD 2021's do.
+        /// 4Right and 4Left, which the prompt takes without showing them, make Four: Right and Four: Left of the whole drawing area as
+        /// AutoCAD's ribbon does (its <c>(ai_tiledvp 4 "_R")</c>: SIngle, 2, 2, Join, 3 Horizontal), the Viewport Configuration list of
+        /// the View tab starting them; AutoCAD's own -VPORTS 4 makes four equal tiles and asks nothing more.
         /// </summary>
         private static IEnumerable<CadPrompt> VportsTyped(CadCommandContext c)
         {
@@ -101,7 +104,7 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForKeyword("Enter an option", VportsOptions, "3");
+                yield return CadPrompt.ForKeyword("Enter an option", VportsOptions, "3").Hiding("4Right", "4Left");
                 option =
                     c.Input.IsNone ? "3"
                     : c.Input.Kind == CadInputKind.Keyword ? c.Input.Text
@@ -246,6 +249,11 @@ namespace OpenCAD2D
                         c.Write(refused ?? "Regenerating model.");
                     }
 
+                    break;
+                case "4Right":
+                case "4Left":
+                    string four = tiles.SplitAs(option == "4Right" ? "Four: Right" : "Four: Left", true);
+                    c.Write(four ?? "Regenerating model.");
                     break;
                 case "Toggle":
                     int regenerations = tiles.ToggleMakesFour ? 4 : 1;
