@@ -1,6 +1,9 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Threading;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using Xunit;
@@ -149,6 +152,144 @@ namespace OpenCAD2D.Wpf.UnitTest
             recent.Items[0].Command.Execute(null);
 
             Assert.Equal(last, model.History.Last());
+        }
+
+        [Fact]
+        public void WithCmdEchoOff_TheLinesWrittenSinceAMark_AreTheSessionsLinesPastTheMark_ThoseTakenBackNotCounted()
+        {
+            MainViewModel model = Opened();
+            model.Execute("(setvar \"CMDECHO\" 0)");
+            model.Execute(
+                "(defun c:t2 () (command \"_.LINE\" \"0,0\" \"10,0\" \"\") (princ \"\nA\") (command \"_.CIRCLE\" \"0,0\" \"5\") (princ \"\nB\") (princ))"
+            );
+            long mark = model.HistoryAdded;
+            int sessionBefore = model.Session.History.Count;
+
+            model.Execute("T2");
+
+            string[] sinceMark = model.Session.History.Skip(sessionBefore).ToArray();
+            Assert.Equal(new[] { "Command: T2", string.Empty, "A", "B" }, sinceMark);
+            Assert.Equal(sinceMark, model.HistorySince(mark));
+            Assert.Equal(mark + sinceMark.Length, model.HistoryAdded);
+        }
+
+        private static void Say(MainViewModel model, int from, int to)
+        {
+            for (int i = from; i < to; i++)
+            {
+                model.Say("Line " + i + ": the history of the command line");
+            }
+        }
+
+        [Fact]
+        public void TheTextWindow_TakesLinesOffTheEndInPlace_KeepingTheSelectionAndThePlaceOfTheReader()
+        {
+            MainViewModel model = Opened();
+            Say(model, 0, 300);
+
+            TextWindowTextBoxTests.OnSta(() =>
+            {
+                using (var host = new TextWindowTextBoxTests.Hosted(model.History))
+                {
+                    host.Settle();
+                    TextBox box = host.Box;
+                    int at = box.Text.IndexOf("Line 150:", StringComparison.Ordinal);
+                    box.Select(at, 9);
+                    host.Settle();
+                    double offset = box.VerticalOffset;
+                    Assert.False(host.IsAtEnd);
+
+                    ((CommandHistoryLines)model.History).RemoveLast(3);
+                    host.Settle();
+
+                    Assert.Equal(string.Join(Environment.NewLine, model.History), box.Text);
+                    Assert.Equal("Line 150:", box.SelectedText);
+                    Assert.Equal(at, box.SelectionStart);
+                    Assert.Equal(offset, box.VerticalOffset, 0);
+                    Assert.False(host.IsAtEnd);
+                }
+            });
+        }
+
+        [Fact]
+        public void TheTextWindow_AtItsEnd_StaysAtItsEndWhenLinesAreTakenOffTheEnd_AndASelectionInThemIsClipped()
+        {
+            MainViewModel model = Opened();
+            Say(model, 0, 300);
+
+            TextWindowTextBoxTests.OnSta(() =>
+            {
+                using (var host = new TextWindowTextBoxTests.Hosted(model.History))
+                {
+                    host.Settle();
+                    TextBox box = host.Box;
+                    box.ScrollToEnd();
+                    host.Settle();
+                    int at = box.Text.IndexOf("Line 298:", StringComparison.Ordinal);
+                    box.Select(at, 20);
+                    host.Settle();
+                    Assert.True(host.IsAtEnd);
+
+                    ((CommandHistoryLines)model.History).RemoveLast(2);
+                    host.Settle();
+
+                    Assert.Equal(string.Join(Environment.NewLine, model.History), box.Text);
+                    Assert.Equal(box.Text.Length, box.SelectionStart + box.SelectionLength);
+                    Assert.True(host.IsAtEnd);
+                }
+            });
+        }
+
+        [Fact]
+        public void TheHistoryAboveTheCommandLine_TakesLinesOffTheEndInPlace_KeepingTheSelection()
+        {
+            MainViewModel model = Opened();
+            Say(model, 0, 100);
+
+            TextWindowTextBoxTests.OnSta(() =>
+            {
+                var workspace = new CadWorkspace { DataContext = model };
+
+                using (
+                    new HwndSource(
+                        new HwndSourceParameters("HistoryTail")
+                        {
+                            ParentWindow = new IntPtr(-3),
+                            Width = 1600,
+                            Height = 960,
+                            WindowStyle = 0,
+                        }
+                    )
+                    {
+                        RootVisual = workspace,
+                    }
+                )
+                {
+                    Action settle = () =>
+                    {
+                        workspace.UpdateLayout();
+                        Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                        workspace.UpdateLayout();
+                    };
+                    settle();
+                    TextBox box = workspace.HistoryText;
+                    int at = box.Text.IndexOf("Line 60:", StringComparison.Ordinal);
+                    box.Select(at, 8);
+                    settle();
+                    box.ScrollToVerticalOffset(900.0);
+                    settle();
+                    double offset = box.VerticalOffset;
+                    Assert.False(box.VerticalOffset + box.ViewportHeight >= box.ExtentHeight - 1.0);
+
+                    ((CommandHistoryLines)model.History).RemoveLast(3);
+                    settle();
+
+                    Assert.Equal(string.Join(Environment.NewLine, model.History), box.Text);
+                    Assert.Equal("Line 60:", box.SelectedText);
+                    Assert.Equal(at, box.SelectionStart);
+                    Assert.Equal(offset, box.VerticalOffset, 0);
+                }
+            });
         }
     }
 }

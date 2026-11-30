@@ -108,7 +108,9 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   the window never caught up (a routine that set CMDECHO 0, drew a line and a circle and printed "A" and "B" showed
   `Command: T2`, `_.LINE`, `A`, `_.CIRCLE` where the session had `Command: T2`, a blank line, `A`, `B`; a lone
   `(command "_.LINE" ...)` showed `_.LINE` in place of its `nil`). The window now takes back the lines the session takes
-  back, so what it shows and what COPYHIST copies are the session's own lines.
+  back, so what it shows and what COPYHIST copies are the session's own lines. The text window and the history above the
+  command line take them off the end of their text in place, keeping the reader's selection and place, and a routine that
+  hides the echo of a thousand LINE commands, with the text window open on 400 lines, took 3.8 s where it took 5.0 s.
 - **FIXED.** REVCLOUD's arc lengths no longer go back to an old value: a drawing opened before the lengths were changed in
   another kept its own and wrote them over the settings at its next prompt (open C at 10 and 20, set 30 and 40 in A, switch
   to C and run LINE: the settings were back at 10 and 20, and the next start lost the 30). One value is kept for every

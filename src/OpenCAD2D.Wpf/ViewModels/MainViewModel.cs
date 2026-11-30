@@ -649,8 +649,9 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Gets how many lines have been added to <see cref="History"/> since the view model was made, those taken off the top
-        /// counted too. A mark to find the lines written since by (<see cref="HistorySince"/>), where a count of the lines in
-        /// <see cref="History"/> stands still once the cap is reached.
+        /// counted too and those taken back off the end (the echo lines CMDECHO 0 hides, once the window has copied them)
+        /// subtracted: a net count. A mark to find the lines written since by (<see cref="HistorySince"/>), where a count of the
+        /// lines in <see cref="History"/> stands still once the cap is reached.
         /// </summary>
         internal long HistoryAdded { get; private set; }
 
