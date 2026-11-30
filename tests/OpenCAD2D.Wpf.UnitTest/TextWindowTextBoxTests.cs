@@ -315,6 +315,116 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void ALineReplacedWhileScrolledUp_KeepsSelectionAndPlace()
+        {
+            OnSta(() =>
+            {
+                ObservableCollection<string> lines = Lines(300);
+                using (var host = new Hosted(lines))
+                {
+                    host.Settle();
+                    host.Box.ScrollToVerticalOffset(200.0);
+                    host.Box.Select(10, 20);
+                    host.Settle();
+                    double offset = host.Box.VerticalOffset;
+                    string text = host.Box.Text;
+
+                    // What a LISP get-function answer does to the line it left open: the same line, longer.
+                    lines[lines.Count - 1] += " 10,10";
+                    host.Settle();
+
+                    Assert.Equal(offset, host.Box.VerticalOffset, 3);
+                    Assert.False(host.IsAtEnd);
+                    Assert.Equal(10, host.Box.SelectionStart);
+                    Assert.Equal(20, host.Box.SelectionLength);
+                    Assert.Equal(text + " 10,10", host.Box.Text);
+                }
+            });
+        }
+
+        [Fact]
+        public void ALineReplacedWhileAtTheEnd_StaysAtTheEnd()
+        {
+            OnSta(() =>
+            {
+                ObservableCollection<string> lines = Lines(300);
+                using (var host = new Hosted(lines))
+                {
+                    host.Settle();
+                    Assert.True(host.IsAtEnd);
+
+                    lines[lines.Count - 1] += " 10,10";
+                    host.Settle();
+
+                    Assert.True(host.IsAtEnd, "At " + host.Box.VerticalOffset + " of " + host.Box.ExtentHeight);
+                    Assert.EndsWith(" 10,10", host.Box.Text, StringComparison.Ordinal);
+                    Assert.Equal(string.Join(Environment.NewLine, lines), host.Box.Text);
+                }
+            });
+        }
+
+        [Fact]
+        public void ALineReplacedBeforeTheSelection_MovesTheSelectionWithItsText()
+        {
+            OnSta(() =>
+            {
+                ObservableCollection<string> lines = Lines(300);
+                using (var host = new Hosted(lines))
+                {
+                    host.Settle();
+                    host.Box.ScrollToVerticalOffset(200.0);
+                    int start = host.Box.Text.IndexOf("Line 150:", StringComparison.Ordinal);
+                    host.Box.Select(start, 9);
+                    host.Settle();
+                    string selected = host.Box.SelectedText;
+                    double offset = host.Box.VerticalOffset;
+                    Assert.False(host.IsAtEnd);
+
+                    lines[3] = "Line 3: a much longer line than it was";
+                    host.Settle();
+
+                    Assert.Equal(selected, host.Box.SelectedText);
+                    Assert.Equal(string.Join(Environment.NewLine, lines), host.Box.Text);
+                    Assert.Equal(offset, host.Box.VerticalOffset, 3);
+                }
+            });
+        }
+
+        [Fact]
+        public void ALineReplacedUnderTheSelection_KeepsWhatSurvivesOfIt()
+        {
+            OnSta(() =>
+            {
+                var lines = new ObservableCollection<string> { "alpha one", "bravo two", "charlie three" };
+                using (var host = new Hosted(lines))
+                {
+                    host.Settle();
+                    host.Box.Select(3, 10);
+
+                    lines[1] = "B";
+                    host.Settle();
+
+                    Assert.Equal("alpha one\r\nB\r\ncharlie three", host.Box.Text);
+                    Assert.Equal(3, host.Box.SelectionStart);
+                    Assert.True(host.Box.SelectionLength >= 7);
+                }
+            });
+        }
+
+        [Fact]
+        public void TheSelectionDoesNotCoverTheWords_WhateverWayTheRuntimeDrawsIt()
+        {
+            OnSta(() =>
+            {
+                using (var host = new Hosted(Lines(3)))
+                {
+                    Assert.InRange(host.Box.SelectionOpacity, 0.3, 0.7);
+                    Assert.Equal(Color.FromRgb(0xE6, 0xE9, 0xED), ((SolidColorBrush)host.Box.SelectionTextBrush).Color);
+                }
+            });
+        }
+
+        [Fact]
         public void TheLinesAreCloseTogether_AsTheCommandHistoryHasThem()
         {
             OnSta(() =>
@@ -357,6 +467,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         {
             long openMs = 0;
             long appendMs = 0;
+            long replaceMs = 0;
             TextWindowTextBoxTests.OnSta(() =>
             {
                 // The first window of a process loads the XAML and the theme, about a second; it is not what is timed.
@@ -388,12 +499,33 @@ namespace OpenCAD2D.Wpf.UnitTest
                     host.Settle();
                     appendMs = watch.ElapsedMilliseconds;
                     Assert.True(host.IsAtEnd);
+
+                    // A hundred answers to a LISP get-function, each making the last line longer.
+                    watch.Restart();
+
+                    for (int i = 0; i < 100; i++)
+                    {
+                        lines[lines.Count - 1] += " " + i;
+                        host.Settle();
+                    }
+
+                    replaceMs = watch.ElapsedMilliseconds;
+                    Assert.True(host.IsAtEnd);
                 }
             });
 
-            Console.WriteLine("text window: 10 000 lines open " + openMs + " ms, 10 000 appended " + appendMs + " ms");
+            Console.WriteLine(
+                "text window: 10 000 lines open "
+                    + openMs
+                    + " ms, 10 000 appended "
+                    + appendMs
+                    + " ms, 100 replaced "
+                    + replaceMs
+                    + " ms"
+            );
             Assert.True(openMs < 2000, "Opening took " + openMs + " ms.");
             Assert.True(appendMs < 5000, "Appending took " + appendMs + " ms.");
+            Assert.True(replaceMs < 5000, "A hundred replaced lines took " + replaceMs + " ms.");
         }
     }
 }

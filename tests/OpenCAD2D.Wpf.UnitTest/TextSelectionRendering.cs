@@ -1,3 +1,4 @@
+using System;
 using System.Runtime.CompilerServices;
 
 namespace OpenCAD2D.Wpf.UnitTest
@@ -8,7 +9,16 @@ namespace OpenCAD2D.Wpf.UnitTest
     /// </summary>
     internal static class TextSelectionRendering
     {
+        /// <summary>The name of the data of an AppDomain that keeps this assembly from setting the switch in it, to see what the app itself does.</summary>
+        internal const string LeaveIt = "OpenCAD2D.LeaveTheSelectionSwitch";
+
         [ModuleInitializer]
-        internal static void Install() => CadTextSelection.UseWindowsRendering();
+        internal static void Install()
+        {
+            if (AppDomain.CurrentDomain.GetData(LeaveIt) == null)
+            {
+                CadTextSelection.UseWindowsRendering();
+            }
+        }
     }
 }

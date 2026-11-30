@@ -1002,6 +1002,13 @@ drawings derives from `CadAppHost` to add its parts: the host's protected member
 the model drawing into the view model, make a drawing before the file is opened, draw its dialogs and select what its
 options name. A host of its own does the same.
 
+`CadAppHost.Run` turns on, for the whole process, the way Windows draws the words a reader selects in a text box (the .NET
+switch `Switch.System.Windows.Controls.Text.UseAdornerForTextboxSelectionRendering` set to false, which WPF reads when the
+first text box is made, so `Run` sets it first). A workspace hosted without `CadAppHost.Run`, as in Tekla Structures, may
+set the same switch with `AppContext.SetSwitch` before it makes its first text box; the presenter has no call of its own for
+it. Where the switch stays as it is, the selection is drawn WPF's classic way, a translucent blue over the words, and the words
+still read in the command line's history and in the text window.
+
 ### The start-up window
 
 OpenCAD2D.exe shows a start-up window as soon as it starts, as AutoCAD does: 600 by 340 device-independent units with no frame, the mark and the

@@ -95,6 +95,71 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void CadAppHostRun_SetsTheSwitch_BeforeAnyTextBoxIsMade()
+        {
+            string before = null;
+            string classic = null;
+            string own = CadAppHost.ScreenshotSettingsPath;
+
+            try
+            {
+                TextWindowTextBoxTests.OnSta(() =>
+                {
+                    AppDomain domain = AppDomain.CreateDomain(
+                        "selection-switch",
+                        null,
+                        new AppDomainSetup
+                        {
+                            ApplicationBase = AppDomain.CurrentDomain.BaseDirectory,
+                            ConfigurationFile = AppDomain.CurrentDomain.SetupInformation.ConfigurationFile,
+                        }
+                    );
+
+                    try
+                    {
+                        // This assembly sets the switch as it loads; in this domain it does not, so that the run is what sets it.
+                        domain.SetData(TextSelectionRendering.LeaveIt, true);
+                        domain.SetData("folder", _folder.FullPath);
+                        domain.DoCallBack(RunTheHostInThisDomain);
+                        before = (string)domain.GetData("before");
+                        classic = (string)domain.GetData("classic");
+                    }
+                    finally
+                    {
+                        AppDomain.Unload(domain);
+                    }
+                });
+            }
+            finally
+            {
+                if (Directory.Exists(Path.GetDirectoryName(own)))
+                {
+                    Directory.Delete(Path.GetDirectoryName(own), true);
+                }
+            }
+
+            Assert.Equal("unset", before);
+            Assert.Equal("False", classic);
+        }
+
+        private static void RunTheHostInThisDomain()
+        {
+            AppDomain domain = AppDomain.CurrentDomain;
+            string folder = (string)domain.GetData("folder");
+            MainViewModel.DefaultSettingsPath = Path.Combine(folder, "settings.json");
+            domain.SetData(
+                "before",
+                AppContext.TryGetSwitch(CadTextSelection.AdornerSwitch, out bool set) ? set.ToString() : "unset"
+            );
+
+            // A screenshot makes the whole window, text boxes and all, and so reads the switch.
+            int code = new CadAppHost("OpenCAD2D", folder).Run(
+                new[] { "--screenshot", Path.Combine(folder, "switch.png") }
+            );
+            domain.SetData("classic", code == 0 ? ClassicRenderingIsOn().ToString() : "exit " + code);
+        }
+
+        [Fact]
         public void TheAppDrawsASelectionTheWayWindowsDoes_NotOverTheWords()
         {
             Assert.False(ClassicRenderingIsOn());
@@ -139,7 +204,18 @@ namespace OpenCAD2D.Wpf.UnitTest
         private static void ShowsItsSelectedWords(TextBox box)
         {
             Assert.NotNull(box.SelectionTextBrush);
-            Assert.Equal(1.0, box.SelectionOpacity);
+            Assert.InRange(box.SelectionOpacity, 0.3, 0.7);
+
+            // On the input colour the box stands over in the app, so that the translucent selection is a solid colour to count.
+            var input = Color.FromRgb(0x1A, 0x1E, 0x24);
+            var accent = Color.FromRgb(0x3D, 0x9B, 0xFF);
+            double a = box.SelectionOpacity;
+            box.Background = new SolidColorBrush(input);
+            var selected = Color.FromRgb(
+                (byte)Math.Round(accent.R * a + input.R * (1 - a)),
+                (byte)Math.Round(accent.G * a + input.G * (1 - a)),
+                (byte)Math.Round(accent.B * a + input.B * (1 - a))
+            );
 
             int start = box.Text.LastIndexOf("SELECTSIMILAR", StringComparison.Ordinal);
             box.Focus();
@@ -150,7 +226,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             var inside = new Rect(from.Left, from.Top, to.Left - from.Left, from.Height);
             string png = Environment.GetEnvironmentVariable("OPENCAD2D_TEXTWIN_PNG");
 
-            Count(box, inside, Color.FromRgb(0x1F, 0x4E, 0x79), png, out int selectionPixels, out int lightPixels);
+            Count(box, inside, selected, png, out int selectionPixels, out int lightPixels);
 
             // The selection stands behind the words (most of the rectangle), and the words over it are light.
             Assert.True(selectionPixels > inside.Width * inside.Height / 2.0, "Selection pixels " + selectionPixels);

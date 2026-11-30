@@ -118,10 +118,21 @@ namespace OpenCAD2D.Wpf
 
         private void OnCloseRequested(object sender, EventArgs e) => Close();
 
-        /// <summary>A line written is added to the end of the text, which keeps the selection and the place the reader scrolled to; any other change fills the box again.</summary>
+        /// <summary>A line written is added to the end of the text, which keeps the selection and the place the reader scrolled to; a line replaced is swapped in the text; any other change fills the box again.</summary>
         private void OnLinesChanged(object sender, NotifyCollectionChangedEventArgs e)
         {
             int count = Model.Lines.Count;
+
+            // A line made longer after it was shown (what the answer to a LISP get-function does to the line left open).
+            if (
+                e.Action == NotifyCollectionChangedAction.Replace
+                && e.NewItems.Count == 1
+                && e.OldItems.Count == 1
+                && CadReadOnlyText.TryReplaceLine(History, Model.Lines, e.NewStartingIndex, (string)e.OldItems[0])
+            )
+            {
+                return;
+            }
 
             if (
                 e.Action != NotifyCollectionChangedAction.Add
