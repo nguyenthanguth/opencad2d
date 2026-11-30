@@ -35,6 +35,9 @@ namespace OpenCAD2D.Wpf
         /// <summary>The label at the top left of the canvas in model space.</summary>
         public const string ModelViewportLabel = "[-][Model][2D Wireframe]";
 
+        /// <summary>The label at the top left of each tile of model space while it is tiled, the current tile's included: every tile looks down on the plan.</summary>
+        public const string TileViewportLabel = "[-][Top][2D Wireframe]";
+
         private const int HistoryShown = 3;
 
         /// <summary>How many typed lines Up and Down recall: the last 500; an older one is let go, as a session of Remote or script lines would else keep every one it ever ran.</summary>
@@ -513,10 +516,13 @@ namespace OpenCAD2D.Wpf
             : IsWorkingInModel ? "MODEL"
             : "PAPER";
 
-        /// <summary>Gets the label at the top left of the canvas, <see cref="ModelViewportLabel"/> in model space and empty in a layout.</summary>
+        /// <summary>
+        /// Gets the label at the top left of the canvas: <see cref="ModelViewportLabel"/> in model space, <see cref="TileViewportLabel"/>
+        /// while model space is tiled, whichever tile is current, and empty in a layout.
+        /// </summary>
         public string ViewportLabel =>
             Document?.BlockEditor is CadBlockEditor editor ? "[-][Block Editor: " + editor.Name + "][2D Wireframe]"
-            : IsModelSpace ? ModelViewportLabel
+            : IsModelSpace ? (ModelTiles?.IsTiled == true ? TileViewportLabel : ModelViewportLabel)
             : string.Empty;
 
         /// <summary>Gets the text of the selection box of Properties: "No selection", "Line (1)", "Circle (2)".</summary>

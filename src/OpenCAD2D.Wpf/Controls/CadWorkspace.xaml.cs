@@ -1367,6 +1367,7 @@ namespace OpenCAD2D.Wpf
             CanvasView.WheelReversed = settings.WheelZoomReversed;
             CanvasView.PickboxPixels = settings.PickboxPixels;
             CanvasView.GripSize = settings.GripSize;
+            TilesView.GripSize = settings.GripSize;
             CanvasView.GripMultifunctional = settings.GripMultifunctional;
             CanvasView.AperturePixels = settings.AperturePixels;
             CanvasView.SelectByDragging = settings.SelectByDragging;

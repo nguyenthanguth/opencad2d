@@ -228,6 +228,36 @@ namespace OpenCAD2D.Wpf
             return picture;
         }
 
+        /// <summary>
+        /// A view drawn as <see cref="Draw"/> draws it, the entities selected drawn highlighted over it as the canvas draws its
+        /// selection (<see cref="SkiaCanvasRenderer.RenderHighlight"/>): the picture of a tile of model space the canvas is not
+        /// laid over. Its grips are not drawn.
+        /// </summary>
+        internal static SKBitmap DrawSelected(
+            CadDocument document,
+            CadSpace space,
+            CadView view,
+            CanvasOptions options,
+            IReadOnlyCollection<string> selected
+        )
+        {
+            options = options ?? new CanvasOptions();
+            int width = Math.Max(1, (int)Math.Round(view.Width));
+            int height = Math.Max(1, (int)Math.Round(view.Height));
+            var picture = new SKBitmap(new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Premul));
+
+            using (SKSurface surface = SKSurface.Create(picture.Info, picture.GetPixels(), picture.RowBytes))
+            using (SKPixmap pixels = picture.PeekPixels())
+            using (var renderer = new SkiaCanvasRenderer())
+            {
+                renderer.RenderScene(surface.Canvas, document, space, view, options);
+                renderer.RenderHighlight(surface.Canvas, document, space, view, options, selected, false, pixels);
+                surface.Canvas.Flush();
+            }
+
+            return picture;
+        }
+
         /// <summary>The bytes of the file of a picture whose every pixel is opaque.</summary>
         internal static byte[] Encode(SKBitmap picture, CadImageFormat format)
         {

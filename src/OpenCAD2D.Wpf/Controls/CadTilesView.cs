@@ -154,8 +154,9 @@ namespace OpenCAD2D.Wpf
 
     /// <summary>
     /// The tiles of model space beside the canvas (design ModelTiles): each tile but the current one drawn with its own
-    /// view, framed, with its label at the upper left; the current tile is the canvas itself, laid over its place and framed
-    /// in the accent. A click in a tile makes it the current one.
+    /// view, framed, with its label at the upper left, what the canvas has selected drawn selected in it and with its grips,
+    /// as the canvas draws them; the current tile is the canvas itself, laid over its place and framed in the accent. A
+    /// click in a tile makes it the current one.
     /// </summary>
     public sealed class CadTilesView : FrameworkElement
     {
@@ -169,6 +170,8 @@ namespace OpenCAD2D.Wpf
         private CanvasOptions _options;
         private DispatcherTimer _settle;
         private TimeSpan _lastPass;
+        private int _gripSize = 5;
+        private int _gripsDrawn;
 
         /// <summary>Gets the place of a tile in an area, in device-independent pixels, with a gap between tiles.</summary>
         /// <param name="box">The tile as shares of the area, from (0, 0) at the lower left.</param>
@@ -248,6 +251,36 @@ namespace OpenCAD2D.Wpf
                     return;
                 }
             }
+
+            // The grips are drawn over the pictures and cost next to nothing: never waited for.
+            if (GripsKey() != _gripsDrawn)
+            {
+                InvalidateVisual();
+            }
+        }
+
+        /// <summary>Gets whether the grips of the selection are drawn: while no command runs but a grip edit, as on the canvas.</summary>
+        private bool GripsShown
+        {
+            get
+            {
+                CadCommandSession session = _model?.Session;
+                return _options?.Selected != null
+                    && _options.Selected.Count > 0
+                    && !(session != null && session.IsRunning && !session.IsGripEditing);
+            }
+        }
+
+        /// <summary>A number that changes whenever what the grips are drawn from does: the selection, whether they are shown, their size and colour, the drawing.</summary>
+        private int GripsKey()
+        {
+            unchecked
+            {
+                int hash = Fingerprint(_options);
+                hash = hash * 31 + (GripsShown ? 1 : 0);
+                hash = hash * 31 + _gripSize;
+                return hash * 31 + (_model?.DrawingRevision ?? 0);
+            }
         }
 
         /// <summary>Waits <see cref="SettleFor"/> after the last edit before the tiles are drawn again, each edit in the meantime starting the wait over, so that a run of edits costs one pass.</summary>
@@ -266,6 +299,22 @@ namespace OpenCAD2D.Wpf
             _settle.Stop();
             _settle.Interval = SettleFor;
             _settle.Start();
+        }
+
+        /// <summary>Gets or sets the size of the grips drawn in the tiles, 1 to 255 (GRIPSIZE, as <see cref="CadCanvas.GripSize"/>); 5.</summary>
+        internal int GripSize
+        {
+            get => _gripSize;
+            set
+            {
+                value = Math.Min(255, Math.Max(1, value));
+
+                if (value != _gripSize)
+                {
+                    _gripSize = value;
+                    InvalidateVisual();
+                }
+            }
         }
 
         /// <summary>Gets or sets how long a pass over the tiles may take before the next one waits for the edits to settle; 50 ms.</summary>
@@ -296,6 +345,10 @@ namespace OpenCAD2D.Wpf
             int made = PicturesMade;
             long began = Stopwatch.GetTimestamp();
 
+            // The selection's grips, found once for every tile, drawn in each over its picture.
+            _gripsDrawn = GripsKey();
+            List<KeyValuePair<string, CadGrip>> grips = GripsShown ? Grips() : null;
+
             foreach (CadTiledViewport tile in tiles.Tiles.Skip(1))
             {
                 Rect rect = Place(Box(tile), ActualWidth, ActualHeight, 1.0);
@@ -306,9 +359,10 @@ namespace OpenCAD2D.Wpf
                 }
 
                 dc.DrawImage(Picture(tile, rect), rect);
+                DrawGrips(dc, tile, rect, grips);
                 dc.DrawText(
                     new FormattedText(
-                        "[-][Top][2D Wireframe]",
+                        MainViewModel.TileViewportLabel,
                         CultureInfo.InvariantCulture,
                         FlowDirection.LeftToRight,
                         new Typeface("Consolas"),
@@ -330,6 +384,74 @@ namespace OpenCAD2D.Wpf
             current.Inflate(-1.0, -1.0);
             dc.DrawRectangle(null, Accent, current);
         }
+
+        /// <summary>The grips of what is highlighted (the selection), as the canvas finds them for it: the first 100 entities in the order of their handles.</summary>
+        private List<KeyValuePair<string, CadGrip>> Grips()
+        {
+            var handles = new List<string>(_options.Selected);
+            handles.Sort(StringComparer.OrdinalIgnoreCase);
+            return CadCanvas.ShownGrips(_model.Document, handles);
+        }
+
+        /// <summary>
+        /// Draws the grips of the selection in a tile, over its picture and within it: each a square of the grip colour edged in
+        /// dark, a polyline segment's middle a bar along the segment, as the canvas draws a plain grip. The special grips of a
+        /// table, an MTEXT or a dynamic block are squares here too.
+        /// </summary>
+        private void DrawGrips(
+            DrawingContext dc,
+            CadTiledViewport tile,
+            Rect rect,
+            List<KeyValuePair<string, CadGrip>> grips
+        )
+        {
+            if (grips == null || grips.Count == 0)
+            {
+                return;
+            }
+
+            var view = new CadView(rect.Width, rect.Height);
+
+            if (tile.Height > 0.0)
+            {
+                view.ZoomToHeight(tile.Center.X, tile.Center.Y, tile.Height);
+            }
+
+            Brush fill = Frozen(new SolidColorBrush(RgbOf(_options.GripColor)));
+            dc.PushClip(new RectangleGeometry(rect));
+
+            foreach (KeyValuePair<string, CadGrip> pair in grips)
+            {
+                CadGrip grip = pair.Value;
+                Point at = ScreenOf(view, rect, grip.Point.X, grip.Point.Y);
+                bool bar = grip.Kind == CadGripKind.SegmentMiddle;
+                Vector axis = new Vector(1.0, 0.0);
+
+                if (bar)
+                {
+                    axis = ScreenOf(view, rect, grip.Point.X + grip.Direction.X, grip.Point.Y + grip.Direction.Y) - at;
+
+                    if (axis.Length < 1E-12)
+                    {
+                        axis = new Vector(1.0, 0.0);
+                    }
+
+                    axis.Normalize();
+                }
+
+                GripShapes.DrawPlain(dc, _gripSize, bar, axis, at, fill, CadCanvas.GripContour);
+            }
+
+            dc.Pop();
+        }
+
+        private static Point ScreenOf(CadView view, Rect rect, double x, double y)
+        {
+            view.DrawingToPixel(x, y, out double px, out double py);
+            return new Point(rect.X + px, rect.Y + py);
+        }
+
+        private static Color RgbOf(int rgb) => Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
 
         /// <inheritdoc/>
         protected override void OnRenderSizeChanged(SizeChangedInfo sizeInfo)
@@ -383,12 +505,12 @@ namespace OpenCAD2D.Wpf
             CadDocument document = _model.Document;
 
             using (
-                SKBitmap drawn = CadRasterWriter.Draw(
+                SKBitmap drawn = CadRasterWriter.DrawSelected(
                     document,
                     document.ModelSpace,
                     view,
                     _options ?? new CanvasOptions(),
-                    null
+                    _options?.Selected
                 )
             )
             {
