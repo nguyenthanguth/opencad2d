@@ -8,7 +8,7 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   failed every item: the worker imports the tool again, where `setting` raised "works inside OpenCAD2D only", so the pool
   broke (`BrokenProcessPool`) or no worker became ready (`WorkerStartError`) and the real cause was only in the app's log. A worker
   now reads and sets the tool's settings over the channel it inherits (`[2.5, 5.0]` for `item * setting("textHeight")` over
-  `[1, 2]`), and a tool module that fails to import in a worker is the `error` of each item, with its own message.
+  `[1, 2]`), and a tool folder imported by its path (a name with a dot, or one like a loaded module) that fails to import in a worker is the `error` of each item, with its own message and outside the `timeout` (a folder imported by name still breaks the pool on an import error).
 - **FIXED.** An item of `run_many` run in a pool whose value the caller could not rebuild reported `seconds == 0.0`; it keeps
   the time it ran, as it does with a `timeout`.
 - **FIXED.** The Python guide named the namespaces `GeometryHelper.Cad` and `GeometryHelper.Cad.Remote` (now `OpenCAD2D` and

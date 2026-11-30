@@ -30,7 +30,7 @@ from multiprocessing.connection import Connection, PipeConnection, wait
 from multiprocessing.process import BaseProcess
 from typing import Any, Generic, TypeAlias, TypeVar
 
-from opencad2d._folder import by_path
+from opencad2d._folder import Lazy, by_path
 
 T = TypeVar("T")
 R = TypeVar("R")
@@ -89,6 +89,14 @@ def _start() -> None:
     importlib.import_module("opencad2d.cad")
 
 
+def _start_for(function: Callable[[Any, int], Any]) -> None:
+    """What a worker does before it takes an item: ``_start``, then imports the tool folder where the function is one imported by its
+    path, so that the import is not counted in an item's time and a failed import is the error of each item."""
+    _start()
+    if isinstance(function, Lazy):
+        function.resolve()
+
+
 def _call(function: Callable[[T, int], R], index: int, item: T, seed: int) -> Outcome[R]:
     """Runs one item, in a worker or in the caller's process, and gives what it came to: an exception is an ``error``."""
     started = time.perf_counter()
@@ -135,7 +143,7 @@ _after_ready: Callable[[], None] = _no_hook
 
 def _serve(connection: _Link, function: Callable[[Any, int], Any]) -> None:
     """The loop of a worker of a timed run: loads .NET, says it is ready, then answers each item it is sent until it is sent None."""
-    _start()
+    _start_for(function)
     connection.send(None)
     _after_ready()
     while True:
@@ -327,7 +335,12 @@ def run_many(
     if count <= 1:
         return [_call(function, index, item, seeds[index]) for index, item in enumerate(listed)]
     outcomes: list[Outcome[R]] = []
-    pool = ProcessPoolExecutor(max_workers=count, mp_context=multiprocessing.get_context("spawn"), initializer=_start)
+    pool = ProcessPoolExecutor(
+        max_workers=count,
+        mp_context=multiprocessing.get_context("spawn"),
+        initializer=_start_for,
+        initargs=(function,),
+    )
     try:
         pending: list[Future[tuple[float, bytes]] | Exception] = []
         for index, item in enumerate(listed):

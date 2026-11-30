@@ -53,16 +53,35 @@ def function_of(folder: str, module: str, qualname: str) -> Callable[..., Any]:
     return _find(module, qualname)
 
 
+_found: dict[tuple[str, str, str], tuple[Callable[..., Any] | None, BaseException | None]] = {}
+"""What ``Lazy.resolve`` found for each place in this process: the function, or the exception its import raised."""
+
+
 class Lazy:
-    """Where a function of a tool folder imported by its path is, which finds it (``function_of``) when it is first called and not
-    when it is unpickled: a module that fails to import in a worker is then the error of the item that called it, with its own
-    words, and not a worker that ends before it has an item."""
+    """Where a function of a tool folder imported by its path is, which finds it (``function_of``) once, with ``resolve``, and not
+    when it is unpickled: a module that fails to import in a worker is then the error of each item, with its own words, and not a
+    worker that ends before it has an item. A worker calls ``resolve`` before it takes an item, so a slow import is not counted in
+    the time of the first item."""
 
     def __init__(self, folder: str, module: str, qualname: str) -> None:
         self._where = (folder, module, qualname)
 
+    def resolve(self) -> None:
+        """Imports the tool folder and finds the function, keeping what came of it, the function or the exception; it raises
+        nothing and does it once in a process."""
+        if self._where not in _found:
+            try:
+                _found[self._where] = (function_of(*self._where), None)
+            except (Exception, SystemExit) as error:  # noqa: BLE001  (an import that fails is that item's error, not the worker's end)
+                _found[self._where] = (None, error)
+
     def __call__(self, *args: Any) -> Any:
-        return function_of(*self._where)(*args)
+        self.resolve()
+        function, error = _found[self._where]
+        if function is None:
+            assert error is not None
+            raise error
+        return function(*args)
 
 
 class ByPath:
