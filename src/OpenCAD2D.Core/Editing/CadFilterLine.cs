@@ -450,7 +450,17 @@ namespace OpenCAD2D
                         return CadFilterEntities.HasApplication(entity, Value);
                     }
 
-                    return text != null && CadWildcard.IsMatch(text, Value, true);
+                    // AutoCAD's selection by filter takes a text's words as written as well as a pattern (probed in AutoCAD 2021:
+                    // ssget "X" with (1 . "ROOM #1") takes the text ROOM #1 and the text ROOM 51), so the line Add Selected
+                    // Object builds for a text with a wild-card character in it passes that text. A name in a table is a
+                    // pattern only, as in AutoCAD.
+                    return text != null
+                        && (
+                            (
+                                Property == CadFilterProperty.TextValue
+                                && string.Equals(text, Value, StringComparison.Ordinal)
+                            ) || CadWildcard.IsMatch(text, Value, true)
+                        );
                 case Kind.Angle:
                     return Compare(numbers[0] * 180.0 / Math.PI, _numbers[0], _operators[0]);
                 case Kind.Real:
