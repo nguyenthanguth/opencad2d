@@ -26,6 +26,21 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   followed only from the end, where each answer refilled the box, dropped the selection and jumped to the end (83 ms at 10 000
   lines, 842 ms at 100 000, now about 3 ms). The history above the command line also stands at its end after its lines were
   taken out, as the text window does.
+- **NEW.** The System Variables window, SYSVDLG (also System Variables under Edit Aliases on the Manage tab, and found by "System
+  Variables", "variables" and "SYSVDLG" in the app menu's search): every system variable of the drawing in one modeless window,
+  900 by 560, with its value as SETVAR shows it, what it holds (Whole number, Real number, Text, Point, On/off), where it is kept
+  (Drawing, App or Not saved: LTSCALE is kept in the drawing, PICKBOX by the app, CTAB for the session only) and a lock where it
+  can only be read. A search over names and then descriptions, and chips by where a variable is kept with their counts, find
+  one: `ltscale` lists the names that hold it, then the variables whose description does. The pane shows what the variable is for
+  (every one has a line of its own, in OpenCAD2D's words, such as *Scales every linetype in the drawing. At 1 a dash is as long
+  as the linetype says; at 50 it is fifty times longer*) and the rule it takes; a value typed and set with Enter goes through
+  SETVAR's own prompt, so OSMODE 40000 is refused with `Requires an integer between 0 and 32767.` and the row stays as it was,
+  LTSCALE 100 is one undo step named SETVAR that U takes back, and a variable of the app is set with no step, nothing written to
+  the command line. The list follows the drawing: it reads the values again when the prompt changes, after an undo, when the drawing
+  or a status bar switch changes and when the window is activated, and lights a row that changed from outside for a second. The window opens where it was closed last (its place and size
+  are kept in the settings file).
+  The `get_variables` tool of the MCP server gives the same line on what a variable means (the 38 it documents were moved to
+  the engine and are now whole sentences).
 - **FIXED.** The maximise button of the app's title bar shows Restore Down (two squares, tooltip "Restore Down") while the
   window is maximised, as Windows' own caption does; it showed the one square of Maximise in both states, and since 2.2.0
   puts the window back maximised as it was closed, a maximised window looked as if it could be maximised again.

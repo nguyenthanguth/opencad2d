@@ -668,6 +668,7 @@ namespace OpenCAD2D.Wpf
             ["ATTSYNC"] = "Bring blocks in line with their attributes",
             ["AUDIT"] = "Check the drawing and fix errors",
             ["ALIASEDIT"] = "Edit the command aliases",
+            ["SYSVDLG"] = "Show the System Variables window",
             ["ADCENTER"] = "Show DesignCenter",
             ["ADCCLOSE"] = "Close DesignCenter",
             ["SHEETSET"] = "Show the Sheet Set Manager",

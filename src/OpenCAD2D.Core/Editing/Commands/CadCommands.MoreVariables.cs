@@ -318,13 +318,15 @@ namespace OpenCAD2D
             registry.AddVariable(MeasuredVariable("AREA", AreaKey));
             registry.AddVariable(MeasuredVariable("PERIMETER", PerimeterKey));
             registry.AddVariable(
-                CadSystemVariable.Point(
-                    "LASTPOINT",
-                    true,
-                    s => P3(s.Ucs.ToUcs(s.LastPoint)),
-                    (c, v) => c.Session.LastPoint = c.Session.Ucs.ToWorld(v),
-                    null
-                )
+                CadSystemVariable
+                    .Point(
+                        "LASTPOINT",
+                        true,
+                        s => P3(s.Ucs.ToUcs(s.LastPoint)),
+                        (c, v) => c.Session.LastPoint = c.Session.Ucs.ToWorld(v),
+                        null
+                    )
+                    .KeptIn(CadVariableStorage.NotSaved)
             );
 
             // What AutoLISP routines ask of the program: which one it is, and what is running.
@@ -347,12 +349,14 @@ namespace OpenCAD2D
             // console's own 3.8274,0,0 is its default window), and the state of UNDO as the bits AutoCAD adds (probe p5): 1 on, 2
             // One, 4 Auto, 8 a group open, 16 Combine, 32 Layer; None is 0.
             registry.AddVariable(
-                CadSystemVariable.ReadOnly(
-                    "VIEWCTR",
-                    CadVariableKind.Point,
-                    s => CadSystemVariable.Show(ViewCentre(s), true),
-                    s => new[] { ViewCentre(s).X, ViewCentre(s).Y, ViewCentre(s).Z }
-                )
+                CadSystemVariable
+                    .ReadOnly(
+                        "VIEWCTR",
+                        CadVariableKind.Point,
+                        s => CadSystemVariable.Show(ViewCentre(s), true),
+                        s => new[] { ViewCentre(s).X, ViewCentre(s).Y, ViewCentre(s).Z }
+                    )
+                    .KeptIn(CadVariableStorage.Drawing)
             );
             registry.AddVariable(
                 CadSystemVariable.ReadOnly(
@@ -383,20 +387,24 @@ namespace OpenCAD2D
 
             // The axes of the user coordinate system, in the world's.
             registry.AddVariable(
-                CadSystemVariable.ReadOnly(
-                    "UCSXDIR",
-                    CadVariableKind.Point,
-                    s => CadSystemVariable.Show(P3(s.Ucs.XAxis), true),
-                    s => CoordinatesOf(P3(s.Ucs.XAxis))
-                )
+                CadSystemVariable
+                    .ReadOnly(
+                        "UCSXDIR",
+                        CadVariableKind.Point,
+                        s => CadSystemVariable.Show(P3(s.Ucs.XAxis), true),
+                        s => CoordinatesOf(P3(s.Ucs.XAxis))
+                    )
+                    .KeptIn(CadVariableStorage.Drawing)
             );
             registry.AddVariable(
-                CadSystemVariable.ReadOnly(
-                    "UCSYDIR",
-                    CadVariableKind.Point,
-                    s => CadSystemVariable.Show(P3(s.Ucs.YAxis), true),
-                    s => CoordinatesOf(P3(s.Ucs.YAxis))
-                )
+                CadSystemVariable
+                    .ReadOnly(
+                        "UCSYDIR",
+                        CadVariableKind.Point,
+                        s => CadSystemVariable.Show(P3(s.Ucs.YAxis), true),
+                        s => CoordinatesOf(P3(s.Ucs.YAxis))
+                    )
+                    .KeptIn(CadVariableStorage.Drawing)
             );
 
             // The dimension variables, which the header holds as those new dimensions take.

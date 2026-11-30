@@ -83,12 +83,14 @@ namespace OpenCAD2D
 
         /// <summary>A time of the drawing, to read: a Julian date or a count of days, to eight places.</summary>
         private static CadSystemVariable TimeVariable(string name, Func<CadDocumentTimes, string> show) =>
-            CadSystemVariable.ReadOnly(
-                name,
-                CadVariableKind.Real,
-                s => show(s.Document.Times),
-                s => new[] { double.Parse(show(s.Document.Times), CultureInfo.InvariantCulture) }
-            );
+            CadSystemVariable
+                .ReadOnly(
+                    name,
+                    CadVariableKind.Real,
+                    s => show(s.Document.Times),
+                    s => new[] { double.Parse(show(s.Document.Times), CultureInfo.InvariantCulture) }
+                )
+                .KeptIn(CadVariableStorage.Drawing);
 
         /// <summary>A time spent in days to eight places, as TDINDWG shows it.</summary>
         private static string Days(TimeSpan span) =>

@@ -16,6 +16,12 @@ namespace OpenCAD2D
         internal CadWindowPlacement MainWindow { get; set; }
 
         /// <summary>
+        /// Gets or sets where the System Variables window stood when it was last closed, which it opens at again, kept as the main
+        /// window's is: null, the default, for a window never closed, which opens in the middle of the main window.
+        /// </summary>
+        internal CadWindowPlacement SystemVariablesWindow { get; set; }
+
+        /// <summary>
         /// Reads only the main window's placement from a settings file, and writes nothing and keeps no copy of a file
         /// that does not read, which <see cref="Load"/> does: for the start-up window, which looks where the main window will open
         /// before the app's log is set up and before <see cref="Load"/> reads the file for real.
@@ -66,21 +72,27 @@ namespace OpenCAD2D
             return settings.MainWindow;
         }
 
-        /// <summary>Writes the group of the main window's placement; nothing where none is kept.</summary>
+        /// <summary>Writes the groups of the main window's and the System Variables window's placement; nothing where none is kept.</summary>
         private void WriteMainWindow(JsonText w)
         {
-            if (MainWindow == null)
+            WritePlacement(w, "mainWindow", MainWindow);
+            WritePlacement(w, "systemVariablesWindow", SystemVariablesWindow);
+        }
+
+        private static void WritePlacement(JsonText w, string group, CadWindowPlacement placement)
+        {
+            if (placement == null)
             {
                 return;
             }
 
-            w.Open("mainWindow");
-            w.Value("left", MainWindow.Left);
-            w.Value("top", MainWindow.Top);
-            w.Value("width", MainWindow.Width);
-            w.Value("height", MainWindow.Height);
-            w.Value("maximized", MainWindow.IsMaximized);
-            w.Value("dpiScale", MainWindow.DpiScale);
+            w.Open(group);
+            w.Value("left", placement.Left);
+            w.Value("top", placement.Top);
+            w.Value("width", placement.Width);
+            w.Value("height", placement.Height);
+            w.Value("maximized", placement.IsMaximized);
+            w.Value("dpiScale", placement.DpiScale);
             w.Close();
         }
     }
