@@ -14,14 +14,13 @@ namespace OpenCAD2D.UnitTest
     /// the file and grown or shrunk to its size when it is updated, written back to it, detached, renamed and deleted, each one
     /// undo step, and the link read again from DXF and from DWG.
     /// </summary>
-    public sealed class DataLinkTests
+    public sealed class DataLinkTests : IDisposable
     {
-        private static string Folder()
-        {
-            string folder = Path.Combine(Path.GetTempPath(), "gh-dl-" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(folder);
-            return folder;
-        }
+        private readonly ScratchFolders _scratch = new ScratchFolders();
+
+        public void Dispose() => _scratch.Dispose();
+
+        private string Folder() => _scratch.Make("gh-dl-");
 
         private static DxfDatabase NewDatabase(string version = "AC1032")
         {

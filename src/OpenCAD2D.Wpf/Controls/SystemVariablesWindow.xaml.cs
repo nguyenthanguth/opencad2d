@@ -1,6 +1,5 @@
 using System;
 using System.ComponentModel;
-using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
@@ -61,6 +60,9 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the view model.</summary>
         public SystemVariablesViewModel Model { get; }
+
+        /// <summary>Gets or sets how Ctrl+C puts "NAME = value" on the clipboard; the Windows clipboard, tried again while another program holds it, unless a test puts its own.</summary>
+        internal Func<string, bool> WriteClipboardText { get; set; } = CadWindowsClipboard.TrySetText;
 
         /// <summary>Gets the window's content, so that a screenshot can draw it with no window shown.</summary>
         public FrameworkElement Body => Root;
@@ -208,15 +210,8 @@ namespace OpenCAD2D.Wpf
             }
             else if (e.Key == Key.C && Keyboard.Modifiers == ModifierKeys.Control && Model.CopyText != null)
             {
-                try
-                {
-                    Clipboard.SetText(Model.CopyText);
-                }
-                catch (COMException)
-                {
-                    // Another program holds the clipboard; the copy is left undone, as in any list.
-                }
-
+                // Another program holding the clipboard is waited for, then the copy is left undone, as in any list.
+                WriteClipboardText(Model.CopyText);
                 e.Handled = true;
             }
         }

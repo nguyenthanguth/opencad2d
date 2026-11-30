@@ -63,7 +63,14 @@ namespace OpenCAD2D.Wpf.UnitTest
                         );
                         string remote = Path.Combine(folder.FullPath, "remote");
 
-                        using (var server = new CadRemoteServer(host, host, remote, "shot"))
+                        using (
+                            var server = new CadRemoteServer(
+                                host,
+                                host,
+                                remote,
+                                "shot-" + Guid.NewGuid().ToString("N").Substring(0, 8)
+                            )
+                        )
                         {
                             server.Start();
 
