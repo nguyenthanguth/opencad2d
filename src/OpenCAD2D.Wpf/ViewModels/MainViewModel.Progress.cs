@@ -57,7 +57,8 @@ namespace OpenCAD2D.Wpf
         internal bool IsSaving => System.Threading.Volatile.Read(ref _saving) > 0;
 
         /// <summary>
-        /// Gets whether a sheet set is being published to PDF: the run reads the drawings on another thread while the window's goes
+        /// Gets whether a sheet set is being published to PDF: the run reads the current drawing (the others from their files) on
+        /// another thread while the window's goes
         /// on (the progress window is modal, and its dispatcher still runs what is queued on it), so work sent from another thread
         /// (the Remote channel's) waits for the publish to end, and <see cref="Autosave"/> writes nothing meanwhile, instead of a
         /// drawing changing under the reader. May be read on any thread.
