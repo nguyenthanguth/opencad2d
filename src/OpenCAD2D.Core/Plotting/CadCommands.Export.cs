@@ -227,7 +227,8 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> ExportPdf(CadCommandContext c, string request)
         {
-            CadSpace space = c.Space;
+            // The layout shown, even with a viewport worked in (WorkingSpace is then Model): its page, its options, the canvas's view of it.
+            CadSpace space = c.Document.CurrentSpace;
             CadPlotSettings settings = CadPlotSettings.Read(c.Document, space);
             settings.UseDevice(CadPlotSettings.PdfDevice);
             WithOutputOptions(c, settings);

@@ -318,7 +318,7 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> PostScriptQuestions(CadCommandContext c, string file)
         {
-            CadSpace space = c.Space;
+            CadSpace space = c.Document.CurrentSpace;
             string[] areaNames = { "Display", "Extents", "Limits", "View", "Window" };
             CadPlotSettings settings = CadPlotSettings.Read(c.Document, space);
             int area = (int)Kept(c.Session, PostScriptAreaKey, 0.0);
@@ -382,15 +382,18 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                GeoPoint2 first = c.Input.Point;
-                yield return CadPrompt.ForPoint("Specify opposite corner", first);
+                // A layout's window is in paper coordinates: a corner picked through the viewport worked in is taken to the paper.
+                GeoPoint2 picked = c.Input.Point;
+                GeoPoint2? pickedOnCanvas = c.Input.Text == null ? picked : (GeoPoint2?)null;
+                GeoPoint2 first = OnPaper(c.Document, c.Input, null, default);
+                yield return CadPrompt.ForPoint("Specify opposite corner", picked);
 
                 if (!c.Input.IsPoint)
                 {
                     yield break;
                 }
 
-                GeoPoint2 second = c.Input.Point;
+                GeoPoint2 second = OnPaper(c.Document, c.Input, pickedOnCanvas, first);
                 var window = new DisplayBox(
                     Math.Min(first.X, second.X),
                     Math.Min(first.Y, second.Y),
@@ -554,7 +557,7 @@ namespace OpenCAD2D
             }
 
             double points = PostScriptPointsPerUnit(millimetres);
-            CadVectorPicture picture = CadVectorPicture.Of(c.Document, c.Space, null, plotted);
+            CadVectorPicture picture = CadVectorPicture.Of(c.Document, space, null, plotted);
 
             if (picture.IsEmpty)
             {
