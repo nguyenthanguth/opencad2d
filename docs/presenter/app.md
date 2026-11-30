@@ -462,7 +462,7 @@ tab that shows only while a plugin has added a panel to it (see [Command plugins
 | Ctrl+Shift+N | starts a new drawing from a template: Select Template opened in the `DrawingTemplates` folder (see [Drawing templates](#drawing-templates)), with or without a drawing open |
 | Ctrl+Z, Ctrl+Y | undo, redo |
 | Delete | erases the selection |
-| F2 | the text window (TEXTSCR): the command history in a resizable list with Copy; F2 or Esc inside it closes it |
+| F2 | the text window (TEXTSCR): the command history as read-only text in a resizable window, with Copy; F2 or Esc inside it closes it |
 | F3, F7, F8, F9, F10, F11, F12 | OSNAP, GRID, ORTHO, SNAP, POLAR, OTRACK, DYN |
 | F5, Ctrl+E | the next isometric plane, Left, Top, Right (SNAPISOPAIR), written "<Isoplane Top>"; a command running goes on |
 | Ctrl+0 | the clean screen (CLEANSCREENON, CLEANSCREENOFF): the ribbon, Properties and the Drawings list hidden, the command line kept; pressed again, shown as they were |

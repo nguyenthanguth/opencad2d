@@ -10062,6 +10062,8 @@ widths are those of the content: no panel has a floor of its own.
                                     Padding="4,0"
                                     CaretBrush="White"
                                     SelectionBrush="{StaticResource GhAccent}"
+                                    SelectionOpacity="0.4"
+                                    SelectionTextBrush="{StaticResource GhText}"
                                     VerticalContentAlignment="Center"
                                     PreviewKeyDown="OnInPlaceKey"
                                     LostKeyboardFocus="OnInPlaceLostFocus"
@@ -10276,7 +10278,7 @@ widths are those of the content: no panel has a floor of its own.
                                         VerticalAlignment="Top"
                                         Margin="0,1,8,0"
                                     />
-                                    <!-- The history as a read-only text box: drag to select across lines, Shift+click, double-click a word, Ctrl+A, the wheel. It is filled line by line (CadWorkspace.CommandHistory.cs), so that a new line keeps the selection and the place scrolled to; its height is a whole number of lines. The thin bar shows only when there are more lines than fit. -->
+                                    <!-- The history as a read-only text box: drag to select across lines, Shift+click, double-click a word, Ctrl+A, the wheel. The selection is drawn as Windows draws it, the words over a solid blue in the light colour of SelectionTextBrush (CadTextSelection; the classic way paints the blue over the words). It is filled line by line (CadWorkspace.CommandHistory.cs), so that a new line keeps the selection and the place scrolled to; its height is a whole number of lines. The thin bar shows only when there are more lines than fit. -->
                                     <TextBox
                                         x:Name="HistoryBox"
                                         IsReadOnly="True"
@@ -10291,6 +10293,7 @@ widths are those of the content: no panel has a floor of its own.
                                         Foreground="{StaticResource GhTextMuted}"
                                         SelectionBrush="#1F4E79"
                                         SelectionOpacity="1"
+                                        SelectionTextBrush="{StaticResource GhText}"
                                         IsInactiveSelectionHighlightEnabled="True"
                                         FocusVisualStyle="{x:Null}"
                                         ContextMenu="{x:Null}"

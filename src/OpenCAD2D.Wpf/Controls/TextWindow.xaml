@@ -36,7 +36,7 @@
         />
     </shell:WindowChrome.WindowChrome>
 
-    <!-- The text window: the title, dragged to move it, with Copy and the close button; then the history, newest line last. -->
+    <!-- The text window: the title, dragged to move it, with Copy and the close button; then the history as read-only text, newest line last. -->
     <Border
         x:Name="Root"
         Background="{StaticResource GhPanel}"
@@ -70,25 +70,42 @@
                         Padding="12,3"
                         Margin="0,0,8,0"
                         Click="OnCopy"
-                        ToolTip="Copy the lines chosen, or all of them  Ctrl+C"
+                        ToolTip="Copy the text selected, or all of it where none is selected  Ctrl+C"
                     />
                     <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
                 </DockPanel>
             </Border>
 
-            <ListBox
+            <!-- Read-only text, as AutoCAD 2021's: any run of characters is selected with the mouse or Shift+arrows, Ctrl+A takes all of it. The lines are close together, as in the history of the command line. The selection is solid blue with the words over it in the light text colour, which stays while the keyboard is on the Copy button. -->
+            <TextBox
                 x:Name="History"
+                IsReadOnly="True"
+                IsReadOnlyCaretVisible="True"
+                IsInactiveSelectionHighlightEnabled="True"
+                TextWrapping="NoWrap"
+                HorizontalScrollBarVisibility="Auto"
+                VerticalScrollBarVisibility="Auto"
                 Background="{StaticResource GhInput}"
                 BorderThickness="0"
+                Padding="12,6"
                 Foreground="{StaticResource GhText}"
+                CaretBrush="{StaticResource GhText}"
+                SelectionBrush="{StaticResource GhSelected}"
+                SelectionOpacity="1"
+                SelectionTextBrush="{StaticResource GhText}"
                 FontFamily="{StaticResource GhMonoFont}"
-                ItemContainerStyle="{StaticResource StyleListItem}"
-                SelectionMode="Extended"
-                HorizontalContentAlignment="Stretch"
-                ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                FontSize="12"
+                FocusVisualStyle="{x:Null}"
+                ContextMenu="{x:Null}"
                 AutomationProperties.Name="Command history"
-                ItemsSource="{Binding Lines}"
-            />
+            >
+                <TextBox.Resources>
+                    <SolidColorBrush
+                        x:Key="{x:Static SystemColors.InactiveSelectionHighlightBrushKey}"
+                        Color="{StaticResource GhSelectedColor}"
+                    />
+                </TextBox.Resources>
+            </TextBox>
         </DockPanel>
     </Border>
 </Window>

@@ -183,6 +183,9 @@ namespace OpenCAD2D.Wpf
         {
             args = args ?? Array.Empty<string>();
 
+            // Before any text box is made, so that the words a reader selects stay in sight (see CadTextSelection).
+            CadTextSelection.UseWindowsRendering();
+
             if (args.Length > 0 && string.Equals(args[0], "--screenshot", StringComparison.OrdinalIgnoreCase))
             {
                 // The settings and plugin folders of this run under the temporary folder go when the process ends (not at the end

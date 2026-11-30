@@ -3264,9 +3264,12 @@ linetype scale and lineweight of the object picked as the drawing's own, which c
 draws LINE, CIRCLE, ARC, ELLIPSE, PLINE, POINT, XLINE, RAY, SOLID, HATCH, SPLINE (where the drawing has the command),
 TOLERANCE, LEADER, MLEADER, MTEXT, TEXT, TABLE and the dimension types; a block reference, an attribute or any other
 object gets `This kind of object cannot be added.` A colour of true colour is drawn as its nearest index. The Edit menu's
-Select Similar and Add Selected run them on the selection. TEXTSCR (F2) shows the text window: the command history, one
-line to a row, in a resizable list that follows the command line while it is open, with Copy (Ctrl+C) for the rows chosen or
-for all of them; F2 or Esc inside it closes it. With no window TEXTSCR says `The text window is shown by the window.`
+Select Similar and Add Selected run them on the selection. TEXTSCR (F2) shows the text window: the command history as
+read-only text, as AutoCAD 2021's, in a resizable window that follows the command line while it is open. Any run of characters
+is selected with the mouse or Shift and the arrow keys (Ctrl+A takes all of it), and Copy or Ctrl+C copies exactly what is
+selected, or every line where nothing is. The window opens at the end of the history, and F2 pressed again while it is open
+brings it forward and back to the end; a line written is added at the end and followed while you are at the end, and left
+where it is if you have scrolled up to read. F2 or Esc inside it closes it. With no window TEXTSCR says `The text window is shown by the window.`
 ### Associative arrays and ARRAYEDIT
 
 These were checked against AutoCAD 2021 itself: its console ran the commands over a circle, a line and paths and the DXF it

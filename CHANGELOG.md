@@ -4,6 +4,22 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Words selected in the history above the command line stay readable: they are drawn over the blue selection in the
+  light text colour, as Windows draws a selection, where they vanished under a solid blue, since WPF's classic way paints the
+  selection over the text. The app turns on the way Windows draws it (the .NET switch
+  `Switch.System.Windows.Controls.Text.UseAdornerForTextboxSelectionRendering` set to false, before any text box is made) for
+  every text box; the boxes of the dialogs, the ribbon and the in-place text editor keep their translucent accent selection with
+  the words in the light text colour.
+- **FIXED.** The Text Window (F2, TEXTSCR) is read-only text, as AutoCAD 2021's, where it was a list that chose whole rows with
+  wide gaps between them. Any run of characters is selected with the mouse or Shift and the arrow keys, Ctrl+A takes all of it,
+  and Copy or Ctrl+C copies exactly what is selected, or the whole history where nothing is (the Copy tooltip says so). The
+  lines are as close together as in the command line's history, and a long line has a horizontal scroll bar. A history of
+  10 000 lines opens in about 0.25 s (after the first window of a session, which loads the theme) and 10 000 more lines
+  appended while it is open take about 0.6 s all told.
+- **FIXED.** F2 shows the end of the history, not the top: the text window scrolled to the end only if its list was laid out
+  by then, which it often was not. It now scrolls to the end when it opens and each time F2 brings it forward, and a line
+  written while you are at the end is followed; if you have scrolled up to read, the new line is added and you stay where you
+  are, with your selection.
 - **FIXED.** The maximise button of the app's title bar shows Restore Down (two squares, tooltip "Restore Down") while the
   window is maximised, as Windows' own caption does; it showed the one square of Maximise in both states, and since 2.2.0
   puts the window back maximised as it was closed, a maximised window looked as if it could be maximised again.
