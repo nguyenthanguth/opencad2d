@@ -26,6 +26,7 @@ namespace OpenCAD2D.Wpf
             model.ShowXbind = dialog => XbindWindow.Show(Window.GetWindow(this), dialog);
             model.ShowInsertObject = dialog => InsertObjectWindow.Show(Window.GetWindow(this), dialog);
             model.ShowDrawingRecovery = palette => DrawingRecoveryWindow.Show(Window.GetWindow(this), palette);
+            model.ShowSystemVariables = dialog => SystemVariablesWindow.Show(Window.GetWindow(this), dialog);
             model.ShowObjectScale = dialog => ObjectScaleWindow.Show(Window.GetWindow(this), dialog);
             model.ShowReferenceEdit = dialog => ReferenceEditWindow.Show(Window.GetWindow(this), dialog);
             model.ShowInsertLayout = dialog => InsertLayoutWindow.Show(Window.GetWindow(this), dialog);

@@ -59,7 +59,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         #region The bodies
 
         [Fact]
-        public void CustomizationHoldsUserInterfaceAndToolPalettesLarge_ThenEditAliases()
+        public void CustomizationHoldsUserInterfaceAndToolPalettesLarge_ThenEditAliasesAndSystemVariables()
         {
             OnTab(
                 m => m.ManageTab,
@@ -70,12 +70,22 @@ namespace OpenCAD2D.Wpf.UnitTest
                     List<FrameworkElement> controls = BodyControls(customization);
 
                     AssertControls(
-                        new[] { "User Interface|CUI", "Tool Palettes|TOOLPALETTES", "Edit Aliases|ALIASEDIT" },
+                        new[]
+                        {
+                            "User Interface|CUI",
+                            "Tool Palettes|TOOLPALETTES",
+                            "Edit Aliases|ALIASEDIT",
+                            "System Variables|SYSVDLG",
+                        },
                         controls
                     );
                     Assert.All(controls.Take(2), c => Assert.Equal(LargeHeight, c.ActualHeight, 0.5));
                     Assert.All(controls, c => Assert.True(HasText(c), NameOf(c) + " shows no text."));
                     Assert.Equal(TileHeight, controls[2].ActualHeight, 0.5);
+                    Assert.Equal(TileHeight, controls[3].ActualHeight, 0.5);
+
+                    // System Variables stands under Edit Aliases, in the same column.
+                    Assert.True(Top(controls[3], customization.Body) > Top(controls[2], customization.Body));
 
                     // Edit Aliases stands in the first row of its column, level with the top of the large buttons.
                     Assert.Equal(Top(controls[0], customization.Body), Top(controls[2], customization.Body), 0.5);

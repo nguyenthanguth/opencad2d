@@ -80,6 +80,12 @@ namespace OpenCAD2D
         {
             string typed = text.Trim();
 
+            // A value set for a window is the text of a value, never a command to run inside SETVAR.
+            if (_captured != null)
+            {
+                return false;
+            }
+
             if (Prompt == null || Prompt.Kind == CadPromptKind.String || typed.Length < 2 || typed[0] != '\'')
             {
                 return false;

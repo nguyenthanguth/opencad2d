@@ -38,6 +38,9 @@ namespace OpenCAD2D
         private Func<CadCommandSession, double[]> _numbers;
         private Func<CadCommandContext, object, bool> _setFromLisp;
         private bool _planar;
+        private bool _switch;
+        private string _rule;
+        private CadVariableStorage? _storage;
 
         private CadSystemVariable(
             string name,
@@ -68,6 +71,62 @@ namespace OpenCAD2D
 
         /// <summary>Gets whether it can only be read, as EXTMIN and DWGNAME.</summary>
         public bool IsReadOnly => _ask == null;
+
+        /// <summary>The words the System Variables window gives a variable that can only be read.</summary>
+        internal const string ReadOnlyRule = "Read only: OpenCAD2D works this value out; it cannot be set.";
+
+        /// <summary>
+        /// Gets where the value is kept: in the drawing for a variable of <see cref="IsInDrawing"/> and for the read-only ones
+        /// that are values of the drawing's header (EXTMIN, LIMMIN, TDCREATE), in the app's settings file for those of Global
+        /// settings (PICKBOX), and for this run only for the rest (CTAB, HPNAME, CMDECHO).
+        /// </summary>
+        internal CadVariableStorage Storage =>
+            _storage ?? (IsInDrawing ? CadVariableStorage.Drawing : CadVariableStorage.NotSaved);
+
+        /// <summary>
+        /// Gets what the variable holds as the System Variables window names it: "Whole number", "Real number", "Text", "Point",
+        /// or "On/off" for a switch shown as ON or OFF.
+        /// </summary>
+        internal string KindName
+        {
+            get
+            {
+                if (_switch)
+                {
+                    return "On/off";
+                }
+
+                switch (Kind)
+                {
+                    case CadVariableKind.Integer:
+                        return "Whole number";
+                    case CadVariableKind.Real:
+                        return "Real number";
+                    case CadVariableKind.Point:
+                        return "Point";
+                    default:
+                        return "Text";
+                }
+            }
+        }
+
+        /// <summary>
+        /// Gets what the variable takes, drawn from the limits it was made with: "A whole number from 0 to 32767.", "A real
+        /// number above 0.", "0 or 1."; for one read only, <see cref="ReadOnlyRule"/>.
+        /// </summary>
+        internal string Rule => IsReadOnly ? ReadOnlyRule : _rule ?? string.Empty;
+
+        /// <summary>Gets one short line on what the variable is for, in the words of <see cref="CadVariableDescriptions"/>; empty for a variable it has none for.</summary>
+        internal string Description => CadVariableDescriptions.Of(Name);
+
+        /// <summary>Sets where the value is kept where that is not what <see cref="IsInDrawing"/> says.</summary>
+        /// <param name="storage">Where it is kept.</param>
+        /// <returns>The variable.</returns>
+        internal CadSystemVariable KeptIn(CadVariableStorage storage)
+        {
+            _storage = storage;
+            return this;
+        }
 
         /// <summary>
         /// The prompts the variable asks when its name is typed alone, where they are not SETVAR's own: CECOLOR asks
@@ -142,6 +201,7 @@ namespace OpenCAD2D
             var variable = new CadSystemVariable(name, CadVariableKind.Text, false, s => "\"" + read() + "\"");
             variable._ask = c => AskOptionalText(c, variable, write);
             variable._setFromLisp = (c, v) => v is string text && write(text == "." ? string.Empty : text);
+            variable._rule = "A text; a period (.) for none.";
             return variable;
         }
 
@@ -203,6 +263,7 @@ namespace OpenCAD2D
             variable._ask = c => AskPointTaken(c, variable, read, write);
             variable._numbers = s => new[] { read().X, read().Y, 0.0 };
             variable._planar = true;
+            variable._rule = "A point: x,y.";
             variable._setFromLisp = (c, v) => v is double[] p && p.Length >= 2 && write(new GeoPoint2(p[0], p[1]));
             return variable;
         }
@@ -260,6 +321,8 @@ namespace OpenCAD2D
             variable._ask = c => AskSwitch(c, variable, get, set, record);
             variable._numbers = s => new[] { get(s) ? 1.0 : 0.0 };
             variable._setFromLisp = (c, v) => SetSwitch(c, variable, get, set, record, v);
+            variable._switch = true;
+            variable._rule = "0 or 1, or ON / OFF.";
             return variable;
         }
 
@@ -296,6 +359,14 @@ namespace OpenCAD2D
             variable._ask = c => AskWhole(c, variable, least, most, get, set, record, check);
             variable._numbers = s => new double[] { get(s) };
             variable._setFromLisp = (c, v) => SetWhole(c, variable, least, most, get, set, record, check, v);
+            variable._rule =
+                least == 0 && most == 1
+                    ? "0 or 1."
+                    : "A whole number from "
+                        + least.ToString(CultureInfo.InvariantCulture)
+                        + " to "
+                        + most.ToString(CultureInfo.InvariantCulture)
+                        + ".";
             return variable;
         }
 
@@ -319,6 +390,7 @@ namespace OpenCAD2D
             variable._ask = c => AskReal(c, variable, bound, plain, most, get, set, record, check);
             variable._numbers = s => new[] { get(s) };
             variable._setFromLisp = (c, v) => SetReal(c, variable, bound, most, get, set, record, check, v);
+            variable._rule = RealRule(bound, most);
             return variable;
         }
 
@@ -333,6 +405,7 @@ namespace OpenCAD2D
             var variable = new CadSystemVariable(name, CadVariableKind.Text, inDrawing, s => "\"" + get(s) + "\"");
             variable._ask = c => AskText(c, variable, take);
             variable._setFromLisp = (c, v) => v is string text && string.IsNullOrEmpty(take(c, text));
+            variable._rule = "A text.";
             return variable;
         }
 
@@ -353,6 +426,7 @@ namespace OpenCAD2D
             variable._ask = c => AskAngle(c, variable, get, set, record, plain);
             variable._numbers = s => new[] { get(s) };
             variable._setFromLisp = (c, v) => SetAngle(c, variable, get, set, record, v);
+            variable._rule = "An angle, in the drawing's angle units.";
             return variable;
         }
 
@@ -373,6 +447,7 @@ namespace OpenCAD2D
         {
             var variable = new CadSystemVariable(name, CadVariableKind.Text, inDrawing, s => "\"" + get(s) + "\"");
             variable._ask = c => AskOptional(c, variable, none, take);
+            variable._rule = "A text; a period (.) for " + none + ".";
             variable._setFromLisp = (c, v) =>
             {
                 if (!(v is string text) || (blocks && text.Length == 0))
@@ -419,6 +494,7 @@ namespace OpenCAD2D
                 return new[] { point.X, point.Y, withZ ? point.Z : 0.0 };
             };
             variable._planar = !withZ;
+            variable._rule = withZ ? "A point: x,y,z." : "A point: x,y.";
             variable._setFromLisp = (c, v) => SetPoint(c, variable, get, set, record, v);
             return variable;
         }
@@ -515,6 +591,28 @@ namespace OpenCAD2D
             session.RaiseSysVarChanged(Name, taken);
             return taken;
         }
+
+        /// <summary>What a real number takes, from its bound and its greatest value: "A real number above 0, up to 360.".</summary>
+        private static string RealRule(RealBound bound, double most)
+        {
+            string rule =
+                bound == RealBound.Positive ? "A real number above 0"
+                : bound == RealBound.NonNegative ? "A real number, 0 or more"
+                : "A real number";
+            return double.IsInfinity(most) ? rule + "." : rule + ", up to " + Show(most, true) + ".";
+        }
+
+        /// <summary>
+        /// Sets the value from text typed, through the variable's own prompt of SETVAR and the command line's own reading of what
+        /// is typed there, so that a value SETVAR takes it takes and one SETVAR refuses it refuses in SETVAR's words, and the
+        /// change is made as SETVAR makes it: the sysVarWillChange and sysVarChanged of the reactors, and one undo step named
+        /// SETVAR for a variable of the drawing. Nothing is written to the command line's history and no input is kept for
+        /// Recent Input. Used by the System Variables window, which sets while no command runs.
+        /// </summary>
+        /// <param name="session">The command line of the document whose variable it is.</param>
+        /// <param name="text">The text as typed after "Enter new value for OSMODE &lt;4133&gt;:".</param>
+        /// <returns>Null where the value was taken; else the sentence SETVAR writes, "Requires an integer between 0 and 32767.", or for a variable that can only be read "EXTMIN = 0.0000,0.0000,0.0000 (read only)".</returns>
+        internal string SetFromText(CadCommandSession session, string text) => session.SetVariableFromText(this, text);
 
         private static string Unquoted(string shown) =>
             shown.Length >= 2 && shown[0] == '"' && shown[shown.Length - 1] == '"'

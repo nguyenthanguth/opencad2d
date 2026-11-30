@@ -2344,6 +2344,9 @@ namespace OpenCAD2D.Wpf
                     }
 
                     break;
+                case "SYSVDLG":
+                    OnSystemVariablesRequested(e);
+                    break;
                 case "OPTIONS":
                     if (_settingsRequested != null)
                     {

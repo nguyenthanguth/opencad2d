@@ -97,6 +97,22 @@ namespace OpenCAD2D
         /// <summary>Hands callbacks to where they run: the queue of the evaluation going on, or at once.</summary>
         private void Deliver(List<LispReactionCall> calls)
         {
+            // What a callback prints is its own output, not what a value set for a window is answered with.
+            List<string> held = _captured;
+            _captured = null;
+
+            try
+            {
+                DeliverCalls(calls);
+            }
+            finally
+            {
+                _captured = held;
+            }
+        }
+
+        private void DeliverCalls(List<LispReactionCall> calls)
+        {
             if (calls == null || calls.Count == 0)
             {
                 return;
@@ -144,12 +160,13 @@ namespace OpenCAD2D
             Changed();
         }
 
-        /// <summary>Whether the command is one of the user's: not the carrier of a routine's question, nor the implied window, nor a grip edit.</summary>
+        /// <summary>Whether the command is one of the user's: not the carrier of a routine's question, nor the implied window, nor a grip edit, nor the carrier of a value set for a window (AutoLISP's setvar fires no command reactors).</summary>
         private bool IsReportedCommand(CadCommand command) =>
             command != null
             && !ReferenceEquals(command, _lispCommand)
             && !ReferenceEquals(command, _windowCommand)
-            && !ReferenceEquals(command, _gripCommand);
+            && !ReferenceEquals(command, _gripCommand)
+            && !ReferenceEquals(command, _setVariableCarrier);
 
         /// <summary>Raises <c>vlr-commandWillStart</c> for a command about to ask its first prompt.</summary>
         private void RaiseCommandStarts(CadCommand command)
