@@ -240,6 +240,7 @@ namespace OpenCAD2D.Wpf
                 new CadMenuItemViewModel("Cancel", Escape, accessKey: 'C'),
             };
             IReadOnlyList<string> recent = session.RecentInput;
+            CadPrompt prompt = session.Prompt;
 
             // The answers given before at prompts of this kind, newest first, as AutoCAD fills Recent Input as it runs; the
             // command's own, where it has any, set apart from the others by a line.
@@ -250,14 +251,14 @@ namespace OpenCAD2D.Wpf
 
                 for (int i = 0; i < recent.Count; i++)
                 {
-                    int index = i;
+                    string text = recent[i];
 
                     if (i == own && own > 0)
                     {
                         entries.Add(CadMenuItemViewModel.Separator());
                     }
 
-                    entries.Add(new CadMenuItemViewModel(recent[i], () => ChooseRecentInput(index)));
+                    entries.Add(new CadMenuItemViewModel(text, () => ChooseRecentInput(prompt, text)));
                 }
 
                 items.Add(new CadMenuItemViewModel("Recent Input", true, entries));
@@ -400,14 +401,16 @@ namespace OpenCAD2D.Wpf
         private bool HasCommand(string name) => _current?.Session.Registry.Find(name) != null;
 
         /// <summary>An entry of Recent Input chosen from the Command menu, answered as it was the first time: a point or number typed again.</summary>
-        private void ChooseRecentInput(int index)
+        /// <param name="prompt">The prompt the menu was made at; the entry is not answered at another.</param>
+        /// <param name="text">The text the entry showed.</param>
+        private void ChooseRecentInput(CadPrompt prompt, string text)
         {
-            if (_current == null || !_current.Session.IsRunning)
+            if (_current == null || !_current.Session.IsRunning || !ReferenceEquals(_current.Session.Prompt, prompt))
             {
                 return;
             }
 
-            _current.Session.FeedRecentInput(index);
+            _current.Session.Feed(text);
             SyncHistory();
             RunAfterCommand();
         }

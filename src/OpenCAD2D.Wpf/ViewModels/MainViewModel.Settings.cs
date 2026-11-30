@@ -116,7 +116,7 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>Keeps the arc lengths REVCLOUD, Arc length or a SETVAR left in a session in the settings, once a command has ended, where they differ from those kept.</summary>
+        /// <summary>Keeps the arc lengths REVCLOUD, Arc length or a SETVAR left in a session in the settings, once a command has ended, where they differ from those kept, and gives them to every drawing open.</summary>
         private void KeepRevcloudLengths(CadCommandSession session)
         {
             if (
@@ -139,6 +139,16 @@ namespace OpenCAD2D.Wpf
                 },
                 "REVCLOUD"
             );
+
+            // One value for every drawing, as AutoCAD keeps it in the profile: a drawing open before keeps no older one to put back.
+            foreach (KnownFile file in _files.Values)
+            {
+                if (file.Session != null)
+                {
+                    file.Session.Remembered["revcloud.least"] = least;
+                    file.Session.Remembered["revcloud.most"] = most;
+                }
+            }
         }
 
         /// <summary>Gets the Settings ribbon tab, always shown, last.</summary>

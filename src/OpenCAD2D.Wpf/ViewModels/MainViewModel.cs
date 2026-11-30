@@ -920,7 +920,10 @@ namespace OpenCAD2D.Wpf
         /// <summary>
         /// Shows a document already in memory under a key of its own in the list, so that two documents of one name are both
         /// listed; a document given again under its key replaces the one shown there, as a drawing made again does, and that one is
-        /// closed as CLOSE closes it, unless it has changes not saved, when the new one is listed under a key of its own and both stay open. A document
+        /// closed as CLOSE closes it, unless it has changes not saved. Then a document with no file is listed under a key of its
+        /// own and both stay open; but a key that is a file's path, a document opened from that file, shows the drawing already open
+        /// and says in the command line that it has changes not saved, and the document given is not opened: it is listed
+        /// nowhere and no extension is told of it. A document
         /// listed already, under its file since it was saved there, is shown in its row, not listed twice; and a file of a
         /// folder that a document listed under a key of its own is saved to has no row of its own while that document is open.
         /// </summary>
@@ -2191,9 +2194,16 @@ namespace OpenCAD2D.Wpf
 
             IReadOnlyList<string> lines = _current.Session.History;
 
-            // A line a routine left open was made longer after it was shown: the lines kept are the last ones of the model's.
+            // A line a routine left open was made longer after it was shown, or lines were taken back that CMDECHO 0 hides: the
+            // lines kept are the last ones of the model's.
             if (_current.Session.TakeHistoryExtension(out int extended))
             {
+                if (lines.Count < _current.Synced)
+                {
+                    HistoryAdded -= _history.RemoveLast(_current.Synced - lines.Count);
+                    _current.Synced = lines.Count;
+                }
+
                 int offset = History.Count - _current.Synced;
 
                 for (int i = Math.Max(extended, 0); i < _current.Synced && i < lines.Count; i++)
