@@ -101,14 +101,15 @@ def _call(function: Callable[[T, int], R], index: int, item: T, seed: int) -> Ou
     return Outcome(index, seed, value, None, time.perf_counter() - started)
 
 
-def _call_pooled(function: Callable[[T, int], R], index: int, item: T, seed: int) -> bytes:
-    """Runs one item in a worker of the pool and gives its ``Outcome`` pickled here, so that the caller unpickles it itself: a
-    value that pickles but cannot be rebuilt would else break the pool's own thread and every item still to come with it."""
+def _call_pooled(function: Callable[[T, int], R], index: int, item: T, seed: int) -> tuple[float, bytes]:
+    """Runs one item in a worker of the pool and gives the seconds it took and its ``Outcome`` pickled here, so that the caller
+    unpickles it itself: a value that pickles but cannot be rebuilt would else break the pool's own thread and every item still to
+    come with it, and the caller would not know how long the item ran."""
     outcome = _call(function, index, item, seed)
     try:
-        return pickle.dumps(outcome)
+        return outcome.seconds, pickle.dumps(outcome)
     except Exception as error:  # noqa: BLE001  (a value that does not pickle is that item's error)
-        return pickle.dumps(Outcome(index, seed, None, f"{type(error).__name__}: {error}", outcome.seconds))
+        return outcome.seconds, pickle.dumps(Outcome(index, seed, None, f"{type(error).__name__}: {error}", outcome.seconds))
 
 
 @dataclass
@@ -328,19 +329,21 @@ def run_many(
     outcomes: list[Outcome[R]] = []
     pool = ProcessPoolExecutor(max_workers=count, mp_context=multiprocessing.get_context("spawn"), initializer=_start)
     try:
-        pending: list[Future[bytes] | Exception] = []
+        pending: list[Future[tuple[float, bytes]] | Exception] = []
         for index, item in enumerate(listed):
             try:
                 pending.append(pool.submit(_call_pooled, function, index, item, seeds[index]))
             except Exception as error:  # noqa: BLE001  (the pool broke while items were being handed to it)
                 pending.append(error)
         for index, future in enumerate(pending):
+            seconds = 0.0
             try:
                 if isinstance(future, Exception):
                     raise future
-                outcomes.append(pickle.loads(future.result()))
-            except Exception as error:  # noqa: BLE001  (a worker that died, a value that does not pickle)
-                outcomes.append(Outcome(index, seeds[index], None, f"{type(error).__name__}: {error}", 0.0))
+                seconds, pickled = future.result()
+                outcomes.append(pickle.loads(pickled))
+            except Exception as error:  # noqa: BLE001  (a worker that died, a value the parent cannot rebuild)
+                outcomes.append(Outcome(index, seeds[index], None, f"{type(error).__name__}: {error}", seconds))
     except BaseException:
         pool.shutdown(wait=False, cancel_futures=True)
         raise

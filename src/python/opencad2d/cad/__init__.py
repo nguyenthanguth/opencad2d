@@ -61,6 +61,13 @@ def _need(name: str) -> None:
         raise RuntimeError(f"{name} works inside OpenCAD2D only")
 
 
+def _need_channel(name: str) -> None:
+    """Raises ``RuntimeError`` naming the function where this process is neither a tool nor started by one, as a worker of
+    ``run_many`` is, which has the channel of the tools too."""
+    if not _tool.has_tool_channel():
+        raise RuntimeError(f"{name} works inside OpenCAD2D only")
+
+
 def write(text: str) -> None:
     """Write one line or more on the command line: ``write("12 circles drawn")``.
 
@@ -450,15 +457,16 @@ def snap(keyword: str) -> Callable[[S], S]:
 def setting(name: str) -> float | int | bool | str | None:
     """Read a setting the tool's ``plugin.json`` declares: the value kept in the settings file, else its default.
 
-    It works at import, in a command and in a snap finder. ``ValueError`` names a setting the tool does not declare, and
-    ``RuntimeError`` is raised in a process that is no tool.
+    It works at import, in a command, in a snap finder and in a worker of ``run_many`` (which imports the tool's module again).
+    ``ValueError`` names a setting the tool does not declare, and ``RuntimeError`` is raised in a process that is no tool and
+    was not started by one.
 
         height = setting("textHeight")
 
     Example:
         height = setting("textHeight")        # 2.5 until the user changes it in Load/Unload Applications, Settings...
     """
-    _need("setting")
+    _need_channel("setting")
     return cast("float | int | bool | str | None", _tool.get_setting(name))
 
 
@@ -467,7 +475,7 @@ def set_setting(name: str, value: float | int | bool | str | None) -> None:
 
     The app checks the value by the setting's own rules and keeps it in the settings file; ``ValueError`` carries its words
     for a value it refuses and for a name the tool does not declare, and nothing changes. ``RuntimeError`` is raised in a
-    process that is no tool.
+    process that is no tool and was not started by one.
 
         set_setting("textHeight", 4.0)
 
@@ -475,7 +483,7 @@ def set_setting(name: str, value: float | int | bool | str | None) -> None:
         set_setting("textHeight", 4.0)        # the next setting("textHeight") gives 4.0
         set_setting("textHeight", 0.05)       # ValueError: The setting Text height lies from 0.1 to 1000.
     """
-    _need("set_setting")
+    _need_channel("set_setting")
     _tool.put_setting(name, value)
 
 

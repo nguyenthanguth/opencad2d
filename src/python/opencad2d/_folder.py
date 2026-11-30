@@ -2,7 +2,8 @@
 
 ``opencad2d.tool`` imports a folder that a module name cannot reach (one named like a module already loaded, ``json``, or with a
 dot or a space in its name) under a name of its own, ``opencad2d_tool_<name>``. A worker process of ``opencad2d.parallel`` is not
-given that name by the interpreter, so a function of such a folder is pickled as the place of its folder and found again here.
+given that name by the interpreter, so a function of such a folder is pickled as the place of its folder and found again here,
+when the worker first calls it.
 """
 
 from __future__ import annotations
@@ -52,8 +53,20 @@ def function_of(folder: str, module: str, qualname: str) -> Callable[..., Any]:
     return _find(module, qualname)
 
 
+class Lazy:
+    """Where a function of a tool folder imported by its path is, which finds it (``function_of``) when it is first called and not
+    when it is unpickled: a module that fails to import in a worker is then the error of the item that called it, with its own
+    words, and not a worker that ends before it has an item."""
+
+    def __init__(self, folder: str, module: str, qualname: str) -> None:
+        self._where = (folder, module, qualname)
+
+    def __call__(self, *args: Any) -> Any:
+        return function_of(*self._where)(*args)
+
+
 class ByPath:
-    """A function of a tool folder imported by its path, which pickles as where to find it (``function_of``) and not as the module
+    """A function of a tool folder imported by its path, which pickles as where to find it (``Lazy``) and not as the module
     name a worker could not import. It calls the function it holds, in the process that made it."""
 
     def __init__(self, function: Callable[..., Any], folder: str) -> None:
@@ -63,8 +76,8 @@ class ByPath:
     def __call__(self, *args: Any) -> Any:
         return self._function(*args)
 
-    def __reduce__(self) -> tuple[Callable[..., Callable[..., Any]], tuple[str, str, str]]:
-        return function_of, (self._folder, self._function.__module__, self._function.__qualname__)
+    def __reduce__(self) -> tuple[type[Lazy], tuple[str, str, str]]:
+        return Lazy, (self._folder, self._function.__module__, self._function.__qualname__)
 
 
 def by_path(function: Callable[..., Any]) -> Callable[..., Any]:

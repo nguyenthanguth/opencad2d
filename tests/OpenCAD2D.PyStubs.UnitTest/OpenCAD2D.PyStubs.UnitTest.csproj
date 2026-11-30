@@ -37,6 +37,10 @@
             Include="..\..\src\OpenCAD2D.Remote\OpenCAD2D.Remote.csproj"
             ReferenceOutputAssembly="false"
         />
+        <ProjectReference
+            Include="..\..\src\OpenCAD2D.Rendering\OpenCAD2D.Rendering.csproj"
+            ReferenceOutputAssembly="false"
+        />
     </ItemGroup>
 
     <ItemGroup>
@@ -85,6 +89,24 @@
         <None
             Include="..\..\src\OpenCAD2D.Remote\bin\$(Configuration)\netstandard2.0\OpenCAD2D.Remote.xml"
             Link="lib\OpenCAD2D.Remote.xml"
+            CopyToOutputDirectory="PreserveNewest"
+            Visible="false"
+        />
+        <None
+            Include="..\..\src\OpenCAD2D.Rendering\bin\$(Configuration)\netstandard2.0\OpenCAD2D.Rendering.dll"
+            Link="lib\OpenCAD2D.Rendering.dll"
+            CopyToOutputDirectory="PreserveNewest"
+            Visible="false"
+        />
+        <None
+            Include="..\..\src\OpenCAD2D.Rendering\bin\$(Configuration)\netstandard2.0\OpenCAD2D.Rendering.xml"
+            Link="lib\OpenCAD2D.Rendering.xml"
+            CopyToOutputDirectory="PreserveNewest"
+            Visible="false"
+        />
+        <None
+            Include="..\..\src\OpenCAD2D.Rendering\bin\$(Configuration)\netstandard2.0\SkiaSharp.dll"
+            Link="lib\SkiaSharp.dll"
             CopyToOutputDirectory="PreserveNewest"
             Visible="false"
         />

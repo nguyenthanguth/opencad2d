@@ -4,6 +4,16 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `run_many` with `workers` above 1 (or a `timeout`) from a Python tool whose module reads `setting("...")` at the top
+  failed every item: the worker imports the tool again, where `setting` raised "works inside OpenCAD2D only", so the pool
+  broke (`BrokenProcessPool`) or no worker became ready (`WorkerStartError`) and the real cause was only in the app's log. A worker
+  now reads and sets the tool's settings over the channel it inherits (`[2.5, 5.0]` for `item * setting("textHeight")` over
+  `[1, 2]`), and a tool module that fails to import in a worker is the `error` of each item, with its own message.
+- **FIXED.** An item of `run_many` run in a pool whose value the caller could not rebuild reported `seconds == 0.0`; it keeps
+  the time it ran, as it does with a `timeout`.
+- **FIXED.** The Python guide named the namespaces `GeometryHelper.Cad` and `GeometryHelper.Cad.Remote` (now `OpenCAD2D` and
+  `OpenCAD2D.Remote`) and the stubs' member count was 19 547 (now 19 552); the PyStubs tests check the guide's numbers against
+  the generator's report. The DrawRandom sample's arc comment said 30 to 300 degrees where the sweep is 30 to 180.
 - **FIXED.** A sheet set Publish to PDF no longer shares the drawings with what is sent from another program while it runs: its
   worker reads the drawings while the progress window's thread goes on, so an `ERASE` sent through Remote, MCP or Python during
   a 20-sheet publish could fail a sheet with "Collection was modified" or leave a page half changed. The Remote channel's work
