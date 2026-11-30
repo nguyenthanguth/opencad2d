@@ -1618,6 +1618,12 @@ namespace OpenCAD2D.Wpf
                     {
                         Toggle("Dynamic input at the cursor (DYN, F12)", () => s.DynamicInput, v => s.DynamicInput = v),
                         Info("Command line", "Ctrl+9 shows or hides it"),
+                        Number(
+                            "Command history kept",
+                            "lines",
+                            () => s.CommandHistoryLinesKept,
+                            v => s.CommandHistoryLinesKept = Whole(v)
+                        ),
                     }
                 ),
             };

@@ -199,6 +199,7 @@ namespace OpenCAD2D.Wpf
             }
 
             _settingsApplied = true;
+            TrimHistory();
 
             foreach (KnownFile file in _files.Values.Where(f => f.Session != null))
             {

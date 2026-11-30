@@ -18,11 +18,15 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
       design board SYSVDLG v235). Every variable with value, kind, kept in (Drawing / App / Not saved), read only and a
       description of our own; search, chips, Set through SETVAR's rules silently (sysvar reactors, no command reactors,
       one undo step for a drawing variable); live update; Manage tab button. Open 35-45 ms for 310 variables.
-- [ ] (running) Text Window and command history selection (.reports/text-window): fix/text-window, round 3.
+- [x] Text Window and command history selection (.reports/text-window): merged 2026-11-30 22:20.
 - Resumed 2026-11-30 ~16:05 (weekly usage 81%; 2-3 agents at once; PROGRESS updated at each start and end):
   - review2/V1 MERGED 20:30 (full check green; Remote restart flake once, rerun green). V6 fixer can start.
-  - (running) fix/text-window a039c665 (main merged): full check; the review of e1ca7995 found nothing (all fixed).
-  - (running) review2/V7: finishing (merge main, rebuild, speed test, full check).
+  - (running) fix/text-window 0d3c1bfe: first full check green 20:23; main (V1) merged again, full check rerun.
+  - (running) review2/V6 fixer in .claude/worktrees/V6 (from main 092152a3), findings .claude/tmp/review2/V6.md.
+  - review2/V7 582085bb DONE by the fixer 21:50 (full check green but the Remote restart flake; on main 30790d82):
+    review: fit to merge (docs narrowed by the leader); main merged 58e77cb7; (running) full check. Left for the V10
+    fixer: tests for HPLAYER/ANGBASE Set with the box unchanged; angle/point boxes still rounded.
+  - fix/text-window MERGED 22:20 (full check green; python timeout and Remote flake rerun green). V9 fixer can start.
   - V9 review DONE 16:40: Medium 1 (CMDECHO 0 echoes shown, routine lines lost, SyncHistory early return), Low 3
     (REVCLOUD lengths written back, OpenDocument doc, Recent Input by position); .claude/tmp/review2/V9.md. Fixer
     after fix/text-window lands (same SyncHistory area).
@@ -32,7 +36,22 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
   - V11 review DONE 20:20: Low 3 (in-place MTEXT editor not counted as typed-in, focus jumps to canvas; closing one
     app overwrites settings another app saved; CleanScreenshotFolders deletes a live pid's folder after a day);
     R11 faults all still fixed; .claude/tmp/review2/V11.md.
-  - (running) V12 reviewer (Wpf Controls M-Z, DCL, themes, tools, app), findings to .claude/tmp/review2/V12.md.
+  - V12 review DONE 20:45: Low 4 (publish reads live drawings while Remote edits; Sheet Set palette never unhooked;
+    style preview renders twice; Python install can differ from approved list); R12 faults still fixed;
+    .claude/tmp/review2/V12.md.
+  - V13 review DONE 21:00: Medium 1 (MCP run_command on a file splits "Room 101" at a text prompt), Low 2
+    (compare_drawings relative paths vs docs; reused pid hides an app restart); .claude/tmp/review2/V13.md.
+  - V14 review DONE 21:15: Medium 1 (run_many workers die when the tool calls setting() at import), Low 4 (DrawRandom
+    arc comment, python.md old namespaces, member count 19 548, pool outcome seconds 0); .claude/tmp/review2/V14.md.
+  - V15 review DONE 21:30: Low 6 (1e400 tests only on net48 cannot fail; fixed pipe names "dcl"/"shot"; test temp
+    folders leak; installer onlyifdoesntexist keeps old samples; MCP busy test fixed 1 s wait; Ctrl+C test never
+    presses Ctrl+C); R15 faults still fixed; .claude/tmp/review2/V15.md.
+  - V8 rest review DONE 21:45: Medium 1 (settings file that cannot be opened at start gets defaults written over it),
+    Low 3 (ResolveLink \\?\ prefix, Standards chain angle seam, IsCancelled doc); .claude/tmp/review2/V8b.md. Still
+    not reached: Display/, Styles/, Fonts/, Linetypes/, CadStandardRun rest, CadSpatial.Free, CadToolRun, CadPlugin.
+  - (running) review2/V8 fixer in .claude/worktrees/V8 (from main 092152a3): V8.md 1-3 + V8b.md 4-7.
+  - Review 2 reviews V1-V15 all done. Fixers left after the running ones: V9 (after text-window), V10 (after V7),
+    V11, V12, V13, V14, V15.
   - next: review2/V7 (finish: rebuild, speed test, full check, review), review2/V5 (full check, review), V6 fixer
     after V1 lands, then V8 rest, V9-V15, viewport-config, U1-U10.
 - Paused 2026-11-30 ~15:45 at the maintainer's word (the machine lagged). State to resume from:
