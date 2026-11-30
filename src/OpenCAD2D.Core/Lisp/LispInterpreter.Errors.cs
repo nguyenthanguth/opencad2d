@@ -38,7 +38,7 @@ namespace OpenCAD2D.Lisp
             Define("*PUSH-ERROR-USING-COMMAND*", 0, 0, a => PushErrorMode(true));
             Define("*PUSH-ERROR-USING-STACK*", 0, 0, a => PushErrorMode(false));
             Define("*POP-ERROR-MODE*", 0, 0, PopErrorMode);
-            Define("VL-CATCH-ALL-APPLY", 2, 2, CatchAllApply);
+            Define("VL-CATCH-ALL-APPLY", 1, 2, CatchAllApply);
             Define("VL-CATCH-ALL-ERROR-P", 1, 1, a => Bool(a[0] is LispCatchAllError));
             Define("VL-CATCH-ALL-ERROR-MESSAGE", 1, 1, a =>
                 a[0] is LispCatchAllError error
@@ -106,13 +106,15 @@ namespace OpenCAD2D.Lisp
         /// <c>(vl-catch-all-apply function list)</c> calls the function and gives its value, or, when it fails, the error as a
         /// value; the variables the failed call bound are given back at once. The hard error is not caught. A symbol with no
         /// function is an error of <c>vl-catch-all-apply</c> itself, <c>bad function: NAME</c>, which nothing catches; and a
-        /// list of arguments that is not a list gives the empty symbol, as AutoCAD does.
+        /// list of arguments that is not a list gives the empty symbol, as AutoCAD does. The list may be left out, as the
+        /// function is then called with no arguments (AutoCAD 2021: <c>(vl-catch-all-apply '(lambda () 5))</c> is 5).
         /// </summary>
         private object CatchAllApply(object[] a)
         {
             LispFunction function = Callable(a[0], catchAll: true);
+            object arguments = a.Length > 1 ? a[1] : null;
 
-            if (a[1] != null && !(a[1] is LispCons))
+            if (arguments != null && !(arguments is LispCons))
             {
                 return _empty;
             }
@@ -121,7 +123,7 @@ namespace OpenCAD2D.Lisp
 
             try
             {
-                return Apply(function, ArgumentsOf(a[1]));
+                return Apply(function, ArgumentsOf(arguments));
             }
             catch (LispException error) when (!error.IsHard)
             {

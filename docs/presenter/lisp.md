@@ -134,6 +134,8 @@ error and gives it back as a value:
 (vl-catch-all-error-message r)     ; "bad argument type: consp 1"
 ```
 
+The list of arguments may be left out: `(vl-catch-all-apply '(lambda () 5))` is `5`.
+
 A routine that calls itself without end stops at 20 000 nested calls with `internal stack limit reached (simulated)`, as
 AutoCAD's does at its own limit, and neither `*error*` nor `vl-catch-all-apply` sees it. The presenter keeps running. So
 does a form of 20 000 open parentheses: the reader stops there with the same kind of error instead of running out of stack.
@@ -874,6 +876,11 @@ at `Select objects: ALL` says `1 found` in a drawing that has one circle among f
 | `62` | the colour, with 256 for BYLAYER |
 | `-4` | an operator for what follows: `"<AND"` ... `"AND>"`, `"<OR"` ... `"OR>"`, `"<XOR"` ... `"XOR>"`, `"<NOT"` ... `"NOT>"`, or a comparison for the next group: `"="`, `"!="`, `"/="`, `"<>"`, `"<"`, `"<="`, `">"`, `">="`, `"*"`, `"&"`, `"&="`, where a point takes `">,>,*"` |
 
+The comparisons are for numbers and points. Before a group whose value is a string, `(1 . "xyz")` or `(0 . "LINE")`, even `"="` or
+`"*"`, no object is taken, as in AutoCAD 2021's console: `'((0 . "TEXT") (-4 . "/=") (1 . "xyz"))` selects nothing, where
+`'((0 . "TEXT") (-4 . "/=") (62 . 1))` takes the texts that are not red. Names (groups `0`, `2`, `6`, `7`, `8`, `410`, and `3` of a
+DIMENSION, LEADER or TOLERANCE) ignore the case; the prompt `3` of an ATTDEF and the text `1` and `3` of an MTEXT keep it.
+
 ```text
 Command: (sslength (ssget "X" '((-4 . "<OR") (0 . "TEXT") (0 . "CIRCLE") (-4 . "OR>"))))
 2
@@ -946,7 +953,10 @@ is the first entity of the block, `nil` for an empty block, and nothing follows 
 `vlax-ename->vla-object` of that name is still the block.
 
 `(entmod list)` gives the list, or `nil` for a list with no `-1`, an unknown or erased entity, a change of group `0`, or a
-value of the wrong kind. A group code the list gives twice has the last value, as in AutoCAD: `(entmod (append (entget e) '((62 . 5) (62 . 6))))`
+value of the wrong kind. An entity on a locked layer (or an attribute or vertex whose block reference or polyline is) is not
+changed: `nil`, and no layer the list names is made; `entdel` of it is `nil` too and the entity stays, as in AutoCAD 2021's console
+(`entmake` on a locked layer works). An `entmod` of a DIMENSION whose picture cannot be drawn from the groups (a measured length of 0,
+`14` equal to `13`) gives `nil` and leaves the dimension as it was; AutoCAD draws a dimension reading 0 there. A group code the list gives twice has the last value, as in AutoCAD: `(entmod (append (entget e) '((62 . 5) (62 . 6))))`
 makes the colour 6 and leaves one group `62`, which is also how `(entmod (append (entget e) '((62 . 6))))` changes the colour of an entity that
 has one; a code the entity has several of, the vertices of a polyline or the knots of a spline, is not collapsed, and a colour
 256 or a linetype ByLayer takes the entity's own group out. A partial list changes only the groups it has: `(entmod (list (cons -1 e) '(10 1.0 1.0 0.0)))` moves
@@ -2646,8 +2656,9 @@ none.
   `; error: divide by zero` is written after what the callback wrote. The command that raised the event goes on, and the reactor
   stays. A callback of the wrong number of arguments is `; error: too few arguments` or `too many arguments`, and one that names
   no function `; error: no function definition: NAME`.
-- A callback may not start a command: `command` and `vl-cmdf` are `; error: AutoCAD command rejected: "_.POINT"`, and `command-s`
-  is `; error: Unknown (command-s) failure.` Everything else works, `entmake`, `setvar` and `entmod` among it. A get function in a
+- A callback may not start a command: `command` is `; error: AutoCAD command rejected: "_.POINT"` and `command-s` is
+  `; error: Unknown (command-s) failure.`, while `vl-cmdf` gives `nil`, starts nothing and lets the callback go on (AutoCAD 2021's
+  console). Everything else works, `entmake`, `setvar` and `entmod` among it. A get function in a
   callback that runs inside an evaluation waits for the user, as AutoCAD's does; in one that runs at once, for an event of a typed
   command, it is `AutoCAD rejected function` (AutoCAD waits there, the presenter cannot).
 

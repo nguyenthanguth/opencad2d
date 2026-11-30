@@ -22,11 +22,19 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
 - Resumed 2026-11-30 ~16:05 (weekly usage 81%; 2-3 agents at once; PROGRESS updated at each start and end):
   - review2/V1 MERGED 20:30 (full check green; Remote restart flake once, rerun green). V6 fixer can start.
   - (running) fix/text-window 0d3c1bfe: first full check green 20:23; main (V1) merged again, full check rerun.
-  - (running) review2/V6 fixer in .claude/worktrees/V6 (from main 092152a3), findings .claude/tmp/review2/V6.md.
+  - review2/V6 e1929771 DONE by the fixer 22:10 (7 of 7 fixed, full check green, on main 092152a3); (running)
+    review: fit to merge with 3 Low from the fix (restore after OwnPicture -> empty *D; refused edit leaves a layer;
+    dimension with no *D block refuses all entmod) -> round 2 56097932, main merged 812f7667, full check green;
+    MERGED 23:25. Left: a refused edit of a shared dimension leaves an empty orphan *D block in the table.
+    Parked: zero-length DIMENSION via entmod (AutoCAD draws 0; we refuse); OwnPicture has no effect in entmod.
   - review2/V7 582085bb DONE by the fixer 21:50 (full check green but the Remote restart flake; on main 30790d82):
-    review: fit to merge (docs narrowed by the leader); main merged 58e77cb7; (running) full check. Left for the V10
+    review: fit to merge (docs narrowed by the leader); full check green on 58e77cb7 (main 092152a3); main 7bf49c4d
+    merged again e77851d8 (CHANGELOG union); (running) full check. Left for the V10
     fixer: tests for HPLAYER/ANGBASE Set with the box unchanged; angle/point boxes still rounded.
-  - fix/text-window MERGED 22:20 (full check green; python timeout and Remote flake rerun green). V9 fixer can start.
+  - fix/text-window MERGED 22:20 as 7bf49c4d (full check green; python timeout and Remote flake rerun green).
+  - review2/V9 1f4bee15 DONE by the fixer 22:45 (4 of 4, full check green, on main 7bf49c4d); review: fit to merge,
+    Low: tail take-back rebuilds both history views (selection lost), HistoryAdded doc -> (running) fixer round 2.
+    Decided: a Recent Input item clicked at another prompt feeds nothing.
   - V9 review DONE 16:40: Medium 1 (CMDECHO 0 echoes shown, routine lines lost, SyncHistory early return), Low 3
     (REVCLOUD lengths written back, OpenDocument doc, Recent Input by position); .claude/tmp/review2/V9.md. Fixer
     after fix/text-window lands (same SyncHistory area).
@@ -49,7 +57,11 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
   - V8 rest review DONE 21:45: Medium 1 (settings file that cannot be opened at start gets defaults written over it),
     Low 3 (ResolveLink \\?\ prefix, Standards chain angle seam, IsCancelled doc); .claude/tmp/review2/V8b.md. Still
     not reached: Display/, Styles/, Fonts/, Linetypes/, CadStandardRun rest, CadSpatial.Free, CadToolRun, CadPlugin.
-  - (running) review2/V8 fixer in .claude/worktrees/V8 (from main 092152a3): V8.md 1-3 + V8b.md 4-7.
+  - review2/V8 935edd0d DONE by the fixer 23:05 (Remote Stop waits for client threads = restart flake fixed, settings
+    not overwritten when unreadable, ResolveLink, chain seam, IsCancelled doc; finding 2 skipped; full check green, on
+    main 092152a3); review: link test fails on 8.3 TEMP (CI), Stop freezes UI 2 s when a client is in Dispatch,
+    held file drops the session's saves silently, CHANGELOG prefix -> (running) fixer round 2. Noted: CadLaunchChannel
+    has the same Stop pattern.
   - Review 2 reviews V1-V15 all done. Fixers left after the running ones: V9 (after text-window), V10 (after V7),
     V11, V12, V13, V14, V15.
   - next: review2/V7 (finish: rebuild, speed test, full check, review), review2/V5 (full check, review), V6 fixer

@@ -575,6 +575,12 @@ namespace OpenCAD2D.Lisp
                     : null;
             }
 
+            // An entity on a locked layer is not erased (AutoCAD 2021, review V6 probe p1: nil, the line stays).
+            if (OnLockedLayer(document, entity))
+            {
+                return null;
+            }
+
             CadSpace space = document.FindSpace(handle);
             state.Extensions.Remove(handle);
 
@@ -630,6 +636,10 @@ namespace OpenCAD2D.Lisp
 
             return result.Succeeded ? name : null;
         }
+
+        /// <summary>Whether an entity is on a locked layer, which <c>entmod</c> and <c>entdel</c> leave as it is.</summary>
+        private static bool OnLockedLayer(CadDocument document, DxfEntity entity) =>
+            entity != null && CadLayerEditor.IsLocked(document.Database, entity.Layer);
 
         /// <summary>Puts an entity <c>entdel</c> erased back in the space it stood in, as OOPS does; it has a new handle, which the old name reaches.</summary>
         private static bool Restore(
@@ -759,6 +769,12 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
+            // An entity on a locked layer, or whose owner is, is not changed (AutoCAD 2021, review V6 probe p1: nil, nothing made).
+            if (OnLockedLayer(document, entity) || (owner != null && OnLockedLayer(document, DxfEntity.Of(owner))))
+            {
+                return null;
+            }
+
             int typePair = given.FindIndex(p => p.Key == 0);
 
             if (
@@ -790,14 +806,6 @@ namespace OpenCAD2D.Lisp
             LispEntityData.TurnMText(item.Type, record, changes);
             LispEntityData.Apply(item.Type, record, changes);
 
-            foreach (KeyValuePair<int, object> change in changes)
-            {
-                if (change.Key == 8)
-                {
-                    EnsureLayer(document, (string)change.Value);
-                }
-            }
-
             string failure = null;
             session.OpenLispStep();
             session.HoldLispStep();
@@ -823,8 +831,19 @@ namespace OpenCAD2D.Lisp
                         return;
                     }
 
+                    List<KeyValuePair<int, string>> was = null;
+                    List<DxfTypedValue> wasData = null;
+                    bool drawn = false;
+
+                    // What a dimension was, kept before OwnPicture gives a dimension that shares its picture a block of its own.
                     if (target is DxfDimension dimension)
                     {
+                        drawn = dimension.DimBlock != null && dimension.DimBlock.IsAnonymous;
+                        was = LispEntityData.ToGroups(
+                            target.Item.Type,
+                            LispEntityData.Read(target.Item.Groups, target.Item.Type)
+                        );
+                        wasData = new List<DxfTypedValue>(target.Item.File.XDataOf(target.Item));
                         CadCommands.OwnPicture(s.Database, dimension);
                     }
 
@@ -839,9 +858,24 @@ namespace OpenCAD2D.Lisp
                     {
                         AlignText(s.Document, text);
                     }
-                    else if (target is DxfDimension changed && !CadCommands.Redraw(changed))
+                    else if (target is DxfDimension changed && !CadCommands.Redraw(changed) && drawn)
                     {
+                        // A dimension whose picture cannot be made (a measured length of 0) is given back as it was, so that the
+                        // answer, nil, and the drawing agree; the picture is untouched, as Redraw fails before it erases any. One
+                        // with no picture block of its own has nothing to draw and keeps the change.
+                        target.Item.File.ReplaceTail(target.Item, 0, was);
+                        target.Item.File.SetXData(target.Item, wasData);
                         failure = "The dimension cannot be drawn with the groups it was given.";
+                        return;
+                    }
+
+                    // The layer a change names is made inside the edit, once it is sure to stay, so that an edit refused leaves no layer.
+                    foreach (KeyValuePair<int, object> change in changes)
+                    {
+                        if (change.Key == 8)
+                        {
+                            EnsureLayer(s.Document, (string)change.Value);
+                        }
                     }
                 }
             );
@@ -1295,7 +1329,22 @@ namespace OpenCAD2D.Lisp
                     return null;
                 }
 
-                block.Entries.Add(kept);
+                // The extended data goes in with the entity, when ENDBLK makes the definition (AutoCAD 2021, review V6 probe p3).
+                block.Entries.Add(
+                    xdata == null
+                        ? kept
+                        : (s, definition, into) =>
+                        {
+                            DxfEntity made = kept(s, definition, into);
+
+                            if (made != null)
+                            {
+                                WriteXdata(made.Item.File, made.Item, xdata);
+                            }
+
+                            return made;
+                        }
+                );
                 return list;
             }
 
@@ -1354,15 +1403,15 @@ namespace OpenCAD2D.Lisp
 
         /// <summary>
         /// How an entity that has been checked is put where it goes: into a block (and into a space, where there is one), inside the
-        /// edit of a step. Gives whether it was made.
+        /// edit of a step. Gives the entity it made, null where it made none.
         /// </summary>
-        private delegate bool Placement(CadEditScope scope, DxfBlockTableRecord block, CadSpace space);
+        private delegate DxfEntity Placement(CadEditScope scope, DxfBlockTableRecord block, CadSpace space);
 
         /// <summary>Puts a placement into a space as one step of the evaluation; false where it made nothing or the edit failed.</summary>
         private static bool Put(CadCommandSession session, CadSpace space, Placement place)
         {
             bool made = false;
-            CadEditResult result = session.Apply("ENTMAKE", null, s => made = place(s, space.Block, space));
+            CadEditResult result = session.Apply("ENTMAKE", null, s => made = place(s, space.Block, space) != null);
             return result.Succeeded && made;
         }
 
@@ -1411,7 +1460,7 @@ namespace OpenCAD2D.Lisp
 
             return (s, block, space) =>
             {
-                bool added = false;
+                DxfEntity added = null;
 
                 foreach (DxfEntity copy in fragment.WblockCloneObjects(held, block))
                 {
@@ -1422,7 +1471,7 @@ namespace OpenCAD2D.Lisp
                             s.Added(space, copy);
                         }
 
-                        added = true;
+                        added = copy;
 
                         if (
                             copy is DxfDBText text
@@ -1678,7 +1727,7 @@ namespace OpenCAD2D.Lisp
                     }
                 }
 
-                return true;
+                return insert;
             };
         }
 

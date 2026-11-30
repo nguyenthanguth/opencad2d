@@ -10,8 +10,10 @@ namespace OpenCAD2D.Lisp
     /// to <c>AND&gt;</c>, <c>&lt;OR</c>, <c>&lt;XOR</c>, <c>&lt;NOT</c> around groups, and a relation for the group that
     /// follows it: <c>=</c>, <c>/=</c>, <c>!=</c>, <c>&lt;&gt;</c>, <c>&lt;</c>, <c>&lt;=</c>, <c>&gt;</c>, <c>&gt;=</c>,
     /// <c>*</c> (always), <c>&amp;</c> (some bit of the value set) and <c>&amp;=</c> (every bit of it set); for a point one of
-    /// them for each coordinate, <c>"&gt;,&gt;,*"</c>. A string is a pattern as <c>wcmatch</c> takes it, case ignored for the
-    /// names (group 0, 2, 3, 6, 7, 8 and 410); a number is equal within the point tolerance. A group an object lacks is its
+    /// them for each coordinate, <c>"&gt;,&gt;,*"</c>. The relations are for numbers and points: before a group whose value is
+    /// a string, <c>*</c> and <c>=</c> too, no object passes. A string is a pattern as <c>wcmatch</c> takes it, case ignored
+    /// for the names (group 0, 2, 6, 7, 8 and 410, and 3 of a DIMENSION, LEADER or TOLERANCE, its style; the prompt 3 of an
+    /// ATTDEF and the text 3 of an MTEXT keep their case); a number is equal within the point tolerance. A group an object lacks is its
     /// default (colour 256, linetype BYLAYER, lineweight -1, thickness 0): the groups AutoCAD's list always has are there.
     /// </summary>
     internal sealed class LispSelectionFilter
@@ -75,7 +77,7 @@ namespace OpenCAD2D.Lisp
 
             if (item.Key != -4 || !(item.Value is string text))
             {
-                return Compare(item, "=", groups, applications);
+                return Compare(item, "=", false, groups, applications);
             }
 
             string op = text.Trim().ToUpperInvariant();
@@ -110,7 +112,7 @@ namespace OpenCAD2D.Lisp
                 case "NOT>":
                     return true;
                 default:
-                    return at < _items.Count && Compare(_items[at++], op, groups, applications);
+                    return at < _items.Count && Compare(_items[at++], op, true, groups, applications);
             }
         }
 
@@ -122,6 +124,7 @@ namespace OpenCAD2D.Lisp
         private bool Compare(
             KeyValuePair<int, object> wanted,
             string op,
+            bool relational,
             IReadOnlyList<KeyValuePair<int, object>> groups,
             IReadOnlyCollection<string> applications
         )
@@ -133,10 +136,20 @@ namespace OpenCAD2D.Lisp
                 return HasApplications(wanted.Value, applications);
             }
 
+            // A relation of group -4 is for numbers and points: before a string, even "=" or "*", no object passes (AutoCAD 2021,
+            // accoreconsole, review V6 probes p2 and p6: ((0 . "TEXT") (-4 . "/=") (1 . "xyz")) selects nothing, and so does
+            // ((-4 . "!=") (0 . "LINE"))).
+            if (relational && wanted.Value is string)
+            {
+                return false;
+            }
+
             if (op == "*")
             {
                 return true;
             }
+
+            string type = groups.Count > 0 && groups[0].Key == 0 ? groups[0].Value as string : null;
 
             bool different = op == "/=" || op == "!=" || op == "<>";
             string relation = different ? "=" : op;
@@ -148,7 +161,7 @@ namespace OpenCAD2D.Lisp
                 if (group.Key == code)
                 {
                     seen = true;
-                    any |= Holds(group.Value, wanted.Value, relation, code);
+                    any |= Holds(group.Value, wanted.Value, relation, code, type);
                 }
             }
 
@@ -158,7 +171,7 @@ namespace OpenCAD2D.Lisp
 
                 if (fallback != null)
                 {
-                    any = Holds(fallback, wanted.Value, relation, code);
+                    any = Holds(fallback, wanted.Value, relation, code, type);
                 }
             }
 
@@ -215,11 +228,20 @@ namespace OpenCAD2D.Lisp
             return any;
         }
 
-        private static bool IsName(int code) =>
-            code == 0 || code == 2 || code == 3 || code == 6 || code == 7 || code == 8 || code == 410;
+        // The groups whose text is a name, matched with the case ignored. Group 3 is one for the style of a DIMENSION, but for an
+        // ATTDEF it is the prompt and for an MTEXT the text past 250 characters, which keep their case (AutoCAD 2021, review V6
+        // probe p6: an ATTDEF prompted "Room Name" is taken by (3 . "Room*") and not by (3 . "room*")).
+        private static bool IsName(int code, string type) =>
+            code == 0
+            || code == 2
+            || (code == 3 && type != "ATTDEF" && type != "MTEXT")
+            || code == 6
+            || code == 7
+            || code == 8
+            || code == 410;
 
         /// <summary>Whether a group's value stands in a relation to the value of the filter.</summary>
-        private bool Holds(object have, object want, string op, int code)
+        private bool Holds(object have, object want, string op, int code, string type)
         {
             if (op == "*")
             {
@@ -243,7 +265,7 @@ namespace OpenCAD2D.Lisp
                             return true;
                         }
 
-                        return IsName(code)
+                        return IsName(code, type)
                             ? LispInterpreter.WildcardMatch(text.ToUpperInvariant(), pattern.ToUpperInvariant())
                             : LispInterpreter.WildcardMatch(text, pattern);
                     }
