@@ -1354,6 +1354,13 @@ namespace OpenCAD2D
         /// <param name="line">The line.</param>
         public void Write(string line)
         {
+            // A value set for a window (SetVariableFromText) takes the lines the command writes as its answer.
+            if (_captured != null)
+            {
+                _captured.Add(line ?? string.Empty);
+                return;
+            }
+
             if (Quiet)
             {
                 return;

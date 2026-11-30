@@ -20,6 +20,7 @@ namespace OpenCAD2D
         internal static void AddVariablesTo(CadCommandRegistry registry)
         {
             registry.Add(new CadCommand("SETVAR", SetVariable));
+            registry.Add(new CadCommand("SYSVDLG", SystemVariablesWindow));
             AddMoreVariablesTo(registry);
 
             // The layer, colour, linetype, lineweight and linetype scale new objects take.
@@ -98,9 +99,9 @@ namespace OpenCAD2D
                 )
             );
             registry.AddVariable(
-                CadSystemVariable.ReadOnly("DIMSTYLE", CadVariableKind.Text, s =>
-                    "\"" + s.Document.Database.Dimstyle + "\""
-                )
+                CadSystemVariable
+                    .ReadOnly("DIMSTYLE", CadVariableKind.Text, s => "\"" + s.Document.Database.Dimstyle + "\"")
+                    .KeptIn(CadVariableStorage.Drawing)
             );
 
             // The multileader style new multileaders take, and their scale: the style's until set, nought for one annotative.
@@ -653,35 +654,41 @@ namespace OpenCAD2D
                 )
             );
             registry.AddVariable(
-                CadSystemVariable.ReadOnly(
-                    "EXTMIN",
-                    CadVariableKind.Point,
-                    s => CadSystemVariable.Show(s.Document.Database.Extmin, true),
-                    s => CoordinatesOf(s.Document.Database.Extmin)
-                )
+                CadSystemVariable
+                    .ReadOnly(
+                        "EXTMIN",
+                        CadVariableKind.Point,
+                        s => CadSystemVariable.Show(s.Document.Database.Extmin, true),
+                        s => CoordinatesOf(s.Document.Database.Extmin)
+                    )
+                    .KeptIn(CadVariableStorage.Drawing)
             );
             registry.AddVariable(
-                CadSystemVariable.ReadOnly(
-                    "EXTMAX",
-                    CadVariableKind.Point,
-                    s => CadSystemVariable.Show(s.Document.Database.Extmax, true),
-                    s => CoordinatesOf(s.Document.Database.Extmax)
-                )
+                CadSystemVariable
+                    .ReadOnly(
+                        "EXTMAX",
+                        CadVariableKind.Point,
+                        s => CadSystemVariable.Show(s.Document.Database.Extmax, true),
+                        s => CoordinatesOf(s.Document.Database.Extmax)
+                    )
+                    .KeptIn(CadVariableStorage.Drawing)
             );
 
             // What the session and the file say of themselves.
             registry.AddVariable(
-                CadSystemVariable.ReadOnly("UCSNAME", CadVariableKind.Text, s =>
-                    "\"" + (s.Ucs.Name ?? string.Empty) + "\""
-                )
+                CadSystemVariable
+                    .ReadOnly("UCSNAME", CadVariableKind.Text, s => "\"" + (s.Ucs.Name ?? string.Empty) + "\"")
+                    .KeptIn(CadVariableStorage.Drawing)
             );
             registry.AddVariable(
-                CadSystemVariable.ReadOnly(
-                    "UCSORG",
-                    CadVariableKind.Point,
-                    s => CadSystemVariable.Show(s.Ucs.Origin, true),
-                    s => CoordinatesOf(s.Ucs.Origin)
-                )
+                CadSystemVariable
+                    .ReadOnly(
+                        "UCSORG",
+                        CadVariableKind.Point,
+                        s => CadSystemVariable.Show(s.Ucs.Origin, true),
+                        s => CoordinatesOf(s.Ucs.Origin)
+                    )
+                    .KeptIn(CadVariableStorage.Drawing)
             );
             registry.AddVariable(
                 CadSystemVariable.ReadOnly("DWGNAME", CadVariableKind.Text, s => "\"" + s.Document.Title + "\"")
@@ -741,6 +748,20 @@ namespace OpenCAD2D
             {
                 yield return prompt;
             }
+        }
+
+        /// <summary>
+        /// SYSVDLG: asks the window to show the System Variables window, every variable with its value and where it is kept; a
+        /// session with no window says that it needs the app, and that SETVAR works at the command line.
+        /// </summary>
+        private static IEnumerable<CadPrompt> SystemVariablesWindow(CadCommandContext c)
+        {
+            if (!c.Session.Request("SYSVDLG", c.Document))
+            {
+                c.Write("The System Variables window needs the app; SETVAR works at the command line.");
+            }
+
+            yield break;
         }
 
         /// <summary>A variable's name typed alone: its own prompts where it has them (CECOLOR, CELTYPE, LTSCALE), else SETVAR's.</summary>

@@ -383,20 +383,24 @@ namespace OpenCAD2D
 
             // The axes of the user coordinate system, in the world's.
             registry.AddVariable(
-                CadSystemVariable.ReadOnly(
-                    "UCSXDIR",
-                    CadVariableKind.Point,
-                    s => CadSystemVariable.Show(P3(s.Ucs.XAxis), true),
-                    s => CoordinatesOf(P3(s.Ucs.XAxis))
-                )
+                CadSystemVariable
+                    .ReadOnly(
+                        "UCSXDIR",
+                        CadVariableKind.Point,
+                        s => CadSystemVariable.Show(P3(s.Ucs.XAxis), true),
+                        s => CoordinatesOf(P3(s.Ucs.XAxis))
+                    )
+                    .KeptIn(CadVariableStorage.Drawing)
             );
             registry.AddVariable(
-                CadSystemVariable.ReadOnly(
-                    "UCSYDIR",
-                    CadVariableKind.Point,
-                    s => CadSystemVariable.Show(P3(s.Ucs.YAxis), true),
-                    s => CoordinatesOf(P3(s.Ucs.YAxis))
-                )
+                CadSystemVariable
+                    .ReadOnly(
+                        "UCSYDIR",
+                        CadVariableKind.Point,
+                        s => CadSystemVariable.Show(P3(s.Ucs.YAxis), true),
+                        s => CoordinatesOf(P3(s.Ucs.YAxis))
+                    )
+                    .KeptIn(CadVariableStorage.Drawing)
             );
 
             // The dimension variables, which the header holds as those new dimensions take.

@@ -1726,6 +1726,7 @@ namespace OpenCAD2D
                 Flag("panels", "propertiesOnLeft", v => _s.PropertiesOnLeft = v);
                 Flag("panels", "drawingsShowOpenOnly", v => _s.DrawingsShowOpenOnly = v);
                 ReadMainWindow();
+                ReadSystemVariablesWindow();
                 Flag("input", "autoComplete", v => _s.AutoComplete = v);
                 Flag("input", "autoCorrect", v => _s.AutoCorrect = v);
                 Flag("input", "searchSystemVariables", v => _s.SearchSystemVariables = v);
@@ -1828,24 +1829,29 @@ namespace OpenCAD2D
             private void Text(string group, string name, Action<string> set) => Take(group, name, e => set(e.Value));
 
             // The group of the main window is read whole: a file with a value of it missing or not valid keeps no placement.
-            internal void ReadMainWindow()
+            internal void ReadMainWindow() => _s.MainWindow = ReadPlacement("mainWindow") ?? _s.MainWindow;
+
+            // The same for the System Variables window.
+            private void ReadSystemVariablesWindow() =>
+                _s.SystemVariablesWindow = ReadPlacement("systemVariablesWindow") ?? _s.SystemVariablesWindow;
+
+            private CadWindowPlacement ReadPlacement(string name)
             {
-                XElement group = _root.Element("mainWindow");
+                XElement group = _root.Element(name);
 
                 if (group == null)
                 {
-                    return;
+                    return null;
                 }
 
                 try
                 {
-                    string Field(string name) =>
-                        group.Element(name)?.Value
-                        ?? throw new ArgumentException("mainWindow." + name + " is missing.");
-                    double FieldNumber(string name) =>
-                        double.Parse(Field(name), NumberStyles.Float, CultureInfo.InvariantCulture);
+                    string Field(string field) =>
+                        group.Element(field)?.Value ?? throw new ArgumentException(name + "." + field + " is missing.");
+                    double FieldNumber(string field) =>
+                        double.Parse(Field(field), NumberStyles.Float, CultureInfo.InvariantCulture);
 
-                    _s.MainWindow = new CadWindowPlacement(
+                    return new CadWindowPlacement(
                         Whole(FieldNumber("left")),
                         Whole(FieldNumber("top")),
                         Whole(FieldNumber("width")),
@@ -1861,12 +1867,15 @@ namespace OpenCAD2D
                     )
                 {
                     GeometryHelperLog.Warn(
-                        "GlobalSettings: mainWindow of "
+                        "GlobalSettings: "
+                            + name
+                            + " of "
                             + _path
                             + " is not valid ("
                             + exception.Message.Split('\n')[0].Trim()
                             + "); the window opens at its own place."
                     );
+                    return null;
                 }
             }
 
