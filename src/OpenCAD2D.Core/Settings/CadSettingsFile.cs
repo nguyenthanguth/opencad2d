@@ -22,6 +22,11 @@ namespace OpenCAD2D
         /// <summary>The length a path must stay under to be written without the long form (<c>\\?\</c>) on .NET Framework.</summary>
         private const int MaxPlainPath = 260;
 
+        /// <summary>How many times a settings file is read before it is given up (<see cref="ReadWithRetry{T}"/>), and the pause between the tries in milliseconds.</summary>
+        private const int ReadTries = 4;
+
+        private const int ReadPause = 150;
+
         /// <summary>
         /// Writes a file in one piece: a temporary file beside it, then the file replaced by it, or moved in where there is none
         /// yet. A file that is a symbolic link is written where the link leads (the link stays). Where the replace is refused (the
@@ -310,6 +315,36 @@ namespace OpenCAD2D
             }
 
             return utf16 == null ? bytes : Encoding.UTF8.GetBytes(utf16.GetString(bytes));
+        }
+
+        /// <summary>
+        /// Reads a file the app's own settings sit in, trying again a few times where another program holds it for a moment (an
+        /// antivirus scan, a sync client, a second copy of the app writing): four tries 150 ms apart at most, 450 ms. A file that is
+        /// not there is not tried again.
+        /// </summary>
+        /// <typeparam name="T">What is read.</typeparam>
+        /// <param name="read">Reads the file.</param>
+        /// <returns>What <paramref name="read"/> gave.</returns>
+        /// <exception cref="IOException">Thrown when the file could not be read at the last try.</exception>
+        /// <exception cref="UnauthorizedAccessException">Thrown when the file might not be read at the last try.</exception>
+        internal static T ReadWithRetry<T>(Func<T> read)
+        {
+            for (int attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    return read();
+                }
+                catch (Exception exception)
+                    when (attempt < ReadTries
+                        && (exception is IOException || exception is UnauthorizedAccessException)
+                        && !(exception is FileNotFoundException)
+                        && !(exception is DirectoryNotFoundException)
+                    )
+                {
+                    System.Threading.Thread.Sleep(ReadPause);
+                }
+            }
         }
 
         /// <summary>

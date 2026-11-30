@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Threading;
+using System.Threading.Tasks;
 using GeometryHelper;
 using GeometryHelper.Enums;
 using Xunit;
@@ -139,6 +141,63 @@ namespace OpenCAD2D.Remote.UnitTest
             {
                 Thread.CurrentThread.Priority = priority;
                 process.ProcessorAffinity = affinity;
+            }
+        }
+
+        [Fact]
+        public void AServerStoppedWhileAClientsThreadIsInADispatchThatNeverRuns_ReturnsAtOnce_AndHasItsPipeNameFree()
+        {
+            // A thread waiting for the drawings' thread, which is the one that stops the server (a pick or a command being polled, a
+            // request in flight as the app closes), has nothing pending on its pipe: Stop must not wait for it.
+            using (var harness = new Harness())
+            {
+                var host = new TestHost();
+                var dispatcher = new StuckDispatcher();
+                var server = new CadRemoteServer(host, dispatcher, harness.Folder, "again4");
+                server.Start();
+                Task client = Task.Run(() =>
+                {
+                    try
+                    {
+                        using (var app = new CadApplication(harness.Folder))
+                        {
+                            Assert.NotNull(app.Documents);
+                        }
+                    }
+                    catch (CadRemoteException) { }
+                    catch (IOException) { }
+                });
+
+                try
+                {
+                    Assert.True(dispatcher.Entered.Wait(10000), "No request reached the dispatcher.");
+
+                    var watch = Stopwatch.StartNew();
+                    server.Stop();
+                    watch.Stop();
+
+                    Assert.True(watch.ElapsedMilliseconds < 1000, "Stop took " + watch.ElapsedMilliseconds + " ms.");
+                    CadRemotePipe.Create(server.PipeName, true).Dispose();
+                }
+                finally
+                {
+                    dispatcher.Release.Set();
+                    client.Wait(10000);
+                }
+            }
+        }
+
+        /// <summary>A dispatcher whose drawings' thread is busy for good: it takes the work and never runs it, until released.</summary>
+        private sealed class StuckDispatcher : ICadRemoteDispatcher
+        {
+            public ManualResetEventSlim Entered { get; } = new ManualResetEventSlim();
+
+            public ManualResetEventSlim Release { get; } = new ManualResetEventSlim();
+
+            public void Invoke(Action action)
+            {
+                Entered.Set();
+                Release.Wait();
             }
         }
     }

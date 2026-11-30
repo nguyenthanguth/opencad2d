@@ -1374,7 +1374,7 @@ namespace OpenCAD2D.Plugins
             {
                 Settings settings;
 
-                byte[] bytes = File.ReadAllBytes(SettingsPath);
+                byte[] bytes = CadSettingsFile.ReadWithRetry(() => File.ReadAllBytes(SettingsPath));
 
                 if (!CadSettingsFile.IsWhole(bytes))
                 {

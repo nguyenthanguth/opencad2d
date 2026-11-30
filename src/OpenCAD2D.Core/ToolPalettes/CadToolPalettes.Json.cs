@@ -118,7 +118,13 @@ namespace OpenCAD2D
 
             try
             {
-                if (TryParse(File.ReadAllText(path, Encoding.UTF8), out CadToolPalettes set, out string problem))
+                if (
+                    TryParse(
+                        CadSettingsFile.ReadWithRetry(() => File.ReadAllText(path, Encoding.UTF8)),
+                        out CadToolPalettes set,
+                        out string problem
+                    )
+                )
                 {
                     return set;
                 }

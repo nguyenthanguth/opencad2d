@@ -234,9 +234,11 @@ namespace OpenCAD2D
             }
 
             // A client's thread waits in a read that closing the handle does not end, and the pipe stays as long as the read does:
-            // the read is cancelled first, and again while the thread is waited for (one between an answer and its next read has
-            // none to cancel yet, and one not scheduled yet has not left its read), so that the name is free when this returns.
-            // The wait is bounded as a whole: a thread waiting for the drawings' thread, which is here, ends only at the bound.
+            // the read is cancelled first, and again while the thread is waited for (one not scheduled yet has not left its read),
+            // so that the name is free when this returns. Only a thread in a call on the pipe is waited for: one waiting for the
+            // drawings' thread, which is this one, has nothing pending, and closing its pipe frees the name. A thread that
+            // starts a read after the flag was set does not: Receive looks at it under the lock the flag was set under.
+            // The wait is bounded as a whole, as a backstop.
             foreach (Connection connection in open)
             {
                 CadRemotePipe.CancelPending(connection.Pipe);
@@ -246,12 +248,12 @@ namespace OpenCAD2D
 
             foreach (Connection connection in open)
             {
-                if (connection.Thread == Thread.CurrentThread)
-                {
-                    continue;
-                }
-
-                while (!connection.Thread.Join(50) && waited.ElapsedMilliseconds < ConnectionsEndWithin)
+                while (
+                    connection.InPipeCall
+                    && connection.Thread != Thread.CurrentThread
+                    && !connection.Thread.Join(50)
+                    && waited.ElapsedMilliseconds < ConnectionsEndWithin
+                )
                 {
                     CadRemotePipe.CancelPending(connection.Pipe);
                 }
@@ -315,7 +317,8 @@ namespace OpenCAD2D
                 }
 
                 NamedPipeServerStream connected = pipe;
-                var client = new Thread(() => Serve(connected))
+                var connection = new Connection(connected);
+                connection.Thread = new Thread(() => Serve(connection))
                 {
                     IsBackground = true,
                     Name = "CadRemoteServer client",
@@ -331,8 +334,8 @@ namespace OpenCAD2D
                         return;
                     }
 
-                    _connections.Add(new Connection(connected, client));
-                    client.Start();
+                    _connections.Add(connection);
+                    connection.Thread.Start();
                 }
 
                 pipe = Next();
@@ -362,15 +365,17 @@ namespace OpenCAD2D
             }
         }
 
-        private void Serve(NamedPipeServerStream pipe)
+        private void Serve(Connection connection)
         {
+            NamedPipeServerStream pipe = connection.Pipe;
+
             try
             {
                 string token = null;
 
                 while (!_stopping)
                 {
-                    JsonObject request = RemoteFrames.Read(pipe);
+                    JsonObject request = Receive(connection);
 
                     if (request == null)
                     {
@@ -385,8 +390,8 @@ namespace OpenCAD2D
 
                         if ((token == null && request.GetString("op") != RemoteOps.Hello) || !HasToken(offered))
                         {
-                            RemoteFrames.Write(
-                                pipe,
+                            Send(
+                                connection,
                                 Failure(
                                     request.GetLong("id"),
                                     "This is the channel OpenCAD2D gives the tools it starts: it takes a client only with the token of a tool."
@@ -402,12 +407,12 @@ namespace OpenCAD2D
 
                     try
                     {
-                        RemoteFrames.Write(pipe, answer);
+                        Send(connection, answer);
                     }
                     catch (Exception ex) when (ex is CadRemoteException || ex is ArgumentException)
                     {
                         // An answer too long for the channel, or holding a number it cannot write: told as a refusal instead.
-                        RemoteFrames.Write(pipe, Failure(request.GetLong("id"), ex.Message));
+                        Send(connection, Failure(request.GetLong("id"), ex.Message));
                     }
                 }
             }
@@ -441,18 +446,61 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>A client's end of the pipe with the thread that serves it, which Stop waits for.</summary>
+        /// <summary>
+        /// Reads the next request of a client, null where it has left or the server is stopping. The connection is marked as in a
+        /// pipe call, under the lock that Stop sets its flag under, so that Stop either sees the read it has to cancel or the thread
+        /// does not start one.
+        /// </summary>
+        private JsonObject Receive(Connection connection)
+        {
+            lock (_gate)
+            {
+                if (_stopping)
+                {
+                    return null;
+                }
+
+                connection.InPipeCall = true;
+            }
+
+            try
+            {
+                return RemoteFrames.Read(connection.Pipe);
+            }
+            finally
+            {
+                connection.InPipeCall = false;
+            }
+        }
+
+        private static void Send(Connection connection, JsonObject message)
+        {
+            connection.InPipeCall = true;
+
+            try
+            {
+                RemoteFrames.Write(connection.Pipe, message);
+            }
+            finally
+            {
+                connection.InPipeCall = false;
+            }
+        }
+
+        /// <summary>A client's end of the pipe with the thread that serves it, which Stop waits for while it is in a call on the pipe.</summary>
         private sealed class Connection
         {
-            public Connection(NamedPipeServerStream pipe, Thread thread)
+            public Connection(NamedPipeServerStream pipe)
             {
                 Pipe = pipe;
-                Thread = thread;
             }
 
             public NamedPipeServerStream Pipe { get; }
 
-            public Thread Thread { get; }
+            public Thread Thread { get; set; }
+
+            /// <summary>Whether the thread is in a read or write on the pipe, the only calls that keep the pipe's name after it is closed.</summary>
+            public volatile bool InPipeCall;
         }
     }
 }

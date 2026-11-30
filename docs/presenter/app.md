@@ -22,7 +22,7 @@ settings.Save(GlobalSettings.DefaultPath);                                   // 
 ```
 
 `Load` never throws: no file gives the defaults; a file that does not read gives the defaults, said once in the log; a file that
-cannot be opened (another program holds it, a share is away) gives them too, and `Save` leaves that file alone while it is there
+cannot be opened (another program holds it, a share is away; it is read again up to four times, 150 ms apart) gives them too, and `Save` leaves that file alone while it is there
 (a warning in the log) instead of writing the defaults over what the user had; and a
 value that is missing keeps its default while one that is not valid falls back to its default with a Warn naming it. A file
 of `"autosaveMinutes": 999` gives 10, the range being 0 to 240. A setter refuses a value out of its range, so the dialog can

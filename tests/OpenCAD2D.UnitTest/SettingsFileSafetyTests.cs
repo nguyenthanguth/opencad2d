@@ -173,7 +173,13 @@ namespace OpenCAD2D.UnitTest
                 return;
             }
 
-            Assert.Equal(target, CadSettingsFile.ResolveLink(link), StringComparer.OrdinalIgnoreCase);
+            // The folder of the test may be given in its 8.3 form (a runner's TEMP is), which the final path spells long: the file is
+            // the same one, and the path is plain.
+            string resolved = CadSettingsFile.ResolveLink(link);
+
+            Assert.False(resolved.StartsWith(@"\\?\", StringComparison.Ordinal), resolved);
+            Assert.EndsWith(Path.Combine("real", "settings.json"), resolved, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal("{\"old\":1}", File.ReadAllText(resolved));
         }
 
         /// <summary>Makes a symbolic link to a file; false where this account may not (no Developer Mode, no privilege).</summary>

@@ -67,6 +67,34 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void ASettingsFileHeldForAMomentAtLoad_IsReadOnceItIsLetGo_AndTheNextSaveIsWritten()
+        {
+            string path = Path.Combine(_folder, "settings.json");
+            File.WriteAllBytes(
+                path,
+                Encoding.UTF8.GetBytes("{\"format\":1,\"units\":{\"decimalSeparator\":\"Comma\"}}")
+            );
+            var holder = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            var release = new System.Threading.Timer(
+                _ => holder.Dispose(),
+                null,
+                200,
+                System.Threading.Timeout.Infinite
+            );
+
+            GlobalSettings settings = GlobalSettings.Load(path);
+            release.Dispose();
+            holder.Dispose();
+
+            Assert.Equal("Comma", settings.DecimalSeparator);
+
+            // Read at the next try, so nothing was left unread: a save is written.
+            settings.CoordinateDecimals = 5;
+            settings.Save(path);
+            Assert.Equal(5, GlobalSettings.Load(path).CoordinateDecimals);
+        }
+
+        [Fact]
         public void AToolPalettesFileHeldOpenAtLoad_IsKeptAsItWasByTheNextSave()
         {
             string path = Path.Combine(_folder, "toolpalettes.json");
