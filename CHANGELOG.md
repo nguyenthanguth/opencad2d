@@ -4,6 +4,17 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** A distance typed in feet and inches, or as a fraction, is read in the drawing's units where it was asked as a plain
+  number only: OFFSET and XLINE Offset (`1'6"` at LUNITS 4 refused with `Requires numeric distance, two points, or option keyword.`,
+  and so were the distances Recent Input offered there, `0'-7"`), the spacing of MINSERT and the reference length of SCALE (and
+  of a grip's Scale). POLYGON with a radius typed as `1'6"` laid the polygon as if a point at (0, 0) had been picked, turned
+  towards the origin; it now lays the bottom side level as it does for 18.
+- **FIXED.** WIPEOUT Polyline with Erase polyline Yes no longer erases a polyline on a locked layer: it says `Unable to erase
+  polyline.` and makes the wipeout, as AutoCAD 2021 does (checked in its console).
+- **FIXED.** EXTEND runs an open old-style 2D polyline or a 3D polyline on to its boundary, as AutoCAD 2021 does (checked in its
+  console); it said `Cannot extend this object.` and left the end where it was.
+- **FIXED.** LENGTHEN Percent or Total with 0 or less says `Value must be positive and nonzero.` and asks the value again, as
+  AutoCAD 2021 does; it went back to "Select an object to measure".
 - **NEW.** The System Variables window, SYSVDLG (also System Variables under Edit Aliases on the Manage tab, and found by "System
   Variables", "variables" and "SYSVDLG" in the app menu's search): every system variable of the drawing in one modeless window,
   900 by 560, with its value as SETVAR shows it, what it holds (Whole number, Real number, Text, Point, On/off), where it is kept

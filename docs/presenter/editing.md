@@ -573,7 +573,11 @@ first piece kept is that object (its extension dictionary and extended data stay
 circle cut to an arc keeps its handle too, as the ARC (the console shows CIRCLE:181 become ARC:181), but an old-style POLYLINE
 and a 3D polyline are erased and drawn again, as AutoCAD 2021 makes new objects of them when they are cut or shortened.
 LENGTHEN lengthens an old-style or a 3D polyline too, in place with the handle kept (a 3D one along its own direction: the end
-of (0, 0, 0), (10, 0, 0), (10, 10, 5) given Delta 3 goes to (10, 12.6833, 6.3416)).
+of (0, 0, 0), (10, 0, 0), (10, 10, 5) given Delta 3 goes to (10, 12.6833, 6.3416)). EXTEND runs an open old-style 2D polyline or
+a 3D polyline on as well, as AutoCAD 2021 does (checked in its console): the end of (0, 0), (10, 0), (10, 10) picked at (10, 9)
+goes to (10, 30) on a line at y 30, the handle kept.
+LENGTHEN Percent and Total say `Value must be positive and nonzero.` for 0 or less and ask the value again, as AutoCAD 2021
+does, not the first question.
 LENGTHEN Dynamic runs on a line, an arc and an elliptical arc only, as AutoCAD 2021 does (checked in its window): on an open
 lightweight polyline of one segment or more, an old-style 2D polyline, a 3D polyline or a spline it says `Cannot LENGTHEN this
 object by dynamic point.` and asks "Select an object to change" again, the object as it was. Every other refusal is `Cannot LENGTHEN
@@ -2521,7 +2525,10 @@ the state as an edit of LAYERSTATE's one undo step, the drawing's layers left as
 the VIEW table (`db.ViewTable`), its layer snapshot the hidden state ACAD_VIEWS_ and its name, restored with it; Edit
 Boundaries and Define window ask two corners and bring the dialog back, Cancel takes the run back. UNITS shows Drawing Units
 and its Direction Control, writing LUNITS, LUPREC, AUNITS, AUPREC, ANGDIR, INSUNITS and ANGBASE on OK as one step; typed
-lengths and angles are read in those units, `1'3-1/2"` in architectural units and `100` as grads where AUNITS is 2;
+lengths and angles are read in those units, `1'3-1/2"` in architectural units and `100` as grads where AUNITS is 2; a distance
+typed at OFFSET or XLINE Offset, a radius at POLYGON, a spacing at MINSERT and the reference length of SCALE and of a grip's
+Scale are read the same way (OFFSET `1'6"` in architectural units offsets by 18, and the distances Recent Input offers there,
+`0'-7"`, can be chosen again);
 a number past the largest double, or `NaNg`, is not read as one.
 A typed angle is counted as AutoCAD counts it. A direction (the angle of `@100<30`, a text's rotation, an xline's
 angle, a hatch pattern's, the new angle of ROTATE's Reference, DIMEDIT's Rotate and Oblique) is from ANGBASE and, with
@@ -3222,7 +3229,8 @@ WIPEOUT asks `Specify first point or [Frames/Polyline] <Polyline>:`. Points are 
 again) and takes a lightweight or an old-style 2D polyline of straight segments, as AutoCAD 2021 does; it refuses a polyline not
 closed or of arcs with `The polyline must be closed and made up of only line segments.` and a 3D polyline, a polyface mesh or a polygon mesh with `Invalid polyline
 type selected.`, each ending the command, and asks `Erase polyline? [Yes/No] <No>:`; the wipeout lies at the polyline's elevation
-(an elevation of 10 gives a wipeout at Z 10), and Yes erases the polyline in the same undo step. Frames asks `Enter mode [ON/OFF/Display but not
+(an elevation of 10 gives a wipeout at Z 10), and Yes erases the polyline in the same undo step, except a polyline on a locked layer:
+`Unable to erase polyline.` and the wipeout is made, as AutoCAD 2021 does (checked in its console). Frames asks `Enter mode [ON/OFF/Display but not
 plot] <ON>:` and sets WIPEOUTFRAME 1, 0 or 2, which is the variable of the same name, one undo step. The wipeout is
 written as AutoCAD's command writes it: the frame the square on the box of the points at their lowest corner (the rectangle
 from (10, 10) to (50, 40) has the frame of side 40 at (10, 10), where `DxfWipeout.SetFrom` lays it on the origin too), the
