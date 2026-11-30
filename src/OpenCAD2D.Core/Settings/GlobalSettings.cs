@@ -63,6 +63,12 @@ namespace OpenCAD2D
 
         // The file Load could not open, where it could not: Save leaves that file alone while it is there.
         private string _notRead;
+
+        /// <summary>
+        /// Gets whether <see cref="Load"/> found the file but its content did not read (not JSON, or cut off): what the settings
+        /// hold is then the defaults, not what the user had. A file that could not be opened is not this (see <see cref="Save"/>).
+        /// </summary>
+        internal bool DidNotParse { get; private set; }
         private int _background;
         private int _paper = 0xFFFFFF;
         private int _blockEditor = 0x3B4049;
@@ -1267,6 +1273,10 @@ namespace OpenCAD2D
                 if (exception is IOException || exception is UnauthorizedAccessException)
                 {
                     settings._notRead = path;
+                }
+                else
+                {
+                    settings.DidNotParse = true;
                 }
 
                 return settings;

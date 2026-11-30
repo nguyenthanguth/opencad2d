@@ -61,9 +61,11 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// The window is closing: where it stands is kept in the settings in use and saved, unless the close was cancelled (at the
-        /// question about drawings with changes), which keeps and writes nothing. Where the settings file is there it is read again
-        /// and only <c>mainWindow</c> is changed in it, so that what a second running copy of the app saved since this one started
-        /// is not written over by this one's older copy of the settings; where there is none, the settings in use are written.
+        /// question about drawings with changes), which keeps and writes nothing. Where the settings file is there and reads, it is read
+        /// again and only <c>mainWindow</c> is changed in it, so that what a second running copy of the app saved since this one
+        /// started is not written over by this one's older copy of the settings. The settings in use are written instead where there
+        /// is no file, where the file does not parse (the defaults would then be written over it), and where a save of this run failed
+        /// (<see cref="MainViewModel.SettingsSaveFailed"/>).
         /// </summary>
         /// <param name="model">The view model whose settings keep the placement and are saved to its settings file.</param>
         /// <param name="e">The closing event; a cancelled one keeps nothing.</param>
@@ -77,7 +79,11 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            if (string.IsNullOrEmpty(model.SettingsPath) || !File.Exists(model.SettingsPath))
+            if (
+                model.SettingsSaveFailed
+                || string.IsNullOrEmpty(model.SettingsPath)
+                || !File.Exists(model.SettingsPath)
+            )
             {
                 model.ChangeSettings(settings => settings.MainWindow = placement, "the window was closed");
                 return;
@@ -88,6 +94,14 @@ namespace OpenCAD2D.Wpf
             try
             {
                 GlobalSettings onDisk = GlobalSettings.Load(model.SettingsPath);
+
+                if (onDisk.DidNotParse)
+                {
+                    // The file is broken (cut off, a hand edit): its defaults are not what the user had, so the settings in use are written.
+                    model.ChangeSettings(settings => settings.MainWindow = placement, "the window was closed");
+                    return;
+                }
+
                 onDisk.MainWindow = placement;
                 onDisk.Save(model.SettingsPath);
             }

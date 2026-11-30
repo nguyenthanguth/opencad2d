@@ -87,7 +87,11 @@ namespace OpenCAD2D.Wpf.UnitTest
                 }
                 finally
                 {
-                    live.Kill();
+                    if (!live.HasExited)
+                    {
+                        live.Kill();
+                    }
+
                     live.WaitForExit();
 
                     if (Directory.Exists(alive))
