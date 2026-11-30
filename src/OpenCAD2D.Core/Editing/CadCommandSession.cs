@@ -2097,9 +2097,9 @@ namespace OpenCAD2D
         /// <summary>
         /// Types a line on the command line as a program's text, one word after another, where a prompt that takes text
         /// (<see cref="CadPrompt.TakesSpaces"/>: TEXT, -MTEXT, an attribute value, a <c>getstring</c> with spaces) takes the rest
-        /// of the line whole, as a script does (<see cref="RunScript"/>) and as the window takes a line typed. The blanks between
-        /// words, before the first and after the last are passed over, not Enter, and a word the session refuses does not stop
-        /// the words after it. A line of nothing but blanks is for <see cref="Enter"/>, which the caller sends.
+        /// of the line whole, with its blanks, as a script does (<see cref="RunScript"/>). The blanks between the words of other
+        /// prompts, before the first word and after the last are passed over, not Enter, and a word the session refuses does
+        /// not stop the words after it. A line of nothing but blanks is for <see cref="Enter"/>, which the caller sends.
         /// </summary>
         /// <param name="line">One line, without its end of line.</param>
         /// <returns>Whether every word was taken.</returns>

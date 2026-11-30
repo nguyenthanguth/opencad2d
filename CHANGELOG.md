@@ -5,9 +5,10 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 ## Unreleased
 
 - **FIXED.** MCP `run_command` on a drawing file split every line into words, so the text of a prompt that takes spaces came in
-  pieces: `TEXT 0,0 2.5 0 Room 101` made one text `Room` and typed `101` at `Command:` (an attribute value, `ATTEDIT` and `getstring`
-  with spaces the same). The line goes in as the app and a script take it: the words one at a time, a prompt for text taking the
-  rest of the line whole.
+  pieces: `Room 101` typed on its own line at the text prompt of `TEXT` made two texts, `Room` and `101` (an attribute value,
+  `ATTEDIT` and `getstring` with spaces the same). The line goes in as a script takes it: the words one at a time, a prompt for
+  text taking the rest of the line whole. `TEXT 0,0 2.5 0 Room 101` on one line works on a drawing file only; attached, the app
+  splits the line before the command starts, so put the text on a line of its own.
 - **FIXED.** MCP `compare_drawings` looked for `..\x.dxf` or `sub\x.dxf` in the debug folder, as it does for a bare file name;
   only a file name with no folder is looked for there now, and another relative path is refused with "Give a full path".
 - **FIXED.** An MCP server attached to the app kept working with a new process that took the old app's process id after a
