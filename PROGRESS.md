@@ -19,6 +19,30 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
       description of our own; search, chips, Set through SETVAR's rules silently (sysvar reactors, no command reactors,
       one undo step for a drawing variable); live update; Manage tab button. Open 35-45 ms for 310 variables.
 - [ ] (running) Text Window and command history selection (.reports/text-window): fix/text-window, round 3.
+- Resumed 2026-11-30 ~16:05 (weekly usage 81%; 2-3 agents at once; PROGRESS updated at each start and end):
+  - review2/V1 MERGED 20:30 (full check green; Remote restart flake once, rerun green). V6 fixer can start.
+  - (running) fix/text-window a039c665 (main merged): full check; the review of e1ca7995 found nothing (all fixed).
+  - (running) review2/V7: finishing (merge main, rebuild, speed test, full check).
+  - V9 review DONE 16:40: Medium 1 (CMDECHO 0 echoes shown, routine lines lost, SyncHistory early return), Low 3
+    (REVCLOUD lengths written back, OpenDocument doc, Recent Input by position); .claude/tmp/review2/V9.md. Fixer
+    after fix/text-window lands (same SyncHistory area).
+  - V10 review DONE 20:11: Medium 2 (SYSVDLG Set with unedited box changes the value = already fixed on review2/V7;
+    window open slows LISP loops ~40x, full Refresh per PromptChanged), Low 1 (Remote/MCP sets stale until
+    activation); .claude/tmp/review2/V10.md. Fixer after review2/V7 lands (same file).
+  - V11 review DONE 20:20: Low 3 (in-place MTEXT editor not counted as typed-in, focus jumps to canvas; closing one
+    app overwrites settings another app saved; CleanScreenshotFolders deletes a live pid's folder after a day);
+    R11 faults all still fixed; .claude/tmp/review2/V11.md.
+  - (running) V12 reviewer (Wpf Controls M-Z, DCL, themes, tools, app), findings to .claude/tmp/review2/V12.md.
+  - next: review2/V7 (finish: rebuild, speed test, full check, review), review2/V5 (full check, review), V6 fixer
+    after V1 lands, then V8 rest, V9-V15, viewport-config, U1-U10.
+- Paused 2026-11-30 ~15:45 at the maintainer's word (the machine lagged). State to resume from:
+  - fix/text-window e1ca7995 (Text Window, history cap 400, no undo stack, RemoveRange): needs a review of the last
+    round, merge main, full check, merge.
+  - review2/V1 c44851b1 (green before main moved): merge main (V3), full check, merge.
+  - review2/V5 56ec305b WIP (round 2 done, single tests green): full check, review, merge.
+  - review2/V7 2677619a WIP (all four done; rebuild, speed test, full check, csharpier, review).
+  - V6 findings in .claude/tmp/review2/V6.md: fixer not started (wait for V1, same file LispSelectionFilter).
+  - V8 reviewer was stopped; V9-V15 and U1-U10 not started.
 - [ ] Review 2 of the whole repository (the maintainer, 2026-11-30), after the System Variables window and the Text
       Window are merged. The same areas as the first review (R1-R15, see `git show 3e44ef92:PROGRESS.md`), each a
       read-only reviewer with .claude/gk/leader/review-brief.md writing .claude/tmp/review2/Vn.md, then a fixer per

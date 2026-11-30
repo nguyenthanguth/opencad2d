@@ -56,6 +56,18 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 - **FIXED.** The maximise button of the app's title bar shows Restore Down (two squares, tooltip "Restore Down") while the
   window is maximised, as Windows' own caption does; it showed the one square of Maximise in both states, and since 2.2.0
   puts the window back maximised as it was closed, a maximised window looked as if it could be maximised again.
+- **FIXED.** What the Remote `command` operation types (the `command` calls of the Python package and the .NET client, and the MCP
+  server's `run_command`) is no longer kept in Recent Input: the points and numbers it answered at a command's prompts, such
+  as `10,10` and `60,10` for LINE, were listed as if the user had typed them, against what the Command menu's guide says; only
+  what the tool run feeds was left out. What the user types after it is kept as before.
+- **FIXED.** FILTER's Add Selected Object on a text whose words hold a wild-card character (`ROOM #1`, `A,B`, `[X]`, `E@1`) or a
+  space at either end (`ROOM 1 `) built a Text Value line that did not pass that text: the words were read as a pattern only,
+  and the spaces were trimmed. AutoCAD 2021's selection by filter (probed with `ssget "X"`) takes a text's words as written as
+  well as a pattern, so the line passes the text itself and, as before, any text the pattern matches (`ROOM #1` takes
+  `ROOM 51` too); the spaces are kept, in the list and in `filter.nfl`. The match keeps the case, as AutoCAD's does:
+  `room*` takes `room 2` and not `ROOM 1` (FILTER ignored the case). AutoLISP's `ssget` with a group 1 filter does the same
+  (`(ssget "X" '((1 . "ROOM #1")))` took only the text `ROOM 51`). A layer, linetype, block or style name stays a pattern
+  only, its case ignored, as AutoCAD's: `FLOOR#2` takes the objects on FLOOR32, not those on FLOOR#2, in both.
 
 ## 2.2.0 (2026-11-30)
 
