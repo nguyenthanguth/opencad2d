@@ -741,7 +741,9 @@ The venv is made at the tool's first command, off the window's thread, while the
   Applications shows **installing…**; after a No it shows **needs packages** and the next command asks again; a failed install
   shows **install failed** and a red line with pip's first `ERROR:` line (a change that failed and left the tool on its old
   venv gives the red line and no badge). The venv is changed only after the Yes, and asked again when
-  `requirements.txt` or the Python changes. Esc or No ends the run with `Stairs was not installed: its packages were not
+  `requirements.txt` or the Python changes. What is installed is the list that was shown, each package as
+  `name==version` with no dependency chosen again (`pip install --no-deps`): a release that appears while the question
+  is open is not installed. Esc or No ends the run with `Stairs was not installed: its packages were not
   approved. To install them yourself, run: ...`. A tool with no packages asks nothing.
 - **A lower bound is a version.** `numpy>=1.26` is installed as `numpy==1.26`: quick, and the same on every computer. Where pip
   has no wheel of `1.26` for the Python in use (it has only a source archive, or no such version), or `1.26` clashes with

@@ -74,8 +74,14 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     (WIP replaced), full check green on main 71ed4368; MERGED 00:50 over V7+V8+V9 (MainViewModel/CHANGELOG merged
     clean: build, plot/layout/output and history tests green).
   - (running) review2/V10 fixer in .claude/worktrees/V10 (main 680b0958), findings .claude/tmp/review2/V10.md.
-  - (running) review2/V11 fixer in .claude/worktrees/V11 (main 3c309c8e), findings .claude/tmp/review2/V11.md.
-  - next: merge V5, V10, V11 when green and reviewed; then fixers V12, V13, V14, V15 (2-3 at once);
+  - review2/V11 22a7c428 DONE by the fixer 00:45 (3 of 3, full check green, on main 3c309c8e); review: Medium
+    regression (close re-reads a file broken in the session -> defaults written over it), docs overclaim ->
+    (running) fixer round 2 + merge main + full check.
+    Left: SaveCommandUse / SettingsChanged still write the whole settings (a second running copy can lose changes).
+  - review2/V12 bc696fc3 DONE by the fixer 01:20 (4 of 4, full check green, on main 9021341b); review: fit to merge
+    (wording narrowed by the leader); MERGED 01:35 (main unchanged since the check; clean build). Left: ConfirmExit /
+    AskSaveBeforeExit do not hold back while IsPublishing (log-off during a publish); no test pins pip --no-deps.
+  - next: review + merge V10, V11, V12 when green; then fixers V13, V14, V15 (2-3 at once);
     then viewport-config, U1-U10.
 - [ ] Review 2 of the whole repository (the maintainer, 2026-11-30), after the System Variables window and the Text
       Window are merged. The same areas as the first review (R1-R15, see `git show 3e44ef92:PROGRESS.md`), each a

@@ -244,7 +244,8 @@ namespace OpenCAD2D.Wpf
         /// never was saved as a DWG); a drawing the DWG writer refuses gets no copy that time, said in the log. The numbered
         /// copies older versions wrote (plan.autosave1.dxf) are left where they are. A drawing with a command running, with a
         /// reference edited in place (its file would hold the working set's copies, as <see cref="SaveAs(string)"/> refuses),
-        /// with nothing changed since its last copy, or with no file yet, is left for the next time. A copy this run wrote is removed when the
+        /// with nothing changed since its last copy, or with no file yet, is left for the next time; so are all of them while a
+        /// sheet set publish runs. A copy this run wrote is removed when the
         /// drawing is saved or closed, as AutoCAD removes its .sv$ file.
         /// </summary>
         /// <returns>The copies written.</returns>
@@ -252,7 +253,9 @@ namespace OpenCAD2D.Wpf
         {
             var written = new List<string>();
 
-            if (_settings.AutosaveMinutes <= 0)
+            // A sheet set publish reads the drawings on another thread: nothing is written until it ends, and the next autosave
+            // takes the changes.
+            if (_settings.AutosaveMinutes <= 0 || IsPublishing)
             {
                 return written;
             }

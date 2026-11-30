@@ -77,10 +77,28 @@ namespace OpenCAD2D.Wpf
                     list.Options.FileName = asked;
                 }
 
-                CadPublishResult result =
-                    to == CadPublishTo.Pdf && RunSheetSetPublish != null
-                        ? RunSheetSetPublish(list, Printers())
-                        : CadPublisher.Publish(list, Printers());
+                CadPublishResult result;
+
+                if (to == CadPublishTo.Pdf && RunSheetSetPublish != null)
+                {
+                    // The run reads the drawings on another thread while the window's goes on: the work sent from other threads
+                    // and autosave wait for it (IsPublishing).
+                    System.Threading.Interlocked.Increment(ref _publishing);
+
+                    try
+                    {
+                        result = RunSheetSetPublish(list, Printers());
+                    }
+                    finally
+                    {
+                        System.Threading.Interlocked.Decrement(ref _publishing);
+                    }
+                }
+                else
+                {
+                    result = CadPublisher.Publish(list, Printers());
+                }
+
                 SayPublished(result, list);
             }
             catch (Exception exception) when (IsSheetSetPublishFailure(exception))

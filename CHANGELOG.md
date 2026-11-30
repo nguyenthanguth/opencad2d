@@ -4,6 +4,17 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** A sheet set Publish to PDF no longer shares the drawings with what is sent from another program while it runs: its
+  worker reads the drawings while the progress window's thread goes on, so an `ERASE` sent through Remote, MCP or Python during
+  a 20-sheet publish could fail a sheet with "Collection was modified" or leave a page half changed. The Remote channel's work
+  now waits for the publish to end (as it waits for a save), and autosave writes nothing until the publish is over.
+- **FIXED.** The packages a Python tool's venv gets are the ones the question listed: pip installed the requirements file again
+  after the Yes, so a newer release of a package a listed one needs, made while the question was open, was installed in place
+  of the version shown. The list is now installed as `name==version` with `--no-deps`.
+- **FIXED.** A closed Sheet Set Manager palette stayed subscribed to its model (SHEETSET and SHEETSETHIDE ten times kept ten
+  windows, and each built tabs on a change of tab); it lets the model go when it closes.
+- **FIXED.** The preview of the dimension and multileader style dialogs was drawn twice for each wheel notch and each
+  resize (the zoom percent it reported drew it again); it is drawn once.
 - **FIXED.** AutoLISP `entmod` and `entdel` leave an object on a locked layer alone, as AutoCAD 2021 does (checked in its console):
   both give `nil`, and `entmod` no longer makes the layer it names (a routine over `(ssget "X")` used to edit or erase what the
   user had locked; `entmake` there still works). `entmod` of a DIMENSION whose picture cannot be drawn (`14` set equal to `13`, a
