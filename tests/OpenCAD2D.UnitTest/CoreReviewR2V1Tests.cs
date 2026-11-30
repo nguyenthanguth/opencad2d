@@ -3,6 +3,7 @@ using System.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using Xunit;
+using static OpenCAD2D.UnitTest.EditingDrawings;
 
 namespace OpenCAD2D.UnitTest
 {
@@ -90,6 +91,86 @@ namespace OpenCAD2D.UnitTest
                 new[] { digit.Handle },
                 Of(line).Apply(document, new[] { hash.Handle, digit.Handle }).ToArray()
             );
+        }
+
+        [Fact]
+        public void ATextValueIsCaseSensitive_AsAutoCadsSelectionByFilterIs()
+        {
+            CadDocument document = CadDocument.From(new DxfDatabase("AC1027"), "A.dxf");
+            DxfDBText upper = TextOf(document, "ROOM 1");
+            DxfDBText lower = TextOf(document, "room 2");
+
+            // AutoCAD 2021's ssget "X": (1 . "room*") takes "room 2" only and (1 . "ROOM*") takes "ROOM 1" only.
+            Assert.Equal(
+                new[] { lower.Handle },
+                Of(new CadFilterLine(CadFilterProperty.TextValue, "room*"))
+                    .Apply(document, new[] { upper.Handle, lower.Handle })
+                    .ToArray()
+            );
+            Assert.Equal(
+                new[] { upper.Handle },
+                Of(new CadFilterLine(CadFilterProperty.TextValue, "ROOM*"))
+                    .Apply(document, new[] { upper.Handle, lower.Handle })
+                    .ToArray()
+            );
+            Assert.False(new CadFilterLine(CadFilterProperty.TextValue, "Room 1").Passes(upper));
+        }
+
+        [Theory]
+        [InlineData("ROOM 1 ")]
+        [InlineData(" ROOM 3")]
+        [InlineData("ROOM 1  ")]
+        public void ATextWithSpacesAtItsEnds_KeepsThemInTheLineAddSelectedObjectBuilds_AndPassesItself(string words)
+        {
+            CadDocument document = CadDocument.From(new DxfDatabase("AC1027"), "A.dxf");
+            DxfDBText text = TextOf(document, words);
+            CadFilterLine line = CadSelectionFilter
+                .LinesOf(text)
+                .Single(l => l.Property == CadFilterProperty.TextValue);
+
+            Assert.Equal(words, line.Value);
+            Assert.True(line.Passes(text));
+
+            // The list is kept in filter.nfl and read again with the spaces.
+            CadSelectionFilter filter = Of(line);
+            filter.SaveAs("Spaces");
+            var again = new CadSelectionFilter();
+            Assert.Null(again.LoadNfl(filter.ToNfl()));
+            Assert.True(again.Restore("Spaces"));
+            Assert.Equal(words, again.Lines.Single().Value);
+        }
+
+        [Fact]
+        public void ATextValueOfSpacesOnly_IsStillRefusedAsInvalidName()
+        {
+            Assert.Throws<ArgumentException>(() => new CadFilterLine(CadFilterProperty.TextValue, "   "));
+            Assert.Equal("WALLS", new CadFilterLine(CadFilterProperty.Layer, " WALLS ").Value);
+        }
+
+        private static string Count(CadCommandSession session, string filter) =>
+            LispEntityTests.Value(session, "(if (setq s (ssget \"X\" '(" + filter + "))) (sslength s) 0)");
+
+        [Fact]
+        public void SsgetTakesATextValueAsWrittenAndAsAPattern_CaseSensitive_AsAutoCad2021Does()
+        {
+            CadDocument document = CadDocument.From(new DxfDatabase("AC1027"), "A.dxf");
+
+            foreach (
+                string words in new[] { "ROOM #1", "ROOM 51", "ROOM X1", "room 2", "ROOM 1 ", "A,B", "A", "plain" }
+            )
+            {
+                TextOf(document, words);
+            }
+
+            CadCommandSession session = Session(document);
+
+            // AutoCAD 2021 (accoreconsole, ssget "X" over texts like these): the words as written and the pattern.
+            Assert.Equal("2", Count(session, "(1 . \"ROOM #1\")")); // ROOM #1 itself and ROOM 51
+            Assert.Equal("2", Count(session, "(1 . \"A,B\")")); // A,B itself and A: a comma is an alternative
+            Assert.Equal("1", Count(session, "(1 . \"room*\")")); // the pattern is case-sensitive
+            Assert.Equal("4", Count(session, "(1 . \"ROOM*\")"));
+            Assert.Equal("1", Count(session, "(1 . \"ROOM 1 \")")); // trailing space kept
+            Assert.Equal("0", Count(session, "(1 . \"room #1\")"));
         }
     }
 }

@@ -1202,9 +1202,11 @@ lists them; a file that does not read says `Syntax error in Named Filter List fi
 ([`CadSelectionFilter.ToNfl`](xref:OpenCAD2D.CadSelectionFilter.ToNfl),
 [`LoadNfl`](xref:OpenCAD2D.CadSelectionFilter.LoadNfl*)). Apply writes `Applying filter to selection.`, asks
 `Select objects:`, says how many `were filtered out`, and keeps what passed as the Previous set, so the next command takes it
-with P, then `Exiting filtered selection.`. A Text Value takes a text's words as written as well as a pattern, as AutoCAD 2021's
-selection by filter does, so Add Selected Object on the text `ROOM #1` selects it (and `ROOM 51`, which the `#` matches); a
-layer, linetype, block or style name is a pattern only, so `FLOOR#2` takes the objects on FLOOR32, as AutoCAD's does. A test on a property tests the objects that have it: `Arc Radius` an arc, `Text
+with P, then `Exiting filtered selection.`. A Text Value takes a text's words as written as well as a pattern, with the case kept and the spaces at its ends
+(`room*` takes `room 2` and not `ROOM 1`), as AutoCAD 2021's selection by filter does, so Add Selected Object on the text
+`ROOM #1` selects it (and `ROOM 51`, which the `#` matches); AutoLISP's `ssget` with a group 1 filter does the same. A layer,
+linetype, block or style name is a pattern only, its case ignored, so `FLOOR#2` takes the objects on FLOOR32, as AutoCAD's
+does. A test on a property tests the objects that have it: `Arc Radius` an arc, `Text
 Height` a text or an MTEXT; AutoCAD tests any object that has the same group code, so combine a property with its Object
 line as the help does. The list is that of AutoCAD's acfilterres.dll in full: MultiLine Style, Shape Position, Shape Name and
 Transparency are properties too (a name or pattern for the style and the shape's name, X, Y and Z for the position, as the
