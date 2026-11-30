@@ -58,7 +58,7 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> ExportPdfCommand(CadCommandContext c)
         {
-            CadSpace space = c.Space;
+            CadSpace space = c.Document.CurrentSpace;
             string offered = PlotFileName(c.Document, space);
             CadPlotSettings inUse = CadPlotSettings.Read(c.Document, space);
             inUse.UseDevice(CadPlotSettings.PdfDevice);

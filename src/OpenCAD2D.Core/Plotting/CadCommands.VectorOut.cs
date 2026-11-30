@@ -318,7 +318,7 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> PostScriptQuestions(CadCommandContext c, string file)
         {
-            CadSpace space = c.Space;
+            CadSpace space = c.Document.CurrentSpace;
             string[] areaNames = { "Display", "Extents", "Limits", "View", "Window" };
             CadPlotSettings settings = CadPlotSettings.Read(c.Document, space);
             int area = (int)Kept(c.Session, PostScriptAreaKey, 0.0);
@@ -554,7 +554,7 @@ namespace OpenCAD2D
             }
 
             double points = PostScriptPointsPerUnit(millimetres);
-            CadVectorPicture picture = CadVectorPicture.Of(c.Document, c.Space, null, plotted);
+            CadVectorPicture picture = CadVectorPicture.Of(c.Document, space, null, plotted);
 
             if (picture.IsEmpty)
             {

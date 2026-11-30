@@ -15,6 +15,20 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   console); it said `Cannot extend this object.` and left the end where it was.
 - **FIXED.** LENGTHEN Percent or Total with 0 or less says `Value must be positive and nonzero.` and asks the value again, as
   AutoCAD 2021 does; it went back to "Select an object to measure".
+- **FIXED.** EXPORTPDF, -EXPORT Pdf, PSOUT and PNGOUT, JPGOUT and BMPOUT with a viewport worked in (after MSPACE) take the layout shown,
+  as -PLOT and PAGESETUP do: they worked on model space and the box of the layout on the canvas. In Layout1 of an A3 sheet with a
+  viewport on a plan at 10 000 to 30 000, EXPORTPDF and -EXPORT Pdf asked model space's `Enter plot area [Display/Extents/Window]`
+  and plotted model space from about 0 to 430, an empty patch of the plan; they now ask `[Current layout/All layouts]`, the
+  dialog has the layout's options, PSOUT's View finds the views of the layout, and the image is of the layout.
+- **FIXED.** -PLOT of a space other than the one shown, with the area Display, plots that space's own last view, as AutoCAD 2021
+  does (checked in its console: -PLOT of Model from Layout1 plots the Model tab's last view, and of Layout1 from Model the
+  layout's); it plotted the box of the sheet shown, so a plan at 10 000 to 30 000 came out as an empty corner. A space the window
+  has not shown is plotted by its extents.
+- **FIXED.** The Plot dialog's Window button with a viewport maximized (VPMAX) and then zoomed took the picks to the paper through
+  the zoomed viewport, while the plot is laid with the viewport as it was before VPMAX; the window now holds what was picked.
+  A second corner typed relative to a picked first one (`@300,100`) was read as a paper point from the model point; it is now that far
+  from where the first corner stands on the paper. -PLOT's detailed Window corners picked in a layout with a viewport worked in
+  are taken to the paper the same way (they were stored as the model points); typed corners are paper points, as before.
 - **NEW.** The System Variables window, SYSVDLG (also System Variables under Edit Aliases on the Manage tab, and found by "System
   Variables", "variables" and "SYSVDLG" in the app menu's search): every system variable of the drawing in one modeless window,
   900 by 560, with its value as SETVAR shows it, what it holds (Whole number, Real number, Text, Point, On/off), where it is kept

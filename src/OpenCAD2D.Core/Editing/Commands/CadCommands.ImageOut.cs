@@ -83,10 +83,10 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>The image of the space worked in, of the drawing area as it is shown; with no drawing area, 1 920 by 1 080 pixels of the space's extents.</summary>
+        /// <summary>The image of the space the canvas shows (the layout, even with a viewport worked in): the drawing area as it is shown; with no drawing area, 1 920 by 1 080 pixels of the space's extents.</summary>
         private static CadImageJob ImageJob(CadCommandContext c, CadImageFormat format)
         {
-            CadSpace space = c.Space;
+            CadSpace space = c.Document.CurrentSpace;
             CadView view = c.Session.View;
 
             if (view == null)

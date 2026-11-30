@@ -93,14 +93,14 @@ namespace OpenCAD2D
                     // A layout's plot window is in paper coordinates. A corner picked on the canvas through a viewport is a model
                     // point, taken to where it stands on the paper as soon as it is given; one typed is a paper point already.
                     GeoPoint2 first = c.Input.Point;
-                    GeoPoint2 a = OnPaper(c.Document, c.Input);
+                    GeoPoint2 a = OnPaper(c.Document, c.Input, null, default);
                     yield return CadPrompt.ForPoint("Specify opposite corner", first);
 
                     if (c.Input.IsPoint)
                     {
                         // The canvas draws the rectangle between the corners in screen axes, which are the paper's even for a
                         // viewport twisted by DVIEW, so the window is the box of the two points on the paper.
-                        GeoPoint2 b = OnPaper(c.Document, c.Input);
+                        GeoPoint2 b = OnPaper(c.Document, c.Input, first, a);
                         job.Settings.Area = CadPlotArea.Window;
                         job.Settings.Window = new DisplayBox(
                             Math.Min(a.X, b.X),
@@ -115,27 +115,43 @@ namespace OpenCAD2D
 
         /// <summary>
         /// A point answered at a prompt as a point of the paper: one picked on the canvas through the viewport worked in (a layout
-        /// after MSPACE) is a model point, taken to where the viewport shows it; one typed (its answer keeps its text), or picked
-        /// where no viewport is worked through, is as it is.
+        /// after MSPACE) is a model point, taken to where the plot shows it, that is, the viewport as it stands with VPMAX taken
+        /// back (the plot is laid as before VPMAX); one typed (its answer keeps its text), or picked where no viewport is worked
+        /// through, is as it is. A point typed relative to the corner picked before it (@100,50) is that far from where the
+        /// corner stands on the paper, the session having worked it out from the model point.
         /// </summary>
-        private static GeoPoint2 OnPaper(CadDocument document, CadInput input)
+        /// <param name="document">The document.</param>
+        /// <param name="input">The answer.</param>
+        /// <param name="first">The corner given before this one, as the session has it; null for the first corner.</param>
+        /// <param name="firstOnPaper">Where that corner stands on the paper.</param>
+        private static GeoPoint2 OnPaper(CadDocument document, CadInput input, GeoPoint2? first, GeoPoint2 firstOnPaper)
         {
             DxfViewport active = document.ActiveViewport;
 
-            if (active == null || input.Text != null)
+            if (active == null)
             {
                 return input.Point;
             }
 
-            foreach (DisplayItem2 item in document.GetDisplay(document.CurrentSpace).Items)
+            if (input.Text != null)
             {
-                if (item is DisplayViewport2 viewport && viewport.Handle == active.Handle)
+                return first.HasValue && input.Text.TrimStart().StartsWith("@", StringComparison.Ordinal)
+                    ? firstOnPaper + (input.Point - first.Value)
+                    : input.Point;
+            }
+
+            using (document.MinimizedForOutput())
+            {
+                foreach (DisplayItem2 item in document.GetDisplay(document.CurrentSpace).Items)
                 {
-                    Affine2 toPaper = viewport.ModelToPaper;
-                    return new GeoPoint2(
-                        toPaper.X(input.Point.X, input.Point.Y),
-                        toPaper.Y(input.Point.X, input.Point.Y)
-                    );
+                    if (item is DisplayViewport2 viewport && viewport.Handle == active.Handle)
+                    {
+                        Affine2 toPaper = viewport.ModelToPaper;
+                        return new GeoPoint2(
+                            toPaper.X(input.Point.X, input.Point.Y),
+                            toPaper.Y(input.Point.X, input.Point.Y)
+                        );
+                    }
                 }
             }
 
@@ -368,7 +384,7 @@ namespace OpenCAD2D
             bool save = c.Input.Is("Yes");
             yield return CadPrompt.ForKeyword("Proceed with plot", PlotYesNo, "Y");
             bool proceed = !c.Input.Is("No");
-            DisplayBox display = c.Session.View?.VisibleBox ?? DisplayBox.Empty;
+            DisplayBox display = DisplayOf(c, space);
 
             if (save)
             {
@@ -421,6 +437,19 @@ namespace OpenCAD2D
 
             c.Write(area);
             c.Write("Plot written to " + file + ".");
+        }
+
+        /// <summary>
+        /// What a plot of <see cref="CadPlotArea.Display"/> takes of a space: the canvas's view where the space is the one
+        /// shown, else the view the window keeps of that space (<see cref="CadCommandSession.ViewOfSpace"/>), as AutoCAD plots
+        /// the last view of Model from a layout and of a layout from Model; empty, the space's extents, where there is no window.
+        /// </summary>
+        private static DisplayBox DisplayOf(CadCommandContext c, CadSpace space)
+        {
+            CadView view = ReferenceEquals(space, c.Document.CurrentSpace)
+                ? c.Session.View
+                : c.Session.ViewOfSpace?.Invoke(space);
+            return view?.VisibleBox ?? DisplayBox.Empty;
         }
 
         /// <summary>The printer of Windows of a name, letters of either case the same; null for none, or where the name is empty.</summary>
@@ -525,9 +554,10 @@ namespace OpenCAD2D
                 GeoPoint2 first = window.IsEmpty ? default(GeoPoint2) : new GeoPoint2(window.MinX, window.MinY);
                 GeoPoint2 second = window.IsEmpty ? default(GeoPoint2) : new GeoPoint2(window.MaxX, window.MaxY);
                 yield return CadPrompt.ForPoint("Enter lower left corner of window", null, null, Corner(first));
-                first = c.Input.IsPoint ? c.Input.Point : first;
+                GeoPoint2? given = c.Input.IsPoint ? c.Input.Point : (GeoPoint2?)null;
+                first = c.Input.IsPoint ? OnPaper(c.Document, c.Input, null, default) : first;
                 yield return CadPrompt.ForPoint("Enter upper right corner of window", first, null, Corner(second));
-                second = c.Input.IsPoint ? c.Input.Point : second;
+                second = c.Input.IsPoint ? OnPaper(c.Document, c.Input, given, first) : second;
                 settings.Window = new DisplayBox(
                     Math.Min(first.X, second.X),
                     Math.Min(first.Y, second.Y),
