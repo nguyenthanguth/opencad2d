@@ -4758,6 +4758,15 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                     CommandParameter="ALIASEDIT"
                                     ToolTip="Edit Aliases (ALIASEDIT): Global settings, Shortcuts"
                                 />
+                                <Button
+                                    Style="{StaticResource SmallButton}"
+                                    Tag="{StaticResource GhIconSystemVariables.Color}"
+                                    Content="System Variables"
+                                    IsEnabled="{Binding Model.HasDocument}"
+                                    Command="{Binding Model.StartCommandCommand}"
+                                    CommandParameter="SYSVDLG"
+                                    ToolTip="System Variables (SYSVDLG): see and set every system variable."
+                                />
                             </WrapPanel>
                         </StackPanel>
                     </local:RibbonPanel>

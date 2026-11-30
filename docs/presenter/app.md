@@ -675,8 +675,9 @@ The search box of the title bar ("Type a keyword or phrase") lists the same comm
 The Manage tab, between View and Output, has AutoCAD 2021's panels for what the presenter has. **CAD Standards**
 holds Layer Translator, Check and Configure, in AutoCAD's order; Check (CHECKSTANDARDS) and Configure (STANDARDS) are parked: their buttons are greyed and the tooltip says the feature is not built yet. AutoCAD's
 Action Recorder panel is not here at all: it will not be built. **Customization** has User Interface (CUI) and Edit Aliases
-(ALIASEDIT), which both open Global settings on Shortcuts, where the aliases and the keys are kept, and Tool Palettes
-(TOOLPALETTES, see [Tool Palettes](#tool-palettes)). **Applications** has six buttons, as the design draws them: Load Manager,
+(ALIASEDIT), which both open Global settings on Shortcuts, where the aliases and the keys are kept, Tool Palettes
+(TOOLPALETTES, see [Tool Palettes](#tool-palettes)), and a small System Variables button under Edit Aliases (SYSVDLG, see
+[The System Variables window](#the-system-variables-window)). **Applications** has six buttons, as the design draws them: Load Manager,
 large, which runs APPLOAD and shows Load/Unload Applications, one table where an AutoLISP file or a plugin is loaded, unloaded
 and kept for every start (see [AutoLISP](lisp.md#appload)), and is greyed where the window cannot show that dialog
 (`ManageRibbonViewModel.CanLoadApplication`); From Share, large (SHAREDOWNLOAD, see [Download from Share](lisp.md#sharedownload)); then three small buttons with text, Load Lisp (LISPLOAD, the Windows Open dialog
@@ -687,6 +688,50 @@ window on the named items in use, the view the window's own list calls Find Non-
 `CadCommandRegistry.CreateDefault()`: APPLOAD says `Load/Unload Applications cannot be shown here.` where the
 window has no such dialog, LISPLOAD says `LISPLOAD needs a file dialog, which the window cannot show here.` where it has no Open
 dialog, and a `.dll` given with no plugin manager gets `No plugin manager is in use: applications cannot be loaded.` Layer Translator, the first button of CAD Standards, runs LAYTRANS (see the layers guide).
+
+### The System Variables window
+
+SYSVDLG, or System Variables under Edit Aliases on the Manage tab, shows every system variable of the drawing in one window,
+as the System Variable Editor of AutoCAD 2021's Express Tools does, but modeless: it stays open beside the drawing and its list
+follows the drawing. One window opens; SYSVDLG typed again brings it to the front. It is 900 by 560 and can be made no smaller
+than 640 by 400; it opens where it was closed last, its place and size kept in the settings file (`systemVariablesWindow`, beside
+the main window's `mainWindow`). A session with no window has the command too, and says `The System Variables window needs the app; SETVAR
+works at the command line.`
+
+The list has a row for each variable, sorted by name: **Name**, **Value** as SETVAR shows it (`4133`, `1.0000`, `"WALLS"`,
+`0.0000,0.0000,0.0000`, `ON`), **Kind** (Whole number, Real number, Text, Point or On/off), **Kept in**, and a lock for a variable
+that can only be read. Kept in says where the value lives: **Drawing** (the header or a table of the file, saved with the drawing
+and changed as one undo step: LTSCALE, CLAYER, and the values of the header that are only read, EXTMIN, LIMMIN, TDCREATE),
+**App** (the app's settings file, Global settings: PICKBOX, SAVETIME, OSMODE) and **Not saved** (this session only, which starts
+again from its first value: CTAB, HPNAME, CMDECHO). The search box filters as it is typed, the names that hold the text first and
+then the descriptions that do, either case: `ltscale` lists CELTSCALE, CENTERLTSCALE, LTSCALE, MSLTSCALE and PSLTSCALE, then the
+variables whose description names it, and `EXTM` lists EXTMAX and EXTMIN. The chips All, Drawing, App, Not saved and Read only
+filter by where a variable is kept, one at a time, and count what the search leaves in each; a search that matches nothing says
+`No variable matches "text".` Ctrl+F goes to the search box, and a letter typed in the list goes there too.
+
+The pane on the right, 292 wide, is for the variable picked: its name, where it is kept, its kind, one line on what it is for, in
+OpenCAD2D's own words with lengths in drawing units (LTSCALE: *Scales every linetype in the drawing. At 1 a dash is as long as the
+linetype says; at 50 it is fifty times longer, which suits a plot at 1:50.*), the value box with **Set**, the rule the variable
+takes (`A whole number from 0 to 32767.`, `A real number above 0.`, `0 or 1.`, `0 or 1, or ON / OFF.`, `A point: x,y.`), and a
+note on whether a set is an undo step. Enter in the box, or Set, gives the text to the variable's own SETVAR prompt as if it were
+typed there, so the rules and the words are SETVAR's: OSMODE 40000 is refused with `Requires an integer between 0 and 32767.`,
+shown in red under the box with `OSMODE stays 4133.`, the text left selected and the row unchanged, and Esc puts the value back.
+The change is the one SETVAR makes: the reactors of AutoLISP hear it, a variable of the drawing is one undo step named SETVAR
+(U takes it back and the row follows) and one of the app's is set at once with no step. Nothing is written to the command line,
+and SETVAR does not become the command Enter repeats. There is no OK and no Cancel: each Set applies at once. A variable that can
+only be read has its box greyed, Set off and `Read only: OpenCAD2D works this value out; it cannot be set.`, and its box can
+still be selected and copied; while a command runs Set is off and an amber note says `LINE is running. Finish it, or press Esc on
+the command line, to set a value here.`
+
+The values are read again when the prompt of the command line changes, after an undo or a redo, when the drawing shown changes
+(the title, `System Variables · plan.dxf`, and the list follow it), when a switch of the status bar or a setting changes, and when
+the window is activated. A row whose value changed from outside the window, by SETVAR typed at the command line or F8, is lit green
+for a second; the clock and timer variables, the view centre and the variables of what runs are never lit, and a value set in
+the window is not. With no drawing open the list is empty and the window says `No drawing is open`; it fills in when one opens.
+The keys: Up, Down, Page Up, Page Down, Home and End move in the list, also from the search box; Enter on a row or a double
+click goes to the value box with its text selected; Enter there sets; Esc puts the value back, then clears the search, then closes
+the window; Ctrl+C on a row copies `LTSCALE = 1.0000`. Save All and Read of files of values, initial values, a watched list
+(SYSVARMONITOR), a picker for the bits of OSMODE and setting several rows at once are not in this version.
 
 ### DesignCenter
 

@@ -28,233 +28,298 @@ namespace OpenCAD2D.Wpf
         private void AddWindowVariables(CadCommandRegistry registry)
         {
             registry.AddVariable(
-                CadSystemVariable.Integer(
-                    "OSMODE",
-                    0,
-                    32767,
-                    () => (int)SnapModes | (FindToggle("OSNAP").IsOn ? 0 : SnapsOff),
-                    SetOsmode
-                )
+                CadSystemVariable
+                    .Integer(
+                        "OSMODE",
+                        0,
+                        32767,
+                        () => (int)SnapModes | (FindToggle("OSNAP").IsOn ? 0 : SnapsOff),
+                        SetOsmode
+                    )
+                    .KeptIn(CadVariableStorage.App)
             );
-            registry.AddVariable(ToggleVariable("ORTHOMODE", "ORTHO"));
-            registry.AddVariable(CadSystemVariable.Integer("SNAPMODE", 0, 2, SnapMode, SetSnapMode));
-            registry.AddVariable(ToggleVariable("GRIDMODE", "GRID"));
-            registry.AddVariable(CadSystemVariable.Point("SNAPUNIT", SnapUnit, TakeSnapUnit));
+            registry.AddVariable(ToggleVariable("ORTHOMODE", "ORTHO").KeptIn(CadVariableStorage.Drawing));
             registry.AddVariable(
-                CadSystemVariable.Point("GRIDUNIT", () => new GeoPoint2(Layout.GridX, Layout.GridY), TakeGridUnit)
+                CadSystemVariable.Integer("SNAPMODE", 0, 2, SnapMode, SetSnapMode).KeptIn(CadVariableStorage.Drawing)
             );
+            registry.AddVariable(ToggleVariable("GRIDMODE", "GRID").KeptIn(CadVariableStorage.Drawing));
             registry.AddVariable(
-                CadSystemVariable.Distance("POLARDIST", () => _settings.PolarDistance, SetPolarDistance)
-            );
-            registry.AddVariable(
-                CadSystemVariable.Integer(
-                    "SNAPTYPE",
-                    0,
-                    1,
-                    () => _settings.PolarSnap ? 1 : 0,
-                    v => SetPolarSnap(v != 0)
-                )
-            );
-            registry.AddVariable(CadSystemVariable.Integer("GRIDSTYLE", 0, 7, () => _settings.GridStyle, SetGridStyle));
-            registry.AddVariable(CadSystemVariable.Integer("GRIDDISPLAY", 0, 15, () => GridDisplay, SetGridDisplay));
-            registry.AddVariable(
-                CadSystemVariable.Integer(
-                    "SNAPGRIDLEGACY",
-                    0,
-                    1,
-                    () => SnapGridLegacy ? 1 : 0,
-                    v => SetSnapGridLegacy(v != 0)
-                )
+                CadSystemVariable.Point("SNAPUNIT", SnapUnit, TakeSnapUnit).KeptIn(CadVariableStorage.Drawing)
             );
             registry.AddVariable(
-                CadSystemVariable.Point(
-                    "SNAPBASE",
-                    () => SnapBase,
-                    v => ChangeDrafting("SNAPBASE", s => s.SnapBase = v, a => a.SnapBase = v, p => p.SnapBasePoint = v)
-                )
+                CadSystemVariable
+                    .Point("GRIDUNIT", () => new GeoPoint2(Layout.GridX, Layout.GridY), TakeGridUnit)
+                    .KeptIn(CadVariableStorage.Drawing)
             );
             registry.AddVariable(
-                CadSystemVariable.Angle(
-                    "SNAPANG",
-                    () => SnapAngle,
-                    v => ChangeDrafting("SNAPANG", s => s.SnapAngle = v, a => a.SnapAngle = v, p => p.SnapAngle = v)
-                )
-            );
-            registry.AddVariable(CadSystemVariable.Integer("GRIDMAJOR", 1, 100, () => GridMajor, v => SetGridMajor(v)));
-            registry.AddVariable(
-                CadSystemVariable.Integer(
-                    "SNAPSTYL",
-                    0,
-                    1,
-                    () => Layout.Isometric ? 1 : 0,
-                    v => SetIsometricSnap(v != 0)
-                )
+                CadSystemVariable
+                    .Distance("POLARDIST", () => _settings.PolarDistance, SetPolarDistance)
+                    .KeptIn(CadVariableStorage.App)
             );
             registry.AddVariable(
-                CadSystemVariable.Integer(
-                    "SNAPISOPAIR",
-                    0,
-                    2,
-                    () => Layout.Isoplane,
-                    v => ChangeDrafting("SNAPISOPAIR", s => s.Isoplane = v, a => a.SnapPair = v, p => p.SnapIsoPair = v)
-                )
+                CadSystemVariable
+                    .Integer("SNAPTYPE", 0, 1, () => _settings.PolarSnap ? 1 : 0, v => SetPolarSnap(v != 0))
+                    .KeptIn(CadVariableStorage.App)
             );
-            registry.AddVariable(CadSystemVariable.Real("POLARANG", 360.0, () => _settings.PolarAngle, SetPolarAngle));
             registry.AddVariable(
-                CadSystemVariable.Integer("POLARMODE", 0, 15, () => _settings.PolarMode, SetPolarMode)
+                CadSystemVariable
+                    .Integer("GRIDSTYLE", 0, 7, () => _settings.GridStyle, SetGridStyle)
+                    .KeptIn(CadVariableStorage.App)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Integer("GRIDDISPLAY", 0, 15, () => GridDisplay, SetGridDisplay)
+                    .KeptIn(CadVariableStorage.Drawing)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Integer("SNAPGRIDLEGACY", 0, 1, () => SnapGridLegacy ? 1 : 0, v => SetSnapGridLegacy(v != 0))
+                    .KeptIn(CadVariableStorage.App)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Point(
+                        "SNAPBASE",
+                        () => SnapBase,
+                        v =>
+                            ChangeDrafting(
+                                "SNAPBASE",
+                                s => s.SnapBase = v,
+                                a => a.SnapBase = v,
+                                p => p.SnapBasePoint = v
+                            )
+                    )
+                    .KeptIn(CadVariableStorage.Drawing)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Angle(
+                        "SNAPANG",
+                        () => SnapAngle,
+                        v => ChangeDrafting("SNAPANG", s => s.SnapAngle = v, a => a.SnapAngle = v, p => p.SnapAngle = v)
+                    )
+                    .KeptIn(CadVariableStorage.Drawing)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Integer("GRIDMAJOR", 1, 100, () => GridMajor, v => SetGridMajor(v))
+                    .KeptIn(CadVariableStorage.Drawing)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Integer("SNAPSTYL", 0, 1, () => Layout.Isometric ? 1 : 0, v => SetIsometricSnap(v != 0))
+                    .KeptIn(CadVariableStorage.Drawing)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Integer(
+                        "SNAPISOPAIR",
+                        0,
+                        2,
+                        () => Layout.Isoplane,
+                        v =>
+                            ChangeDrafting(
+                                "SNAPISOPAIR",
+                                s => s.Isoplane = v,
+                                a => a.SnapPair = v,
+                                p => p.SnapIsoPair = v
+                            )
+                    )
+                    .KeptIn(CadVariableStorage.Drawing)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Real("POLARANG", 360.0, () => _settings.PolarAngle, SetPolarAngle)
+                    .KeptIn(CadVariableStorage.App)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Integer("POLARMODE", 0, 15, () => _settings.PolarMode, SetPolarMode)
+                    .KeptIn(CadVariableStorage.App)
             );
             registry.AddVariable(
                 CadSystemVariable
                     .Text("POLARADDANG", () => _settings.PolarAddedAngles, SetPolarAddedAngles)
+                    .KeptIn(CadVariableStorage.App)
                     .AllowingSpaces()
             );
             registry.AddVariable(CadSystemVariable.Integer("AUTOSNAP", 0, 63, Autosnap, SetAutosnap));
-            registry.AddVariable(CadSystemVariable.Integer("DYNMODE", -3, 3, DynamicMode, SetDynamicMode));
+            registry.AddVariable(
+                CadSystemVariable.Integer("DYNMODE", -3, 3, DynamicMode, SetDynamicMode).KeptIn(CadVariableStorage.App)
+            );
             registry.AddVariable(QuickPropertiesVariable());
             registry.AddVariable(QuickPropertiesLocationVariable());
             registry.AddVariable(
-                CadSystemVariable.Integer(
-                    "PICKBOX",
-                    1,
-                    50,
-                    () => _settings.PickboxPixels,
-                    v => ChangeSettings(s => s.PickboxPixels = v)
-                )
+                CadSystemVariable
+                    .Integer(
+                        "PICKBOX",
+                        1,
+                        50,
+                        () => _settings.PickboxPixels,
+                        v => ChangeSettings(s => s.PickboxPixels = v)
+                    )
+                    .KeptIn(CadVariableStorage.App)
             );
             registry.AddVariable(
-                CadSystemVariable.Integer(
-                    "GRIPSIZE",
-                    1,
-                    255,
-                    () => _settings.GripSize,
-                    v => ChangeSettings(s => s.GripSize = v)
-                )
+                CadSystemVariable
+                    .Integer("GRIPSIZE", 1, 255, () => _settings.GripSize, v => ChangeSettings(s => s.GripSize = v))
+                    .KeptIn(CadVariableStorage.App)
             );
             registry.AddVariable(
-                CadSystemVariable.Integer(
-                    "GRIPMULTIFUNCTIONAL",
-                    0,
-                    3,
-                    () => _settings.GripMultifunctional,
-                    v => ChangeSettings(s => s.GripMultifunctional = v)
-                )
+                CadSystemVariable
+                    .Integer(
+                        "GRIPMULTIFUNCTIONAL",
+                        0,
+                        3,
+                        () => _settings.GripMultifunctional,
+                        v => ChangeSettings(s => s.GripMultifunctional = v)
+                    )
+                    .KeptIn(CadVariableStorage.App)
             );
             registry.AddVariable(
-                CadSystemVariable.Integer(
-                    "APERTURE",
-                    2,
-                    50,
-                    () => _settings.AperturePixels,
-                    v => ChangeSettings(s => s.AperturePixels = v)
-                )
+                CadSystemVariable
+                    .Integer(
+                        "APERTURE",
+                        2,
+                        50,
+                        () => _settings.AperturePixels,
+                        v => ChangeSettings(s => s.AperturePixels = v)
+                    )
+                    .KeptIn(CadVariableStorage.App)
             );
             registry.AddVariable(
-                CadSystemVariable.Integer(
-                    "ZOOMWHEEL",
-                    0,
-                    1,
-                    () => _settings.WheelZoomReversed ? 1 : 0,
-                    v => ChangeSettings(s => s.WheelZoomReversed = v != 0)
-                )
+                CadSystemVariable
+                    .Integer(
+                        "ZOOMWHEEL",
+                        0,
+                        1,
+                        () => _settings.WheelZoomReversed ? 1 : 0,
+                        v => ChangeSettings(s => s.WheelZoomReversed = v != 0)
+                    )
+                    .KeptIn(CadVariableStorage.App)
             );
             registry.AddVariable(
-                CadSystemVariable.Integer(
-                    "INPUTSEARCHDELAY",
-                    100,
-                    10000,
-                    () => _settings.AutoCompleteDelay,
-                    v => ChangeSettings(s => s.AutoCompleteDelay = v)
-                )
+                CadSystemVariable
+                    .Integer(
+                        "INPUTSEARCHDELAY",
+                        100,
+                        10000,
+                        () => _settings.AutoCompleteDelay,
+                        v => ChangeSettings(s => s.AutoCompleteDelay = v)
+                    )
+                    .KeptIn(CadVariableStorage.App)
             );
             registry.AddVariable(
-                CadSystemVariable.Integer(
-                    "INPUTSEARCHOPTIONFLAGS",
-                    0,
-                    31,
-                    () => _settings.InputSearchFlags,
-                    v => ChangeSettings(s => s.InputSearchFlags = v)
-                )
+                CadSystemVariable
+                    .Integer(
+                        "INPUTSEARCHOPTIONFLAGS",
+                        0,
+                        31,
+                        () => _settings.InputSearchFlags,
+                        v => ChangeSettings(s => s.InputSearchFlags = v)
+                    )
+                    .KeptIn(CadVariableStorage.App)
             );
             registry.AddVariable(
-                CadSystemVariable.Integer(
-                    "GRIPDYNCOLOR",
-                    1,
-                    255,
-                    () => _settings.GripDynamicColor,
-                    v => ChangeSettings(s => s.GripDynamicColor = v)
-                )
+                CadSystemVariable
+                    .Integer(
+                        "GRIPDYNCOLOR",
+                        1,
+                        255,
+                        () => _settings.GripDynamicColor,
+                        v => ChangeSettings(s => s.GripDynamicColor = v)
+                    )
+                    .KeptIn(CadVariableStorage.App)
             );
-            registry.AddVariable(CadSystemVariable.Switch("LWDISPLAY", () => ShowLineWeights, SetLineWeightDisplay));
+            registry.AddVariable(
+                CadSystemVariable
+                    .Switch("LWDISPLAY", () => ShowLineWeights, SetLineWeightDisplay)
+                    .KeptIn(CadVariableStorage.Drawing)
+            );
 
             // SMALLTEXTBARS is OpenCAD2D's own (AutoCAD has no switch for it): Global settings' choice of drawing a text too
             // small to read as a bar of its colour, as AutoCAD does, or leaving the smallest out.
             registry.AddVariable(
-                CadSystemVariable.Switch(
-                    "SMALLTEXTBARS",
-                    () => _settings.SmallTextAsBars,
-                    v => ChangeSettings(s => s.SmallTextAsBars = v)
-                )
+                CadSystemVariable
+                    .Switch(
+                        "SMALLTEXTBARS",
+                        () => _settings.SmallTextAsBars,
+                        v => ChangeSettings(s => s.SmallTextAsBars = v)
+                    )
+                    .KeptIn(CadVariableStorage.App)
             );
             registry.AddVariable(
-                CadSystemVariable.Integer(
-                    "TABLEINDICATOR",
-                    0,
-                    1,
-                    () => _settings.TableIndicator ? 1 : 0,
-                    v => ChangeSettings(s => s.TableIndicator = v != 0)
-                )
+                CadSystemVariable
+                    .Integer(
+                        "TABLEINDICATOR",
+                        0,
+                        1,
+                        () => _settings.TableIndicator ? 1 : 0,
+                        v => ChangeSettings(s => s.TableIndicator = v != 0)
+                    )
+                    .KeptIn(CadVariableStorage.App)
             );
             registry.AddVariable(
-                CadSystemVariable.Integer(
-                    "SHORTCUTMENU",
-                    0,
-                    31,
-                    () => _settings.ShortcutMenu,
-                    v => ChangeSettings(s => s.ShortcutMenu = v)
-                )
+                CadSystemVariable
+                    .Integer(
+                        "SHORTCUTMENU",
+                        0,
+                        31,
+                        () => _settings.ShortcutMenu,
+                        v => ChangeSettings(s => s.ShortcutMenu = v)
+                    )
+                    .KeptIn(CadVariableStorage.App)
             );
             registry.AddVariable(
-                CadSystemVariable.Integer(
-                    "INPUTHISTORYMODE",
-                    0,
-                    15,
-                    () => _settings.InputHistoryMode,
-                    v => ChangeSettings(s => s.InputHistoryMode = v)
-                )
+                CadSystemVariable
+                    .Integer(
+                        "INPUTHISTORYMODE",
+                        0,
+                        15,
+                        () => _settings.InputHistoryMode,
+                        v => ChangeSettings(s => s.InputHistoryMode = v)
+                    )
+                    .KeptIn(CadVariableStorage.App)
             );
 
             // SAVETIME and ZOOMFACTOR: Global settings' autosave interval and wheel zoom step, as AutoCAD keeps them for the user.
             registry.AddVariable(
-                CadSystemVariable.Integer(
-                    "SAVETIME",
-                    0,
-                    600,
-                    () => _settings.AutosaveMinutes,
-                    v => ChangeSettings(s => s.AutosaveMinutes = Math.Min(v, MaxAutosaveMinutes))
-                )
+                CadSystemVariable
+                    .Integer(
+                        "SAVETIME",
+                        0,
+                        600,
+                        () => _settings.AutosaveMinutes,
+                        v => ChangeSettings(s => s.AutosaveMinutes = Math.Min(v, MaxAutosaveMinutes))
+                    )
+                    .KeptIn(CadVariableStorage.App)
             );
             // ISAVEBAK: whether a save keeps the file it replaces as plan.bak, as AutoCAD keeps it for the user (Global settings' saveBackup).
             registry.AddVariable(
-                CadSystemVariable.Integer(
-                    "ISAVEBAK",
-                    0,
-                    1,
-                    () => _settings.SaveBackup ? 1 : 0,
-                    v => ChangeSettings(s => s.SaveBackup = v != 0)
-                )
+                CadSystemVariable
+                    .Integer(
+                        "ISAVEBAK",
+                        0,
+                        1,
+                        () => _settings.SaveBackup ? 1 : 0,
+                        v => ChangeSettings(s => s.SaveBackup = v != 0)
+                    )
+                    .KeptIn(CadVariableStorage.App)
             );
             registry.AddVariable(
-                CadSystemVariable.Integer(
-                    "ZOOMFACTOR",
-                    3,
-                    100,
-                    () =>
-                        Math.Max(
-                            3,
-                            Math.Min(100, (int)Math.Round((_settings.WheelZoomFactor - 1.0) * WheelStepsPerFactor))
-                        ),
-                    v => ChangeSettings(s => s.WheelZoomFactor = 1.0 + v / WheelStepsPerFactor)
-                )
+                CadSystemVariable
+                    .Integer(
+                        "ZOOMFACTOR",
+                        3,
+                        100,
+                        () =>
+                            Math.Max(
+                                3,
+                                Math.Min(100, (int)Math.Round((_settings.WheelZoomFactor - 1.0) * WheelStepsPerFactor))
+                            ),
+                        v => ChangeSettings(s => s.WheelZoomFactor = 1.0 + v / WheelStepsPerFactor)
+                    )
+                    .KeptIn(CadVariableStorage.App)
             );
         }
 
