@@ -1525,10 +1525,15 @@ namespace OpenCAD2D
             }
             else if (c.Input.Kind == CadInputKind.Text)
             {
+                double typed = 0.0;
+
+                // A length is read in the drawing's units (1'6" in architectural ones); an angle is plain degrees.
                 if (
-                    double.TryParse(c.Input.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out double typed)
-                    && !double.IsNaN(typed)
-                    && !double.IsInfinity(typed)
+                    angle
+                        ? double.TryParse(c.Input.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out typed)
+                            && !double.IsNaN(typed)
+                            && !double.IsInfinity(typed)
+                        : CadUnits.TryLength(c.Input.Text, c.Database.Lunits, out typed)
                 )
                 {
                     result.Value = angle

@@ -232,7 +232,16 @@ namespace OpenCAD2D
             }
 
             yield return CadPrompt.ForKeyword("Erase polyline?", new[] { "Yes", "No" }, "No");
-            MakeWipeout(c, points, elevation, c.Input.Is("Yes") ? polyline.Handle : null);
+            bool erase = c.Input.Is("Yes");
+
+            // AutoCAD makes the wipeout and leaves a polyline on a locked layer where it is.
+            if (erase && CadLayerEditor.IsLocked(c.Database, polyline.Layer))
+            {
+                c.Write("Unable to erase polyline.");
+                erase = false;
+            }
+
+            MakeWipeout(c, points, elevation, erase ? polyline.Handle : null);
         }
 
         /// <summary>

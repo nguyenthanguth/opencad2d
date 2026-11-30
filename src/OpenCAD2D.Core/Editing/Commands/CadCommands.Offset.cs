@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -92,7 +91,7 @@ namespace OpenCAD2D
                 }
                 else if (
                     c.Input.Kind != CadInputKind.Text
-                    || !double.TryParse(c.Input.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out typed)
+                    || !CadUnits.TryLength(c.Input.Text, c.Database.Lunits, out typed)
                     || double.IsNaN(typed)
                     || double.IsInfinity(typed)
                 )

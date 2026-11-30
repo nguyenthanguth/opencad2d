@@ -693,7 +693,17 @@ namespace OpenCAD2D
             to = default;
             double eps = Slack(c);
 
-            if (curve.Closed || !(curve is DxfLine || curve is DxfArc || curve is DxfPolyline || curve is DxfEllipse))
+            if (
+                curve.Closed
+                || !(
+                    curve is DxfLine
+                    || curve is DxfArc
+                    || curve is DxfPolyline
+                    || curve is DxfPolyline2d
+                    || curve is DxfPolyline3d
+                    || curve is DxfEllipse
+                )
+            )
             {
                 c.Write("Cannot extend this object.");
                 return false;
@@ -1528,59 +1538,70 @@ namespace OpenCAD2D
                 }
                 else if (mode == 1)
                 {
-                    yield return CadPrompt.ForDistance(
-                        "Enter percentage length",
-                        null,
-                        null,
-                        Length(c.Remembered("lengthen.percent", 100.0))
-                    );
-
-                    if (c.Input.Kind == CadInputKind.Number)
+                    // A value of nought or below is said and asked again, as AutoCAD asks it.
+                    while (true)
                     {
-                        if (!(c.Input.Number > 0.0))
+                        yield return CadPrompt.ForDistance(
+                            "Enter percentage length",
+                            null,
+                            null,
+                            Length(c.Remembered("lengthen.percent", 100.0))
+                        );
+
+                        if (c.Input.Kind == CadInputKind.Number)
                         {
-                            c.Write("Value must be positive and nonzero.");
-                            continue;
+                            if (!(c.Input.Number > 0.0))
+                            {
+                                c.Write("Value must be positive and nonzero.");
+                                continue;
+                            }
+
+                            c.Remember("lengthen.percent", c.Input.Number);
                         }
 
-                        c.Remember("lengthen.percent", c.Input.Number);
+                        break;
                     }
                 }
                 else if (mode == 2)
                 {
-                    yield return CadPrompt.ForDistance(
-                        "Specify total length",
-                        null,
-                        new[] { "Angle" },
-                        Length(c.Remembered("lengthen.total", 1.0))
-                    );
-
-                    if (c.Input.Is("Angle"))
+                    while (true)
                     {
-                        yield return CadPrompt
-                            .ForAngle(
-                                "Specify total angle",
-                                null,
-                                null,
-                                Number(c.Remembered("lengthen.totalAngle", 1.0) * 180.0 / Math.PI)
-                            )
-                            .Turning();
-                        angle = true;
+                        yield return CadPrompt.ForDistance(
+                            "Specify total length",
+                            null,
+                            new[] { "Angle" },
+                            Length(c.Remembered("lengthen.total", 1.0))
+                        );
 
-                        if (c.Input.Kind == CadInputKind.Number)
+                        if (c.Input.Is("Angle"))
                         {
-                            c.Remember("lengthen.totalAngle", c.Input.Number);
+                            yield return CadPrompt
+                                .ForAngle(
+                                    "Specify total angle",
+                                    null,
+                                    null,
+                                    Number(c.Remembered("lengthen.totalAngle", 1.0) * 180.0 / Math.PI)
+                                )
+                                .Turning();
+                            angle = true;
+
+                            if (c.Input.Kind == CadInputKind.Number)
+                            {
+                                c.Remember("lengthen.totalAngle", c.Input.Number);
+                            }
                         }
-                    }
-                    else if (c.Input.Kind == CadInputKind.Number)
-                    {
-                        if (!(c.Input.Number > 0.0))
+                        else if (c.Input.Kind == CadInputKind.Number)
                         {
-                            c.Write("Value must be positive and nonzero.");
-                            continue;
+                            if (!(c.Input.Number > 0.0))
+                            {
+                                c.Write("Value must be positive and nonzero.");
+                                continue;
+                            }
+
+                            c.Remember("lengthen.total", c.Input.Number);
                         }
 
-                        c.Remember("lengthen.total", c.Input.Number);
+                        break;
                     }
                 }
 

@@ -325,7 +325,7 @@ namespace OpenCAD2D
                 GeoPoint2[] Round(CadInput input)
                 {
                     var round = new GeoPoint2[sides];
-                    double toward = Typed(input)
+                    double toward = TypedLength(input, c.Database.Lunits)
                         ? c.Session.Ucs.AngleToWorld(-Math.PI / 2.0 + (about ? 0.0 : step / 2.0))
                         : Math.Atan2(input.Point.Y - center.Y, input.Point.X - center.X);
                     double first = about ? toward - step / 2.0 : toward;
@@ -498,5 +498,9 @@ namespace OpenCAD2D
         private static bool Typed(CadInput input) =>
             input.Text != null
             && double.TryParse(input.Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out _);
+
+        /// <summary>Whether a length was typed, in the drawing's units (1'6" in architectural ones), rather than a point picked or typed.</summary>
+        private static bool TypedLength(CadInput input, int lunits) =>
+            input.Text != null && CadUnits.TryLength(input.Text, lunits, out _);
     }
 }
