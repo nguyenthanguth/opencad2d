@@ -236,6 +236,13 @@ namespace OpenCAD2D.Lisp
 
                     if (op == "=")
                     {
+                        // A text's words (group 1) match as written as well as a pattern, the case kept: AutoCAD 2021's
+                        // (ssget "X" '((1 . "ROOM #1"))) takes the text ROOM #1 and the text ROOM 51.
+                        if (code == 1 && string.Equals(text, pattern, StringComparison.Ordinal))
+                        {
+                            return true;
+                        }
+
                         return IsName(code)
                             ? LispInterpreter.WildcardMatch(text.ToUpperInvariant(), pattern.ToUpperInvariant())
                             : LispInterpreter.WildcardMatch(text, pattern);

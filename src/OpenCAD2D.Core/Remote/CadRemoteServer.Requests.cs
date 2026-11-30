@@ -559,7 +559,12 @@ namespace OpenCAD2D
                     }
                     else
                     {
-                        _host.Type(document, line);
+                        // What a program types answers the command as a script's lines do: Recent Input does not keep it.
+                        session.FeedForProgram(() =>
+                        {
+                            _host.Type(document, line);
+                            return true;
+                        });
                     }
                 }
 
