@@ -50,6 +50,7 @@ def scaled(item, seed):
 '''
 
 
+@pytest.mark.timing
 @pytest.mark.parametrize("timeout", [None, 1.0])
 def test_a_slow_import_of_the_tool_folder_in_the_worker_is_not_counted_in_the_time_of_an_item(
     tmp_path: Path, timeout: float | None
