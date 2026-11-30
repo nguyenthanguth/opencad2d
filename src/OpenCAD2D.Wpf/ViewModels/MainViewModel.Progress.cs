@@ -20,6 +20,7 @@ namespace OpenCAD2D.Wpf
         private bool _isProgressIndeterminate;
         private long _repainted;
         private int _saving;
+        private int _publishing;
 
         /// <summary>
         /// Gets the progress meter of the status bar, which every drawing's command line shares
@@ -54,6 +55,14 @@ namespace OpenCAD2D.Wpf
         /// instead of changing or closing the drawing half written; raises PropertyChanged when it starts and ends. May be read on any thread.
         /// </summary>
         internal bool IsSaving => System.Threading.Volatile.Read(ref _saving) > 0;
+
+        /// <summary>
+        /// Gets whether a sheet set is being published to PDF: the run reads the drawings on another thread while the window's goes
+        /// on (the progress window is modal, and its dispatcher still runs what is queued on it), so work sent from another thread
+        /// (the Remote channel's) waits for the publish to end, and <see cref="Autosave"/> writes nothing meanwhile, instead of a
+        /// drawing changing under the reader. May be read on any thread.
+        /// </summary>
+        internal bool IsPublishing => System.Threading.Volatile.Read(ref _publishing) > 0;
 
         /// <summary>
         /// Runs work the window posts on its thread (CLOSE, QUIT) now, or, while a save runs, after it: the meter's repaint lets

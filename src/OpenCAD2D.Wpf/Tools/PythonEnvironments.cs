@@ -20,7 +20,7 @@ namespace OpenCAD2D.Wpf
     /// and a shared base on the path, after the venv's own packages. The base, <c>base\cp3XY</c>, holds pythonnet, clr_loader,
     /// cffi and pycparser, installed once for a Python version from the wheels the app ships (no network, no question: they are
     /// the app's own). The tool's packages come after a yes: pip's dry run lists what would be installed (wheels only, so that no package's build code runs before the question: a package with only a source archive is not taken, and a link or a path in <c>requirements.txt</c> is refused), the
-    /// <see cref="Confirm"/> hook is asked with the list, and only on a yes is anything installed. A key (the tool's
+    /// <see cref="Confirm"/> hook is asked with the list, and only on a yes is anything installed: exactly the list, each package as <c>name==version</c> with no dependency chosen again, so that a newer release made while the question was open is not taken. A key (the tool's
     /// <c>requirements.txt</c>, the Python's path and version) is kept in the venv; when it changes, a new venv is built beside the
     /// old and swapped in once it works, so a failed install leaves the old venv as it was. Nothing here touches
     /// <c>%LocalAppData%\OpenCAD2D</c> except through the folders given to the constructor.
@@ -335,6 +335,14 @@ namespace OpenCAD2D.Wpf
                 }
 
                 installing?.Invoke();
+
+                // What was approved is what is installed: the packages of the question as exact versions, with no dependency
+                // chosen again, so that a release made since the dry run (while the question was open) is not taken.
+                File.WriteAllText(
+                    Path.Combine(staging, RequirementsFile),
+                    string.Join("\n", packages.Select(p => p.Name + "==" + p.Version)) + "\n",
+                    new UTF8Encoding(false)
+                );
                 PythonRun installed = PythonRun.Start(
                     python.Executable,
                     new[]
@@ -344,6 +352,7 @@ namespace OpenCAD2D.Wpf
                         "--python",
                         venvPython,
                         "install",
+                        "--no-deps",
                         "-r",
                         Path.Combine(staging, RequirementsFile),
                     }

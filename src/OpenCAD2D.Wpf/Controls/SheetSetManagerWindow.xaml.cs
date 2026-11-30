@@ -110,6 +110,14 @@ namespace OpenCAD2D.Wpf
             return dialog.ShowDialog(this) == true ? System.IO.Path.GetDirectoryName(dialog.FileName) : null;
         }
 
+        /// <inheritdoc/>
+        protected override void OnClosed(EventArgs e)
+        {
+            // A closed palette no longer builds tabs for the model's changes; the model outlives it.
+            Model.PropertyChanged -= OnModelChanged;
+            base.OnClosed(e);
+        }
+
         private void OnModelChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
             if (e.PropertyName == nameof(SheetSetManagerViewModel.Tab))

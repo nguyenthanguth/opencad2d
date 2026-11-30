@@ -72,7 +72,8 @@ namespace OpenCAD2D.Wpf
                 );
             };
             // A drawing with a viewport VPMAX has maximized is published from a copy made here, on this thread, of the layout as it
-            // was before; the worker never touches the live drawing, and no hold stays open while the window goes on.
+            // was before, and no hold stays open while the window goes on. Other drawings are read live by the worker: the model
+            // is told a publish runs (MainViewModel.IsPublishing), so that the Remote channel's work and autosave wait for it.
             using (list.UsingMinimizedCopies())
             {
                 window.ShowDialog();

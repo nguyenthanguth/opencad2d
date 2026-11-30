@@ -135,7 +135,14 @@ namespace OpenCAD2D.Wpf
 
         private void OnFitRequested(object sender, EventArgs e) => Fit();
 
-        private void OnModelPropertyChanged(object sender, PropertyChangedEventArgs e) => RequestRedraw();
+        // The zoom percent is what a redraw reports (Rebuild sets it), not something to draw again for.
+        private void OnModelPropertyChanged(object sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName != nameof(StylePreviewViewModel.ZoomPercent))
+            {
+                RequestRedraw();
+            }
+        }
 
         /// <summary>Draws again soon, once for however many changes come together (a keystroke changes the sample and the parts lit).</summary>
         private void RequestRedraw()
