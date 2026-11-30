@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Threading;
-using System.Threading.Tasks;
 using GeometryHelper;
 using GeometryHelper.Enums;
 using Xunit;
@@ -145,6 +144,7 @@ namespace OpenCAD2D.Remote.UnitTest
         }
 
         [Fact]
+        [Trait("Category", "Timing")]
         public void AServerStoppedWhileAClientsThreadIsInADispatchThatNeverRuns_ReturnsAtOnce_AndHasItsPipeNameFree()
         {
             // A thread waiting for the drawings' thread, which is the one that stops the server (a pick or a command being polled, a
@@ -155,7 +155,7 @@ namespace OpenCAD2D.Remote.UnitTest
                 var dispatcher = new StuckDispatcher();
                 var server = new CadRemoteServer(host, dispatcher, harness.Folder, "again4");
                 server.Start();
-                Task client = Task.Run(() =>
+                var client = new Thread(() =>
                 {
                     try
                     {
@@ -166,7 +166,11 @@ namespace OpenCAD2D.Remote.UnitTest
                     }
                     catch (CadRemoteException) { }
                     catch (IOException) { }
-                });
+                })
+                {
+                    IsBackground = true,
+                };
+                client.Start();
 
                 try
                 {
@@ -182,7 +186,7 @@ namespace OpenCAD2D.Remote.UnitTest
                 finally
                 {
                     dispatcher.Release.Set();
-                    client.Wait(10000);
+                    client.Join(10000);
                 }
             }
         }
