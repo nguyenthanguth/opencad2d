@@ -33,6 +33,7 @@ namespace OpenCAD2D.Wpf
             SetBinding(TitleProperty, new Binding(nameof(SystemVariablesViewModel.Title)));
             _flash = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(250) };
             _flash.Tick += OnFlashTick;
+            model.PostRefresh = read => Dispatcher.BeginInvoke(read, DispatcherPriority.Background);
             model.EditRequested += OnEditRequested;
             model.Flashed += OnFlashed;
             model.PropertyChanged += OnModelChanged;
@@ -53,6 +54,7 @@ namespace OpenCAD2D.Wpf
                 Model.EditRequested -= OnEditRequested;
                 Model.Flashed -= OnFlashed;
                 Model.PropertyChanged -= OnModelChanged;
+                Model.PostRefresh = null;
                 Model.Dispose();
             };
         }
