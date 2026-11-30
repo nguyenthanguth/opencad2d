@@ -744,11 +744,16 @@ only be read has its box greyed, Set off and `Read only: OpenCAD2D works this va
 still be selected and copied; while a command runs Set is off and an amber note says `LINE is running. Finish it, or press Esc on
 the command line, to set a value here.`
 
-The values are read again when the prompt of the command line changes, after an undo or a redo, when the drawing shown changes
-(the title, `System Variables · plan.dxf`, and the list follow it), when a switch of the status bar or a setting changes, and when
-the window is activated. A row whose value changed from outside the window, by SETVAR typed at the command line or F8, is lit green
-for a second; the clock and timer variables, the view centre and the variables of what runs are never lit, and a value set in
-the window is not. With no drawing open the list is empty and the window says `No drawing is open`; it fills in when one opens.
+The values are read again when the prompt of the command line changes and when a setting of the drawing is changed with no
+prompt (a variable set over Remote or MCP, or by a tool), after an undo or a redo, when the drawing shown changes (the title,
+`System Variables · plan.dxf`, and the list follow it), when a switch of the status bar or a setting changes, and when the
+window is activated. A read for a prompt or a setting waits until the app is idle and is made once however many of them came
+before it, so that a routine of a thousand commands is read once and runs as fast with the window open as with it closed; the
+others are made at once. A variable the app keeps in memory and not in the drawing (CMDECHO, say), set over Remote or MCP,
+shows when the window is activated or the next prompt changes. A row whose value changed from outside the window, by SETVAR
+typed at the command line, F8 or a call over Remote, is lit green for a second; the clock and timer variables, the view centre,
+the last point, the drawing's extents and changed flag, and the variables of what runs are never lit, and a value set in the
+window is not. With no drawing open the list is empty and the window says `No drawing is open`; it fills in when one opens.
 The keys: Up, Down, Page Up, Page Down, Home and End move in the list, also from the search box; Enter on a row or a double
 click goes to the value box with its text selected; Enter there sets; Esc puts the value back, then clears the search, then closes
 the window; Ctrl+C on a row copies `LTSCALE = 1.0000`. Save All and Read of files of values, initial values, a watched list
@@ -973,7 +978,7 @@ one the owner only lets move, open the Hatch Editor over the free one.
 As in AutoCAD, a letter typed with the canvas holding the keyboard goes to the command line, so a command can be typed with no
 click on the canvas first. The canvas takes the keyboard when a drawing is made (NEW), opened or switched to (a tab or a row of
 DRAWINGS), from whatever held it last, a button or the list of drawings; it does not take it from a box the user is typing in
-(the command line, a value of Properties, a combo box). It also takes it when the window is activated again, after a dialog
+(the command line, a value of Properties, a combo box, the in-place editor of MTEXT, TEXT and table cells). It also takes it when the window is activated again, after a dialog
 closes or the user comes back from another program, and when the application menu closes, but only where nothing holds the keyboard,
 so a box left half typed is left as it was. Where the keyboard has left the window for a moment but the window still remembers a
 box typed in as its focused one (the command line, say), that box keeps it and the canvas does not take it, unless the box is hidden
@@ -989,8 +994,13 @@ one of its elements as focused. Activating the window and closing the applicatio
 
 The main window opens where it was closed: its size and place, and whether it was maximised. It is kept in the settings file
 as `mainWindow` when the window closes, a close the user cancels at the
-question about unsaved drawings keeping nothing. The settings file is written on every close, as AutoCAD writes its profile on exit, so
-a hand edit made while the app runs is overwritten. The rectangle is the one the window has when not maximised, so a window
+question about unsaved drawings keeping nothing. The settings file is written on every close, as AutoCAD writes its profile on exit,
+but only its `mainWindow` is changed: the file is read again at the close, so a setting another running copy of OpenCAD2D saved (a
+second one started from the Start menu, a hand edit made while the app runs) stays. That holds for a close with no command use
+waiting to be saved: the question about drawings with changes at exit and the one-minute timer write the whole copy of the
+settings this run holds, as does any change made in a dialog, so settings another copy saved are kept only until this one
+writes next. Where there is no file yet, where the file does not read (cut off, a hand edit left it broken) and where a save of
+this run failed, the settings in use are written. The rectangle is the one the window has when not maximised, so a window
 closed maximised comes back maximised and, restored, to its old size; it is in pixels of the whole screen (all monitors side by
 side, so a monitor left of the main one has negative values), with the system scale it stood at (1 at 96 dpi, 1.5 at 144: the app is system-DPI aware, so the one
 scale holds on every monitor), which keeps its size the same in device-independent units where the Windows scale has changed since. A file with no `mainWindow`, or one

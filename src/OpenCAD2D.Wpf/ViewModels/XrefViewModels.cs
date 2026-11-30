@@ -888,6 +888,7 @@ namespace OpenCAD2D.Wpf
             get => Request.SpecifyPointOnScreen;
             set
             {
+                Refuse(string.Empty);
                 Request.SpecifyPointOnScreen = value;
                 Raise(nameof(SpecifyPointOnScreen));
                 Raise(nameof(IsPointTyped));
@@ -936,6 +937,7 @@ namespace OpenCAD2D.Wpf
             get => Request.SpecifyScaleOnScreen;
             set
             {
+                Refuse(string.Empty);
                 Request.SpecifyScaleOnScreen = value;
                 Raise(nameof(SpecifyScaleOnScreen));
                 Raise(nameof(IsScaleTyped));
@@ -1012,6 +1014,7 @@ namespace OpenCAD2D.Wpf
             get => Request.SpecifyRotationOnScreen;
             set
             {
+                Refuse(string.Empty);
                 Request.SpecifyRotationOnScreen = value;
                 Raise(nameof(SpecifyRotationOnScreen));
                 Raise(nameof(IsRotationTyped));

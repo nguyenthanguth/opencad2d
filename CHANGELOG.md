@@ -25,6 +25,14 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   windows, and each built tabs on a change of tab); it lets the model go when it closes.
 - **FIXED.** The preview of the dimension and multileader style dialogs was drawn twice for each wheel notch and each
   resize (the zoom percent it reported drew it again); it is drawn once.
+- **FIXED.** The in-place editor of MTEXT, TEXT and table cells keeps the keyboard when the window is activated again (Alt+Tab
+  back to it, a drawing handed over from Explorer while it is open): the canvas took the keyboard from it for a moment, so the
+  next letters went to the command line and started commands.
+- **FIXED.** Closing one OpenCAD2D no longer writes its start-time copy of the settings over what a second running OpenCAD2D saved
+  when no command use is waiting to be saved: the close reads the settings file again and changes only the window's place
+  (`mainWindow`). A file that does not read, and a run whose last save failed, get the settings in use written, as before.
+- **FIXED.** A screenshot run no longer removes the `ScreenshotSettings` and Python folders of a process that still runs once
+  they are a day old (a host that stays up for days); only a folder not named by a process id goes by age.
 - **FIXED.** AutoLISP `entmod` and `entdel` leave an object on a locked layer alone, as AutoCAD 2021 does (checked in its console):
   both give `nil`, and `entmod` no longer makes the layer it names (a routine over `(ssget "X")` used to edit or erase what the
   user had locked; `entmake` there still works). `entmod` of a DIMENSION whose picture cannot be drawn (`14` set equal to `13`, a
@@ -136,8 +144,10 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   as the linetype says; at 50 it is fifty times longer*) and the rule it takes; a value typed and set with Enter goes through
   SETVAR's own prompt, so OSMODE 40000 is refused with `Requires an integer between 0 and 32767.` and the row stays as it was,
   LTSCALE 100 is one undo step named SETVAR that U takes back, and a variable of the app is set with no step, nothing written to
-  the command line. The list follows the drawing: it reads the values again when the prompt changes, after an undo, when the drawing
-  or a status bar switch changes and when the window is activated, and lights a row that changed from outside for a second. The window opens where it was closed last (its place and size
+  the command line. The list follows the drawing: it reads the values again when the prompt changes or a setting of the drawing is set over
+  Remote, MCP or by a tool (once when the app is idle, so a loop of 300 LINE commands takes 69 ms with the window open and 66 ms
+  with it closed), after an undo, when the drawing or a status bar switch changes and when the window is activated, and lights
+  a row that changed from outside for a second. The window opens where it was closed last (its place and size
   are kept in the settings file).
   The `get_variables` tool of the MCP server gives the same line on what a variable means (the 38 it documents were moved to
   the engine and are now whole sentences).
