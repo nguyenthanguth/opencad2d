@@ -307,6 +307,42 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void WhileAHalfTypedLineOfAutoLispWaits_SetIsOff_AndTheFormIsKept()
+        {
+            MainViewModel model = Opened();
+            SystemVariablesViewModel dialog = Shown(model);
+            Row(dialog, "LTSCALE");
+            model.Session.Feed("(setq half (+ 1");
+
+            dialog.Refresh();
+
+            Assert.True(dialog.IsLispPending);
+            Assert.False(dialog.CanSet);
+            Assert.True(dialog.IsNoteWarning);
+            Assert.StartsWith("A line of AutoLISP is waiting", dialog.NoteText);
+            dialog.TypedText = "9";
+            Assert.False(dialog.Set());
+            Assert.True(model.Session.IsAwaitingLisp);
+            Assert.Equal(1.0, model.Document.Database.Ltscale);
+        }
+
+        [Fact]
+        public void APrintingReactor_DoesNotMakeAnAcceptedSetLookRefused_AndItsLineIsInTheHistory()
+        {
+            MainViewModel model = Opened();
+            SystemVariablesViewModel dialog = Shown(model);
+            model.Session.Feed("(defun cbp (r a) (princ \"printed-by-reactor\"))");
+            model.Session.Feed("(vlr-sysvar-reactor nil '((:vlr-sysVarChanged . cbp)))");
+            int lines = model.Session.History.Count;
+
+            Assert.True(SetTo(dialog, "LTSCALE", "7"));
+
+            Assert.False(dialog.HasProblem);
+            Assert.Equal(7.0, model.Document.Database.Ltscale);
+            Assert.Contains(model.Session.History.Skip(lines), l => l.Contains("printed-by-reactor"));
+        }
+
+        [Fact]
         public void ThePaneSaysWhereTheVariableIsKept_AndWhetherASetIsAnUndoStep()
         {
             MainViewModel model = Opened();

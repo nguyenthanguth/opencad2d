@@ -11,6 +11,12 @@ namespace OpenCAD2D
         // The lines written while a value is set for a window, which are taken as its answer and not written; null at other times.
         private List<string> _captured;
 
+        // The command SetVariableFromText runs SETVAR's prompts in, which the command reactors are not told of.
+        private CadCommand _setVariableCarrier;
+
+        /// <summary>Gets whether a line of AutoLISP waits for its closing parenthesis, which a value set for a window would end.</summary>
+        internal bool IsAwaitingLisp => _lispText != null;
+
         /// <summary>
         /// Runs SETVAR for <paramref name="variable"/> with <paramref name="text"/> typed at its prompt, as the command line would
         /// take it, and says what SETVAR said if it refused it. The command is the one SETVAR runs (its prompt, its refusals, its
@@ -29,6 +35,11 @@ namespace OpenCAD2D
                 return Current.Name + " is running.";
             }
 
+            if (_lispText != null)
+            {
+                return "A line of AutoLISP is waiting for its closing parenthesis.";
+            }
+
             if (string.IsNullOrWhiteSpace(text) && !variable.IsReadOnly)
             {
                 return null;
@@ -44,7 +55,8 @@ namespace OpenCAD2D
             try
             {
                 string refused = null;
-                Begin(new CadCommand("SETVAR", c => variable.Ask(c)));
+                _setVariableCarrier = new CadCommand("SETVAR", c => variable.Ask(c));
+                Begin(_setVariableCarrier);
 
                 if (IsRunning)
                 {
@@ -67,6 +79,7 @@ namespace OpenCAD2D
             }
             finally
             {
+                _setVariableCarrier = null;
                 _captured = capturing;
                 _refeeding = refeeding;
                 LastOutcome = outcome;

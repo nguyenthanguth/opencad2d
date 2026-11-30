@@ -15,7 +15,7 @@ namespace OpenCAD2D.Wpf
         /// disposes when it closes. The window stays open beside the drawing, and showing it again brings the one open to the
         /// front. Null where no window does, when SYSVDLG says that it needs the app.
         /// </summary>
-        public Action<SystemVariablesViewModel> ShowSystemVariables
+        internal Action<SystemVariablesViewModel> ShowSystemVariables
         {
             get => _showSystemVariables;
             set => Set(ref _showSystemVariables, value);

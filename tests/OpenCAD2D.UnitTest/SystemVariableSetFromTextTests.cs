@@ -173,6 +173,72 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void AReactorThatPrints_IsNotTakenForARefusal_AndItsOutputReachesTheHistory()
+        {
+            CadCommandSession session = Start();
+            Run(
+                session,
+                "(defun cbp (r a) (princ \"printed-by-reactor\"))",
+                "(vlr-sysvar-reactor nil '((:vlr-sysVarChanged . cbp)))"
+            );
+            int lines = session.History.Count;
+
+            Assert.Null(session.Registry.FindVariable("LTSCALE").SetFromText(session, "2"));
+
+            Assert.Equal(2.0, session.Document.Database.Ltscale);
+            Assert.Contains(session.History.Skip(lines), l => l.Contains("printed-by-reactor"));
+        }
+
+        [Fact]
+        public void TheCarrierOfASetFromText_FiresNoCommandReactors_AsAnAutoLispSetvarFiresNone()
+        {
+            CadCommandSession session = Start();
+            Run(
+                session,
+                "(setq n 0)",
+                "(defun cbc (r a) (setq n (1+ n)) (princ \"command-reactor\"))",
+                "(vlr-command-reactor nil '((:vlr-commandWillStart . cbc) (:vlr-commandEnded . cbc) (:vlr-commandCancelled . cbc)))"
+            );
+            int lines = session.History.Count;
+
+            Assert.Null(session.Registry.FindVariable("LTSCALE").SetFromText(session, "2"));
+            Assert.Equal(
+                "Value must be positive and nonzero.",
+                session.Registry.FindVariable("LTSCALE").SetFromText(session, "-1")
+            );
+
+            Assert.Equal(0, session.Lisp.GetValue("N"));
+            Assert.DoesNotContain(session.History.Skip(lines), l => l.Contains("command-reactor"));
+        }
+
+        [Fact]
+        public void ATransparentCommandTypedAsAValue_IsRefusedAsSetvarRefusesIt_AndRunsNothing()
+        {
+            CadCommandSession session = Start();
+
+            string refused = session.Registry.FindVariable("LTSCALE").SetFromText(session, "'ZOOM");
+
+            Assert.Equal("Requires numeric distance or two points.", refused);
+            Assert.False(session.IsRunning);
+            Assert.False(session.IsTransparent);
+            Assert.Equal(1.0, session.Document.Database.Ltscale);
+        }
+
+        [Fact]
+        public void AHalfTypedFormOfAutoLisp_IsKept_AndASetFromTextSaysItIsWaiting()
+        {
+            CadCommandSession session = Start();
+            Run(session, "(setq half (+ 1");
+            Assert.True(session.IsAwaitingLisp);
+
+            string refused = session.Registry.FindVariable("LTSCALE").SetFromText(session, "2");
+
+            Assert.StartsWith("A line of AutoLISP is waiting", refused);
+            Assert.True(session.IsAwaitingLisp);
+            Assert.Equal(1.0, session.Document.Database.Ltscale);
+        }
+
+        [Fact]
         public void ASetFromText_WhileACommandRuns_SaysSoAndSetsNothing()
         {
             CadCommandSession session = Start();
@@ -215,6 +281,10 @@ namespace OpenCAD2D.UnitTest
         [InlineData("CTAB", "A text.", "Text", "NotSaved")]
         [InlineData("EXTMIN", CadSystemVariable.ReadOnlyRule, "Point", "Drawing")]
         [InlineData("DWGNAME", CadSystemVariable.ReadOnlyRule, "Text", "NotSaved")]
+        [InlineData("VIEWCTR", CadSystemVariable.ReadOnlyRule, "Point", "Drawing")]
+        [InlineData("LASTPOINT", "A point: x,y,z.", "Point", "NotSaved")]
+        [InlineData("REVCLOUDMINARCLENGTH", "A real number.", "Real number", "App")]
+        [InlineData("REVCLOUDMAXARCLENGTH", "A real number.", "Real number", "App")]
         public void TheRuleTheKindAndWhereItIsKept_AreThoseOfTheVariable(
             string name,
             string rule,

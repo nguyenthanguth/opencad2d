@@ -222,7 +222,7 @@ namespace OpenCAD2D
             ["OFFSETDIST"] =
                 "The distance OFFSET offers as its default, in drawing units. A negative value makes it ask for a through point.",
             ["TRIMEXTENDMODE"] =
-                "1 lets TRIM and EXTEND work with a selected edge as if it ran on to infinity, 0 only up to its end.",
+                "How TRIM and EXTEND start: 1 Quick, where every object is an edge and you just pick what to cut or lengthen; 0 Standard, where you choose the edges first.",
             ["COPYMODE"] = "0 lets COPY repeat until you stop it, 1 copies once.",
             ["MIRRTEXT"] = "1 mirrors a text with the objects, so it reads backwards; 0 leaves it readable.",
             ["MIRRHATCH"] = "1 mirrors the pattern of a hatch with MIRROR, 0 keeps the pattern as it was.",
@@ -248,15 +248,13 @@ namespace OpenCAD2D
             ["PDFFRAME"] = "Whether the frame of an attached PDF underlay is shown (1) or hidden (0).",
             ["PDFOSNAP"] = "1 lets object snaps find the geometry of an attached PDF underlay, 0 does not.",
             ["PDFSHX"] = "1 turns the text of a PDF you create from SHX fonts into text objects, 0 into plain shapes.",
-            ["OLEFRAME"] =
-                "Whether the frame of an OLE object is shown and plotted: 0 neither, 1 shown, 2 shown and plotted.",
+            ["OLEFRAME"] = "The frame of an OLE object: 0 none, 1 shown and plotted, 2 shown but not plotted.",
             ["OLEHIDE"] =
-                "Which OLE objects are hidden: 0 none, 1 those in paper space, 2 those in model space, 3 all.",
+                "Which OLE objects show: 0 all, 1 only those in paper space, 2 only those in model space, 3 none.",
             ["OLEQUALITY"] =
                 "The quality an OLE object is plotted at: 0 monochrome, 1 low graphics, 2 high graphics, 3 chosen by the program.",
             ["WMFBKGND"] = "1 makes the background of an exported WMF transparent, 0 gives it the background colour.",
-            ["WMFFOREGND"] =
-                "Which of the foreground and the background is the darker in an exported WMF: 0 the foreground is the lighter, 1 the darker.",
+            ["WMFFOREGND"] = "Which colour of an exported WMF is the darker: 0 the foreground, 1 the background.",
             ["XFADECTL"] = "How much the objects not being edited in place are faded, 0 to 90 percent.",
             ["OBJECTISOLATIONMODE"] =
                 "1 keeps the objects you hid or isolated hidden when the drawing is closed and opened again, 0 shows them all.",
@@ -299,7 +297,7 @@ namespace OpenCAD2D
             ["HPGAPTOL"] =
                 "The gap, in drawing units, in an outline that a hatch still treats as closed. 0 allows none.",
             ["HPISLANDDETECTION"] =
-                "How a hatch treats the closed shapes inside its boundary: 0 fills them, 1 leaves them out, 2 leaves out all but the outermost.",
+                "How a hatch treats shapes inside its boundary: 0 hatches islands within islands, 1 only the outermost shapes, 2 fills everything inside the outline.",
             ["HPORIGINMODE"] =
                 "Where the pattern of the next hatch starts from: 0 the origin you set, 1 the lower left of the boundary, 2 lower right, 3 upper right, 4 upper left, 5 the centre.",
             ["HPDLGMODE"] =
@@ -388,7 +386,7 @@ namespace OpenCAD2D
             ["DIMTIH"] = "1 writes the text inside the extension lines horizontally, 0 along the dimension line.",
             ["DIMTOH"] = "1 writes the text outside the extension lines horizontally, 0 along the dimension line.",
             ["DIMTOFL"] =
-                "1 draws a dimension line between the extension lines even when the text is put outside them, 0 leaves it out.",
+                "1 keeps a dimension line between the extension lines when the text has been moved outside them; 0 leaves that stretch empty.",
             ["DIMTFILL"] =
                 "The background behind dimension text: 0 none, 1 the colour of the drawing, 2 a colour you set (DIMTFILLCLR).",
             ["DIMTFILLCLR"] = "The colour index of the background behind dimension text when DIMTFILL is 2.",
@@ -400,7 +398,8 @@ namespace OpenCAD2D
                 "1 lets you place the text and the dimension line when you pick the dimension's position, 0 places only the line.",
             ["DIMATFIT"] =
                 "What gives way when text and arrows do not fit between the extension lines: 0 both outside, 1 arrows first, 2 text first, 3 whichever fits best.",
-            ["DIMTIX"] = "1 always draws the text between the extension lines, even if it must be squeezed.",
+            ["DIMTIX"] =
+                "1 keeps the text between the extension lines, squeezing it if it is wide; 0 lets it move outside when it does not fit.",
             ["DIMSOXD"] =
                 "1 keeps the dimension line from being drawn outside the extension lines when the arrows are outside, 0 draws it.",
             ["DIMASZ"] = "The length of the arrowheads, in drawing units: 2.5 draws a 2.5 mm arrow at DIMSCALE 1.",
@@ -461,7 +460,7 @@ namespace OpenCAD2D
             ["DIMASSOC"] =
                 "How a new dimension is tied to what it dimensions: 0 exploded into pieces, 1 not associative, 2 associative.",
             ["DIMCONTINUEMODE"] =
-                "Whether DIMCONTINUE and DIMBASELINE start from the last dimension made (1) or ask for the one to continue (0).",
+                "What a row of continued or baseline dimensions is drawn in: 1 the style and layer of the dimension it goes on from, 0 the current style and layer.",
         };
 
         /// <summary>The line for a variable; empty for one that has none.</summary>

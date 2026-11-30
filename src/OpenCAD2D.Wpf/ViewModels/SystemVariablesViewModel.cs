@@ -11,7 +11,7 @@ namespace OpenCAD2D.Wpf
     /// it, what it holds, where it is kept, whether it can only be read, and what it does. The value follows the drawing;
     /// one changed from outside the window flashes for a second.
     /// </summary>
-    public sealed class SystemVariableRow : ObservableObject
+    internal sealed class SystemVariableRow : ObservableObject
     {
         private string _value;
         private bool _isFlashing;
@@ -81,7 +81,7 @@ namespace OpenCAD2D.Wpf
     }
 
     /// <summary>One of the chips that filter the System Variables list: All, Drawing, App, Not saved and Read only, each with how many rows it holds.</summary>
-    public sealed class SystemVariableChip : ObservableObject
+    internal sealed class SystemVariableChip : ObservableObject
     {
         private int _count;
         private bool _isOn;
@@ -143,7 +143,7 @@ namespace OpenCAD2D.Wpf
     /// the drawing shown changes, when a status bar toggle or a setting changes and when the window is activated, and a row
     /// changed from outside the window flashes for a second. With no drawing open the list is empty.
     /// </summary>
-    public sealed class SystemVariablesViewModel : ObservableObject, IDisposable
+    internal sealed class SystemVariablesViewModel : ObservableObject, IDisposable
     {
         /// <summary>How long a row changed from outside the window stays lit.</summary>
         internal static readonly TimeSpan FlashTime = TimeSpan.FromSeconds(1);
@@ -291,7 +291,11 @@ namespace OpenCAD2D.Wpf
         public bool IsValueLocked => _selected == null || _selected.IsReadOnly;
 
         /// <summary>Gets whether Set can be pressed: a variable that can be set is picked and no command runs.</summary>
-        public bool CanSet => HasDrawing && _selected != null && !_selected.IsReadOnly && !IsCommandRunning;
+        public bool CanSet =>
+            HasDrawing && _selected != null && !_selected.IsReadOnly && !IsCommandRunning && !IsLispPending;
+
+        /// <summary>Gets whether a line of AutoLISP waits at the command line for its closing parenthesis, which a value set here would end; Set is off then.</summary>
+        public bool IsLispPending => _session != null && _session.IsAwaitingLisp;
 
         /// <summary>Gets whether a command runs, which it would end if a value were set meanwhile; Set is off then.</summary>
         public bool IsCommandRunning => _session != null && _session.IsRunning;
@@ -318,6 +322,11 @@ namespace OpenCAD2D.Wpf
                     return string.Empty;
                 }
 
+                if (IsLispPending && !_selected.IsReadOnly)
+                {
+                    return "A line of AutoLISP is waiting for its closing parenthesis. Finish it, or press Esc on the command line, to set a value here.";
+                }
+
                 if (IsCommandRunning && !_selected.IsReadOnly)
                 {
                     return _session.Current.Name
@@ -338,7 +347,7 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Gets whether <see cref="NoteText"/> is the warning that a command runs.</summary>
-        public bool IsNoteWarning => IsCommandRunning && _selected != null && !_selected.IsReadOnly;
+        public bool IsNoteWarning => (IsCommandRunning || IsLispPending) && _selected != null && !_selected.IsReadOnly;
 
         /// <summary>Gets the line of the footer: how many variables there are and where they are kept, or how many show, with the search and what changed from outside.</summary>
         public string StatusText
@@ -771,6 +780,7 @@ namespace OpenCAD2D.Wpf
             Raise(nameof(CanSet));
             Raise(nameof(IsEditing));
             Raise(nameof(IsCommandRunning));
+            Raise(nameof(IsLispPending));
             Raise(nameof(Problem));
             Raise(nameof(HasProblem));
             Raise(nameof(RuleText));

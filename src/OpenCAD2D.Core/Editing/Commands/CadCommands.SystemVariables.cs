@@ -511,24 +511,28 @@ namespace OpenCAD2D
                 )
             );
             registry.AddVariable(
-                CadSystemVariable.Number(
-                    "REVCLOUDMINARCLENGTH",
-                    false,
-                    CadSystemVariable.RealBound.Finite,
-                    false,
-                    s => Kept(s, "revcloud.least", 0.5),
-                    (c, v) => c.Remember("revcloud.least", v)
-                )
+                CadSystemVariable
+                    .Number(
+                        "REVCLOUDMINARCLENGTH",
+                        false,
+                        CadSystemVariable.RealBound.Finite,
+                        false,
+                        s => Kept(s, "revcloud.least", 0.5),
+                        (c, v) => c.Remember("revcloud.least", v)
+                    )
+                    .KeptIn(CadVariableStorage.App)
             );
             registry.AddVariable(
-                CadSystemVariable.Number(
-                    "REVCLOUDMAXARCLENGTH",
-                    false,
-                    CadSystemVariable.RealBound.Finite,
-                    false,
-                    s => Kept(s, "revcloud.most", 0.5),
-                    (c, v) => c.Remember("revcloud.most", v)
-                )
+                CadSystemVariable
+                    .Number(
+                        "REVCLOUDMAXARCLENGTH",
+                        false,
+                        CadSystemVariable.RealBound.Finite,
+                        false,
+                        s => Kept(s, "revcloud.most", 0.5),
+                        (c, v) => c.Remember("revcloud.most", v)
+                    )
+                    .KeptIn(CadVariableStorage.App)
             );
 
             // What the drawing shows and how it sorts.

@@ -17,7 +17,7 @@ namespace OpenCAD2D.Wpf
     /// move in the list also from the search box, Enter or a double click goes to the value box, Esc puts back the value, then
     /// clears the search, then closes, and Ctrl+C on a row copies "NAME = value".
     /// </summary>
-    public partial class SystemVariablesWindow : Window
+    internal partial class SystemVariablesWindow : Window
     {
         private static SystemVariablesWindow _open;
         private readonly DispatcherTimer _flash;

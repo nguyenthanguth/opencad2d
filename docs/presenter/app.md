@@ -718,7 +718,10 @@ typed there, so the rules and the words are SETVAR's: OSMODE 40000 is refused wi
 shown in red under the box with `OSMODE stays 4133.`, the text left selected and the row unchanged, and Esc puts the value back.
 The change is the one SETVAR makes: the reactors of AutoLISP hear it, a variable of the drawing is one undo step named SETVAR
 (U takes it back and the row follows) and one of the app's is set at once with no step. Nothing is written to the command line,
-and SETVAR does not become the command Enter repeats. There is no OK and no Cancel: each Set applies at once. A variable that can
+and SETVAR does not become the command Enter repeats; the commands of AutoLISP reactors are not told of it (as with `setvar`), though
+the variable reactors are, and what a reactor prints goes to the command line. The window takes the text of the box whole: a text
+with a space in it (a layer or style name) is one value here, where at the command line a Space ends the name; and a line of
+AutoLISP waiting for its closing parenthesis, or a command running, turns Set off. There is no OK and no Cancel: each Set applies at once. A variable that can
 only be read has its box greyed, Set off and `Read only: OpenCAD2D works this value out; it cannot be set.`, and its box can
 still be selected and copied; while a command runs Set is off and an amber note says `LINE is running. Finish it, or press Esc on
 the command line, to set a value here.`
