@@ -72,6 +72,92 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("nil", Value(session, "(entget l)"));
         }
 
+        [Fact]
+        public void EntmodOfAnAttributeWhoseBlockReferenceIsOnALockedLayer_GivesNilAndChangesNothing()
+        {
+            // a reference of GHB on the locked layer LK, whose attribute TAG is on layer 0
+            string block = TestDrawings.Block(
+                "GHB",
+                TestDrawings.Entity(
+                    "ATTDEF",
+                    "0",
+                    256,
+                    null,
+                    "10",
+                    0.0,
+                    "20",
+                    0.0,
+                    "30",
+                    0.0,
+                    "40",
+                    2.5,
+                    "1",
+                    "D",
+                    "3",
+                    "P",
+                    "2",
+                    "TAG",
+                    "70",
+                    0
+                )
+            );
+            string insert =
+                "0\nINSERT\n5\nB1\n8\nLK\n66\n1\n2\nGHB\n10\n10\n20\n10\n30\n0\n"
+                + TestDrawings.Entity(
+                    "ATTRIB",
+                    "0",
+                    256,
+                    "B2",
+                    "10",
+                    10.0,
+                    "20",
+                    10.0,
+                    "30",
+                    0.0,
+                    "40",
+                    2.5,
+                    "1",
+                    "OLD",
+                    "2",
+                    "TAG",
+                    "70",
+                    0
+                )
+                + "0\nSEQEND\n5\nB3\n8\n0\n";
+            DxfDatabase database = TestDrawings.Drawing(TestDrawings.Layer("LK", 3), block, insert);
+            database.LayerTable["LK"].IsLocked = true;
+            CadCommandSession session = Session(CadDocument.From(database, "attrib.dxf"));
+            Value(session, "(setq att (entnext (handent \"B1\")))");
+            string before = Value(session, "(entget att)");
+
+            Assert.Equal(
+                "nil",
+                Value(session, "(entmod (subst (cons 1 \"NEW\") (assoc 1 (entget att)) (entget att)))")
+            );
+            Assert.Equal(before, Value(session, "(entget att)"));
+        }
+
+        [Fact]
+        public void EntmodOfAVertexWhosePolylineIsOnALockedLayer_GivesNilAndChangesNothing()
+        {
+            CadDocument document = Blank();
+            document.Database.LayerTable.Add(new DxfLayerTableRecord { Name = "LK", ColorIndex = 3 });
+            CadCommandSession session = Session(document);
+            Value(session, "(entmake '((0 . \"POLYLINE\") (8 . \"LK\") (66 . 1) (10 0.0 0.0 0.0) (70 . 0)))");
+            Value(session, "(entmake '((0 . \"VERTEX\") (8 . \"0\") (10 0.0 0.0 0.0)))");
+            Value(session, "(entmake '((0 . \"VERTEX\") (8 . \"0\") (10 10.0 0.0 0.0)))");
+            Value(session, "(entmake '((0 . \"SEQEND\")))");
+            Value(session, "(setq pl (entlast) v (entnext pl))");
+            document.Database.LayerTable["LK"].IsLocked = true;
+            string before = Value(session, "(entget v)");
+
+            Assert.Equal(
+                "nil",
+                Value(session, "(entmod (subst (cons 10 '(12.0 0.0 0.0)) (assoc 10 (entget v)) (entget v)))")
+            );
+            Assert.Equal(before, Value(session, "(entget v)"));
+        }
+
         #endregion
 
         #region A dimension that cannot be drawn
@@ -91,6 +177,64 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("nil", answer);
             Assert.Equal(before, Value(session, "(entget d)"));
             Assert.Equal("(10.0 20.0 0.0)", Value(session, "(cdr (assoc 14 (entget d)))"));
+        }
+
+        [Fact]
+        public void ARefusedEntmodOfADimensionThatSharesItsPicture_LeavesItsGroupsAndTheSharedPictureAsTheyWere()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Run(session, "DIMLINEAR", "0,20", "10,20", "5,25");
+            Run(session, "DIMLINEAR", "0,60", "10,60", "5,65");
+            DxfDimension first = All<DxfDimension>(document.ModelSpace)[0];
+            DxfDimension second = All<DxfDimension>(document.ModelSpace)[1];
+            second.DimBlock = first.DimBlock;
+            DxfBlockTableRecord shared = first.DimBlock;
+            int parts = shared.Count();
+            Value(session, "(setq d (entlast) dl (entget d))");
+            string before = Value(session, "(entget d)");
+
+            string answer = Value(session, "(entmod (subst (cons 14 (cdr (assoc 13 dl))) (assoc 14 dl) dl))");
+
+            Assert.Equal("nil", answer);
+            Assert.Equal(before, Value(session, "(entget d)"));
+            Assert.Same(shared, second.DimBlock);
+            Assert.Same(shared, first.DimBlock);
+            Assert.Equal(parts, shared.Count());
+        }
+
+        [Fact]
+        public void ARefusedEntmodOfADimensionThatNamesALayer_MakesNoLayer()
+        {
+            CadCommandSession session = Session(Blank());
+            Run(session, "DIMLINEAR", "0,20", "10,20", "5,25");
+            Value(session, "(setq d (entlast) dl (entget d))");
+
+            string answer = Value(
+                session,
+                "(entmod (subst (cons 8 \"NEWLAY\") (assoc 8 dl) (subst (cons 14 (cdr (assoc 13 dl))) (assoc 14 dl) dl)))"
+            );
+
+            Assert.Equal("nil", answer);
+            Assert.Equal("nil", Value(session, "(tblsearch \"LAYER\" \"NEWLAY\")"));
+        }
+
+        [Fact]
+        public void EntmodOfADimensionDrawnByANamedBlock_KeepsTheChange()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Run(session, "DIMLINEAR", "0,20", "10,20", "5,25");
+            // a picture that is no anonymous *D block is not ours to draw again: the change is kept, as before
+            var named = new DxfBlockTableRecord { Name = "NAMED" };
+            document.Database.BlockTable.Add(named);
+            All<DxfDimension>(document.ModelSpace)[0].DimBlock = named;
+            Value(session, "(setq d (entlast))");
+
+            string answer = Value(session, "(entmod (append (entget d) (list (cons 62 1))))");
+
+            Assert.NotEqual("nil", answer);
+            Assert.Equal("1", Value(session, "(cdr (assoc 62 (entget d)))"));
         }
 
         #endregion

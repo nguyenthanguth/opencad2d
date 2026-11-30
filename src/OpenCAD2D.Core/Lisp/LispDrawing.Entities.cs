@@ -831,26 +831,20 @@ namespace OpenCAD2D.Lisp
                         return;
                     }
 
-                    // The layer a change names is made inside the edit, so that an edit refused leaves no layer behind.
-                    foreach (KeyValuePair<int, object> change in changes)
-                    {
-                        if (change.Key == 8)
-                        {
-                            EnsureLayer(s.Document, (string)change.Value);
-                        }
-                    }
-
                     List<KeyValuePair<int, string>> was = null;
                     List<DxfTypedValue> wasData = null;
+                    bool drawn = false;
 
+                    // What a dimension was, kept before OwnPicture gives a dimension that shares its picture a block of its own.
                     if (target is DxfDimension dimension)
                     {
-                        CadCommands.OwnPicture(s.Database, dimension);
+                        drawn = dimension.DimBlock != null && dimension.DimBlock.IsAnonymous;
                         was = LispEntityData.ToGroups(
                             target.Item.Type,
                             LispEntityData.Read(target.Item.Groups, target.Item.Type)
                         );
                         wasData = new List<DxfTypedValue>(target.Item.File.XDataOf(target.Item));
+                        CadCommands.OwnPicture(s.Database, dimension);
                     }
 
                     target.Item.File.ReplaceTail(target.Item, 0, LispEntityData.ToGroups(target.Item.Type, record));
@@ -864,13 +858,24 @@ namespace OpenCAD2D.Lisp
                     {
                         AlignText(s.Document, text);
                     }
-                    else if (target is DxfDimension changed && !CadCommands.Redraw(changed))
+                    else if (target is DxfDimension changed && !CadCommands.Redraw(changed) && drawn)
                     {
                         // A dimension whose picture cannot be made (a measured length of 0) is given back as it was, so that the
-                        // answer, nil, and the drawing agree; the picture is untouched, as Redraw fails before it erases any.
+                        // answer, nil, and the drawing agree; the picture is untouched, as Redraw fails before it erases any. One
+                        // with no picture block of its own has nothing to draw and keeps the change.
                         target.Item.File.ReplaceTail(target.Item, 0, was);
                         target.Item.File.SetXData(target.Item, wasData);
                         failure = "The dimension cannot be drawn with the groups it was given.";
+                        return;
+                    }
+
+                    // The layer a change names is made inside the edit, once it is sure to stay, so that an edit refused leaves no layer.
+                    foreach (KeyValuePair<int, object> change in changes)
+                    {
+                        if (change.Key == 8)
+                        {
+                            EnsureLayer(s.Document, (string)change.Value);
+                        }
                     }
                 }
             );
@@ -1330,24 +1335,14 @@ namespace OpenCAD2D.Lisp
                         ? kept
                         : (s, definition, into) =>
                         {
-                            if (!kept(s, definition, into))
-                            {
-                                return false;
-                            }
-
-                            DxfEntity made = null;
-
-                            foreach (DxfEntity entity in definition)
-                            {
-                                made = entity;
-                            }
+                            DxfEntity made = kept(s, definition, into);
 
                             if (made != null)
                             {
                                 WriteXdata(made.Item.File, made.Item, xdata);
                             }
 
-                            return true;
+                            return made;
                         }
                 );
                 return list;
@@ -1408,15 +1403,15 @@ namespace OpenCAD2D.Lisp
 
         /// <summary>
         /// How an entity that has been checked is put where it goes: into a block (and into a space, where there is one), inside the
-        /// edit of a step. Gives whether it was made.
+        /// edit of a step. Gives the entity it made, null where it made none.
         /// </summary>
-        private delegate bool Placement(CadEditScope scope, DxfBlockTableRecord block, CadSpace space);
+        private delegate DxfEntity Placement(CadEditScope scope, DxfBlockTableRecord block, CadSpace space);
 
         /// <summary>Puts a placement into a space as one step of the evaluation; false where it made nothing or the edit failed.</summary>
         private static bool Put(CadCommandSession session, CadSpace space, Placement place)
         {
             bool made = false;
-            CadEditResult result = session.Apply("ENTMAKE", null, s => made = place(s, space.Block, space));
+            CadEditResult result = session.Apply("ENTMAKE", null, s => made = place(s, space.Block, space) != null);
             return result.Succeeded && made;
         }
 
@@ -1465,7 +1460,7 @@ namespace OpenCAD2D.Lisp
 
             return (s, block, space) =>
             {
-                bool added = false;
+                DxfEntity added = null;
 
                 foreach (DxfEntity copy in fragment.WblockCloneObjects(held, block))
                 {
@@ -1476,7 +1471,7 @@ namespace OpenCAD2D.Lisp
                             s.Added(space, copy);
                         }
 
-                        added = true;
+                        added = copy;
 
                         if (
                             copy is DxfDBText text
@@ -1732,7 +1727,7 @@ namespace OpenCAD2D.Lisp
                     }
                 }
 
-                return true;
+                return insert;
             };
         }
 

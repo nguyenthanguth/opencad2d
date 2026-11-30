@@ -12,8 +12,8 @@ namespace OpenCAD2D.Lisp
     /// <c>*</c> (always), <c>&amp;</c> (some bit of the value set) and <c>&amp;=</c> (every bit of it set); for a point one of
     /// them for each coordinate, <c>"&gt;,&gt;,*"</c>. The relations are for numbers and points: before a group whose value is
     /// a string, <c>*</c> and <c>=</c> too, no object passes. A string is a pattern as <c>wcmatch</c> takes it, case ignored
-    /// for the names (group 0, 2, 6, 7, 8 and 410, and 3 of a DIMENSION, its style; the prompt 3 of an ATTDEF and the text 3
-    /// of an MTEXT keep their case); a number is equal within the point tolerance. A group an object lacks is its
+    /// for the names (group 0, 2, 6, 7, 8 and 410, and 3 of a DIMENSION, LEADER or TOLERANCE, its style; the prompt 3 of an
+    /// ATTDEF and the text 3 of an MTEXT keep their case); a number is equal within the point tolerance. A group an object lacks is its
     /// default (colour 256, linetype BYLAYER, lineweight -1, thickness 0): the groups AutoCAD's list always has are there.
     /// </summary>
     internal sealed class LispSelectionFilter

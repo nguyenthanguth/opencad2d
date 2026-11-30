@@ -879,7 +879,7 @@ at `Select objects: ALL` says `1 found` in a drawing that has one circle among f
 The comparisons are for numbers and points. Before a group whose value is a string, `(1 . "xyz")` or `(0 . "LINE")`, even `"="` or
 `"*"`, no object is taken, as in AutoCAD 2021's console: `'((0 . "TEXT") (-4 . "/=") (1 . "xyz"))` selects nothing, where
 `'((0 . "TEXT") (-4 . "/=") (62 . 1))` takes the texts that are not red. Names (groups `0`, `2`, `6`, `7`, `8`, `410`, and `3` of a
-DIMENSION) ignore the case; the prompt `3` of an ATTDEF and the text `1` and `3` of an MTEXT keep it.
+DIMENSION, LEADER or TOLERANCE) ignore the case; the prompt `3` of an ATTDEF and the text `1` and `3` of an MTEXT keep it.
 
 ```text
 Command: (sslength (ssget "X" '((-4 . "<OR") (0 . "TEXT") (0 . "CIRCLE") (-4 . "OR>"))))
