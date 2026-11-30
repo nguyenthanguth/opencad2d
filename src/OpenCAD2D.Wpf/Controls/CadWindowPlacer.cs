@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
+using GeometryHelper;
 
 namespace OpenCAD2D.Wpf
 {
@@ -59,7 +61,11 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// The window is closing: where it stands is kept in the settings in use and saved, unless the close was cancelled (at the
-        /// question about drawings with changes), which keeps and writes nothing.
+        /// question about drawings with changes), which keeps and writes nothing. Where the settings file is there and reads, it is read
+        /// again and only <c>mainWindow</c> is changed in it, so that what a second running copy of the app saved since this one
+        /// started is not written over by this one's older copy of the settings. The settings in use are written instead where there
+        /// is no file, where the file does not parse (the defaults would then be written over it), and where a save of this run failed
+        /// (<see cref="MainViewModel.SettingsSaveFailed"/>).
         /// </summary>
         /// <param name="model">The view model whose settings keep the placement and are saved to its settings file.</param>
         /// <param name="e">The closing event; a cancelled one keeps nothing.</param>
@@ -68,9 +74,45 @@ namespace OpenCAD2D.Wpf
         {
             CadWindowPlacement placement = e.Cancel ? null : capture();
 
-            if (placement != null)
+            if (placement == null)
+            {
+                return;
+            }
+
+            if (
+                model.SettingsSaveFailed
+                || string.IsNullOrEmpty(model.SettingsPath)
+                || !File.Exists(model.SettingsPath)
+            )
             {
                 model.ChangeSettings(settings => settings.MainWindow = placement, "the window was closed");
+                return;
+            }
+
+            model.Settings.MainWindow = placement;
+
+            try
+            {
+                GlobalSettings onDisk = GlobalSettings.Load(model.SettingsPath);
+
+                if (onDisk.DidNotParse)
+                {
+                    // The file is broken (cut off, a hand edit): its defaults are not what the user had, so the settings in use are written.
+                    model.ChangeSettings(settings => settings.MainWindow = placement, "the window was closed");
+                    return;
+                }
+
+                onDisk.MainWindow = placement;
+                onDisk.Save(model.SettingsPath);
+            }
+            catch (Exception ex)
+                when (ex is IOException
+                    || ex is UnauthorizedAccessException
+                    || ex is ArgumentException
+                    || ex is NotSupportedException
+                )
+            {
+                GeometryHelperLog.Warn("CadWindowPlacer: the window's place was not saved.", ex);
             }
         }
 

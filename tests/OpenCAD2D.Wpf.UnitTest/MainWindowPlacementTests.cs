@@ -351,6 +351,74 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void AClosing_ChangesOnlyTheWindowPlacement_SoWhatAnotherRunningCopySavedSurvives()
+        {
+            string path = Path.Combine(_folder.FullPath, "settings.json");
+            new GlobalSettings { Grid = false }.Save(path);
+            var model = new MainViewModel { SettingsPath = path };
+            model.ApplySettings(GlobalSettings.Load(path));
+
+            // A second copy of the app, started after the first, saves a setting while the first keeps running.
+            GlobalSettings other = GlobalSettings.Load(path);
+            other.Grid = true;
+            other.Save(path);
+
+            var placement = new CadWindowPlacement(120, 90, 1400, 900, true, 1.0);
+            CadWindowPlacer.OnClosing(model, new CancelEventArgs(), () => placement);
+
+            GlobalSettings read = GlobalSettings.Load(path);
+            Assert.True(read.Grid);
+            Assert.NotNull(read.MainWindow);
+            Assert.Equal(1400, read.MainWindow.Width);
+            Assert.True(read.MainWindow.IsMaximized);
+            Assert.Same(placement, model.Settings.MainWindow);
+        }
+
+        [Fact]
+        public void AClosing_WithASettingsFileThatDoesNotParse_WritesTheSettingsInUse_NotTheDefaults()
+        {
+            string path = Path.Combine(_folder.FullPath, "settings.json");
+            new GlobalSettings { Grid = true }.Save(path);
+            var model = new MainViewModel { SettingsPath = path };
+            model.ApplySettings(GlobalSettings.Load(path));
+            Assert.True(model.Settings.Grid);
+
+            // Another program cut the file off, or a hand edit left it broken.
+            File.WriteAllText(path, "{\"appearance\": {");
+
+            var placement = new CadWindowPlacement(120, 90, 1400, 900, false, 1.0);
+            CadWindowPlacer.OnClosing(model, new CancelEventArgs(), () => placement);
+
+            GlobalSettings read = GlobalSettings.Load(path);
+            Assert.True(read.Grid);
+            Assert.NotNull(read.MainWindow);
+            Assert.Equal(1400, read.MainWindow.Width);
+        }
+
+        [Fact]
+        public void AClosing_AfterASettingsSaveFailedDuringTheSession_WritesTheWholeSettingsInUse()
+        {
+            string path = Path.Combine(_folder.FullPath, "settings.json");
+            new GlobalSettings().Save(path);
+            var model = new MainViewModel { SettingsPath = path };
+            model.ApplySettings(GlobalSettings.Load(path));
+
+            // The file is held open without sharing, so the save of a change fails and is only logged.
+            using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                model.ChangeSettings(s => s.Grid = true, "a test change");
+            }
+
+            Assert.False(GlobalSettings.Load(path).Grid);
+
+            CadWindowPlacer.OnClosing(model, new CancelEventArgs(), () =>
+                new CadWindowPlacement(1, 2, 300, 200, false, 1.0)
+            );
+
+            Assert.True(GlobalSettings.Load(path).Grid);
+        }
+
+        [Fact]
         public void TheAppWindowMadeMaximisedBeforeItIsShown_KeepsItsWorkspaceSevenPixelsInAtLoaded()
         {
             OnSta(() =>

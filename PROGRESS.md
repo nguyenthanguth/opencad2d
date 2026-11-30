@@ -80,13 +80,16 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     XCLIPFRAME, WIPEOUTFRAME are recorded as TableChanged so the list misses them; old STA window tests never close.
   - review2/V11 22a7c428 DONE by the fixer 00:45 (3 of 3, full check green, on main 3c309c8e); review: Medium
     regression (close re-reads a file broken in the session -> defaults written over it), docs overclaim ->
-    (running) fixer round 2 + merge main + full check.
+    round 2 ca04700b (DidNotParse falls back to the in-memory copy, SettingsSaveFailed writes the whole copy at close,
+    docs narrowed), full check green on main 9021341b; MERGED 02:15 over V12+V10 (CHANGELOG/app.md union: build,
+    placement/settings/sysvar tests green).
     Left: SaveCommandUse / SettingsChanged still write the whole settings (a second running copy can lose changes).
   - review2/V12 bc696fc3 DONE by the fixer 01:20 (4 of 4, full check green, on main 9021341b); review: fit to merge
     (wording narrowed by the leader); MERGED 01:35 (main unchanged since the check; clean build). Left: ConfirmExit /
     AskSaveBeforeExit do not hold back while IsPublishing (log-off during a publish); no test pins pip --no-deps.
   - (running) review2/V13 fixer in .claude/worktrees/V13 (main ac2676fe), findings .claude/tmp/review2/V13.md.
-  - next: review + merge V10, V11, V13 when green; then fixers V14, V15 (2-3 at once);
+  - (running) review2/V14 fixer in .claude/worktrees/V14 (main eb6da877), findings .claude/tmp/review2/V14.md.
+  - next: review + merge V11, V13, V14 when green; then fixer V15;
     then viewport-config, U1-U10.
 - [ ] Review 2 of the whole repository (the maintainer, 2026-11-30), after the System Variables window and the Text
       Window are merged. The same areas as the first review (R1-R15, see `git show 3e44ef92:PROGRESS.md`), each a

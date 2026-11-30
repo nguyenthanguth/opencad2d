@@ -27,7 +27,7 @@ namespace OpenCAD2D.Wpf
         /// left the window for a moment, as under load or on the way to another window, and the command line is still the user's;
         /// a command line hidden by COMMANDLINEHIDE is remembered too, but cannot take it back, so it keeps nothing). Where a drawing was just shown
         /// it also takes it from a button, a list or the ribbon, which the user was last at, and not from a box the user types in
-        /// (the command line, a value of Properties, a combo box).
+        /// (the command line, a value of Properties, a combo box, the in-place text editor).
         /// </summary>
         /// <param name="focused">The element that holds the keyboard now; null when none does.</param>
         /// <param name="logical">The element the focus scope remembers as focused; null when none.</param>
@@ -101,7 +101,7 @@ namespace OpenCAD2D.Wpf
         }
 
         private static bool IsTypedIn(IInputElement element) =>
-            element is TextBoxBase || element is ComboBox || element is PasswordBox;
+            element is TextBoxBase || element is ComboBox || element is PasswordBox || element is CadMTextEditBox;
 
         /// <summary>
         /// Says what holds the keyboard once the application menu is left out: where the menu is closed and the element holding it
