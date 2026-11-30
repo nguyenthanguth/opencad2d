@@ -566,4 +566,9 @@ compares it with the copy it has).
 
 - [x] 2.2.0 (2026-11-30): the Plan 2026-11-29 (Q1-Q4) with GeometryHelper 13.16.1, released on the maintainer's word
       given before the night's work.
+      Seen in the release's full check, not yet explained: RemoteServerRestartTests failed once (both tests: "The pipe
+      OpenCAD2D.<pid>.again could not be made: Windows error 5" at CadRemotePipe.CreateOwn); three reruns of the suite and CI
+      were green.
+      DisplaySpeed20Tests.ARegenOfLinesOnThreeLayersInTurn_... sits at its limit on this machine (2026-11-30, idle: three
+      layers 0.08 s against one layer x 1.12 = 0.07-0.08 s; failed 3 of 5 runs alone, passed in the 2.2.0 release check).
 - [ ] Review by the maintainer of everything above

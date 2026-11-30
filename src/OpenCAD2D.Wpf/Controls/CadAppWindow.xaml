@@ -67,8 +67,18 @@
                 <Button Style="{StaticResource CaptionButton}" Click="OnMinimise" ToolTip="Minimise">
                     <gh:IconView Size="16" StrokeThickness="1.6" Data="M5 12h14" />
                 </Button>
-                <Button Style="{StaticResource CaptionButton}" Click="OnMaximise" ToolTip="Maximise">
-                    <gh:IconView Size="16" StrokeThickness="1.6" Data="M6 6h12v12H6z" />
+                <Button
+                    Style="{StaticResource CaptionButton}"
+                    Click="OnMaximise"
+                    ToolTip="Maximise"
+                    Initialized="OnMaximiseButtonMade"
+                >
+                    <gh:IconView
+                        Size="16"
+                        StrokeThickness="1.6"
+                        Data="M6 6h12v12H6z"
+                        Initialized="OnMaximiseIconMade"
+                    />
                 </Button>
                 <Button Style="{StaticResource CaptionCloseButton}" Click="OnClose" ToolTip="Close" />
             </StackPanel>

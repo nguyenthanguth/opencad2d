@@ -4,6 +4,10 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** The maximise button of the app's title bar shows Restore Down (two squares, tooltip "Restore Down") while the
+  window is maximised, as Windows' own caption does; it showed the one square of Maximise in both states, and since 2.2.0
+  puts the window back maximised as it was closed, a maximised window looked as if it could be maximised again.
+
 ## 2.2.0 (2026-11-30)
 
 - **CHANGED.** A block made by BLOCK, -BLOCK, WBLOCK with Convert to block and ATTREDEF holds its base point as AutoCAD 2021 stores it

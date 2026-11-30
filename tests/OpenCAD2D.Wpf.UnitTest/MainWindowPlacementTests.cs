@@ -369,6 +369,32 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void TheAppWindowsMaximiseButton_ShowsRestoreDownWhileMaximised_AlsoWhenMadeMaximisedBeforeItIsShown()
+        {
+            OnSta(() =>
+            {
+                var window = new CadAppWindow(new MainViewModel(), "OpenCAD2D");
+                string maximise = Geometry.Parse(CadAppWindow.MaximiseGlyph).ToString();
+                string restore = Geometry.Parse(CadAppWindow.RestoreGlyph).ToString();
+
+                window.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+                Assert.Equal("Maximise", window.MaximiseButton.ToolTip);
+                Assert.Equal(maximise, window.MaximiseIcon.Data.ToString());
+
+                // The window the app puts back maximised is made so before it is shown, with no StateChanged.
+                window.WindowState = WindowState.Maximized;
+                window.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+                Assert.Equal("Restore Down", window.MaximiseButton.ToolTip);
+                Assert.Equal(restore, window.MaximiseIcon.Data.ToString());
+
+                window.WindowState = WindowState.Normal;
+                window.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+                Assert.Equal("Maximise", window.MaximiseButton.ToolTip);
+                Assert.Equal(maximise, window.MaximiseIcon.Data.ToString());
+            });
+        }
+
+        [Fact]
         public void TheMonitorsListed_HaveWorkAreasWithASizeAndExactlyOneMain()
         {
             System.Collections.Generic.IReadOnlyList<CadScreenArea> areas = CadWindowPlacer.Monitors();

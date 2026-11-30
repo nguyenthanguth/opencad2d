@@ -1,5 +1,6 @@
 using System;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Data;
 
 namespace OpenCAD2D.Wpf
@@ -50,9 +51,40 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the workspace the window holds.</summary>
         public CadWorkspace WorkspaceView => Workspace;
 
-        /// <summary>Maximised, the frame of the window lies 7 px outside the screen on every side: the workspace is kept that far in.</summary>
-        private void KeepInsideScreen() =>
-            Workspace.Margin = WindowState == WindowState.Maximized ? new Thickness(7) : new Thickness(0);
+        /// <summary>The icon of the caption button while the window is not maximised: one square.</summary>
+        internal const string MaximiseGlyph = "M6 6h12v12H6z";
+
+        /// <summary>The icon of the caption button while the window is maximised: two squares, one behind the other.</summary>
+        internal const string RestoreGlyph = "M6 9h9v9H6zM9 9V6h9v9h-3";
+
+        /// <summary>
+        /// Maximised, the frame of the window lies 7 px outside the screen on every side: the workspace is kept that far in,
+        /// and the maximise button shows Restore Down (two squares), as Windows' own caption does.
+        /// </summary>
+        private void KeepInsideScreen()
+        {
+            bool maximised = WindowState == WindowState.Maximized;
+            Workspace.Margin = maximised ? new Thickness(7) : new Thickness(0);
+            if (MaximiseButton != null)
+            {
+                MaximiseButton.ToolTip = maximised ? "Restore Down" : "Maximise";
+            }
+
+            if (MaximiseIcon != null)
+            {
+                MaximiseIcon.Data = System.Windows.Media.Geometry.Parse(maximised ? RestoreGlyph : MaximiseGlyph);
+            }
+        }
+
+        /// <summary>Gets the caption button that maximises the window and restores it (it sits in the workspace's name scope, so it has no name here).</summary>
+        internal Button MaximiseButton { get; private set; }
+
+        /// <summary>Gets the icon of <see cref="MaximiseButton"/>.</summary>
+        internal IconView MaximiseIcon { get; private set; }
+
+        private void OnMaximiseButtonMade(object sender, EventArgs e) => MaximiseButton = (Button)sender;
+
+        private void OnMaximiseIconMade(object sender, EventArgs e) => MaximiseIcon = (IconView)sender;
 
         private void OnMinimise(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
 
