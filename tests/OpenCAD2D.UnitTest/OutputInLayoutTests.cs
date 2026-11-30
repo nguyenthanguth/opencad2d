@@ -1,8 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
+using OpenCAD2D.Wpf;
+using SkiaSharp;
 using Xunit;
 using static OpenCAD2D.UnitTest.EditingDrawings;
 
@@ -17,17 +20,26 @@ namespace OpenCAD2D.UnitTest
     {
         /// <summary>
         /// Layout1 with a viewport of 200 by 100 mm centred on the paper point (110, 60) showing model space at 1:1 about the
-        /// model origin, worked in: a model point (x, y) stands at the paper point (110 + x, 60 + y).
+        /// model origin, worked in: a model point (x, y) stands at the paper point (110 + x, 60 + y). With a scale of 20 it shows
+        /// it at 1:20, (x, y) standing at (110 + x / 20, 60 + y / 20), and with a twist it shows it turned. A line from (-50, -20)
+        /// to (50, 20) is in model space and one from (120, 72) to (125, 73) on the paper.
         /// </summary>
-        private static CadDocument LayoutWithViewport(out CadCommandSession session)
+        private static CadDocument LayoutWithViewport(
+            out CadCommandSession session,
+            double scale = 1.0,
+            double twist = 0.0
+        )
         {
             CadDocument document = Blank();
             session = Session(document);
+            Run(session, "LINE", P(-50, -20), P(50, 20), Enter);
             document.CurrentSpace = document.Spaces[1];
+            Run(session, "LINE", P(120, 72), P(125, 73), Enter);
             Run(session, "MV", P(10, 10), P(210, 110));
             DxfViewport frame = All<DxfViewport>(document.CurrentSpace).Last();
-            frame.ViewHeight = 100;
+            frame.ViewHeight = 100 * scale;
             frame.ViewCenter = new GeoPoint2(0, 0);
+            frame.TwistAngle = twist;
             Assert.True(document.EnterViewport(frame.Handle));
             document.Regen();
             return document;
@@ -233,9 +245,14 @@ namespace OpenCAD2D.UnitTest
         /// The Plot dialog shown twice, the first time closed for its Window&lt; button; the picks of the first are fed by
         /// <paramref name="pick"/>. With <paramref name="maximize"/> the viewport is maximized first (VPMAX).
         /// </summary>
-        private static CadPlotJob PlotDialogWindow(bool maximize, Action<CadCommandSession> pick)
+        private static CadPlotJob PlotDialogWindow(
+            bool maximize,
+            Action<CadCommandSession> pick,
+            double scale = 1.0,
+            double twist = 0.0
+        )
         {
-            CadDocument document = LayoutWithViewport(out CadCommandSession session);
+            CadDocument document = LayoutWithViewport(out CadCommandSession session, scale, twist);
 
             if (maximize)
             {
@@ -286,18 +303,196 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void ThePlotDialogsWindow_ASecondCornerTypedRelativeToAPickedFirst_IsRelativeToWhereTheFirstStandsOnThePaper()
+        public void ThePlotDialogsWindow_ASecondCornerTypedRelativeToAPickedFirst_IsThatManyPaperUnitsFromWhereTheFirstStands()
         {
-            // The first corner is the model point (100, 200), the paper point (210, 260); @300,100 from it is (510, 360).
-            CadPlotJob job = PlotDialogWindow(false, session => Run(session, "PLOT", P(100, 200), "@300,100"));
+            // At 1:20 the first corner, the model point (100, 200), stands at the paper point (115, 70); @300,100 is 300 and 100
+            // paper units from it, (415, 170), not the 15 and 5 the model distance shows.
+            CadPlotJob job = PlotDialogWindow(false, session => Run(session, "PLOT", P(100, 200), "@300,100"), 20.0);
 
-            AssertWindow(job, 210.0, 260.0, 510.0, 360.0);
+            AssertWindow(job, 115.0, 70.0, 415.0, 170.0);
+        }
+
+        [Fact]
+        public void ThePlotDialogsWindowPicks_At1To20_AreTheModelPointsOnThePaper()
+        {
+            CadPlotJob job = PlotDialogWindow(false, session => Run(session, "PLOT", P(100, 200), P(400, 300)), 20.0);
+
+            AssertWindow(job, 115.0, 70.0, 130.0, 75.0);
+        }
+
+        /// <summary>The model-to-paper map of the viewport worked in, as the display list has it.</summary>
+        private static Affine2 ModelToPaper(CadDocument document) =>
+            document
+                .GetDisplay(document.CurrentSpace)
+                .Items.OfType<DisplayViewport2>()
+                .Single(v => v.Handle == document.ActiveViewport.Handle)
+                .ModelToPaper;
+
+        [Fact]
+        public void ARelativeCorner_InAViewportTwistedBy30Degrees_IsTurnedWithTheTwistButNotScaled()
+        {
+            double twist = Math.PI / 6.0;
+            CadDocument seen = null;
+            CadPlotJob job = PlotDialogWindow(
+                false,
+                session =>
+                {
+                    seen = session.Document;
+                    Run(session, "PLOT", P(100, 200), "@300,0");
+                },
+                20.0,
+                twist
+            );
+
+            // The viewport turns a model direction by the twist, one way or the other: 300 along the typed X axis stands as 300
+            // paper units along the model's X axis as the viewport shows it.
+            Affine2 toPaper = ModelToPaper(seen);
+            double ux = toPaper.X(1, 0) - toPaper.X(0, 0);
+            double uy = toPaper.Y(1, 0) - toPaper.Y(0, 0);
+            double length = Math.Sqrt(ux * ux + uy * uy);
+            Assert.Equal(1.0 / 20.0, length, 9);
+            Assert.Equal(Math.Cos(twist), Math.Abs(ux / length), 9);
+            Assert.Equal(Math.Sin(twist), Math.Abs(uy / length), 9);
+            double firstX = toPaper.X(100, 200);
+            double firstY = toPaper.Y(100, 200);
+            double secondX = firstX + 300.0 * ux / length;
+            double secondY = firstY + 300.0 * uy / length;
+            Assert.Equal(Math.Min(firstX, secondX), job.Settings.Window.MinX, 6);
+            Assert.Equal(Math.Min(firstY, secondY), job.Settings.Window.MinY, 6);
+            Assert.Equal(Math.Max(firstX, secondX), job.Settings.Window.MaxX, 6);
+            Assert.Equal(Math.Max(firstY, secondY), job.Settings.Window.MaxY, 6);
+        }
+
+        [Fact]
+        public void ARelativeCorner_InATurnedUcs_IsTheTypedOffsetAlongTheUcsAxes()
+        {
+            // UCS Z 30: @300,0 is 300 along the UCS's X axis, turned 30 degrees from the world's; at 1:20 and no twist the paper
+            // shows it as 300 paper units in that direction.
+            CadPlotJob job = PlotDialogWindow(
+                false,
+                session =>
+                {
+                    Run(session, "UCS", "Z", "30");
+                    Run(session, "PLOT", P(100, 200), "@300,0");
+                },
+                20.0
+            );
+
+            double dx = 300.0 * Math.Cos(Math.PI / 6.0);
+            double dy = 300.0 * Math.Sin(Math.PI / 6.0);
+            AssertWindow(job, 115.0, 70.0, 115.0 + dx, 70.0 + dy);
+        }
+
+        private static string[] PostScriptRun(double scale, params object[] corners) =>
+            PostScriptRunAt(scale, 0.0, corners);
+
+        private static string[] PostScriptRunAt(double scale, double twist, params object[] corners)
+        {
+            LayoutWithViewport(out CadCommandSession session, scale, twist);
+            string file = Path.Combine(Path.GetTempPath(), "gk", "psout-" + Guid.NewGuid().ToString("N") + ".eps");
+            Directory.CreateDirectory(Path.GetDirectoryName(file));
+
+            try
+            {
+                Run(session, "PSOUT", file, "W");
+                Run(session, corners);
+                Run(session, Enter, Enter, "1=1", Enter);
+                Assert.False(session.IsRunning);
+                return session.History.ToArray();
+            }
+            finally
+            {
+                File.Delete(file);
+            }
+        }
+
+        [Fact]
+        public void PsOut_WindowCornersPickedInALayoutWithAViewportActive_AreTakenToPaperCoordinates()
+        {
+            // At 1:20 the corners (100, 200) and (400, 260) stand at the paper (115, 70) and (130, 73): the window holds the
+            // line of the paper from (120, 72) to (125, 73), and is 15 by 3 inches at one to one.
+            string[] history = PostScriptRun(20.0, P(100, 200), P(400, 260));
+
+            Assert.Equal("Effective plotting area:  15.00 wide by 3.00 high", history.Last());
+        }
+
+        [Fact]
+        public void PsOut_ASecondCornerTypedRelativeToAPickedFirst_IsThatManyPaperUnitsFromWhereTheFirstStands()
+        {
+            string[] history = PostScriptRun(20.0, P(100, 200), "@300,100");
+
+            Assert.Equal("Effective plotting area:  300.00 wide by 100.00 high", history.Last());
+        }
+
+        [Fact]
+        public void Pngout_ObjectsSelectedThroughTheViewport_AreDrawn_NotAnEmptyImage()
+        {
+            CadDocument document = LayoutWithViewport(out CadCommandSession session);
+            session.View = new CadView(400, 240);
+            session.View.ZoomTo(new DisplayBox(0, 0, 220, 130), 0.0);
+            string file = Path.Combine(Path.GetTempPath(), "gk", "pngout-" + Guid.NewGuid().ToString("N") + ".png");
+            Directory.CreateDirectory(Path.GetDirectoryName(file));
+            CadImageJob job = null;
+            session.UiRequested += (sender, e) =>
+            {
+                if (e.Name == "IMAGEOUT")
+                {
+                    job = e.Image;
+                    CadRasterWriter.Write(document, e.Image);
+                    e.Handled = true;
+                }
+            };
+
+            try
+            {
+                string line = All<DxfLine>(document.ModelSpace).Single().Handle;
+                Run(session, "PNGOUT", file, (object)new[] { line }, Enter);
+
+                Assert.True(
+                    job != null,
+                    string.Join(" | ", session.History.Skip(Math.Max(0, session.History.Count - 6)))
+                );
+                Assert.Equal(new[] { line }, job.Handles);
+                using (SKBitmap picture = SKBitmap.Decode(file))
+                {
+                    // The model line from (-50, -20) to (50, 20) stands on the sheet from (60, 40) to (160, 80), its middle at the
+                    // paper point (110, 60): it is drawn there on the canvas, not at its model coordinates on the sheet's view.
+                    Affine2 toScreen = session.View.DrawingToScreen;
+                    int x0 = (int)Math.Round(toScreen.X(110, 60));
+                    int y0 = (int)Math.Round(toScreen.Y(110, 60));
+                    int lit = 0;
+
+                    for (int y = y0 - 2; y <= y0 + 2; y++)
+                    {
+                        for (int x = x0 - 2; x <= x0 + 2; x++)
+                        {
+                            SKColor pixel = picture.GetPixel(x, y);
+                            lit += pixel.Red > 100 || pixel.Green > 100 || pixel.Blue > 100 ? 1 : 0;
+                        }
+                    }
+
+                    Assert.True(
+                        lit > 0,
+                        "The selected line is drawn through the viewport, at (" + x0 + ", " + y0 + ")."
+                    );
+                }
+            }
+            finally
+            {
+                File.Delete(file);
+            }
         }
 
         /// <summary>-PLOT with the detailed configuration, in Layout1 with a viewport worked in, to its window corners.</summary>
-        private static CadPlotJob DashPlotWindow(params object[] corners)
+        private static CadPlotJob DashPlotWindow(params object[] corners) => DashPlotWindowAt(1.0, corners);
+
+        private static CadPlotJob DashPlotWindowAt(double scale, params object[] corners) =>
+            DashPlotWindowIn(scale, 0.0, null, corners);
+
+        /// <summary>As <see cref="DashPlotWindow"/>, the viewport at <paramref name="scale"/> and twisted, the layout named.</summary>
+        private static CadPlotJob DashPlotWindowIn(double scale, double twist, string layout, params object[] corners)
         {
-            LayoutWithViewport(out CadCommandSession session);
+            LayoutWithViewport(out CadCommandSession session, scale, twist);
             CadPlotJob job = null;
             session.UiRequested += (sender, e) =>
             {
@@ -308,6 +503,13 @@ namespace OpenCAD2D.UnitTest
                 }
             };
             Run(session, "-PLOT", "Yes");
+
+            if (layout != null)
+            {
+                Assert.StartsWith("Enter a layout name", session.PromptText, StringComparison.Ordinal);
+                Run(session, layout);
+            }
+
             Answer(session, 40, () => session.PromptText.StartsWith("Enter plot area", StringComparison.Ordinal));
             Run(session, "Window");
             Assert.StartsWith("Enter lower left corner of window", session.PromptText, StringComparison.Ordinal);
@@ -334,11 +536,68 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void DashPlotDetailed_ASecondCornerTypedRelativeToAPickedFirst_IsRelativeToWhereTheFirstStandsOnThePaper()
+        public void DashPlotDetailed_ASecondCornerTypedRelativeToAPickedFirst_IsThatManyPaperUnitsFromWhereTheFirstStands()
         {
-            CadPlotJob job = DashPlotWindow(P(100, 200), "@300,100");
+            CadPlotJob job = DashPlotWindowAt(20.0, P(100, 200), "@300,100");
 
-            AssertWindow(job, 210.0, 260.0, 510.0, 360.0);
+            AssertWindow(job, 115.0, 70.0, 415.0, 170.0);
+        }
+
+        [Fact]
+        public void DashPlotDetailed_WindowOfModelSpaceFromALayoutWithAViewportActive_IsTheModelPicks()
+        {
+            // The layout is worked through its viewport, but the window is of Model: its corners are model points as they are,
+            // not taken through the layout's viewport to the paper (that gives (210, 260) to (510, 360) and plots nothing).
+            CadPlotJob job = DashPlotWindowIn(1.0, 0.0, "Model", P(100, 200), P(400, 300));
+
+            Assert.True(job.Space.IsModel);
+            AssertWindow(job, 100.0, 200.0, 400.0, 300.0);
+        }
+
+        [Fact]
+        public void DashPlotDetailed_ASecondCornerTypedAfterATypedFirst_InATwistedViewport_IsTheTypedPoint()
+        {
+            // 100,100 is a paper point, and @300,50 from it is the paper point 400,150: no twist is taken into it.
+            CadPlotJob job = DashPlotWindowIn(20.0, Math.PI / 6.0, null, "100,100", "@300,50");
+
+            AssertWindow(job, 100.0, 100.0, 400.0, 150.0);
+        }
+
+        [Fact]
+        public void ThePlotDialogsWindow_ASecondCornerTypedRelativeToATypedFirst_InATwistedViewport_IsTheTypedPoint()
+        {
+            CadPlotJob job = PlotDialogWindow(
+                false,
+                session => Run(session, "PLOT", "100,100", "@300,50"),
+                20.0,
+                Math.PI / 6.0
+            );
+
+            AssertWindow(job, 100.0, 100.0, 400.0, 150.0);
+        }
+
+        [Fact]
+        public void PsOut_ASecondCornerTypedRelativeToATypedFirst_InATwistedViewport_IsTheTypedPoint()
+        {
+            string[] history = PostScriptRunAt(20.0, Math.PI / 6.0, "100,60", "@300,50");
+
+            Assert.Equal("Effective plotting area:  300.00 wide by 50.00 high", history.Last());
+        }
+
+        [Fact]
+        public void DashPlotDetailed_TheSecondCornersRubberBand_StartsFromTheFirstCornerAsPicked()
+        {
+            // The prompt's base point is the model point picked, where the canvas draws the rubber band from, not the paper
+            // point it stands at (115, 70 at 1:20).
+            LayoutWithViewport(out CadCommandSession session, 20.0);
+            Run(session, "-PLOT", "Yes");
+            Answer(session, 40, () => session.PromptText.StartsWith("Enter plot area", StringComparison.Ordinal));
+            Run(session, "Window");
+            Run(session, P(100, 200));
+
+            Assert.StartsWith("Enter upper right corner of window", session.PromptText, StringComparison.Ordinal);
+            Assert.Equal(100.0, session.Prompt.BasePoint.Value.X, 6);
+            Assert.Equal(200.0, session.Prompt.BasePoint.Value.Y, 6);
         }
     }
 }

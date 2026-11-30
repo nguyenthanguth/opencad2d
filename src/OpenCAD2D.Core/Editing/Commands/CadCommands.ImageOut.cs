@@ -98,11 +98,30 @@ namespace OpenCAD2D
             return new CadImageJob(format, space, view);
         }
 
-        /// <summary>"Select objects or &lt;all objects and viewports&gt;:", then the image, its file named, handed to the window to draw and write.</summary>
+        /// <summary>"Select objects or &lt;all objects and viewports&gt;:", then the image, its file named, handed to the window to draw and write; objects picked through a viewport worked in are drawn in model space through the canvas's view of the viewport.</summary>
         private static IEnumerable<CadPrompt> WriteImage(CadCommandContext c, string name, CadImageJob job)
         {
             yield return CadPrompt.ForSelection("Select objects or <all objects and viewports>");
             job.Handles = c.Input.Handles == null || c.Input.Handles.Count == 0 ? null : c.Input.Handles;
+
+            if (job.Handles != null && c.Document.ActiveViewport != null)
+            {
+                // Objects picked through the viewport worked in are model space's, which the layout does not hold: they are drawn
+                // in model space, in the view of the canvas through the viewport (the model as the layout shows it, in model units).
+                CadView through = c.Session.WorkView;
+
+                if (through == null)
+                {
+                    through = new CadView(DefaultImageWidth, DefaultImageHeight);
+                    through.ZoomTo(c.Document.GetDisplay(c.Document.ModelSpace).Bounds);
+                }
+
+                job = new CadImageJob(job.Format, c.Document.ModelSpace, through)
+                {
+                    FileName = job.FileName,
+                    Handles = job.Handles,
+                };
+            }
 
             if (!c.Session.Request("IMAGEOUT", c.Document, job))
             {

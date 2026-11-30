@@ -19,16 +19,25 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   as -PLOT and PAGESETUP do: they worked on model space and the box of the layout on the canvas. In Layout1 of an A3 sheet with a
   viewport on a plan at 10 000 to 30 000, EXPORTPDF and -EXPORT Pdf asked model space's `Enter plot area [Display/Extents/Window]`
   and plotted model space from about 0 to 430, an empty patch of the plan; they now ask `[Current layout/All layouts]`, the
-  dialog has the layout's options, PSOUT's View finds the views of the layout, and the image is of the layout.
+  dialog has the layout's options, PSOUT's View finds the views of the layout, and the image is of the layout. PNGOUT, JPGOUT
+  and BMPOUT with objects picked through the viewport drew them at their model coordinates on the sheet's view, a line from
+  (-50, -20) to (50, 20) in the lower left corner instead of where the viewport shows it; they are now drawn in model space
+  through the canvas's view of the viewport.
 - **FIXED.** -PLOT of a space other than the one shown, with the area Display, plots that space's own last view, as AutoCAD 2021
   does (checked in its console: -PLOT of Model from Layout1 plots the Model tab's last view, and of Layout1 from Model the
   layout's); it plotted the box of the sheet shown, so a plan at 10 000 to 30 000 came out as an empty corner. A space the window
-  has not shown is plotted by its extents.
+  has not shown is plotted by its extents (asking for the view makes none).
 - **FIXED.** The Plot dialog's Window button with a viewport maximized (VPMAX) and then zoomed took the picks to the paper through
   the zoomed viewport, while the plot is laid with the viewport as it was before VPMAX; the window now holds what was picked.
-  A second corner typed relative to a picked first one (`@300,100`) was read as a paper point from the model point; it is now that far
-  from where the first corner stands on the paper. -PLOT's detailed Window corners picked in a layout with a viewport worked in
-  are taken to the paper the same way (they were stored as the model points); typed corners are paper points, as before.
+  A second corner typed relative to a picked first one (`@300,100`) was read as a paper point from the model point; it is now 300
+  and 100 paper units from where the first corner stands on the paper, whatever the viewport's scale (at 1:20 the model distance
+  is 15 and 5), along the UCS's axes as the viewport shows them (a viewport twisted by 30 degrees turns them by 30 degrees). That
+  rule is the app's own choice: AutoCAD's console cannot be shown a picked corner. -PLOT's detailed Window and PSOUT's Window
+  corners picked in a layout with a viewport worked in are taken to the paper the same way (they were stored as the model points);
+  typed corners are paper points, as before. -PLOT's Window of another space than the one worked in (Layout1 worked in, -PLOT of
+  Model) takes the corners as the model points they are, not through Layout1's viewport (they gave the paper numbers, (210, 260)
+  for the model point (100, 200), and an empty plot); a second corner typed after a typed first one (`100,100` then `@300,0`) is
+  the point typed whatever the viewport's twist (it was turned with it: (359.8, 250) for a viewport twisted by 30 degrees).
 - **NEW.** The System Variables window, SYSVDLG (also System Variables under Edit Aliases on the Manage tab, and found by "System
   Variables", "variables" and "SYSVDLG" in the app menu's search): every system variable of the drawing in one modeless window,
   900 by 560, with its value as SETVAR shows it, what it holds (Whole number, Real number, Text, Point, On/off), where it is kept
