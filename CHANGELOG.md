@@ -19,6 +19,23 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 - **FIXED.** SETVAR TRUSTEDPATHS asks `Enter new value for TRUSTEDPATHS, or . for none <"...">:` as AutoCAD 2021 does (checked in
   its console), and a period clears the trusted folders; it kept the period as a folder named `.`, and the list could not be
   emptied from the command line.
+- **FIXED.** Turning "Allow other programs to connect" off and on again could fail with Windows error 5 (the pipe name still taken):
+  stopping the Remote server returned before the threads serving its clients had let go of their pipes, so the next server could not
+  make the first instance of the name, most often on a loaded machine. Stop now cancels each client's read or write and waits for
+  the threads that are in one (all together at most 2 s); a thread waiting for the drawings' thread is not waited for, so closing
+  the server with a pick or a command in flight does not hold the window, and a client the listener took while it was being woken
+  is counted.
+- **FIXED.** A settings file that could not be opened when the app started (held by another program, on a share or OneDrive file that
+  was away; it is read again up to four times, 150 ms apart, before it is given up) is no longer replaced by the defaults at the
+  next save: settings.json, the tool palettes and the plugin startup list and
+  trusted folders now leave such a file as it is (a warning in the log) instead of writing the defaults over it, with no copy kept.
+- **FIXED.** A settings, workbook or drawing file that is a symbolic link is saved with the plain path of its target in the log and
+  in the "finished one is kept as" message, not the long `\\?\` form, where it fits a plain path (under 260 characters; a longer
+  one keeps the long form), and a link whose target path is longer than 1 023 characters no longer makes the save throw.
+- **FIXED.** The Standards dimension-chain rule joins a dimension whose angle is a hair below 180 degrees (drawn right to left, its
+  second point 1e-9 mm higher) to the row of its neighbours at 0 degrees; it was grouped alone, and a chain off by 5 mm was not reported.
+- **FIXED.** The documentation of `CadRemoteException.IsCancelled`: Enter with nothing picked cancels `PickPoint` and `PickObject`;
+  `PickObjects` gives an empty list.
 - **NEW.** The command history is capped as AutoCAD 2021's is (checked in its window: after 6 000 numbered lines were written,
   COPYHIST gave 400 lines, the first numbered 5602, the last two being what the loop and the command themselves wrote): past the last 400 lines the oldest go, from the one history the command line, the text window and Copy
   History share, where it grew without end (10 000 lines of a long run were all kept, and a text window opened on them took

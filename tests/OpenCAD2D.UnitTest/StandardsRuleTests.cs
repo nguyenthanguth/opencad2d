@@ -626,6 +626,28 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(1.0, Check(mended, rules).ScoreOf("dim-chain"), 9);
         }
 
+        [Fact]
+        public void DimChain_JoinsADimensionDrawnRightToLeftWhoseAngleIsAHairBelowPi_ToItsRowOfAngleNought()
+        {
+            const string rules = "\"dimensionChains\":{\"tolerance\":0.5,\"reach\":10}";
+            CadDocument document = _drawings.Blank();
+            CadCommandSession session = Session(document);
+            Run(session, "DIMLINEAR", P(0, 0), P(100, 0), P(50, -20));
+
+            // Drawn from the right to the left, its second point 1e-9 mm higher: the angle is pi less 1e-11, the same line as the rest, and
+            // its line lies 5 mm below theirs.
+            Run(session, "DIMALIGNED", P(200, 0), P(100, 1e-9), P(150, -25));
+            Run(session, "DIMLINEAR", P(200, 0), P(300, 0), P(250, -20));
+            DxfDimension[] dims = document.Database.ModelSpace.OfType<DxfDimension>().ToArray();
+            Assert.Equal(3, dims.Length);
+
+            CadViolation found = Only(Check(document, rules));
+
+            Assert.Equal("dim-chain", found.Rule);
+            Assert.Equal(dims[1].Handle, found.Handle);
+            Assert.Equal(5.0, found.Value, 6);
+        }
+
         // ---- the scores -----------------------------------------------------------------------------------------------
 
         [Fact]

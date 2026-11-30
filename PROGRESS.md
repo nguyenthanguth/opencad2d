@@ -60,8 +60,10 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
   - review2/V8 935edd0d DONE by the fixer 23:05 (Remote Stop waits for client threads = restart flake fixed, settings
     not overwritten when unreadable, ResolveLink, chain seam, IsCancelled doc; finding 2 skipped; full check green, on
     main 092152a3); review: link test fails on 8.3 TEMP (CI), Stop freezes UI 2 s when a client is in Dispatch,
-    held file drops the session's saves silently, CHANGELOG prefix -> (running) fixer round 2. Noted: CadLaunchChannel
-    has the same Stop pattern.
+    held file drops the session's saves silently, CHANGELOG prefix -> round 2 1520047f (Stop waits only for threads
+    in a pipe call, settings read retried 4x150 ms, link test path-independent), full check green on main 7bf49c4d;
+    MERGED 00:10 over V6+V7 (docs-only overlap: build, Remote/settings/plugins/Wpf tests green). Left: no user note
+    when a settings save is skipped; CadLaunchChannel has the same Stop pattern.
   - Review 2 reviews V1-V15 all done. Fixers left after the running ones: V9 (after text-window), V10 (after V7),
     V11, V12, V13, V14, V15.
   - review2/V5 review 23:40: not yet (Medium regression: -PLOT Window of another space mapped through the current

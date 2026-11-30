@@ -158,6 +158,30 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(new[] { "settings.json" }, Files());
         }
 
+        [Fact]
+        public void ASymbolicLinkIsResolvedToItsTargetAsAPlainPath_NotInTheLongForm()
+        {
+            string real = Path.Combine(_folder, "real");
+            Directory.CreateDirectory(real);
+            string target = Path.Combine(real, "settings.json");
+            File.WriteAllText(target, "{\"old\":1}");
+            string link = Path.Combine(_folder, "settings.json");
+
+            if (!MakeFileLink(link, target))
+            {
+                // No Developer Mode or privilege to make a link on this machine: nothing to check here.
+                return;
+            }
+
+            // The folder of the test may be given in its 8.3 form (a runner's TEMP is), which the final path spells long: the file is
+            // the same one, and the path is plain.
+            string resolved = CadSettingsFile.ResolveLink(link);
+
+            Assert.False(resolved.StartsWith(@"\\?\", StringComparison.Ordinal), resolved);
+            Assert.EndsWith(Path.Combine("real", "settings.json"), resolved, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal("{\"old\":1}", File.ReadAllText(resolved));
+        }
+
         /// <summary>Makes a symbolic link to a file; false where this account may not (no Developer Mode, no privilege).</summary>
         internal static bool MakeFileLink(string link, string target) =>
             CreateSymbolicLink(

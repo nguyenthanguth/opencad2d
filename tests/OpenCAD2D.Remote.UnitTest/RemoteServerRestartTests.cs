@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
 using System.Threading;
 using GeometryHelper;
 using GeometryHelper.Enums;
@@ -90,6 +92,116 @@ namespace OpenCAD2D.Remote.UnitTest
                 {
                     Assert.DoesNotContain(lines, line => line.Contains("connection failed"));
                 }
+            }
+        }
+
+        [Fact]
+        public void AServerStoppedAndStartedAgainUnderOneName_OnOneCoreWithTheTestAheadOfEveryClientThread_NeverFindsItsPipeStillThere()
+        {
+            // With one core and the test's thread ahead of all others, a client's thread that Stop has cancelled does not run until
+            // the test's thread waits: a Stop that returns without waiting for it leaves the pipe in the thread's read, and the
+            // next server cannot make the first instance of the name. Under load on a busy machine the same happens by chance.
+            Process process = Process.GetCurrentProcess();
+            IntPtr affinity = process.ProcessorAffinity;
+            ThreadPriority priority = Thread.CurrentThread.Priority;
+
+            try
+            {
+                long one = (long)affinity & -(long)affinity;
+                process.ProcessorAffinity = new IntPtr(one);
+                Thread.CurrentThread.Priority = ThreadPriority.Highest;
+
+                using (var harness = new Harness())
+                {
+                    var host = new TestHost();
+
+                    for (int i = 0; i < 100; i++)
+                    {
+                        var server = new CadRemoteServer(
+                            host,
+                            new InlineDispatcher(host.Gate),
+                            harness.Folder,
+                            "again3"
+                        );
+                        server.Start();
+
+                        using (var app = new CadApplication(harness.Folder))
+                        {
+                            Assert.NotNull(app.Documents);
+                            server.Stop();
+
+                            // The first instance of the name can be made at once, with the client still holding its end.
+                            CadRemotePipe.Create(server.PipeName, true).Dispose();
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                Thread.CurrentThread.Priority = priority;
+                process.ProcessorAffinity = affinity;
+            }
+        }
+
+        [Fact]
+        [Trait("Category", "Timing")]
+        public void AServerStoppedWhileAClientsThreadIsInADispatchThatNeverRuns_ReturnsAtOnce_AndHasItsPipeNameFree()
+        {
+            // A thread waiting for the drawings' thread, which is the one that stops the server (a pick or a command being polled, a
+            // request in flight as the app closes), has nothing pending on its pipe: Stop must not wait for it.
+            using (var harness = new Harness())
+            {
+                var host = new TestHost();
+                var dispatcher = new StuckDispatcher();
+                var server = new CadRemoteServer(host, dispatcher, harness.Folder, "again4");
+                server.Start();
+                var client = new Thread(() =>
+                {
+                    try
+                    {
+                        using (var app = new CadApplication(harness.Folder))
+                        {
+                            Assert.NotNull(app.Documents);
+                        }
+                    }
+                    catch (CadRemoteException) { }
+                    catch (IOException) { }
+                })
+                {
+                    IsBackground = true,
+                };
+                client.Start();
+
+                try
+                {
+                    Assert.True(dispatcher.Entered.Wait(10000), "No request reached the dispatcher.");
+
+                    var watch = Stopwatch.StartNew();
+                    server.Stop();
+                    watch.Stop();
+
+                    Assert.True(watch.ElapsedMilliseconds < 1000, "Stop took " + watch.ElapsedMilliseconds + " ms.");
+                    CadRemotePipe.Create(server.PipeName, true).Dispose();
+                }
+                finally
+                {
+                    dispatcher.Release.Set();
+                    client.Join(10000);
+                }
+            }
+        }
+
+        /// <summary>A dispatcher whose drawings' thread is busy for good: it takes the work and never runs it, until released.</summary>
+        private sealed class StuckDispatcher : ICadRemoteDispatcher
+        {
+            public ManualResetEventSlim Entered { get; } = new ManualResetEventSlim();
+
+            public ManualResetEventSlim Release { get; } = new ManualResetEventSlim();
+
+            public void Invoke(Action action)
+            {
+                Entered.Set();
+                Release.Wait();
             }
         }
     }
