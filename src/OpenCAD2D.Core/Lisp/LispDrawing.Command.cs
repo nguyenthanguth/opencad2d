@@ -23,7 +23,8 @@ namespace OpenCAD2D.Lisp
         /// <c>(command [arg ...])</c> and <c>(vl-cmdf [arg ...])</c>. A prompt that refuses an argument writes its words; then
         /// <c>command</c> fails with <c>Function cancelled</c>, the command left at its prompt, and <c>vl-cmdf</c> passes
         /// nothing more and returns T. <c>command</c> returns nil, <c>vl-cmdf</c> T; <c>(command)</c> cancels the command
-        /// running. An argument that is no string, number, point, entity name, selection set or nil is
+        /// running. In the callback of a reactor <c>command</c> is an error and <c>vl-cmdf</c> gives nil and starts nothing.
+        /// An argument that is no string, number, point, entity name, selection set or nil is
         /// <c>bad argument value: AutoCAD command: </c> and what it is.
         /// </summary>
         private static object Command(LispInterpreter lisp, CadCommandSession session, object[] a, bool vl)
@@ -37,6 +38,12 @@ namespace OpenCAD2D.Lisp
             // A reaction answers an event with what it computes: it starts no command (D1463).
             if (lisp.IsReacting)
             {
+                // vl-cmdf gives nil and the callback goes on (AutoCAD 2021, accoreconsole, review V6 probe p2); command is an error.
+                if (vl)
+                {
+                    return null;
+                }
+
                 throw new LispException(
                     "AutoCAD command rejected: " + LispInterpreter.Print(a.Length > 0 ? a[0] : null, true)
                 );

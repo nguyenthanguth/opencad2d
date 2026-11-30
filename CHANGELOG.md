@@ -4,6 +4,18 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** AutoLISP `entmod` and `entdel` leave an object on a locked layer alone, as AutoCAD 2021 does (checked in its console):
+  both give `nil`, and `entmod` no longer makes the layer it names (a routine over `(ssget "X")` used to edit or erase what the
+  user had locked; `entmake` there still works). `entmod` of a DIMENSION whose picture cannot be drawn (`14` set equal to `13`, a
+  length of 0) gave `nil` but kept the changed points as an undo step; it now leaves the dimension as it was.
+- **FIXED.** `entmake` of an entity with extended data (group `-3`) between BLOCK and ENDBLK kept the data nowhere: the block's
+  entity now has it when ENDBLK makes the definition, in the drawing and the saved file.
+- **FIXED.** `ssget` with a comparison group before a string (`(-4 . "/=") (1 . "xyz")`, `"="`, `"*"`, `"<"`, also on group 0 and
+  group 8) selects nothing, as in AutoCAD 2021; it took the objects the test held for. The prompt (group 3) of an ATTDEF keeps its
+  case in a filter, `(3 . "room*")` no longer takes "Room Name".
+- **FIXED.** `vl-cmdf` inside a reactor callback gives `nil` and lets the callback go on, as AutoCAD 2021 does; it raised
+  `AutoCAD command rejected` and skipped the rest of the callback (`command` keeps its error). `vl-catch-all-apply` takes the
+  function alone, `(vl-catch-all-apply '(lambda () 5))` is `5`.
 - **FIXED.** A distance typed in feet and inches, or as a fraction, is read in the drawing's units where it was asked as a plain
   number only: OFFSET and XLINE Offset (`1'6"` at LUNITS 4 refused with `Requires numeric distance, two points, or option keyword.`,
   and so were the distances Recent Input offered there, `0'-7"`), the spacing of MINSERT and the reference length of SCALE (and
