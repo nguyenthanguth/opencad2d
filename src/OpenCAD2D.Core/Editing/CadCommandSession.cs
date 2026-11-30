@@ -190,6 +190,14 @@ namespace OpenCAD2D
         /// <summary>Gets or sets the view of the canvas, which ZOOM and PAN change; null where there is none, as in a test.</summary>
         public CadView View { get; set; }
 
+        /// <summary>
+        /// The view the window keeps of a space other than the one <see cref="View"/> shows, as a plot of that space's display
+        /// takes it (-PLOT of another layout, or of Model, from where it is, as AutoCAD plots the last view of the space asked
+        /// for). It looks the view up and makes none: it gives null for a space the window has not shown, and the plot then takes
+        /// the space's extents, as it does where the window gives none (a test).
+        /// </summary>
+        internal Func<CadSpace, CadView> ViewOfSpace { get; set; }
+
         private CadView _consoleView;
 
         /// <summary>

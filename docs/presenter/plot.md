@@ -72,7 +72,7 @@ CadPlotPage page = CadPlotPage.Compute(document, document.ModelSpace, settings, 
 | Not centred | the area's lower left corner at the printable corner plus the offset: (3, 4) puts (120, 60) at (8, 9) |
 | Layout | a layout's sheet, its origin at the printable corner plus the offset, at 1:1 unless fitted: the paper (-7.5, -20) to (412.5, 277) of an A3 layout lies on the whole sheet |
 | Limits | LIMMIN to LIMMAX in model space, a layout's own limits in a layout |
-| Display | what the view shows, the extents where no view is given |
+| Display | what the view shows, the extents where no view is given; -PLOT of a space other than the one shown plots that space's own last view, as AutoCAD does (Model from Layout1 plots the Model tab's view, Layout1 from Model the layout's), or its extents where the window has not shown it |
 | View | the window of a named view of the space's kind (`CadPlotSettings.ViewName`): a view 2 000 wide and 1 000 high about (3 000, 2 000) plots (2 000, 1 500) to (4 000, 2 500), at 0.205 on A3 fitted; a view the drawing lacks plots the extents; a twist is not applied |
 
 [`CadPlotScale.ListFor`](xref:OpenCAD2D.CadPlotScale) gives the Scale list: 1:1, 1:2, 1:5, 1:10, 1:20,
@@ -251,6 +251,8 @@ Save changes to page setup [Yes/No]? <N> Y
 Proceed with plot [Yes/No] <Y>:
 Effective plotting area:  375.00 wide by 265.00 high
 ```
+
+With a viewport worked in (after MSPACE) the questions, the page setup and the output are those of the layout shown, not of model space: -PLOT offers the layout, and EXPORTPDF, -EXPORT Pdf, PSOUT and PNGOUT, JPGOUT and BMPOUT write the layout. A window corner picked there through the viewport is a model point; it is taken to where the plot shows it on the paper (the viewport as it was before VPMAX, if it is maximized), and a second corner typed relative to a picked first one (`@300,100`) is that many paper units from where the first stands on the paper, whatever the viewport's scale (at 1:20 a first corner at the model point (100, 200) and `@300,100` give a window 300 by 100 on the paper, not 15 by 5), along the UCS's axes as the viewport shows them (turned with the viewport's twist). That rule is the app's own choice: AutoCAD's console cannot be shown a picked corner. -PLOT's Window and PSOUT's Window take their corners the same way. A corner typed is a paper point, as AutoCAD 2021 stores it (checked in its console), and a point typed relative to a typed corner (`100,100` then `@300,0`) is the typed one whatever the viewport's twist. -PLOT of another space than the one worked in (Layout1 worked in, the layout answered Model) takes its window corners as the picks of that space, not through Layout1's viewport. PNGOUT, JPGOUT and BMPOUT with objects picked through the viewport draw them in model space through the canvas's view of the viewport.
 
 Without the detailed configuration it asks the layout, a page setup's name (`Enter a page setup name <>:`; Enter takes none), the device and the file. Where nothing is
 chosen yet, as AutoCAD 2021 writes it, the brackets are empty: so are those of `Enter plot style table name or [?] (enter . for none) <>:`
