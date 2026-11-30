@@ -121,42 +121,8 @@ namespace OpenCAD2D.Wpf
         )
         {
             bool bar = grip.Kind == CadGripKind.SegmentMiddle;
-            double width = bar ? GripShapes.BarLength(_gripSize) : GripSquare;
-            double height = bar ? GripShapes.BarThickness(_gripSize) : GripSquare;
             Vector axis = bar ? BarAxis(view, scale, grip, at) : new Vector(1.0, 0.0);
-            bool turned = Math.Abs(axis.Y) > 1E-9 && Math.Abs(axis.X) > 1E-9;
-
-            // Along the y axis the bar's sides swap; along a slant it is turned about the grip.
-            if (bar && !turned && Math.Abs(axis.Y) > 0.5)
-            {
-                double side = width;
-                width = height;
-                height = side;
-            }
-
-            Rect box = turned
-                ? new Rect(at.X - width / 2.0, at.Y - height / 2.0, width, height)
-                : new Rect(Math.Round(at.X - width / 2.0), Math.Round(at.Y - height / 2.0), width, height);
-
-            if (turned)
-            {
-                dc.PushTransform(new RotateTransform(Math.Atan2(axis.Y, axis.X) * 180.0 / Math.PI, at.X, at.Y));
-            }
-
-            if (edged)
-            {
-                // The pen is 1 wide about the rectangle's edge, so the shape keeps its outer size.
-                dc.DrawRectangle(fill, GripContour, new Rect(box.X + 0.5, box.Y + 0.5, width - 1.0, height - 1.0));
-            }
-            else
-            {
-                dc.DrawRectangle(fill, null, box);
-            }
-
-            if (turned)
-            {
-                dc.Pop();
-            }
+            GripShapes.DrawPlain(dc, _gripSize, bar, axis, at, fill, edged ? GripContour : null);
         }
 
         /// <summary>Starts the wait before the menu of the grip under the cursor opens (400 milliseconds).</summary>

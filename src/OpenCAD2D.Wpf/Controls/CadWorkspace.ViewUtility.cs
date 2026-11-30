@@ -35,7 +35,19 @@ namespace OpenCAD2D.Wpf
             // The view is the workspace's own, and one handler serves every model it has had.
             TilesView.SizeChanged -= OnTilesSizeChanged;
             TilesView.SizeChanged += OnTilesSizeChanged;
+
+            // The canvas's highlight is the selection: the other tiles show it too, with its grips.
+            CanvasView.HighlightChanged -= OnHighlightChanged;
+            CanvasView.HighlightChanged += OnHighlightChanged;
             LayOutTiles();
+        }
+
+        private void OnHighlightChanged(object sender, EventArgs e)
+        {
+            if (_model?.ModelTiles?.IsTiled == true)
+            {
+                Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(TilesView.RefreshIfChanged));
+            }
         }
 
         /// <summary>Lets go of the subscriptions <see cref="AttachViewUtility"/> made on a view model the workspace leaves.</summary>

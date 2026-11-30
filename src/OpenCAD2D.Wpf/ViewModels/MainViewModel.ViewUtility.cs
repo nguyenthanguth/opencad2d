@@ -307,9 +307,15 @@ namespace OpenCAD2D.Wpf
             {
                 // The height of the tile's view is kept, as AutoCAD keeps it: the width follows the shape of the canvas.
                 state.View.ZoomToHeight(current.Center.X, current.Center.Y, current.Height);
-                state.FitPending = false;
+
+                // Still fitted to the tile's view: the canvas is laid over the tile's place next, a shape of its own, and takes the
+                // tile's height there; only the user's zoom or pan ends it. Else the zoom of the old tile's scale would be kept and
+                // the height of the new tile would change by the ratio of the two shapes at every click.
+                state.SavedTile = current;
+                state.FitPending = true;
             }
 
+            Raise(nameof(ViewportLabel));
             Revision++;
             TilesChanged?.Invoke(this, EventArgs.Empty);
         }

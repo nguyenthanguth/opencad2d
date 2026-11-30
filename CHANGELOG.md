@@ -4,6 +4,14 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Clicking from tile to tile of model space (VPORTS) changed their zooms: the canvas kept the zoom of the tile it
+  left while it was laid over the next one, which has another shape, so each click scaled the height of the tile it came to
+  (a tile 120 units high showed 60 after the click), and the label of the current tile turned `[Model]`. Each tile now keeps
+  its own centre and height whichever is current, and every tile is labelled `[-][Top][2D Wireframe]`.
+- **FIXED.** What is selected in one tile of model space (VPORTS) is now drawn selected, with its grips, in every tile, as in
+  AutoCAD; the other tiles showed it in the active tile only. The other tiles take it from the canvas as it draws, with the same
+  wait after a slow pass: a selection of 5 000 lines in a drawing of 100 000 costs the two other tiles 16 ms against 10 ms with
+  nothing selected.
 - **FIXED.** MCP `run_command` on a drawing file split every line into words, so the text of a prompt that takes spaces came in
   pieces: `Room 101` typed on its own line at the text prompt of `TEXT` made two texts, `Room` and `101` (an attribute value,
   `ATTEDIT` and `getstring` with spaces the same). The line goes in as a script takes it: the words one at a time, a prompt for
