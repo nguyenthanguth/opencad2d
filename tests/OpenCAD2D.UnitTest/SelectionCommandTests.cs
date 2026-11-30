@@ -189,8 +189,9 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Object is a member of more than one group [Accept/Next] <Accept>:", session.PromptText);
             Run(session, Enter);
 
-            Assert.False(document.Database.GroupDictionary.Contains("*A1"));
-            Assert.True(document.Database.GroupDictionary.Contains("*A2"));
+            // The group made last is offered first, as AutoCAD 2021 offers it.
+            Assert.True(document.Database.GroupDictionary.Contains("*A1"));
+            Assert.False(document.Database.GroupDictionary.Contains("*A2"));
 
             // Next goes on to the other group.
             Run(session, "GROUP", new[] { b, c }, Enter);

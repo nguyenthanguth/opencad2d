@@ -491,6 +491,7 @@ namespace OpenCAD2D
                     CultureInfo.InvariantCulture,
                     out double number2
                 )
+                || double.IsInfinity(number2)
             )
             {
                 throw new FormatException("A formula expects a number.");

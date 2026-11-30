@@ -106,6 +106,9 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
 - Review 2 V2 leftovers: EXTEND of a fitted old-style polyline answers with the library's words; EXTEND of a 3D
   polyline is truly 3D where AutoCAD projects to the UCS; ROTATE/SCALE Reference angles ignore AUNITS; a few V2
   tests check little (XLINE Offset length, wipeout layer, LENGTHEN Total result, a heavy arc end).
+- Review 2 V3/V4 leftovers: a table copied by BLOCK Retain in the world UCS still shares its *T picture (needs a
+  GeometryHelper way to copy a table's picture; COPY then ROTATE of a table the same); UNGROUP All should ask
+  "Explode 2 groups? [Yes/No] <N>:" (AutoCAD probe u3); the click order of a selection is not recorded.
 - Publish: Copy Selected Sheets (a missing feature).
 - Start-up window: a brief flash when a start hands its file to a running app; no per-plugin line.
 - DIESEL and LISP numbers: $(*,1e99,1e99) is 1.00000000E+99 in AutoCAD, E+198 here; an overflow is 0.00000000E+99
