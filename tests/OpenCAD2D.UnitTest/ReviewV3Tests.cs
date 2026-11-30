@@ -300,9 +300,15 @@ namespace OpenCAD2D.UnitTest
             }
         }
 
-        // V4 L1: UNGROUP offers the groups in the order of the objects selected
+        // V4 L1: UNGROUP and GROUPEDIT offer the groups as AutoCAD does
 
-        private static CadDocument TwoGroups(string first, string second, out string[] lines)
+        private static CadDocument LinesInGroups(
+            string first,
+            int[] inFirst,
+            string second,
+            int[] inSecond,
+            out string[] lines
+        )
         {
             DxfDatabase database = CadTemplate.CreateMetric();
             var made = new System.Collections.Generic.List<string>();
@@ -314,30 +320,38 @@ namespace OpenCAD2D.UnitTest
                 made.Add(line.Handle);
             }
 
-            lines = made.ToArray();
+            string[] handles = made.ToArray();
+            lines = handles;
             CadDocument document = CadDocument.From(database, "groups.dxf");
             CadCommandSession session = Session(document);
             document.PickStyle = 0;
-            Run(session, "-GROUP", Enter, first, "", new[] { lines[0], lines[1] }, Enter);
-            Run(session, "-GROUP", Enter, second, "", new[] { lines[2], lines[3] }, Enter);
+            Run(session, "-GROUP", Enter, first, "", inFirst.Select(i => handles[i]).ToArray(), Enter);
+            Run(session, "-GROUP", Enter, second, "", inSecond.Select(i => handles[i]).ToArray(), Enter);
             document.PickStyle = 1;
             return document;
         }
 
         [Theory]
-        [InlineData("G1", "G2", "G2")]
-        [InlineData("G2", "G1", "G1")]
-        [InlineData("ZZ", "AA", "AA")]
-        public void UngroupOfAPreselection_OffersTheGroupOfTheFirstObjectSelectedFirst(
+        [InlineData("G1", "G2", false, "G2")]
+        [InlineData("ZZ", "AA", false, "AA")]
+        [InlineData("G2", "G1", true, "G2")]
+        public void UngroupOfAPreselection_OffersTheGroupOfTheNewestObjectFirst(
             string first,
             string second,
+            bool firstHoldsTheNewer,
             string exploded
         )
         {
-            // The lines a, b are in the group made first, c, d in the one made second; the selection starts at d, so that it is
-            // the group made second that comes first, as AutoCAD's probes u1, u4 and u6 offer it.
-            CadDocument document = TwoGroups(first, second, out string[] h);
-            document.Selection.Set(new[] { h[3], h[2], h[1], h[0] });
+            // AutoCAD 2021, probes u1, u4 and u6 (four lines a, b, c, d made in turn, all selected, PICKSTYLE 1): the group of d is
+            // offered first, whichever group was made first and whatever the names.
+            CadDocument document = LinesInGroups(
+                first,
+                firstHoldsTheNewer ? new[] { 2, 3 } : new[] { 0, 1 },
+                second,
+                firstHoldsTheNewer ? new[] { 0, 1 } : new[] { 2, 3 },
+                out string[] h
+            );
+            document.Selection.Set(new[] { h[0], h[1], h[2], h[3] });
             CadCommandSession session = Session(document);
 
             Run(session, "UNGROUP");
@@ -348,17 +362,98 @@ namespace OpenCAD2D.UnitTest
             Assert.Single(document.Groups());
         }
 
-        [Fact]
-        public void UngroupOfAPick_OffersTheGroupsInTheOrderOfTheObjectsGiven_TheFirstOneFirst()
+        [Theory]
+        [InlineData("GA", "GZ", "GZ")]
+        [InlineData("GZ", "GA", "GA")]
+        public void UngroupOfOneObjectInTwoGroups_OffersTheGroupMadeLastFirst_WhateverTheNames(
+            string first,
+            string second,
+            string exploded
+        )
         {
-            CadDocument document = TwoGroups("ZZ", "AA", out string[] h);
+            // AutoCAD 2021 (accoreconsole, PICKSTYLE 1, a click on the line c that both groups hold): the group made second comes first.
+            CadDocument document = LinesInGroups(first, new[] { 2, 3 }, second, new[] { 0, 2 }, out string[] h);
             CadCommandSession session = Session(document);
 
-            Run(session, "UNGROUP", new[] { h[0], h[1], h[2], h[3] });
+            Run(session, "UNGROUP", new[] { h[2] });
+            Assert.Equal("Object is a member of more than one group [Accept/Next] <Accept>:", session.PromptText);
             Run(session, Enter);
 
-            Assert.False(document.Database.GroupDictionary.Contains("ZZ"));
-            Assert.True(document.Database.GroupDictionary.Contains("AA"));
+            Assert.False(document.Database.GroupDictionary.Contains(exploded));
+            Assert.Single(document.Groups());
+        }
+
+        [Fact]
+        public void GroupEditOfOneObjectInTwoGroups_OffersTheGroupMadeLastFirst()
+        {
+            CadDocument document = LinesInGroups("GA", new[] { 2, 3 }, "GZ", new[] { 0, 2 }, out string[] h);
+            CadCommandSession session = Session(document);
+
+            Run(session, "GROUPEDIT", new[] { h[2] });
+            Run(session, Enter);
+            Run(session, "REName", "NEWNAME", Enter);
+
+            Assert.True(document.Database.GroupDictionary.Contains("NEWNAME"));
+            Assert.True(document.Database.GroupDictionary.Contains("GA"));
+            Assert.False(document.Database.GroupDictionary.Contains("GZ"));
+        }
+
+        // Review round 3
+
+        [Fact]
+        public void ATableBlockedByAMoveAlone_KeepsThePictureItHas_NotOneDrawnAnewFromItsCells()
+        {
+            CadDocument document = WithTable();
+            DxfTable table = Assert.Single(All<DxfTable>(document.ModelSpace));
+
+            // A mark in the picture that no drawing of the table from its cells would make.
+            table.BlockTableRecord.AppendEntity(new DxfLine(new GeoPoint3(1, 1, 0), new GeoPoint3(2, 2, 0)));
+            CadCommandSession session = Start(document);
+            System.Collections.Generic.List<string> before = Drawn(document);
+
+            Run(session, "-BLOCK", "BB", "mOde", "Convert to block", "105,50", Handles(document), Enter);
+
+            Assert.Single(All<DxfBlockReference>(document.ModelSpace));
+            Assert.Equal(before, Drawn(document));
+        }
+
+        [Fact]
+        public void ALinkThatGrowsWhereRowsCannotBePutInAfterItsBlock_IsRefused_AndTheRowsBelowAreNotWrittenOver()
+        {
+            CadDocument made = LinkedTable(6, 2, "Mark,Qty\r\nB-12,2\r\n", 1, 0, out string handle, out string file);
+            Assert.True(CadTableEditor.SetText(made, handle, 5, 0, "Total").Succeeded);
+
+            // The table as a file whose record holds no row heights keeps its cells but cannot take rows in.
+            string[] lines = made.Database.ToText().Replace("\r\n", "\n").Split('\n');
+            var kept = new System.Collections.Generic.List<string>();
+            bool inTable = false;
+
+            for (int i = 0; i + 1 < lines.Length; i += 2)
+            {
+                if (lines[i].Trim() == "0")
+                {
+                    inTable = lines[i + 1].Trim() == "ACAD_TABLE";
+                }
+
+                if (!(inTable && lines[i].Trim() == "141"))
+                {
+                    kept.Add(lines[i]);
+                    kept.Add(lines[i + 1]);
+                }
+            }
+
+            CadDocument document = CadDocument.From(DxfDatabase.Parse(string.Join("\n", kept) + "\n"), "plan.dxf");
+            DxfTable table = Assert.Single(All<DxfTable>(document.ModelSpace));
+            Assert.False(table.CanInsertRow(3));
+            DxfDataLink link = CadDataLinks.Find(document, "Parts");
+            Assert.NotNull(link);
+
+            File.WriteAllText(file, "Mark,Qty\r\nB-12,2\r\nB-13,3\r\nB-14,4\r\nB-15,5\r\nB-16,6\r\n");
+            CadDataLinkRun run = CadDataLinks.Update(document, new[] { link });
+
+            Assert.Equal(0, run.Succeeded);
+            Assert.Equal(1, run.Failed);
+            Assert.Equal("Total", Assert.Single(All<DxfTable>(document.ModelSpace)).TextString(5, 0));
         }
 
         // L1

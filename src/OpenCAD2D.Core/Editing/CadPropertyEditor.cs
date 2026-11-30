@@ -864,6 +864,19 @@ namespace OpenCAD2D
         {
             foreach (DxfBlockTableRecord owner in db.BlockTable)
             {
+                // The pictures of dimensions and tables (*D, *T) hold lines and words, never a dimension: passed over, so that the walk
+                // costs about what it did over the layouts alone.
+                if (
+                    owner.Name != null
+                    && (
+                        owner.Name.StartsWith("*D", StringComparison.OrdinalIgnoreCase)
+                        || owner.Name.StartsWith("*T", StringComparison.OrdinalIgnoreCase)
+                    )
+                )
+                {
+                    continue;
+                }
+
                 foreach (DxfEntity entity in owner)
                 {
                     if (

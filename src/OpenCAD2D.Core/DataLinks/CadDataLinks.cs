@@ -720,6 +720,27 @@ namespace OpenCAD2D
                     messages.Add(link.Name + ": " + exception.Message);
                 }
 
+                if (!failures.ContainsKey(link.Handle))
+                {
+                    foreach (DxfTable target in link.GetTargets())
+                    {
+                        DxfCellRange block = RangeOf(target, link);
+
+                        if (block != null && !CanGrow(target, block, data[link.Handle]))
+                        {
+                            string why =
+                                "The rows or columns the data has grown by cannot be put in after the cells "
+                                + CadTableEditor.CellName(block.TopRow, block.LeftColumn)
+                                + " to "
+                                + CadTableEditor.CellName(block.BottomRow, block.RightColumn)
+                                + ": the table is left as it is, the rows below not written over.";
+                            failures[link.Handle] = why;
+                            messages.Add(link.Name + ": " + why);
+                            break;
+                        }
+                    }
+                }
+
                 foreach (DxfTable table in link.GetTargets())
                 {
                     planned.Add(
@@ -915,6 +936,26 @@ namespace OpenCAD2D
         /// <summary>The cells a link's source holds now, from its connection string.</summary>
         internal static CadSheet SheetOf(DxfDataLink link, string folder) =>
             CadDataSource.Read(link.ConnectionString, folder);
+
+        /// <summary>
+        /// Whether <see cref="Place"/> can make room for the rows and columns a link's data has grown by: after the block, where
+        /// rows or columns follow it, so that what lies beyond is moved and not written over. A block that ends at the table's
+        /// end, or data that does not grow, needs none.
+        /// </summary>
+        internal static bool CanGrow(DxfTable table, DxfCellRange block, CadSheet data)
+        {
+            int oldRows = block.BottomRow - block.TopRow + 1;
+            int oldColumns = block.RightColumn - block.LeftColumn + 1;
+            int after = block.TopRow + oldRows;
+            int right = block.LeftColumn + oldColumns;
+
+            return (Math.Max(1, data.RowCount) <= oldRows || after >= table.NumRows || table.CanInsertRow(after))
+                && (
+                    Math.Max(1, data.ColumnCount) <= oldColumns
+                    || right >= table.NumColumns
+                    || table.CanInsertColumn(right)
+                );
+        }
 
         /// <summary>
         /// Puts data into a table from a cell, as a link fills its cells: the rows and columns the link filled before given up

@@ -516,20 +516,43 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Gives the copy of a dimension or a table that a block is made of a picture block of its own. It is drawn with the
-        /// original's anonymous picture (<c>*D</c>, <c>*T</c>), which a move or a turn of the original, or of the copy, would carry
-        /// along or leave behind: as COPY gives a dimension one, its picture is copied, and a table's is drawn anew from its cells.
+        /// Gives the copy of a dimension, or of a table that is to be turned, that a block is made of a picture block of its own.
+        /// It is drawn with the original's anonymous picture (<c>*D</c>, <c>*T</c>), which a move or a turn of the original, or of
+        /// the copy, would carry along or leave behind: as COPY gives a dimension one, its picture is copied. A table's copy that
+        /// is only moved keeps the picture as it is (the library moves a shared one with the table's point); one the block turns
+        /// back is drawn anew with the document's fonts at hand, its rows as they are (<see cref="CadTableEditor.RedrawKeepingRows"/>),
+        /// in a picture of its own that the turn then carries.
         /// </summary>
-        private static void GiveOwnPicture(DxfDatabase database, DxfEntity copy)
+        private static void GiveOwnPicture(CadDocument document, DxfEntity copy, bool turns)
         {
             if (copy is DxfDimension dimension && dimension.DimBlock != null && dimension.DimBlock.IsAnonymous)
             {
-                CopyPicture(database, dimension, dimension.DimBlock);
+                CopyPicture(document.Database, dimension, dimension.DimBlock);
             }
-            else if (copy is DxfTable table && table.BlockTableRecord != null && table.BlockTableRecord.IsAnonymous)
+            else if (
+                turns
+                && copy is DxfTable table
+                && table.BlockTableRecord != null
+                && table.BlockTableRecord.IsAnonymous
+            )
             {
-                table.RecomputeTableBlock();
+                CadTableEditor.RedrawKeepingRows(table, document);
             }
+        }
+
+        /// <summary>Whether a transformation turns or mirrors, and is not only a move.</summary>
+        private static bool Turns(GeoTransform3 transformation, Tolerance tolerance)
+        {
+            if (transformation == null)
+            {
+                return false;
+            }
+
+            GeoPoint3 origin = transformation.Transform(GeoPoint3.Origin);
+            return (transformation.Transform(new GeoPoint3(1, 0, 0)) - origin - GeoVector3.XAxis).Length
+                    > tolerance.EqualVector
+                || (transformation.Transform(new GeoPoint3(0, 1, 0)) - origin - GeoVector3.YAxis).Length
+                    > tolerance.EqualVector;
         }
 
         /// <summary>
@@ -714,10 +737,11 @@ namespace OpenCAD2D
 
                     // The block is defined from the base point, in the axes of the UCS: its objects moved and turned back.
                     GeoTransform3 into = placing?.Inverse(c.Session.Tolerance);
+                    bool turns = Turns(into, c.Session.Tolerance);
 
                     foreach (DxfEntity copy in copies)
                     {
-                        GiveOwnPicture(s.Database, copy);
+                        GiveOwnPicture(s.Document, copy, turns);
 
                         if (into != null)
                         {

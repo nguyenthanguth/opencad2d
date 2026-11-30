@@ -683,7 +683,7 @@ namespace OpenCAD2D
             }
 
             // In the order of the objects selected, as AutoCAD offers them (probed: lines a, b in G1 and c, d in G2, the selection
-            // d, c, b, a, offers G2 first): each group by the first of the selected objects it holds, a tie by name, whatever order
+            // d, c, b, a, offers G2 first): each group by the first of the selected objects it holds, whatever order
             // the dictionary keeps.
             var place = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
@@ -709,12 +709,27 @@ namespace OpenCAD2D
                 rank[name] = first;
             }
 
+            // Within one object the group made last first, whatever the names or the other members (probed: a line c in GA made
+            // first and in GZ made second is offered GZ, and with the names the other way round GA again): the group's handle, the
+            // highest first, a tie by name.
             held.Sort(
                 (a, b) =>
-                    rank[a] != rank[b] ? rank[a].CompareTo(rank[b])
-                    : StringComparer.OrdinalIgnoreCase.Compare(a, b) != 0
-                        ? StringComparer.OrdinalIgnoreCase.Compare(a, b)
-                    : string.CompareOrdinal(a, b)
+                {
+                    if (rank[a] != rank[b])
+                    {
+                        return rank[a].CompareTo(rank[b]);
+                    }
+
+                    int byHandle = HandleNumber(FindGroup(c, b).Handle).CompareTo(HandleNumber(FindGroup(c, a).Handle));
+
+                    if (byHandle != 0)
+                    {
+                        return byHandle;
+                    }
+
+                    int byName = StringComparer.OrdinalIgnoreCase.Compare(a, b);
+                    return byName != 0 ? byName : string.CompareOrdinal(a, b);
+                }
             );
             return held;
         }
