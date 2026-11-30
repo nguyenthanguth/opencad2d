@@ -538,7 +538,7 @@ The plugin manager keeps [its own trusted folders](plugins.md), and asks about a
 | Variable | Values | In the app | In a session of the library |
 |---|---|---|---|
 | SECURELOAD | 0 loads from anywhere; 1 loads from the trusted folders and asks about any other file; 2 loads from the trusted folders only | 1, AutoCAD's initial value | 0 |
-| TRUSTEDPATHS | the trusted folders, parted by `;` | empty | empty |
+| TRUSTEDPATHS | the trusted folders, parted by `;` (`.` for none) | empty | empty |
 | LEGACYCODESEARCH | 0 leaves the current folder and the drawing's out of a search for a file of code; 1 puts them in | 0 | 0 |
 
 A session made by the library, with no window to ask, starts at SECURELOAD 0, so a program that loads routines headless
