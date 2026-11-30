@@ -744,11 +744,16 @@ only be read has its box greyed, Set off and `Read only: OpenCAD2D works this va
 still be selected and copied; while a command runs Set is off and an amber note says `LINE is running. Finish it, or press Esc on
 the command line, to set a value here.`
 
-The values are read again when the prompt of the command line changes, after an undo or a redo, when the drawing shown changes
-(the title, `System Variables · plan.dxf`, and the list follow it), when a switch of the status bar or a setting changes, and when
-the window is activated. A row whose value changed from outside the window, by SETVAR typed at the command line or F8, is lit green
-for a second; the clock and timer variables, the view centre and the variables of what runs are never lit, and a value set in
-the window is not. With no drawing open the list is empty and the window says `No drawing is open`; it fills in when one opens.
+The values are read again when the prompt of the command line changes and when a setting of the drawing is changed with no
+prompt (a variable set over Remote or MCP, or by a tool), after an undo or a redo, when the drawing shown changes (the title,
+`System Variables · plan.dxf`, and the list follow it), when a switch of the status bar or a setting changes, and when the
+window is activated. A read for a prompt or a setting waits until the app is idle and is made once however many of them came
+before it, so that a routine of a thousand commands is read once and runs as fast with the window open as with it closed; the
+others are made at once. A variable the app keeps in memory and not in the drawing (CMDECHO, say), set over Remote or MCP,
+shows when the window is activated or the next prompt changes. A row whose value changed from outside the window, by SETVAR
+typed at the command line, F8 or a call over Remote, is lit green for a second; the clock and timer variables, the view centre,
+the last point, the drawing's extents and changed flag, and the variables of what runs are never lit, and a value set in the
+window is not. With no drawing open the list is empty and the window says `No drawing is open`; it fills in when one opens.
 The keys: Up, Down, Page Up, Page Down, Home and End move in the list, also from the search box; Enter on a row or a double
 click goes to the value box with its text selected; Enter there sets; Esc puts the value back, then clears the search, then closes
 the window; Ctrl+C on a row copies `LTSCALE = 1.0000`. Save All and Read of files of values, initial values, a watched list

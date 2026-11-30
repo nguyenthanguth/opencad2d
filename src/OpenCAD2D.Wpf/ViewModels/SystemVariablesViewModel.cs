@@ -137,9 +137,10 @@ namespace OpenCAD2D.Wpf
     /// it is kept, a search over names and descriptions, chips by where a variable is kept, and a pane to read what the one
     /// picked does and to set it. A value typed goes through exactly what SETVAR does with it, in SETVAR's words, silently: a
     /// value refused leaves the row as it was and says why; one taken is an undo step for a variable of the drawing and none for
-    /// the app's. The list follows the drawing: it reads the values again when the prompt changes, after an undo or a redo, when
-    /// the drawing shown changes, when a status bar toggle or a setting changes and when the window is activated, and a row
-    /// changed from outside the window flashes for a second. With no drawing open the list is empty.
+    /// the app's. The list follows the drawing: it reads the values again when the prompt changes or a setting of the drawing is
+    /// changed with no prompt (over Remote, MCP or by a tool), when the app is idle and once for however many changes came before,
+    /// and at once after an undo or a redo, when the drawing shown changes, when a status bar toggle or a setting changes and when
+    /// the window is activated, and a row changed from outside the window flashes for a second. With no drawing open the list is empty.
     /// </summary>
     internal sealed class SystemVariablesViewModel : ObservableObject, IDisposable
     {
@@ -147,7 +148,8 @@ namespace OpenCAD2D.Wpf
         internal static readonly TimeSpan FlashTime = TimeSpan.FromSeconds(1);
 
         // What the clock, the timer, the view or the command line's own state moves all the time (pan, zoom, a drawing coming into
-        // view, each command that starts and ends): a row of it is never taken for a change from outside.
+        // view, each command that starts and ends), and what each edit of the drawing moves (the last point, the extents, the
+        // changed flag): a row of it is never taken for a change from outside.
         private static readonly HashSet<string> Moving = new HashSet<string>(StringComparer.Ordinal)
         {
             "DATE",
@@ -157,6 +159,10 @@ namespace OpenCAD2D.Wpf
             "VIEWCTR",
             "CMDACTIVE",
             "CMDNAMES",
+            "LASTPOINT",
+            "DBMOD",
+            "EXTMIN",
+            "EXTMAX",
         };
 
         private readonly MainViewModel _model;
@@ -171,6 +177,7 @@ namespace OpenCAD2D.Wpf
         private string _typed = string.Empty;
         private string _problem;
         private bool _applying;
+        private bool _refreshPosted;
         private bool _disposed;
         private string _changedNote;
 
@@ -195,6 +202,14 @@ namespace OpenCAD2D.Wpf
             Follow();
             Rebuild();
         }
+
+        /// <summary>
+        /// Gets or sets how a read of every value is put off until the app is idle, which the window sets to its dispatcher at
+        /// background priority: a prompt that changes, or a setting of the drawing changed with no prompt (Remote, MCP, a tool),
+        /// asks for one read however many ask before it runs, so that a loop of a thousand commands reads once and not
+        /// eight thousand times. Null reads at once, as a window with no dispatcher does.
+        /// </summary>
+        internal Action<Action> PostRefresh { get; set; }
 
         /// <summary>Raised when the window should put the cursor in the value box with its text selected: a row was chosen with Enter or a double click, or a value was refused.</summary>
         public event EventHandler EditRequested;
@@ -519,8 +534,9 @@ namespace OpenCAD2D.Wpf
         public string CopyText => _selected == null ? null : _selected.Name + " = " + _selected.Value;
 
         /// <summary>
-        /// Reads the values again, as the window does when the prompt changes, after an undo or a redo, when the drawing shown
-        /// changes, when a status bar toggle or a setting changes and when it is activated. A row whose value is not what it was and
+        /// Reads the values again, as the window does when the app is idle after the prompt or a setting of the drawing changed,
+        /// and at once after an undo or a redo, when the drawing shown changes, when a status bar toggle or a setting changes and
+        /// when it is activated. A row whose value is not what it was and
         /// that no Set of this window made flashes; the box of the row picked follows unless the drafter is typing in it.
         /// </summary>
         public void Refresh()
@@ -672,8 +688,9 @@ namespace OpenCAD2D.Wpf
 
         private void OnPromptChanged(object sender, EventArgs e)
         {
-            Refresh();
+            RefreshSoon();
             Raise(nameof(IsCommandRunning));
+            Raise(nameof(CanSet));
         }
 
         private void OnDocumentChanged(object sender, CadDocumentChangedEventArgs e)
@@ -681,6 +698,35 @@ namespace OpenCAD2D.Wpf
             if (e.Kind == CadChangeKind.Undo || e.Kind == CadChangeKind.Redo || e.Kind == CadChangeKind.Rollback)
             {
                 Refresh();
+            }
+            else if (e.Kind == CadChangeKind.Edit && e.Records != null && e.Records.Any(IsSetting))
+            {
+                RefreshSoon();
+            }
+        }
+
+        private static bool IsSetting(CadEditRecord record) => record.Kind == CadEditRecordKind.SettingChanged;
+
+        /// <summary>
+        /// Reads the values again when the app is idle, once for any number of calls before it, or at once where nothing puts it
+        /// off. The Set of this window reads for itself, so a change it makes asks for nothing.
+        /// </summary>
+        private void RefreshSoon()
+        {
+            Action<Action> post = PostRefresh;
+
+            if (post == null)
+            {
+                Refresh();
+            }
+            else if (!_applying && !_refreshPosted && !_disposed)
+            {
+                _refreshPosted = true;
+                post(() =>
+                {
+                    _refreshPosted = false;
+                    Refresh();
+                });
             }
         }
 

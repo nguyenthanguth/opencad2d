@@ -92,8 +92,10 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   as the linetype says; at 50 it is fifty times longer*) and the rule it takes; a value typed and set with Enter goes through
   SETVAR's own prompt, so OSMODE 40000 is refused with `Requires an integer between 0 and 32767.` and the row stays as it was,
   LTSCALE 100 is one undo step named SETVAR that U takes back, and a variable of the app is set with no step, nothing written to
-  the command line. The list follows the drawing: it reads the values again when the prompt changes, after an undo, when the drawing
-  or a status bar switch changes and when the window is activated, and lights a row that changed from outside for a second. The window opens where it was closed last (its place and size
+  the command line. The list follows the drawing: it reads the values again when the prompt changes or a setting of the drawing is set over
+  Remote, MCP or by a tool (once when the app is idle, so a loop of 300 LINE commands takes 69 ms with the window open and 66 ms
+  with it closed), after an undo, when the drawing or a status bar switch changes and when the window is activated, and lights
+  a row that changed from outside for a second. The window opens where it was closed last (its place and size
   are kept in the settings file).
   The `get_variables` tool of the MCP server gives the same line on what a variable means (the 38 it documents were moved to
   the engine and are now whole sentences).
