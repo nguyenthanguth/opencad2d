@@ -381,7 +381,7 @@ store it so. In a UCS other than the world's the block is defined in the axes of
 from (0, 0) to (10, 0), the objects turned back about the base point, and the reference that Convert to block leaves, like one put in that
 UCS at rotation 0, is turned by the UCS (rotation 90) so that the objects stand where they were drawn. A file WBLOCK writes holds
 its objects in the UCS axes with the base point at its origin (its INSBASE is nought), so the file inserted in the world shows them
-as they were drawn in the UCS. A dimension is copied into the block with a picture of its own, moved with it. A block made before this, by the presenter, keeps the point chosen as its base point, and draws as it did. A selection
+as they were drawn in the UCS. A dimension is copied into the block with a picture of its own at any base point, so that a move of the original never carries the block's picture; a table the block turns back (a UCS other than the world's) is drawn anew in a picture of its own, its rows as they are, and one only moved keeps its picture; an OLE frame is kept upright in the block, its centre where the turn puts it, as MOVE and ROTATE keep it. A block made before this, by the presenter, keeps the point chosen as its base point, and draws as it did. A selection
 holding an object the library cannot move (a 3DSOLID, a BODY, a surface, a mesh or a proxy; a REGION whose ACIS data it reads and an MLINE whose style the drawing has it can, one it cannot read or without its style it cannot) is
 kept as it stands, with the point chosen as the block's own base point, and in a UCS whose axes are not the world's the command says so: `A 3DSOLID cannot be turned to the axes of the UCS: the
 block is defined in the world axes.` WBLOCK of such a selection writes the file with the objects as they stand, the base point chosen (or the block's own) kept as the file's INSBASE where the objects cannot be moved to its origin (in the world UCS too, without a word), and says the world axes once where it also makes the block (Convert to block). A name in use asks `Block "GHB3" already exists. Redefine it? [Yes/No] <N>:`, and `?` asks `Enter block(s) to list <*>:` (names or
@@ -3513,7 +3513,7 @@ is not a member of any group.`), then `Enter an option [Add objects/Remove objec
 the objects as -GROUP's options do (picked one by one, a group not taken whole); REName asks `Enter a new name for group or [?]:` and the
 options go on with the new name. An object in more than one group asks `Object is a member of more than one group [Accept/Next]
 <Accept>:` as UNGROUP does (checked in AutoCAD 2021's console: with the line in A and B, Accept went on with A, Next with B), the groups
-offered by name, round again; the one reached is edited. Each edit is one undo step named GROUPEDIT. The Home tab's Group Edit button and the Group submenu's Add
+offered newest first (the group made last first, whatever the names, as AutoCAD 2021 offers them; UNGROUP of a selection made before the command goes through its objects newest first), round again; the one reached is edited. Each edit is one undo step named GROUPEDIT. The Home tab's Group Edit button and the Group submenu's Add
 to Group and Remove from Group of the Edit shortcut menu start it (the last two with the option ready).
 
 **ATTREDEF**, the Express Tools command, as AutoCAD 2021's own ATTREDEF.LSP does it (run in its console to check): `Enter name of the block

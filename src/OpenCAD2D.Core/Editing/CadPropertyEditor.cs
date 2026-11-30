@@ -857,17 +857,27 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Whether another dimension of model space or a layout draws with the same picture.</summary>
+        /// <summary>
+        /// Whether another dimension of model space, a layout or a block definition draws with the same picture.
+        /// </summary>
         internal static bool SharesPicture(DxfDatabase db, DxfDimension dimension, DxfBlockTableRecord picture)
         {
-            foreach (DxfLayout layout in db.Layouts)
+            foreach (DxfBlockTableRecord owner in db.BlockTable)
             {
-                if (layout.BlockTableRecord == null)
+                // The pictures of dimensions and tables (*D, *T) hold lines and words, never a dimension: passed over, so that the walk
+                // costs about what it did over the layouts alone.
+                if (
+                    owner.Name != null
+                    && (
+                        owner.Name.StartsWith("*D", StringComparison.OrdinalIgnoreCase)
+                        || owner.Name.StartsWith("*T", StringComparison.OrdinalIgnoreCase)
+                    )
+                )
                 {
                     continue;
                 }
 
-                foreach (DxfEntity entity in layout.BlockTableRecord)
+                foreach (DxfEntity entity in owner)
                 {
                     if (
                         !entity.IsErased

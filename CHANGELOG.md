@@ -30,6 +30,29 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   are kept in the settings file).
   The `get_variables` tool of the MCP server gives the same line on what a variable means (the 38 it documents were moved to
   the engine and are now whole sentences).
+- **FIXED.** A data link that grew past the end of its table wrote its data over the rows below its block: a schedule of 6 rows
+  with a link on rows 2 and 3 and a Total in row 6, updated from a source of 6 lines, lost its Total row (and the formula in
+  it). It now puts the rows in after the block as it does for a smaller growth (10 rows, the Total in row 10, `=Sum(B3:B5)`
+  become `=Sum(B3:B9)`); columns the same. Where the table cannot take rows in after the block (a table whose record holds no row
+  heights), the update is refused with a message and the table is left as it is.
+- **FIXED.** BLOCK and -BLOCK from the base point 0,0 in the world axes (the dialog's default) left the dimension in the new
+  block drawn by the same picture as the original, so a MOVE of the original, or a DIMTEDIT of it, moved the block's picture
+  too. Each dimension in a new block now has a picture of its own, base point or none, and the dimension commands see a
+  picture shared with a dimension inside a block definition.
+- **FIXED.** A TABLE blocked in a UCS turned from the world's (BLOCK, -BLOCK, Convert to block or Retain) was drawn turned twice: its
+  copy shared the original's picture, which the turn back left alone, and the reference turned it again. A table 3 rows by 2
+  columns at 100,50, blocked in UCS Z 30, stood 30 degrees round its corner. A table the block turns back is now drawn anew in a picture of its own (its rows as they are); one that is only moved keeps its picture as it was.
+- **FIXED.** BLOCK and WBLOCK of an OLE object in a UCS turned from the world's failed ("An OLE frame stands along x and y ..." and no
+  block, or "Cannot write" and no file). The frame is kept upright in the block, its centre where the turn puts it, as MOVE and
+  ROTATE keep it.
+- **FIXED.** UNGROUP and GROUPEDIT offer the groups of an object as AutoCAD does: the group made last first (a line c in GA made first
+  and in GZ made second is offered GZ, whatever the names), where they were offered by name. UNGROUP of a selection made before
+  the command goes through the objects newest first, so that four lines a, b in G1 and c, d in G2 all selected offer G2, the group of
+  the newest line d (an app selection keeps no order of its own; AutoCAD's own `ssget "X"` gave d first).
+- **FIXED.** `$(edtime,5373485,YYYY)`, a date at the very end of what a date can hold, threw an error (failing the FIELD
+  command, or a TEXT with a field); it gives `$(EDTIME,??)` as any date out of range does.
+- **FIXED.** A number written past a double (`1e400`) in a field formula (`\AcExpr (1/1e400)`) or a table formula
+  (`=1/1e400`) gave `####` in the tests and 0 in the app; it gives `####` in both, as AutoCAD 2021 shows it.
 - **FIXED.** The maximise button of the app's title bar shows Restore Down (two squares, tooltip "Restore Down") while the
   window is maximised, as Windows' own caption does; it showed the one square of Maximise in both states, and since 2.2.0
   puts the window back maximised as it was closed, a maximised window looked as if it could be maximised again.

@@ -626,7 +626,19 @@ namespace OpenCAD2D
                 return Error("edtime");
             }
 
-            DateTime time = FromJulian(julian);
+            DateTime time;
+
+            try
+            {
+                time = FromJulian(julian);
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+                // The limits above are doubles, which round to a day past the last one DateTime holds (and to the millisecond on
+                // .NET Framework): a date on the edge is out of range only when it is added.
+                return Error("edtime");
+            }
+
             string[] tokens =
             {
                 "YYYY",
