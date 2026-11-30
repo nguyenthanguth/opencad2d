@@ -75,15 +75,22 @@ namespace OpenCAD2D.UnitTest
                 Encoding.UTF8.GetBytes("{\"format\":1,\"units\":{\"decimalSeparator\":\"Comma\"}}")
             );
             var holder = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
-            var release = new System.Threading.Timer(
-                _ => holder.Dispose(),
-                null,
-                200,
-                System.Threading.Timeout.Infinite
-            );
+            // A thread of its own at a high priority lets go of the file after 100 ms, well inside the 450 ms the reads wait:
+            // a pool timer could be late by more than that on a loaded machine (a full check), and the test then read the
+            // defaults.
+            var release = new System.Threading.Thread(() =>
+            {
+                System.Threading.Thread.Sleep(100);
+                holder.Dispose();
+            })
+            {
+                IsBackground = true,
+                Priority = System.Threading.ThreadPriority.Highest,
+            };
+            release.Start();
 
             GlobalSettings settings = GlobalSettings.Load(path);
-            release.Dispose();
+            release.Join();
             holder.Dispose();
 
             Assert.Equal("Comma", settings.DecimalSeparator);

@@ -96,7 +96,8 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     Rendering; full check green on main eb6da877); review: Medium regression (by-path tool import now inside the
     first item's timeout) + 2 Low docs -> (running) fixer round 2 + merge main + full check.
   - review2/V15 8432adbe DONE by the fixer 03:00 (6 of 6; full check green but one flake:
-    SettingsFileNotOpenedTests.ASettingsFileHeldForAMomentAtLoad... got Point, rerun 3/3 green -> make it robust);
+    SettingsFileNotOpenedTests.ASettingsFileHeldForAMomentAtLoad... got Point, rerun 3/3 green -> fixed 03:30: the
+    holder is let go by a thread of its own at Highest after 100 ms, not a pool timer);
     DECIDED: installer writes the samples as they ship (onlyifdoesntexist dropped, docs say copy a sample to change
     it); review: fit to merge; MERGED 03:20 over V13 (CHANGELOG union: build, Mcp, Plugins, data link/settings,
     sysvar/Remote host tests green).
