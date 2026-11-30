@@ -2081,7 +2081,7 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                if (!FeedScriptLine(lines[i]))
+                if (!FeedScriptLine(lines[i], false))
                 {
                     Write(
                         "Script stopped at line "
@@ -2094,25 +2094,43 @@ namespace OpenCAD2D
             }
         }
 
-        private bool FeedScriptLine(string line)
+        /// <summary>
+        /// Types a line on the command line as a program's text, one word after another, where a prompt that takes text
+        /// (<see cref="CadPrompt.TakesSpaces"/>: TEXT, -MTEXT, an attribute value, a <c>getstring</c> with spaces) takes the rest
+        /// of the line whole, with its blanks, as a script does (<see cref="RunScript"/>). The blanks between the words of other
+        /// prompts, before the first word and after the last are passed over, not Enter, and a word the session refuses does
+        /// not stop the words after it. A line of nothing but blanks is for <see cref="Enter"/>, which the caller sends.
+        /// </summary>
+        /// <param name="line">One line, without its end of line.</param>
+        /// <returns>Whether every word was taken.</returns>
+        internal bool FeedLine(string line) => FeedScriptLine(line, true);
+
+        private bool FeedScriptLine(string line, bool asTyped)
         {
             int at = 0;
+            bool taken = true;
 
             while (true)
             {
                 string rest = line.Substring(at);
                 int length = ScriptWordLength(rest);
 
-                if (!FeedTyped(rest.Substring(0, length)))
+                // As typed, a blank between words is not an Enter, and a word refused leaves the rest to be fed.
+                if (!(asTyped && length == 0) && !FeedTyped(rest.Substring(0, length)))
                 {
-                    return false;
+                    if (!asTyped)
+                    {
+                        return false;
+                    }
+
+                    taken = false;
                 }
 
                 at += length;
 
                 if (at >= line.Length)
                 {
-                    return true;
+                    return taken;
                 }
 
                 // The space or tab that ended the word is its Enter; a form of AutoLISP may be followed by a word with none.
