@@ -67,7 +67,7 @@ server may be started before the app is. When the app is closed and started agai
 call finds that the process it worked with is gone and looks for the app once more. It does not go on with the new app
 unannounced, as the drawing it chose is not there and the new app's active drawing is another one: that call is refused with
 "OpenCAD2D was restarted ... open it again with open_drawing", and the next call works with the new app. An app that refuses a
-request as busy (waiting for a pick) is still the same app: the drawing chosen is kept. A server started with `--pid` is for
+request as busy (waiting for a pick) is still the same app: the drawing chosen is kept. A new process that took the old one's id is not taken for it: the check compares the time the process started with the time the app announced. A server started with `--pid` is for
 that process alone and says so when it is gone.
 
 ## Safety
@@ -85,8 +85,8 @@ that process alone and says so when it is gone.
   unless `overwrite` is true. The drawing's own file needs no `overwrite`: that is what `save` is for.
 - A path the agent gives is a full path (`C:\plans\A-101.dxf`). A relative one is refused, with a sentence that asks for a
   full path, as it would be read from the folder the client started the server in, which neither the agent nor the user chooses.
-  (The one exception is `compare_drawings`, which first looks for a bare file name in the debug folder, as `dump_drawing` names
-  its files.)
+  (The one exception is `compare_drawings`, which first looks for a bare file name, with no folder in it, in the debug folder, as `dump_drawing` names
+  its files; `..\x.dxf` and `sub\x.dxf` are relative paths like any other and are refused.)
   `render_png` makes its picture in memory (a temporary file under the system's temporary folder, deleted at once). Every
   other tool, the measuring, scoring and export tools included, writes nothing. Two read files by the path the agent gives:
   `check_standard` (a standard given as the path of a `.json` file) and `compare_drawings` (a DXF or DWG file, or a
@@ -161,7 +161,7 @@ tools act on handles wherever they are.
 | `move`, `rotate`, `scale`, `erase`, `set_properties` | change entities by handle (refused on a locked layer); `set_properties` sets `layer`, `color`, `linetype`, `linetype_scale`, `lineweight` (millimetres, as for a layer) and `transparency` (per cent) |
 | `undo`, `redo` | take back the last step, or do the step taken back again |
 | `run_plan(steps, dry_run=, stop_on_error=)` | runs a list of calls of the tools above in one call, as one undo step, each step able to take a value from an earlier step's answer; see [Plans](#plans-many-steps-in-one-call) |
-| `run_command(text)` | types on the command line; only with `--allow-scripts` |
+| `run_command(text)` | types on the command line, a line at a time: each word of a line is one answer, but a prompt for text (the text of `TEXT`, an attribute value) takes the rest of the line whole, with its spaces (`TEXT 0,0 2.5 0 Room 101` makes the text `Room 101`), as the app's command line does; an empty line is Enter; only with `--allow-scripts` |
 
 A frame is `{x, y, width, height, rotation}`: the first corner of a word, its length along the baseline, its height across it,
 and the angle the length runs at, **in degrees** here (the Python library gives radians). A `justify` of `measure_text` is

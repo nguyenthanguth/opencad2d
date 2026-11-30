@@ -302,7 +302,8 @@ namespace OpenCAD2D.Mcp
             {
                 return work(app);
             }
-            catch (CadRemoteException) when (Options.ProcessId == 0 && !IsRunning(app.Running.ProcessId))
+            catch (CadRemoteException)
+                when (Options.ProcessId == 0 && !IsRunning(app.Running.ProcessId, app.Running.Instance.ProcessStarted))
             {
                 int gone = app.Running.ProcessId;
                 app.Dispose();
@@ -314,13 +315,25 @@ namespace OpenCAD2D.Mcp
             }
         }
 
-        private static bool IsRunning(int processId)
+        /// <summary>
+        /// Whether the process is still the app that was found: there, not exited, and started when the app's file said it did
+        /// (to the clock's second or two, as discovery takes it). Another process that took the id after the app closed, one
+        /// that started at another time, or a process that cannot be looked at, is not the app.
+        /// </summary>
+        /// <param name="processId">The id of the app's process.</param>
+        /// <param name="announced">When the app's file says its process started, in UTC; <see cref="DateTime.MinValue"/> for a file that does not say, which is judged by the id alone.</param>
+        /// <returns>Whether the app is still running.</returns>
+        internal static bool IsRunning(int processId, DateTime announced)
         {
             try
             {
                 using (Process process = Process.GetProcessById(processId))
                 {
-                    return !process.HasExited;
+                    return !process.HasExited
+                        && (
+                            announced == DateTime.MinValue
+                            || RemoteInstance.StartedTogether(process.StartTime.ToUniversalTime(), announced)
+                        );
                 }
             }
             catch (ArgumentException)
@@ -333,8 +346,7 @@ namespace OpenCAD2D.Mcp
             }
             catch (Win32Exception)
             {
-                // A process that cannot be looked at is there.
-                return true;
+                return false;
             }
         }
 

@@ -603,10 +603,8 @@ namespace OpenCAD2D.Mcp
                     continue;
                 }
 
-                foreach (string word in line.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries))
-                {
-                    session.Feed(word);
-                }
+                // The words one at a time, but a prompt for text (TEXT, an attribute value) takes the rest of the line whole.
+                session.FeedLine(line);
             }
 
             string waiting = null;

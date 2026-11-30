@@ -344,9 +344,8 @@ namespace OpenCAD2D.Mcp
             string given = which.Trim();
 
             // A file name with no folder is a dump of the debug folder where there is one of that name, as dump_drawing takes it.
-            string inDebug = Path.IsPathRooted(given)
-                ? null
-                : Path.GetFullPath(Path.Combine(McpKit.DebugFolder(), given));
+            string inDebug =
+                Path.GetFileName(given) != given ? null : Path.GetFullPath(Path.Combine(McpKit.DebugFolder(), given));
             string full = inDebug != null && File.Exists(inDebug) ? inDebug : McpKit.FullPath(given);
 
             if (!File.Exists(full))

@@ -408,6 +408,16 @@ namespace OpenCAD2D.Remote
             }
         }
 
+        /// <summary>
+        /// Whether a process that started at one time is the one a file says started at another: the same to within the clock's
+        /// second or two, as a process started at 10:00:00 is the one announced at 10:00:01 and not the one that took its id at 10:05.
+        /// </summary>
+        /// <param name="started">When the process that has the id now started, in UTC.</param>
+        /// <param name="announced">When the file says its process started, in UTC.</param>
+        /// <returns>Whether they are the same process.</returns>
+        internal static bool StartedTogether(DateTime started, DateTime announced) =>
+            Math.Abs((started - announced).TotalSeconds) <= 2;
+
         /// <summary>What a process id of an instance file is now.</summary>
         private enum ProcessState
         {
@@ -444,7 +454,7 @@ namespace OpenCAD2D.Remote
                     DateTime started = process.StartTime.ToUniversalTime();
                     bool same =
                         instance.ProcessStarted != DateTime.MinValue
-                            ? Math.Abs((started - instance.ProcessStarted).TotalSeconds) <= 2
+                            ? StartedTogether(started, instance.ProcessStarted)
                             : started <= File.GetLastWriteTimeUtc(instance.FilePath).AddSeconds(5);
                     return same ? ProcessState.Ours : ProcessState.Gone;
                 }
