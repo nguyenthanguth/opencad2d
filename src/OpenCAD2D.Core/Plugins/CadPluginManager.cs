@@ -56,6 +56,9 @@ namespace OpenCAD2D.Plugins
         private readonly List<CadPluginLogEntry> _log = new List<CadPluginLogEntry>();
         private readonly List<string> _startup = new List<string>();
         private readonly List<string> _trusted = new List<string>();
+
+        // The settings file, where it could not be opened: it is left alone while it is there.
+        private string _notRead;
         private readonly HashSet<string> _confirmed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private readonly CadCommand[] _commands;
         private int _loads;
@@ -1419,11 +1422,22 @@ namespace OpenCAD2D.Plugins
                     exception
                 );
                 CadSettingsFile.KeepAside(SettingsPath);
+
+                // A file that could not be opened was not read at all: the next save must not put an empty list over it.
+                if (exception is IOException || exception is UnauthorizedAccessException)
+                {
+                    _notRead = SettingsPath;
+                }
             }
         }
 
         private void WriteSettings()
         {
+            if (CadSettingsFile.IsLeftAlone(_notRead, SettingsPath))
+            {
+                return;
+            }
+
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath));
@@ -1447,6 +1461,7 @@ namespace OpenCAD2D.Plugins
                         Encoding.UTF8.GetString(stream.ToArray()).Replace("\\/", "/").Replace("\r\n", "\n") + "\n",
                         new UTF8Encoding(false)
                     );
+                    _notRead = null;
                 }
             }
             catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)

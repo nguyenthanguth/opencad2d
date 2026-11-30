@@ -1215,6 +1215,17 @@ namespace OpenCAD2D
             double angleTolerance = 0.1 * Math.PI / 180.0;
             double touch = _standard.ChainTolerance / view.Factor;
             double reach = _standard.ChainReach / view.Factor;
+
+            // An angle is kept in [0, pi): one a hair below pi lies the same way as one of 0, and is taken as a hair below 0 so that it
+            // sorts, and groups, beside it.
+            foreach (Chained dim in dims)
+            {
+                if (Math.PI - dim.Angle <= angleTolerance)
+                {
+                    dim.Angle -= Math.PI;
+                }
+            }
+
             int[] order = Enumerable.Range(0, dims.Count).ToArray();
             Array.Sort(order, (a, b) =>
             {

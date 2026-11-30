@@ -104,7 +104,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Reads the set from its file, never throwing: no file gives <see cref="CreateStarter"/>; a file that does not read
-        /// gives it too, said in the log once.
+        /// gives it too, said in the log once, and, where the file could not be opened (held by another program, on a share that is
+        /// away), <see cref="Save"/> leaves it alone while it is there.
         /// </summary>
         /// <param name="path">The file.</param>
         /// <returns>The set.</returns>
@@ -134,19 +135,33 @@ namespace OpenCAD2D
                     exception
                 );
                 CadSettingsFile.KeepAside(path);
+
+                // A file that could not be opened was not read at all: the next save must not put the starter palettes over it.
+                CadToolPalettes starter = CreateStarter();
+                starter._notRead = path;
+                return starter;
             }
 
             return CreateStarter();
         }
 
-        /// <summary>Writes the set to a JSON file, the folder made where it is missing, as <see cref="ToJson"/> gives it; the set is no longer modified.</summary>
+        /// <summary>
+        /// Writes the set to a JSON file, the folder made where it is missing, as <see cref="ToJson"/> gives it; the set is no longer
+        /// modified. Nothing is written to a file <see cref="Load"/> could not open, while it is there.
+        /// </summary>
         /// <param name="path">The file.</param>
         /// <exception cref="ArgumentNullException">Thrown when the path is null.</exception>
         /// <exception cref="IOException">Thrown when the file cannot be written.</exception>
         /// <exception cref="UnauthorizedAccessException">Thrown when the file may not be written.</exception>
         public void Save(string path)
         {
+            if (CadSettingsFile.IsLeftAlone(_notRead, path))
+            {
+                return;
+            }
+
             Write(path, ToJson());
+            _notRead = null;
             IsModified = false;
         }
 

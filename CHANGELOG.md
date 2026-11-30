@@ -4,6 +4,20 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Turning "Allow other programs to connect" off and on again could fail with Windows error 5 (the pipe name still taken):
+  stopping the Remote server returned before the threads serving its clients had let go of their pipes, so the next server could not
+  make the first instance of the name, most often on a loaded machine. Stop now cancels each client's call and waits for its
+  thread (all together at most 2 s), and counts a client the listener took while it was being woken.
+- **FIXED.** A settings file that could not be opened when the app started (held by another program, on a share or OneDrive file that
+  was away) is no longer replaced by the defaults at the next save: settings.json, the tool palettes and the plugin startup list and
+  trusted folders now leave such a file as it is (a warning in the log) instead of writing the defaults over it, with no copy kept.
+- **FIXED.** A settings, workbook or drawing file that is a symbolic link is saved with the plain path of its target in the log and
+  in the "finished one is kept as" message, not the long `\?\` form, and a link whose target path is longer than 1 023 characters
+  no longer makes the save throw.
+- **FIXED.** The Standards dimension-chain rule joins a dimension whose angle is a hair below 180 degrees (drawn right to left, its
+  second point 1e-9 mm higher) to the row of its neighbours at 0 degrees; it was grouped alone, and a chain off by 5 mm was not reported.
+- **FIXED.** The documentation of `CadRemoteException.IsCancelled`: Enter with nothing picked cancels `PickPoint` and `PickObject`;
+  `PickObjects` gives an empty list.
 - **FIXED.** A distance typed in feet and inches, or as a fraction, is read in the drawing's units where it was asked as a plain
   number only: OFFSET and XLINE Offset (`1'6"` at LUNITS 4 refused with `Requires numeric distance, two points, or option keyword.`,
   and so were the distances Recent Input offered there, `0'-7"`), the spacing of MINSERT and the reference length of SCALE (and

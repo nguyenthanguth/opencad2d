@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Threading;
 using GeometryHelper;
 using GeometryHelper.Enums;
@@ -90,6 +91,54 @@ namespace OpenCAD2D.Remote.UnitTest
                 {
                     Assert.DoesNotContain(lines, line => line.Contains("connection failed"));
                 }
+            }
+        }
+
+        [Fact]
+        public void AServerStoppedAndStartedAgainUnderOneName_OnOneCoreWithTheTestAheadOfEveryClientThread_NeverFindsItsPipeStillThere()
+        {
+            // With one core and the test's thread ahead of all others, a client's thread that Stop has cancelled does not run until
+            // the test's thread waits: a Stop that returns without waiting for it leaves the pipe in the thread's read, and the
+            // next server cannot make the first instance of the name. Under load on a busy machine the same happens by chance.
+            Process process = Process.GetCurrentProcess();
+            IntPtr affinity = process.ProcessorAffinity;
+            ThreadPriority priority = Thread.CurrentThread.Priority;
+
+            try
+            {
+                long one = (long)affinity & -(long)affinity;
+                process.ProcessorAffinity = new IntPtr(one);
+                Thread.CurrentThread.Priority = ThreadPriority.Highest;
+
+                using (var harness = new Harness())
+                {
+                    var host = new TestHost();
+
+                    for (int i = 0; i < 100; i++)
+                    {
+                        var server = new CadRemoteServer(
+                            host,
+                            new InlineDispatcher(host.Gate),
+                            harness.Folder,
+                            "again3"
+                        );
+                        server.Start();
+
+                        using (var app = new CadApplication(harness.Folder))
+                        {
+                            Assert.NotNull(app.Documents);
+                            server.Stop();
+
+                            // The first instance of the name can be made at once, with the client still holding its end.
+                            CadRemotePipe.Create(server.PipeName, true).Dispose();
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                Thread.CurrentThread.Priority = priority;
+                process.ProcessorAffinity = affinity;
             }
         }
     }

@@ -31,7 +31,8 @@ namespace OpenCAD2D.Remote
 
         /// <summary>
         /// Gets whether the user ended a pick (<see cref="CadRemoteDocument.PickPoint"/>, <see cref="CadRemoteDocument.PickObject"/>
-        /// or <see cref="CadRemoteDocument.PickObjects"/>) with Esc, or with Enter where nothing was picked, rather than
+        /// or <see cref="CadRemoteDocument.PickObjects"/>) with Esc, or <c>PickPoint</c> and <c>PickObject</c> with Enter where
+        /// nothing was picked (Enter on <c>PickObjects</c> with none picked is an answer, an empty list), rather than
         /// something having gone wrong; false for every other failure, a pick that ran out of time included.
         /// </summary>
         public bool IsCancelled { get; }

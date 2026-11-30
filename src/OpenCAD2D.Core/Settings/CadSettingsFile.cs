@@ -19,6 +19,9 @@ namespace OpenCAD2D
         /// <summary>The most copies of unreadable files kept beside one file: <c>.bad</c>, <c>.bad2</c> up to <c>.bad9</c>.</summary>
         private const int MostCopies = 9;
 
+        /// <summary>The length a path must stay under to be written without the long form (<c>\\?\</c>) on .NET Framework.</summary>
+        private const int MaxPlainPath = 260;
+
         /// <summary>
         /// Writes a file in one piece: a temporary file beside it, then the file replaced by it, or moved in where there is none
         /// yet. A file that is a symbolic link is written where the link leads (the link stays). Where the replace is refused (the
@@ -174,17 +177,34 @@ namespace OpenCAD2D
 
                 using (SafeFileHandle handle = CreateFile(path, 0, 7, IntPtr.Zero, 3, 0, IntPtr.Zero))
                 {
-                    var name = new StringBuilder(1024);
-
-                    if (handle.IsInvalid || GetFinalPathNameByHandle(handle, name, (uint)name.Capacity, 0) == 0)
+                    if (handle.IsInvalid)
                     {
                         return path;
                     }
 
+                    var name = new StringBuilder(1024);
+                    uint length = GetFinalPathNameByHandle(handle, name, (uint)name.Capacity, 0);
+
+                    // A path longer than the buffer is answered with the size it needs, not with the path.
+                    if (length >= name.Capacity)
+                    {
+                        name = new StringBuilder((int)length + 1);
+                        length = GetFinalPathNameByHandle(handle, name, (uint)name.Capacity, 0);
+                    }
+
+                    if (length == 0 || length >= name.Capacity)
+                    {
+                        return path;
+                    }
+
+                    // The final path comes in the long form, \\?\C:\folder or \\?\UNC\server\share: the plain form is given back where
+                    // it fits a plain path, as the caller wrote it, and the long form where it does not.
                     string final = name.ToString();
-                    return final.StartsWith(@"\?\UNC\", StringComparison.Ordinal) ? @"\\" + final.Substring(8)
-                        : final.StartsWith(@"\?\", StringComparison.Ordinal) ? final.Substring(4)
+                    string plain =
+                        final.StartsWith(@"\\?\UNC\", StringComparison.Ordinal) ? @"\\" + final.Substring(8)
+                        : final.StartsWith(@"\\?\", StringComparison.Ordinal) ? final.Substring(4)
                         : final;
+                    return plain.Length < MaxPlainPath ? plain : final;
                 }
             }
             catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
@@ -290,6 +310,34 @@ namespace OpenCAD2D
             }
 
             return utf16 == null ? bytes : Encoding.UTF8.GetBytes(utf16.GetString(bytes));
+        }
+
+        /// <summary>
+        /// Tells whether a save must leave a file alone because the file could not be opened when it was read: what the caller holds
+        /// is its defaults, not what is in the file, and writing them would lose the file's content, which no copy was made of.
+        /// A file that is gone is no longer left alone. Said in the log when it is.
+        /// </summary>
+        /// <param name="notRead">The path of the file that could not be opened, or null where it was read.</param>
+        /// <param name="path">The path about to be written.</param>
+        /// <returns>True when the write is to be skipped.</returns>
+        internal static bool IsLeftAlone(string notRead, string path)
+        {
+            if (
+                notRead == null
+                || path == null
+                || !string.Equals(Path.GetFullPath(notRead), Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase)
+                || !File.Exists(path)
+            )
+            {
+                return false;
+            }
+
+            GeometryHelperLog.Warn(
+                "CadSettingsFile: "
+                    + path
+                    + " could not be opened when it was read, so it is not written over with the defaults."
+            );
+            return true;
         }
 
         /// <summary>

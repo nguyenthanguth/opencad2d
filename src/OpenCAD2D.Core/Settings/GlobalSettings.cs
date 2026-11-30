@@ -60,6 +60,9 @@ namespace OpenCAD2D
         public static readonly IReadOnlyList<string> ThousandsSeparators = new[] { "Space", "None", "Comma", "Point" };
 
         private const int Format = 1;
+
+        // The file Load could not open, where it could not: Save leaves that file alone while it is there.
+        private string _notRead;
         private int _background;
         private int _paper = 0xFFFFFF;
         private int _blockEditor = 0x3B4049;
@@ -1212,7 +1215,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Reads settings from a JSON file, never throwing: no file gives the defaults; a file that does not read gives the
-        /// defaults, said once in the log; each value that is missing keeps its default, and each that is not valid falls back
+        /// defaults, said once in the log and, where the content is what is wrong, kept beside the file as <c>.bad</c>; a file that cannot be opened (held by another
+        /// program, on a share that is away) gives the defaults too, and <see cref="Save"/> leaves it alone while it is there; each value that is missing keeps its default, and each that is not valid falls back
         /// to its default with a Warn naming it.
         /// </summary>
         /// <param name="path">The file.</param>
@@ -1257,6 +1261,14 @@ namespace OpenCAD2D
             {
                 GeometryHelperLog.Warn("GlobalSettings: " + path + " does not read; the defaults are used.", exception);
                 CadSettingsFile.KeepAside(path);
+
+                // A file that could not be opened (held by another program, on a share that is away) was not read at all: a copy of
+                // it may not be made either, and the next save must not put the defaults over it.
+                if (exception is IOException || exception is UnauthorizedAccessException)
+                {
+                    settings._notRead = path;
+                }
+
                 return settings;
             }
 
@@ -1264,7 +1276,11 @@ namespace OpenCAD2D
             return settings;
         }
 
-        /// <summary>Writes the settings to a JSON file, the folder made where it is missing; LF line ends, two spaces of indent.</summary>
+        /// <summary>
+        /// Writes the settings to a JSON file, the folder made where it is missing; LF line ends, two spaces of indent. Nothing is
+        /// written (and a warning is logged) to the file <see cref="Load"/> could not open, while that file is there: the settings
+        /// are its defaults, not what it holds.
+        /// </summary>
         /// <param name="path">The file.</param>
         /// <exception cref="ArgumentNullException">Thrown when the path is null.</exception>
         /// <exception cref="IOException">Thrown when the file cannot be written.</exception>
@@ -1276,9 +1292,15 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(path));
             }
 
+            if (CadSettingsFile.IsLeftAlone(_notRead, path))
+            {
+                return;
+            }
+
             string folder = Path.GetDirectoryName(Path.GetFullPath(path));
             Directory.CreateDirectory(folder);
             CadSettingsFile.Write(path, ToJson(), new UTF8Encoding(false));
+            _notRead = null;
             GeometryHelperLog.Info("GlobalSettings: saved to " + path + ".");
         }
 

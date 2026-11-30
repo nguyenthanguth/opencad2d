@@ -18,6 +18,9 @@ namespace OpenCAD2D
         private readonly List<CadTool> _clipboard = new List<CadTool>();
         private int _activeIndex;
 
+        // The file Load could not open, where it could not: Save leaves that file alone while it is there.
+        private string _notRead;
+
         /// <summary>The name of the palette a new one is given where it is not named.</summary>
         public const string NewPaletteName = "New Palette";
 

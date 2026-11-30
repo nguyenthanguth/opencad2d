@@ -21,7 +21,9 @@ settings.CrosshairPercent = 20;
 settings.Save(GlobalSettings.DefaultPath);                                   // the folder made where it is missing
 ```
 
-`Load` never throws: no file gives the defaults; a file that does not read gives the defaults, said once in the log; and a
+`Load` never throws: no file gives the defaults; a file that does not read gives the defaults, said once in the log; a file that
+cannot be opened (another program holds it, a share is away) gives them too, and `Save` leaves that file alone while it is there
+(a warning in the log) instead of writing the defaults over what the user had; and a
 value that is missing keeps its default while one that is not valid falls back to its default with a Warn naming it. A file
 of `"autosaveMinutes": 999` gives 10, the range being 0 to 240. A setter refuses a value out of its range, so the dialog can
 say why: a wheel zoom of 0.5 would zoom out on the wheel turned in, and `WheelZoomFactor = 0.5` throws "The value has to be
@@ -308,7 +310,8 @@ The presenter opens a DWG of AutoCAD 2000 to 2018 as it opens a DXF, read by the
   stamp parameter file (.pss), a publish list (.dsd), a layer state export (.las), a layout template (-LAYOUT Save as), a PDF (PLOT, EXPORTPDF and PUBLISH) and the registry
   file of `vl-registry-write` (where the folder lets the file be changed but no file be made in it, the file is written over);
   a text a workbook cannot hold (a control character) fails the write and leaves the old file. The settings, the startup list of
-  plugins and the tool palettes are written so too, and a file of them that does not read is copied aside as `.bad` first.
+  plugins and the tool palettes are written so too, and a file of them that does not read is copied aside as `.bad` first; one that could not
+  even be opened at start is not written over at all while it is there.
   Remote and the MCP attached to the app save through the window's Save As and follow ISAVEBAK; only the MCP's local backend and
   plugin code calling the public `CadDocument.SaveAs` and `Save` keep no `.bak`. A Save As sets `DxfDatabase.Filename` to the new path (a
   DXF is written through a stream, which leaves it), and it stays through U, REDO and a command cancelled, so a plugin reading `DxfBlock.XrefStatus` checks relative external references

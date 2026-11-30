@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.IO.Pipes;
 using System.Threading;
@@ -35,7 +36,10 @@ namespace OpenCAD2D
         private readonly string _instance;
         private readonly object _requests = new object();
         private readonly object _gate = new object();
-        private readonly List<Stream> _connections = new List<Stream>();
+
+        // How long Stop waits for the clients' threads to let go of their pipes, all together, in milliseconds.
+        private const int ConnectionsEndWithin = 2000;
+        private readonly List<Connection> _connections = new List<Connection>();
         private Thread _listener;
         private RemoteInstance _announced;
         private volatile bool _stopping;
@@ -188,7 +192,6 @@ namespace OpenCAD2D
         public void Stop()
         {
             Thread listener;
-            List<Stream> open;
 
             lock (_gate)
             {
@@ -200,7 +203,6 @@ namespace OpenCAD2D
                 _stopping = true;
                 listener = _listener;
                 RemoteSelf.Unregister(PipeName);
-                open = new List<Stream>(_connections);
             }
 
             if (listener != null)
@@ -222,15 +224,44 @@ namespace OpenCAD2D
                 listener.Join(2000);
             }
 
-            foreach (Stream stream in open)
-            {
-                // A client's thread waits in a read that closing the handle does not end, and the pipe stays as long as the read does:
-                // the read is cancelled first, so that the name is free when this returns.
-                CadRemotePipe.CancelPending(stream as NamedPipeServerStream);
+            // The connections are copied only now: one the listener took while it was being woken is in the list, and the
+            // listener takes no more.
+            List<Connection> open;
 
+            lock (_gate)
+            {
+                open = new List<Connection>(_connections);
+            }
+
+            // A client's thread waits in a read that closing the handle does not end, and the pipe stays as long as the read does:
+            // the read is cancelled first, and again while the thread is waited for (one between an answer and its next read has
+            // none to cancel yet, and one not scheduled yet has not left its read), so that the name is free when this returns.
+            // The wait is bounded as a whole: a thread waiting for the drawings' thread, which is here, ends only at the bound.
+            foreach (Connection connection in open)
+            {
+                CadRemotePipe.CancelPending(connection.Pipe);
+            }
+
+            var waited = Stopwatch.StartNew();
+
+            foreach (Connection connection in open)
+            {
+                if (connection.Thread == Thread.CurrentThread)
+                {
+                    continue;
+                }
+
+                while (!connection.Thread.Join(50) && waited.ElapsedMilliseconds < ConnectionsEndWithin)
+                {
+                    CadRemotePipe.CancelPending(connection.Pipe);
+                }
+            }
+
+            foreach (Connection connection in open)
+            {
                 try
                 {
-                    stream.Dispose();
+                    connection.Pipe.Dispose();
                 }
                 catch (IOException) { }
             }
@@ -284,13 +315,26 @@ namespace OpenCAD2D
                 }
 
                 NamedPipeServerStream connected = pipe;
+                var client = new Thread(() => Serve(connected))
+                {
+                    IsBackground = true,
+                    Name = "CadRemoteServer client",
+                };
 
                 lock (_gate)
                 {
-                    _connections.Add(connected);
+                    // Stop has set the flag under this lock: a client taken after it is not served, and one taken before is in
+                    // the list Stop copies.
+                    if (_stopping)
+                    {
+                        connected.Dispose();
+                        return;
+                    }
+
+                    _connections.Add(new Connection(connected, client));
+                    client.Start();
                 }
 
-                new Thread(() => Serve(connected)) { IsBackground = true, Name = "CadRemoteServer client" }.Start();
                 pipe = Next();
 
                 if (pipe == null)
@@ -371,7 +415,7 @@ namespace OpenCAD2D
                 when (ex is IOException
                     || ex is ObjectDisposedException
                     || ex is InvalidOperationException
-                    // Stop cancels the read or write the thread is in, which ends it so.
+                    // Stop cancels the read or write the thread is in, and again while it waits for the thread, which ends it so.
                     || (ex is OperationCanceledException && _stopping)
                 )
             {
@@ -386,7 +430,7 @@ namespace OpenCAD2D
             {
                 lock (_gate)
                 {
-                    _connections.Remove(pipe);
+                    _connections.RemoveAll(connection => connection.Pipe == pipe);
                 }
 
                 try
@@ -395,6 +439,20 @@ namespace OpenCAD2D
                 }
                 catch (IOException) { }
             }
+        }
+
+        /// <summary>A client's end of the pipe with the thread that serves it, which Stop waits for.</summary>
+        private sealed class Connection
+        {
+            public Connection(NamedPipeServerStream pipe, Thread thread)
+            {
+                Pipe = pipe;
+                Thread = thread;
+            }
+
+            public NamedPipeServerStream Pipe { get; }
+
+            public Thread Thread { get; }
         }
     }
 }
