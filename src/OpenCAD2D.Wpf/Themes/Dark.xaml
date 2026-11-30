@@ -700,6 +700,8 @@
         <Setter Property="Foreground" Value="{StaticResource GhText}" />
         <Setter Property="CaretBrush" Value="{StaticResource GhText}" />
         <Setter Property="SelectionBrush" Value="{StaticResource GhAccent}" />
+        <Setter Property="SelectionOpacity" Value="0.4" />
+        <Setter Property="SelectionTextBrush" Value="{StaticResource GhText}" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="FontFamily" Value="{StaticResource GhFont}" />
         <Setter Property="FontSize" Value="{StaticResource GhFontSize}" />
@@ -802,6 +804,8 @@
                                         Foreground="{TemplateBinding Foreground}"
                                         CaretBrush="{TemplateBinding Foreground}"
                                         SelectionBrush="{StaticResource GhAccent}"
+                                        SelectionOpacity="0.4"
+                                        SelectionTextBrush="{StaticResource GhText}"
                                         VerticalAlignment="Center"
                                         FocusVisualStyle="{x:Null}"
                                         IsReadOnly="{Binding IsReadOnly, RelativeSource={RelativeSource TemplatedParent}}"
