@@ -836,8 +836,8 @@ namespace OpenCAD2D.Wpf
         /// <summary>
         /// Removes what screenshots kept under the temporary folder, in <c>ScreenshotSettings</c>, <c>ScreenshotPlugins</c> and
         /// <c>ScreenshotPython</c>: the folder of this process, those named by a process id no process has any more (a run
-        /// that was killed, or whose loaded plugin kept a file locked while it ended), and any last written more than a day
-        /// ago. The folder of a process that runs is left to it. One that cannot be removed is left, and said in the log.
+        /// that was killed, or whose loaded plugin kept a file locked while it ended), and any not named by a process id last
+        /// written more than a day ago. The folder of a process that runs is left to it, however old. One that cannot be removed is left, and said in the log.
         /// </summary>
         internal static void CleanScreenshotFolders()
         {
@@ -864,7 +864,7 @@ namespace OpenCAD2D.Wpf
                             out int id
                         );
 
-                        if ((named && (id == own || !ProcessRuns(id))) || Directory.GetLastWriteTimeUtc(folder) < stale)
+                        if (named ? id == own || !ProcessRuns(id) : Directory.GetLastWriteTimeUtc(folder) < stale)
                         {
                             Directory.Delete(folder, true);
                         }

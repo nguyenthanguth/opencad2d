@@ -367,6 +367,7 @@ namespace OpenCAD2D.Wpf
             try
             {
                 _settings.Save(SettingsPath);
+                SettingsSaveFailed = false;
             }
             catch (Exception ex)
                 when (ex is System.IO.IOException
@@ -375,8 +376,15 @@ namespace OpenCAD2D.Wpf
                     || ex is NotSupportedException
                 )
             {
+                SettingsSaveFailed = true;
                 GeometryHelperLog.Warn("MainViewModel: Global settings were not saved after " + what + ".", ex);
             }
         }
+
+        /// <summary>
+        /// Gets whether the last <see cref="ChangeSettings(Action{GlobalSettings}, string)"/> could not write the file: what is in use is then newer than the file,
+        /// and the close of the window writes all of it (<see cref="CadWindowPlacer.OnClosing"/>).
+        /// </summary>
+        internal bool SettingsSaveFailed { get; private set; }
     }
 }

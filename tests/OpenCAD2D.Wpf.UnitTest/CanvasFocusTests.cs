@@ -364,6 +364,48 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void TheInPlaceTextEditor_IsABoxTheUserTypesIn_SoTheCanvasDoesNotTakeTheKeyboardFromIt()
+        {
+            OnSta(() =>
+            {
+                var editor = new CadMTextEditBox();
+                var panel = new StackPanel { Children = { editor } };
+                using (
+                    var source = new HwndSource(
+                        new HwndSourceParameters("CanvasFocusTests")
+                        {
+                            ParentWindow = new IntPtr(-3),
+                            WindowStyle = 0,
+                            Width = 300,
+                            Height = 300,
+                        }
+                    )
+                    {
+                        RootVisual = panel,
+                    }
+                )
+                {
+                    panel.Measure(new Size(300, 300));
+                    panel.Arrange(new Rect(0, 0, 300, 300));
+                    panel.UpdateLayout();
+                    Assert.True(editor.IsVisible);
+
+                    // The keyboard is nowhere for a moment and the focus scope still remembers the editor.
+                    Assert.False(CadWorkspace.CanvasTakesKeyboard(null, editor, false));
+                    Assert.False(CadWorkspace.CanvasTakesKeyboard(new Window(), editor, false));
+
+                    // A drawing shown while the editor holds the keyboard does not take it either.
+                    Assert.False(CadWorkspace.CanvasTakesKeyboard(editor, editor, true));
+
+                    // A closed (collapsed) editor cannot take the keyboard back, so it keeps nothing.
+                    editor.Visibility = Visibility.Collapsed;
+                    panel.UpdateLayout();
+                    Assert.True(CadWorkspace.CanvasTakesKeyboard(null, editor, false));
+                }
+            });
+        }
+
+        [Fact]
         public void AWorkspaceWithNoWindow_MayTakeTheKeyboardOnlyForADrawingShown_AndOnlyFromWithinItself()
         {
             OnSta(() =>

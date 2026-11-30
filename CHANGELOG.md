@@ -14,6 +14,16 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 - **FIXED.** The Python guide named the namespaces `GeometryHelper.Cad` and `GeometryHelper.Cad.Remote` (now `OpenCAD2D` and
   `OpenCAD2D.Remote`) and the stubs' member count was 19 547 (now 19 552); the PyStubs tests check the guide's numbers against
   the generator's report. The DrawRandom sample's arc comment said 30 to 300 degrees where the sweep is 30 to 180.
+- **FIXED.** MCP `run_command` on a drawing file split every line into words, so the text of a prompt that takes spaces came in
+  pieces: `Room 101` typed on its own line at the text prompt of `TEXT` made two texts, `Room` and `101` (an attribute value,
+  `ATTEDIT` and `getstring` with spaces the same). The line goes in as a script takes it: the words one at a time, a prompt for
+  text taking the rest of the line whole. `TEXT 0,0 2.5 0 Room 101` on one line works on a drawing file only; attached, the app
+  splits the line before the command starts, so put the text on a line of its own.
+- **FIXED.** MCP `compare_drawings` looked for `..\x.dxf` or `sub\x.dxf` in the debug folder, as it does for a bare file name;
+  only a file name with no folder is looked for there now, and another relative path is refused with "Give a full path".
+- **FIXED.** An MCP server attached to the app kept working with a new process that took the old app's process id after a
+  restart: it checked only that the process had not exited. It now compares the process's start time with the one the app
+  announced (as discovery does), and treats another time, or a process it cannot look at, as the app gone.
 - **FIXED.** A sheet set Publish to PDF no longer shares the drawings with what is sent from another program while it runs: its
   worker reads the drawings while the progress window's thread goes on, so an `ERASE` sent through Remote, MCP or Python during
   a 20-sheet publish could fail a sheet with "Collection was modified" or leave a page half changed. The Remote channel's work
@@ -25,6 +35,14 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   windows, and each built tabs on a change of tab); it lets the model go when it closes.
 - **FIXED.** The preview of the dimension and multileader style dialogs was drawn twice for each wheel notch and each
   resize (the zoom percent it reported drew it again); it is drawn once.
+- **FIXED.** The in-place editor of MTEXT, TEXT and table cells keeps the keyboard when the window is activated again (Alt+Tab
+  back to it, a drawing handed over from Explorer while it is open): the canvas took the keyboard from it for a moment, so the
+  next letters went to the command line and started commands.
+- **FIXED.** Closing one OpenCAD2D no longer writes its start-time copy of the settings over what a second running OpenCAD2D saved
+  when no command use is waiting to be saved: the close reads the settings file again and changes only the window's place
+  (`mainWindow`). A file that does not read, and a run whose last save failed, get the settings in use written, as before.
+- **FIXED.** A screenshot run no longer removes the `ScreenshotSettings` and Python folders of a process that still runs once
+  they are a day old (a host that stays up for days); only a folder not named by a process id goes by age.
 - **FIXED.** AutoLISP `entmod` and `entdel` leave an object on a locked layer alone, as AutoCAD 2021 does (checked in its console):
   both give `nil`, and `entmod` no longer makes the layer it names (a routine over `(ssget "X")` used to edit or erase what the
   user had locked; `entmake` there still works). `entmod` of a DIMENSION whose picture cannot be drawn (`14` set equal to `13`, a
