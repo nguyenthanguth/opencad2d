@@ -72,6 +72,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>The whole history put in the box, scrolled to its end: at the start, and after a Reset; with no line yet, the welcome line.</summary>
         private void FillHistory()
         {
+            CadReadOnlyText.Cancel(HistoryBox);
             _historyShowsWelcome = _model.History.Count == 0;
             HistoryBox.Text = _historyShowsWelcome
                 ? _model.RecentHistory.FirstOrDefault()

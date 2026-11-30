@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
+using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Threading;
 
 namespace OpenCAD2D.Wpf
@@ -64,55 +67,97 @@ namespace OpenCAD2D.Wpf
                 box.IsReadOnly = readOnly;
             }
 
-            box.Select(
-                Moved(selectionStart, start, oldLine.Length, text.Length),
-                Moved(selectionEnd, start, oldLine.Length, text.Length)
-                    - Moved(selectionStart, start, oldLine.Length, text.Length)
-            );
+            // A selection that ends exactly where the old line ended stops there, so that a line made longer is not taken into it;
+            // a caret alone, or a selection that starts there, follows the text. (The box always anchors a selection at its
+            // start, so the end the reader dragged from is not kept.)
+            int newStart = Moved(selectionStart, start, oldLine.Length, text.Length, false);
+            int newEnd = Moved(selectionEnd, start, oldLine.Length, text.Length, selectionEnd > selectionStart);
+            box.Select(newStart, newEnd - newStart);
 
             // The box lays its text out again before the view is put back: until it has, the extent is not known and the view
             // is clamped to the top.
             box.UpdateLayout();
-
-            Action putBack = () =>
-            {
-                if (atEnd)
-                {
-                    if (box.VerticalOffset + box.ViewportHeight < box.ExtentHeight - 1.0)
-                    {
-                        box.ScrollToEnd();
-                    }
-                }
-                else
-                {
-                    if (Math.Abs(box.VerticalOffset - vertical) > 0.5)
-                    {
-                        box.ScrollToVerticalOffset(vertical);
-                    }
-
-                    if (Math.Abs(box.HorizontalOffset - horizontal) > 0.5)
-                    {
-                        box.ScrollToHorizontalOffset(horizontal);
-                    }
-                }
-            };
-            putBack();
-
-            // The selection set above makes WPF scroll to the caret a moment later, from the dispatcher (to the top, for a caret
-            // up there): the view is put back as often as it moves until the dispatcher is idle.
-            var keep = new ScrollChangedEventHandler((s, e) => putBack());
-            box.AddHandler(ScrollViewer.ScrollChangedEvent, keep);
-            box.Dispatcher.BeginInvoke(
-                DispatcherPriority.ApplicationIdle,
-                new Action(() => box.RemoveHandler(ScrollViewer.ScrollChangedEvent, keep))
-            );
+            PutBack(box, atEnd, vertical, horizontal);
+            HoldCaretScroll(box, atEnd, vertical, horizontal);
 
             return true;
         }
 
-        /// <summary>Where a point of the text stands after the piece of <paramref name="oldLength"/> at <paramref name="start"/> became one of <paramref name="newLength"/>.</summary>
-        private static int Moved(int point, int start, int oldLength, int newLength) =>
+        /// <summary>Puts the view of the box where it was: at its end where it was there, else at the offsets it had.</summary>
+        private static void PutBack(TextBox box, bool atEnd, double vertical, double horizontal)
+        {
+            if (atEnd)
+            {
+                if (box.VerticalOffset + box.ViewportHeight < box.ExtentHeight - 1.0)
+                {
+                    box.ScrollToEnd();
+                }
+            }
+            else
+            {
+                box.ScrollToVerticalOffset(vertical);
+                box.ScrollToHorizontalOffset(horizontal);
+            }
+        }
+
+        private static readonly ConditionalWeakTable<TextBox, Action> Pending =
+            new ConditionalWeakTable<TextBox, Action>();
+
+        /// <summary>
+        /// Undoes, once, the scroll to the caret that WPF makes for the selection set in <see cref="TryReplaceLine"/>: it does so a
+        /// moment later, from the dispatcher (to the top, for a caret up there). The first request to bring something into view
+        /// that follows puts the view back, unless the left button is down (the reader is dragging the bar or a selection), and
+        /// then the watch is over; it is over too when the dispatcher is idle, or when <see cref="Cancel"/> is called. Nothing
+        /// else the reader does to the view is touched, however long the dispatcher stays busy.
+        /// </summary>
+        private static void HoldCaretScroll(TextBox box, bool atEnd, double vertical, double horizontal)
+        {
+            Cancel(box);
+            RequestBringIntoViewEventHandler watch = null;
+            Action stop = () => box.RemoveHandler(FrameworkElement.RequestBringIntoViewEvent, watch);
+            watch = (s, e) =>
+            {
+                stop();
+                Pending.Remove(box);
+
+                if (Mouse.LeftButton != MouseButtonState.Pressed)
+                {
+                    PutBack(box, atEnd, vertical, horizontal);
+                }
+            };
+            box.AddHandler(FrameworkElement.RequestBringIntoViewEvent, watch, true);
+            Pending.Add(box, stop);
+            box.Dispatcher.BeginInvoke(
+                DispatcherPriority.ApplicationIdle,
+                new Action(() =>
+                {
+                    if (Pending.TryGetValue(box, out Action current) && current == stop)
+                    {
+                        stop();
+                        Pending.Remove(box);
+                    }
+                })
+            );
+        }
+
+        /// <summary>Ends the watch of <see cref="TryReplaceLine"/> on a box, as when the box is filled again and shown at its end.</summary>
+        /// <param name="box">The box.</param>
+        internal static void Cancel(TextBox box)
+        {
+            if (Pending.TryGetValue(box, out Action stop))
+            {
+                stop();
+                Pending.Remove(box);
+            }
+        }
+
+        /// <summary>
+        /// Where a point of the text stands after the piece of <paramref name="oldLength"/> at <paramref name="start"/> became one of
+        /// <paramref name="newLength"/>; <paramref name="endOfSelection"/> for the end of a selection that is not empty.
+        /// </summary>
+        private static int Moved(int point, int start, int oldLength, int newLength, bool endOfSelection) =>
             point <= start ? point
+            : point == start + oldLength && endOfSelection ? start + Math.Min(oldLength, newLength)
             : point >= start + oldLength ? point + newLength - oldLength
             : start + Math.Min(point - start, newLength);
     }

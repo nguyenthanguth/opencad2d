@@ -406,7 +406,89 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                     Assert.Equal("alpha one\r\nB\r\ncharlie three", host.Box.Text);
                     Assert.Equal(3, host.Box.SelectionStart);
-                    Assert.True(host.Box.SelectionLength >= 7);
+                    Assert.Equal(9, host.Box.SelectionLength);
+                    Assert.Equal("ha one\r\nB", host.Box.SelectedText);
+                }
+            });
+        }
+
+        [Fact]
+        public void ALineMadeLongerAtTheEndOfTheSelection_IsNotTakenIntoIt_ButACaretThereFollowsTheText()
+        {
+            OnSta(() =>
+            {
+                var lines = new ObservableCollection<string> { "alpha one", "bravo two", "charlie three" };
+                using (var host = new Hosted(lines))
+                {
+                    host.Settle();
+
+                    // "bravo two" selected whole, as a double-click and drag along a line does.
+                    host.Box.Select(11, 9);
+                    lines[1] += " 10,10";
+                    host.Settle();
+                    Assert.Equal("bravo two", host.Box.SelectedText);
+
+                    // A caret alone at the end of that line moves to the end of the new one.
+                    host.Box.Select(host.Box.Text.IndexOf("two 10,10", StringComparison.Ordinal) + 9, 0);
+                    lines[1] += " 20,20";
+                    host.Settle();
+                    Assert.Equal(0, host.Box.SelectionLength);
+                    Assert.Equal(
+                        host.Box.Text.IndexOf("\r\ncharlie", StringComparison.Ordinal),
+                        host.Box.SelectionStart
+                    );
+                }
+            });
+        }
+
+        [Fact]
+        public void AUserScrollAfterAReplace_BeforeTheDispatcherIsIdle_StaysWhereTheUserPutIt()
+        {
+            OnSta(() =>
+            {
+                ObservableCollection<string> lines = Lines(300);
+                using (var host = new Hosted(lines))
+                {
+                    host.Settle();
+                    host.Box.ScrollToVerticalOffset(200.0);
+                    host.Box.Select(10, 20);
+                    host.Settle();
+
+                    lines[lines.Count - 1] += " 10,10";
+
+                    // The dispatcher runs what the replace queued (the scroll to the caret) but is not yet idle; the reader scrolls.
+                    host.Window.Body.UpdateLayout();
+                    Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.Background);
+                    Assert.Equal(200.0, host.Box.VerticalOffset, 3);
+                    host.Box.ScrollToVerticalOffset(900.0);
+                    host.Window.Body.UpdateLayout();
+                    Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.Background);
+                    host.Settle();
+
+                    Assert.Equal(900.0, host.Box.VerticalOffset, 3);
+                }
+            });
+        }
+
+        [Fact]
+        public void ARefillTheSameTurnAsAReplace_StandsAtTheEnd()
+        {
+            OnSta(() =>
+            {
+                ObservableCollection<string> lines = Lines(300);
+                using (var host = new Hosted(lines))
+                {
+                    host.Settle();
+                    host.Box.ScrollToVerticalOffset(200.0);
+                    host.Box.Select(10, 20);
+                    host.Settle();
+
+                    lines[lines.Count - 1] += " 10,10";
+                    lines.RemoveAt(0);
+                    host.Settle();
+
+                    Assert.Equal(string.Join(Environment.NewLine, lines), host.Box.Text);
+                    Assert.True(host.IsAtEnd, "At " + host.Box.VerticalOffset + " of " + host.Box.ExtentHeight);
                 }
             });
         }

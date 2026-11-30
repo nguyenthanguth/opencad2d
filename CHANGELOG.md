@@ -16,8 +16,8 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   wide gaps between them. Any run of characters is selected with the mouse or Shift and the arrow keys, Ctrl+A takes all of it,
   and Copy or Ctrl+C copies exactly what is selected, or the whole history where nothing is (the Copy tooltip says so). The
   lines are as close together as in the command line's history, and a long line has a horizontal scroll bar. A history of
-  10 000 lines opens in about 0.25 s (after the first window of a session, which loads the theme) and 10 000 more lines
-  appended while it is open take about 0.6 s all told.
+  10 000 lines opens in about 0.4 s (after the first window of a session, which loads the theme; the list took 0.01 s) and
+  10 000 more lines appended while it is open take about 0.6 s all told (the list, 0.11 s).
 - **FIXED.** F2 shows the end of the history, not the top: the text window scrolled to the end only if its list was laid out
   by then, which it often was not. It now scrolls to the end when it opens and each time F2 brings it forward, and a line
   written while you are at the end is followed; if you have scrolled up to read, the new line is added and you stay where you

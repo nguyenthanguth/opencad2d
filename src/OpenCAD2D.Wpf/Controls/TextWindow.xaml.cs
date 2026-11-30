@@ -90,6 +90,7 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         private void Fill()
         {
+            CadReadOnlyText.Cancel(History);
             History.Text = string.Join(Environment.NewLine, Model.Lines);
             History.CaretIndex = History.Text.Length;
             Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(ScrollToEnd));
