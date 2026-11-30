@@ -186,7 +186,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             Assert.Equal(50.0, model.Document.Database.Ltscale);
             Assert.Equal("50.0000", row.Value);
-            Assert.Equal("50.0000", dialog.TypedText);
+            Assert.Equal("50", dialog.TypedText);
             Assert.False(dialog.HasProblem);
             Assert.False(row.IsFlashing);
             Assert.Equal("SETVAR", model.Document.NextUndo.Name);
@@ -400,13 +400,13 @@ namespace OpenCAD2D.Wpf.UnitTest
             MainViewModel model = Opened();
             SystemVariablesViewModel dialog = Shown(model);
             Row(dialog, "LTSCALE");
-            Assert.Equal("1.0000", dialog.TypedText);
+            Assert.Equal("1", dialog.TypedText);
 
             model.StartCommand("SETVAR");
             model.Session.Feed("LTSCALE");
             model.Session.Feed("25");
 
-            Assert.Equal("25.0000", dialog.TypedText);
+            Assert.Equal("25", dialog.TypedText);
             Assert.False(dialog.IsEditing);
         }
 
@@ -537,7 +537,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.True(dialog.IsEditing);
 
             Assert.True(dialog.Escape());
-            Assert.Equal("1.0000", dialog.TypedText);
+            Assert.Equal("1", dialog.TypedText);
             Assert.Equal("ltscale", dialog.SearchText);
 
             Assert.True(dialog.Escape());
