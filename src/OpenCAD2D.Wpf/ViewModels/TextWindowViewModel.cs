@@ -6,8 +6,8 @@ namespace OpenCAD2D.Wpf
 {
     /// <summary>
     /// The text window of TEXTSCR and F2, as AutoCAD 2021 shows its own: every line the command line has written, the oldest
-    /// first, in one resizable list that follows the command line while it is open, and a way to copy the lines chosen, or all
-    /// of them where none is chosen.
+    /// first, in one resizable box of read-only text that follows the command line while it is open, and a way to copy the text
+    /// selected, or every line where nothing is selected.
     /// </summary>
     public sealed class TextWindowViewModel : ObservableObject
     {
@@ -25,9 +25,9 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the title of the window.</summary>
         public string Title => "Text Window";
 
-        /// <summary>Gets the text a copy puts on the clipboard: the lines given one to a row, or every line where none is given.</summary>
-        /// <param name="chosen">The lines chosen in the list; none or null for all.</param>
-        /// <returns>The lines joined by line breaks.</returns>
+        /// <summary>Gets the text a copy puts on the clipboard: the pieces given, one to a row, or every line where none is given.</summary>
+        /// <param name="chosen">The text selected in the box, as one piece; none or null for all of it.</param>
+        /// <returns>The pieces joined by line breaks.</returns>
         public string TextToCopy(IEnumerable<string> chosen)
         {
             List<string> picked = chosen?.ToList();

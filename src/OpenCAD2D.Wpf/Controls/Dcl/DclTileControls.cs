@@ -380,6 +380,8 @@ namespace OpenCAD2D.Wpf
                         Foreground = Text,
                         CaretBrush = Text,
                         SelectionBrush = (Brush)window.Theme["GhAccent"],
+                        SelectionOpacity = 0.4,
+                        SelectionTextBrush = Text,
                         VerticalContentAlignment = VerticalAlignment.Center,
                         MaxLength = Integer(tile, "edit_limit", 132),
                         FocusVisualStyle = null,

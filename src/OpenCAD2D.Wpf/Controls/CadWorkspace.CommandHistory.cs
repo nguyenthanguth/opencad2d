@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Threading;
 
 namespace OpenCAD2D.Wpf
 {
@@ -71,11 +72,16 @@ namespace OpenCAD2D.Wpf
         /// <summary>The whole history put in the box, scrolled to its end: at the start, and after a Reset; with no line yet, the welcome line.</summary>
         private void FillHistory()
         {
+            CadReadOnlyText.Cancel(HistoryBox);
             _historyShowsWelcome = _model.History.Count == 0;
             HistoryBox.Text = _historyShowsWelcome
                 ? _model.RecentHistory.FirstOrDefault()
                 : string.Join(Environment.NewLine, _model.History);
+            HistoryBox.CaretIndex = HistoryBox.Text.Length;
             HistoryBox.ScrollToEnd();
+
+            // Once the box is laid out again: setting the text leaves the view at the top until it is, and the scroll above came first.
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(HistoryBox.ScrollToEnd));
         }
 
         /// <summary>
@@ -86,6 +92,30 @@ namespace OpenCAD2D.Wpf
         private void OnHistoryChanged(object sender, NotifyCollectionChangedEventArgs e)
         {
             if (_model == null)
+            {
+                return;
+            }
+
+            // A line made longer after it was shown (what the answer to a LISP get-function does to the line left open): swapped in
+            // the text, so that the selection and the place the reader scrolled to stay.
+            if (
+                e.Action == NotifyCollectionChangedAction.Replace
+                && !_historyShowsWelcome
+                && e.NewItems.Count == 1
+                && e.OldItems.Count == 1
+                && CadReadOnlyText.TryReplaceLine(HistoryBox, _model.History, e.NewStartingIndex, (string)e.OldItems[0])
+            )
+            {
+                return;
+            }
+
+            // The oldest lines taken off when the history is past its cap: off the top of the text, in place.
+            if (
+                e.Action == NotifyCollectionChangedAction.Remove
+                && !_historyShowsWelcome
+                && e.OldStartingIndex == 0
+                && CadReadOnlyText.TryRemoveHead(HistoryBox, e.OldItems.Cast<string>().ToList())
+            )
             {
                 return;
             }

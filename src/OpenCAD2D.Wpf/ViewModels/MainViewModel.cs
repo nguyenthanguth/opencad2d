@@ -635,8 +635,30 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>Gets every line the command line has written, the oldest first.</summary>
-        public ObservableCollection<string> History { get; } = new ObservableCollection<string>();
+        private readonly CommandHistoryLines _history = new CommandHistoryLines();
+
+        /// <summary>
+        /// Gets every line the command line has written, the oldest first: the last
+        /// <see cref="GlobalSettings.CommandHistoryLinesKept"/> of them (400 by default, as AutoCAD 2021 keeps), the oldest
+        /// taken off at the top as the new ones come, in one event for a run of them.
+        /// </summary>
+        public ObservableCollection<string> History => _history;
+
+        /// <summary>Takes the oldest lines off the history that are past the number the settings keep.</summary>
+        private void TrimHistory() => _history.RemoveFirst(_history.Count - _settings.CommandHistoryLinesKept);
+
+        /// <summary>
+        /// Gets how many lines have been added to <see cref="History"/> since the view model was made, those taken off the top
+        /// counted too. A mark to find the lines written since by (<see cref="HistorySince"/>), where a count of the lines in
+        /// <see cref="History"/> stands still once the cap is reached.
+        /// </summary>
+        internal long HistoryAdded { get; private set; }
+
+        /// <summary>Gives the lines added to <see cref="History"/> since a mark taken from <see cref="HistoryAdded"/>, the oldest first, those since taken off the top left out.</summary>
+        /// <param name="mark">The value of <see cref="HistoryAdded"/> before.</param>
+        /// <returns>The lines.</returns>
+        internal IEnumerable<string> HistorySince(long mark) =>
+            History.Skip(Math.Max(0, History.Count - (int)Math.Min(HistoryAdded - mark, int.MaxValue)));
 
         /// <summary>
         /// Gets the last three lines of <see cref="History"/>; before any, the welcome line of <see cref="NewDocumentOffer"/>
@@ -2154,6 +2176,8 @@ namespace OpenCAD2D.Wpf
             else
             {
                 History.Add(line);
+                HistoryAdded++;
+                TrimHistory();
                 Raise(nameof(RecentHistory));
             }
         }
@@ -2186,12 +2210,18 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
+            var added = new List<string>(lines.Count - _current.Synced);
+
             for (int i = _current.Synced; i < lines.Count; i++)
             {
-                History.Add(lines[i]);
+                added.Add(lines[i]);
             }
 
+            _history.AddRange(added);
+            HistoryAdded += added.Count;
+
             _current.Synced = lines.Count;
+            TrimHistory();
             Raise(nameof(RecentHistory));
             RememberApplications();
         }
