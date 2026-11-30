@@ -772,9 +772,9 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Object is a member of more than one group [Accept/Next] <Accept>:", session.PromptText);
             Run(session, Enter);
 
-            // The first of the pick's groups by name is exploded; the group only a member added belongs to is not touched.
-            Assert.False(document.Database.GroupDictionary.Contains("G1"));
-            Assert.True(document.Database.GroupDictionary.Contains("G2"));
+            // The pick's group made last is exploded first, as AutoCAD 2021 offers it; the group only a member added belongs to is not touched.
+            Assert.True(document.Database.GroupDictionary.Contains("G1"));
+            Assert.False(document.Database.GroupDictionary.Contains("G2"));
             Assert.True(document.Database.GroupDictionary.Contains("G3"));
         }
 
@@ -791,8 +791,9 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Object is a member of more than one group [Accept/Next] <Accept>:", session.PromptText);
             Run(session, Enter);
 
-            Assert.False(document.Database.GroupDictionary.Contains("G1"));
-            Assert.True(document.Database.GroupDictionary.Contains("G2"));
+            // The selection's newest object, C, is in both groups, and the group made last is offered first.
+            Assert.True(document.Database.GroupDictionary.Contains("G1"));
+            Assert.False(document.Database.GroupDictionary.Contains("G2"));
         }
 
         private static DxfGroup Group(CadDocument document, string name) =>

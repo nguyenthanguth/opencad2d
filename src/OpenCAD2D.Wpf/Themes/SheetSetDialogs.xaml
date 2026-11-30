@@ -146,6 +146,8 @@
         <Setter Property="Foreground" Value="{StaticResource GhText}" />
         <Setter Property="CaretBrush" Value="{StaticResource GhText}" />
         <Setter Property="SelectionBrush" Value="{StaticResource GhAccent}" />
+        <Setter Property="SelectionOpacity" Value="0.4" />
+        <Setter Property="SelectionTextBrush" Value="{StaticResource GhText}" />
         <Setter Property="FontFamily" Value="{StaticResource GhFont}" />
         <Setter Property="FontSize" Value="12" />
         <Setter Property="Padding" Value="6,4" />

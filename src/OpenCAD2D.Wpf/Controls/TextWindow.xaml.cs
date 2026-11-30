@@ -2,13 +2,18 @@ using System;
 using System.Collections.Specialized;
 using System.Linq;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Threading;
 
 namespace OpenCAD2D.Wpf
 {
     /// <summary>
-    /// AutoCAD's text window, which TEXTSCR and F2 show: the history of the command line in a list that follows it, open beside
-    /// the drawing while commands run; F2 or Esc inside it closes it. Its logic is <see cref="TextWindowViewModel"/>.
+    /// AutoCAD's text window, which TEXTSCR and F2 show: the history of the command line as read-only text that follows it, open
+    /// beside the drawing while commands run. Any run of characters is selected with the mouse or Shift and the arrow keys,
+    /// Ctrl+A selects all of it and Ctrl+C or Copy copies it. The text stands at its end when the window opens and when F2 brings
+    /// it forward, and a line written follows only while the reader is at the end. F2 or Esc inside it closes it. Its logic is
+    /// <see cref="TextWindowViewModel"/>.
     /// </summary>
     public partial class TextWindow : Window
     {
@@ -21,6 +26,8 @@ namespace OpenCAD2D.Wpf
             Model = model ?? throw new ArgumentNullException(nameof(model));
             InitializeComponent();
             DataContext = model;
+            Fill();
+            History.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler(OnScrolled));
             model.Lines.CollectionChanged += OnLinesChanged;
             model.CloseRequested += OnCloseRequested;
             Closed += (s, e) =>
@@ -28,7 +35,13 @@ namespace OpenCAD2D.Wpf
                 model.Lines.CollectionChanged -= OnLinesChanged;
                 model.CloseRequested -= OnCloseRequested;
             };
-            Loaded += (s, e) => ScrollToEnd();
+
+            // The keyboard in the text, for Ctrl+A and Ctrl+C, and the text at its end.
+            History.Loaded += (s, e) =>
+            {
+                History.Focus();
+                ScrollToEnd();
+            };
         }
 
         /// <summary>Gets the view model.</summary>
@@ -56,27 +69,101 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// Copies the lines chosen to the clipboard, or every line where none is chosen; where another app keeps the
+        /// Copies the text selected to the clipboard, or all of it where nothing is selected; where another app keeps the
         /// clipboard busy the copy is given up and logged, never shown as an error.
         /// </summary>
-        public void CopyLines() =>
-            CadWindowsClipboard.TrySetText(Model.TextToCopy(History.SelectedItems.Cast<string>().ToList()));
+        public void CopyLines() => CadWindowsClipboard.TrySetText(TextForCopy());
 
-        private void ScrollToEnd()
+        /// <summary>Gets what <see cref="CopyLines"/> puts on the clipboard: the characters selected, exactly, or every line.</summary>
+        internal string TextForCopy() =>
+            Model.TextToCopy(History.SelectionLength > 0 ? new[] { History.SelectedText } : null);
+
+        /// <summary>
+        /// Scrolls the text to its end. Asked before the window has been laid out (the box has no view yet) it does nothing, and
+        /// the first layout scrolls there itself (<see cref="OnScrolled"/>).
+        /// </summary>
+        internal void ScrollToEnd() => History.ScrollToEnd();
+
+        /// <summary>
+        /// Puts every line in the box, joined by line breaks, and shows the end once the box is laid out again: at the start, and
+        /// after lines were taken out or put in the middle. The caret goes to the end, where Shift+Up starts a selection from.
+        /// </summary>
+        private void Fill()
         {
-            if (History.Items.Count > 0)
+            CadReadOnlyText.Cancel(History);
+            History.Text = string.Join(Environment.NewLine, Model.Lines);
+            History.CaretIndex = History.Text.Length;
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(ScrollToEnd));
+        }
+
+        /// <summary>
+        /// The text grew or its view changed height: it scrolls to the end where it was at its end before (so the first layout,
+        /// from an empty box, and a new line are followed), and stays where it is where the reader had scrolled up.
+        /// </summary>
+        private void OnScrolled(object sender, ScrollChangedEventArgs e)
+        {
+            if (e.ExtentHeightChange == 0.0 && e.ViewportHeightChange == 0.0)
             {
-                History.ScrollIntoView(History.Items[History.Items.Count - 1]);
+                return;
+            }
+
+            double offsetBefore = e.VerticalOffset - e.VerticalChange;
+            double viewportBefore = e.ViewportHeight - e.ViewportHeightChange;
+            double extentBefore = e.ExtentHeight - e.ExtentHeightChange;
+
+            if (offsetBefore + viewportBefore >= extentBefore - 1.0)
+            {
+                History.ScrollToEnd();
             }
         }
 
         private void OnCloseRequested(object sender, EventArgs e) => Close();
 
+        /// <summary>A line written is added to the end of the text, which keeps the selection and the place the reader scrolled to; a line replaced is swapped in the text and the oldest lines taken off are taken off the top of it; any other change fills the box again.</summary>
         private void OnLinesChanged(object sender, NotifyCollectionChangedEventArgs e)
         {
-            if (e.Action == NotifyCollectionChangedAction.Add)
+            int count = Model.Lines.Count;
+
+            // The oldest lines taken off when the history is past its cap: off the top of the text, in place.
+            if (
+                e.Action == NotifyCollectionChangedAction.Remove
+                && e.OldStartingIndex == 0
+                && CadReadOnlyText.TryRemoveHead(History, e.OldItems.Cast<string>().ToList())
+            )
             {
-                Dispatcher.BeginInvoke(new Action(ScrollToEnd));
+                return;
+            }
+
+            // A line made longer after it was shown (what the answer to a LISP get-function does to the line left open).
+            if (
+                e.Action == NotifyCollectionChangedAction.Replace
+                && e.NewItems.Count == 1
+                && e.OldItems.Count == 1
+                && CadReadOnlyText.TryReplaceLine(History, Model.Lines, e.NewStartingIndex, (string)e.OldItems[0])
+            )
+            {
+                return;
+            }
+
+            if (
+                e.Action != NotifyCollectionChangedAction.Add
+                || e.NewItems == null
+                || e.NewStartingIndex != count - e.NewItems.Count
+            )
+            {
+                Fill();
+                return;
+            }
+
+            string added = string.Join(Environment.NewLine, e.NewItems.Cast<string>());
+
+            if (count == e.NewItems.Count)
+            {
+                History.Text = added;
+            }
+            else
+            {
+                History.AppendText(Environment.NewLine + added);
             }
         }
 

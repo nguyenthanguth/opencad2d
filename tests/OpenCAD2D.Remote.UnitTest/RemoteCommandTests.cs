@@ -109,6 +109,31 @@ namespace OpenCAD2D.Remote.UnitTest
         }
 
         [Fact]
+        public void WhatACommandTypedByAProgramAnswers_IsNotKeptAsRecentInput_ButWhatTheUserTypesAfterIsKept()
+        {
+            using (var harness = new Harness())
+            {
+                var host = new TestHost();
+                CadDocument document = host.Add(Blank("A-101.dxf"));
+                harness.Serve(host);
+                CadRemoteDocument drawing = harness.Connect().Documents.Single();
+
+                // Two points typed through the command op, the one the MCP run_command and Python command use.
+                drawing.SendCommand("LINE\n10,10\n60,10\n\n");
+
+                CadCommandSession session = host.SessionOf(document);
+                Assert.Single(document.Database.ModelSpace);
+                Assert.Empty(session.RecentInput);
+
+                // The user, at the keyboard, answers a command: that is kept, as before.
+                drawing.SendCommand("LINE 0,0", TimeSpan.Zero);
+                Assert.Empty(session.RecentInput);
+                session.Feed("30,30");
+                Assert.Single(session.RecentInput);
+            }
+        }
+
+        [Fact]
         public void AnUnknownCommand_IsAnsweredOnTheCommandLine_AndNothingIsLeftRunning()
         {
             using (var harness = new Harness())

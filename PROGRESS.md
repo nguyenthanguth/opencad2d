@@ -18,7 +18,62 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
       design board SYSVDLG v235). Every variable with value, kind, kept in (Drawing / App / Not saved), read only and a
       description of our own; search, chips, Set through SETVAR's rules silently (sysvar reactors, no command reactors,
       one undo step for a drawing variable); live update; Manage tab button. Open 35-45 ms for 310 variables.
-- [ ] (running) Text Window and command history selection (.reports/text-window): fix/text-window, round 3.
+- [x] Text Window and command history selection (.reports/text-window): merged 2026-11-30 22:20.
+- Resumed 2026-11-30 ~16:05 (weekly usage 81%; 2-3 agents at once; PROGRESS updated at each start and end):
+  - review2/V1 MERGED 20:30 (full check green; Remote restart flake once, rerun green). V6 fixer can start.
+  - (running) fix/text-window 0d3c1bfe: first full check green 20:23; main (V1) merged again, full check rerun.
+  - review2/V6 e1929771 DONE by the fixer 22:10 (7 of 7 fixed, full check green, on main 092152a3); (running)
+    review: fit to merge with 3 Low from the fix (restore after OwnPicture -> empty *D; refused edit leaves a layer;
+    dimension with no *D block refuses all entmod) -> round 2 56097932, main merged 812f7667, full check green;
+    MERGED 23:25. Left: a refused edit of a shared dimension leaves an empty orphan *D block in the table.
+    Parked: zero-length DIMENSION via entmod (AutoCAD draws 0; we refuse); OwnPicture has no effect in entmod.
+  - review2/V7 582085bb DONE by the fixer 21:50 (full check green but the Remote restart flake; on main 30790d82):
+    review: fit to merge (docs narrowed by the leader); full check green on 58e77cb7 (main 092152a3); main 7bf49c4d
+    merged again e77851d8 (CHANGELOG union); (running) full check. Left for the V10
+    fixer: tests for HPLAYER/ANGBASE Set with the box unchanged; angle/point boxes still rounded.
+  - fix/text-window MERGED 22:20 as 7bf49c4d (full check green; python timeout and Remote flake rerun green).
+  - review2/V9 1f4bee15 DONE by the fixer 22:45 (4 of 4, full check green, on main 7bf49c4d); review: fit to merge,
+    Low: tail take-back rebuilds both history views (selection lost), HistoryAdded doc -> (running) fixer round 2.
+    Decided: a Recent Input item clicked at another prompt feeds nothing.
+  - V9 review DONE 16:40: Medium 1 (CMDECHO 0 echoes shown, routine lines lost, SyncHistory early return), Low 3
+    (REVCLOUD lengths written back, OpenDocument doc, Recent Input by position); .claude/tmp/review2/V9.md. Fixer
+    after fix/text-window lands (same SyncHistory area).
+  - V10 review DONE 20:11: Medium 2 (SYSVDLG Set with unedited box changes the value = already fixed on review2/V7;
+    window open slows LISP loops ~40x, full Refresh per PromptChanged), Low 1 (Remote/MCP sets stale until
+    activation); .claude/tmp/review2/V10.md. Fixer after review2/V7 lands (same file).
+  - V11 review DONE 20:20: Low 3 (in-place MTEXT editor not counted as typed-in, focus jumps to canvas; closing one
+    app overwrites settings another app saved; CleanScreenshotFolders deletes a live pid's folder after a day);
+    R11 faults all still fixed; .claude/tmp/review2/V11.md.
+  - V12 review DONE 20:45: Low 4 (publish reads live drawings while Remote edits; Sheet Set palette never unhooked;
+    style preview renders twice; Python install can differ from approved list); R12 faults still fixed;
+    .claude/tmp/review2/V12.md.
+  - V13 review DONE 21:00: Medium 1 (MCP run_command on a file splits "Room 101" at a text prompt), Low 2
+    (compare_drawings relative paths vs docs; reused pid hides an app restart); .claude/tmp/review2/V13.md.
+  - V14 review DONE 21:15: Medium 1 (run_many workers die when the tool calls setting() at import), Low 4 (DrawRandom
+    arc comment, python.md old namespaces, member count 19 548, pool outcome seconds 0); .claude/tmp/review2/V14.md.
+  - V15 review DONE 21:30: Low 6 (1e400 tests only on net48 cannot fail; fixed pipe names "dcl"/"shot"; test temp
+    folders leak; installer onlyifdoesntexist keeps old samples; MCP busy test fixed 1 s wait; Ctrl+C test never
+    presses Ctrl+C); R15 faults still fixed; .claude/tmp/review2/V15.md.
+  - V8 rest review DONE 21:45: Medium 1 (settings file that cannot be opened at start gets defaults written over it),
+    Low 3 (ResolveLink \\?\ prefix, Standards chain angle seam, IsCancelled doc); .claude/tmp/review2/V8b.md. Still
+    not reached: Display/, Styles/, Fonts/, Linetypes/, CadStandardRun rest, CadSpatial.Free, CadToolRun, CadPlugin.
+  - review2/V8 935edd0d DONE by the fixer 23:05 (Remote Stop waits for client threads = restart flake fixed, settings
+    not overwritten when unreadable, ResolveLink, chain seam, IsCancelled doc; finding 2 skipped; full check green, on
+    main 092152a3); review: link test fails on 8.3 TEMP (CI), Stop freezes UI 2 s when a client is in Dispatch,
+    held file drops the session's saves silently, CHANGELOG prefix -> (running) fixer round 2. Noted: CadLaunchChannel
+    has the same Stop pattern.
+  - Review 2 reviews V1-V15 all done. Fixers left after the running ones: V9 (after text-window), V10 (after V7),
+    V11, V12, V13, V14, V15.
+  - next: review2/V7 (finish: rebuild, speed test, full check, review), review2/V5 (full check, review), V6 fixer
+    after V1 lands, then V8 rest, V9-V15, viewport-config, U1-U10.
+- Paused 2026-11-30 ~15:45 at the maintainer's word (the machine lagged). State to resume from:
+  - fix/text-window e1ca7995 (Text Window, history cap 400, no undo stack, RemoveRange): needs a review of the last
+    round, merge main, full check, merge.
+  - review2/V1 c44851b1 (green before main moved): merge main (V3), full check, merge.
+  - review2/V5 56ec305b WIP (round 2 done, single tests green): full check, review, merge.
+  - review2/V7 2677619a WIP (all four done; rebuild, speed test, full check, csharpier, review).
+  - V6 findings in .claude/tmp/review2/V6.md: fixer not started (wait for V1, same file LispSelectionFilter).
+  - V8 reviewer was stopped; V9-V15 and U1-U10 not started.
 - [ ] Review 2 of the whole repository (the maintainer, 2026-11-30), after the System Variables window and the Text
       Window are merged. The same areas as the first review (R1-R15, see `git show 3e44ef92:PROGRESS.md`), each a
       read-only reviewer with .claude/gk/leader/review-brief.md writing .claude/tmp/review2/Vn.md, then a fixer per
@@ -106,6 +161,9 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
 - Review 2 V2 leftovers: EXTEND of a fitted old-style polyline answers with the library's words; EXTEND of a 3D
   polyline is truly 3D where AutoCAD projects to the UCS; ROTATE/SCALE Reference angles ignore AUNITS; a few V2
   tests check little (XLINE Offset length, wipeout layer, LENGTHEN Total result, a heavy arc end).
+- Review 2 V3/V4 leftovers: a table copied by BLOCK Retain in the world UCS still shares its *T picture (needs a
+  GeometryHelper way to copy a table's picture; COPY then ROTATE of a table the same); UNGROUP All should ask
+  "Explode 2 groups? [Yes/No] <N>:" (AutoCAD probe u3); the click order of a selection is not recorded.
 - Publish: Copy Selected Sheets (a missing feature).
 - Start-up window: a brief flash when a start hands its file to a running app; no per-plugin line.
 - DIESEL and LISP numbers: $(*,1e99,1e99) is 1.00000000E+99 in AutoCAD, E+198 here; an overflow is 0.00000000E+99

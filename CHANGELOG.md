@@ -4,6 +4,53 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** AutoLISP `entmod` and `entdel` leave an object on a locked layer alone, as AutoCAD 2021 does (checked in its console):
+  both give `nil`, and `entmod` no longer makes the layer it names (a routine over `(ssget "X")` used to edit or erase what the
+  user had locked; `entmake` there still works). `entmod` of a DIMENSION whose picture cannot be drawn (`14` set equal to `13`, a
+  length of 0) gave `nil` but kept the changed points as an undo step; it now leaves the dimension as it was.
+- **FIXED.** `entmake` of an entity with extended data (group `-3`) between BLOCK and ENDBLK kept the data nowhere: the block's
+  entity now has it when ENDBLK makes the definition, in the drawing and the saved file.
+- **FIXED.** `ssget` with a comparison group before a string (`(-4 . "/=") (1 . "xyz")`, `"="`, `"*"`, `"<"`, also on group 0 and
+  group 8) selects nothing, as in AutoCAD 2021; it took the objects the test held for. The prompt (group 3) of an ATTDEF keeps its
+  case in a filter, `(3 . "room*")` no longer takes "Room Name".
+- **FIXED.** `vl-cmdf` inside a reactor callback gives `nil` and lets the callback go on, as AutoCAD 2021 does; it raised
+  `AutoCAD command rejected` and skipped the rest of the callback (`command` keeps its error). `vl-catch-all-apply` takes the
+  function alone, `(vl-catch-all-apply '(lambda () 5))` is `5`.
+- **NEW.** The command history is capped as AutoCAD 2021's is (checked in its window: after 6 000 numbered lines were written,
+  COPYHIST gave 400 lines, the first numbered 5602, the last two being what the loop and the command themselves wrote): past the last 400 lines the oldest go, from the one history the command line, the text window and Copy
+  History share, where it grew without end (10 000 lines of a long run were all kept, and a text window opened on them took
+  0.4 s). AutoCAD has no setting for the number; Global settings > Canvas and cursor > Input has one, Command history kept
+  (50 to 100 000, 400 by default; a settings file saved before it reads as 400), and lowering it takes the extra lines off at
+  once. The text window and the history above the command line take the lines off their top in place: the reader's selection and
+  place stay on the same words (a selection that reaches into the lines taken off keeps what is left), and a window at its end
+  stays at its end; a thousand lines off the top of a window on 10 000 take about 5 ms, and each line written at the cap about
+  4 ms. Lines a command writes together (LIST of many objects) now come into the history as one event, one change of the
+  windows' text, where each was one: a WPF text box reads its whole text twice for every change while any program in the
+  session listens to UI Automation (a screen reader, Narrator, a UI test driver, remote-support software), which a probe
+  measured at 15 s for 1 000 one-line appends at 10 000 lines against 18 ms with none listening, so the cap and the one event
+  keep that from showing at the default 400 lines or in a long answer.
+- **FIXED.** Words selected in the history above the command line stay readable: they are drawn over the blue selection in the
+  light text colour, as Windows draws a selection, where they vanished under a solid blue, since WPF's classic way paints the
+  selection over the text. The app turns on the way Windows draws it (the .NET switch
+  `Switch.System.Windows.Controls.Text.UseAdornerForTextboxSelectionRendering` set to false, before any text box is made, by
+  `CadAppHost.Run`) for every text box. The history, the text window, the boxes of the dialogs and the in-place text editor keep
+  the accent selection at 0.4 with the words in the light text colour, so they read whichever way WPF draws a selection; the
+  white boxes of the ribbon tabs (Array, Hatch, Image, PDF) and any box with no style of its own select as Windows does, in
+  its blue with white words.
+- **FIXED.** The Text Window (F2, TEXTSCR) is read-only text, as AutoCAD 2021's, where it was a list that chose whole rows with
+  wide gaps between them. Any run of characters is selected with the mouse or Shift and the arrow keys, Ctrl+A takes all of it,
+  and Copy or Ctrl+C copies exactly what is selected, or the whole history where nothing is (the Copy tooltip says so). The
+  lines are as close together as in the command line's history, and a long line has a horizontal scroll bar. A history of
+  10 000 lines opens in about 0.4 s (after the first window of a session, which loads the theme; the list took 0.01 s) and
+  10 000 more lines appended while it is open take about 0.6 s all told (the list, 0.11 s).
+- **FIXED.** F2 shows the end of the history, not the top: the text window scrolled to the end only if its list was laid out
+  by then, which it often was not. It now scrolls to the end when it opens and each time F2 brings it forward, and a line
+  written while you are at the end is followed; if you have scrolled up to read, the new line is added and you stay where you
+  are, with your selection. A line made longer after it was shown (the answer to a LISP get-function, a prompt line a command
+  went on writing) is swapped in place in the history and in the text window: your selection and place stay, and the end is
+  followed only from the end, where each answer refilled the box, dropped the selection and jumped to the end (83 ms at 10 000
+  lines, 842 ms at 100 000, now about 3 ms). The history above the command line also stands at its end after its lines were
+  taken out, as the text window does.
 - **FIXED.** A distance typed in feet and inches, or as a fraction, is read in the drawing's units where it was asked as a plain
   number only: OFFSET and XLINE Offset (`1'6"` at LUNITS 4 refused with `Requires numeric distance, two points, or option keyword.`,
   and so were the distances Recent Input offered there, `0'-7"`), the spacing of MINSERT and the reference length of SCALE (and
@@ -53,9 +100,44 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   are kept in the settings file).
   The `get_variables` tool of the MCP server gives the same line on what a variable means (the 38 it documents were moved to
   the engine and are now whole sentences).
+- **FIXED.** A data link that grew past the end of its table wrote its data over the rows below its block: a schedule of 6 rows
+  with a link on rows 2 and 3 and a Total in row 6, updated from a source of 6 lines, lost its Total row (and the formula in
+  it). It now puts the rows in after the block as it does for a smaller growth (10 rows, the Total in row 10, `=Sum(B3:B5)`
+  become `=Sum(B3:B9)`); columns the same. Where the table cannot take rows in after the block (a table whose record holds no row
+  heights), the update is refused with a message and the table is left as it is.
+- **FIXED.** BLOCK and -BLOCK from the base point 0,0 in the world axes (the dialog's default) left the dimension in the new
+  block drawn by the same picture as the original, so a MOVE of the original, or a DIMTEDIT of it, moved the block's picture
+  too. Each dimension in a new block now has a picture of its own, base point or none, and the dimension commands see a
+  picture shared with a dimension inside a block definition.
+- **FIXED.** A TABLE blocked in a UCS turned from the world's (BLOCK, -BLOCK, Convert to block or Retain) was drawn turned twice: its
+  copy shared the original's picture, which the turn back left alone, and the reference turned it again. A table 3 rows by 2
+  columns at 100,50, blocked in UCS Z 30, stood 30 degrees round its corner. A table the block turns back is now drawn anew in a picture of its own (its rows as they are); one that is only moved keeps its picture as it was.
+- **FIXED.** BLOCK and WBLOCK of an OLE object in a UCS turned from the world's failed ("An OLE frame stands along x and y ..." and no
+  block, or "Cannot write" and no file). The frame is kept upright in the block, its centre where the turn puts it, as MOVE and
+  ROTATE keep it.
+- **FIXED.** UNGROUP and GROUPEDIT offer the groups of an object as AutoCAD does: the group made last first (a line c in GA made first
+  and in GZ made second is offered GZ, whatever the names), where they were offered by name. UNGROUP of a selection made before
+  the command goes through the objects newest first, so that four lines a, b in G1 and c, d in G2 all selected offer G2, the group of
+  the newest line d (an app selection keeps no order of its own; AutoCAD's own `ssget "X"` gave d first).
+- **FIXED.** `$(edtime,5373485,YYYY)`, a date at the very end of what a date can hold, threw an error (failing the FIELD
+  command, or a TEXT with a field); it gives `$(EDTIME,??)` as any date out of range does.
+- **FIXED.** A number written past a double (`1e400`) in a field formula (`\AcExpr (1/1e400)`) or a table formula
+  (`=1/1e400`) gave `####` in the tests and 0 in the app; it gives `####` in both, as AutoCAD 2021 shows it.
 - **FIXED.** The maximise button of the app's title bar shows Restore Down (two squares, tooltip "Restore Down") while the
   window is maximised, as Windows' own caption does; it showed the one square of Maximise in both states, and since 2.2.0
   puts the window back maximised as it was closed, a maximised window looked as if it could be maximised again.
+- **FIXED.** What the Remote `command` operation types (the `command` calls of the Python package and the .NET client, and the MCP
+  server's `run_command`) is no longer kept in Recent Input: the points and numbers it answered at a command's prompts, such
+  as `10,10` and `60,10` for LINE, were listed as if the user had typed them, against what the Command menu's guide says; only
+  what the tool run feeds was left out. What the user types after it is kept as before.
+- **FIXED.** FILTER's Add Selected Object on a text whose words hold a wild-card character (`ROOM #1`, `A,B`, `[X]`, `E@1`) or a
+  space at either end (`ROOM 1 `) built a Text Value line that did not pass that text: the words were read as a pattern only,
+  and the spaces were trimmed. AutoCAD 2021's selection by filter (probed with `ssget "X"`) takes a text's words as written as
+  well as a pattern, so the line passes the text itself and, as before, any text the pattern matches (`ROOM #1` takes
+  `ROOM 51` too); the spaces are kept, in the list and in `filter.nfl`. The match keeps the case, as AutoCAD's does:
+  `room*` takes `room 2` and not `ROOM 1` (FILTER ignored the case). AutoLISP's `ssget` with a group 1 filter does the same
+  (`(ssget "X" '((1 . "ROOM #1")))` took only the text `ROOM 51`). A layer, linetype, block or style name stays a pattern
+  only, its case ignored, as AutoCAD's: `FLOOR#2` takes the objects on FLOOR32, not those on FLOOR#2, in both.
 
 ## 2.2.0 (2026-11-30)
 

@@ -1313,6 +1313,14 @@ namespace OpenCAD2D
             );
 
         /// <summary>
+        /// Draws a table anew in its block with the rows as they are, none grown (<see cref="Redraw"/> grows them to hold their
+        /// cells): the picture of a table a block copies, which must stand where the table does. The fonts of the document are at
+        /// hand as for <see cref="Redraw"/>.
+        /// </summary>
+        internal static void RedrawKeepingRows(DxfTable table, CadDocument document) =>
+            Measured(document, table, () => table.RecomputeTableBlock());
+
+        /// <summary>
         /// Draws a table anew in its block as AutoCAD lays it out: each row first grown to hold the tallest of its cells
         /// (<see cref="FitRows"/>), never shrunk, then its block drawn (<see cref="DxfTable.RecomputeTableBlock"/>), in the
         /// fonts of the document given; with none, the rows keep their heights.

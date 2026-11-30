@@ -51,8 +51,8 @@ namespace OpenCAD2D.UnitTest
         [InlineData("(ssget \"X\" '((-4 . \"<\") (40 . 5.0)))", "3")] // the text 2.5, the polyline and the dimension, whose 40 are 0.0
         [InlineData("(ssget \"X\" '((-4 . \"<=\") (40 . 5.0)))", "4")]
         [InlineData("(ssget \"X\" '((-4 . \"/=\") (40 . 5.0)))", "4")] // the objects with no 40 are not equal to it
-        [InlineData("(ssget \"X\" '((-4 . \"!=\") (0 . \"LINE\")))", "4")]
-        [InlineData("(ssget \"X\" '((-4 . \"<>\") (0 . \"LINE\")))", "4")]
+        [InlineData("(ssget \"X\" '((-4 . \"!=\") (0 . \"LINE\")))", "nil")] // a relation before a string selects nothing (AutoCAD 2021, V6 p6)
+        [InlineData("(ssget \"X\" '((-4 . \"<>\") (0 . \"LINE\")))", "nil")] // likewise
         [InlineData("(ssget \"X\" '((-4 . \"*\") (40 . 1.0)))", "5")] // * is always true
         [InlineData("(ssget \"X\" '((40 . 5)))", "1")] // a whole number given for a real
         [InlineData("(ssget \"X\" '((10 20.0 0.0 0.0)))", "1")] // a point, the circle's centre

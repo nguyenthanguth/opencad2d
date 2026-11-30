@@ -381,7 +381,7 @@ store it so. In a UCS other than the world's the block is defined in the axes of
 from (0, 0) to (10, 0), the objects turned back about the base point, and the reference that Convert to block leaves, like one put in that
 UCS at rotation 0, is turned by the UCS (rotation 90) so that the objects stand where they were drawn. A file WBLOCK writes holds
 its objects in the UCS axes with the base point at its origin (its INSBASE is nought), so the file inserted in the world shows them
-as they were drawn in the UCS. A dimension is copied into the block with a picture of its own, moved with it. A block made before this, by the presenter, keeps the point chosen as its base point, and draws as it did. A selection
+as they were drawn in the UCS. A dimension is copied into the block with a picture of its own at any base point, so that a move of the original never carries the block's picture; a table the block turns back (a UCS other than the world's) is drawn anew in a picture of its own, its rows as they are, and one only moved keeps its picture; an OLE frame is kept upright in the block, its centre where the turn puts it, as MOVE and ROTATE keep it. A block made before this, by the presenter, keeps the point chosen as its base point, and draws as it did. A selection
 holding an object the library cannot move (a 3DSOLID, a BODY, a surface, a mesh or a proxy; a REGION whose ACIS data it reads and an MLINE whose style the drawing has it can, one it cannot read or without its style it cannot) is
 kept as it stands, with the point chosen as the block's own base point, and in a UCS whose axes are not the world's the command says so: `A 3DSOLID cannot be turned to the axes of the UCS: the
 block is defined in the world axes.` WBLOCK of such a selection writes the file with the objects as they stand, the base point chosen (or the block's own) kept as the file's INSBASE where the objects cannot be moved to its origin (in the world UCS too, without a word), and says the world axes once where it also makes the block (Convert to block). A name in use asks `Block "GHB3" already exists. Redefine it? [Yes/No] <N>:`, and `?` asks `Enter block(s) to list <*>:` (names or
@@ -1206,7 +1206,11 @@ lists them; a file that does not read says `Syntax error in Named Filter List fi
 ([`CadSelectionFilter.ToNfl`](xref:OpenCAD2D.CadSelectionFilter.ToNfl),
 [`LoadNfl`](xref:OpenCAD2D.CadSelectionFilter.LoadNfl*)). Apply writes `Applying filter to selection.`, asks
 `Select objects:`, says how many `were filtered out`, and keeps what passed as the Previous set, so the next command takes it
-with P, then `Exiting filtered selection.`. A test on a property tests the objects that have it: `Arc Radius` an arc, `Text
+with P, then `Exiting filtered selection.`. A Text Value takes a text's words as written as well as a pattern, with the case kept and the spaces at its ends
+(`room*` takes `room 2` and not `ROOM 1`), as AutoCAD 2021's selection by filter does, so Add Selected Object on the text
+`ROOM #1` selects it (and `ROOM 51`, which the `#` matches); AutoLISP's `ssget` with a group 1 filter does the same. A layer,
+linetype, block or style name is a pattern only, its case ignored, so `FLOOR#2` takes the objects on FLOOR32, as AutoCAD's
+does. A test on a property tests the objects that have it: `Arc Radius` an arc, `Text
 Height` a text or an MTEXT; AutoCAD tests any object that has the same group code, so combine a property with its Object
 line as the help does. The list is that of AutoCAD's acfilterres.dll in full: MultiLine Style, Shape Position, Shape Name and
 Transparency are properties too (a name or pattern for the style and the shape's name, X, Y and Z for the position, as the
@@ -3272,9 +3276,12 @@ linetype scale and lineweight of the object picked as the drawing's own, which c
 draws LINE, CIRCLE, ARC, ELLIPSE, PLINE, POINT, XLINE, RAY, SOLID, HATCH, SPLINE (where the drawing has the command),
 TOLERANCE, LEADER, MLEADER, MTEXT, TEXT, TABLE and the dimension types; a block reference, an attribute or any other
 object gets `This kind of object cannot be added.` A colour of true colour is drawn as its nearest index. The Edit menu's
-Select Similar and Add Selected run them on the selection. TEXTSCR (F2) shows the text window: the command history, one
-line to a row, in a resizable list that follows the command line while it is open, with Copy (Ctrl+C) for the rows chosen or
-for all of them; F2 or Esc inside it closes it. With no window TEXTSCR says `The text window is shown by the window.`
+Select Similar and Add Selected run them on the selection. TEXTSCR (F2) shows the text window: the command history as
+read-only text, as AutoCAD 2021's, in a resizable window that follows the command line while it is open. Any run of characters
+is selected with the mouse or Shift and the arrow keys (Ctrl+A takes all of it), and Copy or Ctrl+C copies exactly what is
+selected, or every line where nothing is. The window opens at the end of the history, and F2 pressed again while it is open
+brings it forward and back to the end; a line written is added at the end and followed while you are at the end, and left
+where it is if you have scrolled up to read. F2 or Esc inside it closes it. With no window TEXTSCR says `The text window is shown by the window.`
 ### Associative arrays and ARRAYEDIT
 
 These were checked against AutoCAD 2021 itself: its console ran the commands over a circle, a line and paths and the DXF it
@@ -3513,7 +3520,7 @@ is not a member of any group.`), then `Enter an option [Add objects/Remove objec
 the objects as -GROUP's options do (picked one by one, a group not taken whole); REName asks `Enter a new name for group or [?]:` and the
 options go on with the new name. An object in more than one group asks `Object is a member of more than one group [Accept/Next]
 <Accept>:` as UNGROUP does (checked in AutoCAD 2021's console: with the line in A and B, Accept went on with A, Next with B), the groups
-offered by name, round again; the one reached is edited. Each edit is one undo step named GROUPEDIT. The Home tab's Group Edit button and the Group submenu's Add
+offered newest first (the group made last first, whatever the names, as AutoCAD 2021 offers them; UNGROUP of a selection made before the command goes through its objects newest first), round again; the one reached is edited. Each edit is one undo step named GROUPEDIT. The Home tab's Group Edit button and the Group submenu's Add
 to Group and Remove from Group of the Edit shortcut menu start it (the last two with the option ready).
 
 **ATTREDEF**, the Express Tools command, as AutoCAD 2021's own ATTREDEF.LSP does it (run in its console to check): `Enter name of the block

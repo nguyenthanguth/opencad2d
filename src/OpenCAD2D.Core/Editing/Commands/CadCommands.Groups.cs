@@ -114,7 +114,7 @@ namespace OpenCAD2D
 
             if (c.PreSelected.Count > 0)
             {
-                groups.AddRange(GroupsToUngroup(c, c.PreSelected, out onePicked));
+                groups.AddRange(GroupsToUngroup(c, NewestFirst(c.PreSelected), out onePicked));
             }
             else
             {
@@ -631,6 +631,29 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// The objects selected before a command, newest first (the highest handle first, as a number). AutoCAD gives the objects of a
+        /// selection made before UNGROUP in that order (probed: four lines a, b, c, d made in turn, all selected, the group of d is
+        /// offered first); the selection the session keeps has no order of its own, since the app's keeps a set.
+        /// </summary>
+        private static List<string> NewestFirst(IReadOnlyList<string> handles)
+        {
+            var ordered = new List<string>(handles);
+            ordered.Sort(
+                (a, b) =>
+                {
+                    int byNumber = HandleNumber(b).CompareTo(HandleNumber(a));
+                    return byNumber != 0 ? byNumber : string.CompareOrdinal(b, a);
+                }
+            );
+            return ordered;
+        }
+
+        private static ulong HandleNumber(string handle) =>
+            ulong.TryParse(handle, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out ulong number)
+                ? number
+                : 0UL;
+
+        /// <summary>
         /// The groups UNGROUP may explode for the objects picked or selected before, and whether they came of one pick (so that
         /// several groups are chosen between, not all exploded). With PICKSTYLE taking a group whole, a pick is the object and
         /// the members of its groups, so a group counts only where every member is in the selection: another group that holds
@@ -659,12 +682,54 @@ namespace OpenCAD2D
                 }
             }
 
-            // By name, as AutoCAD offered A before B (probed), whatever order the dictionary keeps.
+            // In the order of the objects selected, as AutoCAD offers them (probed: lines a, b in G1 and c, d in G2, the selection
+            // d, c, b, a, offers G2 first): each group by the first of the selected objects it holds, whatever order
+            // the dictionary keeps.
+            var place = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+            for (int i = handles.Count - 1; i >= 0; i--)
+            {
+                place[handles[i]] = i;
+            }
+
+            var rank = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (string name in held)
+            {
+                int first = int.MaxValue;
+
+                foreach (DxfEntity member in FindGroup(c, name).GetAllEntityIds())
+                {
+                    if (member.Handle != null && place.TryGetValue(member.Handle, out int at) && at < first)
+                    {
+                        first = at;
+                    }
+                }
+
+                rank[name] = first;
+            }
+
+            // Within one object the group made last first, whatever the names or the other members (probed: a line c in GA made
+            // first and in GZ made second is offered GZ, and with the names the other way round GA again): the group's handle, the
+            // highest first, a tie by name.
             held.Sort(
                 (a, b) =>
-                    StringComparer.OrdinalIgnoreCase.Compare(a, b) != 0
-                        ? StringComparer.OrdinalIgnoreCase.Compare(a, b)
-                        : string.CompareOrdinal(a, b)
+                {
+                    if (rank[a] != rank[b])
+                    {
+                        return rank[a].CompareTo(rank[b]);
+                    }
+
+                    int byHandle = HandleNumber(FindGroup(c, b).Handle).CompareTo(HandleNumber(FindGroup(c, a).Handle));
+
+                    if (byHandle != 0)
+                    {
+                        return byHandle;
+                    }
+
+                    int byName = StringComparer.OrdinalIgnoreCase.Compare(a, b);
+                    return byName != 0 ? byName : string.CompareOrdinal(a, b);
+                }
             );
             return held;
         }

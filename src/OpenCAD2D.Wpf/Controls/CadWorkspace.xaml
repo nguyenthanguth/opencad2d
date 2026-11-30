@@ -10071,6 +10071,8 @@ widths are those of the content: no panel has a floor of its own.
                                     Padding="4,0"
                                     CaretBrush="White"
                                     SelectionBrush="{StaticResource GhAccent}"
+                                    SelectionOpacity="0.4"
+                                    SelectionTextBrush="{StaticResource GhText}"
                                     VerticalContentAlignment="Center"
                                     PreviewKeyDown="OnInPlaceKey"
                                     LostKeyboardFocus="OnInPlaceLostFocus"
@@ -10285,11 +10287,12 @@ widths are those of the content: no panel has a floor of its own.
                                         VerticalAlignment="Top"
                                         Margin="0,1,8,0"
                                     />
-                                    <!-- The history as a read-only text box: drag to select across lines, Shift+click, double-click a word, Ctrl+A, the wheel. It is filled line by line (CadWorkspace.CommandHistory.cs), so that a new line keeps the selection and the place scrolled to; its height is a whole number of lines. The thin bar shows only when there are more lines than fit. -->
+                                    <!-- The history as a read-only text box: drag to select across lines, Shift+click, double-click a word, Ctrl+A, the wheel. The selection is the accent at 0.4, a dark blue on the input colour, and the words over it are in the light colour of SelectionTextBrush where the app draws a selection as Windows does (CadTextSelection); in WPF's classic way the blue, kept translucent, lies over the words and they still read. It is filled line by line (CadWorkspace.CommandHistory.cs), so that a new line keeps the selection and the place scrolled to; its height is a whole number of lines. The thin bar shows only when there are more lines than fit. -->
                                     <TextBox
                                         x:Name="HistoryBox"
                                         IsReadOnly="True"
                                         IsReadOnlyCaretVisible="False"
+                                        IsUndoEnabled="False"
                                         TextWrapping="NoWrap"
                                         HorizontalScrollBarVisibility="Hidden"
                                         VerticalScrollBarVisibility="Auto"
@@ -10298,8 +10301,9 @@ widths are those of the content: no panel has a floor of its own.
                                         Padding="0"
                                         Background="Transparent"
                                         Foreground="{StaticResource GhTextMuted}"
-                                        SelectionBrush="#1F4E79"
-                                        SelectionOpacity="1"
+                                        SelectionBrush="{StaticResource GhAccent}"
+                                        SelectionOpacity="0.4"
+                                        SelectionTextBrush="{StaticResource GhText}"
                                         IsInactiveSelectionHighlightEnabled="True"
                                         FocusVisualStyle="{x:Null}"
                                         ContextMenu="{x:Null}"
@@ -10311,7 +10315,7 @@ widths are those of the content: no panel has a floor of its own.
                                             <!-- The lines selected stay blue while the menu is open and the keyboard is elsewhere, as the design draws them. -->
                                             <SolidColorBrush
                                                 x:Key="{x:Static SystemColors.InactiveSelectionHighlightBrushKey}"
-                                                Color="#1F4E79"
+                                                Color="{StaticResource GhAccentColor}"
                                             />
                                         </TextBox.Resources>
                                         <TextBox.Template>
