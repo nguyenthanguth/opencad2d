@@ -39,7 +39,7 @@ width factor of drawing text. A file that holds them keeps them, and OK writes t
 | Category | Holds | Defaults |
 |---|---|---|
 | Appearance | the colours of the canvas, paper, visible lines, selection and grips; the crosshair, pickbox and grip size; the grid; line weights | canvas `#000000`, paper `#FFFFFF`, selection and grips `#3D9BFF`, crosshair 5 %, pickbox 5 pixels, grip size 5 (a square 15 pixels across; 1 to 255), grid off, line weights shown |
-| Canvas and cursor | the wheel zoom and its direction, the object snaps, the aperture, the polar increment, what F3 does | 1.5 a notch (1.01 to 4, ZOOMWHEEL turns it round; a file saved with 1.2 keeps 1.2), every snap but Nearest, 10 pixels (2 to 50), 90 degrees (above 0 to 360, POLARANG), F3 toggles them |
+| Canvas and cursor | the wheel zoom and its direction, the object snaps, the aperture, the polar increment, what F3 does, the lines of command history kept | 1.5 a notch (1.01 to 4, ZOOMWHEEL turns it round; a file saved with 1.2 keeps 1.2), every snap but Nearest, 10 pixels (2 to 50), 90 degrees (above 0 to 360, POLARANG), F3 toggles them, 400 lines (50 to 100 000) |
 | Units and rounding | decimals of coordinates and angles; the separators | 2 and 1 decimals; thousands parted by a space, decimals by a point |
 | Text and fonts | the UI font, chosen from the font families installed on Windows (each shown in its own face) or typed; what Esc in the MTEXT editor with changes does (Hidden messages); the replacement font of a font not found (FONTALT), whether the Missing Fonts dialog is shown on opening a drawing, the font mapping file (FONTMAP) and the fonts drawn in others | UI font Inter, Esc asks, `opencad2d`, the dialog on, no mapping file, no substitutions |
 | Folder preference | the font search folders and the support file search folders (linetypes, hatch patterns and AutoLISP files), each in order, with the default Fonts, Hatches, Linetypes, Lisps and DrawingTemplates folders next to the dll shown read-only under them (a Plugins folder is beside them too, but it holds no search path: see [Command plugins](plugins.md#where-a-plugin-lives)); the Python each Python tool and PYRUN make their environment from (a `python.exe` or its folder; see [Python commands and tools](python.md#finding-python)), with the default Pythons folder next to the dll as a read-only row (Open folder, "(default)" or "not found") and the Python Startup Suite listed under it, one tool to a line in the order they load, read-only (Load/Unload Applications changes it); the Python section is shown only where the app uses Python | none; Python found automatically |
@@ -588,6 +588,18 @@ ATTDEF, ALIGN, AREA and ARRAY, the others below.
 
 AutoComplete works at the Command prompt only. AutoCAD 2021's help (Input Search Options, the command line suggestion
 list, Searching for Named Objects) describes no completion at the prompts of a running command, so none is offered there.
+
+The command history is kept to the last 400 lines, as AutoCAD 2021 keeps it (checked in its console and window: after
+6 000 lines were written, COPYHIST gave the last 400, the first of them the line 5602). AutoCAD has no setting for the number;
+Global settings > Canvas and cursor > Input has one, Command history kept (`input` › `historyKept`, 50 to 100 000, 400 by
+default; a file saved before it existed reads as 400). It is the one history the command line, the text window and Copy
+History share: as new lines come the oldest go, and where a window shows them they are taken off the top of its text in place,
+so that a reader's selection and place stay on the same words (a selection that reaches into the lines taken off keeps what is
+left of it), and a window at its end stays there. Lowering the number takes a run of lines off at once, in one step, and
+the lines a command writes together come into the history in one step too: a text box reads all its text for each change
+while a program of the session (a screen reader, a UI test driver) listens to UI Automation, so a long history changed line by
+line would be slow then, and the cap and the single step keep it short. The
+history a drawing's own session keeps for AutoLISP and Remote is not capped by it.
 
 The history above the input shows three lines by default, the newest at the bottom, as AutoCAD 2021's command line does.
 Drag the top edge of the command line (the pointer turns to the up-down arrow, and the edge lights blue with a short

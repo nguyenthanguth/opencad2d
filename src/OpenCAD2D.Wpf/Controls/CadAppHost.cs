@@ -711,7 +711,7 @@ namespace OpenCAD2D.Wpf
             private readonly string _folder;
             private readonly string _root;
             private IReadOnlyList<string> _commands = Array.Empty<string>();
-            private int _mark;
+            private long _mark;
             private bool _refused;
 
             /// <summary>Makes the tool's venvs in a folder of this run's own and has the window use Python over them.</summary>
@@ -765,7 +765,7 @@ namespace OpenCAD2D.Wpf
                 }
 
                 _commands = _model.PythonCommandsOf(_folder);
-                _mark = _model.History.Count;
+                _mark = _model.HistoryAdded;
                 return true;
             }
 
@@ -803,7 +803,7 @@ namespace OpenCAD2D.Wpf
             {
                 bool failed = _refused || _model.PythonRunsNotCompleted > 0;
 
-                foreach (string line in _model.History.Skip(_mark))
+                foreach (string line in _model.HistorySince(_mark))
                 {
                     (failed ? Console.Error : Console.Out).WriteLine(line);
                 }

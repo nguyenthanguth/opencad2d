@@ -119,10 +119,20 @@ namespace OpenCAD2D.Wpf
 
         private void OnCloseRequested(object sender, EventArgs e) => Close();
 
-        /// <summary>A line written is added to the end of the text, which keeps the selection and the place the reader scrolled to; a line replaced is swapped in the text; any other change fills the box again.</summary>
+        /// <summary>A line written is added to the end of the text, which keeps the selection and the place the reader scrolled to; a line replaced is swapped in the text and the oldest lines taken off are taken off the top of it; any other change fills the box again.</summary>
         private void OnLinesChanged(object sender, NotifyCollectionChangedEventArgs e)
         {
             int count = Model.Lines.Count;
+
+            // The oldest lines taken off when the history is past its cap: off the top of the text, in place.
+            if (
+                e.Action == NotifyCollectionChangedAction.Remove
+                && e.OldStartingIndex == 0
+                && CadReadOnlyText.TryRemoveHead(History, e.OldItems.Cast<string>().ToList())
+            )
+            {
+                return;
+            }
 
             // A line made longer after it was shown (what the answer to a LISP get-function does to the line left open).
             if (

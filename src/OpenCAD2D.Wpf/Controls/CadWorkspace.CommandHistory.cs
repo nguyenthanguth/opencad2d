@@ -109,6 +109,17 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
+            // The oldest lines taken off when the history is past its cap: off the top of the text, in place.
+            if (
+                e.Action == NotifyCollectionChangedAction.Remove
+                && !_historyShowsWelcome
+                && e.OldStartingIndex == 0
+                && CadReadOnlyText.TryRemoveHead(HistoryBox, e.OldItems.Cast<string>().ToList())
+            )
+            {
+                return;
+            }
+
             if (e.Action != NotifyCollectionChangedAction.Add || e.NewItems == null)
             {
                 FillHistory();

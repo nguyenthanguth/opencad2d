@@ -4,6 +4,19 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **NEW.** The command history is capped as AutoCAD 2021's is (checked in its window: after 6 000 lines were written, COPYHIST
+  gave the last 400): past the last 400 lines the oldest go, from the one history the command line, the text window and Copy
+  History share, where it grew without end (10 000 lines of a long run were all kept, and a text window opened on them took
+  0.4 s). AutoCAD has no setting for the number; Global settings > Canvas and cursor > Input has one, Command history kept
+  (50 to 100 000, 400 by default; a settings file saved before it reads as 400), and lowering it takes the extra lines off at
+  once. The text window and the history above the command line take the lines off their top in place: the reader's selection and
+  place stay on the same words (a selection that reaches into the lines taken off keeps what is left), and a window at its end
+  stays at its end; a thousand lines off the top of a window on 10 000 take about 5 ms, and each line written at the cap about
+  4 ms. Lines a command writes together (LIST of many objects) now come into the history as one event, one change of the
+  windows' text, where each was one: a WPF text box reads its whole text twice for every change while any program in the
+  session listens to UI Automation (a screen reader, Narrator, a UI test driver, remote-support software), which a probe
+  measured at 15 s for 1 000 one-line appends at 10 000 lines against 18 ms with none listening, so the cap and the one event
+  keep that from showing at the default 400 lines or in a long answer.
 - **FIXED.** Words selected in the history above the command line stay readable: they are drawn over the blue selection in the
   light text colour, as Windows draws a selection, where they vanished under a solid blue, since WPF's classic way paints the
   selection over the text. The app turns on the way Windows draws it (the .NET switch
