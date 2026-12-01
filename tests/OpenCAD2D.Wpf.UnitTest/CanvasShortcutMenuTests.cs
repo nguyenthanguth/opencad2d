@@ -55,7 +55,6 @@ namespace OpenCAD2D.Wpf.UnitTest
                         "Zoom",
                         "SteeringWheels",
                         string.Empty,
-                        "Convert PS to MS",
                         "Quick Select...",
                         "QuickCalc",
                         "Find...",
@@ -64,8 +63,12 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Headers(items)
                 );
                 Assert.Equal(
-                    new[] { '\0', '\0', 'I', '\0', 'U', 'd', 'a', 'Z', '\0', '\0', 'v', 'Q', '\0', 'F', 'O' },
+                    new[] { '\0', '\0', 'I', '\0', 'U', 'd', 'a', 'Z', '\0', '\0', 'Q', '\0', 'F', 'O' },
                     items.Select(i => i.AccessKey).ToArray()
+                );
+                // AutoCAD's Convert PS to MS runs SPACETRANS, which is not built: there is no item for it, and none that runs CHSPACE.
+                Assert.DoesNotContain(items, i =>
+                    i.Header != null && i.Header.StartsWith("Convert ", StringComparison.Ordinal)
                 );
                 Assert.Equal(
                     new[] { "SteeringWheels" },

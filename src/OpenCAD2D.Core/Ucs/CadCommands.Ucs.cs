@@ -426,7 +426,9 @@ namespace OpenCAD2D
 
         /// <summary>
         /// UCSICON: ON, OFF, Noorigin (the icon at the lower left corner) and ORigin (at the origin where it is in view). All
-        /// asks again, each space having one view; Selectable and Properties are not available.
+        /// asks again, and sets the same as the others: the icon is one setting of the drawing (<see cref="CadUcsManager.IconOn"/>)
+        /// that every tiled model viewport shares, where AutoCAD keeps one for each viewport and ON and OFF change the current
+        /// one alone. Selectable and Properties are not available.
         /// </summary>
         private static IEnumerable<CadPrompt> UcsIcon(CadCommandContext c)
         {

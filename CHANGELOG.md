@@ -4,6 +4,18 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** An ellipse, an elliptical arc, a point, an xline, a ray, a 2D solid, a leader, a multileader and a wipeout have grips,
+  as in AutoCAD 2021, and can be grip-edited in all five modes (Stretch, Move, Rotate, Scale, Mirror), each edit one undo
+  step and Esc leaving the drawing as it was. An ellipse has its centre and the ends of its axes (an arc also its start and end):
+  the grip at (200, 0) of the ellipse (0, 0) to (200, 0), the other axis 50, dragged to (250, 0) makes the major radius 150,
+  the centre staying. A point has one grip; an xline has its base point and a grip each side of it that turns it; a ray its
+  start and one that turns it; a solid a grip on each corner; a leader on each vertex; a wipeout on each corner of its
+  polygon; a multileader on each leader line's vertices, its landing, the end of the landing and the words. Before, none of
+  them had a grip, so a point or an xline could be changed only by MOVE and ROTATE and an ellipse's axes only by redrawing it.
+  The hover menus of the multileader's landing (Lengthen Landing, Add Leader, Remove Leader) are not built.
+- **FIXED.** The right-click Default menu no longer has Convert PS to MS / Convert MS to PS, which started CHSPACE and moved
+  objects between the spaces; AutoCAD's item runs SPACETRANS, which converts a length between model and paper units and which
+  is not built, and a thing not built has no item.
 - **NEW.** The MCP tools `render_png` and `export_svg` take `background`: `white`, the default and exactly as before (colour 7
   drawn black, as on paper), or `dark`, the app canvas's own black ground with colour 7 drawn white as the canvas shows it, so
   that colour 2 (yellow) and colour 9 (light grey) read. Any other word is refused in words. `CadRenderOptions.Background` was

@@ -10,25 +10,25 @@ namespace OpenCAD2D
     /// <summary>What dragging a grip does.</summary>
     public enum CadGripKind
     {
-        /// <summary>An end of a line or an arc: moves that end.</summary>
+        /// <summary>An end of a line or an arc: moves that end. An end of an elliptical arc: takes that end to the angle of the point. A grip along an xline or a ray: turns it about its base point.</summary>
         End,
 
         /// <summary>The middle of a line: moves the whole line. The middle of an arc: bends the arc through the point.</summary>
         Middle,
 
-        /// <summary>The centre of a circle or an arc: moves it.</summary>
+        /// <summary>The centre of a circle, an arc or an ellipse, the base point of an xline, the start of a ray: moves it.</summary>
         Center,
 
-        /// <summary>A quadrant of a circle: changes its radius.</summary>
+        /// <summary>A quadrant of a circle: changes its radius. The end of an axis of an ellipse: sets that axis to the distance and way of the point.</summary>
         Quadrant,
 
-        /// <summary>A vertex of a polyline: moves the vertex.</summary>
+        /// <summary>A vertex of a polyline, a corner of a 2D solid or of a wipeout, a vertex of a leader or of a leader line of a multileader, its landing: moves the vertex.</summary>
         Vertex,
 
         /// <summary>The middle of a polyline segment: moves a straight segment, bends an arc segment through the point.</summary>
         SegmentMiddle,
 
-        /// <summary>The insertion point of a text, an MTEXT or a block reference: moves it.</summary>
+        /// <summary>The insertion point of a text, an MTEXT or a block reference, a point: moves it. The words or the block of a multileader: move them with the landings.</summary>
         Insertion,
 
         /// <summary>
@@ -187,7 +187,8 @@ namespace OpenCAD2D
     /// text's and a block reference's insertion point, a hatch's grip at the middle of the box its loops fill and those of its boundary where it follows no objects, an MTEXT's
     /// location and the corners of its box or the grips of its columns, a viewport's four corners
     /// and middle, and a dimension's as AutoCAD 2021 gives them (see <see cref="Of"/>), its picture drawn anew after each drag.
-    /// Entities of other kinds have none.
+    /// An ellipse's centre and axis ends, a point, an xline, a ray, a 2D solid, a leader, a multileader and a wipeout have them
+    /// too (see <see cref="Of"/>). Entities of other kinds have none.
     /// </summary>
     public static partial class CadGrips
     {
@@ -229,6 +230,17 @@ namespace OpenCAD2D
         /// that leaves it (<see cref="CadGripKind.Vertex"/> and <see cref="CadGripKind.Middle"/>), or the east, west, north and
         /// south of a loop that is one circle (<see cref="CadGripKind.Quadrant"/>); a rectangle 100 by 60 has eight, from
         /// (0, 0), (50, 0), (100, 0), (100, 30) to (0, 30), after the one at (50, 30).
+        /// An ellipse's, as AutoCAD 2021 shows them: its centre, then the ends of its major axis, its minor axis, the major axis
+        /// opposite and the minor axis opposite (<see cref="CadGripKind.Center"/>, then <see cref="CadGripKind.Quadrant"/>), and
+        /// for an elliptical arc its start and its end last (<see cref="CadGripKind.End"/>); the ellipse about (100, 0) with a
+        /// major radius of 100 along x and a minor radius of 50 has (100, 0), (200, 0), (100, 50), (0, 0) and (100, -50). A
+        /// point has one grip at its place. An xline has its base point and one grip each side of it along the line, 100 from it,
+        /// a ray its start and one grip along it (<see cref="CadGripKind.End"/>): the line has no end to put them at and a grip
+        /// knows no view. A 2D solid has one at each corner, in the order of its corners (three for a triangle), a leader one at
+        /// each vertex, and a wipeout one at each corner of its polygon, the first not repeated. A multileader has, for each
+        /// leader in turn, a vertex grip on the own vertices of each of its lines (the arrowhead first), one where the leader
+        /// lands, an end grip at the far end of its landing where one is drawn, and last, at the words' location or the block's
+        /// position, an insertion grip: a leader of one line from (0, 0) to a landing at (30, 20) has four.
         /// </summary>
         /// <param name="entity">The entity.</param>
         /// <returns>The grips in the order of their indices; empty for an entity with none.</returns>
@@ -408,6 +420,35 @@ namespace OpenCAD2D
                     }
 
                     break;
+                case DxfEllipse ellipse when IsPlan(ellipse.Normal):
+                    EllipseGrips(ellipse, Add);
+                    break;
+                case DxfDBPoint point:
+                    Add(CadGripKind.Insertion, point.Position.X, point.Position.Y);
+                    break;
+                case DxfXline xline:
+                    InfiniteGrips(xline.BasePoint, xline.UnitDir, true, Add);
+                    break;
+                case DxfRay ray:
+                    InfiniteGrips(ray.BasePoint, ray.UnitDir, false, Add);
+                    break;
+                case DxfSolid solid when IsPlan(solid.Normal):
+                    for (short i = 0; i < SolidCorners(solid); i++)
+                    {
+                        GeoPoint3 corner = solid.GetPointAt(i);
+                        Add(CadGripKind.Vertex, corner.X, corner.Y);
+                    }
+
+                    break;
+                case DxfLeader leader:
+                    LeaderGrips(leader, Add);
+                    break;
+                case DxfWipeout wipeout:
+                    WipeoutGrips(wipeout, Add);
+                    break;
+                case DxfMLeader mleader:
+                    MLeaderGrips(mleader, Add);
+                    break;
                 case DxfViewport viewport when !(viewport.On && viewport.Number == 1):
                 {
                     // The four corners from the lower left round counter-clockwise, then the middle; the viewport of the sheet has none.
@@ -506,6 +547,15 @@ namespace OpenCAD2D
         /// in place, as AutoCAD 2021's MoveGripPointsAt does: the arcs a tenth longer than the mean chord of the cloud was
         /// (a cloud of 20 arcs 10 long round a rectangle 60 by 40, its top middle grip dragged up by 5, is 19 vertices 11
         /// apart), a cloud too small for two arcs refused.
+        /// A grip of an ellipse's axis end sets that axis to the distance and way of the point from the centre, the other axis
+        /// keeping its length and standing square to it (the ellipse turns about its centre; the minor axis stretched past the
+        /// major takes its place): the grip at (200, 0) of the ellipse about (100, 0) with radii 100 and 50, dragged to (250, 0),
+        /// makes the major radius 150; the end of an elliptical arc takes the angle of the point. A grip along an xline or a ray
+        /// turns it about its base point to run through the point, refused at the base point. A corner of a 2D solid, a vertex of
+        /// a leader and a corner of a wipeout move to the point (a wipeout of a rectangular boundary then has a polygon of four
+        /// corners). A vertex of a multileader's line moves, and the landing with the lines' ends, the content and the other
+        /// landings following as <see cref="DxfMLeader.SetVertex"/> moves them; the far end of a landing and the words move the
+        /// content and the landings by the way the grip goes (<see cref="DxfMoveType.MoveContentAndDoglegPoints"/>).
         /// </summary>
         /// <param name="document">The document.</param>
         /// <param name="handle">The handle of the entity.</param>
@@ -604,6 +654,13 @@ namespace OpenCAD2D
             if (CadCommands.RevCloudHasFewGrips(document, entity))
             {
                 return DragRevCloud(document, handle, gripIndex, to, property, was, went);
+            }
+
+            CadEditResult shaped = DragShape(document, entity, handle, gripIndex, to, property, was, went);
+
+            if (shaped != null)
+            {
+                return shaped;
             }
 
             switch (grip.Kind)
