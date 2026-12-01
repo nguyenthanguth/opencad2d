@@ -26,7 +26,14 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
      the run wrote settings.json maximized true->false once, restored by fullcheck, source not found: watch M1's check); U3 review DONE (.claude/tmp/review-ui/U3.md: M1
      Annotation Scaling split label, M2 Text Height box not TEXTSIZE, L1-L7; fixer queued for a coder slot);
      U4 review DONE (U4.md: M1 Restore runs -VPORTS Restore not Toggle, M2 Model Viewports on a layout; L1-L6);
-     U5 review (running, reviewer). Brief for UI reviewers: .claude/gk/leader/ui-review-brief.md.
+     U5 review DONE (U5.md: H1 Model of a new drawing plots 25.4 mm/unit not Fit; M1/M2 page setups and their
+     space); U5 fixer DONE 66835aee (+ GeometryHelper fix/plotsettings-modeltype bb164030 in Lib, to merge into GH main first);
+     U5 review: fit once the core is on GH main; round 2 .claude/tmp/u5-round2-brief.txt queued for a coder slot; U6 review DONE (U6.md: M1 closing several drawings switches the shown one, M2 Drawing Utilities and Sheet Set
+     entries missing from the application menu; L1-L7); U7 review DONE (U7.md: H1 Model annotation scale list holds only 1:1 in new drawings, M1 ORTHO/POLAR both on,
+     M2 prompt options not clickable, M3 toggle menus, M4 missing status buttons; L1-L7); U8 review DONE (U8.md: H1 eight kinds show only General in Properties, M1-M4 rows missing, Layer manager acts on
+     one of several chosen layers; L1-L7); U9 review DONE (U9.md: H1 eight kinds have no grips, M1 layout tab menu, M2 SPACETRANS item runs CHSPACE, M3 no
+     selection preview, M4 image/PDF drop; L1-L7); U10 review DONE (U10.md: M1 DIMSTYLE Override, M2 dialogs not one undo step, M3 New
+     style kept on Cancel, M4 Drafting Settings tabs; L1-L7). All ten UI areas reviewed: fix queue F1-F8 below. Brief for UI reviewers: .claude/gk/leader/ui-review-brief.md.
   1. ui/U2 (worktree .claude/worktrees/U2): Insert tab fixes 261f9dff reviewed "fit to merge"; round 2 is the WIP
      commit 7d6cc797 (main 9c08b864 merged in, CHANGELOG union, Home gallery label "Blocks from Libraries"), all six
      items EDITED BUT NOT BUILT OR RUN: (a) CLIP hands a viewport to VPCLIP (test
@@ -96,7 +103,8 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
       from Antigravity). Checked against main 9c08b864: 1.1, 1.2, 2, 3.1, 3.3, 3.5 and 3.6 are real; 3.2 and 3.7 are
       already done (run_plan fills $id.path inside arrays since 2.2.0: PlanRunner.Fill walks JsonArray), only the tool
       text does not say so; 3.4 is a new feature. Plan, each item a test red first, a review, a full check, a merge:
-      M1 packaging and connection (branch mcp/M1, coder; running):
+      M1 packaging and connection (branch mcp/M1, coder; DONE 7f16db2d, full check green but one Wpf flake
+      GripCtrlCycleCanvasTests passing alone; review: fix first, .claude/tmp/m1-fix-brief.txt, fixer running):
         1. 1.1 The setup's MCP server dies at initialize: the self-contained publish of the app puts the runtime pack's
            System.Text.Json and System.Text.Encodings.Web 8.0.0.0 in the folder the server's deps.json wants 10.0.0.0
            of (ModelContextProtocol.Core 2.4.0). Make the folder hold one version both programs run on (lead: the app
@@ -109,7 +117,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
            --attach, --pid, --allow-scripts, --read-only. -> verify: Mcp test of the text; docs build.
         (1.2, the run copy missing OpenCAD2D.Mcp.dll and its packages, was publish-run.sh copying the app's bin only:
         fixed in the leader script 2026-12-01, not in the product.)
-      M2 tools (branch mcp/M2, coder; running):
+      M2 tools (branch mcp/M2, coder; DONE 5f198b23, full check green; review fixes 08cd3e2a; MERGED into main 2026-12-01):
         3. 3.1 add_attribute_definition takes justify (add_text's list and meaning: at is the point the words stand
            about) and rotation, as ATTDEF does. -> verify: a MC attribute of 1, 2 and 3 letters centred on its point
            (measure the inserted ATTRIB's box); round trip through DXF.
@@ -143,6 +151,23 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
            exe's folder; the button's state with and without a drawing (works with none).
       For the maintainer (not started): 3.4 a block library tool (the maintainer 2026-12-01: later) (a Blocks folder beside the app, list + insert from
       it): which blocks ship, and where; (Copy MCP config and multi-page PDF became M5 and M4.)
+      UI review fix queue (2026-12-01, all ten areas reviewed; a coder per item, then a review, a full check, a
+      merge; Lows only where small; findings files .claude/tmp/review-ui/Un.md):
+        F1 U5 round 2 (.claude/tmp/u5-round2-brief.txt: GeometryHelper 13.17.0 on its main, Lib, H1 flags, Publish).
+        F2 U7 H1 the Model annotation scale list holds only 1:1 (a new drawing gets AutoCAD's 17 scales); M1 ORTHO
+           and POLAR exclude each other from the toggles; L1 "<Ortho on>" messages, L2 CANNOSCALE refusal words, L7.
+        F3 U8 H1 Properties rows for Point, Spline, Xline, Ray, 2D Solid, Wipeout, Leader, Table and ATTDEF Tag/Prompt;
+           M3 rows that refuse every value; M4 Layer manager acts on every chosen layer; M1/M2 rows as far as small.
+        F4 U9 H1 grips for ellipse, point, xline, ray, 2D solid, leader, multileader, wipeout (stretch/move at least);
+           M2 Convert PS to MS runs SPACETRANS; L5.
+        F5 U3 M1 Annotation Scaling split label follows the pick, M2 Text Height box is TEXTSIZE (undone, saved); L1,
+           L4, L6 (the "or or" prompt).
+        F6 U4 M1 Restore runs -VPORTS Toggle, M2 Model Viewports controls model space only; L1, L3.
+        F7 U6 M1 closing several drawings keeps the shown one; M2 Drawing Utilities and Sheet Set entries; L3-L6.
+        F8 U10 M2 style dialogs, BATTMAN and Find one undo step each, M3 New in Multileader/Table Style kept only on
+           OK, M1 DIMSTYLE Override as AutoCAD's <style overrides>; L2-L4.
+        Larger, for later (the maintainer's word): U7 M2 clickable prompt options, M3 toggle menus, M4 status
+        buttons; U9 M1 layout tab menu, M3 selection preview; U10 M4 Drafting Settings tabs; U8 M1 General rows.
 - [ ] Review of the user interface against AutoCAD 2021 (the maintainer 2026-11-30), after or beside Review 2: every
       control is tried, not only read — each item of the area runs its command from the control (window-free tests
       or an offscreen render where a window is needed; a short look in AutoCAD 2021's GUI where the behaviour is in

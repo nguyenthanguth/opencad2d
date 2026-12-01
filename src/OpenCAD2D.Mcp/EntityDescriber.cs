@@ -80,6 +80,7 @@ namespace OpenCAD2D.Mcp
                     g["height"] = R(text.Height);
                     g["rotation"] = R(text.Rotation * 180.0 / Math.PI);
                     g["style"] = text.TextStyleName;
+                    Justified(text, g);
                     break;
                 case DxfMText mtext:
                     g["text"] = mtext.Contents;
@@ -105,6 +106,21 @@ namespace OpenCAD2D.Mcp
             }
 
             return g;
+        }
+
+        /// <summary>
+        /// Puts the justification of a text, and the point it stands about, into a description where the text is not left on its
+        /// baseline; the text of <c>at</c> alone starts at its insertion point.
+        /// </summary>
+        public static void Justified(DxfDBText text, Dictionary<string, object> into)
+        {
+            if (text.Justify == DxfAttachmentPoint.BaseLeft)
+            {
+                return;
+            }
+
+            into["justify"] = text.Justify.ToString();
+            into["alignment"] = Point(text.AlignmentPoint.X, text.AlignmentPoint.Y);
         }
 
         private static double[] Point(double x, double y) => new[] { R(x), R(y) };

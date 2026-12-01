@@ -206,7 +206,7 @@ and the angle the length runs at, **in degrees** here (the Python library gives 
 | `add_text_style(name, font=, width_factor=, height=)`, `add_dimension_style(name, text_style=, scale=, text_height=, arrow_size=, variables=)`, `load_linetype(name)` | a text style, a dimension style (from ISO-25, any other variable by its library name such as `Dimdec`) and a linetype of the built-in set; refused for a name the drawing has |
 | `add_multileader_style(name, from=, text_style=, text_height=, arrow=, arrow_size=, landing_gap=, landing_length=, landing=, scale= or annotative=)`, `set_multileader_style(name, ...)`, `set_current_multileader_style(name)` | a multileader style, as the Multileader Style Manager's New and Modify make one (a copy of `from`, the presenter's default settings where left out, not the drawing's own Standard style, with the settings given; a `from` the drawing lacks is refused, `Standard` excepted), the same settings changed in a style the drawing has (only those given; the notes drawn in it follow), and a style made the current one (CMLEADERSTYLE, with MLEADERSCALE the style's scale). Every length is in millimetres as drawn, so a note on a sheet plotted at 1:10 wants `scale=10` with `text_height=2.5` (25 in model space), or `annotative=true`, not both (`annotative=false` makes the style a fixed one again, at `scale` where given, else the scale it holds); `measure_leader` refuses an annotative style. A note drawn with `add_mleader(style=)` puts the current style and MLEADERSCALE back as they were, giving a drawing that had no multileader style its Standard first, as MLEADER does. `add_mleader(style=)` then draws in it and `measure_leader(style=)` measures in it at its scale. Refused for a name the drawing has, a text style or an arrowhead it has not, a height not above 0, and a style the drawing lacks. One undo step each |
 | `add_table_style(name, from=, text_style=, title_height=, header_height=, data_height=, horizontal_margin=, vertical_margin=, description=)`, `set_table_style(name, ...)`, `set_current_table_style(name)` | a table style, as the Table Style dialog's New and Modify make one (a copy of `from`, AutoCAD's Standard settings in the drawing's units where left out; a `from` the drawing lacks is refused, `Standard` excepted), the same settings changed in a style the drawing has (the tables in it are drawn again), and a style made the current one (CTABLESTYLE). `text_style` is for the title, the header and the data; heights and margins are in millimetres as drawn (a table on a sheet at 1:10 wants 25 for words 2.5 on paper). `add_table(style=)` then draws in it. Same refusals and one undo step each |
-| `add_attribute_definition(tag, at, height, ...)`, `define_block(name, base_point, handles, source=)`, `insert_block_with_attributes(name, at, values=)`, `set_attribute(handle, tag, value)` | a block with attributes: define the ATTDEF and the shapes as a block (`source`: `keep`, `convert` to one insert, or `delete`), insert it with `values` by tag, change an attribute later |
+| `add_attribute_definition(tag, at, height, justify=, rotation=, ...)`, `define_block(name, base_point, handles, source=)`, `insert_block_with_attributes(name, at, values=)`, `set_attribute(handle, tag, value)` | a block with attributes: define the ATTDEF and the shapes as a block (`source`: `keep`, `convert` to one insert, or `delete`), insert it with `values` by tag, change an attribute later. `add_attribute_definition` takes `justify` (the list of `add_text`) and `rotation` (degrees, counter-clockwise) as ATTDEF does: with `justify`, `at` is the point the words stand about, so `justify: "MC"` at the centre of a circle holds `1`, `10` and `A1'` all centred on it, whatever their length, and each insert keeps the justification of its attribute |
 
 ### Modify
 
@@ -251,7 +251,7 @@ error as well.
 
 | Tool | What it does |
 |---|---|
-| `plot_pdf(path, layout=, paper=, scale=, fit=, overwrite=)` | plots a layout (`Model` where left out, as in the other tools) to a PDF of one page, as PLOT to the PDF plotter does: the layout's own sheet and scale, lines at their lineweights, text as text. `paper` (`A3`, `ISO A3`, `ANSI B`), `scale` (`1:10`, `2:1`) and `fit` change the setup for this one plot and are not written into the drawing; a space that was never set up is fitted to an A3 sheet. The text of an SHX font is also written as invisible text over its strokes, so the PDF reader's search, and a program that reads the plot back, find the words. Answers the file, the sheet in millimetres, the scale and the part of the drawing on the page |
+| `plot_pdf(path, layout=, paper=, scale=, fit=, box=, overwrite=)` | plots a layout (`Model` where left out, as in the other tools) to a PDF of one page, as PLOT to the PDF plotter does: the layout's own sheet and scale, lines at their lineweights, text as text. `paper` (`A3`, `ISO A3`, `ANSI B`), `scale` (`1:10`, `2:1`) and `fit` change the setup for this one plot and are not written into the drawing; a space that was never set up is fitted to an A3 sheet. `box` (`[minX, minY, maxX, maxY]`, in the units of the space: millimetres of the sheet in a layout; the corners may be given in either order, as `export_svg` takes them, and a window not wider and higher than 0.001 is refused) plots that window alone, as PLOT's Window plot area does, centred on the sheet where the setup centres the plot (a space never set up does), so one drawing of a model space that holds several is plotted on its own: two frames 30 000 wide, 20 000 apart, each plotted with its own box at `scale` `1:100` on `paper` `A3`, are two PDFs that hold only their own words. `fit` with a `box` fits the box to the sheet. The text of an SHX font is also written as invisible text over its strokes, so the PDF reader's search, and a program that reads the plot back, find the words. Answers the file, the sheet in millimetres, the scale and the part of the drawing on the page |
 | `export_svg(path, box=, layout=, width=, height=, dpi=, overwrite=)` | the layout, or a part of it, as an SVG, drawn as `render_png` draws it (vectors, text as text). Without a `box` it draws the view `zoom_window` or `zoom_object` set |
 | `save_as(path, format=, version=, overwrite=)` | writes a **copy** of the drawing as a `dxf` or `dwg` (`format` is taken from the extension where left out) of a version: `2000`, `2004`, `2007`, `2010`, `2013`, `2018` or its code (`AC1027`), and `12` for a DXF. The open drawing keeps its own file, its name and its unsaved changes, so it is **still marked modified** afterwards (a copy was written, nothing was saved); `save` with a path is the tool that moves it. Answers what the version could not hold |
 | `purge(kinds)` | purges what nothing uses, as -PURGE does, repeating until nothing more goes: `blocks`, `layers`, `linetypes`, `text_styles`, `dimension_styles`, `groups`, `multileader_styles`, `table_styles`, `plot_styles`, `shapes`, or `all` of them; `zero_length` erases the lines, arcs and polylines of no length and `empty_text` the texts of no content. It types fixed -PURGE input into the command session, never free text. Answers how many of each |
@@ -389,7 +389,8 @@ step's number) where left out.
 
 ### Taking a value from an earlier step
 
-A string argument that is **exactly** `$id` or `$id.path` is replaced by that value of the answer of the earlier step with that id:
+A string argument that is **exactly** `$id` or `$id.path` is replaced by that value of the answer of the earlier step with that id,
+wherever it stands in the arguments, **inside a list too**:
 
 | Written | Gives |
 |---|---|
@@ -398,6 +399,19 @@ A string argument that is **exactly** `$id` or `$id.path` is replaced by that va
 | `"$m.frames[0].width"` | a number, as a number: the value is put in with its own type, a text, a number, a list or an object |
 | `"$m"` | the whole answer of step `m` |
 | `"$$5 each"` | the text `$5 each`: a string that starts with `$$` is the text without the first `$` |
+
+A list takes references item by item, so a circle and an attribute drawn in a plan can be made a block and inserted in the same plan,
+one undo step for all of it:
+
+```json
+[{"tool": "add_circle", "id": "c", "arguments": {"center": [0, 0], "radius": 100}},
+ {"tool": "add_attribute_definition", "id": "a", "arguments": {"tag": "NAME", "at": [0, 0], "height": 80, "justify": "MC"}},
+ {"tool": "define_block", "arguments": {"name": "BUBBLE", "base_point": [0, 0], "handles": ["$c.handle", "$a.handle"], "source": "delete"}},
+ {"tool": "insert_block_with_attributes", "arguments": {"name": "BUBBLE", "at": [1000, 500], "values": {"NAME": "A1"}}}]
+```
+
+One line drawn and arrayed is `add_line` with the id `l`, then `array_rectangular` with `"handles": ["$l.handle"]` (1 row, 12 columns, 120 mm apart): twelve lines
+with no `add_line` written twelve times.
 
 A tool that answers a list (`list_layers`, `list_blocks`) gives the list itself, so the first layer's name is `"$ll[0].name"`. A value put
 in is checked against the tool's schema again before the step runs, and it is only ever a value of its argument: a layer named

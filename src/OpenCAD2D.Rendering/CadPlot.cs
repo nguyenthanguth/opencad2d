@@ -36,6 +36,33 @@ namespace OpenCAD2D
             string paper,
             string scale,
             bool fit
+        ) => WritePdf(path, document, layout, paper, scale, fit, null);
+
+        /// <summary>
+        /// Plots a space to a PDF file as <see cref="WritePdf(string, CadDocument, string, string, string, bool)"/> does, and,
+        /// with a window, only that window of the space, as PLOT's Window plot area is: at the scale, or fitted to the sheet, or
+        /// placed on the sheet as the layout's setup says (centred where it centres the plot). A window 31 000 by 16 000 at 1:100
+        /// on ISO A3 is a plot 310 by 160 mm.
+        /// </summary>
+        /// <param name="path">The file.</param>
+        /// <param name="document">The drawing.</param>
+        /// <param name="layout">The layout, or <c>Model</c>; the space the drawing was left in where null.</param>
+        /// <param name="paper">A sheet of the plotter's list (<see cref="CadLayouts.Paper"/>) for this plot; null for the layout's own.</param>
+        /// <param name="scale">A scale for this plot, <c>1:10</c>, <c>2:1</c> or paper millimetres to the unit as <c>0.1</c>; null for the layout's own.</param>
+        /// <param name="fit">True to fit the plot to the sheet; not with a scale.</param>
+        /// <param name="window">The part of the space to plot, in the units of the space (millimetres of the sheet for a layout); null for the plot area the layout's setup has.</param>
+        /// <returns>The plot as it was laid on its sheet.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when the path or the document is null.</exception>
+        /// <exception cref="ArgumentException">Thrown when the layout is not in the drawing, the sheet is not one the plotter lists, the scale is not above nought, or a scale and fit are both given.</exception>
+        /// <exception cref="InvalidOperationException">Thrown when the plot area is empty: there is nothing to plot.</exception>
+        public static CadPlotPage WritePdf(
+            string path,
+            CadDocument document,
+            string layout,
+            string paper,
+            string scale,
+            bool fit,
+            DisplayBox? window
         )
         {
             if (path == null)
@@ -74,6 +101,12 @@ namespace OpenCAD2D
             // The text of an SHX font is written as text no eye can see over its strokes, so that a reader's search (and a program
             // that reads the plot back) finds the words: PDFSHX. The picture is the same.
             settings.PdfShx = true;
+
+            if (window.HasValue)
+            {
+                settings.Area = CadPlotArea.Window;
+                settings.Window = window.Value;
+            }
 
             if (paper != null)
             {
