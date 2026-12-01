@@ -50,10 +50,19 @@ jobs:
           dotnet test tests/OpenCAD2D.PyStubs.UnitTest/OpenCAD2D.PyStubs.UnitTest.csproj -c Release --no-build --filter $filter
           dotnet test tests/OpenCAD2D.Mcp.UnitTest/OpenCAD2D.Mcp.UnitTest.csproj -c Release --no-build --filter $filter
 
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+          architecture: x64
+
       - name: Published folder, the MCP server starts beside the app
         # The setup's folder: the app published self-contained for win-x64 with OpenCAD2D.Mcp.exe in it. The two programs share
-        # one copy of System.Text.Json, so the server is started from that folder (initialize and tools/list over stdio): a copy
-        # of the wrong version stops it at the first, as the 2.2.0 setup did.
+        # one copy of each assembly the server's packages and the runtime both have (System.Text.Json, System.Text.Encodings.Web,
+        # System.Diagnostics.DiagnosticSource), so the publish checks the versions in the folder (CheckSharedAssemblyVersions in
+        # OpenCAD2D.App.csproj) and the server is started from that folder (initialize and tools/list over stdio): a copy of the
+        # wrong version stops it at the first, as the 2.2.0 setup did. The check answers within 60 seconds or fails; the step is
+        # held to 15 minutes besides.
+        timeout-minutes: 15
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           dotnet publish src/OpenCAD2D.App/OpenCAD2D.App.csproj -c Release -r win-x64 --self-contained -warnaserror -nodeReuse:false -o artifacts/publish-check

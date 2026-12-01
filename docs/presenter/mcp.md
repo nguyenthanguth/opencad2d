@@ -47,7 +47,7 @@ claude mcp add opencad2d -- "C:\Users\you\AppData\Local\Programs\OpenCAD2D\OpenC
 
 **Cursor** — `.cursor/mcp.json` in the project, or `~/.cursor/mcp.json`, with the same `mcpServers` block.
 
-The arguments, all of them:
+The five arguments:
 
 | Argument | What it does |
 |---|---|
@@ -57,9 +57,9 @@ The arguments, all of them:
 | `--read-only` | refuses every tool that writes ([Safety](#safety)) |
 | `--allow-scripts` | allows `run_command`, which types free command, AutoLISP or script text ([Safety](#safety)) |
 
-With neither `--file` nor `--attach` the server starts with no drawing open, and a server that was meant for the app says so
-in `server_status` (`mode: "file"`, `problem: "No drawing is open ... start the server with --attach"`). To work on the drawing
-that is open in the app, give `--attach`, as in this `mcpServers` entry (the app must allow other programs to connect, [the setting](remote.md#the-setting)):
+With neither `--file` nor `--attach` the server starts with no drawing open, and says so in `server_status` (`mode: "file"`,
+`problem: "No drawing is open ... start the server with --attach"`). To work on the drawing that is open in the app, give
+`--attach`, as in this `mcpServers` entry (the app must allow other programs to connect, [the setting](remote.md#the-setting)):
 
 ```json
 {

@@ -163,17 +163,76 @@
     </ItemGroup>
 
     <!--
-    System.Text.Json, the version OpenCAD2D.Mcp.exe runs on (the one ModelContextProtocol.Core 2.4.0 names). The self-contained
-    publish puts the app's own runtime pack (System.Text.Json 8.0, assembly version 8.0.0.0) in the folder first, and the
-    server's publish after it copies a file only when it is newer than the one there: when the pack's file was built later than
-    the package's, the 8.0 file stayed, and the server died at its start (FileNotFoundException, System.Text.Json 10.0.0.0).
-    With the app on the same version, the app's own publish takes the package's file, and the one folder holds one version both
-    programs run on. System.Text.Encodings.Web follows, as a dependency of this package. Keep it equal to the version the
-    ModelContextProtocol.Core package of OpenCAD2D.Mcp names (McpPublishedFolderTests reads both).
+    The versions OpenCAD2D.Mcp.exe runs on, for the three packages whose assemblies the app's own runtime pack has too:
+    System.Text.Json and System.Text.Encodings.Web 10.0.13 and System.Diagnostics.DiagnosticSource 10.0.14, which
+    ModelContextProtocol.Core 2.4.0 and its dependencies name. The self-contained publish puts the runtime pack's files (8.0,
+    assembly version 8.0.0.0) in the folder first, and the server's publish after it copies a file only when it is newer than
+    the one there: when the pack's file was built later than the package's, the 8.0 file stayed, and the server died at its
+    start (FileNotFoundException, "System.Text.Json 10.0.0.0" or "System.Diagnostics.DiagnosticSource 10.0.0.0"). With the app
+    on the same versions, its own publish takes the packages' files, and the one folder holds one version both programs run on.
+    Keep each equal to the version the server's deps.json names: McpPublishedFolderTests fails when a package of the server
+    that the runtime has too is not here at its version, and the task CheckSharedAssemblyVersions below fails the publish when a file
+    of the folder is of a lower assembly version than the server asks for.
   -->
     <ItemGroup>
         <PackageReference Include="System.Text.Json" Version="10.0.13" />
+        <PackageReference Include="System.Text.Encodings.Web" Version="10.0.13" />
+        <PackageReference Include="System.Diagnostics.DiagnosticSource" Version="10.0.14" />
     </ItemGroup>
+
+    <!--
+    Reads the assembly versions the deps.json of the server asks for (each "x.dll": { "assemblyVersion": ... }) and the
+    assembly version of the file of that name in the folder, and logs an error for each file that is lower or not there.
+  -->
+    <UsingTask
+        TaskName="CheckSharedAssemblyVersions"
+        TaskFactory="RoslynCodeTaskFactory"
+        AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll"
+    >
+        <ParameterGroup>
+            <DepsFile ParameterType="System.String" Required="true" />
+            <Folder ParameterType="System.String" Required="true" />
+        </ParameterGroup>
+        <Task>
+            <Using Namespace="System.IO" />
+            <Using Namespace="System.Reflection" />
+            <Using Namespace="System.Text.RegularExpressions" />
+            <Code Type="Fragment" Language="cs">
+                <![CDATA[
+                var asked = new System.Collections.Generic.SortedDictionary<string, Version>(StringComparer.OrdinalIgnoreCase);
+                foreach (Match match in Regex.Matches(
+                    File.ReadAllText(DepsFile),
+                    @"""([^""]+\.dll)""\s*:\s*\{\s*""assemblyVersion""\s*:\s*""([^""]+)"""))
+                {
+                    string name = Path.GetFileName(match.Groups[1].Value);
+                    Version version = Version.Parse(match.Groups[2].Value);
+                    Version before;
+                    if (!asked.TryGetValue(name, out before) || before < version)
+                    {
+                        asked[name] = version;
+                    }
+                }
+                foreach (var pair in asked)
+                {
+                    string path = Path.Combine(Folder, pair.Key);
+                    if (!File.Exists(path))
+                    {
+                        Log.LogError(pair.Key + " is not in " + Folder + ", and OpenCAD2D.Mcp needs " + pair.Value + ".");
+                        continue;
+                    }
+                    Version have = AssemblyName.GetAssemblyName(path).Version;
+                    if (have < pair.Value)
+                    {
+                        Log.LogError(
+                            pair.Key + " in " + Folder + " is version " + have + ", and OpenCAD2D.Mcp needs " + pair.Value
+                            + ": the app's runtime pack file was kept over the package's. Name the package in OpenCAD2D.App.csproj "
+                            + "at the version the server's deps.json gives.");
+                    }
+                }
+                ]]>
+            </Code>
+        </Task>
+    </UsingTask>
 
     <Target Name="PublishMcpServer" AfterTargets="Publish">
         <MSBuild
@@ -181,5 +240,6 @@
             Targets="Publish"
             Properties="PublishDir=$(PublishDir)"
         />
+        <CheckSharedAssemblyVersions DepsFile="$(PublishDir)OpenCAD2D.Mcp.deps.json" Folder="$(PublishDir)" />
     </Target>
 </Project>
