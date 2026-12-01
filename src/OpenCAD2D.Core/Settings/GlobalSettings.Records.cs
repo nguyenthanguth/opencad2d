@@ -492,7 +492,9 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Notes that a file was opened: it goes to the top of the files not pinned, or keeps its place where it is pinned, its
-        /// date the one given. Past <see cref="RecentFilesShown"/> files not pinned, the oldest are dropped.
+        /// date the one given. Past <see cref="RecentFilesShown"/> files not pinned, the oldest are dropped. A file noted at the
+        /// very instant of another not pinned (files opened within one tick of the clock) is given one tick more for each file
+        /// in its way, so that the file noted last stands above them, as the order opened.
         /// </summary>
         /// <param name="path">The full path of the file.</param>
         /// <param name="opened">When it was opened.</param>
@@ -506,6 +508,11 @@ namespace OpenCAD2D
             int index = IndexOfRecent(path);
             bool pinned = index >= 0 && _recent[index].IsPinned;
             var file = new GlobalRecentFile(path, opened, pinned);
+
+            while (!pinned && _recent.Where((f, i) => i != index && !f.IsPinned).Any(f => f.Opened == file.Opened))
+            {
+                file = new GlobalRecentFile(path, file.Opened.AddTicks(1), false);
+            }
 
             if (index >= 0)
             {

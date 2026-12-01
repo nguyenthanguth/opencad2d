@@ -4,6 +4,26 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Close Selected Drawings and Close All Other Drawings of the DRAWINGS list, answered Save, no longer change the
+  drawing shown. With a.dxf to d.dxf open, d.dxf shown and b.dxf and c.dxf changed, Close Selected on b and c saved them and
+  showed a.dxf; each save shows its drawing and nothing brought d.dxf back. The drawing shown is shown again after the saves,
+  whether they all succeeded or one failed (then none is closed, as before).
+- **FIXED.** The application menu has Drawing Utilities, as AutoCAD 2021's: Drawing Properties (DWGPROPS), Units (UNITS), Audit
+  (AUDIT), Status (STATUS), Purge (PURGE), Recover (RECOVER) and Open the Drawing Recovery Manager (DRAWINGRECOVERY); and New and
+  Open list Sheet Set (NEWSHEETSET, OPENSHEETSET) after Drawing. They are grey with no drawing open.
+- **FIXED.** New > Drawing, Open > Drawing (and the Open button of the quick access bar), Save As > Drawing Template and the keys
+  Ctrl+O, Ctrl+Shift+N (and the start screen's New from template) and Ctrl+Shift+S end the command running first, as AutoCAD's
+  `^C^C` macros do; with a LINE waiting at its next point, Select Template, the Open dialog and Save Drawing As each showed with the
+  LINE still going.
+- **FIXED.** The Redo button of the quick access bar is grey until a step has been undone, and Redo (the button or Ctrl+Y) with
+  nothing to redo no longer ends a running command: a LINE at its next point was cancelled and then "Nothing to redo" said. That
+  holds too after an undo once the LINE has drawn a segment: ending it would make a step that forgets the step undone, so Redo is
+  grey and leaves the LINE alone.
+- **FIXED.** Recent Documents lists files opened within one tick of the clock in the order they were opened, the last on top; they
+  were listed by name (f11.dxf below f10.dxf after twelve files opened in a row).
+- **FIXED.** The New buttons (the quick access bar's, the start screen's) say what they run: a drawing from the default template
+  (QNEW), not "an empty drawing (NEW)"; the guide and the doc of Ctrl+N say that AutoCAD's own Ctrl+N is NEW, which here is
+  Ctrl+Shift+N. The doc of the application menu now says that entries without a command here are left out, not shown grey.
 - **FIXED.** Annotate > Annotation Scaling: the split reads and runs what was picked, as AutoCAD's does. After the second item was
   picked the button still read "Add Current Scale" while it ran AIOBJECTSCALEREMOVE, so a press meant to add took the scale off
   the objects. The item is now "Delete Current Scale", AutoCAD's word, and the button reads it and runs it until Add Current

@@ -5475,7 +5475,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                     <Button
                         Style="{StaticResource GhFlatButton}"
                         Command="{Binding NewCommand}"
-                        ToolTip="New: an empty drawing (NEW)"
+                        ToolTip="New: a drawing from the default template (QNEW)"
                         Margin="0,0,10,0"
                         shell:WindowChrome.IsHitTestVisibleInChrome="True"
                     >
@@ -10101,7 +10101,7 @@ widths are those of the content: no panel has a floor of its own.
                             <!--
                     The start screen (design S1StartDxf): the app, Open, New, and Recent Documents as a list or as large pictures.
                     The button of a new document an extension offers shows only where one does; without, as OpenCAD2D, the
-                    third button is NEW with Ctrl+N. It is 760 wide, or as wide as the canvas where that is less, as with the
+                    third button is QNEW with Ctrl+N. It is 760 wide, or as wide as the canvas where that is less, as with the
                     panel of an extension at the left.
                     -->
                             <StackPanel
@@ -10137,7 +10137,7 @@ widths are those of the content: no panel has a floor of its own.
                                     <Button
                                         IsEnabled="True"
                                         Command="{Binding NewCommand}"
-                                        ToolTip="A new empty drawing (NEW)"
+                                        ToolTip="A new drawing from the default template (QNEW)"
                                     >
                                         <Button.Style>
                                             <Style TargetType="Button" BasedOn="{StaticResource SecondaryButton}">

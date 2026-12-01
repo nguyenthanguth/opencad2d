@@ -462,9 +462,9 @@ tab that shows only while a plugin has added a panel to it (see [Command plugins
 | Ctrl+O | opens a DWG or DXF (see [DWG files](#dwg-files)) |
 | Ctrl+W | switches selection cycling on and off, as AutoCAD 2021 |
 | Ctrl+S, Ctrl+Shift+S | saves, saves as |
-| Ctrl+N | runs the new document an extension offers (`MainViewModel.NewDocumentOffer`); where none does, as in OpenCAD2D, makes a new drawing (NEW) |
+| Ctrl+N | runs the new document an extension offers (`MainViewModel.NewDocumentOffer`); where none does, as in OpenCAD2D, makes a new drawing as QNEW does, from the default template of Global settings (AutoCAD's own Ctrl+N is NEW with Select Template, which is Ctrl+Shift+N here) |
 | Ctrl+Shift+N | starts a new drawing from a template: Select Template opened in the `DrawingTemplates` folder (see [Drawing templates](#drawing-templates)), with or without a drawing open |
-| Ctrl+Z, Ctrl+Y | undo, redo |
+| Ctrl+Z, Ctrl+Y | undo, redo; Redo with no step to redo leaves a command running alone (a LINE that has drawn a segment since an undo has made a step that forgets the steps undone, so Redo is grey then too), and the Redo button of the quick access bar is grey until a step has been undone |
 | Delete | erases the selection |
 | F2 | the text window (TEXTSCR): the command history as read-only text in a resizable window, with Copy; F2 or Esc inside it closes it |
 | F3, F7, F8, F9, F10, F11, F12 | OSNAP, GRID, ORTHO, SNAP, POLAR, OTRACK, DYN; each writes AutoCAD's line on the command line, `<Grid on>`, `<Ortho off>`, `<Object Snap Tracking on>`, `<Dynamic Input off>`, and ORTHO turned on turns POLAR off and POLAR turned on turns ORTHO off, as Ctrl+O and Ctrl+U do (AUTOSNAP 63 to 55 with ORTHOMODE 1); the status bar buttons do the same, and the ORTHO command turns POLAR off too, while a typed ORTHOMODE or AUTOSNAP leaves the other on, as AutoCAD 2021 does; the buttons' tooltips name the setting, its variable and its key ("Display grid (GRIDMODE, F7)") |
@@ -654,23 +654,26 @@ refused with `Requires an integer between 0 and 31.`
 ### The application menu and Recent Documents
 
 The OpenCAD2D mark at the top left (the application menu button) drops the application menu, as AutoCAD's: a search box for the commands (by name, then by description), then New, Open,
-Save, Save As, Import, Export, Print and Close, and Options and Exit at the foot. Resting the pointer on an item with ▸
+Save, Save As, Import, Export, Print, Drawing Utilities and Close, and Options and Exit at the foot. Entries of AutoCAD 2021's menu that have no command here are left out, not shown greyed. Resting the pointer on an item with ▸
 shows its list at the right; a click on the item runs the first entry of its list, and a click on Export runs EXPORTPDF.
 
 | Item | Entries |
 |---|---|
-| New | Drawing (NEW, Select Template); the entry of the new document an extension offers, where one does |
-| Open | Drawing (the Open dialog, Ctrl+O) |
+| New | Drawing (NEW, Select Template), Sheet Set (NEWSHEETSET); the entry of the new document an extension offers, where one does |
+| Open | Drawing (the Open dialog, Ctrl+O), Sheet Set (OPENSHEETSET) |
 | Save As | Drawing (SAVEAS), Drawing Template (SAVEAS with the template type chosen), Other Formats (EXPORT, as Export's) |
 | Import | Other Formats (IMPORT): AutoCAD 2021's PDF and DGN have no command here and are left out |
 | Export | DWF and DWFx (EXPORTDWF, EXPORTDWFX, which say there is no writer; the ribbon's Export DWF is greyed with that tooltip), PDF (EXPORTPDF), PNG, JPG and BMP (PNGOUT, JPGOUT, BMPOUT), Block or objects to a DXF (WBLOCK), Other Formats (EXPORT, which writes Bitmap, Metafile, Encapsulated PS, Block and DXX Extract); AutoCAD 2021's 3D DWF, DGN and FBX have no command here and are left out |
 | Print | Plot (PLOT), Batch Plot (PUBLISH), Plot Preview (PREVIEW), Page Setup (PAGESETUP), Manage Plot Styles (STYLESMANAGER) |
+| Drawing Utilities | Drawing Properties (DWGPROPS), Units (UNITS), Audit (AUDIT), Status (STATUS), Purge (PURGE), Recover (RECOVER), Open the Drawing Recovery Manager (DRAWINGRECOVERY); AutoCAD 2021's Recover with Xrefs has no command here and is left out; its Drawing Standards stands under Save As in AutoCAD and is the Standards keyword of SAVEAS here |
 | Close | Current Drawing (CLOSE), All Drawings |
+
+As AutoCAD's `^C^C` macros, every entry ends the command running first, a LINE waiting at its next point included; so do New › Drawing, Open › Drawing (and the quick access bar's Open) and Save As › Drawing Template, which only show a dialog, and the keys Ctrl+O, Ctrl+Shift+N (New from template, the start screen's button too) and Ctrl+Shift+S.
 
 With no item under the pointer, the right of the menu shows **Recent Documents**: the pinned files first in the order they
 were pinned, a rule, then the others by the date they were opened, newest first, 9 in all unless more are pinned. A file
 opened by any way (the Open dialog, a file dropped on the window, the app's command line, the lists themselves) goes to
-the top. The pin at the right of a row pins or unpins it. Resting the pointer on a name shows its preview picture, path,
+the top; files opened within the same tick of the clock keep the order they were opened in. The pin at the right of a row pins or unpins it. Resting the pointer on a name shows its preview picture, path,
 version, date and size: only the top of the file (for `$ACADVER`) and its end (for the THUMBNAILIMAGE section) are read,
 and only then, on a worker thread, so a list of large files, or of files on a slow share, shows at once and the picture
 comes when read. A file chosen that is no longer on the disk is taken off the list, the command line saying `Cannot find
@@ -918,7 +921,7 @@ With no drawing open the canvas shows the start screen: the name of the app, Ope
 Documents with the same files and pins as the application menu, under PINNED and RECENT headings, each row with its
 preview, folder and when it was opened (`today 09:14`, `yesterday 16:40`, `2026-10-30`); the two buttons at its top right
 show the files as a list or as large pictures. OpenCAD2D, which has no extension, offers `New ·
-Ctrl+N` (NEW), then `New from template · Ctrl+Shift+N` (Select Template in the `DrawingTemplates` folder), and says "Ctrl+O opens a DXF, Ctrl+N starts a new drawing." on the command line. An extension may offer a new
+Ctrl+N` (QNEW), then `New from template · Ctrl+Shift+N` (Select Template in the `DrawingTemplates` folder), and says "Ctrl+O opens a DXF, Ctrl+N starts a new drawing." on the command line. An extension may offer a new
 document of its own, a `CadNewDocumentOffer` (its menu name, button text, tooltip, start-screen line, welcome line and what
 running it does) returned by `CadWorkspaceExtension.NewDocumentOffer`: the start screen then adds its button and calls NEW
 "Blank drawing", the New entry of the application menu lists it, and Ctrl+N runs it. A host that makes model drawings offers "New

@@ -657,7 +657,9 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.DoesNotContain("not built", template.Description);
 
             // New › Drawing starts NEW's dialog: with none shown, the drawing QNEW makes.
-            AppMenuItemViewModel newDrawing = menu.Items.Single(i => i.Key == "new").Items.Single();
+            AppMenuItemViewModel newDrawing = menu
+                .Items.Single(i => i.Key == "new")
+                .Items.Single(i => i.Name == "Drawing");
             SelectTemplateViewModel shown = null;
             model.ShowSelectTemplate = dialog =>
             {

@@ -172,7 +172,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
         F5 (MERGED 2026-12-02; DECIDED: a height typed in TEXT then Esc keeps TEXTSIZE, as AutoCAD) U3 M1 Annotation Scaling split label follows the pick, M2 Text Height box is TEXTSIZE (undone, saved); L1,
            L4, L6 (the "or or" prompt).
         F6 (round 2 a7cc1e3a; merged with main 474f3273 (UCSICON doc conflict with F4 resolved), full check F6m running) U4 M1 Restore runs -VPORTS Toggle, M2 Model Viewports controls model space only; L1, L3.
-        F7 (DONE 03177c99; review: fix first (Redo during a group with edits, keyboard ^C^C, Drawing Standards docs), round 2 running; follow-up: RECOVER, DRAWINGRECOVERY, NEWSHEETSET, OPENSHEETSET with no drawing open, as AutoCAD) U6 M1 closing several drawings keeps the shown one; M2 Drawing Utilities and Sheet Set entries; L3-L6.
+        F7 (MERGED 2026-12-02; follow-up: RECOVER, DRAWINGRECOVERY, NEWSHEETSET, OPENSHEETSET with no drawing open, as AutoCAD) U6 M1 closing several drawings keeps the shown one; M2 Drawing Utilities and Sheet Set entries; L3-L6.
         F8 (MERGED 2026-12-02; later: CadFind.Replace public still replaces all; ribbon Set Current of a dim style discards overrides silently) U10 M2 style dialogs, BATTMAN and Find one undo step each, M3 New in Multileader/Table Style kept only on
            OK, M1 DIMSTYLE Override as AutoCAD's <style overrides>; L2-L4.
         Larger, for later (the maintainer's word): U7 M2 clickable prompt options, M3 toggle menus, M4 status
