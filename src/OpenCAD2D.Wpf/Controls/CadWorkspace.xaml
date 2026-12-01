@@ -2176,17 +2176,17 @@ shrink. The widths are those of the content: no panel has a floor of its own.
                                     <Button
                                         Style="{StaticResource SmallButton}"
                                         Tag="{StaticResource GhIconAttDisplay.Color}"
-                                        Content="Retain Attribute Display"
+                                        Content="{Binding Model.CurrentAttributeDisplay}"
                                         IsEnabled="{Binding Model.HasDocument}"
                                         Command="{Binding Model.StartCommandWithOptionCommand}"
-                                        CommandParameter="ATTDISP"
-                                        ToolTip="Attribute Display (ATTDISP): Normal, On, Off"
+                                        CommandParameter="{Binding Model.AttributeDisplayOption}"
+                                        ToolTip="Attribute Display (ATTDISP): the setting of the drawing (ATTMODE)"
                                     />
                                     <Button
                                         Style="{StaticResource SplitArrow}"
                                         IsEnabled="{Binding Model.HasDocument}"
                                         Click="OnRibbonMenu"
-                                        ToolTip="Attribute Display: Normal, On, Off"
+                                        ToolTip="Retain Attribute Display, Display All Attributes, Hide All Attributes"
                                     >
                                         <Path
                                             Data="M1 1 4 4 7 1"
@@ -2202,33 +2202,27 @@ shrink. The widths are those of the content: no panel has a floor of its own.
                                             >
                                                 <MenuItem
                                                     Style="{StaticResource GhMenuItem}"
-                                                    Header="Normal"
+                                                    Header="Retain Attribute Display"
                                                     Tag="{StaticResource GhIconAttDisplay.Color}"
-                                                    Click="OnSplitChoice"
-                                                    AutomationProperties.Name="Retain Attribute Display"
                                                     Command="{Binding Model.StartCommandWithOptionCommand}"
                                                     CommandParameter="ATTDISP Normal"
-                                                    ToolTip="Attribute Display, Normal (ATTDISP)"
+                                                    ToolTip="Retain Attribute Display (ATTDISP Normal)"
                                                 />
                                                 <MenuItem
                                                     Style="{StaticResource GhMenuItem}"
-                                                    Header="On"
+                                                    Header="Display All Attributes"
                                                     Tag="{StaticResource GhIconAttDisplay.Color}"
-                                                    Click="OnSplitChoice"
-                                                    AutomationProperties.Name="Retain Attribute Display"
                                                     Command="{Binding Model.StartCommandWithOptionCommand}"
                                                     CommandParameter="ATTDISP ON"
-                                                    ToolTip="Attribute Display, On (ATTDISP)"
+                                                    ToolTip="Display All Attributes (ATTDISP ON)"
                                                 />
                                                 <MenuItem
                                                     Style="{StaticResource GhMenuItem}"
-                                                    Header="Off"
+                                                    Header="Hide All Attributes"
                                                     Tag="{StaticResource GhIconAttDisplay.Color}"
-                                                    Click="OnSplitChoice"
-                                                    AutomationProperties.Name="Retain Attribute Display"
                                                     Command="{Binding Model.StartCommandWithOptionCommand}"
                                                     CommandParameter="ATTDISP OFF"
-                                                    ToolTip="Attribute Display, Off (ATTDISP)"
+                                                    ToolTip="Hide All Attributes (ATTDISP OFF)"
                                                 />
                                             </ContextMenu>
                                         </Button.ContextMenu>
@@ -2253,7 +2247,7 @@ shrink. The widths are those of the content: no panel has a floor of its own.
                                         IsEnabled="{Binding Model.HasDocument}"
                                         Command="{Binding OpenGalleryCommand}"
                                         AutomationProperties.Name="Insert gallery"
-                                        ToolTip="The blocks of the drawing; Recent Blocks, Blocks from Other Drawings"
+                                        ToolTip="The blocks of the drawing; Recent Blocks, Blocks from Libraries"
                                     >
                                         <Button.Content>
                                             <Grid>
@@ -2387,7 +2381,7 @@ shrink. The widths are those of the content: no panel has a floor of its own.
                                                                     />
                                                                     <Button
                                                                         Style="{StaticResource GalleryLine}"
-                                                                        Content="Blocks from Other Drawings…"
+                                                                        Content="Blocks from Libraries…"
                                                                         Tag="INSERT"
                                                                         Command="{Binding OpenPaletteCommand}"
                                                                         CommandParameter="Other drawing"
@@ -2529,7 +2523,7 @@ shrink. The widths are those of the content: no panel has a floor of its own.
                                                     Header="Write Block"
                                                     Tag="{StaticResource GhIconWriteBlock.Color}"
                                                     Click="OnSplitChoice"
-                                                    AutomationProperties.Name="Create&#10;Block"
+                                                    AutomationProperties.Name="Write&#10;Block"
                                                     Command="{Binding Model.StartCommandCommand}"
                                                     CommandParameter="WBLOCK"
                                                     ToolTip="Write Block (WBLOCK)"
@@ -2663,8 +2657,8 @@ shrink. The widths are those of the content: no panel has a floor of its own.
                                 Content="Clip"
                                 IsEnabled="{Binding Model.HasDocument}"
                                 Command="{Binding Model.StartCommandCommand}"
-                                CommandParameter="IMAGECLIP"
-                                ToolTip="Clip an image (IMAGECLIP); a DXF reference cannot be clipped yet"
+                                CommandParameter="CLIP"
+                                ToolTip="Clip a block or DXF reference, an image or a PDF underlay (CLIP)"
                             />
                             <Button
                                 Style="{StaticResource BigButton}"
@@ -2672,8 +2666,8 @@ shrink. The widths are those of the content: no panel has a floor of its own.
                                 Content="Adjust"
                                 IsEnabled="{Binding Model.HasDocument}"
                                 Command="{Binding Model.StartCommandCommand}"
-                                CommandParameter="PDFADJUST"
-                                ToolTip="Fade, contrast and monochrome of a PDF underlay (PDFADJUST)"
+                                CommandParameter="ADJUST"
+                                ToolTip="Brightness, contrast and fade of an image, fade, contrast and monochrome of a PDF underlay (ADJUST)"
                             />
                             <WrapPanel Style="{StaticResource SmallColumn}">
                                 <Button
@@ -2689,11 +2683,11 @@ shrink. The widths are those of the content: no panel has a floor of its own.
                                     <Button
                                         Style="{StaticResource SmallButton}"
                                         Tag="{StaticResource GhIconImageFrame.Color}"
-                                        Content="{Binding Model.CurrentImageFrame}"
+                                        Content="{Binding Model.CurrentFrame}"
                                         IsEnabled="{Binding Model.HasDocument}"
                                         Command="{Binding Model.StartCommandWithOptionCommand}"
-                                        CommandParameter="{Binding Model.ImageFrameOption}"
-                                        ToolTip="Image frames (IMAGEFRAME): the setting of the drawing"
+                                        CommandParameter="{Binding Model.FrameOption}"
+                                        ToolTip="Frames of images, PDF underlays and clipped references (FRAME): the setting of the drawing"
                                     />
                                     <Button
                                         Style="{StaticResource SplitArrow}"
@@ -2718,24 +2712,24 @@ shrink. The widths are those of the content: no panel has a floor of its own.
                                                     Header="Display and Plot Frames"
                                                     Tag="{StaticResource GhIconImageFrame.Color}"
                                                     Command="{Binding Model.StartCommandWithOptionCommand}"
-                                                    CommandParameter="IMAGEFRAME 1"
-                                                    ToolTip="Display and Plot Frames (IMAGEFRAME 1)"
+                                                    CommandParameter="FRAME 1"
+                                                    ToolTip="Display and Plot Frames (FRAME 1)"
                                                 />
                                                 <MenuItem
                                                     Style="{StaticResource GhMenuItem}"
                                                     Header="Display but Not Plot Frames"
                                                     Tag="{StaticResource GhIconImageFrame.Color}"
                                                     Command="{Binding Model.StartCommandWithOptionCommand}"
-                                                    CommandParameter="IMAGEFRAME 2"
-                                                    ToolTip="Display but Not Plot Frames (IMAGEFRAME 2)"
+                                                    CommandParameter="FRAME 2"
+                                                    ToolTip="Display but Not Plot Frames (FRAME 2)"
                                                 />
                                                 <MenuItem
                                                     Style="{StaticResource GhMenuItem}"
                                                     Header="Hide Frames"
                                                     Tag="{StaticResource GhIconImageFrame.Color}"
                                                     Command="{Binding Model.StartCommandWithOptionCommand}"
-                                                    CommandParameter="IMAGEFRAME 0"
-                                                    ToolTip="Hide Frames (IMAGEFRAME 0)"
+                                                    CommandParameter="FRAME 0"
+                                                    ToolTip="Hide Frames (FRAME 0)"
                                                 />
                                             </ContextMenu>
                                         </Button.ContextMenu>

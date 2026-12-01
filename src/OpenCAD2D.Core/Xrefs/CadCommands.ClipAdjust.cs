@@ -62,12 +62,10 @@ namespace OpenCAD2D
                 yield return prompt;
             }
 
-            if (c.Input.Kind != CadInputKind.Selection)
-            {
-                yield break;
-            }
-
-            IReadOnlyList<string> selected = c.Input.Handles ?? Array.Empty<string>();
+            IReadOnlyList<string> selected =
+                c.Input.Kind == CadInputKind.Selection
+                    ? c.Input.Handles ?? Array.Empty<string>()
+                    : Array.Empty<string>();
 
             if (selected.Count == 0)
             {

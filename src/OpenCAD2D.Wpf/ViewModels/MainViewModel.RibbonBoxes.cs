@@ -240,6 +240,34 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the line PDFOSNAP with the setting the drawing has, "PDFOSNAP 1": what the snap button runs, which sets it as it is.</summary>
         public string SnapToUnderlaysOption => "PDFOSNAP " + (IsSnapToUnderlaysOn ? "1" : "0");
 
+        /// <summary>
+        /// Gets the label of the Attribute Display split of Insert › Block, which reads the drawing's ATTMODE as AutoCAD's does:
+        /// Hide All Attributes (0), Retain Attribute Display (1) or Display All Attributes (2); null with no drawing.
+        /// </summary>
+        public string CurrentAttributeDisplay => _current == null ? null : AttributeDisplayNames[AttributeMode];
+
+        /// <summary>Gets the line ATTDISP with the setting the drawing has, "ATTDISP Normal", "ATTDISP ON" or "ATTDISP OFF": what the split's button runs.</summary>
+        public string AttributeDisplayOption =>
+            _current == null
+                ? null
+                : "ATTDISP "
+                    + (
+                        AttributeMode == 0 ? "OFF"
+                        : AttributeMode == 2 ? "ON"
+                        : "Normal"
+                    );
+
+        // The words of the Attribute Display split for ATTMODE 0, 1 and 2.
+        private static readonly string[] AttributeDisplayNames =
+        {
+            "Hide All Attributes",
+            "Retain Attribute Display",
+            "Display All Attributes",
+        };
+
+        private int AttributeMode =>
+            Math.Max(0, Math.Min(2, Convert.ToInt32(_current.Session.Editor.GetVariable("ATTMODE"))));
+
         private bool IsSnapToUnderlaysOn => _current != null && _current.Document.PdfOsnap;
 
         /// <summary>The words FIND's dialog is to open with, set while the Find Text box starts FIND; null for the dialog's own.</summary>
@@ -262,6 +290,10 @@ namespace OpenCAD2D.Wpf
             Raise(nameof(CurrentTextLayer));
             Raise(nameof(CurrentDimLayer));
             Raise(nameof(ImageFrameOption));
+            Raise(nameof(CurrentFrame));
+            Raise(nameof(FrameOption));
+            Raise(nameof(CurrentAttributeDisplay));
+            Raise(nameof(AttributeDisplayOption));
             Raise(nameof(SnapToUnderlaysLabel));
             Raise(nameof(SnapToUnderlaysOption));
         }

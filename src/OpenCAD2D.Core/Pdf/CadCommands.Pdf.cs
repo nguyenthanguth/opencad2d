@@ -92,14 +92,17 @@ namespace OpenCAD2D
                         {
                             DxfDatabase database = s.Document.Database;
                             int images = ImageFrameOf(database);
-                            return images == s.Document.PdfFrame && (!KeepsXclipFrame(database) || images == database.XclipFrame)
+                            return
+                                images == s.Document.PdfFrame
+                                && (!KeepsXclipFrame(database) || images == database.XclipFrame)
                                 ? images
                                 : 3;
                         },
                         (c, v) =>
                         {
-                            (ImageVariables(c.Database) ?? DxfRasterVariables.GetRasterVariables(c.Database)).ImageFrame =
-                                FrameSettingOf(v);
+                            (
+                                ImageVariables(c.Database) ?? DxfRasterVariables.GetRasterVariables(c.Database)
+                            ).ImageFrame = FrameSettingOf(v);
                             c.Document.PdfFrame = v;
 
                             if (KeepsXclipFrame(c.Database))

@@ -4,6 +4,26 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **NEW.** `CLIP` and `ADJUST`, which the Clip and Adjust buttons of the Insert tab's Reference panel run as AutoCAD 2021's do. CLIP
+  asks `Select Object to clip:` and hands the one object to XCLIP (a block or an external reference), IMAGECLIP (an image) or PDFCLIP
+  (a PDF underlay), `The object is ineligible for clipping.` for any other; before, the button ran IMAGECLIP and refused a block
+  reference or an underlay with `Object selected is not an image.` ADJUST asks `Select image or underlay:` and hands the selection
+  to IMAGEADJUST (its dialog) or PDFADJUST; before, the button ran PDFADJUST and refused an image.
+- **FIXED.** The frames split of the Insert tab ran IMAGEFRAME only, so Hide Frames left the frames of PDF underlays and of
+  clipped references shown and plotted. It runs `FRAME` as AutoCAD's does, which now sets IMAGEFRAME, PDFFRAME and XCLIPFRAME
+  together (`FRAME 0` makes the three 0) and reads 3 where they differ, the button then reading "Frames vary*".
+- **FIXED.** `PDFFRAME`, `PDFOSNAP` and `FRAME` are one undo step each, as AutoCAD's: U puts `PDFOSNAP 0` back to 1 (before, it
+  stayed 0 and U undid the step before).
+- **FIXED.** The Attribute Display control of Insert › Block (Block ▾) follows the drawing's ATTMODE, reading Retain Attribute
+  Display, Display All Attributes or Hide All Attributes, and runs `ATTDISP` with that setting; the button used to read Retain
+  Attribute Display whatever ATTMODE was and, before a choice, ran a bare ATTDISP that left its prompt waiting.
+- **FIXED.** The Create Block split of Insert › Block Definition reads Write Block after Write Block is chosen (it kept reading
+  Create Block while running WBLOCK).
+- **FIXED.** The launcher of Insert › Reference closes the External References palette where it is open, as AutoCAD's macro does
+  (it only brought it forward).
+- **CHANGED.** The lower line of Insert's block gallery reads "Blocks from Libraries…", the words of AutoCAD 2021's ribbon
+  (AcWindows resources), for "Blocks from Other Drawings…".
+
 - **NEW.** Four: Right and Four: Left in the View tab's Viewport Configuration list, tiled as AutoCAD 2021's ribbon tiles them
   (probed in accoreconsole with its own macro): the large tile three quarters wide on the left (Right) or the right (Left), the
   other three a quarter wide and a third high, the middle one current. `-VPORTS 4Right` and `-VPORTS 4Left` make them in one undo
