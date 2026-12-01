@@ -4,6 +4,19 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** The installed `OpenCAD2D.Mcp.exe` died at its start (`initialize: EOF`, `FileNotFoundException` for
+  `System.Text.Json, Version=10.0.0.0`, and in the same way for `System.Diagnostics.DiagnosticSource, Version=10.0.0.0`) when the
+  setup's runtime pack held a later-built 8.0 copy of one of them: the app's self-contained publish put the 8.0 files in the
+  folder, and the server's publish (which needs `System.Text.Json` and `System.Text.Encodings.Web` 10.0.13 and
+  `System.Diagnostics.DiagnosticSource` 10.0.14) copies a file only if it is newer than the one there. `OpenCAD2D.App` now names
+  the three packages at those versions, so its publish takes the packages' files and the one folder holds one version both
+  programs run on. The publish itself now fails, with the name of the file, when a file in the folder is of a lower assembly version
+  than the server's `deps.json` asks for (any library, not only these three); a test compares the packages the server needs with
+  the ones the app names and the runtime holds; and a step of the build workflow publishes the app and starts the server from the
+  folder, `initialize` and `tools/list`, with a time limit (`tools/installer/check-mcp-publish.py`).
+- **CHANGED.** `server_status` of a server started with no arguments (file mode, no drawing open), and every tool that finds no
+  drawing, now say how to work on the drawing open in the OpenCAD2D app: start the server with `--attach`. The guide lists the
+  five arguments and shows the `--attach` entry for a client's config.
 - **NEW.** The MCP tool `add_attribute_definition` takes `justify` (the list of `add_text`: `left`, `center`, `right`, `middle`,
   `TL` to `BR`) and `rotation` (degrees, counter-clockwise), as ATTDEF does. With `justify`, `at` is the point the words stand
   about: `MC` at the centre of a circle holds `1`, `10` and `A1'` of each insert centred on it, with no offset worked out by

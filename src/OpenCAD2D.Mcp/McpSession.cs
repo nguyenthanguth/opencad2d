@@ -184,7 +184,7 @@ namespace OpenCAD2D.Mcp
                 {
                     return _file
                         ?? throw new McpException(
-                            "No drawing is open: call open_drawing with a path, or new_drawing, first."
+                            "No drawing is open: call open_drawing with a path, or new_drawing, first. To work on the drawing open in the OpenCAD2D app instead, start the server with --attach."
                         );
                 }
 

@@ -28,7 +28,8 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
      U4 review DONE (U4.md: M1 Restore runs -VPORTS Restore not Toggle, M2 Model Viewports on a layout; L1-L6);
      U5 review DONE (U5.md: H1 Model of a new drawing plots 25.4 mm/unit not Fit; M1/M2 page setups and their
      space); U5 fixer DONE 66835aee (+ GeometryHelper fix/plotsettings-modeltype bb164030 in Lib, to merge into GH main first);
-     U5 review: fit once the core is on GH main; round 2 .claude/tmp/u5-round2-brief.txt queued for a coder slot; U6 review DONE (U6.md: M1 closing several drawings switches the shown one, M2 Drawing Utilities and Sheet Set
+     U5 round 2 DONE d8042513 + 5c5882a8 (2.2.0 overload kept); GeometryHelper 13.17.0 = 3a087e4b on its main, NOT pushed
+     or on NuGet yet (push + publish before the next OpenCAD2D release); U5 full check running; U6 review DONE (U6.md: M1 closing several drawings switches the shown one, M2 Drawing Utilities and Sheet Set
      entries missing from the application menu; L1-L7); U7 review DONE (U7.md: H1 Model annotation scale list holds only 1:1 in new drawings, M1 ORTHO/POLAR both on,
      M2 prompt options not clickable, M3 toggle menus, M4 missing status buttons; L1-L7); U8 review DONE (U8.md: H1 eight kinds show only General in Properties, M1-M4 rows missing, Layer manager acts on
      one of several chosen layers; L1-L7); U9 review DONE (U9.md: H1 eight kinds have no grips, M1 layout tab menu, M2 SPACETRANS item runs CHSPACE, M3 no
@@ -104,7 +105,8 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
       already done (run_plan fills $id.path inside arrays since 2.2.0: PlanRunner.Fill walks JsonArray), only the tool
       text does not say so; 3.4 is a new feature. Plan, each item a test red first, a review, a full check, a merge:
       M1 packaging and connection (branch mcp/M1, coder; DONE 7f16db2d, full check green but one Wpf flake
-      GripCtrlCycleCanvasTests passing alone; review: fix first, .claude/tmp/m1-fix-brief.txt, fixer running):
+      GripCtrlCycleCanvasTests passing alone; review fixes 73938eef; MERGED into main 2026-12-01; flaky under load, green alone: AutoCadReferencePictures2Tests,
+      RemoteServerRestartTests pipe 'Windows error 5'):
         1. 1.1 The setup's MCP server dies at initialize: the self-contained publish of the app puts the runtime pack's
            System.Text.Json and System.Text.Encodings.Web 8.0.0.0 in the folder the server's deps.json wants 10.0.0.0
            of (ModelContextProtocol.Core 2.4.0). Make the folder hold one version both programs run on (lead: the app
@@ -154,9 +156,9 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
       UI review fix queue (2026-12-01, all ten areas reviewed; a coder per item, then a review, a full check, a
       merge; Lows only where small; findings files .claude/tmp/review-ui/Un.md):
         F1 U5 round 2 (.claude/tmp/u5-round2-brief.txt: GeometryHelper 13.17.0 on its main, Lib, H1 flags, Publish).
-        F2 U7 H1 the Model annotation scale list holds only 1:1 (a new drawing gets AutoCAD's 17 scales); M1 ORTHO
+        F2 (running, ui/F2, coder) U7 H1 the Model annotation scale list holds only 1:1 (a new drawing gets AutoCAD's 17 scales); M1 ORTHO
            and POLAR exclude each other from the toggles; L1 "<Ortho on>" messages, L2 CANNOSCALE refusal words, L7.
-        F3 U8 H1 Properties rows for Point, Spline, Xline, Ray, 2D Solid, Wipeout, Leader, Table and ATTDEF Tag/Prompt;
+        F3 (running, ui/F3, coder) U8 H1 Properties rows for Point, Spline, Xline, Ray, 2D Solid, Wipeout, Leader, Table and ATTDEF Tag/Prompt;
            M3 rows that refuse every value; M4 Layer manager acts on every chosen layer; M1/M2 rows as far as small.
         F4 U9 H1 grips for ellipse, point, xline, ray, 2D solid, leader, multileader, wipeout (stretch/move at least);
            M2 Convert PS to MS runs SPACETRANS; L5.
