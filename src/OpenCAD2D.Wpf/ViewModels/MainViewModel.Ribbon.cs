@@ -202,6 +202,7 @@ namespace OpenCAD2D.Wpf
         private bool _ribbonShown = true;
         private int _newDrawings;
         private DelegateCommand _startCommandWithOptionCommand;
+        private DelegateCommand _startRepeatedCommand;
         private DelegateCommand _propertiesLauncherCommand;
 
         // The options a split button's choice gives the prompts that offer them, in order, as F for DRAWORDER's Front; empty for none.
@@ -292,6 +293,15 @@ namespace OpenCAD2D.Wpf
                     _ => HasDocument
                 )
             );
+
+        /// <summary>
+        /// Gets the command that starts the command named and starts it again each time it ends, until Esc, as the macros of
+        /// AutoCAD's buttons that begin with an asterisk do (<c>*^C^C_point</c> of Multiple Points): MULTIPLE answered with the
+        /// name. Three points typed after "POINT" make three points, and the fourth prompt waits for Esc.
+        /// </summary>
+        public ICommand StartRepeatedCommand =>
+            _startRepeatedCommand
+            ?? (_startRepeatedCommand = new DelegateCommand(p => StartRepeated(p as string), _ => HasDocument));
 
         /// <summary>
         /// Gets the command of the launcher of Home › Properties, as AutoCAD's macro: PROPERTIES where the palette is hidden,
@@ -410,6 +420,25 @@ namespace OpenCAD2D.Wpf
             {
                 Execute(words[i]);
             }
+        }
+
+        /// <summary>Starts a command and has it start again each time it ends until Esc, as MULTIPLE does; ending any command running first.</summary>
+        /// <param name="name">The name: POINT.</param>
+        internal void StartRepeated(string name)
+        {
+            string trimmed = name?.Trim();
+
+            if (_current == null || string.IsNullOrEmpty(trimmed) || RefusedWhileOpening(trimmed))
+            {
+                return;
+            }
+
+            AttachTiles(_current);
+            NoteCommandUsed(trimmed);
+            _current.Session.Start("MULTIPLE");
+            _current.Session.Feed(trimmed);
+            SyncHistory();
+            RunAfterCommand();
         }
 
         /// <summary>

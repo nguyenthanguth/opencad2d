@@ -641,31 +641,14 @@ namespace OpenCAD2D
 
         private static IEnumerable<CadPrompt> MLeader(CadCommandContext c)
         {
-            if (!HasMLeaderStyle(c.Database))
-            {
-                // A drawing that can hold multileaders is given Standard, as AutoCAD 2021's always has it.
-                if (string.CompareOrdinal(c.Database.Version ?? string.Empty, "AC1021") < 0)
-                {
-                    c.Write(
-                        "The drawing has no multileader style to draw in: one made by AutoCAD's MLEADERSTYLE is needed."
-                    );
-                    yield break;
-                }
+            bool needsStandard = !HasMLeaderStyle(c.Database);
 
-                c.Document.EnsureNamedObjectsDictionary();
-                c.Apply(
-                    new[]
-                    {
-                        new CadEditRecord(
-                            CadEditRecordKind.TableChanged,
-                            null,
-                            "New multileader style",
-                            null,
-                            "Standard"
-                        ),
-                    },
-                    s => CadMLeaderStyleEditor.MakeStandard(s.Database)
+            if (needsStandard && string.CompareOrdinal(c.Database.Version ?? string.Empty, "AC1021") < 0)
+            {
+                c.Write(
+                    "The drawing has no multileader style to draw in: one made by AutoCAD's MLEADERSTYLE is needed."
                 );
+                yield break;
             }
 
             // AutoCAD 2021's first prompt offers the order the parts are asked in and the options, Options being what Enter takes.
@@ -687,6 +670,26 @@ namespace OpenCAD2D
             if (!c.Input.IsPoint)
             {
                 yield break;
+            }
+
+            // A drawing that can hold multileaders is given Standard, as AutoCAD 2021's always has it: once the leader is begun, so
+            // that Esc at the first prompt leaves no undo step with a style nobody asked for.
+            if (needsStandard)
+            {
+                c.Document.EnsureNamedObjectsDictionary();
+                c.Apply(
+                    new[]
+                    {
+                        new CadEditRecord(
+                            CadEditRecordKind.TableChanged,
+                            null,
+                            "New multileader style",
+                            null,
+                            "Standard"
+                        ),
+                    },
+                    s => CadMLeaderStyleEditor.MakeStandard(s.Database)
+                );
             }
 
             GeoPoint2 arrow = c.Input.Point;

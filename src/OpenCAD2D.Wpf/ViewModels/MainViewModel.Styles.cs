@@ -263,18 +263,8 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         public string CurrentMLeaderStyle
         {
-            get
-            {
-                try
-                {
-                    return _current?.Document.Database.MLeaderstyle;
-                }
-                catch (Exception exception)
-                    when (exception is InvalidOperationException || exception is ArgumentException)
-                {
-                    return null;
-                }
-            }
+            // Standard where the drawing has none, as the list ticks it: a box showing nothing for a style the list shows is blank.
+            get => _current == null ? null : CadMLeaderStyleEditor.Current(_current.Document.Database);
             set
             {
                 // The box, its list replaced, clears its selection and pushes null in, and may push the style it already shows:
