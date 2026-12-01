@@ -12,6 +12,11 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   refuses the whole call and names it (`Sheet 3: the drawing has no layout named ...`). It answers the file and, for each page,
   the layout, the sheet in millimetres, the scale and the part of the drawing on it. It is written last in a plan and refused
   with `--read-only`, as `plot_pdf` is, and an attached server plots the app's drawing as it stands in its own process.
+- **NEW.** A Copy MCP Config button in the Manage tab (Applications, after Run Script) and the command MCPCONFIG, OpenCAD2D's own: they put on
+  the clipboard the `mcpServers` settings an AI client needs to drive the running app, the full path of the
+  `OpenCAD2D.Mcp.exe` beside `OpenCAD2D.exe` with `--attach`, and say `MCP config copied: paste it into your MCP client's
+  settings (mcpServers).` on the command line. It works with no drawing open, and says so and copies nothing where the server
+  is not beside the app. Colour icon `GhIconMcpConfig` (sheet, clip, plug).
 - **FIXED.** A new drawing's Model plots the display fitted to the sheet, as the Model of AutoCAD's acadiso.dwt does, not at 25.4 millimetres to the
   unit. The template gave Model the library's paper in inches and a scale of 1:1, so PLOT opened on Custom 25.4 mm = 1 unit and
   EXPORTPDF wrote a PDF with the same scale and no warning: a room 4000 by 3000 millimetres showed 16 by 11 units on the A3

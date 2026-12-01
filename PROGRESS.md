@@ -148,7 +148,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
       M5 "Copy MCP Config" in the app (the maintainer 2026-12-01; design first):
         9. Design: one button "Copy MCP Config" in the Manage tab's Applications panel of the app UI artifact
            (J3yNSVKeLNqd6aJnnVQMZ3), icon + tooltip, and the command-line message. DONE 2026-12-01 (artifact v239; spec .claude/tmp/design-M5/spec.md)
-        10. Code (branch ui/M5, coder, when a coder slot frees): the button runs a command (MCPCONFIG, OpenCAD2D's own)
+        10. Code (branch ui/M5; MERGED 2026-12-01; left: a clipboard write refused by another program still says "copied"): the button runs a command (MCPCONFIG, OpenCAD2D's own)
            that copies {"mcpServers": {"opencad2d": {"command": "<full path of OpenCAD2D.Mcp.exe beside the exe>",
            "args": ["--attach"]}}} to the clipboard and writes "MCP config copied: paste it into your MCP client's
            settings (mcpServers)." on the command line; mcp.md tells it. -> verify: window-free test with the app's
@@ -159,9 +159,10 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
       UI review fix queue (2026-12-01, all ten areas reviewed; a coder per item, then a review, a full check, a
       merge; Lows only where small; findings files .claude/tmp/review-ui/Un.md):
         F1 U5 round 2 (.claude/tmp/u5-round2-brief.txt: GeometryHelper 13.17.0 on its main, Lib, H1 flags, Publish).
-        F2 (running, ui/F2, coder) U7 H1 the Model annotation scale list holds only 1:1 (a new drawing gets AutoCAD's 17 scales); M1 ORTHO
+        F2 (DONE 19a8f6cc; review: fix first, round 2 .claude/tmp/f2-round2.txt running; DECIDED: a DXF with no $MEASUREMENT and metric INSUNITS gets
+           the metric list) U7 H1 the Model annotation scale list holds only 1:1 (a new drawing gets AutoCAD's 17 scales); M1 ORTHO
            and POLAR exclude each other from the toggles; L1 "<Ortho on>" messages, L2 CANNOSCALE refusal words, L7.
-        F3 (running, ui/F3, coder) U8 H1 Properties rows for Point, Spline, Xline, Ray, 2D Solid, Wipeout, Leader, Table and ATTDEF Tag/Prompt;
+        F3 (DONE 40c74566; review: fix first, round 2 .claude/tmp/f3-round2.txt queued) U8 H1 Properties rows for Point, Spline, Xline, Ray, 2D Solid, Wipeout, Leader, Table and ATTDEF Tag/Prompt;
            M3 rows that refuse every value; M4 Layer manager acts on every chosen layer; M1/M2 rows as far as small.
         F4 U9 H1 grips for ellipse, point, xline, ray, 2D solid, leader, multileader, wipeout (stretch/move at least);
            M2 Convert PS to MS runs SPACETRANS; L5.
