@@ -272,7 +272,7 @@ namespace OpenCAD2D.Wpf
     /// runs EXPORTPDF. Drawing Utilities lists Drawing Properties (DWGPROPS), Units (UNITS), Audit (AUDIT), Status (STATUS), Purge
     /// (PURGE), Recover (RECOVER) and Open the Drawing Recovery Manager (DRAWINGRECOVERY); New and Open list Sheet Set
     /// (NEWSHEETSET, OPENSHEETSET) after Drawing. Entries of AutoCAD's menu that have no command here (Import's PDF and DGN,
-    /// Export's 3D DWF, DGN and FBX, Publish, Recover with Xrefs, Drawing Standards, Manage Plotters) are left out, not listed
+    /// Export's 3D DWF, DGN and FBX, Publish, Recover with Xrefs, Manage Plotters; Drawing Standards stands under Save As in AutoCAD and is the Standards keyword of SAVEAS here) are left out, not listed
     /// greyed.
     /// </remarks>
     public sealed class AppMenuViewModel : ObservableObject
@@ -740,11 +740,7 @@ namespace OpenCAD2D.Wpf
                     "Drawing",
                     IconNew,
                     "A new drawing from a template chosen in Select Template, or with none (NEW)",
-                    () =>
-                    {
-                        model.CancelRunningCommand();
-                        model.NewDrawingChoosingTemplate();
-                    }
+                    () => model.NewDrawingChoosingTemplate()
                 ),
                 Entry(
                     "Sheet Set",

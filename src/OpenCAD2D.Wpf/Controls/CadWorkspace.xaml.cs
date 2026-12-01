@@ -461,7 +461,8 @@ namespace OpenCAD2D.Wpf
             }
             else if (modifiers == ModifierKeys.Control && key == Key.O)
             {
-                ShowOpenDialog();
+                // The Open request ends the command running, then the window shows the dialog.
+                _model.OpenCommand.Execute(null);
                 e.Handled = true;
             }
             else if (modifiers == ModifierKeys.Control && key == Key.N)
@@ -483,7 +484,7 @@ namespace OpenCAD2D.Wpf
             }
             else if (modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && key == Key.S)
             {
-                ShowSaveAsDialog();
+                _model.RequestSaveAs();
                 e.Handled = true;
             }
             else if (modifiers == ModifierKeys.Control && key == Key.Z && !inEditor)

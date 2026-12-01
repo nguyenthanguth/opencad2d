@@ -1456,6 +1456,18 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        /// <summary>Asks the window for the Save Drawing As dialog (Ctrl+Shift+S), ending the command running first, as SAVEAS's ^C^C does.</summary>
+        internal void RequestSaveAs()
+        {
+            if (_current == null)
+            {
+                return;
+            }
+
+            CancelRunningCommand();
+            SaveAsRequested?.Invoke(this, EventArgs.Empty);
+        }
+
         /// <summary>Starts a command by its name, as a button of the ribbon does, ending any command running first.</summary>
         /// <param name="name">The name: LINE, MOVE, DIMLINEAR.</param>
         public void StartCommand(string name)

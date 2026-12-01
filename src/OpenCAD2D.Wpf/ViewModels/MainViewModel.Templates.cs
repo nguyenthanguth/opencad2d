@@ -34,6 +34,8 @@ namespace OpenCAD2D.Wpf
         /// <returns>The document; null where the dialog was cancelled or the template could not be read.</returns>
         public CadDocument NewDrawingChoosingTemplate()
         {
+            CancelRunningCommand();
+
             if (ShowSelectTemplate == null)
             {
                 return NewDrawing();

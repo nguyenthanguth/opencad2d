@@ -3,9 +3,13 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Packaging;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading;
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Interop;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using Xunit;
@@ -335,6 +339,44 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void RedoWhereTheLineHasDrawnASegmentAfterAnUndo_DoesNotEndTheLine_AndTheButtonIsGrey()
+        {
+            MainViewModel model = Opened();
+            AddLine(model);
+            Assert.True(model.Undo());
+            Assert.True(model.RedoCommand.CanExecute(null));
+            model.Execute("LINE");
+            model.Execute("0,0");
+            model.Execute("70,0");
+            Assert.True(model.IsCommandRunning);
+
+            // The segment drawn is in the command's open group: ending it would forget the step undone.
+            Assert.False(model.RedoCommand.CanExecute(null));
+            Assert.False(model.Redo());
+
+            Assert.True(model.IsCommandRunning);
+            Assert.DoesNotContain(model.History, line => line.Contains("Nothing to redo"));
+            Assert.DoesNotContain(model.History, line => line.EndsWith("*Cancel*", StringComparison.Ordinal));
+        }
+
+        [Fact]
+        public void RedoWhereTheLineHasDrawnNothingYetAfterAnUndo_StillEndsTheLine_AndRedoes()
+        {
+            MainViewModel model = Opened();
+            AddLine(model);
+            int objects = model.Document.EntityCount;
+            Assert.True(model.Undo());
+            model.Execute("LINE");
+            Assert.True(model.IsCommandRunning);
+            Assert.True(model.RedoCommand.CanExecute(null));
+
+            Assert.True(model.Redo());
+
+            Assert.False(model.IsCommandRunning);
+            Assert.Equal(objects, model.Document.EntityCount);
+        }
+
+        [Fact]
         public void TheRedoButton_IsOnlyOnWhereThereIsAStepToRedo()
         {
             MainViewModel model = Opened();
@@ -360,6 +402,117 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.False(model.RedoCommand.CanExecute(null));
             model.Activate(model.FileRows.Single(r => r.Label != null && r.Label.StartsWith("room-")));
             Assert.True(model.RedoCommand.CanExecute(null));
+        }
+
+        [Fact]
+        public void NewFromTemplateCommand_EndsTheCommandRunningBeforeSelectTemplate()
+        {
+            MainViewModel model = Opened();
+            LineWaiting(model);
+            bool running = true;
+            model.ShowSelectTemplate = dialog =>
+            {
+                running = model.IsCommandRunning;
+                return false;
+            };
+
+            model.NewFromTemplateCommand.Execute(null);
+
+            Assert.False(running);
+        }
+
+        [Fact]
+        public void CtrlO_CtrlShiftS_AndCtrlShiftN_EndTheCommandRunningBeforeTheirDialogs()
+        {
+            OnSta(() =>
+            {
+                MainViewModel model = Opened();
+                var workspace = new CadWorkspace { DataContext = model };
+
+                using (
+                    var source = new HwndSource(
+                        new HwndSourceParameters("ReviewU6FixesTests")
+                        {
+                            ParentWindow = new IntPtr(-3),
+                            WindowStyle = 0,
+                            Width = 1600,
+                            Height = 960,
+                        }
+                    )
+                    {
+                        RootVisual = workspace,
+                    }
+                )
+                {
+                    try
+                    {
+                        Layout(workspace, 1600);
+
+                        // The workspace's own dialogs go: each request and Select Template is answered in code.
+                        LetGoOfTheRequests(model);
+                        bool openRunning = true;
+                        bool saveAsRunning = true;
+                        bool templateRunning = true;
+                        model.OpenRequested += (sender, e) => openRunning = model.IsCommandRunning;
+                        model.SaveAsRequested += (sender, e) => saveAsRunning = model.IsCommandRunning;
+                        model.ShowSelectTemplate = dialog =>
+                        {
+                            templateRunning = model.IsCommandRunning;
+                            return false;
+                        };
+
+                        LineWaiting(model);
+                        Assert.True(Press(workspace, source, Key.O, ModifierKeys.Control));
+                        Assert.False(openRunning);
+
+                        LineWaiting(model);
+                        Assert.True(Press(workspace, source, Key.S, ModifierKeys.Control | ModifierKeys.Shift));
+                        Assert.False(saveAsRunning);
+
+                        LineWaiting(model);
+                        Assert.True(Press(workspace, source, Key.N, ModifierKeys.Control | ModifierKeys.Shift));
+                        Assert.False(templateRunning);
+                    }
+                    finally
+                    {
+                        workspace.DrawingCanvas.Dispose();
+                    }
+                }
+            });
+        }
+
+        [DllImport("user32.dll")]
+        private static extern bool GetKeyboardState(byte[] keys);
+
+        [DllImport("user32.dll")]
+        private static extern bool SetKeyboardState(byte[] keys);
+
+        private static bool Press(CadWorkspace workspace, HwndSource source, Key key, ModifierKeys modifiers)
+        {
+            var state = new byte[256];
+            Assert.True(GetKeyboardState(state));
+            byte[] before = (byte[])state.Clone();
+
+            try
+            {
+                byte control = (modifiers & ModifierKeys.Control) != 0 ? (byte)0x80 : (byte)0;
+                byte shift = (modifiers & ModifierKeys.Shift) != 0 ? (byte)0x80 : (byte)0;
+                state[0x11] = state[0xA2] = control;
+                state[0x10] = state[0xA0] = shift;
+                Assert.True(SetKeyboardState(state));
+                Assert.Equal(modifiers, Keyboard.Modifiers);
+
+                var args = new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, key)
+                {
+                    RoutedEvent = Keyboard.PreviewKeyDownEvent,
+                };
+                workspace.RaiseEvent(args);
+                return args.Handled;
+            }
+            finally
+            {
+                SetKeyboardState(before);
+            }
         }
 
         // ---- L5: the New buttons name QNEW

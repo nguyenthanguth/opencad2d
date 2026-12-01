@@ -464,7 +464,7 @@ tab that shows only while a plugin has added a panel to it (see [Command plugins
 | Ctrl+S, Ctrl+Shift+S | saves, saves as |
 | Ctrl+N | runs the new document an extension offers (`MainViewModel.NewDocumentOffer`); where none does, as in OpenCAD2D, makes a new drawing as QNEW does, from the default template of Global settings (AutoCAD's own Ctrl+N is NEW with Select Template, which is Ctrl+Shift+N here) |
 | Ctrl+Shift+N | starts a new drawing from a template: Select Template opened in the `DrawingTemplates` folder (see [Drawing templates](#drawing-templates)), with or without a drawing open |
-| Ctrl+Z, Ctrl+Y | undo, redo; Redo with no step to redo leaves a command running alone, and the Redo button of the quick access bar is grey until a step has been undone |
+| Ctrl+Z, Ctrl+Y | undo, redo; Redo with no step to redo leaves a command running alone (a LINE that has drawn a segment since an undo has made a step that forgets the steps undone, so Redo is grey then too), and the Redo button of the quick access bar is grey until a step has been undone |
 | Delete | erases the selection |
 | F2 | the text window (TEXTSCR): the command history as read-only text in a resizable window, with Copy; F2 or Esc inside it closes it |
 | F3, F7, F8, F9, F10, F11, F12 | OSNAP, GRID, ORTHO, SNAP, POLAR, OTRACK, DYN; each writes AutoCAD's line on the command line, `<Grid on>`, `<Ortho off>`, `<Object Snap Tracking on>`, `<Dynamic Input off>`, and ORTHO turned on turns POLAR off and POLAR turned on turns ORTHO off, as Ctrl+O and Ctrl+U do (AUTOSNAP 63 to 55 with ORTHOMODE 1); the status bar buttons do the same, and the ORTHO command turns POLAR off too, while a typed ORTHOMODE or AUTOSNAP leaves the other on, as AutoCAD 2021 does; the buttons' tooltips name the setting, its variable and its key ("Display grid (GRIDMODE, F7)") |
@@ -665,10 +665,10 @@ shows its list at the right; a click on the item runs the first entry of its lis
 | Import | Other Formats (IMPORT): AutoCAD 2021's PDF and DGN have no command here and are left out |
 | Export | DWF and DWFx (EXPORTDWF, EXPORTDWFX, which say there is no writer; the ribbon's Export DWF is greyed with that tooltip), PDF (EXPORTPDF), PNG, JPG and BMP (PNGOUT, JPGOUT, BMPOUT), Block or objects to a DXF (WBLOCK), Other Formats (EXPORT, which writes Bitmap, Metafile, Encapsulated PS, Block and DXX Extract); AutoCAD 2021's 3D DWF, DGN and FBX have no command here and are left out |
 | Print | Plot (PLOT), Batch Plot (PUBLISH), Plot Preview (PREVIEW), Page Setup (PAGESETUP), Manage Plot Styles (STYLESMANAGER) |
-| Drawing Utilities | Drawing Properties (DWGPROPS), Units (UNITS), Audit (AUDIT), Status (STATUS), Purge (PURGE), Recover (RECOVER), Open the Drawing Recovery Manager (DRAWINGRECOVERY); AutoCAD 2021's Recover with Xrefs and Drawing Standards have no command here and are left out |
+| Drawing Utilities | Drawing Properties (DWGPROPS), Units (UNITS), Audit (AUDIT), Status (STATUS), Purge (PURGE), Recover (RECOVER), Open the Drawing Recovery Manager (DRAWINGRECOVERY); AutoCAD 2021's Recover with Xrefs has no command here and is left out; its Drawing Standards stands under Save As in AutoCAD and is the Standards keyword of SAVEAS here |
 | Close | Current Drawing (CLOSE), All Drawings |
 
-As AutoCAD's `^C^C` macros, every entry ends the command running first, a LINE waiting at its next point included; so do New › Drawing, Open › Drawing (and the quick access bar's Open) and Save As › Drawing Template, which only show a dialog.
+As AutoCAD's `^C^C` macros, every entry ends the command running first, a LINE waiting at its next point included; so do New › Drawing, Open › Drawing (and the quick access bar's Open) and Save As › Drawing Template, which only show a dialog, and the keys Ctrl+O, Ctrl+Shift+N (New from template, the start screen's button too) and Ctrl+Shift+S.
 
 With no item under the pointer, the right of the menu shows **Recent Documents**: the pinned files first in the order they
 were pinned, a rule, then the others by the date they were opened, newest first, 9 in all unless more are pinned. A file
