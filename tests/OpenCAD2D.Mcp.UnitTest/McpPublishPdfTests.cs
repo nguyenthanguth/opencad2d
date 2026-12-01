@@ -151,7 +151,18 @@ namespace OpenCAD2D.Mcp.UnitTest
             JsonNode answer = await bench.Call(
                 "publish_pdf",
                 ("path", path),
-                ("sheets", Sheets(new JsonObject { ["layout"] = "First" }, new JsonObject { ["layout"] = "second" }))
+                (
+                    "sheets",
+                    Sheets(
+                        new JsonObject { ["layout"] = "First" },
+                        new JsonObject
+                        {
+                            ["layout"] = "second",
+                            ["paper"] = "A4",
+                            ["scale"] = "1:2",
+                        }
+                    )
+                )
             );
 
             JsonArray pages = answer["pages"].AsArray();
@@ -165,6 +176,14 @@ namespace OpenCAD2D.Mcp.UnitTest
             Assert.Contains("ONSECOND", words[1]);
             Assert.DoesNotContain("ONFIRST", words[1]);
             Assert.Equal(2, PageSizes(path).Count);
+
+            // The first keeps the sheet and scale its setup has; the second is A4 at 1:2 for this publish alone.
+            Assert.Equal(420.0, (double)pages[0]["sheet"][0], 3);
+            Assert.Equal(297.0, (double)pages[0]["sheet"][1], 3);
+            Assert.Equal("1:1", (string)pages[0]["scale"]);
+            Assert.Equal(297.0, (double)pages[1]["sheet"][0], 3);
+            Assert.Equal(210.0, (double)pages[1]["sheet"][1], 3);
+            Assert.Equal("1:2", (string)pages[1]["scale"]);
         }
 
         [Fact]
@@ -221,17 +240,30 @@ namespace OpenCAD2D.Mcp.UnitTest
         }
 
         [Fact]
-        public async Task A_window_with_nothing_in_it_refuses_the_call_by_its_place_and_makes_no_file()
+        public async Task A_space_with_nothing_to_plot_refuses_the_call_by_its_place_and_makes_no_file_or_folder()
         {
             await using Bench bench = await Bench.Start("file");
-            await ThreeFrames(bench);
+            await bench.Call("create_layout", ("name", "Full"));
+            await bench.Add(
+                "add_text",
+                ("text", "ONFULL"),
+                ("at", new[] { 20.0, 100.0 }),
+                ("height", 5.0),
+                ("layout", "Full")
+            );
             string folder = Path.Combine(TestFolder.Make("publishempty"), "never");
             string path = Path.Combine(folder, "empty.pdf");
-            var empty = new JsonObject { ["layout"] = "Model", ["box"] = new JsonArray(0.0, 0.0, 1e-4, 1e-4) };
 
-            string refused = await bench.Fail("publish_pdf", ("path", path), ("sheets", Sheets(Frame(0), empty)));
+            // The model space holds nothing: the second sheet, with no box, has nothing to plot.
+            string refused = await bench.Fail(
+                "publish_pdf",
+                ("path", path),
+                ("sheets", Sheets(new JsonObject { ["layout"] = "Full" }, new JsonObject()))
+            );
 
             Assert.Contains("Sheet 2", refused);
+            Assert.Contains("Nothing to plot", refused);
+            Assert.False(File.Exists(path));
             Assert.False(Directory.Exists(folder));
         }
 

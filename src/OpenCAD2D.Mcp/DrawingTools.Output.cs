@@ -130,7 +130,7 @@ namespace OpenCAD2D.Mcp
             OpenWorld = false
         )]
         [Description(
-            "Plots several sheets to ONE PDF file of a page each, in the order given, as PUBLISH to a multi-sheet PDF does (1 to 100 sheets). Each sheet takes what plot_pdf takes: layout (or Model), box, paper, scale, fit, with the same meanings, and is plotted as plot_pdf plots it, a page of the size of its own sheet. Several sheets may be of one space: the frames KT-01 to KT-07 drawn side by side in one model space are seven sheets of [{\"box\": [...frame 1 with its margin...], \"scale\": \"1:100\", \"paper\": \"A3\"}, ...], each page holding only the words and lines of its own window. Every sheet is checked before any file or folder is made: a sheet that is wrong (a layout the drawing has not, a box that is no window, a scale with fit, a sheet the plotter does not list, a window with nothing in it) refuses the whole call, in words that name the sheet by its place. Answers the file and, for each page, its layout, sheet size in millimetres, scale and the part of the drawing on it. An attached server plots the app's drawing as it stands, changes not saved included, in its own process; the app is not touched. Written last in a plan, as plot_pdf is. Refused with --read-only."
+            "Plots several sheets to ONE PDF file of a page each, in the order given, as PUBLISH to a multi-sheet PDF does (1 to 100 sheets). Each sheet takes what plot_pdf takes: layout (or Model), box, paper, scale, fit, with the same meanings, and is plotted as plot_pdf plots it, a page of the size of its own sheet. Several sheets may be of one space: the frames KT-01 to KT-07 drawn side by side in one model space are seven sheets of [{\"box\": [...frame 1 with its margin...], \"scale\": \"1:100\", \"paper\": \"A3\"}, ...], each page holding only the words and lines of its own window. Every sheet is checked before any file or folder is made: a sheet that is wrong (a layout the drawing has not, a box that is no window, a scale with fit, a sheet the plotter does not list, a space with nothing to plot and no box given) refuses the whole call, in words that name the sheet by its place; a box over nothing plots a blank page, as plot_pdf does. Answers the file and, for each page, its layout, sheet size in millimetres, scale and the part of the drawing on it. An attached server plots the app's drawing as it stands, changes not saved included, in its own process; the app is not touched. Written last in a plan, as plot_pdf is. Refused with --read-only."
         )]
         public PublishResult PublishPdf(
             [Description("The PDF file to write; .pdf is added where there is no extension.")] string path,
@@ -192,16 +192,29 @@ namespace OpenCAD2D.Mcp
                 for (int i = 0; i < sheets.Length; i++)
                 {
                     PublishSheet sheet = sheets[i];
-                    CadSpace space = document.Spaces.First(s =>
+
+                    // A layout the app deleted between the check and the snapshot is refused as the check refuses it.
+                    CadSpace space = document.Spaces.FirstOrDefault(s =>
                         string.Equals(s.Name, checkedSheets[i].Space, StringComparison.OrdinalIgnoreCase)
-                    );
+                    )
+                        ?? throw new ArgumentException(
+                            "Sheet "
+                                + (i + 1).ToString(CultureInfo.InvariantCulture)
+                                + ": the drawing has no layout named "
+                                + checkedSheets[i].Space
+                                + "."
+                        );
                     DisplayBox? window = checkedSheets[i].Window;
                     list.AddSheet(
                         document,
                         space,
                         "Sheet " + (i + 1).ToString(CultureInfo.InvariantCulture),
                         settings =>
-                            CadPlot.Adjust(document, space, settings, sheet.Paper, sheet.Scale, sheet.Fit, window)
+                        {
+                            // The plotter first, as plot_pdf sets it: a page setup that names a raster device is put back on the PDF one before the sheet and scale are applied.
+                            settings.UseDevice(CadPlotSettings.PdfDevice);
+                            CadPlot.Adjust(document, space, settings, sheet.Paper, sheet.Scale, sheet.Fit, window);
+                        }
                     );
                 }
 
@@ -211,7 +224,7 @@ namespace OpenCAD2D.Mcp
                 {
                     if (steps[i].Skipped != null)
                     {
-                        // Refused before the file's folder is made: a window with nothing in it plots nothing.
+                        // Refused before the file's folder is made: a space with nothing to plot (and no box) plots nothing.
                         throw new ArgumentException(
                             "Sheet " + (i + 1).ToString(CultureInfo.InvariantCulture) + ": " + steps[i].Skipped
                         );
