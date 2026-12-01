@@ -13,8 +13,8 @@ namespace OpenCAD2D
     {
         /// <summary>
         /// CLIP: "Select Object to clip:", one pick, which goes to the clip command of its kind with its own prompts after the
-        /// pick: a block reference or an external reference to XCLIP, an image to IMAGECLIP, a PDF underlay to PDFCLIP. Any other
-        /// object is "The object is ineligible for clipping." and the command ends (a viewport is clipped by VPCLIP).
+        /// pick: a block reference or an external reference to XCLIP, an image to IMAGECLIP, a PDF underlay to PDFCLIP, a viewport to VPCLIP. Any other
+        /// object is "The object is ineligible for clipping." and the command ends.
         /// </summary>
         private static IEnumerable<CadPrompt> Clip(CadCommandContext c)
         {
@@ -30,6 +30,7 @@ namespace OpenCAD2D
                 picked is DxfPdfUnderlay ? PdfClip
                 : picked is DxfBlockReference ? XClip
                 : picked is DxfRasterImage && !(picked is DxfWipeout) ? ImageClip
+                : picked is DxfViewport ? ViewportClip
                 : (Func<CadCommandContext, IEnumerable<CadPrompt>>)null;
 
             if (clip == null)

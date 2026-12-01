@@ -279,5 +279,67 @@ namespace OpenCAD2D.UnitTest
             Assert.True(document.Undo());
             Assert.True(document.PdfOsnap);
         }
+
+        [Fact]
+        public void PdfFrameAndPdfOsnap_ChangeNothingOfTheDrawingsText_AndEachStepPutsItsValueBack()
+        {
+            CadDocument document = Room(out CadCommandSession session, out _, out _, out _, out _);
+            string text = document.Database.ToText();
+
+            Run(session, "PDFOSNAP", "0");
+            Run(session, "PDFFRAME", "0");
+
+            Assert.Equal(text, document.Database.ToText());
+            Assert.True(document.Undo());
+            Assert.Equal(1, document.PdfFrame);
+            Assert.False(document.PdfOsnap);
+            Assert.True(document.Undo());
+            Assert.True(document.PdfOsnap);
+            Assert.Equal(text, document.Database.ToText());
+            Assert.True(document.Redo());
+            Assert.True(document.Redo());
+            Assert.Equal(0, document.PdfFrame);
+            Assert.False(document.PdfOsnap);
+        }
+
+        [Fact]
+        public void Clip_SendsAViewportToVpclip_WithTheViewportPicked()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Run(session, "REC", P(0, 0), P(2000, 1000));
+            document.CurrentSpace = document.Spaces[1];
+            Run(session, "MV", P(10, 10), P(210, 110));
+            string handle = All<DxfViewport>(document.CurrentSpace).Last().Handle;
+
+            Run(session, "CLIP");
+            Assert.Equal("Select Object to clip:", session.PromptText);
+            Run(session, (object)new[] { handle });
+
+            Assert.StartsWith("Select clipping object or [Polygonal]", session.PromptText);
+            Run(session, Enter, P(30, 30), P(190, 30), P(110, 90), Enter);
+            Assert.False(session.IsRunning);
+            Assert.True(Entity<DxfViewport>(document, handle).NonRectClipOn);
+            Assert.Equal("CLIP", document.NextUndo.Name);
+            Assert.True(document.Undo());
+            Assert.False(Entity<DxfViewport>(document, handle).NonRectClipOn);
+        }
+
+        [Fact]
+        public void FrameOfADrawingOfR12_IsRefusedCleanly_AsImageframeIs()
+        {
+            var database = new DxfDatabase("AC1009");
+            CadDocument document = CadDocument.From(database, "r12.dxf");
+            CadCommandSession session = Session(document);
+            Assert.Null(database.NamedObjectsDictionary);
+
+            Run(session, "IMAGEFRAME", "0");
+            string said = session.History.Last(l => l.Contains("R12"));
+            Run(session, "FRAME", "0");
+
+            Assert.Equal(said, session.History.Last(l => l.Contains("R12")));
+            Assert.False(session.IsRunning);
+            Assert.Equal(1, document.PdfFrame);
+        }
     }
 }

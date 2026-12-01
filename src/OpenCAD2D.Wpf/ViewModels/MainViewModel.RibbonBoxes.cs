@@ -231,9 +231,6 @@ namespace OpenCAD2D.Wpf
                 })
             );
 
-        /// <summary>Gets the line IMAGEFRAME with the setting the drawing has, "IMAGEFRAME 1": what the frames button of Insert › Reference runs, which sets it as it is.</summary>
-        public string ImageFrameOption => "IMAGEFRAME " + ImageFrame.ToString(CultureInfo.InvariantCulture);
-
         /// <summary>Gets the label of the snap button of Insert › Reference: "Snap to Underlays ON" or "Snap to Underlays OFF", as PDFOSNAP is.</summary>
         public string SnapToUnderlaysLabel => "Snap to Underlays " + (IsSnapToUnderlaysOn ? "ON" : "OFF");
 
@@ -289,7 +286,6 @@ namespace OpenCAD2D.Wpf
         {
             Raise(nameof(CurrentTextLayer));
             Raise(nameof(CurrentDimLayer));
-            Raise(nameof(ImageFrameOption));
             Raise(nameof(CurrentFrame));
             Raise(nameof(FrameOption));
             Raise(nameof(CurrentAttributeDisplay));

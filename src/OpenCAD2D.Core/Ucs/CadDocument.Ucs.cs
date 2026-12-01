@@ -27,7 +27,7 @@ namespace OpenCAD2D
         /// Puts the systems back, or forward, as the records of a step say, where the step changed the drawing as well: the
         /// drawing read again for it does not hold them, as it holds the setting of a viewport (the steps of settings alone are
         /// put back by <see cref="MoveSettings"/>); so are the settings kept in memory, which no reading of the drawing brings
-        /// back: -XREF Unload, the viewport configurations, PDFFRAME and PDFOSNAP. The old values from the last record back, or the new ones from the
+        /// back: -XREF Unload, the viewport configurations and the PDFFRAME of a FRAME. The old values from the last record back, or the new ones from the
         /// first on.
         /// </summary>
         private void MoveUcs(IReadOnlyList<CadEditRecord> records, bool undo)
@@ -43,7 +43,6 @@ namespace OpenCAD2D
                         || record.Property == XrefUnloadProperty
                         || record.Property == VportsProperty
                         || record.Property == PdfFrameProperty
-                        || record.Property == PdfOsnapProperty
                     )
                 )
                 {

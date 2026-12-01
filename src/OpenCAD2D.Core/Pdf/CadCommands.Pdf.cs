@@ -56,9 +56,8 @@ namespace OpenCAD2D
                         (c, v) => c.Document.PdfFrame = v,
                         "PDFFRAME"
                     )
-                    .Recorded(CadEditRecordKind.TableChanged)
                     .KeptIn(CadVariableStorage.NotSaved)
-                    .AlsoRecording(PdfFrameRecord)
+                    .AlsoRecording(PdfFrameRecord, true)
             );
 
             // Whether object snaps find the geometry of PDF underlays; one undo step as well.
@@ -73,9 +72,8 @@ namespace OpenCAD2D
                         (c, v) => c.Document.PdfOsnap = v != 0,
                         "PDFOSNAP"
                     )
-                    .Recorded(CadEditRecordKind.TableChanged)
                     .KeptIn(CadVariableStorage.NotSaved)
-                    .AlsoRecording(PdfOsnapRecord)
+                    .AlsoRecording(PdfOsnapRecord, true)
             );
 
             // The frames of images, PDF underlays and clipped references set together: 0 none, 1 shown and plotted, 2 shown and
@@ -110,9 +108,11 @@ namespace OpenCAD2D
                                 c.Database.XclipFrame = v;
                             }
                         },
-                        "FRAME"
+                        "FRAME",
+                        ImageFrameRefused
                     )
                     .Recorded(CadEditRecordKind.TableChanged)
+                    .KeptIn(CadVariableStorage.NotSaved)
                     .AlsoRecording(PdfFrameRecord)
             );
         }

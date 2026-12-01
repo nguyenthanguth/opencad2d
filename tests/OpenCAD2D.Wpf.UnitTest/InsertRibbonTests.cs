@@ -228,6 +228,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                         ((b.CommandParameter as string) ?? string.Empty).StartsWith("FRAME", StringComparison.Ordinal)
                     );
                 Assert.True(frames.IsEnabled);
+                int xclipFrame = model.Document.Database.XclipFrame;
                 MenuItem Choice(string header) => MenuOf(SplitArrowOf(frames)).Single(i => (string)i.Header == header);
                 Assert.Equal(
                     new[] { "FRAME 1", "FRAME 2", "FRAME 0" },
@@ -248,7 +249,9 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Layout(workspace, 1600);
                 Assert.False(model.Document.Database.NamedObjectsDictionary.Contains("ACAD_IMAGE_VARS"));
                 Assert.Equal(1, model.Document.PdfFrame);
+                Assert.Equal(xclipFrame, model.Document.Database.XclipFrame);
                 Assert.NotEqual("Hide Frames", frames.Content);
+                Assert.Equal(model.CurrentFrame, frames.Content);
 
                 // An image attached: Display but Not Plot Frames sets 2 in all three.
                 string png = Path.Combine(Path.GetDirectoryName(model.Document.FileName), "logo.png");
@@ -283,6 +286,9 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.True(model.Undo());
                 Layout(workspace, 1600);
                 Assert.Equal("Frames vary*", frames.Content);
+                Assert.Equal(1, model.Document.PdfFrame);
+                Assert.Equal(2, model.Document.Database.XclipFrame);
+                Assert.Equal(DxfFrameSetting.ImageFrameOnNoPlot, ImageVariables(model).ImageFrame);
 
                 // The snap reads PDFOSNAP the same way: ON in the room, as AutoCAD starts it, OFF once chosen, and U puts it back.
                 Button snap = Descendants(strip)

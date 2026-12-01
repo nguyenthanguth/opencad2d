@@ -335,7 +335,7 @@ command is typed; the console does not clear it between lines as long as the lin
 
 ### The commands
 
-[`CadCommandRegistry.CreateDefault()`](xref:OpenCAD2D.CadCommandRegistry) makes the registry of 394 commands, named as AutoCAD names them, and of the system variables SETVAR sets:
+[`CadCommandRegistry.CreateDefault()`](xref:OpenCAD2D.CadCommandRegistry) makes the registry of 396 commands, named as AutoCAD names them, and of the system variables SETVAR sets:
 
 | Group | Commands |
 |---|---|
