@@ -1145,7 +1145,18 @@ current viewport. With no window to show the dialog VPORTS asks the same prompts
 viewport that stays current is the one AutoCAD keeps (probed in accoreconsole): the right half of 2
 Vertical, the top of 2 Horizontal, the big one of 3 Right, the lower right of 4; the new ones take the next free numbers
 (CVPORT 3, 4, 5). Every new viewport shows the whole of what the one split showed, its centre kept, fitted to its own shape:
-a view 100 wide and 100 high split by 2 Vertical on a square area is 100 wide and 200 high in each half. SIngle keeps the
+a view 100 wide and 100 high split by 2 Vertical on a square area is 100 wide and 200 high in each half. -VPORTS 4 makes four
+equal tiles and asks nothing more, as AutoCAD 2021's does. Four: Right and Four: Left, which AutoCAD offers in the ribbon and the
+dialog only, are made by the macro of AutoCAD's ribbon (`(ai_tiledvp 4 "_R")`: SIngle, 2, 2, Join, 3 Horizontal and the tile in the
+middle made current), run in accoreconsole from six starting states: the large tile is three quarters wide (Right: on the left,
+`0.0000,0.0000 0.7500,1.0000`; Left: on the right, `0.2500,0.0000 1.0000,1.0000`), the other three a quarter wide and a third high,
+and the middle one of them is current and listed first, then the top one, the large one and the bottom one, with the numbers
+AutoCAD gives (5, 2, 4, 3 from one viewport). The first prompt of -VPORTS takes `4Right` and `4Left` without showing them, so that
+the View tab's list can start them as `-VPORTS 4Right` and `-VPORTS 4Left`, the whole display re-tiled in one undo step, which
+Redo brings back with the middle tile current. Each item of that list runs `-VPORTS SI` first, as the macro does (so Two: Vertical
+from Four: Equal gives two tiles), the two one undo step; typed -VPORTS 2, 3 and 4 split the current viewport, as AutoCAD's
+command does. The Viewports dialog's Four: Right and Four: Left are as they were (the large half current, the other half in
+three), which awaits a check in AutoCAD's own dialog: its code is separate from the macro's. SIngle keeps the
 current viewport alone (nothing where it is alone already); Save asks `Enter name for new viewport configuration or [?]:`
 and, for a name in use, `Viewport configuration "A" already exists.  Replace it? <N>`; Restore asks `Enter name of viewport
 configuration to restore or [?]:` and says `Cannot find viewport configuration "NOPE".` before asking again; Delete takes

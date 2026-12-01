@@ -57,7 +57,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             "External References|EXTERNALREFERENCES",
         };
 
-        // What -VPORTS makes (SIngle, 2, 3 and 4 with their arrangements), in the order of the Viewports dialog's list.
+        // What -VPORTS makes (SIngle, 2, 3 and 4 with their arrangements, and 4Right and 4Left, the large viewport and three), in the order of the Viewports dialog's list.
         private static readonly string[] Layouts =
         {
             "Single",
@@ -70,6 +70,8 @@ namespace OpenCAD2D.Wpf.UnitTest
             "Three: Vertical",
             "Three: Horizontal",
             "Four: Equal",
+            "Four: Right",
+            "Four: Left",
         };
 
         #region The panels, their order and their small parts

@@ -22,6 +22,15 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 - **FIXED.** An MLEADER ended with Esc at its first prompt, in a drawing with no multileader style, left an undo step that made
   the Standard style (a following U answered `MLEADER` and changed nothing seen). The style is made once the first point is
   given, in the step of the leader. The multileader style box takes Standard from the style editor, as the table style box does.
+- **NEW.** Four: Right and Four: Left in the View tab's Viewport Configuration list, tiled as AutoCAD 2021's ribbon tiles them
+  (probed in accoreconsole with its own macro): the large tile three quarters wide on the left (Right) or the right (Left), the
+  other three a quarter wide and a third high, the middle one current. `-VPORTS 4Right` and `-VPORTS 4Left` make them in one undo
+  step (AutoCAD's own `-VPORTS 4` still makes four equal tiles and asks nothing more).
+  The list's items now begin with `-VPORTS SI`, as AutoCAD's ribbon macro does, so each makes its configuration of the whole
+  display (Two: Vertical from Four: Equal gives two tiles, not a split of the current one), the two one undo step; typed
+  `-VPORTS 2`, `3` and `4` still split the current viewport.
+- **NEW.** Each item of the Viewport Configuration list shows a 24-pixel picture of its tiles before its name, as AutoCAD 2021's
+  list does: vector geometry, tiles filled #4A5361 with a pixel edge #C9D1DB.
 - **FIXED.** Clicking from tile to tile of model space (VPORTS) changed their zooms: the canvas kept the zoom of the tile it
   left while it was laid over the next one, which has another shape, so each click scaled the height of the tile it came to
   (a tile 120 units high showed 60 after the click), and the label of the current tile turned `[Model]`. Each tile now keeps
