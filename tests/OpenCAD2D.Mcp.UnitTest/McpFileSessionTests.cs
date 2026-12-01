@@ -131,6 +131,7 @@ namespace OpenCAD2D.Mcp.UnitTest
                 "open_drawing",
                 "overlaps",
                 "plot_pdf",
+                "publish_pdf",
                 "purge",
                 "query_entities",
                 "redo",

@@ -174,6 +174,38 @@ namespace OpenCAD2D
             return sheet;
         }
 
+        /// <summary>
+        /// Adds a sheet of a space of a drawing, whether the drawing has a file or not, under a name of the caller's and with a
+        /// change to its settings. The same space may be added more than once, each time plotted its own way (a window, a sheet
+        /// or a scale of its own): three frames of one model space are three sheets.
+        /// </summary>
+        /// <param name="document">The drawing, plotted as it stands.</param>
+        /// <param name="space">The space of that drawing.</param>
+        /// <param name="name">The name in the list; another sheet's name already in the list makes it <c>name (2)</c>.</param>
+        /// <param name="adjust">What is changed in the settings the page setup gives, each time <see cref="Plan"/> reads them; null for none.</param>
+        /// <returns>The sheet, last in the list.</returns>
+        internal CadPublishSheet AddSheet(
+            CadDocument document,
+            CadSpace space,
+            string name,
+            Action<CadPlotSettings> adjust
+        )
+        {
+            var sheet = new CadPublishSheet(
+                UniqueName(name),
+                document.HasFile ? document.FileName : string.Empty,
+                space.Name
+            )
+            {
+                Document = document,
+                Space = space,
+                Status = CadPublishSheet.Loaded,
+                Adjust = adjust,
+            };
+            _sheets.Add(sheet);
+            return sheet;
+        }
+
         /// <summary>The drawing of a file as the list holds it (the open one, or one read once), null where it is not there or cannot be read.</summary>
         internal CadDocument DrawingOf(string path) => DocumentOf(path, out _, out _);
 
@@ -737,6 +769,8 @@ namespace OpenCAD2D
                     step.Skipped = sheet.Status;
                     continue;
                 }
+
+                sheet.Adjust?.Invoke(settings);
 
                 settings.PlotStamp = PlotStamp?.Clone();
                 settings.PdfShx = PdfShx;
