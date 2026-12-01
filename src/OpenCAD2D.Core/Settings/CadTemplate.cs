@@ -72,6 +72,7 @@ namespace OpenCAD2D
             Pin(database, "$DIMTXSTY", 7, "Standard");
             Pin(database, "$DIMSTYLE", 2, DimensionStyle);
             UseMillimetreSheet(database);
+            CadAnnotationScale.EnsureList(database);
             return database;
         }
 
@@ -159,6 +160,7 @@ namespace OpenCAD2D
             Pin(database, "$DIMTXSTY", 7, "Standard");
             database.SetDimstyleData(database.DimStyleTable["Standard"]);
             database.Dimstyle = "Standard";
+            CadAnnotationScale.EnsureList(database);
             return database;
         }
 
@@ -224,6 +226,7 @@ namespace OpenCAD2D
             AddSampleDimensionStyles(database);
             AddSampleMultileaderStyles(database);
             SetUpSampleLayout(database);
+            CadAnnotationScale.EnsureList(database);
             return database;
         }
 

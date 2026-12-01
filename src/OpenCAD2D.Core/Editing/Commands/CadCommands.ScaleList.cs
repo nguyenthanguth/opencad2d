@@ -247,7 +247,7 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Reset of -SCALELISTEDIT: every scale in no use taken out, and the default scales the list lacks added after those
-        /// kept, the metric or the imperial ones as the drawing's MEASUREMENT asks (<see cref="DefaultScales"/>).
+        /// kept, the metric or the imperial ones as the drawing asks (<see cref="DefaultScales"/>).
         /// </summary>
         private static void ResetScales(CadEditScope s)
         {
@@ -278,13 +278,54 @@ namespace OpenCAD2D
         /// The default list of scales Reset puts back, as AutoCAD 2021's console resets it: the 17 metric scales 1:1 to 100:1,
         /// or, where the drawing's header has MEASUREMENT 0 (imperial), 1:1 and the 16 imperial ones from 1/128" = 1'-0" (0.0078125 to
         /// 12) to 1'-0" = 1'-0" (12 to 12). A drawing with no MEASUREMENT in its header takes the imperial list, as AutoCAD 2021
-        /// reads such a header as MEASUREMENT 0.
+        /// reads such a header as MEASUREMENT 0, unless its header has an INSUNITS that is a metric unit (millimetres, centimetres, metres,
+        /// kilometres and the other metric ones), which takes the metric list: a drawing in millimetres from a program that
+        /// writes no MEASUREMENT gets the scales it works in. Such a drawing keeps MEASUREMENT 0, and with it the imperial hatch
+        /// and linetype files; only its list of scales is the metric one.
         /// </summary>
         internal static List<CadScaleListRow> DefaultScales(DxfDatabase database) =>
-            database != null
-            && (database.GetHeader("$MEASUREMENT") == null || database.Measurement == DxfMeasurementValue.English)
-                ? ImperialScales()
-                : MetricScales();
+            database == null || WantsMetricScales(database) ? MetricScales() : ImperialScales();
+
+        /// <summary>Whether the default list of a drawing is the metric one: MEASUREMENT 1, or none in the header (or the 0 the window wrote for its silence) and a metric INSUNITS.</summary>
+        private static bool WantsMetricScales(DxfDatabase database)
+        {
+            bool written = database.GetHeader("$MEASUREMENT") != null;
+
+            if (written && database.Measurement == DxfMeasurementValue.Metric)
+            {
+                return true;
+            }
+
+            // A header with no INSUNITS is unitless to AutoCAD, though the library reads it as millimetres.
+            return (!written || CadHeaderDefaults.MeasurementWasLeftOut(database))
+                && database.GetHeader("$INSUNITS") != null
+                && IsMetricUnit(database.Insunits);
+        }
+
+        /// <summary>Whether an INSUNITS value is a metric unit: millimetres, centimetres, metres, kilometres and the other SI ones, not inches, feet, miles, yards, the US survey units or none.</summary>
+        private static bool IsMetricUnit(DxfUnits units)
+        {
+            switch (units)
+            {
+                case DxfUnits.Millimeters:
+                case DxfUnits.Centimeters:
+                case DxfUnits.Meters:
+                case DxfUnits.Kilometers:
+                case DxfUnits.Angstroms:
+                case DxfUnits.Nanometers:
+                case DxfUnits.Microns:
+                case DxfUnits.Decimeters:
+                case DxfUnits.Dekameters:
+                case DxfUnits.Hectometers:
+                case DxfUnits.Gigameters:
+                case DxfUnits.Astronomical:
+                case DxfUnits.LightYears:
+                case DxfUnits.Parsecs:
+                    return true;
+                default:
+                    return false;
+            }
+        }
 
         /// <summary>The 17 metric scales Reset's Metric scales puts back: 1:1, 1:2, 1:4, 1:5, 1:8, 1:10, 1:16, 1:20, 1:30, 1:40, 1:50, 1:100, 2:1, 4:1, 8:1, 10:1 and 100:1.</summary>
         internal static List<CadScaleListRow> MetricScales()
@@ -564,6 +605,19 @@ namespace OpenCAD2D
 
         private static DxfObjectContextCollection ScaleList(DxfDatabase database) =>
             database.ObjectContextManager.GetContextCollection("ACDB_ANNOTATIONSCALES");
+
+        /// <summary>The names of the drawing's annotation scales in the order of its list, as the status bar offers them; the current one alone where the list holds none.</summary>
+        internal static IReadOnlyList<string> ScaleNames(DxfDatabase database)
+        {
+            var names = Scales(database).Select(s => s.Name).ToList();
+
+            if (names.Count == 0)
+            {
+                names.Add(database.Cannoscale);
+            }
+
+            return names;
+        }
 
         private static List<DxfAnnotationScale> Scales(DxfDatabase database)
         {

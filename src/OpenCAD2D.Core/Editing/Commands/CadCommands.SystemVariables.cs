@@ -1001,7 +1001,10 @@ namespace OpenCAD2D
             return result.Succeeded ? null : result.Message;
         }
 
-        /// <summary>CANNOSCALE: a scale of the drawing's list made the annotation scale of model space, one undo step.</summary>
+        /// <summary>
+        /// CANNOSCALE: a scale of the drawing's list made the annotation scale of model space, one undo step; a name the list does
+        /// not hold is written off with AutoCAD's "Cannot set CANNOSCALE to that value." and "*Invalid*".
+        /// </summary>
         private static string CurrentAnnotationScale(CadCommandContext c, string typed)
         {
             string old = c.Database.Cannoscale;
@@ -1009,6 +1012,13 @@ namespace OpenCAD2D
             if (string.Equals(old, typed, StringComparison.Ordinal))
             {
                 return null;
+            }
+
+            // A name the drawing's list does not hold is refused as AutoCAD refuses it, not with the library's exception text.
+            if (ScaleNamed(c.Database, typed) == null)
+            {
+                c.Write("Cannot set CANNOSCALE to that value.");
+                return "*Invalid*";
             }
 
             CadEditResult result = c.Apply(

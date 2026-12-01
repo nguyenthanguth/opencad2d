@@ -182,9 +182,48 @@ namespace OpenCAD2D.Wpf
             return name;
         }
 
-        /// <summary>Deletes the chosen layer, as AutoCAD deletes one nothing uses.</summary>
-        /// <returns>Whether it was deleted; why not is said on the command line.</returns>
-        public bool Delete() => _selected != null && Done(CadLayerEditor.Delete(Document, _selected.Name));
+        /// <summary>
+        /// Deletes the chosen layer, as AutoCAD deletes one nothing uses; with several rows chosen, every one of them that can be
+        /// deleted, as one undo step, each one that cannot said on the command line with its reason.
+        /// </summary>
+        /// <returns>Whether every layer was deleted; why not is said on the command line.</returns>
+        public bool Delete() => _selected != null && Each(_selected, name => CadLayerEditor.Delete(Document, name));
+
+        /// <summary>
+        /// Makes a change of a row's layer as AutoCAD's Layer Properties Manager does: of every layer chosen where the row is among
+        /// them, as one undo step, else of the layer of the row alone. Each refusal is said on the command line; the others are made.
+        /// </summary>
+        /// <param name="row">The row clicked or edited.</param>
+        /// <param name="change">What changes one layer, given its name.</param>
+        /// <returns>Whether every change was made.</returns>
+        internal bool Each(LayerRowViewModel row, Func<string, CadEditResult> change)
+        {
+            List<string> names = row.IsChosen
+                ? Rows.Where(r => r.IsChosen).Select(r => r.Name).ToList()
+                : new List<string>();
+
+            if (names.Count < 2)
+            {
+                return Done(change(row.Name));
+            }
+
+            bool all = true;
+            Document.BeginGroup("LAYER");
+
+            try
+            {
+                foreach (string name in names)
+                {
+                    all &= Done(change(name));
+                }
+            }
+            finally
+            {
+                Document.EndGroup();
+            }
+
+            return all;
+        }
 
         /// <summary>Gets the command of Rename Layer and F2: the name cell of the chosen layer opened, greyed for layer 0 and a layer of an xref.</summary>
         public ICommand RenameCommand { get; }
@@ -428,7 +467,7 @@ namespace OpenCAD2D.Wpf
 
             if (PickColor != null && PickColor(dialog) && !dialog.Color.Equals(row.Color))
             {
-                Done(CadLayerEditor.SetColor(Document, row.Name, dialog.Color));
+                Each(row, name => CadLayerEditor.SetColor(Document, name, dialog.Color));
             }
         }
 
@@ -443,7 +482,7 @@ namespace OpenCAD2D.Wpf
                 && !string.Equals(dialog.Linetype, row.Linetype, StringComparison.OrdinalIgnoreCase)
             )
             {
-                Done(CadLayerEditor.SetLinetype(Document, row.Name, dialog.Linetype));
+                Each(row, name => CadLayerEditor.SetLinetype(Document, name, dialog.Linetype));
             }
         }
 
@@ -536,7 +575,8 @@ namespace OpenCAD2D.Wpf
             get => _layer.IsOn;
             set =>
                 Change(
-                    value != _layer.IsOn && _owner.Done(CadLayerEditor.SetOn(_owner.Document, Name, value)),
+                    value != _layer.IsOn
+                        && _owner.Each(this, name => CadLayerEditor.SetOn(_owner.Document, name, value)),
                     nameof(IsOn)
                 );
         }
@@ -547,7 +587,8 @@ namespace OpenCAD2D.Wpf
             get => _layer.IsFrozen;
             set =>
                 Change(
-                    value != _layer.IsFrozen && _owner.Done(CadLayerEditor.SetFrozen(_owner.Document, Name, value)),
+                    value != _layer.IsFrozen
+                        && _owner.Each(this, name => CadLayerEditor.SetFrozen(_owner.Document, name, value)),
                     nameof(IsFrozen)
                 );
         }
@@ -558,7 +599,8 @@ namespace OpenCAD2D.Wpf
             get => _layer.IsLocked;
             set =>
                 Change(
-                    value != _layer.IsLocked && _owner.Done(CadLayerEditor.SetLocked(_owner.Document, Name, value)),
+                    value != _layer.IsLocked
+                        && _owner.Each(this, name => CadLayerEditor.SetLocked(_owner.Document, name, value)),
                     nameof(IsLocked)
                 );
         }
@@ -606,7 +648,8 @@ namespace OpenCAD2D.Wpf
                 }
 
                 Change(
-                    index != _colorIndex && _owner.Done(CadLayerEditor.SetColor(_owner.Document, Name, index)),
+                    index != _colorIndex
+                        && _owner.Each(this, name => CadLayerEditor.SetColor(_owner.Document, name, index)),
                     nameof(ColorName)
                 );
             }
@@ -640,7 +683,7 @@ namespace OpenCAD2D.Wpf
                 string wanted = (value ?? string.Empty).Trim();
                 bool same = string.Equals(wanted, _layer.Linetype, StringComparison.OrdinalIgnoreCase);
                 Change(
-                    !same && _owner.Done(CadLayerEditor.SetLinetype(_owner.Document, Name, wanted)),
+                    !same && _owner.Each(this, name => CadLayerEditor.SetLinetype(_owner.Document, name, wanted)),
                     nameof(Linetype)
                 );
             }
@@ -678,7 +721,8 @@ namespace OpenCAD2D.Wpf
                 }
 
                 Change(
-                    weight != _weight && _owner.Done(CadLayerEditor.SetLineWeight(_owner.Document, Name, weight)),
+                    weight != _weight
+                        && _owner.Each(this, name => CadLayerEditor.SetLineWeight(_owner.Document, name, weight)),
                     nameof(Weight)
                 );
             }
