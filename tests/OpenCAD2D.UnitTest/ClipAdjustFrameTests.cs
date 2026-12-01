@@ -328,16 +328,19 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void FrameOfADrawingOfR12_IsRefusedCleanly_AsImageframeIs()
         {
-            var database = new DxfDatabase("AC1009");
+            var database = DxfDatabase.Parse(
+                "  0\nSECTION\n  2\nHEADER\n  9\n$ACADVER\n  1\nAC1009\n  0\nENDSEC\n  0\nSECTION\n  2\nENTITIES\n  0\nENDSEC\n  0\nEOF\n"
+            );
             CadDocument document = CadDocument.From(database, "r12.dxf");
             CadCommandSession session = Session(document);
             Assert.Null(database.NamedObjectsDictionary);
 
             Run(session, "IMAGEFRAME", "0");
             string said = session.History.Last(l => l.Contains("R12"));
+            int refusals = session.History.Count(l => l == said);
             Run(session, "FRAME", "0");
 
-            Assert.Equal(said, session.History.Last(l => l.Contains("R12")));
+            Assert.Equal(refusals + 1, session.History.Count(l => l == said));
             Assert.False(session.IsRunning);
             Assert.Equal(1, document.PdfFrame);
         }

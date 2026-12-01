@@ -1292,8 +1292,8 @@ namespace OpenCAD2D
             );
             c.Apply(
                 also == null ? new[] { main }
-                : _alsoAlone ? new[] { also }
-                : new[] { main, also },
+                    : _alsoAlone ? new[] { also }
+                    : new[] { main, also },
                 s => set()
             );
         }

@@ -7962,7 +7962,7 @@ widths are those of the content: no panel has a floor of its own.
                                                 IsEnabled="{Binding Model.HasDocument}"
                                                 Command="{Binding OpenGalleryCommand}"
                                                 AutomationProperties.Name="Insert gallery"
-                                                ToolTip="The blocks of the drawing; Recent Blocks, Blocks from Other Drawings"
+                                                ToolTip="The blocks of the drawing; Recent Blocks, Blocks from Libraries"
                                             >
                                                 <Button.Content>
                                                     <Grid>
@@ -8096,7 +8096,7 @@ widths are those of the content: no panel has a floor of its own.
                                                                             />
                                                                             <Button
                                                                                 Style="{StaticResource GalleryLine}"
-                                                                                Content="Blocks from Other Drawings…"
+                                                                                Content="Blocks from Libraries…"
                                                                                 Tag="INSERT"
                                                                                 Command="{Binding OpenPaletteCommand}"
                                                                                 CommandParameter="Other drawing"
