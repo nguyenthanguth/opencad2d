@@ -33,7 +33,15 @@ namespace OpenCAD2D.Wpf
                 IsGalleryOpen = false;
                 model.OpenBlocksPalette(p as string);
             });
-            ExternalReferencesLauncherCommand = new DelegateCommand(_ => model.ToggleExternalReferences());
+            var externalReferences = new DelegateCommand(_ => model.ToggleExternalReferences(), _ => model.HasDocument);
+            model.PropertyChanged += (s, e) =>
+            {
+                if (e.PropertyName == nameof(MainViewModel.HasDocument))
+                {
+                    externalReferences.RaiseCanExecuteChanged();
+                }
+            };
+            ExternalReferencesLauncherCommand = externalReferences;
         }
 
         /// <summary>Gets the window's view model, whose commands the buttons run.</summary>
@@ -132,7 +140,18 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the command of the launcher of Tables: TABLESTYLE, the Table Style dialog.</summary>
         public ICommand TablesLauncherCommand { get; }
 
-        private ICommand Launcher(string command) => new DelegateCommand(_ => Model.StartCommand(command));
+        private ICommand Launcher(string command)
+        {
+            var launcher = new DelegateCommand(_ => Model.StartCommand(command), _ => Model.HasDocument);
+            Model.PropertyChanged += (s, e) =>
+            {
+                if (e.PropertyName == nameof(MainViewModel.HasDocument))
+                {
+                    launcher.RaiseCanExecuteChanged();
+                }
+            };
+            return launcher;
+        }
     }
 
     /// <summary>
@@ -185,7 +204,7 @@ namespace OpenCAD2D.Wpf
     }
 
     /// <summary>
-    /// The ribbon tabs Insert, Annotate and View, a new empty drawing (NEW), Save As (SAVEAS), a new layout, the panels shown or
+    /// The ribbon tabs Insert, Annotate and View, a new drawing (QNEW), Save As (SAVEAS), a new layout, the panels shown or
     /// hidden and the drafting toggles as typed commands (GRID, SNAP, ORTHO, POLAR, OSNAP).
     /// </summary>
     public sealed partial class MainViewModel
@@ -258,14 +277,14 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>Gets the command that makes a new empty drawing (NEW, the quick access New and the start screen's Blank drawing).</summary>
+        /// <summary>Gets the command that makes a new drawing from the default template of Global settings, as QNEW (the quick access New, Ctrl+N and the start screen's New or Blank drawing).</summary>
         public ICommand NewCommand => _newCommand ?? (_newCommand = new DelegateCommand(_ => NewDrawing()));
 
         /// <summary>
         /// Gets the command that starts a new drawing from a template (the start screen's New from template and Ctrl+Shift+N):
         /// NEW with Select Template opened in the template folder, the DrawingTemplates folder beside the program where Global
-        /// settings name none, shown even where it holds one template or none. Ctrl+N and <see cref="NewCommand"/> stay a
-        /// blank drawing.
+        /// settings name none, shown even where it holds one template or none. Ctrl+N and <see cref="NewCommand"/> stay QNEW,
+        /// which asks for no template.
         /// </summary>
         public ICommand NewFromTemplateCommand =>
             _newFromTemplateCommand

@@ -1018,7 +1018,20 @@ namespace OpenCAD2D.Wpf.UnitTest
             AppMenuViewModel start = new MainViewModel().CreateAppMenu("OpenCAD2D");
 
             Assert.Equal(
-                new[] { "New", "Open", "Save", "Save As", "", "Import", "Export", "Print", "", "Close" },
+                new[]
+                {
+                    "New",
+                    "Open",
+                    "Save",
+                    "Save As",
+                    "",
+                    "Import",
+                    "Export",
+                    "Print",
+                    "Drawing Utilities",
+                    "",
+                    "Close",
+                },
                 start.Items.Select(i => i.Name)
             );
             Assert.Equal("Exit OpenCAD2D", start.ExitText);

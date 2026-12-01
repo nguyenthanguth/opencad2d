@@ -116,7 +116,7 @@ namespace OpenCAD2D
                     keywords.Add(leader ? "No leader" : "Leader");
                 }
 
-                yield return CadPrompt.ForPoint("Specify arc length dimension location, or", center, keywords);
+                yield return CadPrompt.ForPoint("Specify arc length dimension location,", center, keywords);
 
                 if (c.Input.Is("Mtext") || c.Input.Is("Text"))
                 {

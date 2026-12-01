@@ -262,15 +262,18 @@ namespace OpenCAD2D.Wpf
 
     /// <summary>
     /// The application menu of the G button, as AutoCAD 2021's: a search box for the commands, the column of New, Open, Save,
-    /// Save As, Import, Export, Print and Close, and at the right Recent Documents, or the list of the item the pointer rests
-    /// on; Options and Exit at the foot.
+    /// Save As, Import, Export, Print, Drawing Utilities and Close, and at the right Recent Documents, or the list of the item
+    /// the pointer rests on; Options and Exit at the foot.
     /// </summary>
     /// <remarks>
     /// Import's Other Formats runs IMPORT, AutoCAD 2021's PDF and DGN having no command here. Export lists AutoCAD 2021's
     /// entries that have a command here in its order, DWF (EXPORTDWF), DWFx (EXPORTDWFX) and PDF (EXPORTPDF), then PNG, JPG and
     /// BMP (PNGOUT, JPGOUT, BMPOUT), Block or objects to a DXF (WBLOCK) and Other Formats (EXPORT); a click on Export itself
-    /// runs EXPORTPDF. Entries the presenter has not built would be listed
-    /// greyed, so that the menu matches AutoCAD's.
+    /// runs EXPORTPDF. Drawing Utilities lists Drawing Properties (DWGPROPS), Units (UNITS), Audit (AUDIT), Status (STATUS), Purge
+    /// (PURGE), Recover (RECOVER) and Open the Drawing Recovery Manager (DRAWINGRECOVERY); New and Open list Sheet Set
+    /// (NEWSHEETSET, OPENSHEETSET) after Drawing. Entries of AutoCAD's menu that have no command here (Import's PDF and DGN,
+    /// Export's 3D DWF, DGN and FBX, Publish, Recover with Xrefs, Manage Plotters; Drawing Standards stands under Save As in AutoCAD and is the Standards keyword of SAVEAS here) are left out, not listed
+    /// greyed.
     /// </remarks>
     public sealed class AppMenuViewModel : ObservableObject
     {
@@ -326,6 +329,13 @@ namespace OpenCAD2D.Wpf
                     {
                         Entry("Drawing", IconOpen, "Open a DWG or DXF file (OPEN, Ctrl+O)", () =>
                             model.OpenCommand.Execute(null)
+                        ),
+                        Entry(
+                            "Sheet Set",
+                            IconBatch,
+                            "Open a sheet set in the Sheet Set Manager (OPENSHEETSET)",
+                            Start("OPENSHEETSET"),
+                            open
                         ),
                     }
                 ),
@@ -501,6 +511,66 @@ namespace OpenCAD2D.Wpf
                         ),
                     }
                 ),
+                new AppMenuItemViewModel(
+                    "utilities",
+                    "Drawing Utilities",
+                    IconSetup,
+                    null,
+                    null,
+                    open,
+                    new[]
+                    {
+                        Entry(
+                            "Drawing Properties",
+                            IconSetup,
+                            "The summary, statistics and custom properties of the drawing (DWGPROPS)",
+                            Start("DWGPROPS"),
+                            open
+                        ),
+                        Entry(
+                            "Units",
+                            IconSetup,
+                            "The units of length and angle and their precision (UNITS)",
+                            Start("UNITS"),
+                            open
+                        ),
+                        Entry(
+                            "Audit",
+                            IconSetup,
+                            "Check the drawing for errors and mend what can be mended (AUDIT)",
+                            Start("AUDIT"),
+                            open
+                        ),
+                        Entry(
+                            "Status",
+                            IconSetup,
+                            "Report the state of the drawing and its settings (STATUS)",
+                            Start("STATUS"),
+                            open
+                        ),
+                        Entry(
+                            "Purge",
+                            IconSetup,
+                            "Remove the named objects nothing uses: layers, blocks, styles (PURGE)",
+                            Start("PURGE"),
+                            open
+                        ),
+                        Entry(
+                            "Recover",
+                            IconSetup,
+                            "Open a drawing that is damaged, mending what can be mended (RECOVER)",
+                            Start("RECOVER"),
+                            open
+                        ),
+                        Entry(
+                            "Open the Drawing Recovery Manager",
+                            IconSetup,
+                            "List and open the copies autosave keeps (DRAWINGRECOVERY)",
+                            Start("DRAWINGRECOVERY"),
+                            open
+                        ),
+                    }
+                ),
                 Rule(),
                 new AppMenuItemViewModel(
                     "close",
@@ -582,6 +652,8 @@ namespace OpenCAD2D.Wpf
                         return "Export a copy of the drawing to other file formats";
                     case "print":
                         return "Plot a drawing";
+                    case "utilities":
+                        return "Drawing utilities: properties, units, audit, status, purge and recovery";
                     case "close":
                         return "Close drawings";
                     default:
@@ -669,6 +741,13 @@ namespace OpenCAD2D.Wpf
                     IconNew,
                     "A new drawing from a template chosen in Select Template, or with none (NEW)",
                     () => model.NewDrawingChoosingTemplate()
+                ),
+                Entry(
+                    "Sheet Set",
+                    IconBatch,
+                    "Make a sheet set from an example or from drawings (NEWSHEETSET)",
+                    () => model.StartCommand("NEWSHEETSET"),
+                    model.HasDocument
                 ),
             };
 

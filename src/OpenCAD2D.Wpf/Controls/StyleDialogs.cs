@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -20,7 +21,13 @@ namespace OpenCAD2D.Wpf
             && e.OriginalSource is DependencyObject source
             && ItemsControl.ContainerFromElement(list, source) != null;
 
-        /// <summary>Shows a style dialog over the drawing shown; nothing with no drawing.</summary>
+        /// <summary>Shows a window as a dialog until it is closed; a test puts its own in the place of it, to drive the dialog's view model with no window shown.</summary>
+        internal static Func<Window, bool?> ShowModal = window => window.ShowDialog();
+
+        /// <summary>
+        /// Shows a style dialog over the drawing shown; nothing with no drawing. What is done in the dialog, Apply after Apply,
+        /// is one undo step, as AutoCAD's U takes back all of a style dialog at once.
+        /// </summary>
         /// <param name="owner">The window it is shown over.</param>
         /// <param name="model">The window's view model.</param>
         /// <param name="name">STYLE for the Text Style dialog, DIMSTYLE for the Dimension Style Manager, TABLESTYLE for the Table Style dialog, MLEADERSTYLE for the Multileader Style Manager.</param>
@@ -31,6 +38,11 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
+            model.ShowAsOneStep(() => ShowDialog(owner, model, name));
+        }
+
+        private static void ShowDialog(Window owner, MainViewModel model, string name)
+        {
             if (name == "STYLE")
             {
                 ShowTextStyle(owner, model);
@@ -39,7 +51,7 @@ namespace OpenCAD2D.Wpf
 
             if (name == "TABLESTYLE")
             {
-                ShowTableStyle(owner, model);
+                ShowTableStyleDialog(owner, model);
                 return;
             }
 
@@ -49,10 +61,9 @@ namespace OpenCAD2D.Wpf
 
                 if (styles != null)
                 {
-                    new MLeaderStyleManagerWindow(styles, () => ShowTextStyle(owner, model))
-                    {
-                        Owner = owner,
-                    }.ShowDialog();
+                    ShowModal(
+                        new MLeaderStyleManagerWindow(styles, () => ShowTextStyle(owner, model)) { Owner = owner }
+                    );
                 }
 
                 return;
@@ -62,20 +73,23 @@ namespace OpenCAD2D.Wpf
 
             if (manager != null)
             {
-                new DimStyleManagerWindow(manager, () => ShowTextStyle(owner, model)) { Owner = owner }.ShowDialog();
+                ShowModal(new DimStyleManagerWindow(manager, () => ShowTextStyle(owner, model)) { Owner = owner });
             }
         }
 
-        /// <summary>Shows the Table Style dialog (TABLESTYLE) over a window, as the table button of the Insert Table dialog does too.</summary>
+        /// <summary>Shows the Table Style dialog (TABLESTYLE) over a window, as the table button of the Insert Table dialog does too; what is done in it is one undo step.</summary>
         /// <param name="owner">The window it is shown over.</param>
         /// <param name="model">The window's view model.</param>
-        public static void ShowTableStyle(Window owner, MainViewModel model)
+        public static void ShowTableStyle(Window owner, MainViewModel model) =>
+            model?.ShowAsOneStep(() => ShowTableStyleDialog(owner, model));
+
+        private static void ShowTableStyleDialog(Window owner, MainViewModel model)
         {
-            TableStyleManagerViewModel manager = model?.CreateTableStyleManager();
+            TableStyleManagerViewModel manager = model.CreateTableStyleManager();
 
             if (manager != null)
             {
-                new TableStyleWindow(manager) { Owner = owner }.ShowDialog();
+                ShowModal(new TableStyleWindow(manager) { Owner = owner });
             }
         }
 
@@ -87,7 +101,7 @@ namespace OpenCAD2D.Wpf
             {
                 // Over the dialog in front, as the "..." of the Text tab shows it over the dimension style's dialog.
                 Window active = Application.Current?.Windows.OfType<Window>().FirstOrDefault(w => w.IsActive);
-                new TextStyleWindow(style) { Owner = active ?? owner }.ShowDialog();
+                ShowModal(new TextStyleWindow(style) { Owner = active ?? owner });
             }
         }
     }

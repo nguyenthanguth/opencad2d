@@ -228,6 +228,8 @@ namespace OpenCAD2D.Wpf
                 return open.Count == 1 && CloseDocument(open[0].Document);
             }
 
+            KnownFile shown = _current;
+
             foreach (KnownFile file in open)
             {
                 EndCommands(file.Session);
@@ -239,7 +241,16 @@ namespace OpenCAD2D.Wpf
                 : unsaved.Count == 1 ? AskSaveChanges?.Invoke(unsaved[0].Document) ?? CadSaveChoice.Cancel
                 : AskSaveAll?.Invoke(unsaved.Select(f => f.Document).ToList()) ?? CadSaveChoice.Cancel;
 
-            if (choice == CadSaveChoice.Cancel || (choice == CadSaveChoice.Save && unsaved.Any(f => !SaveFile(f))))
+            if (choice == CadSaveChoice.Cancel)
+            {
+                return false;
+            }
+
+            // Each save shows its drawing, as Ctrl+S does; the drawing shown before comes back, whether or not they all saved.
+            bool saved = choice != CadSaveChoice.Save || unsaved.All(SaveFile);
+            ShowAgain(shown, null);
+
+            if (!saved)
             {
                 return false;
             }
@@ -379,6 +390,7 @@ namespace OpenCAD2D.Wpf
             RebuildRows();
             UpdateProperties();
             Raise(nameof(HasDocument));
+            ((DelegateCommand)RedoCommand).RaiseCanExecuteChanged();
             Raise(nameof(IsRefEditOpen));
             Raise(nameof(Document));
             Raise(nameof(Session));

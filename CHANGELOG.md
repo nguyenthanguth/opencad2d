@@ -22,6 +22,74 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   ended the LINE with `*Cancel*`. A SCRIPT called inside a script replaces it, as AutoCAD's does, and a chain of more than 100
   scripts, a script that calls itself among them, stops with "Script stopped: more than 100 scripts, one calling the next."
   Before, a script that called itself nested without end and closed the app with a stack overflow.
+- **FIXED.** Close Selected Drawings and Close All Other Drawings of the DRAWINGS list, answered Save, no longer change the
+  drawing shown. With a.dxf to d.dxf open, d.dxf shown and b.dxf and c.dxf changed, Close Selected on b and c saved them and
+  showed a.dxf; each save shows its drawing and nothing brought d.dxf back. The drawing shown is shown again after the saves,
+  whether they all succeeded or one failed (then none is closed, as before).
+- **FIXED.** The application menu has Drawing Utilities, as AutoCAD 2021's: Drawing Properties (DWGPROPS), Units (UNITS), Audit
+  (AUDIT), Status (STATUS), Purge (PURGE), Recover (RECOVER) and Open the Drawing Recovery Manager (DRAWINGRECOVERY); and New and
+  Open list Sheet Set (NEWSHEETSET, OPENSHEETSET) after Drawing. They are grey with no drawing open.
+- **FIXED.** New > Drawing, Open > Drawing (and the Open button of the quick access bar), Save As > Drawing Template and the keys
+  Ctrl+O, Ctrl+Shift+N (and the start screen's New from template) and Ctrl+Shift+S end the command running first, as AutoCAD's
+  `^C^C` macros do; with a LINE waiting at its next point, Select Template, the Open dialog and Save Drawing As each showed with the
+  LINE still going.
+- **FIXED.** The Redo button of the quick access bar is grey until a step has been undone, and Redo (the button or Ctrl+Y) with
+  nothing to redo no longer ends a running command: a LINE at its next point was cancelled and then "Nothing to redo" said. That
+  holds too after an undo once the LINE has drawn a segment: ending it would make a step that forgets the step undone, so Redo is
+  grey and leaves the LINE alone.
+- **FIXED.** Recent Documents lists files opened within one tick of the clock in the order they were opened, the last on top; they
+  were listed by name (f11.dxf below f10.dxf after twelve files opened in a row).
+- **FIXED.** The New buttons (the quick access bar's, the start screen's) say what they run: a drawing from the default template
+  (QNEW), not "an empty drawing (NEW)"; the guide and the doc of Ctrl+N say that AutoCAD's own Ctrl+N is NEW, which here is
+  Ctrl+Shift+N. The doc of the application menu now says that entries without a command here are left out, not shown grey.
+- **FIXED.** Annotate > Annotation Scaling: the split reads and runs what was picked, as AutoCAD's does. After the second item was
+  picked the button still read "Add Current Scale" while it ran AIOBJECTSCALEREMOVE, so a press meant to add took the scale off
+  the objects. The item is now "Delete Current Scale", AutoCAD's word, and the button reads it and runs it until Add Current
+  Scale is picked again.
+- **FIXED.** Annotate > Text: after Single Line is picked from the Multiline Text split, the button reads "Single Line" and runs TEXT, as
+  AutoCAD's Annotate tab does (it read "Multiline Text" and ran TEXT). Home's Text split keeps its label, as AutoCAD's does.
+- **FIXED.** The text height is the drawing's `$TEXTSIZE`, for every host, as AutoCAD's is. TEXT and MTEXT offered a height the
+  session kept apart from the drawing (one the Annotate > Text > Text Height box set, or Global settings gave), so the box did
+  not set the drawing's TEXTSIZE, U did not take a height back, `(getvar "TEXTSIZE")` and the TEXT prompt could disagree with
+  the drawing (TEXTSIZE 40 then U left both at 40 while the drawing held 2.5), and TEXTSIZE 2.5 typed in a drawing of 0.2 wrote
+  nothing when 2.5 was the height TEXT had last offered. TEXT, MTEXT, ATTDEF and FIELD now offer the drawing's TEXTSIZE, a
+  height typed in them sets it, and TEXTSIZE typed is compared with the drawing's own value.
+- **CHANGED.** The Text Height box of Annotate > Text reads the drawing's TEXTSIZE (so it shows the drawing's height on open and
+  follows TEXTSIZE typed, undone, redone and the drawing shown) and writes it as one undo step, saved with the drawing, only
+  where the height differs: Enter on a box left as it was writes nothing, so 2.55555 is not rounded to the 2.5556 shown. It
+  changes nothing while a command runs, as the edit would join the command's undo step. The text height of Global settings is
+  now the TEXTSIZE of a new drawing made from the built-in metric template, not a height given to every drawing open.
+- **FIXED.** The launchers of the Text, Dimensions, Leaders and Tables panels of Annotate and of Reference on Insert are off with no
+  drawing open, as every other button of the tab is; they were on and did nothing.
+- **FIXED.** DIMARC asked "Specify arc length dimension location, or or [Mtext/Text/Angle/Partial/Leader]:"; it asks "Specify arc length
+  dimension location, or [Mtext/Text/Angle/Partial/Leader]:", as AutoCAD 2021 does.
+- **CHANGED.** `CadDimStyleEditor.Override` with no dimension among the handles no longer refuses ("Select the dimensions to override
+  first..."): it writes the variables into the drawing's dimension variables as overrides of the current style, which the dimensions
+  drawn next take (the style itself is kept). With dimensions it writes into them as before.
+- **FIXED.** Work sent from another program (Remote, MCP, a Python tool) while a style dialog, BATTMAN or FIND is open used to join the
+  dialog's undo step. It is now refused as it is while a DCL dialog is up: "OpenCAD2D is busy: a dialog is open in the app. Close it and
+  try again."
+- **FIXED.** Override in the Dimension Style Manager with no dimension selected opens on the values in force, overrides included, so that
+  a second Override shows DIMTXT 7 and typing the style's 2.5 back removes the override; only dimensions of the selection count (three
+  lines selected is the overrides of the current style, not a refusal).
+- **FIXED.** The style dialogs, BATTMAN and FIND were an undo step for each button pressed in them: the Text Style dialog's New, Apply, Set
+  current and Apply were 4 steps of STYLE, the Multileader and Table Style managers 2 each, BATTMAN's Apply then OK 2, and every Replace of
+  FIND a step. Each dialog is now one undo step, as AutoCAD's U takes back a dialog command whole; Apply followed by Cancel keeps what was
+  applied, still as that one step. An edit refused inside a dialog is taken back alone.
+- **FIXED.** New in the Multileader Style Manager and the Table Style dialog added the style before its Modify dialog was shown, and Cancel
+  there kept it. The style is added when that dialog is closed with OK, with the settings made there, as one step; Cancel adds none.
+- **FIXED.** Override in the Dimension Style Manager refused to work with no dimension selected. It now sets overrides of the current
+  style, as AutoCAD's does: the dimension variables of the drawing take the changes (the style is kept), the dimensions drawn next take
+  them, the Manager lists `<style overrides>` under the current style while the header differs from it, and making a style current says
+  "Setting another style current will discard your style overrides." first. With dimensions selected, OK still writes the overrides into
+  them.
+- **FIXED.** Find and Replace: Replace All with nothing to replace no longer leaves an empty undo step; Replace changes one match at a time
+  and goes on from after the words it put in, so that XX replaced by XXY is not replaced again in the same text.
+- **FIXED.** A style name the drawing refuses (Text Style, New "a<b") no longer shows .NET's "Parameter name: value" under the message.
+- **FIXED.** The Width factor of a text style takes 0.01 to 100 as AutoCAD does ("Invalid Width Factor, please enter a new value." beyond
+  it; it took 0.005 and 1000). A text height of nought or less in the Enhanced Attribute Editor is refused in the dialog's foot, not on the
+  command line, and in it and in the Block Attribute Manager's Edit Attribute with AutoCAD's words, "Text height must be set to a positive
+  value."
 - **FIXED.** An ellipse, an elliptical arc, a point, an xline, a ray, a 2D solid, a leader, a multileader and a wipeout have grips,
   as in AutoCAD 2021, and can be grip-edited in all five modes (Stretch, Move, Rotate, Scale, Mirror), each edit one undo
   step and Esc leaving the drawing as it was. An ellipse has its centre and the ends of its axes (an arc also its start and end):

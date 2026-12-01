@@ -17,7 +17,9 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             Assert.Equal(0.6, model.Session.Remembered["text.widthFactor"]);
             Assert.Equal(3.5, model.Session.Remembered["dim.text.height"]);
-            Assert.Equal(3.5, model.Session.Remembered["text.height"]);
+
+            // The height of TEXT is the drawing's TEXTSIZE, not a value of the session.
+            Assert.False(model.Session.Remembered.ContainsKey("text.height"));
         }
     }
 }

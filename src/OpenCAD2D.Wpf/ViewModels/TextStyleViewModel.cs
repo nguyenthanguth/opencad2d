@@ -18,13 +18,23 @@ namespace OpenCAD2D.Wpf
     /// </summary>
     public sealed class StyleRowViewModel : ObservableObject
     {
-        internal StyleRowViewModel(string name, bool isCurrent, int uses, string detail = null)
+        internal StyleRowViewModel(
+            string name,
+            bool isCurrent,
+            int uses,
+            string detail = null,
+            bool isOverrides = false
+        )
         {
             Name = name;
             IsCurrent = isCurrent;
             Uses = uses;
             Detail = detail ?? string.Empty;
+            IsOverrides = isOverrides;
         }
+
+        /// <summary>Gets whether the row is the <c>&lt;style overrides&gt;</c> of the Dimension Style Manager, not a style of the drawing.</summary>
+        public bool IsOverrides { get; }
 
         /// <summary>Gets the name.</summary>
         public string Name { get; }
@@ -962,9 +972,16 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            if (!TryNumber(_widthFactor, out double width) || !(width > 0.0))
+            // From 0.01 to 100, as AutoCAD takes it; the width the style has already is not refused for being outside it.
+            bool ownWidth = _saved != null && _widthFactor.Trim() == Number(_saved.WidthFactor);
+
+            if (
+                !TryNumber(_widthFactor, out double width)
+                || !(width > 0.0)
+                || (!ownWidth && (width < 0.01 || width > 100.0))
+            )
             {
-                why = "Width factor must be a number above nought.";
+                why = "Invalid Width Factor, please enter a new value.";
                 return false;
             }
 

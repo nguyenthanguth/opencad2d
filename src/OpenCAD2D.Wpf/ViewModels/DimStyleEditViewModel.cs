@@ -18,7 +18,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>Modify dimension style: a style's variables written.</summary>
         Modify,
 
-        /// <summary>Override current style: the variables that differ from the current style written as overrides of the dimensions selected.</summary>
+        /// <summary>Override current style: the variables that differ from the current style written as overrides of the dimensions selected, or of the current style where none is selected.</summary>
         Override,
     }
 
@@ -71,7 +71,7 @@ namespace OpenCAD2D.Wpf
         /// <param name="mode">New, Modify or Override.</param>
         /// <param name="name">The style: the new name for New, the style changed for Modify, the current style for Override.</param>
         /// <param name="startWith">The style New starts with; ignored by the others.</param>
-        /// <param name="selection">The dimensions Override writes into; ignored by the others.</param>
+        /// <param name="selection">The objects selected; the dimensions among them are those Override writes into, and with none it sets the overrides of the current style. Ignored by the others.</param>
         /// <exception cref="ArgumentNullException">Thrown when the document or the name is null.</exception>
         /// <exception cref="ArgumentException">Thrown when the style read is not in the drawing.</exception>
         public DimStyleEditViewModel(
@@ -92,7 +92,18 @@ namespace OpenCAD2D.Wpf
                 throw new ArgumentException("The drawing has no dimension style " + read + ".", nameof(name));
             }
 
-            _values = CadDimStyleEditor.Read(document.Database.DimStyleTable[read]);
+            // Only the dimensions of the selection count: with none, Override works on the current style's overrides.
+            _selection = (selection ?? Array.Empty<string>())
+                .Where(h => document.FindEntity(h) is DxfDimension)
+                .ToList();
+
+            // Override of the current style opens on the values in force, those the dimensions drawn next take, the overrides
+            // already set included, so that a value typed back to the style's removes its override.
+            _values = CadDimStyleEditor.Read(
+                mode == DimStyleEditMode.Override && _selection.Count == 0
+                    ? document.Database.GetDimstyleData()
+                    : document.Database.DimStyleTable[read]
+            );
 
             if (mode != DimStyleEditMode.Override)
             {
@@ -101,7 +112,6 @@ namespace OpenCAD2D.Wpf
             }
 
             Original = new SortedDictionary<string, object>(_values, StringComparer.Ordinal);
-            _selection = selection ?? Array.Empty<string>();
             _startWith = startWith;
             _uses = mode == DimStyleEditMode.Modify ? CadDimStyleEditor.CountUses(document, name) : 0;
             OkCommand = new DelegateCommand(_ => Ok());
@@ -380,7 +390,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the command of the "…" beside Text style: the Text Style dialog, then the list of text styles read again.</summary>
         public ICommand TextStylesCommand { get; }
 
-        /// <summary>Writes what the fields set, as OK does: the style added (New), written (Modify) or the overrides written into the dimensions selected (Override).</summary>
+        /// <summary>Writes what the fields set, as OK does: the style added (New), written (Modify) or the overrides written into the dimensions selected, or set on the current style where none is (Override).</summary>
         /// <returns>Whether it was written; the reason in <see cref="Notice"/> where not.</returns>
         public bool Ok()
         {
@@ -1384,7 +1394,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>The notice of Override: what OK writes, and into how many dimensions.</summary>
         internal static string Override(int count) =>
             count == 0
-                ? "Select dimensions before Override: OK writes the changes as overrides into each dimension selected."
+                ? "OK sets the changes as overrides of the current style, which the dimensions drawn next take; the style is kept."
                 : "OK writes the changes as overrides into the "
                     + count.ToString(CultureInfo.InvariantCulture)
                     + (count == 1 ? " dimension" : " dimensions")

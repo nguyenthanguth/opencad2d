@@ -207,11 +207,16 @@ namespace OpenCAD2D.UnitTest
             Run(session, "DLI", P(0, 0), P(300, 0), P(150, -30));
             DxfRotatedDimension dimension = Assert.Single(All<DxfRotatedDimension>(document.ModelSpace));
 
+            // With no dimension the overrides are the current style's: the header takes them, the style is kept.
             Assert.True(
                 CadDimStyleEditor
                     .Override(document, Array.Empty<string>(), new Dictionary<string, object> { ["Dimasz"] = 7.0 })
-                    .Refused
+                    .Succeeded
             );
+            Assert.Equal(7.0, document.Database.Dimasz);
+            Assert.Equal(asz, document.Database.DimStyleTable[style].Dimasz);
+            Assert.True(document.Undo());
+            Assert.Equal(asz, document.Database.Dimasz);
             CadEditResult result = CadDimStyleEditor.Override(
                 document,
                 new[] { dimension.Handle },

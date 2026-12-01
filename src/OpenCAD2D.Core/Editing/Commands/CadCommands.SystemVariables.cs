@@ -130,8 +130,8 @@ namespace OpenCAD2D
                     true,
                     CadSystemVariable.RealBound.Positive,
                     false,
-                    TextSizeOffered,
-                    SetTextSize
+                    s => s.Document.Database.Textsize,
+                    (c, v) => c.Database.Textsize = v
                 )
             );
             registry.AddVariable(
@@ -947,17 +947,6 @@ namespace OpenCAD2D
             c.Database.IsValidLineWeight(value)
                 ? null
                 : "Requires a lineweight: -1 ByLayer, -2 ByBlock, -3 Default, or one of AutoCAD's in hundredths of a millimetre, as 25.";
-
-        /// <summary>The height TEXT offers: the one the session remembers, as Global settings gives it, else the drawing's $TEXTSIZE.</summary>
-        private static double TextSizeOffered(CadCommandSession session) =>
-            Kept(session, "text.height", session.Document.Database.Textsize);
-
-        /// <summary>TEXTSIZE set: the drawing's $TEXTSIZE, and the height TEXT and MTEXT offer next.</summary>
-        private static void SetTextSize(CadCommandContext c, double value)
-        {
-            c.Database.Textsize = value;
-            c.Remember("text.height", value);
-        }
 
         /// <summary>TEXTSTYLE: a text style of the drawing made current, one undo step; one not found refused.</summary>
         private static string CurrentTextStyle(CadCommandContext c, string typed)

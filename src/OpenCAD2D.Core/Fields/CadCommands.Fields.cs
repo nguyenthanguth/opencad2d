@@ -148,7 +148,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            double height = c.Remembered("text.height", TextSize(c));
+            double height = TextSize(c);
             string attach = "TL";
 
             while (true)
@@ -195,7 +195,7 @@ namespace OpenCAD2D
             CadUcs ucs = c.Session.Ucs;
             int place = Math.Max(0, Array.IndexOf(MTextJustifications, attach));
             string style = TextStyle(c);
-            c.Remember("text.height", height);
+            SetTextSizeTyped(c, height);
             var context = FieldContext(c.Session, CadFieldContexts.Demand);
             bool held = true;
 
