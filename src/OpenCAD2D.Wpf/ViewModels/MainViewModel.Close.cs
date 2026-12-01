@@ -395,6 +395,7 @@ namespace OpenCAD2D.Wpf
             RaiseModified();
             ((DelegateCommand)StartCommandCommand).RaiseCanExecuteChanged();
             _startCommandWithOptionCommand?.RaiseCanExecuteChanged();
+            _startRepeatedCommand?.RaiseCanExecuteChanged();
             Raise(nameof(IsGroupSelectionOn));
             Raise(nameof(IsPickAddOn));
             Revision++;

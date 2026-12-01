@@ -118,9 +118,14 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     U1/U2 fixers resumed by message.
   - UI review U1 (Home tab) DONE 05:10: H1 (Zoom Extents types into the running command), M2 (Pan/ID/QuickCalc
     cancel the command; Multiple Points stops after one), L6; .claude/tmp/review-ui/U1.md. (running) fixer ui/U1 in
-    .claude/worktrees/U1 (main ca4ee3dd).
+    .claude/worktrees/U1: DONE faed72df (main 232a47ca merged; H1, M1, M2, L1, L3, L5 fixed; L2 not reproduced; L4
+    parked; L6 AutoCAD agrees; full check green) -> review: Medium (Multiple Points greyed after opening a drawing)
+    + 5 Low -> round 2 2a2f3ed9 (4 fixed, MLEADER landing-prompt Esc left), full check green; MERGED 09:50.
+    Left: View tab Quick Calculator and Navigate
+    buttons still end the running command.
   - UI review U2 (Insert tab) DONE 05:20: M3 (frames drop-down sets IMAGEFRAME not FRAME; no CLIP; no ADJUST), L7;
-    .claude/tmp/review-ui/U2.md. Fixer ui/U2 PAUSED (worktree .claude/worktrees/U2, main ca4ee3dd): resume after U1
+    .claude/tmp/review-ui/U2.md. ui/U2 DONE 261f9dff (main 232a47ca merged; M1-M3, L1-L5 fixed, CLIP and ADJUST new,
+    L6 skipped; full check green) -> (running) review. Earlier: paused, resumed after U1
     or vports-list lands (max 2 coders since the 2026-12-01 memory crash).
   - next: merge V14 and vports-list when green and reviewed; UI review U2-U10 (2-3 at once), then fixers.
 - [x] Review 2 of the whole repository (the maintainer, 2026-11-30; V1-V15 all merged by 2026-12-01 04:35, leftovers noted per area above), after the System Variables window and the Text
