@@ -1174,7 +1174,12 @@ rectangle.`). Each change is one undo step. In a layout VPORTS and -VPORTS ask M
 drawing's VPORT table and written back when it is saved: the current viewport into the first `*Active` record, which keeps
 the snap and grid, the others and each configuration as copies of it with their own corners (10, 20, 11, 21) and views (12,
 22, 40, 41). A drawing never split is saved with its VPORT table as it was. The window lays the canvas over the current
-viewport, framed in the accent, and draws the others beside it with their own views; a click in one makes it current. A drawing saved with
+viewport, framed in the accent, and draws the others beside it with their own views; a click in one makes it current. Each viewport
+keeps its own view whichever is current (a click from tile to tile moves no view: the canvas takes the height of the tile it
+comes to over the tile's own shape, not the zoom of the tile it left), and every tile is labelled `[-][Top][2D Wireframe]`, the
+current one's label included. What is selected is drawn selected in every viewport, in the selection colour, with its grips (the
+first 100 objects, as on the canvas; a polyline segment's middle a bar, every other grip a square, the special grips of a table,
+an MTEXT or a dynamic block squares too); while a command runs the grips are gone from every viewport, as from the canvas. A drawing saved with
 tiles opens with them: the canvas takes the view of the current viewport (its centre and height, 12, 22 and 40, the height kept
 as AutoCAD keeps it, the width following the shape of the canvas), and the others are drawn with theirs; a drawing with one viewport
 still opens fitted to its extents. The other viewports are drawn again only when what they show changes (an edit, a selection,

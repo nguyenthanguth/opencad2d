@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using Xunit;
@@ -11,13 +12,13 @@ namespace OpenCAD2D.PyStubs.UnitTest
         private static readonly Lazy<StubRun> Run = new Lazy<StubRun>(() => StubRun.OfTheLibrary());
 
         [Fact]
-        public void TheThreeAssemblies_GiveOneModuleForEachOfTheirNineteenNamespaces()
+        public void TheFourAssemblies_GiveOneModuleForEachOfTheirNineteenNamespaces()
         {
             StubReport report = Run.Value.Report;
 
             Assert.Equal(19, report.Modules.Count);
             Assert.Equal(
-                new[] { "GeometryHelper", "OpenCAD2D.Core", "OpenCAD2D.Remote" },
+                new[] { "GeometryHelper", "OpenCAD2D.Core", "OpenCAD2D.Remote", "OpenCAD2D.Rendering" },
                 report.Assemblies.Select(a => a.Name)
             );
             Assert.All(report.Assemblies, a => Assert.True(a.Types > 0 && a.Members > a.Types, a.Name));
@@ -134,6 +135,55 @@ namespace OpenCAD2D.PyStubs.UnitTest
                 Assert.DoesNotContain((byte)'\r', bytes);
                 Assert.False(bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF, relative);
             }
+        }
+
+        [Fact]
+        public void TheNumbersOfTheGuide_AreTheNumbersTheGeneratorReports()
+        {
+            string guide = File.ReadAllText(Path.Combine(RepositoryRoot(), "docs", "python.md"));
+            StubReport report = Run.Value.Report;
+            Func<string, int> keywords = name =>
+                report.LeftOut.Count(l =>
+                    l.StartsWith("keyword name: ", StringComparison.Ordinal)
+                    && l.EndsWith("." + name, StringComparison.Ordinal)
+                );
+
+            Match held = Regex.Match(guide, @"They hold (\d+) types and (\d+(?: \d+)*) members");
+            Match modules = Regex.Match(guide, @"of the (\d+) namespaces of the two libraries");
+            Match named = Regex.Match(
+                guide,
+                @"has (\d+) members so named: (\d+) `None`, (\d+) `True` and (\d+) `False`"
+            );
+
+            Assert.True(held.Success && modules.Success && named.Success);
+            Assert.Equal(report.Assemblies.Sum(a => a.Types), int.Parse(held.Groups[1].Value));
+            Assert.Equal(report.Assemblies.Sum(a => a.Members), int.Parse(held.Groups[2].Value.Replace(" ", "")));
+            Assert.Equal(report.Modules.Count, int.Parse(modules.Groups[1].Value));
+            Assert.Equal(
+                new[]
+                {
+                    keywords("None") + keywords("True") + keywords("False"),
+                    keywords("None"),
+                    keywords("True"),
+                    keywords("False"),
+                },
+                new[] { 1, 2, 3, 4 }.Select(i => int.Parse(named.Groups[i].Value))
+            );
+        }
+
+        private static string RepositoryRoot()
+        {
+            for (var folder = new DirectoryInfo(AppContext.BaseDirectory); folder != null; folder = folder.Parent)
+            {
+                if (File.Exists(Path.Combine(folder.FullName, "OpenCAD2D.slnx")))
+                {
+                    return folder.FullName;
+                }
+            }
+
+            throw new InvalidOperationException(
+                "The folder of OpenCAD2D.slnx is not above " + AppContext.BaseDirectory + "."
+            );
         }
     }
 }

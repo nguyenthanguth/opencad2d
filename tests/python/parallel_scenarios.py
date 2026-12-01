@@ -51,3 +51,10 @@ def leaves(item: int, seed: int) -> int:
     if item == 1:
         sys.exit(3)
     return item
+
+
+def stubborn_after_a_sleep(item: int, seed: int) -> Any:
+    """Item 1 runs 0.2 s, then returns a value the parent cannot rebuild; the others return their number at once."""
+    if item == 1:
+        time.sleep(0.2)
+    return Stubborn() if item == 1 else item

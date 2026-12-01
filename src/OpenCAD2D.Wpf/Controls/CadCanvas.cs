@@ -305,7 +305,7 @@ namespace OpenCAD2D.Wpf
         // A plain grip under the cursor, AutoCAD's GRIPHOVER (colour 11), and the dark contour a plain grip is edged in
         // (GRIPCONTOUR, colour 251).
         private static readonly Brush HoverGripBrush = Solid(0xFF7F7F);
-        private static readonly Pen GripContour = Frozen(new Pen(Solid(0x5A5A5A), 1.0));
+        internal static readonly Pen GripContour = Frozen(new Pen(Solid(0x5A5A5A), 1.0));
 
         // A dynamic block's custom grips, in AutoCAD's dynamic grip colour (GRIPDYNCOLOR, CanvasOptions.CustomGripColor) and
         // edged dark, as the design draws them.
@@ -476,6 +476,12 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Raised when a click, a box, a grip or Esc on the canvas has changed the selection or answered a command.</summary>
         public event EventHandler SelectionChanged;
+
+        /// <summary>
+        /// Raised, while the canvas draws, once it has taken what it draws highlighted (<see cref="CanvasOptions.Selected"/>) and its
+        /// grips anew: the selection or a command changed. The other tiles of model space show the same.
+        /// </summary>
+        internal event EventHandler HighlightChanged;
 
         /// <summary>Raised when the cursor moves over the canvas, with the point of the drawing under it.</summary>
         public event EventHandler<CadCursorEventArgs> CursorMoved;
@@ -1488,6 +1494,7 @@ namespace OpenCAD2D.Wpf
             _marking = marking;
             _markedDirty = false;
             FindGrips();
+            HighlightChanged?.Invoke(this, EventArgs.Empty);
         }
 
         /// <summary>A kept picture of the canvas's size, made anew where it has none or one of another size.</summary>
@@ -5041,6 +5048,36 @@ namespace OpenCAD2D.Wpf
             return moving ? _ghost.Handles : Array.Empty<string>();
         }
 
+        /// <summary>
+        /// The grips of the first <see cref="GripLimit"/> of the entities of a list of handles, each with the handle of its entity,
+        /// in the order of the list: those the canvas draws, and those the tiles of model space draw for the selection.
+        /// </summary>
+        internal static List<KeyValuePair<string, CadGrip>> ShownGrips(
+            CadDocument document,
+            IReadOnlyList<string> handles
+        )
+        {
+            var grips = new List<KeyValuePair<string, CadGrip>>();
+
+            for (int i = 0; i < handles.Count && i < GripLimit; i++)
+            {
+                DxfEntity entity = document.FindEntity(handles[i]);
+
+                // The frame of an OLE object must be shown for its grips to be, as OLEFRAME says.
+                if (entity == null || (entity is DxfOle2Frame && document.OleFrame == 0))
+                {
+                    continue;
+                }
+
+                foreach (CadGrip grip in CadGrips.Shown(document, entity))
+                {
+                    grips.Add(new KeyValuePair<string, CadGrip>(handles[i], grip));
+                }
+            }
+
+            return grips;
+        }
+
         /// <summary>The grips of the selected entities while no command runs, and the tags of the selected viewports.</summary>
         private void FindGrips()
         {
@@ -5065,20 +5102,9 @@ namespace OpenCAD2D.Wpf
             var handles = new List<string>(document.Selection.Handles);
             handles.Sort(StringComparer.OrdinalIgnoreCase);
 
-            for (int i = 0; i < handles.Count && i < GripLimit; i++)
+            foreach (KeyValuePair<string, CadGrip> grip in ShownGrips(document, handles))
             {
-                DxfEntity entity = document.FindEntity(handles[i]);
-
-                // The frame of an OLE object must be shown for its grips to be, as OLEFRAME says.
-                if (entity == null || (entity is DxfOle2Frame && document.OleFrame == 0))
-                {
-                    continue;
-                }
-
-                foreach (CadGrip grip in CadGrips.Shown(document, entity))
-                {
-                    _grips.Add(new GripAt(handles[i], grip));
-                }
+                _grips.Add(new GripAt(grip.Key, grip.Value));
             }
 
             if (!WorkSpace.IsModel)

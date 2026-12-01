@@ -94,7 +94,8 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     prompt, scripts/MCP only where TakesSpaces.
   - review2/V14 07701efa DONE by the fixer 02:30 (5 of 5; guide numbers test added, PyStubs tests now load
     Rendering; full check green on main eb6da877); review: Medium regression (by-path tool import now inside the
-    first item's timeout) + 2 Low docs -> (running) fixer round 2 + merge main + full check.
+    first item's timeout) + 2 Low docs -> round 2 7ff47277 (Lazy resolved once at worker start), full check green
+    on main 8ccdee71; MERGED 04:35 (CHANGELOG union; build, PyStubs 77 green).
   - review2/V15 8432adbe DONE by the fixer 03:00 (6 of 6; full check green but one flake:
     SettingsFileNotOpenedTests.ASettingsFileHeldForAMomentAtLoad... got Point, rerun 3/3 green -> fixed 03:30: the
     holder is let go by a thread of its own at Highest after 100 ms, not a pool timer);
@@ -102,10 +103,18 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     it); review: fit to merge; MERGED 03:20 over V13 (CHANGELOG union: build, Mcp, Plugins, data link/settings,
     sysvar/Remote host tests green).
   - review2/V13 MERGED 02:40 as 8ccdee71.
-  - (running) fix/tiled-viewports in .claude/worktrees/tiled (main 8ccdee71): Tiled model viewports items 2
-    (selection in every tile) and 3 (tiles keep their views). Item 1 (preview icons) waits for the design.
-  - next: review + merge V14, V15 when green; design the 12 viewport pictures;
-    then viewport-config, U1-U10.
+  - fix/tiled-viewports 6cbc4472 DONE by the fixer 04:00 (items 2 and 3: tile switch kept the old pixel scale ->
+    FitPending per switch; selection + plain grips in every tile; label [-][Top][2D Wireframe] in every tile; full
+    check green on main 8ccdee71; 100k lines: tiles 10.4 -> 16 ms with 5000 selected); review: fit to merge;
+    MERGED 04:20 over V15 (CHANGELOG-only overlap: build, tile/viewport/grip tests green). Left (Low): RENAME or
+    -VPORTS Delete of a saved configuration zooms back to the tile's stale view (pre-existing); tiles may draw the
+    old drawing's handles for one pass after a switch; Grips() sorts the whole selection per pass.
+    Left: untiled model label still [-][Model] (AutoCAD says [Top]); tile grips are plain/cold only.
+  - Item 1 designed 03:50: board ViewportConfigList.dc.html in the app UI artifact (v237), twelve pictures from the
+    tile list in .claude/tmp/vpicons/gen.py (AutoCAD: Four: Right = large tile left, three narrow right).
+    (running) feat/vports-list in .claude/worktrees/vplist (main 826d0520): the list with pictures + -VPORTS 4 R/L.
+  - (running) UI review U1 (Home tab) -> .claude/tmp/review-ui/U1.md.
+  - next: merge V14 and vports-list when green and reviewed; UI review U2-U10 (2-3 at once), then fixers.
 - [ ] Review 2 of the whole repository (the maintainer, 2026-11-30), after the System Variables window and the Text
       Window are merged. The same areas as the first review (R1-R15, see `git show 3e44ef92:PROGRESS.md`), each a
       read-only reviewer with .claude/gk/leader/review-brief.md writing .claude/tmp/review2/Vn.md, then a fixer per
@@ -118,7 +127,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
       Controls M-Z, DCL, themes, tools, the app, the start-up window; V13 Mcp, Remote client, Rendering; V14 Python
       (package, stubs, tools, examples); V15 tests, workflows, installer, docs, CLAUDE.md. Areas changed most since the
       first review get the closest look: plotting/PDF, blocks, undo, Recent Input, focus and window placement, splash.
-- [ ] Tiled model viewports (.reports/viewport-config, the maintainer 2026-11-30), one fixer, design first for 1:
+- [ ] Tiled model viewports (.reports/viewport-config, the maintainer 2026-11-30), one fixer, design first for 1 (items 2 and 3 merged 2026-12-01 04:20; item 1 running):
       1. The View tab's Viewport Configuration list shows names only; AutoCAD 2021 shows a small picture of each layout
          and also has Four: Right and Four: Left (cad.png). Draw the twelve pictures in the app UI artifact, then the
          list with them and the two missing configurations (-VPORTS 4 Right/Left as AutoCAD). -> verify: the list

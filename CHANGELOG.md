@@ -13,6 +13,24 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   `-VPORTS 2`, `3` and `4` still split the current viewport.
 - **NEW.** Each item of the Viewport Configuration list shows a 24-pixel picture of its tiles before its name, as AutoCAD 2021's
   list does: vector geometry, tiles filled #4A5361 with a pixel edge #C9D1DB.
+- **FIXED.** Clicking from tile to tile of model space (VPORTS) changed their zooms: the canvas kept the zoom of the tile it
+  left while it was laid over the next one, which has another shape, so each click scaled the height of the tile it came to
+  (a tile 120 units high showed 60 after the click), and the label of the current tile turned `[Model]`. Each tile now keeps
+  its own centre and height whichever is current, and every tile is labelled `[-][Top][2D Wireframe]`.
+- **FIXED.** What is selected in one tile of model space (VPORTS) is now drawn selected, with its grips, in every tile, as in
+  AutoCAD; the other tiles showed it in the active tile only. The other tiles take it from the canvas as it draws, with the same
+  wait after a slow pass: a selection of 5 000 lines in a drawing of 100 000 costs the two other tiles 16 ms against 10 ms with
+  nothing selected.
+- **FIXED.** `run_many` with `workers` above 1 (or a `timeout`) from a Python tool whose module reads `setting("...")` at the top
+  failed every item: the worker imports the tool again, where `setting` raised "works inside OpenCAD2D only", so the pool
+  broke (`BrokenProcessPool`) or no worker became ready (`WorkerStartError`) and the real cause was only in the app's log. A worker
+  now reads and sets the tool's settings over the channel it inherits (`[2.5, 5.0]` for `item * setting("textHeight")` over
+  `[1, 2]`), and a tool folder imported by its path (a name with a dot, or one like a loaded module) that fails to import in a worker is the `error` of each item, with its own message and outside the `timeout` (a folder imported by name still breaks the pool on an import error).
+- **FIXED.** An item of `run_many` run in a pool whose value the caller could not rebuild reported `seconds == 0.0`; it keeps
+  the time it ran, as it does with a `timeout`.
+- **FIXED.** The Python guide named the namespaces `GeometryHelper.Cad` and `GeometryHelper.Cad.Remote` (now `OpenCAD2D` and
+  `OpenCAD2D.Remote`) and the stubs' member count was 19 547 (now 19 552); the PyStubs tests check the guide's numbers against
+  the generator's report. The DrawRandom sample's arc comment said 30 to 300 degrees where the sweep is 30 to 180.
 - **FIXED.** MCP `run_command` on a drawing file split every line into words, so the text of a prompt that takes spaces came in
   pieces: `Room 101` typed on its own line at the text prompt of `TEXT` made two texts, `Room` and `101` (an attribute value,
   `ATTEDIT` and `getstring` with spaces the same). The line goes in as a script takes it: the words one at a time, a prompt for
