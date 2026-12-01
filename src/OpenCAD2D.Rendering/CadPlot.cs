@@ -17,7 +17,9 @@ namespace OpenCAD2D
         /// Plots a space to a PDF file of one page, replacing a file of the name, with the page setup of the layout as it is, or
         /// with the changes asked for, none of which is written into the drawing. A layout plotted at 1:50 on A3 with nothing
         /// asked for is written at 1:50 on A3; a space never set up (no sheet in its plot settings) is fitted to ISO A3; a sheet
-        /// given with no scale is fitted to it.
+        /// given with no scale is fitted to it. With a window, the plot is of that window of the space alone, as PLOT's Window plot
+        /// area is, at the scale, or fitted to the sheet, or placed on the sheet as the layout's setup says (centred where it
+        /// centres the plot).
         /// </summary>
         /// <param name="path">The file.</param>
         /// <param name="document">The drawing.</param>
@@ -25,6 +27,7 @@ namespace OpenCAD2D
         /// <param name="paper">A sheet of the plotter's list (<see cref="CadLayouts.Paper"/>) for this plot; null for the layout's own.</param>
         /// <param name="scale">A scale for this plot, <c>1:10</c>, <c>2:1</c> or paper millimetres to the unit as <c>0.1</c>; null for the layout's own.</param>
         /// <param name="fit">True to fit the plot to the sheet; not with a scale.</param>
+        /// <param name="window">The part of the space to plot, in the units of the space (millimetres of the sheet for a layout); null for the plot area the layout's setup has.</param>
         /// <returns>The plot as it was laid on its sheet.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the path or the document is null.</exception>
         /// <exception cref="ArgumentException">Thrown when the layout is not in the drawing, the sheet is not one the plotter lists, the scale is not above nought, or a scale and fit are both given.</exception>
@@ -35,7 +38,8 @@ namespace OpenCAD2D
             string layout,
             string paper,
             string scale,
-            bool fit
+            bool fit,
+            DisplayBox? window = null
         )
         {
             if (path == null)
@@ -74,6 +78,12 @@ namespace OpenCAD2D
             // The text of an SHX font is written as text no eye can see over its strokes, so that a reader's search (and a program
             // that reads the plot back) finds the words: PDFSHX. The picture is the same.
             settings.PdfShx = true;
+
+            if (window.HasValue)
+            {
+                settings.Area = CadPlotArea.Window;
+                settings.Window = window.Value;
+            }
 
             if (paper != null)
             {

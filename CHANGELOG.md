@@ -4,6 +4,17 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **NEW.** The MCP tool `add_attribute_definition` takes `justify` (the list of `add_text`: `left`, `center`, `right`, `middle`,
+  `TL` to `BR`) and `rotation` (degrees, counter-clockwise), as ATTDEF does. With `justify`, `at` is the point the words stand
+  about: `MC` at the centre of a circle holds `1`, `10` and `A1'` of each insert centred on it, with no offset worked out by
+  hand, and the ATTRIB of an insert keeps the justification and the turn (a DXF written and read gives them back).
+- **NEW.** The MCP tool `plot_pdf` takes `box`, `[minX, minY, maxX, maxY]`, a Window plot as AutoCAD's PLOT: only that window of
+  the layout is plotted, at the `scale`, `fit` and `paper` given, centred as the setup centres. Two frames of one model space
+  plotted with their own boxes at 1:100 on A3 are two PDFs that hold each its own words. A box with minX not below maxX, minY not
+  below maxY, or not four numbers is refused in words. `CadPlot.WritePdf` takes the window as an optional last argument.
+- **CHANGED.** The description of `run_plan`'s step arguments and its guide say that a reference `"$id.path"` works anywhere in the
+  arguments, inside a list too (`"handles": ["$c1.handle", "$att1.handle"]`, `"handles": ["$l.handle"]` of `array_rectangular`):
+  a circle and an attribute drawn, made a block and inserted take one plan and one undo step.
 - **NEW.** `CadCommandSession.CanRunTransparent` tells a host whether a transparent command typed now (`'PAN`, `'ZOOM`) would run
   inside the command waiting: true at a prompt that takes no text, false at the Command prompt, at the text of TEXT and where a
   value is being set for a window. The ribbon's Zoom Extents, Pan, ID Point and Quick Calculator use it.
