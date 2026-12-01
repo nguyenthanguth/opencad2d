@@ -20,6 +20,12 @@ namespace OpenCAD2D.Mcp
         private const string OverwriteText =
             "True to replace a file that is there already; a file that is there is refused otherwise.";
 
+        private const string TextText =
+            "canvas (the default) draws a text under 5 pixels high as a solid bar, as the app's canvas does on a sheet zoomed out; full draws every text in its letters however small (a note 150 mm high on a sheet 64 m across at 1800 pixels is 4.2 pixels: a bar by default, its letters with full), which is slower for a drawing of very many small texts. Anything else is refused.";
+
+        private const string BackgroundText =
+            "white (the default) draws on white with colour 7 black, as on paper; dark draws on the app canvas's own black with colour 7 white, as the canvas shows it, so that colours 2 (yellow) and 9 (light grey) read. Anything else is refused.";
+
         [WritesFile]
         [McpServerTool(Name = "plot_pdf", ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = false)]
         [Description(
@@ -272,7 +278,7 @@ namespace OpenCAD2D.Mcp
         [WritesFile]
         [McpServerTool(Name = "export_svg", ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = false)]
         [Description(
-            "Draws a layout (or a part of it) to an SVG file, as the app's canvas draws it on a white ground: vectors, text as text, at the canvas's level of detail (a text under 5 pixels high is a solid bar). Size and box as render_png; where no box is given, the view zoom_window or zoom_object set is drawn. An attached server draws the app's drawing as it stands, in its own process. Refused with --read-only."
+            "Draws a layout (or a part of it) to an SVG file, as the app's canvas draws it on a white ground (colour 7 black, as on paper) or, with background dark, on the canvas's own black ground with colour 7 white: vectors, text as text, at the canvas's level of detail (a text under 5 pixels high is a solid bar). Size and box as render_png; where no box is given, the view zoom_window or zoom_object set is drawn. An attached server draws the app's drawing as it stands, in its own process. Refused with --read-only."
         )]
         public FileResult ExportSvg(
             [Description("The SVG file to write; .svg is added where there is no extension.")] string path,
@@ -287,10 +293,14 @@ namespace OpenCAD2D.Mcp
                 "Pixels to an inch of paper for a layout, where width and height are left out; 96 is the default."
             )]
                 double dpi = 0.0,
-            [Description(OverwriteText)] bool overwrite = false
+            [Description(OverwriteText)] bool overwrite = false,
+            [Description(BackgroundText)] string background = null,
+            [Description(TextText)] string text = null
         ) => _session.Run("export_svg", true, drawing =>
             {
                 double[] part = Normalised("box", box);
+                RenderOptions.Ground(background);
+                RenderOptions.EveryText(text);
 
                 if (width < 0 || height < 0 || dpi < 0.0 || double.IsNaN(dpi))
                 {
@@ -307,6 +317,8 @@ namespace OpenCAD2D.Mcp
                     Width = width,
                     Height = height,
                     Dpi = dpi,
+                    Background = background,
+                    Text = text,
                 };
                 CadRender.WriteSvg(full, document, RenderOptions.Of(request));
                 return new FileResult

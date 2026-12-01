@@ -360,7 +360,7 @@ namespace OpenCAD2D
             GetSize(options, space, box, out int width, out int height);
             view = new CadView(width, height);
             view.ZoomTo(box, given ? 0.0 : ExtentsMargin);
-            canvas = CanvasOf(document, options.Background);
+            canvas = CanvasOf(document, options.Background, options.EveryTextInLetters);
             return space;
         }
 
@@ -453,7 +453,7 @@ namespace OpenCAD2D
         private static double Pixels(double length) => Math.Max(1.0, Math.Round(length, MidpointRounding.AwayFromZero));
 
         /// <summary>The options of the canvas of the app's default settings, the drawing's own say on lineweights, and a ground.</summary>
-        private static CanvasOptions CanvasOf(CadDocument document, int background)
+        private static CanvasOptions CanvasOf(CadDocument document, int background, bool everyTextInLetters)
         {
             var settings = new GlobalSettings();
             return new CanvasOptions
@@ -470,6 +470,7 @@ namespace OpenCAD2D
                 FontName = settings.DrawingFont,
                 VisibleLineColor = settings.VisibleLines,
                 SmallTextAsBars = settings.SmallTextAsBars,
+                EveryTextInLetters = everyTextInLetters,
             };
         }
     }

@@ -133,6 +133,12 @@ namespace OpenCAD2D.Mcp
 
         /// <summary>Gets or sets the pixels to an inch of paper on a layout; 0 where none is given.</summary>
         public double Dpi { get; set; }
+
+        /// <summary>Gets or sets the ground, <c>white</c> or <c>dark</c> (see <see cref="RenderOptions.Ground"/>); null for white.</summary>
+        public string Background { get; set; }
+
+        /// <summary>Gets or sets the level of detail of small text, <c>canvas</c> or <c>full</c> (see <see cref="RenderOptions.EveryText"/>); null for canvas.</summary>
+        public string Text { get; set; }
     }
 
     /// <summary>

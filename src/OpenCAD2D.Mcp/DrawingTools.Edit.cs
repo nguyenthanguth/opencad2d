@@ -330,7 +330,7 @@ namespace OpenCAD2D.Mcp
 
         [McpServerTool(Name = "render_png", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
         [Description(
-            "Draws a layout (or a part of it) to a PNG and returns the picture as an image, as the app's canvas draws it, on a white ground. Size: width or height in pixels (the other follows the part's shape), or dpi for a layout; 1024 pixels wide where none is given. At most 16384 pixels a side. In run_plan a picture is not carried: the step answers its metadata (the size and bytes of the picture), so call render_png alone to see it."
+            "Draws a layout (or a part of it) to a PNG and returns the picture as an image, as the app's canvas draws it, on a white ground (colour 7 black, as on paper) or, with background dark, on the canvas's own black ground with colour 7 white, where colours 2 (yellow) and 9 (light grey) read. Size: width or height in pixels (the other follows the part's shape), or dpi for a layout; 1024 pixels wide where none is given. At most 16384 pixels a side. In run_plan a picture is not carried: the step answers its metadata (the size and bytes of the picture), so call render_png alone to see it."
         )]
         public CallToolResult RenderPng(
             [Description(
@@ -343,10 +343,14 @@ namespace OpenCAD2D.Mcp
             [Description(
                 "Pixels to an inch of paper for a layout, where width and height are left out; 96 is the default."
             )]
-                double dpi = 0.0
+                double dpi = 0.0,
+            [Description(BackgroundText)] string background = null,
+            [Description(TextText)] string text = null
         ) => _session.Run("render_png", false, drawing =>
             {
                 double[] part = Normalised("box", box);
+                RenderOptions.Ground(background);
+                RenderOptions.EveryText(text);
 
                 if (width < 0 || height < 0 || dpi < 0.0 || double.IsNaN(dpi))
                 {
@@ -361,6 +365,8 @@ namespace OpenCAD2D.Mcp
                         Width = width,
                         Height = height,
                         Dpi = dpi,
+                        Background = background,
+                        Text = text,
                     }
                 );
                 return new CallToolResult
