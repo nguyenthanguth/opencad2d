@@ -34,7 +34,24 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(entity));
             }
 
-            return (document.RevCloudGrips ? CadCommands.RevCloudFewGrips(entity) : null) ?? Of(entity);
+            return ShownAt(document, entity, 0.0);
+        }
+
+        /// <summary>The grips as <see cref="Shown"/> gives them, those of an xline or a ray as <see cref="OfAt"/> places them.</summary>
+        internal static IReadOnlyList<CadGrip> ShownAt(CadDocument document, DxfEntity entity, double unitsPerPixel)
+        {
+            if (document == null)
+            {
+                throw new ArgumentNullException(nameof(document));
+            }
+
+            if (entity == null)
+            {
+                throw new ArgumentNullException(nameof(entity));
+            }
+
+            return (document.RevCloudGrips ? CadCommands.RevCloudFewGrips(entity) : null)
+                ?? OfAt(entity, unitsPerPixel);
         }
 
         /// <summary>A grip of a cloud with few grips dragged: the cloud drawn again along its shape as the grip changes it.</summary>
