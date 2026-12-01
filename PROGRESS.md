@@ -112,10 +112,18 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     Left: untiled model label still [-][Model] (AutoCAD says [Top]); tile grips are plain/cold only.
   - Item 1 designed 03:50: board ViewportConfigList.dc.html in the app UI artifact (v237), twelve pictures from the
     tile list in .claude/tmp/vpicons/gen.py (AutoCAD: Four: Right = large tile left, three narrow right).
-    (running) feat/vports-list in .claude/worktrees/vplist (main 826d0520): the list with pictures + -VPORTS 4 R/L.
-  - (running) UI review U1 (Home tab) -> .claude/tmp/review-ui/U1.md.
+    feat/vports-list MERGED 08:30 (round 2 f99b01da: redo keeps tile 5 current, ribbon items SIngle first, dialog
+    left as it was; full check green on main ca4ee3dd). Earlier: 904f74d5 committed 03:11, python timeout, then
+    review. 2026-12-01 07:35 the machine restarted (a Windows restart from the Start menu, not a crash): agents
+    U1/U2 fixers resumed by message.
+  - UI review U1 (Home tab) DONE 05:10: H1 (Zoom Extents types into the running command), M2 (Pan/ID/QuickCalc
+    cancel the command; Multiple Points stops after one), L6; .claude/tmp/review-ui/U1.md. (running) fixer ui/U1 in
+    .claude/worktrees/U1 (main ca4ee3dd).
+  - UI review U2 (Insert tab) DONE 05:20: M3 (frames drop-down sets IMAGEFRAME not FRAME; no CLIP; no ADJUST), L7;
+    .claude/tmp/review-ui/U2.md. Fixer ui/U2 PAUSED (worktree .claude/worktrees/U2, main ca4ee3dd): resume after U1
+    or vports-list lands (max 2 coders since the 2026-12-01 memory crash).
   - next: merge V14 and vports-list when green and reviewed; UI review U2-U10 (2-3 at once), then fixers.
-- [ ] Review 2 of the whole repository (the maintainer, 2026-11-30), after the System Variables window and the Text
+- [x] Review 2 of the whole repository (the maintainer, 2026-11-30; V1-V15 all merged by 2026-12-01 04:35, leftovers noted per area above), after the System Variables window and the Text
       Window are merged. The same areas as the first review (R1-R15, see `git show 3e44ef92:PROGRESS.md`), each a
       read-only reviewer with .claude/gk/leader/review-brief.md writing .claude/tmp/review2/Vn.md, then a fixer per
       area for the confirmed faults (test red first, review of the fix, full check, merge), at most 4 agents at once:
@@ -127,7 +135,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
       Controls M-Z, DCL, themes, tools, the app, the start-up window; V13 Mcp, Remote client, Rendering; V14 Python
       (package, stubs, tools, examples); V15 tests, workflows, installer, docs, CLAUDE.md. Areas changed most since the
       first review get the closest look: plotting/PDF, blocks, undo, Recent Input, focus and window placement, splash.
-- [ ] Tiled model viewports (.reports/viewport-config, the maintainer 2026-11-30), one fixer, design first for 1 (items 2 and 3 merged 2026-12-01 04:20; item 1 running):
+- [x] Tiled model viewports (.reports/viewport-config, the maintainer 2026-11-30): items 2 and 3 merged 2026-12-01 04:20, item 1 (list with pictures, -VPORTS 4 Right/Left, ribbon items SIngle first as AutoCAD) merged 08:30. Left to the maintainer: the Viewports DIALOG Four: Right/Left against AutoCAD's own dialog (GUI):
       1. The View tab's Viewport Configuration list shows names only; AutoCAD 2021 shows a small picture of each layout
          and also has Four: Right and Four: Left (cad.png). Draw the twelve pictures in the app UI artifact, then the
          list with them and the two missing configurations (-VPORTS 4 Right/Left as AutoCAD). -> verify: the list
