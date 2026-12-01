@@ -1473,12 +1473,14 @@ namespace OpenCAD2D.Wpf
         {
             string trimmed = name?.Trim();
 
+            if (_current == null || string.IsNullOrEmpty(trimmed) || RefusedWhileOpening(trimmed))
+            {
+                return;
+            }
+
             if (
-                _current != null
-                && trimmed != null
-                && Array.Exists(ButtonTransparents, t => string.Equals(t, trimmed, StringComparison.OrdinalIgnoreCase))
+                Array.Exists(ButtonTransparents, t => string.Equals(t, trimmed, StringComparison.OrdinalIgnoreCase))
                 && _current.Session.CanRunTransparent
-                && !RefusedWhileOpening(trimmed)
             )
             {
                 NoteCommandUsed(trimmed);
@@ -1491,8 +1493,9 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Zooms to the extents as the Zoom Extents button of AutoCAD 2021 does, <c>'_zoom _e</c>: with a command waiting the
-        /// view zooms and the command goes on at the prompt it was at. At a prompt that takes no <c>'ZOOM</c> (TEXT's
-        /// "Enter text:") the view is zoomed with no command, the prompt left unanswered. With no command running it is ZOOM E.
+        /// view zooms and the command goes on at the prompt it was at. At ZOOM's own prompt, which takes no <c>'ZOOM</c>, E is
+        /// its answer. At a prompt that takes no <c>'ZOOM</c> (TEXT's "Enter text:") the view is zoomed with no command and no
+        /// undo step, the prompt left unanswered. With no command running it is ZOOM E.
         /// </summary>
         private void ZoomExtentsFromButton()
         {
@@ -1502,15 +1505,24 @@ namespace OpenCAD2D.Wpf
             {
                 Execute("ZOOM E");
             }
+            else if (RefusedWhileOpening("ZOOM E"))
+            {
+                return;
+            }
+            else if (session.Current?.Name == "ZOOM")
+            {
+                AttachTiles(_current);
+                session.FeedTyped("E");
+                SyncHistory();
+                RunAfterCommand();
+            }
             else if (session.CanRunTransparent)
             {
                 RunTransparently("ZOOM", "E");
             }
             else
             {
-                AttachTiles(_current);
-                session.Editor.ZoomExtents();
-                SyncHistory();
+                ZoomExtents();
             }
         }
 
@@ -1523,7 +1535,7 @@ namespace OpenCAD2D.Wpf
 
             foreach (string answer in answers)
             {
-                // A command refused inside another (ZOOM at ZOOM's own prompt) is not running: the word is not its answer.
+                // Should the command be refused inside the one waiting, it is not running: the word is not its answer.
                 if (session.IsTransparent)
                 {
                     session.FeedTyped(answer);
@@ -2995,6 +3007,7 @@ namespace OpenCAD2D.Wpf
             RaiseSpace();
             ((DelegateCommand)StartCommandCommand).RaiseCanExecuteChanged();
             _startCommandWithOptionCommand?.RaiseCanExecuteChanged();
+            _startRepeatedCommand?.RaiseCanExecuteChanged();
             Raise(nameof(IsGroupSelectionOn));
             SyncHistory();
             SyncInPlace();

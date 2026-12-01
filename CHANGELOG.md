@@ -4,6 +4,9 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **NEW.** `CadCommandSession.CanRunTransparent` tells a host whether a transparent command typed now (`'PAN`, `'ZOOM`) would run
+  inside the command waiting: true at a prompt that takes no text, false at the Command prompt, at the text of TEXT and where a
+  value is being set for a window. The ribbon's Zoom Extents, Pan, ID Point and Quick Calculator use it.
 - **FIXED.** Zoom Extents of Home typed `ZOOM E` into the command that was running: at the `Enter text:` of TEXT it made a text
   whose words were `ZOOM E`, at ARC's second point it took E as the End option, and at the `Select objects:` of ERASE it said
   `*Invalid selection*` twice, and the view never zoomed. It now runs `'ZOOM` `E` inside the command, as AutoCAD's `'_zoom _e`

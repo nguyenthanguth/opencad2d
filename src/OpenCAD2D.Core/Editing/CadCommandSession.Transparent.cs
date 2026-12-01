@@ -71,7 +71,8 @@ namespace OpenCAD2D
         /// <summary>
         /// Gets whether a transparent command typed now (<c>'PAN</c>) would run inside the command waiting: a command waits at a
         /// prompt that does not take text, and it is not nested as deep as AutoCAD 2021 allows. False at the Command prompt,
-        /// at TEXT's "Enter text:" and any other prompt for text, and where a value is being set for a window.
+        /// at TEXT's "Enter text:" and any other prompt for text, and where a value is being set for a window. It is true at
+        /// ZOOM's own prompt too, where <c>'ZOOM</c> is refused, in ZOOM's words.
         /// </summary>
         public bool CanRunTransparent =>
             _captured == null

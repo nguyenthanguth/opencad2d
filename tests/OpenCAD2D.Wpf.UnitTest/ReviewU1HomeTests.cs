@@ -3,9 +3,12 @@ using System.Collections.Generic;
 using System.IO.Packaging;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Threading;
 using GeometryHelper.Dxf;
 using Xunit;
 using static OpenCAD2D.Wpf.UnitTest.RibbonTabHarness;
@@ -412,6 +415,124 @@ namespace OpenCAD2D.Wpf.UnitTest
                     );
                 }
             );
+        }
+
+        // ---- Round two of the review
+
+        [Fact]
+        public void TheMultiplePointsCommand_IsEnabledOnceADrawingIsOpened_AndAgainAfterTheLastIsClosed()
+        {
+            var model = new MainViewModel();
+            ICommand repeated = model.StartRepeatedCommand;
+            bool lastEnabled = false;
+            int raised = 0;
+            repeated.CanExecuteChanged += (s, e) =>
+            {
+                raised++;
+                lastEnabled = repeated.CanExecute("POINT");
+            };
+            Assert.False(repeated.CanExecute("POINT"));
+
+            Assert.True(model.Open(_folder.Write("a.dxf", TestFiles.Room(out _, out _))));
+
+            Assert.True(raised > 0);
+            Assert.True(lastEnabled);
+
+            Assert.True(model.CloseDocument());
+            raised = 0;
+            Assert.False(repeated.CanExecute("POINT"));
+            Assert.True(model.Open(_folder.Write("b.dxf", TestFiles.Room(out _, out _))));
+
+            Assert.True(raised > 0);
+            Assert.True(lastEnabled);
+        }
+
+        [Fact]
+        public void ZoomExtentsPressedAtZoomsOwnPrompt_AnswersItWithE()
+        {
+            MainViewModel model = Opened();
+            model.Execute("ZOOM");
+            Assert.StartsWith("Specify corner of window", model.Prompt);
+            MoveView(model);
+
+            model.ZoomExtentsCommand.Execute(null);
+
+            AssertAtTheExtents(model);
+            Assert.False(model.IsCommandRunning);
+        }
+
+        [Fact]
+        public void ZoomExtentsPressedAtTextsEnterTextThenEsc_LeavesNoUndoStep()
+        {
+            MainViewModel model = Opened();
+            model.Execute("TEXT");
+            model.Execute("0,500");
+            model.Execute("100");
+            model.Execute("0");
+            MoveView(model);
+            CadUndoStep before = model.Document.NextUndo;
+
+            model.ZoomExtentsCommand.Execute(null);
+            AssertAtTheExtents(model);
+            model.Escape();
+
+            Assert.Same(before, model.Document.NextUndo);
+            AssertAtTheExtents(model);
+        }
+
+        [Fact]
+        public void AButtonPressedWhileADrawingOpens_SaysItIsNotRunOnce()
+        {
+            OnWindowThread(() =>
+            {
+                string other = _folder.Write("other.dxf", TestFiles.Room(out _, out _));
+                string room = _folder.Write("room2.dxf", TestFiles.Room(out _, out _));
+                var model = new MainViewModel();
+                Assert.True(model.Open(other));
+                model.Execute("LINE");
+                model.Execute("0,500");
+                Task<bool> opened = model.OpenAsync(room);
+                Assert.True(model.IsOpening);
+                int before = model.History.Count;
+
+                model.StartCommandCommand.Execute("PAN");
+                model.ZoomExtentsCommand.Execute(null);
+
+                string[] said = model.History.Skip(before).Where(l => l.Contains("not run:")).ToArray();
+                Assert.Equal(2, said.Length);
+                Assert.StartsWith("PAN not run:", said[0]);
+                Assert.StartsWith("ZOOM E not run:", said[1]);
+                Assert.True(model.Session.IsRunning);
+
+                model.CancelOpeningCommand.Execute(null);
+                var frame = new DispatcherFrame();
+                opened.ContinueWith(_ => frame.Continue = false, TaskContinuationOptions.ExecuteSynchronously);
+                Dispatcher.PushFrame(frame);
+            });
+        }
+
+        private static void OnWindowThread(Action test)
+        {
+            Exception failure = null;
+            var thread = new Thread(() =>
+            {
+                try
+                {
+                    test();
+                }
+                catch (Exception ex)
+                {
+                    failure = ex;
+                }
+                finally
+                {
+                    Dispatcher.CurrentDispatcher.InvokeShutdown();
+                }
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            thread.Join();
+            Assert.Null(failure);
         }
     }
 }
