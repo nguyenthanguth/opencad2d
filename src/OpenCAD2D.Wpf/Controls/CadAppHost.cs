@@ -1072,7 +1072,7 @@ namespace OpenCAD2D.Wpf
                     .Where(t => toggles.Contains(t.Name))
             )
             {
-                toggle.IsOn = !toggle.IsOn;
+                model.SetToggle(toggle, !toggle.IsOn);
             }
 
             if (file != null && !model.Open(file))

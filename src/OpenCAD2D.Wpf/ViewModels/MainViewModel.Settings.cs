@@ -194,14 +194,14 @@ namespace OpenCAD2D.Wpf
 
             if (_current == null)
             {
-                Toggles.First(t => t.Name == "GRID").IsOn = _settings.Grid;
+                SetToggle(Toggles.First(t => t.Name == "GRID"), _settings.Grid);
             }
             else
             {
                 LoadDrafting();
             }
 
-            DynamicInput.IsOn = _settings.DynamicInput;
+            SetToggle(DynamicInput, _settings.DynamicInput);
 
             foreach (KnownFile file in _files.Values.Where(f => f.Session != null))
             {

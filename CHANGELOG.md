@@ -4,6 +4,18 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** The annotation scale list of the Model tab held 1:1 alone in every new drawing (NEW, the shipped `OpenCAD2D-mm.dwt`, a
+  DXF read with no ACAD_SCALELIST), and `CANNOSCALE 1:50` was refused. A drawing now always has a list, as in AutoCAD 2021: the 17
+  metric scales 1:1 to 100:1 (1:1, 1:2, 1:4, 1:5, 1:8, 1:10, 1:16, 1:20, 1:30, 1:40, 1:50, 1:100, 2:1, 4:1, 8:1, 10:1, 100:1), or
+  1:1 and the 16 imperial ones where the header says MEASUREMENT 0 or has none (a DXF with no MEASUREMENT reads as imperial, as
+  AutoCAD's console lists it), written into the file as ACAD_SCALELIST. A drawing, a DXF or a template that has a list keeps it.
+- **FIXED.** ORTHO and POLAR could both be on. F8, F10, the status bar buttons and the ORTHO command now turn the other off, as
+  AutoCAD's Ctrl+O and Ctrl+U do (AUTOSNAP 63 to 55 with ORTHOMODE 1); a typed ORTHOMODE or AUTOSNAP leaves the other on, as AutoCAD.
+- **FIXED.** F3, F7 to F12 and the status bar buttons write AutoCAD's line on the command line, `<Grid on>`, `<Snap off>`,
+  `<Ortho on>`, `<Polar on>`, `<Osnap on>`, `<Object Snap Tracking on>`, `<Dynamic Input off>`, and the buttons GRID, SNAP, ORTHO,
+  POLAR, OTRACK and OSNAP have tooltips naming the setting, its variable and its key ("Display grid (GRIDMODE, F7)").
+- **FIXED.** A scale the drawing's list does not hold, typed for CANNOSCALE, wrote the library's exception text ("Parameter name:
+  value"); it now writes `Cannot set CANNOSCALE to that value.` and `*Invalid*`, as AutoCAD does.
 - **NEW.** The MCP tool `add_attribute_definition` takes `justify` (the list of `add_text`: `left`, `center`, `right`, `middle`,
   `TL` to `BR`) and `rotation` (degrees, counter-clockwise), as ATTDEF does. With `justify`, `at` is the point the words stand
   about: `MC` at the centre of a circle holds `1`, `10` and `A1'` of each insert centred on it, with no offset worked out by

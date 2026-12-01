@@ -12,9 +12,11 @@ namespace OpenCAD2D.Wpf
     /// paper space into its viewport 1, through a viewport into that viewport, as AutoCAD 2021 keeps them), SNAPTYPE,
     /// POLARDIST, GRIDSTYLE and SNAPGRIDLEGACY of the settings file, AUTOSNAP, POLARANG, POLARMODE and POLARADDANG,
     /// PICKBOX, GRIPSIZE, GRIPMULTIFUNCTIONAL, APERTURE, ZOOMWHEEL, SHORTCUTMENU, INPUTHISTORYMODE and GRIPDYNCOLOR of Global settings, INPUTSEARCHDELAY and INPUTSEARCHOPTIONFLAGS of the command line's
-    /// Input Search Options, and LWDISPLAY. Each is set at once, with no step of undo; the status bar and the canvas
-    /// follow. ORTHOMODE, SNAPMODE, GRIDMODE and LWDISPLAY are written into the drawing shown as well, as AutoCAD saves them
-    /// there.
+    /// Input Search Options, and LWDISPLAY. Each is set at once and the status bar and the canvas follow; those of the snap,
+    /// the grid and ORTHO written into the drawing (ORTHOMODE, SNAPMODE, GRIDMODE, SNAPUNIT, GRIDUNIT and the rest of
+    /// <see cref="RecordDrafting"/>) are an undo step each, the others (OSMODE, AUTOSNAP, DYNMODE, LWDISPLAY and those of the
+    /// settings file) are not. ORTHOMODE, SNAPMODE, GRIDMODE and LWDISPLAY are written into the drawing shown as well, as
+    /// AutoCAD saves them there. A variable typed does not turn ORTHO or POLAR off as the keys do, as in AutoCAD.
     /// </summary>
     public sealed partial class MainViewModel
     {
@@ -418,7 +420,7 @@ namespace OpenCAD2D.Wpf
         private void SetDynamicMode(int value)
         {
             _dynamicMode = value;
-            DynamicInput.IsOn = value > 0;
+            SetToggle(DynamicInput, value > 0);
         }
 
         /// <summary>A switch of the status bar as a variable of 0 and 1.</summary>
@@ -428,14 +430,14 @@ namespace OpenCAD2D.Wpf
                 0,
                 1,
                 () => FindToggle(toggle).IsOn ? 1 : 0,
-                v => FindToggle(toggle).IsOn = v != 0
+                v => SetToggle(FindToggle(toggle), v != 0)
             );
 
         /// <summary>OSMODE set: the snaps of its bits ticked, and OSNAP off where it holds 16384, as AutoCAD reads it.</summary>
         private void SetOsmode(int value)
         {
             SnapModes = (CadSnapModes)(value & (SnapsOff - 1));
-            FindToggle("OSNAP").IsOn = (value & SnapsOff) == 0;
+            SetToggle(FindToggle("OSNAP"), (value & SnapsOff) == 0);
         }
 
         /// <summary>
@@ -457,8 +459,8 @@ namespace OpenCAD2D.Wpf
             Snap.ShowsSnapTip = (value & 2) != 0;
             Snap.Magnet = (value & 4) != 0;
             Snap.ShowsTrackingTip = (value & 32) != 0;
-            FindToggle("POLAR").IsOn = (value & 8) != 0;
-            FindToggle("OTRACK").IsOn = (value & 16) != 0;
+            SetToggle(FindToggle("POLAR"), (value & 8) != 0);
+            SetToggle(FindToggle("OTRACK"), (value & 16) != 0);
         }
 
         /// <summary>POLARMODE set: the snaps follow it and the window keeps it in the settings file, as POLARANG.</summary>

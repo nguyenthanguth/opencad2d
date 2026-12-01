@@ -437,6 +437,9 @@ namespace OpenCAD2D
                 CadHeaderDefaults.Apply(database);
             }
 
+            // A drawing with no list of scales is given the default list, as AutoCAD 2021 reads it.
+            CadAnnotationScale.EnsureList(database);
+
             // The two passes over the records that come next, the scan of the handles WithHandles asks for and the entities of
             // model space the document lists, made here where they can be stopped.
             if (!database.File.IsDetached)
@@ -462,6 +465,7 @@ namespace OpenCAD2D
 
             DxfDatabase database = DxfDatabase.Open(stream);
             CadHeaderDefaults.Apply(database);
+            CadAnnotationScale.EnsureList(database);
             return new CadDocument(WithHandles(database), name);
         }
 

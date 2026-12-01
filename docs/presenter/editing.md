@@ -4631,7 +4631,11 @@ scale of the list (`Scale list must contain at least one scale. 1:1 not deleted.
 `Reset scale list to defaults? [Yes/No] <No>:`, takes out every scale in no use and adds back the default list after the
 ones kept: the metric 1:1 to 100:1, or, where the header's MEASUREMENT is 0 (imperial), 1:1 and the 16 imperial scales
 `1/128" = 1'-0"` (0.0078125 to 12) to `1'-0" = 1'-0"`, as AutoCAD 2021's console resets them. A drawing with no
-MEASUREMENT in its header takes the imperial list, as AutoCAD 2021 reads such a header as MEASUREMENT 0. The command is one undo step. AutoCAD's console accepts a ratio of 0:1, which the presenter refuses, and its Reset leaves 1:1
+MEASUREMENT in its header takes the imperial list, as AutoCAD 2021 reads such a header as MEASUREMENT 0. A drawing always has a list: NEW (the
+built-in metric and imperial templates and the sample `OpenCAD2D-mm.dwt`) starts with the default list, and a DWG or DXF opened, or a template
+started from, that has none is given it, the metric one where its header says MEASUREMENT 1 and the imperial one where it says 0 or nothing, so that
+CANNOSCALE 1:50 is taken in a metric drawing and the Model tab's scale list holds the 17 scales; a list the file has is kept as it is. A scale
+CANNOSCALE is given that the list does not hold is written off as AutoCAD writes it, `Cannot set CANNOSCALE to that value.` and `*Invalid*`. The command is one undo step. AutoCAD's console accepts a ratio of 0:1, which the presenter refuses, and its Reset leaves 1:1
 alone there, having no profile's default list. Beside it the padlock locks and unlocks the viewport's display, one undo step; a locked viewport's scale is grey and
 its list greyed. On the paper with no viewport selected neither shows; on the Model tab the place shows the annotation
 scale (CANNOSCALE), its list the drawing's scales, and MODEL is a label rather than a button.
