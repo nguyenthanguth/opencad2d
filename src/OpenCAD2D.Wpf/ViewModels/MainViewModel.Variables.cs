@@ -290,7 +290,7 @@ namespace OpenCAD2D.Wpf
                         0,
                         600,
                         () => _settings.AutosaveMinutes,
-                        v => ChangeSettings(s => s.AutosaveMinutes = Math.Min(v, MaxAutosaveMinutes))
+                        v => ChangeSettings(s => s.AutosaveMinutes = v)
                     )
                     .KeptIn(CadVariableStorage.App)
             );
@@ -322,9 +322,6 @@ namespace OpenCAD2D.Wpf
                     .KeptIn(CadVariableStorage.App)
             );
         }
-
-        // The most minutes Global settings keeps the autosave interval to, which SAVETIME's 600 is cut down to.
-        private const int MaxAutosaveMinutes = 240;
 
         // ZOOMFACTOR 60, AutoCAD's start, is the wheel step of 1.5 Global settings starts at: the step is 1 + ZOOMFACTOR / 120.
         private const double WheelStepsPerFactor = 120.0;

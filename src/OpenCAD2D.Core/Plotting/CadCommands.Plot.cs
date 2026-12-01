@@ -254,6 +254,18 @@ namespace OpenCAD2D
 
                     if (named != null)
                     {
+                        // AutoCAD keeps a page setup to the kind of space it was made in and asks again.
+                        string kind = CadPlotSettings.PageSetupRefusedIn(
+                            CadPlotSettings.PageSetupIsModel(c.Document.Database, c.Input.Text.Trim()),
+                            space.IsModel
+                        );
+
+                        if (kind != null)
+                        {
+                            c.Write(kind);
+                            continue;
+                        }
+
                         settings = named;
                         break;
                     }

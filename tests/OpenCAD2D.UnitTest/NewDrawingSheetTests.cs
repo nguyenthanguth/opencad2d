@@ -133,6 +133,33 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void TheModelOfANewDrawing_PlotsFittedToTheSheet_InMillimetres_AsAcadisoHasIt()
+        {
+            DxfDatabase database = CadTemplate.CreateMetric();
+            CadDocument document = CadDocument.From(database, "new.dxf");
+            document.ModelSpace.Block.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(4000, 3000, 0)));
+
+            CadPlotSettings settings = CadPlotSettings.Read(document, document.ModelSpace);
+
+            Assert.True(settings.FitToPaper);
+            Assert.Equal(CadPlotArea.Display, settings.Area);
+            Assert.Equal(420.0, settings.Paper.Width, 6);
+            Assert.Equal(297.0, settings.Paper.Height, 6);
+            Assert.Equal(DxfPlotPaperUnit.Millimeters, database.Layouts.Single(l => l.ModelType).PlotPaperUnits);
+
+            CadPlotPage page = CadPlotPage.Compute(
+                document,
+                document.ModelSpace,
+                settings,
+                new DisplayBox(0, 0, 4000, 3000)
+            );
+
+            // The printable area is 410 by 287 inside the margins of 5; a view 4000 by 3000 is held by its height.
+            Assert.Equal(287.0 / 3000.0, page.Scale, 9);
+            Assert.False(page.IsEmpty);
+        }
+
+        [Fact]
         public void ADrawingReadFromAFile_KeepsTheUnitsOfItsLayouts()
         {
             var database = new DxfDatabase("AC1027");

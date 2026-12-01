@@ -92,6 +92,31 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Equal(800, model.Settings.CommandHistoryLinesKept);
         }
 
+        [Fact]
+        public void TheRow_RefusesWhatIsOutsideFiftyToOneHundredThousand_AsTheOtherNumberRowsDo()
+        {
+            var model = new MainViewModel { SettingsPath = Path.Combine(_folder.FullPath, "settings.json") };
+            GlobalSettingsViewModel dialog = model.CreateGlobalSettings("Canvas and cursor");
+            GlobalSettingRow row = dialog.Row("Canvas and cursor", "Command history kept");
+
+            foreach (string typed in new[] { "0", "-1", "49", "100001", "10" })
+            {
+                row.Value = typed;
+
+                Assert.True(row.HasError, typed);
+                Assert.Equal("The value has to be from 50 to 100000.", row.Error);
+                Assert.True(dialog.HasErrors);
+                Assert.False(dialog.Apply());
+            }
+
+            row.Value = "50";
+            Assert.False(row.HasError);
+            row.Value = "100000";
+            Assert.False(row.HasError);
+            Assert.True(dialog.Apply());
+            Assert.Equal(100000, model.Settings.CommandHistoryLinesKept);
+        }
+
         // ---- The history of the view model
 
         [Fact]

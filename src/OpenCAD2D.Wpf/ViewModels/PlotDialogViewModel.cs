@@ -1182,7 +1182,7 @@ namespace OpenCAD2D.Wpf
         public CadEditResult SaveToPageSetup() =>
             PageSetupName == null
                 ? CadEditResult.Refuse("This page setup is the layout's own: it is applied to the layout.")
-                : _settings.SaveAsPageSetup(Document, PageSetupName);
+                : _settings.SaveAsPageSetup(Document, PageSetupName, Space.IsModel);
 
         /// <summary>
         /// Keeps the page setup as the dialog has it as a named page setup of the drawing, as Add… does, one undo step named
@@ -1192,7 +1192,7 @@ namespace OpenCAD2D.Wpf
         /// <returns>What came of the edit; refused where the name is not a good one.</returns>
         public CadEditResult AddPageSetup(string name)
         {
-            CadEditResult result = _settings.SaveAsPageSetup(Document, name);
+            CadEditResult result = _settings.SaveAsPageSetup(Document, name, Space.IsModel);
 
             if (result.Succeeded)
             {
@@ -1361,7 +1361,7 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>The Page setup list: &lt;None&gt;, then the drawing's by name.</summary>
         private IReadOnlyList<string> PageSetupList() =>
-            new[] { NoPageSetup }.Concat(CadPlotSettings.PageSetupNames(Document)).ToList();
+            new[] { NoPageSetup }.Concat(CadPlotSettings.PageSetupNames(Document, Space)).ToList();
 
         /// <summary>The printer of Windows of a name, letters of either case the same; null for none, or a plotter of the presenter's own.</summary>
         private IPlotPrinter PrinterNamed(string name) =>

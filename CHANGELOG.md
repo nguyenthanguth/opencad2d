@@ -4,6 +4,29 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** A new drawing's Model plots fitted to the sheet, as AutoCAD's acadiso.dwt has it, not at 25.4 millimetres to the
+  unit. The template gave Model the library's paper in inches and a scale of 1:1, so PLOT opened on Custom 25.4 mm = 1 unit and
+  EXPORTPDF wrote a PDF with the same scale and no warning: a room 4000 by 3000 millimetres showed 16 by 11 units on the A3
+  sheet. Model now has ISO A3 in millimetres, margins of 5, Display and Fit to paper (a scale of 287 / 3000 = 0.0957 for that
+  view). It is the Model of NEW, QNEW, the sheet set template, WBLOCK and the MCP's new drawings; a drawing opened from a
+  file is left as it is.
+- **FIXED.** A page setup is kept to the kind of space it was made in, as AutoCAD keeps it. The Page Setup Manager, its New…
+  Start with list and the Plot dialog's Page setup list showed the page setups of both kinds, and Set Current put a model
+  space page setup on a layout (its plot area became Extents) or a paper space one on Model. They now list the kind of the
+  space only, Set Current says `Cannot use paper space setup in model space.` or `Cannot use model tab setup in paper space.`,
+  and -PLOT says the same for a name typed at `Enter a page setup name <>:` and asks again. A page setup an older version made
+  in Model has no model flag and is offered in the layouts, as AutoCAD would read it.
+- **FIXED.** A page setup made in Model is saved as one of model space (flag 1024 of group 70), and Import Page Setups keeps
+  the kind of the page setup it copies; both were saved as paper space ones, which AutoCAD refuses in the Model tab.
+  `CadPlotSettings.SaveAsPageSetup` has an overload that takes `isModel` (needs GeometryHelper's new `DxfPlotSettings.ModelType`
+  setter), and `PageSetupNames(document, space)` lists the page setups of a space's kind.
+- **FIXED.** Command history kept (Global settings › Canvas and cursor) refuses a number outside 50 to 100 000 with "The value
+  has to be from 50 to 100000.", as the other number rows do; it showed what was typed (0, -1) and kept 50.
+- **FIXED.** Autosave every (Global settings › Save and export) takes 0 to 600 minutes as SAVETIME does, not 0 to 240; SAVETIME 600
+  was cut to 240.
+- **CHANGED.** The Export DWF item of Output › Export is greyed with a tooltip saying there is no DWF writer yet, use Export PDF;
+  it was enabled and only answered "DWF files have no writer in the presenter: nothing was exported." EXPORTDWF typed still
+  answers so.
 - **NEW.** `CLIP` and `ADJUST`, which the Clip and Adjust buttons of the Insert tab's Reference panel run as AutoCAD 2021's do. CLIP
   asks `Select Object to clip:` and hands the one object to XCLIP (a block or an external reference), IMAGECLIP (an image), PDFCLIP
   (a PDF underlay) or VPCLIP (a viewport), `The object is ineligible for clipping.` for any other; before, the button ran IMAGECLIP and refused a block
