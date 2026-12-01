@@ -76,9 +76,10 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Sets up the layouts of a drawing as AutoCAD's acadiso.dwt has them: a sheet of ISO A3 on its side, 420 by 297
-        /// millimetres with margins of 5 (<see cref="CadPaper.Default"/>), the paper in millimetres, and the layout as the plot
-        /// area. Model gets the same sheet and plots what the view shows, scaled to fit it: a room 4000 by 3000 millimetres
+        /// Sets up the layouts of a drawing: a sheet of ISO A3 on its side, 420 by 297 millimetres with margins of 5
+        /// (<see cref="CadPaper.Default"/>, the presenter's own choice of sheet), the paper in millimetres, and a layout as the plot
+        /// area. Model gets the same sheet, and plots as the Model of AutoCAD's acadiso.dwt does (whose own sheet is another): the
+        /// display scaled to fit, with lineweights and plot styles plotted. A room 4000 by 3000 millimetres
         /// plots at 0.0957 (287 for 3000) rather than at 25.4 millimetres to the unit. The library's new drawing leaves a
         /// layout with the paper in inches and no sheet (0 by 0), which reads as 25.4 millimetres to the unit and has nothing
         /// to plot on. The names of the layouts are left alone; so is a drawing read from a file, which is not given to this
@@ -108,10 +109,12 @@ namespace OpenCAD2D
 
                 if (layout.ModelType)
                 {
-                    // Model plots the display scaled to fit the sheet, as acadiso.dwt has it (group 74 of 0, 70 with flag 16, 75 of 0).
+                    // As the Model of acadiso.dwt: the display scaled to fit (group 74 of 0, 75 of 0, 70 with flags 16, 32 and 128).
                     layout.PlotType = DxfPlotType.Display;
                     layout.StdScaleType = DxfStdScaleType.ScaleToFit;
                     layout.UseStandardScale = true;
+                    layout.PrintLineweights = true;
+                    layout.PlotPlotStyles = true;
                 }
                 else
                 {

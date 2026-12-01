@@ -334,7 +334,7 @@ The presenter opens a DWG of AutoCAD 2000 to 2018 as it opens a DXF, read by the
   default template is set) it has the layer 0 and no other, as AutoCAD's Open with no Template - Metric has; a drawing's
   layers come from its template, not from a list in Global settings (there is none), so put the layers you want in a `.dwt`
   in the `DrawingTemplates` folder. Its Layout1 is a sheet of ISO A3 on its side, 420 by 297 mm, with the paper in
-  millimetres, as AutoCAD's acadiso.dwt has it, and its Model plots what the view shows fitted to that sheet (the library's own new drawing
+  millimetres, and its Model plots what the view shows fitted to that sheet, with lineweights and plot styles, as the Model of AutoCAD's acadiso.dwt does (the library's own new drawing
   has the paper in inches and no sheet, which reads as 25.4 millimetres to the unit: a room 4000 by 3000 plotted at 16 by 11 units
   across); the imperial template's layouts stay in inches. Python's `new_file()` makes its
   layout the same way. The current layer is 0, and a drawing opened from a file is left as it is. A new

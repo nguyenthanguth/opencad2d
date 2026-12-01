@@ -526,11 +526,29 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(space));
             }
 
+            return PageSetupNames(document.Database, space.IsModel);
+        }
+
+        /// <summary>
+        /// Gets the page setups of a drawing opened without a document that a kind of space can use, by name, as
+        /// <see cref="PageSetupNames(CadDocument, CadSpace)"/> lists them.
+        /// </summary>
+        /// <param name="database">The drawing, as <see cref="CadDrawingFile.Open(string)"/> opens it.</param>
+        /// <param name="isModel">True for the page setups of model space, false for those of a layout.</param>
+        /// <returns>The names in ordinal order, a new list; empty where the drawing has none of the kind.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when the drawing is null.</exception>
+        public static IReadOnlyList<string> PageSetupNames(DxfDatabase database, bool isModel)
+        {
+            if (database == null)
+            {
+                throw new ArgumentNullException(nameof(database));
+            }
+
             var names = new List<string>();
 
-            foreach (KeyValuePair<string, DxfPlotSettings> pair in PageSetups(document.Database))
+            foreach (KeyValuePair<string, DxfPlotSettings> pair in PageSetups(database))
             {
-                if (pair.Value.ModelType == space.IsModel)
+                if (pair.Value.ModelType == isModel)
                 {
                     names.Add(pair.Key);
                 }

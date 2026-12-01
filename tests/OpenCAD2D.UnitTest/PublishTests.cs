@@ -194,6 +194,43 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void ASheetListsAndTakesOnlyThePageSetupsOfItsKind_OfItsDrawingAndOfAnImportedOne()
+        {
+            CadDocument other = Site("other.dxf");
+            Assert.True(new CadPlotSettings().SaveAsPageSetup(other, "Room", true).Succeeded);
+            Assert.True(new CadPlotSettings().SaveAsPageSetup(other, "Sheet").Succeeded);
+            other.SaveAs(other.FileName);
+            CadDocument site = Site("site.dxf");
+            Assert.True(new CadPlotSettings().SaveAsPageSetup(site, "Plan", true).Succeeded);
+            Assert.True(new CadPlotSettings().SaveAsPageSetup(site, "Paper").Succeeded);
+            var list = new CadPublishList(site);
+            list.AddCurrentDrawing();
+            CadPublishSheet model = list.Sheets.Single(s => s.IsModel);
+            CadPublishSheet layout = list.Sheets.Single(s => s.LayoutName == "Layout1");
+
+            Assert.Equal(new[] { "Plan" }, list.PageSetupNames(model));
+            Assert.Equal(new[] { "Paper" }, list.PageSetupNames(layout));
+            Assert.Equal("Cannot use paper space setup in model space.", list.SetPageSetup(model, "Paper"));
+            Assert.Equal("Cannot use model tab setup in paper space.", list.SetPageSetup(layout, "plan"));
+            Assert.Equal(string.Empty, model.PageSetup);
+            Assert.Null(list.SetPageSetup(model, "plan"));
+            Assert.Null(list.SetPageSetup(layout, "paper"));
+
+            Assert.Equal(new[] { "Room" }, list.ImportablePageSetups(model, other.FileName, out string problem));
+            Assert.Null(problem);
+            Assert.Equal(new[] { "Sheet" }, list.ImportablePageSetups(layout, other.FileName, out problem));
+            Assert.Equal(
+                "Cannot use paper space setup in model space.",
+                list.SetPageSetup(model, "Sheet", other.FileName)
+            );
+            Assert.Equal(
+                "Cannot use model tab setup in paper space.",
+                list.SetPageSetup(layout, "Room", other.FileName)
+            );
+            Assert.Null(list.SetPageSetup(model, "Room", other.FileName));
+        }
+
+        [Fact]
         public void APageSetupImportedFromAnotherFile_PlotsTheSheet_WhereTheFileHoldsIt()
         {
             CadDocument other = Site("other.dxf");
@@ -207,7 +244,7 @@ namespace OpenCAD2D.UnitTest
             list.AddCurrentDrawing();
             CadPublishSheet sheet = list.Sheets.Single(s => s.LayoutName == "Layout1");
 
-            Assert.Equal(new[] { "Big" }, list.ImportablePageSetups(other.FileName, out string problem));
+            Assert.Equal(new[] { "Big" }, list.ImportablePageSetups(sheet, other.FileName, out string problem));
             Assert.Null(problem);
             Assert.Equal("Page setup not found", list.SetPageSetup(sheet, "Small", other.FileName));
             Assert.Null(list.SetPageSetup(sheet, "big", other.FileName));
@@ -215,7 +252,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Big", sheet.PageSetup);
             Assert.Equal(other.FileName, sheet.PageSetupFile);
             Assert.Equal("ISO A2", list.SettingsOf(sheet).Paper.Name);
-            Assert.Empty(list.ImportablePageSetups(Path.Combine(_folder, "gone.dxf"), out problem));
+            Assert.Empty(list.ImportablePageSetups(sheet, Path.Combine(_folder, "gone.dxf"), out problem));
             Assert.Equal("Drawing not found", problem);
         }
 

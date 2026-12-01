@@ -133,7 +133,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void TheModelOfANewDrawing_PlotsFittedToTheSheet_InMillimetres_AsAcadisoHasIt()
+        public void TheModelOfANewDrawing_PlotsTheDisplayFittedToTheSheet_InMillimetres_WithLineweightsAndPlotStyles()
         {
             DxfDatabase database = CadTemplate.CreateMetric();
             CadDocument document = CadDocument.From(database, "new.dxf");
@@ -142,6 +142,8 @@ namespace OpenCAD2D.UnitTest
             CadPlotSettings settings = CadPlotSettings.Read(document, document.ModelSpace);
 
             Assert.True(settings.FitToPaper);
+            Assert.True(settings.PlotLineweights);
+            Assert.True(settings.PlotWithPlotStyles);
             Assert.Equal(CadPlotArea.Display, settings.Area);
             Assert.Equal(420.0, settings.Paper.Width, 6);
             Assert.Equal(297.0, settings.Paper.Height, 6);

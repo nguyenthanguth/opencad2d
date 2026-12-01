@@ -361,7 +361,8 @@ A page setup belongs to the kind of space it was made in, as in AutoCAD: one mad
 The Page Setup Manager, its New… Start with list and the Plot dialog's Page setup list show only the page setups of the kind
 of the space they are opened from (`CadPlotSettings.PageSetupNames(document, space)`), and Import… keeps the kind each page
 setup had in its drawing. Set Current is refused with `Cannot use paper space setup in model space.` or `Cannot use model tab
-setup in paper space.`, and so is a name typed at `Enter a page setup name <>:` of -PLOT, which then asks again. A page setup an
+setup in paper space.`, and so is a name typed at `Enter a page setup name <>:` of -PLOT, which then asks again.
+Publish keeps to it too: a sheet's Page Setup list and Import Page Setups for Publishing list the page setups of the sheet's kind, and `CadPublishList.SetPageSetup` refuses the other kind in the same words. A page setup an
 older version made in Model carries no flag 1024, so it is offered in the layouts and not in Model, as AutoCAD would read it.
 
 Add… of the Plot dialog asks Add Page Setup and keeps the dialog's settings under the name, which is then the one chosen in the

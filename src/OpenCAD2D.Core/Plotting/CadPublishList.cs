@@ -364,7 +364,7 @@ namespace OpenCAD2D
             return null;
         }
 
-        /// <summary>Gets the page setups of the drawing a sheet is of, by name, for the sheet's Page Setup list.</summary>
+        /// <summary>Gets the page setups of the drawing a sheet is of that its space can use (those of model space for Model, the others for a layout), by name, for the sheet's Page Setup list.</summary>
         /// <param name="sheet">The sheet.</param>
         /// <returns>The names; empty where the drawing was not read or has none.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the sheet is null.</exception>
@@ -375,21 +375,28 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(sheet));
             }
 
-            return sheet.Document == null ? new string[0] : CadPlotSettings.PageSetupNames(sheet.Document);
+            return sheet.Document == null
+                ? new string[0]
+                : CadPlotSettings.PageSetupNames(sheet.Document.Database, sheet.IsModel);
         }
 
         /// <summary>
         /// Gets the page setups of another drawing, as Import Page Setups for Publishing lists them; the drawing is kept so that
         /// a sheet set to one of them (<see cref="SetPageSetup"/>) plots by it.
         /// </summary>
+        /// <param name="sheet">The sheet the page setup is for: only those of its kind are listed.</param>
         /// <param name="file">The drawing's file.</param>
         /// <param name="problem">Why none were listed: <c>Drawing not found</c> or <c>Drawing failed to load: …</c>; null where the drawing was read.</param>
         /// <returns>The names in ordinal order; empty where the drawing has none or was not read.</returns>
-        /// <exception cref="ArgumentNullException">Thrown when the file is null.</exception>
-        public IReadOnlyList<string> ImportablePageSetups(string file, out string problem)
+        /// <exception cref="ArgumentNullException">Thrown when the sheet or the file is null.</exception>
+        public IReadOnlyList<string> ImportablePageSetups(CadPublishSheet sheet, string file, out string problem)
         {
+            if (sheet == null)
+            {
+                throw new ArgumentNullException(nameof(sheet));
+            }
             DxfDatabase database = ImportedFrom(file ?? throw new ArgumentNullException(nameof(file)), out problem);
-            return database == null ? new string[0] : CadPlotSettings.PageSetupNames(database);
+            return database == null ? new string[0] : CadPlotSettings.PageSetupNames(database, sheet.IsModel);
         }
 
         private DxfDatabase ImportedFrom(string file, out string problem)
@@ -420,7 +427,7 @@ namespace OpenCAD2D
         /// <param name="sheet">The sheet.</param>
         /// <param name="name">The page setup's name; empty for the sheet's own.</param>
         /// <param name="file">The drawing the page setup is imported from; empty for one of the sheet's own drawing.</param>
-        /// <returns>Why it was refused (<c>Page setup not found</c>, <c>Drawing not found</c>, <c>Drawing failed to load: …</c>); null where it was set.</returns>
+        /// <returns>Why it was refused (<c>Page setup not found</c>, <c>Drawing not found</c>, <c>Drawing failed to load: …</c>, or AutoCAD's <c>Cannot use paper space setup in model space.</c> and <c>Cannot use model tab setup in paper space.</c> for a page setup of the other kind); null where it was set.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the sheet is null.</exception>
         public string SetPageSetup(CadPublishSheet sheet, string name, string file = "")
         {
@@ -441,34 +448,45 @@ namespace OpenCAD2D
             }
 
             string found;
+            DxfDatabase source;
 
             if (file.Length == 0)
             {
-                found =
-                    sheet.Document == null
-                        ? null
-                        : CadPlotSettings
-                            .PageSetupNames(sheet.Document)
-                            .FirstOrDefault(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase));
+                source = sheet.Document?.Database;
             }
             else
             {
-                DxfDatabase database = ImportedFrom(file, out string problem);
+                source = ImportedFrom(file, out string problem);
 
-                if (database == null)
+                if (source == null)
                 {
                     return problem;
                 }
 
-                found = CadPlotSettings
-                    .PageSetupNames(database)
-                    .FirstOrDefault(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase));
                 file = Path.GetFullPath(file);
             }
+
+            found =
+                source == null
+                    ? null
+                    : CadPlotSettings
+                        .PageSetupNames(source)
+                        .FirstOrDefault(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase));
 
             if (found == null)
             {
                 return CadPublishSheet.PageSetupNotFound;
+            }
+
+            // A page setup is kept to the kind of space it was made in, as the Page Setup Manager keeps it.
+            string kind = CadPlotSettings.PageSetupRefusedIn(
+                CadPlotSettings.PageSetupIsModel(source, found),
+                sheet.IsModel
+            );
+
+            if (kind != null)
+            {
+                return kind;
             }
 
             sheet.PageSetup = found;
