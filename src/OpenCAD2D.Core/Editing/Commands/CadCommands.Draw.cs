@@ -1073,5 +1073,32 @@ namespace OpenCAD2D
                 return 2.5;
             }
         }
+
+        /// <summary>
+        /// A text height typed in TEXT, MTEXT, ATTDEF or FIELD: the drawing's <c>$TEXTSIZE</c> becomes it, as AutoCAD 2021 sets
+        /// TEXTSIZE, so that the next of them, the TEXTSIZE variable and the Text Height box all give the one height. A height
+        /// not above nought is left out. The change is an edit of the command, so one U takes it back with the rest.
+        /// </summary>
+        private static void SetTextSizeTyped(CadCommandContext c, double height)
+        {
+            double old = TextSize(c);
+
+            if (height > 0.0 && !double.IsInfinity(height) && Math.Abs(old - height) > 1E-9)
+            {
+                c.Apply(
+                    new[]
+                    {
+                        new CadEditRecord(
+                            CadEditRecordKind.SettingChanged,
+                            null,
+                            "$TEXTSIZE",
+                            Values(old),
+                            Values(height)
+                        ),
+                    },
+                    s => s.Database.Textsize = height
+                );
+            }
+        }
     }
 }

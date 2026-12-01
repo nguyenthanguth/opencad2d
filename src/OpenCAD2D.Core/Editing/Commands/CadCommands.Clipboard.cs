@@ -438,8 +438,7 @@ namespace OpenCAD2D
         {
             string style = TextStyle(c);
             DxfTextStyleTableRecord record = StyleRecord(c, style);
-            double height =
-                record != null && record.TextSize > 0.0 ? record.TextSize : c.Remembered("text.height", TextSize(c));
+            double height = record != null && record.TextSize > 0.0 ? record.TextSize : TextSize(c);
             string words = MTextOfPlain(text);
 
             DxfEntity Made(GeoPoint2 at)

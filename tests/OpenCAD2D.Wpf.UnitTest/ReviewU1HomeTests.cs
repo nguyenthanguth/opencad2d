@@ -467,7 +467,9 @@ namespace OpenCAD2D.Wpf.UnitTest
             MainViewModel model = Opened();
             model.Execute("TEXT");
             model.Execute("0,500");
-            model.Execute("100");
+
+            // The drawing's own text height, 2.5: a height typed that differs sets TEXTSIZE, a step of the command's own.
+            model.Execute("2.5");
             model.Execute("0");
             MoveView(model);
             CadUndoStep before = model.Document.NextUndo;

@@ -74,38 +74,38 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// Gets or sets the text height the box shows, the one TEXT and MTEXT offer next ("text.height" of the command line),
-        /// as AutoCAD's box shows TEXTSIZE: a height typed is the drawing's <c>$TEXTSIZE</c> (one undo step, saved with the
-        /// drawing), and the box follows TEXTSIZE typed, undone or redone, and the drawing shown. A text that is not a number
-        /// above nought is not taken.
+        /// Gets or sets the text height the box shows, the drawing's <c>$TEXTSIZE</c>, as AutoCAD's box shows it: it reads the
+        /// drawing's own height (on open too, and after TEXTSIZE typed, undone or redone), and a height typed is written as one
+        /// undo step, saved with the drawing, only where it differs from it: the words the box shows given back change nothing,
+        /// so the height is not rounded to the four places shown. While a command runs the box changes nothing, as the edit
+        /// would join the command's undo step; one refused changes nothing either. A text that is not a number above nought is
+        /// not taken.
         /// </summary>
         public string TextHeight
         {
             get =>
                 _current == null
                     ? string.Empty
-                    : (
-                        _current.Session.Remembered.TryGetValue("text.height", out double height)
-                            ? height
-                            : SafeTextSize(_current.Document.Database)
-                    ).ToString("0.####", CultureInfo.InvariantCulture);
+                    : SafeTextSize(_current.Document.Database).ToString("0.####", CultureInfo.InvariantCulture);
             set
             {
+                string typed = (value ?? string.Empty).Trim();
+
                 if (
                     _current != null
-                    && double.TryParse(
-                        (value ?? string.Empty).Trim(),
-                        NumberStyles.Float,
-                        CultureInfo.InvariantCulture,
-                        out double height
-                    )
+                    && !string.Equals(typed, TextHeight, StringComparison.Ordinal)
+                    && double.TryParse(typed, NumberStyles.Float, CultureInfo.InvariantCulture, out double height)
                     && height > 0.0
                     && !double.IsInfinity(height)
                 )
                 {
                     double old = SafeTextSize(_current.Document.Database);
 
-                    if (Math.Abs(old - height) > TextSizeStep)
+                    if (_current.Session.IsRunning)
+                    {
+                        Say("The text height is not changed while a command runs.");
+                    }
+                    else if (Math.Abs(old - height) > TextSizeStep)
                     {
                         SayRefused(
                             _current.Document.ApplyEdit(
@@ -124,8 +124,6 @@ namespace OpenCAD2D.Wpf
                             )
                         );
                     }
-
-                    _current.Session.Remembered["text.height"] = height;
                 }
 
                 Raise(nameof(TextHeight));
@@ -373,31 +371,6 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>The least difference of two text sizes the box takes for a change of TEXTSIZE.</summary>
         private const double TextSizeStep = 1E-9;
-
-        /// <summary>
-        /// Gives the text height TEXT offers the drawing's TEXTSIZE once it has changed (typed, undone, redone, read again),
-        /// as AutoCAD's text height box follows it; while TEXTSIZE stays as it was, the height of Global settings or the last
-        /// one typed in TEXT stays.
-        /// </summary>
-        private void FollowTextSize(KnownFile file)
-        {
-            if (file.Session == null)
-            {
-                return;
-            }
-
-            double size = SafeTextSize(file.Document.Database);
-
-            if (double.IsNaN(file.TextSizeSeen) || Math.Abs(size - file.TextSizeSeen) > TextSizeStep)
-            {
-                if (!double.IsNaN(file.TextSizeSeen))
-                {
-                    file.Session.Remembered["text.height"] = size;
-                }
-
-                file.TextSizeSeen = size;
-            }
-        }
 
         /// <summary>The style boxes and the image frame box read again: the drawing shown changed, or another is shown.</summary>
         private void RaiseStyles()

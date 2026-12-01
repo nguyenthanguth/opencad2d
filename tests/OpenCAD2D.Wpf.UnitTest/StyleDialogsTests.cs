@@ -232,9 +232,9 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Equal("OC_NOTES", model.CurrentTextStyle);
             model.CurrentDimStyle = MainViewModel.ManageDimensionStyles;
             model.TextHeight = "3.5";
-            Assert.Equal(3.5, model.Session.Remembered["text.height"]);
+            Assert.Equal(3.5, document.Database.Textsize, 6);
             model.TextHeight = "-1";
-            Assert.Equal(3.5, model.Session.Remembered["text.height"]);
+            Assert.Equal(3.5, document.Database.Textsize, 6);
 
             model.Execute("ST");
             model.Execute("DDIM");
@@ -271,11 +271,9 @@ namespace OpenCAD2D.Wpf.UnitTest
             // The drawing holds it (and so does the file saved), TEXT offers it, and one step of undo takes it back.
             Assert.Equal(25.0, document.Database.Textsize, 6);
             Assert.Equal("25", model.TextHeight);
-            Assert.Equal(25.0, model.Session.Remembered["text.height"], 6);
             Assert.True(document.Undo());
             Assert.Equal(start, document.Database.Textsize, 6);
             Assert.Equal("2.5", model.TextHeight);
-            Assert.Equal(start, model.Session.Remembered["text.height"], 6);
             Assert.True(document.Redo());
             Assert.Equal("25", model.TextHeight);
 
@@ -308,6 +306,39 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Equal(7.0, first.Database.Textsize, 6);
             model.Activate(model.FileRows.Single(r => r.Label == "second.dxf"));
             Assert.Equal("12", model.TextHeight);
+        }
+
+        [Fact]
+        public void TheTextHeightBox_ShowsTheDrawingsHeightOnOpen_AndEnterOnAnUnchangedBoxWritesNothing()
+        {
+            var database = new DxfDatabase("AC1027") { Textsize = 2.55555 };
+            var model = new MainViewModel();
+            model.OpenDocument(CadDocument.From(database, "height.dxf"));
+
+            // The box shows 4 places; the same words given back are no change, so the height is not rounded to them.
+            Assert.Equal("2.5556", model.TextHeight);
+            model.TextHeight = model.TextHeight;
+
+            Assert.Equal(2.55555, model.Document.Database.Textsize, 9);
+            Assert.False(model.Document.CanUndo);
+        }
+
+        [Fact]
+        public void TheTextHeightBox_ChangesNothingWhileACommandRuns_SoItJoinsNoUndoGroup()
+        {
+            MainViewModel model = Opened(out CadDocument document);
+            double start = document.Database.Textsize;
+
+            model.Execute("LINE");
+            model.TextHeight = "9";
+
+            Assert.Equal(start, document.Database.Textsize, 9);
+            Assert.False(document.CanUndo);
+            Assert.Equal(start.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture), model.TextHeight);
+            model.Escape();
+
+            model.TextHeight = "9";
+            Assert.Equal(9.0, document.Database.Textsize, 9);
         }
 
         private static MainViewModel Opened(out CadDocument document)

@@ -2246,7 +2246,6 @@ namespace OpenCAD2D.Wpf
             file.Session.SheetSetOptions = SheetSetOptions;
             file.Session.Progress = Progress;
             ApplyTextDefaults(file.Session);
-            file.TextSizeSeen = SafeTextSize(document.Database);
             document.Fonts = _settings.ToFonts(SkiaCanvasRenderer.HasFamily);
             document.SupportFolders = _settings.SupportSearchFolders;
             document.PlotStyleFolder = PlotStyleFolder;
@@ -2773,8 +2772,6 @@ namespace OpenCAD2D.Wpf
                     extension.DocumentSaved(file.Document, file.Document.FileName);
                 }
             }
-
-            FollowTextSize(file);
 
             if (file != _current)
             {
@@ -3743,9 +3740,6 @@ namespace OpenCAD2D.Wpf
             public CadDocument Document { get; set; }
 
             public CadCommandSession Session { get; set; }
-
-            /// <summary>The drawing's TEXTSIZE as the window last saw it; NaN before the window has looked.</summary>
-            public double TextSizeSeen { get; set; } = double.NaN;
 
             /// <summary>Where the drawing came in the order the drawings were opened, from 1; 0 while it is not open. A document read again from its file keeps it.</summary>
             public int OpenOrder { get; set; }
