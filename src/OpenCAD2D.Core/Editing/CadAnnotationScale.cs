@@ -115,16 +115,23 @@ namespace OpenCAD2D
                 return;
             }
 
-            foreach (CadScaleListRow scale in CadCommands.DefaultScales(database))
+            try
             {
-                list.AddContext(
-                    new DxfAnnotationScale
-                    {
-                        Name = scale.Name,
-                        PaperUnits = scale.PaperUnits,
-                        DrawingUnits = scale.DrawingUnits,
-                    }
-                );
+                foreach (CadScaleListRow scale in CadCommands.DefaultScales(database))
+                {
+                    list.AddContext(
+                        new DxfAnnotationScale
+                        {
+                            Name = scale.Name,
+                            PaperUnits = scale.PaperUnits,
+                            DrawingUnits = scale.DrawingUnits,
+                        }
+                    );
+                }
+            }
+            catch (InvalidOperationException)
+            {
+                // A drawing of R2007 or later that lost its OBJECTS section (a file cut short, recovered) has no place for the list.
             }
         }
 
