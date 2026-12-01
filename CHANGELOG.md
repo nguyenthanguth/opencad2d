@@ -4,6 +4,14 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **NEW.** The MCP tools `render_png` and `export_svg` take `background`: `white`, the default and exactly as before (colour 7
+  drawn black, as on paper), or `dark`, the app canvas's own black ground with colour 7 drawn white as the canvas shows it, so
+  that colour 2 (yellow) and colour 9 (light grey) read. Any other word is refused in words. `CadRenderOptions.Background` was
+  there already; the tools now reach it.
+- **NEW.** The MCP tools `render_png` and `export_svg` take `text`: `canvas`, the default and as before, draws a text under 5 pixels
+  high as a solid bar, as the app's canvas does; `full` draws every text in its letters however small (a note 150 mm high on a
+  drawing 64 m across at 1 800 pixels, 4.2 pixels a line, is a bar by default and its letters with `full`). New
+  `CadRenderOptions.EveryTextInLetters` and `CanvasOptions.EveryTextInLetters` (off by default; the app's canvas is not changed).
 - **FIXED.** The installed `OpenCAD2D.Mcp.exe` died at its start (`initialize: EOF`, `FileNotFoundException` for
   `System.Text.Json, Version=10.0.0.0`, and in the same way for `System.Diagnostics.DiagnosticSource, Version=10.0.0.0`) when the
   setup's runtime pack held a later-built 8.0 copy of one of them: the app's self-contained publish put the 8.0 files in the

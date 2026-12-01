@@ -108,6 +108,58 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Equal(expectedWidth * expectedHeight * 3, picture.Rgb.Length);
         }
 
+        /// <summary>The pixels of a picture, in the part where the note of <see cref="SmallNote"/> stands, that are darker than a mid grey.</summary>
+        private static int DarkPixels(CadRenderImage picture)
+        {
+            int dark = 0;
+
+            for (int y = 770; y < 800; y++)
+            {
+                for (int x = 835; x < 900; x++)
+                {
+                    int at = 3 * (y * picture.Width + x);
+                    dark += picture.Rgb[at] + picture.Rgb[at + 1] + picture.Rgb[at + 2] < 384 ? 1 : 0;
+                }
+            }
+
+            return dark;
+        }
+
+        /// <summary>A line corner to corner of 64 000 by 48 000 and a note 150 mm high at (30 000, 20 000): 4.2 pixels at 1 800 across.</summary>
+        private static CadDocument SmallNote()
+        {
+            var database = new DxfDatabase("AC1027");
+            database.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(64000, 48000, 0)));
+            database.ModelSpace.AppendEntity(
+                new DxfDBText
+                {
+                    Position = new GeoPoint3(30000, 20000, 0),
+                    Height = 150,
+                    TextString = "NOTE 123 ABC",
+                }
+            );
+            return CadDocument.From(database, "note.dxf");
+        }
+
+        [Fact]
+        public void ASmallText_IsASolidBar_ByDefault_AndItsLetters_WithEveryTextInLetters()
+        {
+            CadDocument document = SmallNote();
+            var options = new CadRenderOptions
+            {
+                Box = new DisplayBox(0, 0, 64000, 48000),
+                Width = 1800,
+                Background = 0xFFFFFF,
+            };
+
+            int bar = DarkPixels(CadRender.Draw(document, options));
+            options.EveryTextInLetters = true;
+            int letters = DarkPixels(CadRender.Draw(document, options));
+
+            Assert.True(bar >= 100, "The bar is " + bar + " dark pixels.");
+            Assert.InRange(letters, 20, bar * 8 / 10);
+        }
+
         [Fact]
         public void ATallDrawing_IsFittedToTheLongerSide_OfModelSpace()
         {
