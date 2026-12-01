@@ -47,6 +47,38 @@ claude mcp add opencad2d -- "C:\Users\you\AppData\Local\Programs\OpenCAD2D\OpenC
 
 **Cursor** — `.cursor/mcp.json` in the project, or `~/.cursor/mcp.json`, with the same `mcpServers` block.
 
+**Copy MCP Config** — in the app, the Manage tab, Applications panel, the **Copy MCP Config** button (or the command `MCPCONFIG`, which
+needs no drawing open) puts on the clipboard the block an AI client needs to drive the running app: the full path of the
+`OpenCAD2D.Mcp.exe` in the folder of the running `OpenCAD2D.exe`, with `"args": ["--attach"]`, in the `mcpServers` form above.
+The command line then says `MCP config copied: paste it into your MCP client's settings (mcpServers).` Paste it into the
+client's settings (Claude Desktop, Cursor, VS Code, Antigravity). Where `OpenCAD2D.Mcp.exe` is not beside the app, it says so and
+copies nothing.
+
+The five arguments:
+
+| Argument | What it does |
+|---|---|
+| `--file <path>` | opens that DXF or DWG file in the server's own process; no app is needed |
+| `--attach` | works on the drawing open in the running OpenCAD2D app instead, so what the agent draws appears in its window |
+| `--pid <n>` | with `--attach`, the process id of the app to work with (by default the one activated last) |
+| `--read-only` | refuses every tool that writes ([Safety](#safety)) |
+| `--allow-scripts` | allows `run_command`, which types free command, AutoLISP or script text ([Safety](#safety)) |
+
+With neither `--file` nor `--attach` the server starts with no drawing open, and says so in `server_status` (`mode: "file"`,
+`problem: "No drawing is open ... start the server with --attach"`). To work on the drawing that is open in the app, give
+`--attach`, as in this `mcpServers` entry (the app must allow other programs to connect, [the setting](remote.md#the-setting)):
+
+```json
+{
+  "mcpServers": {
+    "opencad2d": {
+      "command": "C:\\Users\\you\\AppData\\Local\\Programs\\OpenCAD2D\\OpenCAD2D.Mcp.exe",
+      "args": ["--attach"]
+    }
+  }
+}
+```
+
 A command line that is not understood stops the exe with a reason on standard error (exit code 2); a file that cannot be
 opened stops it with exit code 1. `OpenCAD2D.Mcp.exe --help` lists the options and `--version` the version.
 

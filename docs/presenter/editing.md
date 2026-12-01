@@ -4171,7 +4171,7 @@ HPGAPTOL 0 to 5000, HPISLANDDETECTION 0 to 2 (the island style, 1 Outer at the s
 -HATCH hold too. DIMLAYER is the layer new dimensions go on (`.` for the current layer), the same DIM's LAyer sets. TEXTLAYER is the layer new text goes on (`.` for the current layer): TEXT and MTEXT put the text on it where the drawing has that layer, whatever layer is current, and the Text Layer box of Annotate sets it. CETRANSPARENCY, the transparency of new objects, takes ByLayer, ByBlock or a whole number from 0, solid, to 90 per cent, one undo step, and says `Requires ByLayer, ByBlock or an integer between 0 and 90.` and asks again for anything else; in a drawing of R2004 or later each new object carries it.
 CIRCLERAD is the radius CIRCLE offers (`Specify radius of circle or [Diameter] <12.5000>:`), POLYSIDES the number of sides
 POLYGON offers, 3 to 1024, and TRIMEXTENDMODE 1 Quick or 0 Standard the mode TRIM and EXTEND start in. SAVETIME is the
-autosave interval in minutes, 0 to 600, Global settings keeping 240 at most, and ZOOMFACTOR, 3 to 100, the step of a notch of
+autosave interval in minutes, 0 to 600, as Global settings keeps it, and ZOOMFACTOR, 3 to 100, the step of a notch of
 the wheel, 1 + ZOOMFACTOR / 120: 60 is the 1.5 Global settings starts at. DISTANCE, AREA and PERIMETER give the last measure
 DIST and AREA made (AREA and DIST are commands too, so SETVAR AREA reads the variable), and LASTPOINT the last point
 in the UCS, which `LASTPOINT` typed sets. VIEWCTR is the centre of the view in the UCS (the origin where the session has no window, until a ZOOM or a PAN moves the view of its own), UNDOCTL the bits of UNDO's state as AutoCAD adds them (1 on, 2 One, 4 Auto, 8 a group open, 16 Combine, 32 Layer; 0 for None), PROGRAM `"acad"` and PLATFORM `"Microsoft Windows NT Version 6.2 (x64)"`, as AutoCAD 2021's console gives them, all four read-only, and ERRNO a whole number of -32768 to 32767 that a routine may set, 0 at the start. CMDECHO, EXPERT, HIGHLIGHT, PICKAUTO, PICKDRAG, OSNAPZ, ARRAYASSOCIATIVITY, ELEVATION,
@@ -5058,11 +5058,11 @@ The static members are `CadGrips.AddVertex`, `RemoveVertex`, `ConvertToArc`, `Co
 [`CadPropertyGroup`](xref:OpenCAD2D.CadPropertyGroup)s of [`CadPropertyRow`](xref:OpenCAD2D.CadPropertyRow)s.
 For the circle: General (Color ByLayer, Layer Steel, Linetype ByLayer, Linetype scale 1.0000, Lineweight ByLayer) and Geometry
 (Center X 50.0000, Center Y 30.0000, Radius 10.0000, Diameter 20.0000, Circumference 62.8319, Area 314.1593, read only). Entities that differ in a row
-show `*VARIES*`; with nothing selected the panel shows the drawing's current colour, layer, linetype, linetype scale,
+show `*Varies*`; with nothing selected the panel shows the drawing's current colour, layer, linetype, linetype scale,
 lineweight and transparency, the plot style and the view.
 
 **The selection box.** With objects of several kinds selected the box reads `All (7)` and shows only the General rows, the
-values that differ as `*VARIES*`. It is a list, as AutoCAD 2021's is: `All (7)` first, then one row for each kind with its
+values that differ as `*Varies*`. It is a list, as AutoCAD 2021's is: `All (7)` first, then one row for each kind with its
 count, in the order of the kinds' names, so that five MTEXTs and two OLE frames give `All (7)`, `MText (5)` and `OLE Object (2)`
 ([`CadProperties.Kinds(document, handles)`](xref:OpenCAD2D.CadProperties) gives the rows, each a
 [`CadSelectionKind`](xref:OpenCAD2D.CadSelectionKind) with the handles of its objects). Choosing `MText (5)`
@@ -5087,7 +5087,7 @@ The rows that can be set are Color (ByLayer, ByBlock, Red to White, an index 1 t
 Linetype scale and Lineweight of every entity; the ends of a line; the centre, radius, diameter and circumference of a
 circle; the centre, radius and start and end angles of an arc; the contents, style, height, rotation, width factor, obliquing
 (degrees, -85 to 85) and position of a text. A line also reads Delta X, Y and Z, a circle its Area and an arc its Total angle and
-Area (the sector the arc and its two radii enclose), each read only. A value
+Area (between the arc and its chord: 28.5398 for radius 10 over 90 degrees), each read only. A value
 that cannot be taken, a row that cannot be set and an entity on a locked layer are refused with the reason: with Steel
 locked, setting the radius gives `Refused: The circle 105 is on a locked layer.` With nothing selected the first five rows set
 the drawing's current settings, which new entities take, and so does Transparency. Annotation scale is a list of the drawing's
@@ -5101,7 +5101,7 @@ and a viewport, Position X, Y and Z of a point, a text, an MTEXT and a block ref
 polyline, Vertex X, Y and Z of a 2D solid. A click asks `Pick a point in the drawing:` on the command line, with a rubber band from the point, and writes no
 line of history for the point picked; Esc leaves the point. The pick sets X and Y together as one undo step, the Z each object
 has kept: a circle about (50, 30, 0) picked at (120.5, 80.25) has its centre there, and one undo puts it back. With several
-objects selected, whatever their *VARIES* rows say, all of them are set to the point picked. The button is grey while a command
+objects selected, whatever their *Varies* rows say, all of them are set to the point picked. The button is grey while a command
 runs, and an object on a locked layer is refused on the command line as a typed value is. Radius, Scale X, Origin X of a hatch,
 Text position X of a dimension and the read-only rows have no button.
 [`CadPropertyEditor.SetPoint`](xref:OpenCAD2D.CadPropertyEditor) does the setting for the window.
@@ -5135,7 +5135,7 @@ underlay, a multiline, a 3D solid, a mesh or a surface) shows the General group 
 
 A spline's Degree and Closed, a table's rows and columns, and a wipeout's boundary are read here and changed by their own commands
 (SPLINEDIT, TABLE and TABLEDIT, WIPEOUT). A second point set to the base point of an xline or a ray, a direction vector of no length,
-a tag with a space in it, a width factor of nought and an obliquing past 85 are refused with the reason, nothing written. Table width
+a tag with a space in it (a tag is kept in upper case, as AutoCAD keeps it: `id` becomes `ID`), a width factor of nought and an obliquing past 85 are refused with the reason, nothing written. Table width
 and Table height scale the columns and the rows alike and draw the table again, a row never lower than its words ask. Style of a text
 takes the style it has as shown, though a drawing written with no record of it, and refuses a name the drawing has not.
 

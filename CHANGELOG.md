@@ -14,19 +14,59 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   tag with a space are refused in words. The editing guide no longer says every kind has its rows.
 - **FIXED.** With nothing selected, Properties' Annotation scale is a list of the drawing's scales that sets CANNOSCALE, and UCS icon
   On and UCS icon at origin are Yes/No lists that set the icon as UCSICON does; before, each looked editable and refused every
-  value. UCS icon On and at origin now read what the canvas draws (in model space they always read Yes). Plot style table is read
+  value. UCS icon On and at origin now read the icon the canvas draws, in model space and in a layout alike (they read the sheet viewport's flags before, which the canvas does not use). Plot style table is read
   only.
 - **FIXED.** The Layer manager acts on every chosen layer, as AutoCAD's Layer Properties Manager does: a click on the bulb, sun, lock
   or printer of a chosen row, and a change of its colour, linetype, lineweight, transparency or plot style, reach all chosen
   layers as one undo step, and Delete Layer deletes every chosen layer it can, saying why it kept the others. Before, only the row
   clicked changed and only the focused layer was deleted.
-- **CHANGED.** The text a Properties row shows where selected objects differ is `*VARIES*`, as AutoCAD 2021's palette writes it
-  (`CadPropertyRow.VariesText`; it was `*Varies*`). A reader of the rows of Remote or MCP that compares the text must compare with
-  the constant or the new spelling.
 - **CHANGED.** An annotative object's scales row in Properties is "Annotative scale", as AutoCAD names it for an object ("Annotation
   scale" is the row of no selection and of a viewport), and for a text and an MTEXT it stands in the Text group beside Annotative.
   The editor's refusal of a value typed there carries the new label.
 
+- **NEW.** A Copy MCP Config button in the Manage tab (Applications, after Run Script) and the command MCPCONFIG, OpenCAD2D's own: they put on
+  the clipboard the `mcpServers` settings an AI client needs to drive the running app, the full path of the
+  `OpenCAD2D.Mcp.exe` beside `OpenCAD2D.exe` with `--attach`, and say `MCP config copied: paste it into your MCP client's
+  settings (mcpServers).` on the command line. It works with no drawing open, and says so and copies nothing where the server
+  is not beside the app. Colour icon `GhIconMcpConfig` (sheet, clip, plug).
+- **FIXED.** A new drawing's Model plots the display fitted to the sheet, as the Model of AutoCAD's acadiso.dwt does, not at 25.4 millimetres to the
+  unit. The template gave Model the library's paper in inches and a scale of 1:1, so PLOT opened on Custom 25.4 mm = 1 unit and
+  EXPORTPDF wrote a PDF with the same scale and no warning: a room 4000 by 3000 millimetres showed 16 by 11 units on the A3
+  sheet. Model now has the same ISO A3 in millimetres and margins of 5 as Layout1, Display, Fit to paper, lineweights and plot styles (a scale of 287 / 3000 = 0.0957 for that
+  view). It is the Model of NEW, QNEW, the sheet set template, WBLOCK and the MCP's new drawings; a drawing opened from a
+  file is left as it is.
+- **FIXED.** A page setup is kept to the kind of space it was made in, as AutoCAD keeps it. The Page Setup Manager, its New…
+  Start with list and the Plot dialog's Page setup list showed the page setups of both kinds, and Set Current put a model
+  space page setup on a layout (its plot area became Extents) or a paper space one on Model. They now list the kind of the
+  space only, Set Current says `Cannot use paper space setup in model space.` or `Cannot use model tab setup in paper space.`,
+  and -PLOT says the same for a name typed at `Enter a page setup name <>:` and asks again. A page setup an older version made
+  in Model has no model flag and is offered in the layouts, as AutoCAD would read it. Publish's sheets are kept to it too: a sheet's
+  Page Setup list and Import Page Setups for Publishing list the page setups of the sheet's kind and choosing the other kind is
+  refused with the same words (`CadPublishList.ImportablePageSetups` takes the sheet).
+- **FIXED.** A page setup made in Model is saved as one of model space (flag 1024 of group 70), and Import Page Setups keeps
+  the kind of the page setup it copies; both were saved as paper space ones, which AutoCAD refuses in the Model tab.
+  `CadPlotSettings.SaveAsPageSetup` has an overload that takes `isModel` (needs GeometryHelper's new `DxfPlotSettings.ModelType`
+  setter), and `PageSetupNames(document, space)` lists the page setups of a space's kind.
+- **FIXED.** Command history kept (Global settings › Canvas and cursor) refuses a number outside 50 to 100 000 with "The value
+  has to be from 50 to 100000.", as the other number rows do; it showed what was typed (0, -1) and kept 50.
+- **FIXED.** Autosave every (Global settings › Save and export) takes 0 to 600 minutes as SAVETIME does, not 0 to 240; SAVETIME 600
+  was cut to 240.
+- **CHANGED.** The Export DWF item of Output › Export is greyed with a tooltip saying there is no DWF writer yet, use Export PDF;
+  it was enabled and only answered "DWF files have no writer in the presenter: nothing was exported." EXPORTDWF typed still
+  answers so.
+- **FIXED.** The installed `OpenCAD2D.Mcp.exe` died at its start (`initialize: EOF`, `FileNotFoundException` for
+  `System.Text.Json, Version=10.0.0.0`, and in the same way for `System.Diagnostics.DiagnosticSource, Version=10.0.0.0`) when the
+  setup's runtime pack held a later-built 8.0 copy of one of them: the app's self-contained publish put the 8.0 files in the
+  folder, and the server's publish (which needs `System.Text.Json` and `System.Text.Encodings.Web` 10.0.13 and
+  `System.Diagnostics.DiagnosticSource` 10.0.14) copies a file only if it is newer than the one there. `OpenCAD2D.App` now names
+  the three packages at those versions, so its publish takes the packages' files and the one folder holds one version both
+  programs run on. The publish itself now fails, with the name of the file, when a file in the folder is of a lower assembly version
+  than the server's `deps.json` asks for (any library, not only these three); a test compares the packages the server needs with
+  the ones the app names and the runtime holds; and a step of the build workflow publishes the app and starts the server from the
+  folder, `initialize` and `tools/list`, with a time limit (`tools/installer/check-mcp-publish.py`).
+- **CHANGED.** `server_status` of a server started with no arguments (file mode, no drawing open), and every tool that finds no
+  drawing, now say how to work on the drawing open in the OpenCAD2D app: start the server with `--attach`. The guide lists the
+  five arguments and shows the `--attach` entry for a client's config.
 - **NEW.** The MCP tool `add_attribute_definition` takes `justify` (the list of `add_text`: `left`, `center`, `right`, `middle`,
   `TL` to `BR`) and `rotation` (degrees, counter-clockwise), as ATTDEF does. With `justify`, `at` is the point the words stand
   about: `MC` at the centre of a circle holds `1`, `10` and `A1'` of each insert centred on it, with no offset worked out by

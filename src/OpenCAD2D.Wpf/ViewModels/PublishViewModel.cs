@@ -635,7 +635,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            IReadOnlyList<string> names = List.ImportablePageSetups(file, out string problem);
+            IReadOnlyList<string> names = List.ImportablePageSetups(row.Sheet, file, out string problem);
 
             if (problem != null)
             {

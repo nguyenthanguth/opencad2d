@@ -77,7 +77,7 @@ namespace OpenCAD2D
                 case DxfLeader _:
                     return Leader(db, label, text, number, v, notPositive, out write, out error);
                 case DxfTable _:
-                    return Grid(db, label, text, number, v, notPositive, out write, out error);
+                    return Grid(db, label, text, entity, number, v, notPositive, out write, out error);
                 case DxfDBText _:
                     return Words(db, label, text, number, v, notNumber, notPositive, entity, out write, out error);
             }
@@ -262,6 +262,7 @@ namespace OpenCAD2D
             DxfDatabase db,
             string label,
             string text,
+            DxfEntity entity,
             bool number,
             double v,
             string notPositive,
@@ -294,16 +295,7 @@ namespace OpenCAD2D
                     write = e =>
                     {
                         var table = (DxfTable)e;
-                        double now = wide ? table.Width : table.Height;
-
-                        if (!(now > 0.0))
-                        {
-                            throw new InvalidOperationException(
-                                "The table has no " + label.Substring(6) + " to scale."
-                            );
-                        }
-
-                        double scale = v / now;
+                        double scale = v / (wide ? table.Width : table.Height);
 
                         if (wide)
                         {
@@ -322,7 +314,12 @@ namespace OpenCAD2D
 
                         CadTableEditor.Redraw(table, CadDocument.Showing(db));
                     };
-                    error = number && v > 0.0 ? null : notPositive;
+                    var shown = (DxfTable)entity;
+                    error =
+                        !(number && v > 0.0) ? notPositive
+                        : !((wide ? shown.Width : shown.Height) > 0.0)
+                            ? "The table has no " + label.Substring(6) + " to scale."
+                        : null;
                     return true;
                 }
             }
@@ -382,7 +379,7 @@ namespace OpenCAD2D
             switch (label)
             {
                 case "Tag":
-                    write = e => ((DxfAttributeDefinition)e).Tag = text;
+                    write = e => ((DxfAttributeDefinition)e).Tag = text.ToUpperInvariant();
                     error =
                         text.Length > 0 && text.IndexOfAny(new[] { ' ', '\t', '\r', '\n' }) < 0
                             ? null

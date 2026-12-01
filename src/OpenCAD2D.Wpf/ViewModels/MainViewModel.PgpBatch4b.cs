@@ -90,6 +90,9 @@ namespace OpenCAD2D.Wpf
                 case "CLEANSCREENOFF":
                     CleanScreenOff();
                     return true;
+                case McpConfigName:
+                    CopyMcpConfig();
+                    return true;
                 default:
                     return false;
             }

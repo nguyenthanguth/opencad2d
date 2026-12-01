@@ -11,7 +11,7 @@ namespace OpenCAD2D.Wpf
     /// The swatch of a colour written as the Color rows of Properties write it: ByLayer, ByBlock, Red to White, an index 1 to 255
     /// or 255,128,0. It is the colour of the text; ByLayer is the colour of the layer the objects are on, as AutoCAD 2021 draws
     /// it, and ByBlock is white; the colour 7, White, is a square split black and white along its diagonal, as AutoCAD draws
-    /// it, since it shows black on a white sheet. *VARIES*, Select Color... and text that is no colour have none.
+    /// it, since it shows black on a white sheet. *Varies*, Select Color... and text that is no colour have none.
     /// </summary>
     internal static class ColorTextSwatch
     {

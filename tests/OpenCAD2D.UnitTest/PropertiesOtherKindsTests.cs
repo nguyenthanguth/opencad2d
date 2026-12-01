@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using Xunit;
@@ -312,6 +313,46 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void TheHeightOfATableScalesItsRows_NeverBelowTheirWords_AndATableOfNoWidthOrHeightIsRefused()
+        {
+            var database = new DxfDatabase("AC1032");
+            var table = new DxfTable(new GeoPoint3(0, 0, 0), 2, 3, 9.0, 30.0);
+            database.ModelSpace.AppendEntity(table);
+            CadDocument document = CadDocument.From(database, "table.dxf");
+            string handle = table.Handle;
+
+            Set(document, handle, "Table height", "36");
+            Assert.Equal(36.0, Entity<DxfTable>(document, handle).Height, 6);
+            Assert.Equal(18.0, Entity<DxfTable>(document, handle).RowHeight(0), 6);
+            Assert.Equal("36.0000", Shown(document, handle, "Table height"));
+            Assert.Equal(90.0, Entity<DxfTable>(document, handle).Width, 6);
+            Assert.Equal("Properties", document.NextUndo.Name);
+            Assert.True(document.Undo());
+            Assert.Equal(18.0, Entity<DxfTable>(document, handle).Height, 6);
+
+            // A row is never lower than its words: a height far below them is taken as far as they allow.
+            Set(document, handle, "Table height", "1");
+            double least = Entity<DxfTable>(document, handle).Height;
+            Assert.True(least > 1.0, "The height of the table is " + least);
+            Assert.True(document.Undo());
+            Assert.Equal(18.0, Entity<DxfTable>(document, handle).Height, 6);
+
+            Assert.Contains("number above nought", Refused(document, handle, "Table height", "0"));
+
+            // A table read from a file whose columns have no width has none to scale: refused in words, nothing written.
+            var flat = new DxfTable(new GeoPoint3(0, 100, 0), 1, 1, 9.0, 30.0);
+            var other = new DxfDatabase("AC1032");
+            other.ModelSpace.AppendEntity(flat);
+            string text = Regex.Replace(other.ToText(), @"(\r?\n\s*142\r?\n)\s*30(\.0+)?(\r?\n)", "${1}0.0${3}");
+            Assert.NotEqual(other.ToText(), text);
+            CadDocument again = CadDocument.From(DxfDatabase.Parse(text), "flat.dxf");
+            DxfTable read = All<DxfTable>(again.ModelSpace).Single();
+            Assert.Equal(0.0, read.Width, 9);
+            Assert.Contains("no width", Refused(again, read.Handle, "Table width", "50"));
+            Assert.Equal(0.0, Entity<DxfTable>(again, read.Handle).Width, 9);
+        }
+
+        [Fact]
         public void AnAttributeDefinitionShowsItsTagPromptAndModes_AndTheyAreSet()
         {
             CadDocument document = Blank();
@@ -327,8 +368,9 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("No", Shown(document, handle, "Invisible"));
             Assert.Equal("No", Shown(document, handle, "Constant"));
 
-            Set(document, handle, "Tag", "ID");
+            Set(document, handle, "Tag", "id");
             Assert.Equal("ID", Entity<DxfAttributeDefinition>(document, handle).Tag);
+            Assert.Equal("ID", Shown(document, handle, "Tag"));
             Set(document, handle, "Prompt", "Part number");
             Assert.Equal("Part number", Entity<DxfAttributeDefinition>(document, handle).Prompt);
             Set(document, handle, "Invisible", "Yes");
@@ -365,7 +407,7 @@ namespace OpenCAD2D.UnitTest
             Assert.True(Row(document, line.Handle, "Delta X").IsReadOnly);
 
             Assert.Equal("90", Shown(document, arc.Handle, "Total angle"));
-            Assert.Equal("78.5398", Shown(document, arc.Handle, "Area"));
+            Assert.Equal("28.5398", Shown(document, arc.Handle, "Area"));
             Assert.True(Row(document, arc.Handle, "Total angle").IsReadOnly);
             Assert.True(Row(document, arc.Handle, "Area").IsReadOnly);
         }
@@ -499,10 +541,8 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void TheVariesTextIsAutoCadsAndTheAnnotativeScaleRowOfAnObjectIsNamedAsAutoCadsIs()
+        public void TheAnnotativeScaleRowOfAnObjectIsNamedAsAutoCadsIs()
         {
-            Assert.Equal("*VARIES*", CadPropertyRow.VariesText);
-
             CadDocument document = Blank();
             document.Database.Cannoscale = "1:1";
             DxfDBText text = Add(

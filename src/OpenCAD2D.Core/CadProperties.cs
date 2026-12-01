@@ -12,14 +12,14 @@ namespace OpenCAD2D
     {
         /// <summary>Makes a row.</summary>
         /// <param name="label">The label.</param>
-        /// <param name="value">The value as text; "*VARIES*" where the selected entities differ.</param>
+        /// <param name="value">The value as text; "*Varies*" where the selected entities differ.</param>
         /// <param name="isReadOnly">Whether the value cannot be edited.</param>
         public CadPropertyRow(string label, string value, bool isReadOnly)
             : this(label, value, isReadOnly, null) { }
 
         /// <summary>Makes a row whose value is one of a list, as the Justify row of an MTEXT offers Top left to Bottom right.</summary>
         /// <param name="label">The label.</param>
-        /// <param name="value">The value as text; "*VARIES*" where the selected entities differ.</param>
+        /// <param name="value">The value as text; "*Varies*" where the selected entities differ.</param>
         /// <param name="isReadOnly">Whether the value cannot be edited.</param>
         /// <param name="choices">The values the row offers, in the order of AutoCAD's drop-down; null for a row typed into.</param>
         public CadPropertyRow(string label, string value, bool isReadOnly, IReadOnlyList<string> choices)
@@ -93,7 +93,7 @@ namespace OpenCAD2D
         public bool Varies => Value == VariesText;
 
         /// <summary>The text of a value that differs among the selected entities.</summary>
-        public const string VariesText = "*VARIES*";
+        public const string VariesText = "*Varies*";
 
         /// <summary>The value of a check box that is ticked.</summary>
         public const string YesText = "Yes";
@@ -516,16 +516,16 @@ namespace OpenCAD2D
             Lineweight = lineweight;
         }
 
-        /// <summary>Gets the layer's name, or *VARIES*.</summary>
+        /// <summary>Gets the layer's name, or *Varies*.</summary>
         internal string Layer { get; }
 
-        /// <summary>Gets the colour as ByLayer, ByBlock, Red to White, an index or 255,128,0, or *VARIES*.</summary>
+        /// <summary>Gets the colour as ByLayer, ByBlock, Red to White, an index or 255,128,0, or *Varies*.</summary>
         internal string Color { get; }
 
-        /// <summary>Gets the linetype's name, or *VARIES*.</summary>
+        /// <summary>Gets the linetype's name, or *Varies*.</summary>
         internal string Linetype { get; }
 
-        /// <summary>Gets the lineweight as ByLayer, ByBlock, Default or 0.25 mm, or *VARIES*.</summary>
+        /// <summary>Gets the lineweight as ByLayer, ByBlock, Default or 0.25 mm, or *Varies*.</summary>
         internal string Lineweight { get; }
     }
 
@@ -1038,8 +1038,8 @@ namespace OpenCAD2D
                         Row("End angle", () => f.Angle(arc.EndAngle)),
                         Row("Total angle", () => f.Plain(arc.Length / arc.Radius), true),
                         Row("Arc length", () => Length(arc.Length), true),
-                        // The sector the arc and its two radii enclose, half the radius times the arc's length.
-                        Row("Area", () => Length(arc.Radius * arc.Length / 2.0), true)
+                        // The area between the arc and its chord, as AutoCAD closes an open curve.
+                        Row("Area", () => Length(arc.Area), true)
                     );
                     break;
                 case DxfEllipse ellipse:

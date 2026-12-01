@@ -1058,12 +1058,12 @@ namespace OpenCAD2D
         /// <summary>Gets the folder the templates are looked for in: <see cref="TemplateFolder"/>, or <see cref="DefaultTemplateFolder"/> where it names none.</summary>
         public string EffectiveTemplateFolder => _templateFolder.Length == 0 ? DefaultTemplateFolder : _templateFolder;
 
-        /// <summary>Gets or sets how often a drawing with changes is saved aside, in minutes, 0 (never) to 240: 10 by default.</summary>
+        /// <summary>Gets or sets how often a drawing with changes is saved aside, in minutes, 0 (never) to 600 as SAVETIME takes it: 10 by default.</summary>
         /// <exception cref="ArgumentOutOfRangeException">Thrown when the value is out of range.</exception>
         public int AutosaveMinutes
         {
             get => _autosaveMinutes;
-            set => _autosaveMinutes = (int)Range(value, 0, 240, nameof(AutosaveMinutes));
+            set => _autosaveMinutes = (int)Range(value, 0, 600, nameof(AutosaveMinutes));
         }
 
         /// <summary>

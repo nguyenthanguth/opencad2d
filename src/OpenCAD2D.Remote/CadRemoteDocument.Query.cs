@@ -10,7 +10,7 @@ namespace OpenCAD2D.Remote
         /// <summary>
         /// Asks the app what its Properties palette shows for some entities, as it would with them selected: for one line from (0, 0)
         /// to (300, 400) the label <c>Line (1)</c> and, in the group Geometry, <c>Length</c> <c>500.0000</c>. Several entities of one
-        /// kind show the rows they share, a value that differs as <c>*VARIES*</c>. The selection of the drawing is not changed.
+        /// kind show the rows they share, a value that differs as <c>*Varies*</c>. The selection of the drawing is not changed.
         /// </summary>
         /// <param name="handles">The handles of the entities; one the drawing has not is passed over.</param>
         /// <returns>The label and the groups.</returns>

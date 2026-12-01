@@ -13,7 +13,7 @@ namespace OpenCAD2D
     /// The drawing NEW starts from: the presenter's own metric template, made in code with the settings of AutoCAD's
     /// acadiso.dwt (not its file). A drawing of R2013 in millimetres, its linear units decimal to four places and its angles
     /// decimal degrees to none, its limits an A3 sheet of 420 by 297, its text 2.5 high, its points dots, its Layout1 an A3
-    /// sheet in millimetres (<see cref="UseMillimetreSheet"/>), and its dimensions drawn in ISO-25: arrowheads and text 2.5,
+    /// sheet in millimetres and its Model plotting fitted to it (<see cref="UseMillimetreSheet"/>), and its dimensions drawn in ISO-25: arrowheads and text 2.5,
     /// the text above the line, two decimal places and a decimal comma.
     /// </summary>
     /// <remarks>
@@ -76,11 +76,14 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Sets up the layouts of a drawing as AutoCAD's acadiso.dwt has Layout1: a sheet of ISO A3 on its side, 420 by 297
-        /// millimetres with margins of 5 (<see cref="CadPaper.Default"/>), the paper in millimetres and the layout as the plot area. The library's new drawing leaves a
+        /// Sets up the layouts of a drawing: a sheet of ISO A3 on its side, 420 by 297 millimetres with margins of 5
+        /// (<see cref="CadPaper.Default"/>, the presenter's own choice of sheet), the paper in millimetres, and a layout as the plot
+        /// area. Model gets the same sheet, and plots as the Model of AutoCAD's acadiso.dwt does (whose own sheet is another): the
+        /// display scaled to fit, with lineweights and plot styles plotted. A room 4000 by 3000 millimetres
+        /// plots at 0.0957 (287 for 3000) rather than at 25.4 millimetres to the unit. The library's new drawing leaves a
         /// layout with the paper in inches and no sheet (0 by 0), which reads as 25.4 millimetres to the unit and has nothing
-        /// to plot on. Model space and the names of the layouts are left alone; so is a drawing read from a file, which is not
-        /// given to this method.
+        /// to plot on. The names of the layouts are left alone; so is a drawing read from a file, which is not given to this
+        /// method.
         /// </summary>
         /// <param name="database">The drawing, a new one.</param>
         /// <exception cref="ArgumentNullException">Thrown when the drawing is null.</exception>
@@ -95,7 +98,7 @@ namespace OpenCAD2D
             // plots as a space that has no sheet is fitted to (CadPaper.Default).
             CadPaper paper = CadPaper.Default;
 
-            foreach (DxfLayout layout in database.Layouts.Where(l => !l.ModelType))
+            foreach (DxfLayout layout in database.Layouts)
             {
                 layout.CanonicalMediaName = paper.CanonicalName;
                 layout.PlotPaperMargins = new DxfExtents2d(
@@ -103,7 +106,20 @@ namespace OpenCAD2D
                     new GeoPoint2(paper.MarginRight, paper.MarginTop)
                 );
                 layout.PlotPaperUnits = DxfPlotPaperUnit.Millimeters;
-                layout.PlotType = DxfPlotType.Layout;
+
+                if (layout.ModelType)
+                {
+                    // As the Model of acadiso.dwt: the display scaled to fit (group 74 of 0, 75 of 0, 70 with flags 16, 32 and 128).
+                    layout.PlotType = DxfPlotType.Display;
+                    layout.StdScaleType = DxfStdScaleType.ScaleToFit;
+                    layout.UseStandardScale = true;
+                    layout.PrintLineweights = true;
+                    layout.PlotPlotStyles = true;
+                }
+                else
+                {
+                    layout.PlotType = DxfPlotType.Layout;
+                }
             }
         }
 

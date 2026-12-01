@@ -4703,7 +4703,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
 
             <!--
             Manage, as AutoCAD 2021's for what the presenter has: Customization (User Interface and Tool Palettes, Edit Aliases), Applications
-            (Load Manager, Load Lisp, Load Plugin, Load Python, Run Script), CAD Standards (Layer Translator; Check and Configure greyed with a tooltip saying they are not built
+            (Load Manager, Load Lisp, Load Plugin, Load Python, Run Script, Copy MCP Config), CAD Standards (Layer Translator; Check and Configure greyed with a tooltip saying they are not built
             yet) and Cleanup (Purge, Find Non-Purgeable Items, Overkill, Audit, Recover). About 660 wide, so no panel shrinks: the strip has no steps.
             -->
             <DataTemplate DataType="{x:Type local:ManageRibbonViewModel}">
@@ -4835,8 +4835,17 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                 IsEnabled="{Binding Model.HasDocument}"
                                 Command="{Binding Model.StartCommandCommand}"
                                 CommandParameter="SCRIPT"
-                                Margin="0"
                                 ToolTip="Run Script (SCRIPT): commands read from a .scr file"
+                            />
+                            <Button
+                                Style="{StaticResource BigButton}"
+                                Tag="{StaticResource GhIconMcpConfig.Color}"
+                                Content="Copy MCP Config"
+                                IsEnabled="True"
+                                Command="{Binding Model.StartCommandCommand}"
+                                CommandParameter="MCPCONFIG"
+                                Margin="0"
+                                ToolTip="Copy MCP Config (MCPCONFIG): copies the settings an AI client needs to drive this OpenCAD2D"
                             />
                         </StackPanel>
                     </local:RibbonPanel>
@@ -5023,7 +5032,9 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                                 AutomationProperties.Name="Export"
                                                 Command="{Binding Model.StartCommandCommand}"
                                                 CommandParameter="EXPORTDWF"
-                                                ToolTip="Export DWF (EXPORTDWF)"
+                                                IsEnabled="False"
+                                                ToolTipService.ShowOnDisabled="True"
+                                                ToolTip="Export DWF (EXPORTDWF): there is no DWF writer yet, use Export PDF"
                                             />
                                             <MenuItem
                                                 Style="{StaticResource GhMenuItem}"
