@@ -160,7 +160,11 @@ namespace OpenCAD2D.Wpf
             StartLispEnvironment();
             ZoomExtentsCommand = new DelegateCommand(_ => ZoomExtentsFromButton());
             PanCommand = new DelegateCommand(_ => StartButtonCommand("PAN"));
-            OpenCommand = new DelegateCommand(_ => OpenRequested?.Invoke(this, EventArgs.Empty));
+            OpenCommand = new DelegateCommand(_ =>
+            {
+                CancelRunningCommand();
+                OpenRequested?.Invoke(this, EventArgs.Empty);
+            });
             // The button of the panel looks in the folders in the full view only; the open drawings view has nothing in them to look for.
             RefreshCommand = new DelegateCommand(_ =>
             {
@@ -176,7 +180,7 @@ namespace OpenCAD2D.Wpf
                 p => HasDocument || string.Equals(p as string, McpConfigName, StringComparison.OrdinalIgnoreCase)
             );
             UndoCommand = new DelegateCommand(_ => Undo());
-            RedoCommand = new DelegateCommand(_ => Redo());
+            RedoCommand = new DelegateCommand(_ => Redo(), _ => _current?.Document.HasStepsToRedo == true);
             SaveCommand = new DelegateCommand(_ => Save());
             LayerManagerCommand = new DelegateCommand(_ => StartCommand("LAYER"));
             MakeCurrentCommand = new DelegateCommand(_ => StartCommand("LAYMCUR"));
@@ -194,7 +198,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>
         /// Gets what an extension offers as a new document of its own, beside NEW: the first offer of the extensions added, in
         /// the order they were added; null where none offers one, as in OpenCAD2D. With an offer the start screen and
-        /// the New entry of the application menu show it and Ctrl+N runs it; without, Ctrl+N is NEW.
+        /// the New entry of the application menu show it and Ctrl+N runs it; without, Ctrl+N is QNEW.
         /// </summary>
         public CadNewDocumentOffer NewDocumentOffer =>
             _extensions.Select(e => e.NewDocumentOffer).FirstOrDefault(o => o != null);
@@ -207,8 +211,9 @@ namespace OpenCAD2D.Wpf
             NewDocumentOffer?.StartScreenText ?? "Open and edit any 2D drawing. No file is open.";
 
         /// <summary>
-        /// Ctrl+N: the new document an extension offers (<see cref="NewDocumentOffer"/>), else a new empty drawing (NEW), as
-        /// AutoCAD's Ctrl+N.
+        /// Ctrl+N: the new document an extension offers (<see cref="NewDocumentOffer"/>), else a new drawing from the default
+        /// template of Global settings with no question, as QNEW. AutoCAD's own Ctrl+N is NEW, which shows Select Template; here
+        /// that is Ctrl+Shift+N.
         /// </summary>
         public void NewByShortcut()
         {
@@ -1437,6 +1442,19 @@ namespace OpenCAD2D.Wpf
             RunAfterCommand();
         }
 
+        /// <summary>
+        /// Ends the command running, as the ^C^C that AutoCAD's macros of New, Open and Save As begin with: the window action
+        /// that follows (a dialog) then finds the Command prompt. Nothing where no command runs.
+        /// </summary>
+        internal void CancelRunningCommand()
+        {
+            if (_current != null && (_current.Session.IsRunning || _current.Session.IsLispWaiting))
+            {
+                EndCommands(_current.Session);
+                SyncHistory();
+            }
+        }
+
         /// <summary>Starts a command by its name, as a button of the ribbon does, ending any command running first.</summary>
         /// <param name="name">The name: LINE, MOVE, DIMLINEAR.</param>
         public void StartCommand(string name)
@@ -1595,6 +1613,12 @@ namespace OpenCAD2D.Wpf
         public bool Redo()
         {
             if (_current == null)
+            {
+                return false;
+            }
+
+            // Nothing to redo: a command running is left alone, as AutoCAD's greyed Redo leaves it.
+            if (!_current.Document.HasStepsToRedo && _current.Session.IsRunning)
             {
                 return false;
             }
@@ -2781,6 +2805,7 @@ namespace OpenCAD2D.Wpf
             SyncBlockEditor();
             SyncSpaceTabs();
             SyncActiveSpaceTab();
+            ((DelegateCommand)RedoCommand).RaiseCanExecuteChanged();
 
             if (e.TablesChanged || e.Kind == CadChangeKind.Undo || e.Kind == CadChangeKind.Redo)
             {
@@ -3002,6 +3027,7 @@ namespace OpenCAD2D.Wpf
             Layers = SortedLayers(file.Document);
             RebuildRows();
             Raise(nameof(HasDocument));
+            ((DelegateCommand)RedoCommand).RaiseCanExecuteChanged();
             Raise(nameof(IsRefEditOpen));
             Raise(nameof(Document));
             Raise(nameof(Session));

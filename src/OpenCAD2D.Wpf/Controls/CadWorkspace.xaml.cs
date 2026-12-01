@@ -23,7 +23,7 @@ namespace OpenCAD2D.Wpf
     /// <remarks>
     /// Keys as AutoCAD's: Esc closes the AutoComplete list, then cancels the command, then clears the selection; Ctrl+O opens a
     /// DXF, Ctrl+W switches selection cycling, Ctrl+N runs the new document an extension offers
-    /// (<see cref="MainViewModel.NewDocumentOffer"/>) or, with none, makes a new drawing (NEW), Ctrl+Shift+N starts one from a template of the
+    /// (<see cref="MainViewModel.NewDocumentOffer"/>) or, with none, makes a new drawing from the default template (QNEW), Ctrl+Shift+N starts one from a template of the
     /// DrawingTemplates folder, Ctrl+S saves, Ctrl+Shift+S
     /// saves as, Ctrl+Z undoes and Ctrl+Y redoes, Delete erases the selection; F3 OSNAP, F7 GRID, F8 ORTHO, F9 SNAP, F10 POLAR,
     /// F11 OTRACK, F12 DYN (the prompt and what is typed shown beside the cursor, Tab moving between its fields at a point prompt), and

@@ -185,7 +185,7 @@ namespace OpenCAD2D.Wpf
     }
 
     /// <summary>
-    /// The ribbon tabs Insert, Annotate and View, a new empty drawing (NEW), Save As (SAVEAS), a new layout, the panels shown or
+    /// The ribbon tabs Insert, Annotate and View, a new drawing (QNEW), Save As (SAVEAS), a new layout, the panels shown or
     /// hidden and the drafting toggles as typed commands (GRID, SNAP, ORTHO, POLAR, OSNAP).
     /// </summary>
     public sealed partial class MainViewModel
@@ -258,14 +258,14 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>Gets the command that makes a new empty drawing (NEW, the quick access New and the start screen's Blank drawing).</summary>
+        /// <summary>Gets the command that makes a new drawing from the default template of Global settings, as QNEW (the quick access New, Ctrl+N and the start screen's New or Blank drawing).</summary>
         public ICommand NewCommand => _newCommand ?? (_newCommand = new DelegateCommand(_ => NewDrawing()));
 
         /// <summary>
         /// Gets the command that starts a new drawing from a template (the start screen's New from template and Ctrl+Shift+N):
         /// NEW with Select Template opened in the template folder, the DrawingTemplates folder beside the program where Global
-        /// settings name none, shown even where it holds one template or none. Ctrl+N and <see cref="NewCommand"/> stay a
-        /// blank drawing.
+        /// settings name none, shown even where it holds one template or none. Ctrl+N and <see cref="NewCommand"/> stay QNEW,
+        /// which asks for no template.
         /// </summary>
         public ICommand NewFromTemplateCommand =>
             _newFromTemplateCommand

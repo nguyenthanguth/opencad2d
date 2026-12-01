@@ -143,6 +143,13 @@ namespace OpenCAD2D
         /// </summary>
         public bool CanRedo => _position < _steps.Count && _groupDepth == 0 && _undoControl != CadUndoControl.None;
 
+        /// <summary>
+        /// Gets whether a step is kept to redo once the command running has ended: as <see cref="CanRedo"/>, but true also while
+        /// a command's group of edits is open. The window greys Redo by it, so that Redo during a command ends the command only
+        /// where something is redone after it.
+        /// </summary>
+        internal bool HasStepsToRedo => _position < _steps.Count && _undoControl != CadUndoControl.None;
+
         /// <summary>Gets the step <see cref="Undo"/> would undo, or null.</summary>
         public CadUndoStep NextUndo => CanUndo ? _steps[_position - 1] : null;
 

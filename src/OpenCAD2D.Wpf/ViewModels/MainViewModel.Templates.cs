@@ -241,6 +241,8 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
+            CancelRunningCommand();
+
             if (SaveAsRequested == null)
             {
                 StartCommand("SAVEAS");
