@@ -63,6 +63,8 @@ namespace OpenCAD2D.Mcp
                     d["at"] = P(attribute.Position);
                     d["height"] = R(attribute.Height);
                     d["style"] = attribute.TextStyleName;
+                    d["rotation"] = Degrees(attribute.Rotation);
+                    EntityDescriber.Justified(attribute, d);
                     d["invisible"] = attribute.Invisible;
                     d["constant"] = attribute.IsConstant;
                     break;
@@ -73,6 +75,8 @@ namespace OpenCAD2D.Mcp
                     d["at"] = P(definition.Position);
                     d["height"] = R(definition.Height);
                     d["style"] = definition.TextStyleName;
+                    d["rotation"] = Degrees(definition.Rotation);
+                    EntityDescriber.Justified(definition, d);
                     d["invisible"] = definition.Invisible;
                     d["constant"] = definition.Constant;
                     break;
@@ -85,6 +89,7 @@ namespace OpenCAD2D.Mcp
                     d["widthFactor"] = R(text.WidthFactor);
                     d["oblique"] = Degrees(text.Oblique);
                     d["justify"] = text.Justify.ToString();
+                    EntityDescriber.Justified(text, d);
                     break;
                 case DxfMText mtext:
                     d["text"] = mtext.Text;

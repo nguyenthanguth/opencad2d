@@ -23,7 +23,7 @@ namespace OpenCAD2D.Mcp
         [WritesFile]
         [McpServerTool(Name = "plot_pdf", ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = false)]
         [Description(
-            "Plots a layout (or model space) to a PDF file of one page, as PLOT to the PDF plotter does (model space where layout is left out, whatever layout is shown, as in the other tools): the layout's own page setup (its sheet and scale), lines at their lineweights, text as text. A space never set up is fitted to an A3 sheet. paper, scale or fit change the setup for this plot only and are not written into the drawing: paper is a sheet of the plotter's list (A0 to A4, ANSI A to E) and the plot is fitted to it unless a scale is given too; scale is 1:10 or 2:1, on the sheet the layout has or the paper given; fit fills the sheet. The text of an SHX font is also written as invisible text over its strokes, so that a PDF reader's search and a program that reads the plot back find the words. An attached server plots the app's drawing as it stands, changes not saved included, in its own process; the app is not touched. Refused with --read-only."
+            "Plots a layout (or model space) to a PDF file of one page, as PLOT to the PDF plotter does (model space where layout is left out, whatever layout is shown, as in the other tools): the layout's own page setup (its sheet and scale), lines at their lineweights, text as text. A space never set up is fitted to an A3 sheet. box plots only that window of the space, as PLOT's Window plot area (in the units of the space: millimetres of the sheet for a layout), so one drawing of a model space that holds several is plotted on its own, at its scale, with none of the words of the others; the plot is centred on the sheet where the setup centres the plot (a space never set up does). paper, scale or fit change the setup for this plot only and are not written into the drawing: paper is a sheet of the plotter's list (A0 to A4, ANSI A to E) and the plot is fitted to it unless a scale is given too; scale is 1:10 or 2:1, on the sheet the layout has or the paper given; fit fills the sheet. The text of an SHX font is also written as invisible text over its strokes, so that a PDF reader's search and a program that reads the plot back find the words. An attached server plots the app's drawing as it stands, changes not saved included, in its own process; the app is not touched. Refused with --read-only."
         )]
         public PlotResult PlotPdf(
             [Description("The PDF file to write; .pdf is added where there is no extension.")] string path,
@@ -32,11 +32,34 @@ namespace OpenCAD2D.Mcp
             [Description("The sheet, as A3 or ISO A3.")] string paper = null,
             [Description("The scale, as 1:10 (paper millimetres to drawing units).")] string scale = null,
             [Description("True to fit the plot to the sheet.")] bool fit = false,
+            [Description(
+                "The window to plot, [minX, minY, maxX, maxY] in the units of the layout (millimetres, as the other boxes), the corners in either order, wider and higher than 0.001; the plot area the layout's setup has where left out."
+            )]
+                double[] box = null,
             [Description(OverwriteText)] bool overwrite = false
         ) => _session.Run("plot_pdf", true, drawing =>
             {
                 // What the plot needs is checked before the file's folder is made: a plot that is refused leaves no folder behind.
                 string space = Layout(drawing, layout);
+                DisplayBox? window = Box("box", box);
+
+                if (window.HasValue && !(window.Value.Width > Tol.EqualPoint))
+                {
+                    throw new ArgumentException(
+                        "The box is a window wider than 0.001 mm, [minX, minY, maxX, maxY]; a window of no width plots nothing, not "
+                            + string.Join(", ", box.Select(v => v.ToString("0.###", CultureInfo.InvariantCulture)))
+                            + "."
+                    );
+                }
+
+                if (window.HasValue && !(window.Value.Height > Tol.EqualPoint))
+                {
+                    throw new ArgumentException(
+                        "The box is a window higher than 0.001 mm, [minX, minY, maxX, maxY]; a window of no height plots nothing, not "
+                            + string.Join(", ", box.Select(v => v.ToString("0.###", CultureInfo.InvariantCulture)))
+                            + "."
+                    );
+                }
 
                 if (scale != null && fit)
                 {
@@ -57,7 +80,7 @@ namespace OpenCAD2D.Mcp
 
                 string full = McpKit.Target(path, ".pdf", overwrite, drawing.Path);
                 CadDocument document = McpKit.Snapshot(drawing);
-                CadPlotPage page = CadPlot.WritePdf(full, document, space, paper, scale, fit);
+                CadPlotPage page = CadPlot.WritePdf(full, document, space, paper, scale, fit, window);
                 return new PlotResult
                 {
                     Path = full,

@@ -20,18 +20,26 @@ namespace OpenCAD2D.Mcp
             OpenWorld = false
         )]
         [Description(
-            "Adds an attribute definition (ATTDEF): a tag with a prompt and a default value that a block, defined with define_block, carries so that each insert of it holds its own words (a drawing number, a title). Add it where it should show inside the block, then pass its handle to define_block with the shapes. One undo step."
+            "Adds an attribute definition (ATTDEF): a tag with a prompt and a default value that a block, defined with define_block, carries so that each insert of it holds its own words (a drawing number, a title). Add it where it should show inside the block, then pass its handle to define_block with the shapes. With justify, at is the point the words stand about, as for add_text, so a bubble's number is centred on the circle whatever its length (justify MC, at the circle's centre); rotation turns them. One undo step."
         )]
         public AddedResult AddAttributeDefinition(
             [Description(
                 "The tag, one word with no space, as TITLE; it names the attribute in insert_block_with_attributes and set_attribute."
             )]
                 string tag,
-            [Description("Insertion point [x, y]: the lower left corner of the first letter.")] double[] at,
+            [Description(
+                "Insertion point [x, y]: the lower left corner of the first letter, or the point the words stand about where justify is given."
+            )]
+                double[] at,
             [Description("Letter height in millimetres, above 0.")] double height,
             [Description("What an insert asks for; the tag where left out.")] string prompt = null,
             [Description("The value an insert has when none is given.")] string default_value = "",
             [Description("A text style of the drawing; Standard where left out.")] string text_style = null,
+            [Description("Rotation of the words in degrees, counter-clockwise.")] double rotation = 0.0,
+            [Description(
+                "left, center, right, middle or a code TL, TC, TR, ML, MC, MR, BL, BC, BR (either case), as add_text takes it; the insertion point is the lower left corner of the first letter where left out."
+            )]
+                string justify = null,
             [Description("True to hide the attribute's words.")] bool invisible = false,
             [Description("True for a constant attribute: its value is fixed in the block and no insert asks for it.")]
                 bool constant = false,
@@ -61,9 +69,16 @@ namespace OpenCAD2D.Mcp
                 )
                 {
                     Height = height,
+                    Rotation = Radians(rotation),
                     Invisible = invisible,
                     Constant = constant,
                 };
+
+                if (justify != null)
+                {
+                    definition.Justify = Justification(justify, true);
+                    definition.AlignmentPoint = Point("at", at);
+                }
 
                 if (!string.IsNullOrEmpty(text_style))
                 {
