@@ -39,7 +39,6 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   (it only brought it forward).
 - **CHANGED.** The lower line of the block gallery (Insert's and Home's) reads "Blocks from Libraries…", the words of AutoCAD 2021's ribbon
   (AcWindows resources), for "Blocks from Other Drawings…".
-
 - **NEW.** `CadCommandSession.CanRunTransparent` tells a host whether a transparent command typed now (`'PAN`, `'ZOOM`) would run
   inside the command waiting: true at a prompt that takes no text, false at the Command prompt, at the text of TEXT and where a
   value is being set for a window. The ribbon's Zoom Extents, Pan, ID Point and Quick Calculator use it.
