@@ -83,6 +83,7 @@ namespace OpenCAD2D.Wpf
             registry.Add(new CadCommand("APPLOAD", c => RunWindow(LoadApplications)));
             registry.Add(new CadCommand("LISPLOAD", c => RunWindow(LoadLispByDialog)));
             registry.Add(new CadCommand("SHAREDOWNLOAD", c => RunWindow(DownloadFromShare)));
+            registry.Add(new CadCommand(McpConfigName, c => RunWindow(CopyMcpConfig)));
         }
 
         /// <summary>

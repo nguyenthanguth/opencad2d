@@ -47,6 +47,13 @@ claude mcp add opencad2d -- "C:\Users\you\AppData\Local\Programs\OpenCAD2D\OpenC
 
 **Cursor** — `.cursor/mcp.json` in the project, or `~/.cursor/mcp.json`, with the same `mcpServers` block.
 
+**Copy MCP Config** — in the app, the Manage tab, Applications panel, the **Copy MCP Config** button (or the command `MCPCONFIG`, which
+needs no drawing open) puts on the clipboard the block an AI client needs to drive the running app: the full path of the
+`OpenCAD2D.Mcp.exe` in the folder of the running `OpenCAD2D.exe`, with `"args": ["--attach"]`, in the `mcpServers` form above.
+The command line then says `MCP config copied: paste it into your MCP client's settings (mcpServers).` Paste it into the
+client's settings (Claude Desktop, Cursor, VS Code, Antigravity). Where `OpenCAD2D.Mcp.exe` is not beside the app, it says so and
+copies nothing.
+
 The five arguments:
 
 | Argument | What it does |

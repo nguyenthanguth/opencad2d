@@ -681,6 +681,7 @@ namespace OpenCAD2D.Wpf
             ["APPLOAD"] = "Load an AutoLISP file or a plugin",
             ["LISPLOAD"] = "Choose AutoLISP files to load",
             ["SHAREDOWNLOAD"] = "Download a tool from Share",
+            ["MCPCONFIG"] = "Copy the settings an AI client needs to drive this OpenCAD2D",
             ["BACTION"] = "Add an action to a parameter in the Block Editor",
             ["CUI"] = "Customize the keys and aliases",
             ["INPUTSEARCHDELAY"] = "Milliseconds before AutoComplete lists names",
