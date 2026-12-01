@@ -99,7 +99,7 @@ namespace OpenCAD2D
         /// left behind: once New View is closed by OK or Cancel the manager closes with it, the view saved kept. False for VIEW,
         /// whose manager stays open after its own New… button.
         /// </summary>
-        public bool IsNewViewOnly { get; set; }
+        internal bool IsNewViewOnly { get; set; }
 
         /// <summary>Gets or sets the button the dialog was closed with for the command line: Boundaries or NewWindow.</summary>
         public string Pick { get; set; }

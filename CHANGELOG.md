@@ -11,14 +11,17 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   model-space-only controls are, and on again in Model. They stayed on, and Two: Vertical on Layout1 ended at MVIEW's "Specify
   corner of viewport" and made one viewport of the sheet.
 - **FIXED.** U gives the UCS icon back as AutoCAD 2021's does: each UCSICON ON, OFF, ORigin and Noorigin that changes the icon
-  (and the UCS Icon toggle of View, which runs it) is one undo step, and REDO puts it again. After the toggle U said
-  "Everything has been undone" and the icon stayed off.
+  (and the UCS Icon toggle of View, which runs it, and the two icon boxes of UCSMAN's Settings tab at OK) is one undo step,
+  and REDO puts it again, and the drawing is marked modified, as AutoCAD's. The icon state is still not kept in the file,
+  as before. After the toggle U said "Everything has been undone" and the icon stayed off.
 - **FIXED.** View > Named Views > New View shows the New View dialog alone, as AutoCAD's NEWVIEW does: the View Manager closes
   with it, after OK (the view is kept) or Cancel, and after the Define window too. The manager stayed open behind it and had to
   be closed by hand.
 - **FIXED.** Run Script (Manage) and `'SCRIPT` run inside the command waiting at a prompt that takes no text, as AutoCAD's
   `'_script` does: LINE 0,500 then Run Script asks for the file, and the lines of the file answer LINE's next point. The button
-  ended the LINE with `*Cancel*`.
+  ended the LINE with `*Cancel*`. A SCRIPT called inside a script replaces it, as AutoCAD's does, and a chain of more than 100
+  scripts, a script that calls itself among them, stops with "Script stopped: more than 100 scripts, one calling the next."
+  Before, a script that called itself nested without end and closed the app with a stack overflow.
 - **FIXED.** The annotation scale list of the Model tab held 1:1 alone in every new drawing (NEW, the shipped `OpenCAD2D-mm.dwt`, a
   DXF read with no ACAD_SCALELIST), and `CANNOSCALE 1:50` was refused. A drawing now always has a list, as in AutoCAD 2021: the 17
   metric scales 1:1 to 100:1 (1:1, 1:2, 1:4, 1:5, 1:8, 1:10, 1:16, 1:20, 1:30, 1:40, 1:50, 1:100, 2:1, 4:1, 8:1, 10:1, 100:1), or

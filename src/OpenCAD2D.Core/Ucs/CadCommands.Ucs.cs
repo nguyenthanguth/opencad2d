@@ -446,27 +446,11 @@ namespace OpenCAD2D
 
             if (c.Input.Is("ON") || c.Input.Is("OFF"))
             {
-                bool on = c.Input.Is("ON");
-                c.Document.ApplySetting(
-                    "UCSICON",
-                    "UCSICON",
-                    () => systems.IconOn ? "ON" : "OFF",
-                    () => systems.IconOn = on,
-                    (document, forward) => document.Ucs.IconOn = forward ? on : !on,
-                    false
-                );
+                systems.ChangeIconOn(c.Input.Is("ON"));
             }
             else if (c.Input.Is("Noorigin") || c.Input.Is("ORigin"))
             {
-                bool atOrigin = c.Input.Is("ORigin");
-                c.Document.ApplySetting(
-                    "UCSICON",
-                    "UCSICON",
-                    () => systems.IconAtOrigin ? "ORigin" : "Noorigin",
-                    () => systems.IconAtOrigin = atOrigin,
-                    (document, forward) => document.Ucs.IconAtOrigin = forward ? atOrigin : !atOrigin,
-                    false
-                );
+                systems.ChangeIconAtOrigin(c.Input.Is("ORigin"));
             }
             else if (c.Input.Is("Selectable") || c.Input.Is("Properties"))
             {

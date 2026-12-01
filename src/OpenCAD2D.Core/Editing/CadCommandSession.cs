@@ -2051,28 +2051,60 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Feeds the lines SCRIPT kept (<see cref="QueueScript"/>) where it ended completed; any other end drops them. Where SCRIPT
-        /// ran inside another command the lines go to the prompt that command is back at.
+        /// ran inside another command the lines go to the prompt that command is back at. A SCRIPT that ends while a script is
+        /// being read replaces it, as AutoCAD's does: the lines of the one running that are left are not read, and the new one is
+        /// read by the loop below, not from inside the line that called it, so that a script that calls itself nests no deeper
+        /// each time. A chain of more than <see cref="ScriptChainLimit"/> scripts is stopped, with a message.
         /// </summary>
         private void RunQueuedScript(CadCommandOutcome outcome)
         {
             List<string> script = _script;
             _script = null;
 
-            if (script != null && outcome == CadCommandOutcome.Completed)
+            if (script == null || outcome != CadCommandOutcome.Completed)
             {
-                bool scripting = _scriptFeeding;
-                _scriptFeeding = true;
+                return;
+            }
 
-                try
+            if (_scriptFeeding)
+            {
+                _scriptNext = script;
+                return;
+            }
+
+            _scriptFeeding = true;
+
+            try
+            {
+                for (int ran = 1; script != null; ran++)
                 {
+                    _scriptNext = null;
                     RunScript(script);
-                }
-                finally
-                {
-                    _scriptFeeding = scripting;
+                    script = _scriptNext;
+
+                    if (script != null && ran >= ScriptChainLimit)
+                    {
+                        Write(
+                            "Script stopped: more than "
+                                + ScriptChainLimit.ToString(CultureInfo.InvariantCulture)
+                                + " scripts, one calling the next."
+                        );
+                        break;
+                    }
                 }
             }
+            finally
+            {
+                _scriptFeeding = false;
+                _scriptNext = null;
+            }
         }
+
+        // The most scripts that may follow one another, each calling the next with SCRIPT; a script that calls itself ends here.
+        private const int ScriptChainLimit = 100;
+
+        // The script a SCRIPT read inside a script asked for, which takes the place of the one running.
+        private List<string> _scriptNext;
 
         /// <summary>
         /// Feeds each line of a script as AutoCAD reads it: a space (or tab) and the end of a line are each Enter, so the words
@@ -2098,6 +2130,12 @@ namespace OpenCAD2D
                             + ": "
                             + lines[i].Trim()
                     );
+                    return;
+                }
+
+                // A SCRIPT inside this script took its place: what is left of it is not read.
+                if (_scriptNext != null)
+                {
                     return;
                 }
             }
@@ -2137,7 +2175,7 @@ namespace OpenCAD2D
 
                 at += length;
 
-                if (at >= line.Length)
+                if (at >= line.Length || _scriptNext != null)
                 {
                     return taken;
                 }

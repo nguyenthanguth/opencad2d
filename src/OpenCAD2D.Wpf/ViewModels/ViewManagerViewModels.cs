@@ -169,7 +169,7 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// New…: New View over the request; its Define window closes both dialogs for the command line. Where the request is for
-        /// New View alone (<see cref="CadViewManagerRequest.IsNewViewOnly"/>, the ribbon's New View), the manager closes after New
+        /// New View alone (the ribbon's New View), the manager closes after New
         /// View whatever it ended with, answered OK so that a view saved is kept.
         /// </summary>
         /// <returns>Whether the dialog is to close, for the pick or for New View alone.</returns>

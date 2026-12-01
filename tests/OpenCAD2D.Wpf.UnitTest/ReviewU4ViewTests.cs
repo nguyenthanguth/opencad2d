@@ -339,7 +339,25 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void RunScriptPressedAtLinesNextPoint_AndNoFileGiven_GoesBackToTheLine()
+        public void RunScriptPressedAtLinesNextPoint_AnsweredEnterWithNoFile_GoesBackToTheLine()
+        {
+            var model = new MainViewModel();
+            model.NewDrawing();
+            Assert.False(model.Document.HasFile);
+            model.Execute("LINE");
+            model.Execute("0,500");
+
+            model.StartCommandCommand.Execute("SCRIPT");
+            Assert.StartsWith(">>Enter script file name", model.Prompt);
+            model.Execute(string.Empty);
+
+            Assert.True(model.IsCommandRunning, "The LINE ended.");
+            Assert.StartsWith("Specify next point", model.Prompt);
+            Assert.DoesNotContain(model.History, l => l.Contains("*Cancel*"));
+        }
+
+        [Fact]
+        public void RunScriptPressedAtLinesNextPoint_AndEscAtTheFileName_EndsBothTheScriptAndTheLine()
         {
             MainViewModel model = Opened();
             model.Execute("LINE");
@@ -378,6 +396,114 @@ namespace OpenCAD2D.Wpf.UnitTest
             model.Execute(script);
 
             Assert.False(model.IsCommandRunning, "The LINE waits at: " + model.Prompt);
+        }
+
+        // ---- A script that calls another replaces the one running, and one that calls itself stops
+
+        private string Scr(string name) => System.IO.Path.Combine(_folder.FullPath, name);
+
+        private static int Count<T>(MainViewModel model) => model.Document.ModelSpace.Block.OfType<T>().Count();
+
+        [Fact]
+        public void AScriptThatCallsAnother_IsReplacedByIt_AndItsOwnRestIsNotRead()
+        {
+            MainViewModel model = Opened();
+            _folder.WriteText("b.scr", "LINE\n0,0\n10,0\n\n");
+            string a = _folder.WriteText("a.scr", "SCRIPT " + Scr("b.scr") + "\nCIRCLE\n0,0\n5\n");
+            int lines = Count<DxfLine>(model);
+            int circles = Count<DxfCircle>(model);
+
+            model.Execute("SCRIPT");
+            model.Execute(a);
+
+            Assert.False(model.IsCommandRunning, "A command waits at: " + model.Prompt);
+            Assert.Equal(lines + 1, Count<DxfLine>(model));
+            Assert.Equal(circles, Count<DxfCircle>(model));
+        }
+
+        [Fact]
+        public void AScriptThatCallsItself_RunsAtMostOneHundredTimes_AndSaysItStopped()
+        {
+            MainViewModel model = Opened();
+            string a = Scr("a.scr");
+            _folder.WriteText("a.scr", "CIRCLE\n0,0\n5\nSCRIPT " + a + "\n");
+            int circles = Count<DxfCircle>(model);
+
+            model.Execute("SCRIPT");
+            model.Execute(a);
+
+            Assert.False(model.IsCommandRunning, "A command waits at: " + model.Prompt);
+            Assert.Equal(circles + 100, Count<DxfCircle>(model));
+            Assert.Contains(model.History, l => l.StartsWith("Script stopped: ", StringComparison.Ordinal));
+        }
+
+        [Fact]
+        public void AScriptThatCallsItselfTransparently_StopsToo_AndTheLineIsStillWaiting()
+        {
+            MainViewModel model = Opened();
+            string a = Scr("a.scr");
+            _folder.WriteText("a.scr", "'SCRIPT " + a + "\n");
+            model.Execute("LINE");
+            model.Execute("0,500");
+
+            model.Execute("'SCRIPT");
+            model.Execute(a);
+
+            Assert.True(model.IsCommandRunning);
+            Assert.StartsWith("Specify next point", model.Prompt);
+            Assert.Contains(model.History, l => l.StartsWith("Script stopped: ", StringComparison.Ordinal));
+        }
+
+        [Fact]
+        public void AScriptThatCallsAnotherTransparently_ReplacesTheOneRunning()
+        {
+            MainViewModel model = Opened();
+            _folder.WriteText("b.scr", "10,500\n\n");
+            string a = _folder.WriteText("a.scr", "'SCRIPT " + Scr("b.scr") + "\n20,500\n");
+            model.Execute("LINE");
+            model.Execute("0,500");
+            int lines = Count<DxfLine>(model);
+
+            model.Execute("'SCRIPT");
+            model.Execute(a);
+
+            Assert.False(model.IsCommandRunning, "A command waits at: " + model.Prompt);
+            Assert.Equal(lines + 1, Count<DxfLine>(model));
+        }
+
+        // ---- UCSMAN's icon boxes are one undo step
+
+        [Fact]
+        public void UcsmanWithOnlyTheIconBoxCleared_IsOneStepUndoneByU()
+        {
+            MainViewModel model = Opened();
+            model.ShowUcsManager = dialog =>
+            {
+                dialog.IsSettingsTab = true;
+                dialog.IconOn = false;
+                Assert.True(dialog.Accept());
+                return true;
+            };
+
+            model.Execute("UCSMAN");
+
+            Assert.False(model.IsUcsIconOn);
+            Assert.Equal("UCSMAN", model.Document.NextUndo.Name);
+            Assert.True(model.Undo());
+            Assert.True(model.IsUcsIconOn);
+            Assert.True(model.Redo());
+            Assert.False(model.IsUcsIconOn);
+        }
+
+        [Fact]
+        public void TheUcsIconToggle_MarksTheDrawingModified()
+        {
+            MainViewModel model = Opened();
+            Assert.False(model.HasUnsavedChanges);
+
+            model.IsUcsIconOn = false;
+
+            Assert.True(model.HasUnsavedChanges);
         }
     }
 }
