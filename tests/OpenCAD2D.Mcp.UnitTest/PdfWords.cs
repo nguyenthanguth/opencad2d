@@ -10,7 +10,10 @@ namespace OpenCAD2D.Mcp.UnitTest
     /// <summary>Reads the words a PDF written by the app's plotter shows, as a reader's search does: the glyph codes of its <c>Tj</c> strings through the <c>ToUnicode</c> maps of its fonts.</summary>
     internal static class PdfWords
     {
-        public static string Of(byte[] pdf)
+        public static string Of(byte[] pdf) => string.Concat(Pages(pdf));
+
+        /// <summary>The words of each page that shows any, in the order of the file: a page of a multi-sheet PDF is a stream of its own.</summary>
+        public static IReadOnlyList<string> Pages(byte[] pdf)
         {
             var codes = new Dictionary<string, string>();
             var pages = new List<string>();
@@ -85,10 +88,12 @@ namespace OpenCAD2D.Mcp.UnitTest
                 }
             }
 
-            var words = new StringBuilder();
+            var each = new List<string>();
 
             foreach (string page in pages)
             {
+                var words = new StringBuilder();
+
                 foreach (Match shown in Regex.Matches(page, @"<([0-9A-Fa-f]+)>\s*Tj"))
                 {
                     string hex = shown.Groups[1].Value.ToUpperInvariant();
@@ -98,9 +103,11 @@ namespace OpenCAD2D.Mcp.UnitTest
                         words.Append(codes.TryGetValue(hex.Substring(i, 4), out string letter) ? letter : "?");
                     }
                 }
+
+                each.Add(words.ToString());
             }
 
-            return words.ToString();
+            return each;
         }
     }
 }

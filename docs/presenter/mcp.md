@@ -83,7 +83,7 @@ opened stops it with exit code 1. `OpenCAD2D.Mcp.exe --help` lists the options a
 | The app | not needed; nothing is shown | must be running with "Allow other programs to connect" on ([the setting](remote.md#the-setting)); the changes appear in its window |
 | Undo | the file's own undo steps, one for each call | the app's: `undo` types `U` into the app, which also takes back what the user drew last |
 | `render_png` | draws the drawing as it is now, changes not saved included | draws the drawing as the app has it now, **unsaved changes included**: the server asks the app for a copy of its whole drawing (the request `database` of [Remote](remote.md#the-drawing-as-the-app-has-it)), reads it into memory and draws it there; the app's file is never written |
-| The drawing's own file | written by `save` and nothing else; `save_as`, `plot_pdf`, `export_svg`, `export_to_file` and `dump_drawing` write other files | the same; the app's own autosave still runs |
+| The drawing's own file | written by `save` and nothing else; `save_as`, `plot_pdf`, `publish_pdf`, `export_svg`, `export_to_file` and `dump_drawing` write other files | the same; the app's own autosave still runs |
 
 With neither, no drawing is open: the agent calls `open_drawing` with a path, or `new_drawing`. With `--attach` the drawing
 is the one the user has active (or the one `open_drawing` or `new_drawing` opened in the app); `--pid <n>` picks one of
@@ -99,11 +99,11 @@ that process alone and says so when it is gone.
 
 | Flag | Effect |
 |---|---|
-| `--read-only` | every tool that writes is refused with a message that names the flag: `add_layer`, the `add_*` tools, `move`, `rotate`, `scale`, `erase`, `set_properties`, `set_variable`, `reset`, `undo`, `redo`, `save`, `save_as`, `plot_pdf`, `export_svg`, `export_to_file`, `purge`, `audit` with `fix`, `run_command` and every tool of the groups below that creates, modifies, or sets up layers and layouts; `run_plan` when a step of the plan writes; attached, also the three `zoom_*` tools, which move the view the user has on screen. Rendering, the reading, measuring and checking tools, the check of `audit`, `dump_drawing` and the debug tools, selecting and taking or releasing a snapshot still work. A plan of such tools works too, and a plan decides this call by call as a call alone does: `audit`, `release_snapshot`, `dump_drawing` and (on a file) the `zoom_*` tools pass the plan's check of a read-only server, and a step that this server refuses on its own (`audit` with `fix`, a `zoom_*` of an app) is refused in its step, with the same words, and nothing is typed. `snapshot` and `reset` are refused in any plan, read-only or not (see below). `open_drawing` and `new_drawing` still work on a drawing file (a read-only server starts with no drawing, and opening one changes nothing the user has open) and are **refused when attached**, where they would replace the drawing the user has on screen: open it in the app first (File, Open) and attach to it |
+| `--read-only` | every tool that writes is refused with a message that names the flag: `add_layer`, the `add_*` tools, `move`, `rotate`, `scale`, `erase`, `set_properties`, `set_variable`, `reset`, `undo`, `redo`, `save`, `save_as`, `plot_pdf`, `publish_pdf`, `export_svg`, `export_to_file`, `purge`, `audit` with `fix`, `run_command` and every tool of the groups below that creates, modifies, or sets up layers and layouts; `run_plan` when a step of the plan writes; attached, also the three `zoom_*` tools, which move the view the user has on screen. Rendering, the reading, measuring and checking tools, the check of `audit`, `dump_drawing` and the debug tools, selecting and taking or releasing a snapshot still work. A plan of such tools works too, and a plan decides this call by call as a call alone does: `audit`, `release_snapshot`, `dump_drawing` and (on a file) the `zoom_*` tools pass the plan's check of a read-only server, and a step that this server refuses on its own (`audit` with `fix`, a `zoom_*` of an app) is refused in its step, with the same words, and nothing is typed. `snapshot` and `reset` are refused in any plan, read-only or not (see below). `open_drawing` and `new_drawing` still work on a drawing file (a read-only server starts with no drawing, and opening one changes nothing the user has open) and are **refused when attached**, where they would replace the drawing the user has on screen: open it in the app first (File, Open) and attach to it |
 | `--allow-scripts` | allows `run_command`, which types free command, AutoLISP or script text on the command line. Without the flag it is refused, whatever the text is |
 
 - Files are written by `save` (the drawing's own file, which is in the folder it was opened from, or the path the agent gives
-  it), by `save_as`, `plot_pdf`, `export_svg` and `export_to_file` (the path the agent gives; a file that
+  it), by `save_as`, `plot_pdf`, `publish_pdf`, `export_svg` and `export_to_file` (the path the agent gives; a file that
   is there is refused unless `overwrite` is true), and by `dump_drawing`, which writes only inside the debug folder.
   `save` with a path is guarded as the others are: only `.dxf`, `.dwg` and `.dwt` (a template, written as a DWG; `.dxf` is added where there is no extension; a
   `.pdf`, a `.txt` or any other is refused), and a file that is there (the plot of the sheet, another drawing) is refused
@@ -252,6 +252,7 @@ error as well.
 | Tool | What it does |
 |---|---|
 | `plot_pdf(path, layout=, paper=, scale=, fit=, box=, overwrite=)` | plots a layout (`Model` where left out, as in the other tools) to a PDF of one page, as PLOT to the PDF plotter does: the layout's own sheet and scale, lines at their lineweights, text as text. `paper` (`A3`, `ISO A3`, `ANSI B`), `scale` (`1:10`, `2:1`) and `fit` change the setup for this one plot and are not written into the drawing; a space that was never set up is fitted to an A3 sheet. `box` (`[minX, minY, maxX, maxY]`, in the units of the space: millimetres of the sheet in a layout; the corners may be given in either order, as `export_svg` takes them, and a window not wider and higher than 0.001 is refused) plots that window alone, as PLOT's Window plot area does, centred on the sheet where the setup centres the plot (a space never set up does), so one drawing of a model space that holds several is plotted on its own: two frames 30 000 wide, 20 000 apart, each plotted with its own box at `scale` `1:100` on `paper` `A3`, are two PDFs that hold only their own words. `fit` with a `box` fits the box to the sheet. The text of an SHX font is also written as invisible text over its strokes, so the PDF reader's search, and a program that reads the plot back, find the words. Answers the file, the sheet in millimetres, the scale and the part of the drawing on the page |
+| `publish_pdf(path, sheets, overwrite=)` | plots 1 to 100 sheets to ONE PDF of a page each, in the order given, as PUBLISH to a multi-sheet PDF does (the sheet list and the PDF writer of the PUBLISH command). Each sheet is `{layout, box, paper, scale, fit}`, each as `plot_pdf` takes it, and is plotted as `plot_pdf` plots it, on a page the size of its own sheet; several sheets may be of one space, which is how the frames of one model space are printed one to a page. Every sheet is checked before any file or folder is made: a sheet that is wrong (a layout the drawing has not, a `box` that is no window, `scale` with `fit`, a sheet the plotter does not list, a window with nothing in it) refuses the whole call in words that name it, `Sheet 3: ...`. Answers the file and, for each page, its `layout`, `sheet` in millimetres, `scale` and `area`, the part of the drawing on it. Attached, it plots the app's drawing as it stands, in the server's process. Written last in a plan, refused with `--read-only`, `overwrite` as `plot_pdf` |
 | `export_svg(path, box=, layout=, width=, height=, dpi=, overwrite=)` | the layout, or a part of it, as an SVG, drawn as `render_png` draws it (vectors, text as text). Without a `box` it draws the view `zoom_window` or `zoom_object` set |
 | `save_as(path, format=, version=, overwrite=)` | writes a **copy** of the drawing as a `dxf` or `dwg` (`format` is taken from the extension where left out) of a version: `2000`, `2004`, `2007`, `2010`, `2013`, `2018` or its code (`AC1027`), and `12` for a DXF. The open drawing keeps its own file, its name and its unsaved changes, so it is **still marked modified** afterwards (a copy was written, nothing was saved); `save` with a path is the tool that moves it. Answers what the version could not hold |
 | `purge(kinds)` | purges what nothing uses, as -PURGE does, repeating until nothing more goes: `blocks`, `layers`, `linetypes`, `text_styles`, `dimension_styles`, `groups`, `multileader_styles`, `table_styles`, `plot_styles`, `shapes`, or `all` of them; `zero_length` erases the lines, arcs and polylines of no length and `empty_text` the texts of no content. It types fixed -PURGE input into the command session, never free text. Answers how many of each |
@@ -260,8 +261,22 @@ error as well.
 
 - A file that is there is refused unless `overwrite` is `true`; the drawing's own file is refused whatever `overwrite` says (only `save`
   writes it) and is named in the refusal. The folder is made
-  where it is not there. An extension other than the tool's is refused (`plot_pdf` writes `.pdf`, `export_svg` `.svg`).
-- Attached, `plot_pdf`, `export_svg` and `save_as` work on a copy of the app's drawing as it stands (the request `database`, [unsaved
+  where it is not there. An extension other than the tool's is refused (`plot_pdf` and `publish_pdf` write `.pdf`, `export_svg` `.svg`).
+- A drawing of seven sheets KT-01 to KT-07 side by side in one model space, each 30 000 by 15 000 and 50 000 apart, is one PDF
+  of seven pages at 1:100 on A3 with one call, each page holding the lines and words of its own frame only:
+
+  ```
+  publish_pdf path "C:\plans\KT.pdf" sheets [
+    {"box": [-500, -500, 30500, 15500],    "scale": "1:100", "paper": "A3"},
+    {"box": [49500, -500, 80500, 15500],   "scale": "1:100", "paper": "A3"},
+    {"box": [99500, -500, 130500, 15500],  "scale": "1:100", "paper": "A3"},
+    ... four more, each 50 000 on ...
+  ]   -> { "path": "C:\plans\KT.pdf", "pages": [ { "page": 1, "layout": "Model", "sheet": [420, 297], "scale": "1:100", "area": [-500, -500, 30500, 15500] }, ... ] }
+  ```
+
+  A sheet may name a layout instead (`{"layout": "Sheet1"}`: its own sheet and scale), so a PDF of the layouts of a drawing is one
+  sheet for each.
+- Attached, `plot_pdf`, `publish_pdf`, `export_svg` and `save_as` work on a copy of the app's drawing as it stands (the request `database`, [unsaved
   changes included](remote.md#the-drawing-as-the-app-has-it)), made in the server's process; the app's drawing, its file and its
   name are never touched. `purge` and `audit` with `fix` type on the app's command line, and are refused while a command is
   running there (answer it or press Esc first).
@@ -454,7 +469,7 @@ read, with what the answer has: `has no member handel (it has handle, kind)`.
 - **Refused by name in a plan:** `run_plan` (no plan holds a plan), `open_drawing`, `new_drawing`, `undo`, `redo`, `save`,
   `snapshot` and `reset` (they replace the drawing, step through its history, write its file, or keep and put back the drawing
   while the plan holds its own group of edits open, which a plan that stops could not take back). `release_snapshot` is allowed.
-- **Files at the end.** A tool that writes a file and no part of the drawing (`plot_pdf`, `export_svg`, `save_as`, `export_to_file`
+- **Files at the end.** A tool that writes a file and no part of the drawing (`plot_pdf`, `publish_pdf`, `export_svg`, `save_as`, `export_to_file`
   and `dump_drawing`; the tool says so itself, not a list of names) is allowed in a plan only as its **last step**, or among the last
   steps that write files. They are run after the plan's edits are kept, so a plan that was stopped or taken back writes none of
   them, and a dry run writes none (their answers say `written: false`). One that stands earlier in the plan is refused before

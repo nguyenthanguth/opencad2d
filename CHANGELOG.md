@@ -4,6 +4,14 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **NEW.** The MCP tool `publish_pdf(path, sheets, overwrite)` writes several sheets to one PDF of a page each, in the order given,
+  as PUBLISH to a multi-sheet PDF does. Each sheet takes what `plot_pdf` takes (`layout`, `box`, `paper`, `scale`, `fit`), and
+  several sheets may be of one space: the seven frames KT-01 to KT-07 drawn side by side in one model space are one PDF of seven
+  pages at 1:100 on A3, each page holding only its own frame's lines and words. It uses the sheet list and the PDF writer of the
+  PUBLISH command, not a second plot path. Every sheet is checked before any file or folder is made; a sheet that is wrong
+  refuses the whole call and names it (`Sheet 3: the drawing has no layout named ...`). It answers the file and, for each page,
+  the layout, the sheet in millimetres, the scale and the part of the drawing on it. It is written last in a plan and refused
+  with `--read-only`, as `plot_pdf` is, and an attached server plots the app's drawing as it stands in its own process.
 - **FIXED.** A new drawing's Model plots the display fitted to the sheet, as the Model of AutoCAD's acadiso.dwt does, not at 25.4 millimetres to the
   unit. The template gave Model the library's paper in inches and a scale of 1:1, so PLOT opened on Custom 25.4 mm = 1 unit and
   EXPORTPDF wrote a PDF with the same scale and no warning: a room 4000 by 3000 millimetres showed 16 by 11 units on the A3
