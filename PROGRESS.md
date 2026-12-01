@@ -132,7 +132,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
       Order (the maintainer 2026-12-01): finish M3, M5, M4 next, before F4-F8; then build the setup
       (make-installer.ps1) and tell him: he installs it and tests the MCP work on the installed app. No run copy
       any more (publish-run.sh retired; he deletes D:\OpenCAD2D-run).
-      M3 pictures (branch mcp/M3, coder, after M1):
+      M3 pictures (branch mcp/M3; MERGED 2026-12-01; text values "canvas" (default) and "full"; a numeric threshold not done):
         6. 3.3 render_png and export_svg take background "white" (default, as now) or "dark" (the canvas's ground,
            colour 7 white), so yellow (2) and light grey (9) read. -> verify: pixel test of a colour-2 line on each.
         7. 3.6 render_png and export_svg take a text detail option that draws small text as its strokes instead of a
