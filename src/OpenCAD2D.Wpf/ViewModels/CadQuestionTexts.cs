@@ -41,6 +41,12 @@ namespace OpenCAD2D.Wpf
         /// <summary>The second line of the Block Attribute Manager's question over changes not saved.</summary>
         public const string AttributeChangesQuestion = "Do you want to save these changes?";
 
+        /// <summary>The title of the warning that setting a dimension style current discards the style overrides.</summary>
+        public const string DiscardOverridesTitle = "Dimension Style Manager";
+
+        /// <summary>The line of the warning that setting a dimension style current discards the style overrides, as AutoCAD words it.</summary>
+        public const string DiscardOverridesLine = "Setting another style current will discard your style overrides.";
+
         /// <summary>The title of the question over a block of a name used, AutoCAD's "Block - Redefine Block".</summary>
         public const string RedefineBlockTitle = "Block - Redefine Block";
 

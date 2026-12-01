@@ -205,7 +205,11 @@ namespace OpenCAD2D.Wpf.UnitTest
             );
 
             DimStyleEditViewModel nothingSelected = manager.CreateOverride();
-            Assert.StartsWith("Select dimensions before Override", nothingSelected.Notice, StringComparison.Ordinal);
+            Assert.StartsWith(
+                "OK sets the changes as overrides of the current style",
+                nothingSelected.Notice,
+                StringComparison.Ordinal
+            );
             document.Selection.Add(new[] { handle });
             DimStyleEditViewModel editor = manager.CreateOverride();
             Assert.Equal("Override current style: " + start, editor.Title);

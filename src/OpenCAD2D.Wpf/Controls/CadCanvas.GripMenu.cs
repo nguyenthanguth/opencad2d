@@ -84,7 +84,7 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// The first grip a point of the canvas is on (<see cref="OnGrip"/>), as the grip the cursor is over: none while a command
+        /// The grip a point of the canvas is on (<see cref="OnGrip"/>), the nearest to it where several are, as the grip the cursor is over: none while a command
         /// runs, a box is dragged or the view pans, as AutoCAD pulls the crosshair onto a grip only while none of them does.
         /// </summary>
         /// <returns>The index into the grips drawn, or -1.</returns>
@@ -95,15 +95,25 @@ namespace OpenCAD2D.Wpf
                 return -1;
             }
 
+            int nearest = -1;
+            double least = double.MaxValue;
+
             for (int i = 0; i < _grips.Count; i++)
             {
                 if (OnGrip(view, scale, _grips[i], p))
                 {
-                    return i;
+                    double away = (p - ToScreen(view, _grips[i].Grip.Point, scale)).LengthSquared;
+
+                    // The first of two as near is the one kept.
+                    if (away < least)
+                    {
+                        least = away;
+                        nearest = i;
+                    }
                 }
             }
 
-            return -1;
+            return nearest;
         }
 
         /// <summary>

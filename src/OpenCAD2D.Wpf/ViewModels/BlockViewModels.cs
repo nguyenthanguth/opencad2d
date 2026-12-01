@@ -1376,6 +1376,7 @@ namespace OpenCAD2D.Wpf
     public sealed class AttributeRowViewModel : ObservableObject
     {
         private string _height;
+        private readonly string _firstHeight;
         private string _rotation;
         private string _width;
         private string _oblique;
@@ -1384,6 +1385,7 @@ namespace OpenCAD2D.Wpf
         {
             Row = row;
             _height = BlockNumbers.Plain(row.Height);
+            _firstHeight = _height;
             _rotation = BlockNumbers.Plain(row.Rotation * 180.0 / Math.PI);
             _width = BlockNumbers.Plain(row.WidthFactor);
             _oblique = BlockNumbers.Plain(row.Oblique * 180.0 / Math.PI);
@@ -1430,6 +1432,9 @@ namespace OpenCAD2D.Wpf
                 Raise(nameof(Justification));
             }
         }
+
+        /// <summary>Gets whether a height was typed that is nought or less, which the attribute cannot take.</summary>
+        internal bool HasWrongHeight => _height != _firstHeight && !(Row.Height > 0.0);
 
         /// <summary>Gets or sets the height, as typed.</summary>
         public string Height
@@ -1570,6 +1575,7 @@ namespace OpenCAD2D.Wpf
             "White",
         };
         private string _tab = "Attribute";
+        private string _message = string.Empty;
         private AttributeRowViewModel _selected;
 
         /// <summary>Makes the editor over a request.</summary>
@@ -1720,8 +1726,59 @@ namespace OpenCAD2D.Wpf
         /// <param name="action">OK, Cancel, Apply or Select block.</param>
         public void Close(CadDialogAction action) => Request.Action = action;
 
-        /// <summary>Apply: what was typed is kept, the editor staying open, so that a Cancel after it takes back only what is typed after it.</summary>
-        public void Apply() => Request.Apply();
+        /// <summary>
+        /// Closes the editor as <see cref="Close"/> does, but OK and Select block are refused while a height typed is nought or
+        /// less: the reason is in <see cref="Message"/> and the editor stays open.
+        /// </summary>
+        /// <param name="action">OK, Cancel, Apply or Select block.</param>
+        /// <returns>Whether the editor may close.</returns>
+        public bool TryClose(CadDialogAction action)
+        {
+            if (action != CadDialogAction.Cancel && !Check())
+            {
+                return false;
+            }
+
+            Close(action);
+            return true;
+        }
+
+        /// <summary>Apply: what was typed is kept, the editor staying open, so that a Cancel after it takes back only what is typed after it; refused, with the reason in <see cref="Message"/>, while a height typed is nought or less.</summary>
+        public void Apply()
+        {
+            if (Check())
+            {
+                Request.Apply();
+            }
+        }
+
+        /// <summary>Gets what Apply or OK refused, in the words of AutoCAD's: "Text height must be set to a positive value."; empty otherwise.</summary>
+        public string Message
+        {
+            get => _message;
+            private set
+            {
+                if (Set(ref _message, value))
+                {
+                    Raise(nameof(HasMessage));
+                    Raise(nameof(HasNoMessage));
+                }
+            }
+        }
+
+        /// <summary>Gets whether <see cref="Message"/> says something.</summary>
+        public bool HasMessage => _message.Length > 0;
+
+        /// <summary>Gets whether <see cref="Message"/> says nothing, so that the hint under the tabs is shown.</summary>
+        public bool HasNoMessage => _message.Length == 0;
+
+        /// <summary>Whether what is typed can be kept; where it cannot, the message says why.</summary>
+        private bool Check()
+        {
+            bool wrong = Rows.Any(r => r.HasWrongHeight);
+            Message = wrong ? "Text height must be set to a positive value." : string.Empty;
+            return !wrong;
+        }
 
         internal static string ColorName(int index) =>
             index == 256 ? "ByLayer"

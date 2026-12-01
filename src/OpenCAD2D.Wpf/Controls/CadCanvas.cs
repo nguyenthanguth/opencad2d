@@ -5054,7 +5054,8 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         internal static List<KeyValuePair<string, CadGrip>> ShownGrips(
             CadDocument document,
-            IReadOnlyList<string> handles
+            IReadOnlyList<string> handles,
+            double unitsPerPixel = 0.0
         )
         {
             var grips = new List<KeyValuePair<string, CadGrip>>();
@@ -5069,7 +5070,7 @@ namespace OpenCAD2D.Wpf
                     continue;
                 }
 
-                foreach (CadGrip grip in CadGrips.Shown(document, entity))
+                foreach (CadGrip grip in CadGrips.ShownAt(document, entity, unitsPerPixel))
                 {
                     grips.Add(new KeyValuePair<string, CadGrip>(handles[i], grip));
                 }
@@ -5102,7 +5103,16 @@ namespace OpenCAD2D.Wpf
             var handles = new List<string>(document.Selection.Handles);
             handles.Sort(StringComparer.OrdinalIgnoreCase);
 
-            foreach (KeyValuePair<string, CadGrip> grip in ShownGrips(document, handles))
+            // The grips of an xline and a ray stand a fixed number of pixels off their base point, as this view shows them.
+            CadView shown = WorkView;
+            double unit = shown == null || !(shown.PixelsPerUnit > 0.0) ? 0.0 : PixelScale / shown.PixelsPerUnit;
+
+            if (Session != null)
+            {
+                Session.GripUnitsPerPixel = unit;
+            }
+
+            foreach (KeyValuePair<string, CadGrip> grip in ShownGrips(document, handles, unit))
             {
                 _grips.Add(new GripAt(grip.Key, grip.Value));
             }

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using GeometryHelper.Dxf;
@@ -224,6 +225,58 @@ namespace OpenCAD2D
             string what,
             string with,
             CadFindOptions options
+        ) => ReplaceResults(document, results, what, with, options, null);
+
+        /// <summary>
+        /// Replaces the text searched for once in a result, as Replace of AutoCAD's dialog does: the first time it is in the
+        /// text from a place on, the text before that left alone, one undo step "FIND". Where the new text holds the old, as
+        /// XX replaced by XXY, the next call starts after the new text, so that it does not replace what it just put.
+        /// </summary>
+        /// <param name="document">The document.</param>
+        /// <param name="result">The result.</param>
+        /// <param name="what">The text searched for, as found.</param>
+        /// <param name="with">The text put in its place.</param>
+        /// <param name="options">The options it was found with; null for the defaults.</param>
+        /// <param name="from">The place in the text, its words as <see cref="CadFindResult.Text"/> gives them, the search starts at.</param>
+        /// <param name="next">Where the next call starts: after the text put in; <paramref name="from"/> where nothing was replaced.</param>
+        /// <returns>What came of it.</returns>
+        internal static CadEditResult ReplaceOne(
+            CadDocument document,
+            CadFindResult result,
+            string what,
+            string with,
+            CadFindOptions options,
+            int from,
+            out int next
+        )
+        {
+            var spot = new ReplaceSpot { From = Math.Max(0, from), Next = Math.Max(0, from) };
+            CadEditResult done = ReplaceResults(
+                document,
+                new[] { result ?? throw new ArgumentNullException(nameof(result)) },
+                what,
+                with,
+                options,
+                spot
+            );
+            next = spot.Next;
+            return done;
+        }
+
+        /// <summary>Where a replace of one match starts, and where it ended.</summary>
+        private sealed class ReplaceSpot
+        {
+            internal int From;
+            internal int Next;
+        }
+
+        private static CadEditResult ReplaceResults(
+            CadDocument document,
+            IReadOnlyList<CadFindResult> results,
+            string what,
+            string with,
+            CadFindOptions options,
+            ReplaceSpot spot
         )
         {
             if (document == null)
@@ -296,7 +349,7 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    ReplaceIn(s.Document, value, result, pattern, replacement);
+                    ReplaceIn(s.Document, value, result, pattern, replacement, spot);
                 }
             });
         }
@@ -325,14 +378,15 @@ namespace OpenCAD2D
             DxfDBObject value,
             CadFindResult result,
             Regex pattern,
-            string with
+            string with,
+            ReplaceSpot spot
         )
         {
             switch (value)
             {
                 case DxfTable table when result.Row >= 0:
                     string cell = table.TextString(result.Row, result.Column);
-                    string replaced = pattern.Replace(cell, with.Replace("$", "$$"));
+                    string replaced = ReplacePlain(cell, pattern, with, spot);
 
                     if (replaced != cell)
                     {
@@ -347,7 +401,7 @@ namespace OpenCAD2D
 
                     if (words != null)
                     {
-                        string contents = ReplaceFormatted(words.Contents, pattern, with);
+                        string contents = ReplaceFormatted(words.Contents, pattern, with, spot);
 
                         if (contents != words.Contents)
                         {
@@ -358,7 +412,7 @@ namespace OpenCAD2D
 
                     break;
                 case DxfMText mtext:
-                    string now = ReplaceFormatted(mtext.Contents, pattern, with);
+                    string now = ReplaceFormatted(mtext.Contents, pattern, with, spot);
 
                     if (now != mtext.Contents)
                     {
@@ -368,7 +422,7 @@ namespace OpenCAD2D
                     break;
                 case DxfDimension dimension:
                     string text = dimension.DimensionText;
-                    string changed = ReplacePlain(text, pattern, with);
+                    string changed = ReplacePlain(text, pattern, with, spot);
 
                     if (changed != text)
                     {
@@ -378,7 +432,7 @@ namespace OpenCAD2D
                     break;
                 case DxfDBText dbtext:
                     string plain = dbtext.TextString;
-                    string after = ReplacePlain(plain, pattern, with);
+                    string after = ReplacePlain(plain, pattern, with, spot);
 
                     if (after != plain)
                     {
@@ -389,17 +443,51 @@ namespace OpenCAD2D
             }
         }
 
-        private static string ReplacePlain(string text, Regex pattern, string with) =>
-            pattern.Replace(text ?? string.Empty, with.Replace("$", "$$"));
+        /// <summary>Every match of a text replaced; with a spot, the first from its place on only, the spot told where the new text ends.</summary>
+        private static string ReplacePlain(string text, Regex pattern, string with, ReplaceSpot spot)
+        {
+            text = text ?? string.Empty;
+
+            if (spot == null)
+            {
+                return pattern.Replace(text, with.Replace("$", "$$"));
+            }
+
+            Match match = pattern.Match(text, Math.Min(spot.From, text.Length));
+
+            if (!match.Success)
+            {
+                return text;
+            }
+
+            spot.Next = match.Index + with.Length;
+            return text.Substring(0, match.Index) + with + text.Substring(match.Index + match.Length);
+        }
 
         /// <summary>
         /// Replaces each match in the words of an MTEXT's contents, its codes kept: the words of a match taken out one by one,
         /// the text given put where the first of them was, the codes between them left in their places.
         /// </summary>
-        internal static string ReplaceFormatted(string contents, Regex pattern, string with)
+        internal static string ReplaceFormatted(string contents, Regex pattern, string with) =>
+            ReplaceFormatted(contents, pattern, with, null);
+
+        /// <summary>As the method above; with a spot, only the first match from its place on is replaced, and the spot told where the new words end.</summary>
+        private static string ReplaceFormatted(string contents, Regex pattern, string with, ReplaceSpot spot)
         {
             string plain = Plain(contents ?? string.Empty, out List<int> starts, out List<int> ends);
-            MatchCollection matches = pattern.Matches(plain);
+            var matches = new List<Match>(pattern.Matches(plain).Cast<Match>());
+
+            if (spot != null)
+            {
+                Match first = matches.FirstOrDefault(m => m.Index >= spot.From && m.Length > 0);
+                matches.Clear();
+
+                if (first != null)
+                {
+                    matches.Add(first);
+                    spot.Next = first.Index + Plain(Escape(with), out _, out _).Length;
+                }
+            }
 
             if (matches.Count == 0)
             {

@@ -7,8 +7,9 @@ namespace OpenCAD2D
 {
     /// <summary>
     /// BATTMAN, AutoCAD's Block Attribute Manager: the attribute definitions of a block listed, moved up and down, edited and
-    /// removed in the window's dialog, then written into the block on Apply or OK, each one undo step; Sync writes them and
-    /// brings every INSERT of the block in line as ATTSYNC does. AutoCAD has no command-line form of it, and neither has this.
+    /// removed in the window's dialog, then written into the block on Apply or OK; Sync writes them and brings every INSERT of
+    /// the block in line as ATTSYNC does. All of it is one undo step, BATTMAN's, whatever buttons were pressed (the steps of
+    /// Apply join the first, as in any dialog, <see cref="CadDocument"/>'s <c>InDialog</c>). AutoCAD has no command-line form of it, and neither has this.
     /// </summary>
     internal static partial class CadCommands
     {
@@ -61,21 +62,27 @@ namespace OpenCAD2D
                 request.Reverting = () => Load(c, request, request.Block);
 
                 request.Action = CadDialogAction.Cancel;
-                bool asked = c.Session.Request("BATTMAN", c.Document, request);
-                request.Applying = null;
-                request.Showing = null;
-                request.Comparing = null;
-                request.Reverting = null;
+                bool asked = false;
+
+                // The manager is one undo step, each Apply a step joined to it; one that fails is taken back alone.
+                c.Document.InDialog(() =>
+                {
+                    asked = c.Session.Request("BATTMAN", c.Document, request);
+                    request.Applying = null;
+                    request.Showing = null;
+                    request.Comparing = null;
+                    request.Reverting = null;
+
+                    // OK writes what is left to write, and so does Select block before the block picked is shown.
+                    if (asked && request.Action != CadDialogAction.Cancel)
+                    {
+                        ApplyDefinitions(c, request, request.Settings.ApplyToExistingReferences);
+                    }
+                });
 
                 if (!asked)
                 {
                     c.Write("BATTMAN is a dialog, and there is no window to show it in: use ATTSYNC and -ATTEDIT.");
-                    yield break;
-                }
-
-                if (request.Action == CadDialogAction.Ok)
-                {
-                    ApplyDefinitions(c, request, request.Settings.ApplyToExistingReferences);
                     yield break;
                 }
 
@@ -84,8 +91,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                // Select block: what was changed is applied, then the block picked is shown.
-                ApplyDefinitions(c, request, request.Settings.ApplyToExistingReferences);
+                // Select block: what was changed is applied (above), then the block picked is shown.
                 name = request.Block;
 
                 while (true)
@@ -222,12 +228,18 @@ namespace OpenCAD2D
             if (changed.Any(p => !IsTag(p.Value.Tag)))
             {
                 c.Write("Invalid tag: a tag is one word, with no space.");
+                c.CloseUndoStep();
                 return;
             }
 
             if (changed.Any(p => !(p.Value.Height > 0.0) || !(p.Value.WidthFactor > 0.0)))
             {
-                c.Write("Value must be positive and nonzero.");
+                c.Write(
+                    changed.Any(p => !(p.Value.Height > 0.0))
+                        ? "Text height must be set to a positive value."
+                        : "Value must be positive and nonzero."
+                );
+                c.CloseUndoStep();
                 return;
             }
 
@@ -293,6 +305,7 @@ namespace OpenCAD2D
 
                 if (!result.Succeeded)
                 {
+                    c.CloseUndoStep();
                     return;
                 }
 
@@ -323,6 +336,7 @@ namespace OpenCAD2D
                 request.Unsynced.Remove(name);
             }
 
+            // Each Apply is a step of its own, which the manager's dialog joins to its first.
             c.CloseUndoStep();
 
             if (c.Database.BlockTable.Has(name))

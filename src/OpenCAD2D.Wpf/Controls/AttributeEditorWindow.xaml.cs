@@ -76,8 +76,10 @@ namespace OpenCAD2D.Wpf
 
         private void CloseWith(CadDialogAction action)
         {
-            Model.Close(action);
-            DialogResult = action != CadDialogAction.Cancel;
+            if (Model.TryClose(action))
+            {
+                DialogResult = action != CadDialogAction.Cancel;
+            }
         }
     }
 }

@@ -2861,7 +2861,11 @@ namespace OpenCAD2D
             {
                 if (!quiet)
                 {
-                    c.Write("Value must be positive and nonzero.");
+                    c.Write(
+                        changed.Any(p => !(p.Value.Height > 0.0))
+                            ? "Text height must be set to a positive value."
+                            : "Value must be positive and nonzero."
+                    );
                 }
 
                 return 0;
