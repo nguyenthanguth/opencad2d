@@ -23,7 +23,8 @@ namespace OpenCAD2D.Wpf
             get => _plotted;
             set =>
                 Change(
-                    value != _plotted && _owner.Done(CadLayerEditor.SetPlottable(_owner.Document, Name, value)),
+                    value != _plotted
+                        && _owner.Each(this, name => CadLayerEditor.SetPlottable(_owner.Document, name, value)),
                     nameof(IsPlotted)
                 );
         }
@@ -53,7 +54,7 @@ namespace OpenCAD2D.Wpf
 
                 Change(
                     percent != _transparency
-                        && _owner.Done(CadLayerEditor.SetTransparency(_owner.Document, Name, percent)),
+                        && _owner.Each(this, name => CadLayerEditor.SetTransparency(_owner.Document, name, percent)),
                     nameof(Transparency)
                 );
             }
@@ -86,7 +87,7 @@ namespace OpenCAD2D.Wpf
                 Change(
                     _owner.HasNamedPlotStyles
                         && !string.Equals((value ?? string.Empty).Trim(), _plotStyle, StringComparison.Ordinal)
-                        && _owner.Done(CadLayerEditor.SetPlotStyle(_owner.Document, Name, value)),
+                        && _owner.Each(this, name => CadLayerEditor.SetPlotStyle(_owner.Document, name, value)),
                     nameof(PlotStyle)
                 );
         }

@@ -41,7 +41,7 @@ namespace OpenCAD2D.Wpf
             }
 
             // The drop-down shows the value the row has, one of its list or not; a colour not in the list (a true colour,
-            // *Varies*) stands before Select Color..., which is last.
+            // *VARIES*) stands before Select Color..., which is last.
             if (options != null && !System.Linq.Enumerable.Contains(options, _value))
             {
                 var all = new List<string>(options);
@@ -90,7 +90,7 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Gets the swatch drawn before the value of a colour row as 0xRRGGBB: the colour of the value, that of the layer of the
-        /// objects for ByLayer, white for ByBlock; null for none, where the row holds no colour, or *Varies*, or text that is no
+        /// objects for ByLayer, white for ByBlock; null for none, where the row holds no colour, or *VARIES*, or text that is no
         /// colour. White (7) is drawn split black and white all the same, its value here 0xFFFFFF.
         /// </summary>
         public int? SwatchRgb => IsColor ? ColorTextSwatch.Rgb(_value, _byLayerRgb) : null;
@@ -127,7 +127,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets whether the value cannot be edited, drawn grey.</summary>
         public bool IsReadOnly { get; }
 
-        /// <summary>Gets whether the selected entities differ in this property (*Varies*), drawn grey and slanted.</summary>
+        /// <summary>Gets whether the selected entities differ in this property (*VARIES*), drawn grey and slanted.</summary>
         public bool Varies => _value == CadPropertyRow.VariesText;
 
         /// <summary>Gets the values the drop-down offers, as the layers for Layer; null for a row typed into.</summary>

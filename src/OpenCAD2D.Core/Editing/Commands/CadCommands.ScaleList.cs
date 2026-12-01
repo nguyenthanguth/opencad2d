@@ -565,6 +565,19 @@ namespace OpenCAD2D
         private static DxfObjectContextCollection ScaleList(DxfDatabase database) =>
             database.ObjectContextManager.GetContextCollection("ACDB_ANNOTATIONSCALES");
 
+        /// <summary>The names of the drawing's annotation scales in the order of its list, as the status bar offers them; the current one alone where the list holds none.</summary>
+        internal static IReadOnlyList<string> ScaleNames(DxfDatabase database)
+        {
+            var names = Scales(database).Select(s => s.Name).ToList();
+
+            if (names.Count == 0)
+            {
+                names.Add(database.Cannoscale);
+            }
+
+            return names;
+        }
+
         private static List<DxfAnnotationScale> Scales(DxfDatabase database)
         {
             try

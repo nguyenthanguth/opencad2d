@@ -12,14 +12,14 @@ namespace OpenCAD2D
     {
         /// <summary>Makes a row.</summary>
         /// <param name="label">The label.</param>
-        /// <param name="value">The value as text; "*Varies*" where the selected entities differ.</param>
+        /// <param name="value">The value as text; "*VARIES*" where the selected entities differ.</param>
         /// <param name="isReadOnly">Whether the value cannot be edited.</param>
         public CadPropertyRow(string label, string value, bool isReadOnly)
             : this(label, value, isReadOnly, null) { }
 
         /// <summary>Makes a row whose value is one of a list, as the Justify row of an MTEXT offers Top left to Bottom right.</summary>
         /// <param name="label">The label.</param>
-        /// <param name="value">The value as text; "*Varies*" where the selected entities differ.</param>
+        /// <param name="value">The value as text; "*VARIES*" where the selected entities differ.</param>
         /// <param name="isReadOnly">Whether the value cannot be edited.</param>
         /// <param name="choices">The values the row offers, in the order of AutoCAD's drop-down; null for a row typed into.</param>
         public CadPropertyRow(string label, string value, bool isReadOnly, IReadOnlyList<string> choices)
@@ -93,7 +93,7 @@ namespace OpenCAD2D
         public bool Varies => Value == VariesText;
 
         /// <summary>The text of a value that differs among the selected entities.</summary>
-        public const string VariesText = "*Varies*";
+        public const string VariesText = "*VARIES*";
 
         /// <summary>The value of a check box that is ticked.</summary>
         public const string YesText = "Yes";
@@ -516,16 +516,16 @@ namespace OpenCAD2D
             Lineweight = lineweight;
         }
 
-        /// <summary>Gets the layer's name, or *Varies*.</summary>
+        /// <summary>Gets the layer's name, or *VARIES*.</summary>
         internal string Layer { get; }
 
-        /// <summary>Gets the colour as ByLayer, ByBlock, Red to White, an index or 255,128,0, or *Varies*.</summary>
+        /// <summary>Gets the colour as ByLayer, ByBlock, Red to White, an index or 255,128,0, or *VARIES*.</summary>
         internal string Color { get; }
 
-        /// <summary>Gets the linetype's name, or *Varies*.</summary>
+        /// <summary>Gets the linetype's name, or *VARIES*.</summary>
         internal string Linetype { get; }
 
-        /// <summary>Gets the lineweight as ByLayer, ByBlock, Default or 0.25 mm, or *Varies*.</summary>
+        /// <summary>Gets the lineweight as ByLayer, ByBlock, Default or 0.25 mm, or *VARIES*.</summary>
         internal string Lineweight { get; }
     }
 
@@ -773,7 +773,7 @@ namespace OpenCAD2D
             var plot = new List<CadPropertyRow>
             {
                 new CadPropertyRow("Plot style", colorDependent ? "ByColor" : "ByLayer", true),
-                new CadPropertyRow("Plot style table", string.IsNullOrEmpty(table) ? "None" : table, false),
+                new CadPropertyRow("Plot style table", string.IsNullOrEmpty(table) ? "None" : table, true),
                 new CadPropertyRow("Plot table attached to", space == null || space.IsModel ? "Model" : "Layout", true),
                 new CadPropertyRow(
                     "Plot table type",
@@ -799,27 +799,17 @@ namespace OpenCAD2D
                 new CadPropertyRow("Width", Length(box.Width), true),
             };
 
-            bool iconOn = true;
-            bool iconAtOrigin = true;
-
-            if (space != null && !space.IsModel)
-            {
-                foreach (DxfEntity entity in space.Block)
-                {
-                    if (entity is DxfViewport sheet && sheet.Number == 1)
-                    {
-                        iconOn = Read(() => sheet.UcsIconVisible, true);
-                        iconAtOrigin = Read(() => sheet.UcsIconAtOrigin, true);
-                        break;
-                    }
-                }
-            }
-
+            // The icon the canvas draws is the document's (UCSICON), whichever space is shown.
             var misc = new List<CadPropertyRow>
             {
-                new CadPropertyRow("Annotation scale", Read(() => db.Cannoscale, "1:1") ?? "1:1", false),
-                new CadPropertyRow("UCS icon On", YesNo(iconOn), false),
-                new CadPropertyRow("UCS icon at origin", YesNo(iconAtOrigin), false),
+                new CadPropertyRow(
+                    "Annotation scale",
+                    Read(() => db.Cannoscale, "1:1") ?? "1:1",
+                    false,
+                    CadCommands.ScaleNames(db)
+                ),
+                new CadPropertyRow("UCS icon On", YesNo(document.Ucs.IconOn), false, YesNoChoices),
+                new CadPropertyRow("UCS icon at origin", YesNo(document.Ucs.IconAtOrigin), false, YesNoChoices),
                 new CadPropertyRow("Visual style", "2D Wireframe", true),
             };
 
@@ -1011,6 +1001,9 @@ namespace OpenCAD2D
                         Row("End X", () => Length(line.EndPoint.X)),
                         Row("End Y", () => Length(line.EndPoint.Y)),
                         Row("End Z", () => Length(line.EndPoint.Z)),
+                        Row("Delta X", () => Length(line.EndPoint.X - line.StartPoint.X), true),
+                        Row("Delta Y", () => Length(line.EndPoint.Y - line.StartPoint.Y), true),
+                        Row("Delta Z", () => Length(line.EndPoint.Z - line.StartPoint.Z), true),
                         Row("Length", () => Length(line.Length), true),
                         Row(
                             "Angle",
@@ -1030,7 +1023,8 @@ namespace OpenCAD2D
                         Row("Center Z", () => Length(circle.Center.Z)),
                         Row("Radius", () => Length(circle.Radius)),
                         Row("Diameter", () => Length(circle.Diameter)),
-                        Row("Circumference", () => Length(circle.Circumference))
+                        Row("Circumference", () => Length(circle.Circumference)),
+                        Row("Area", () => Length(circle.Area), true)
                     );
                     break;
                 case DxfArc arc:
@@ -1042,7 +1036,10 @@ namespace OpenCAD2D
                         Row("Radius", () => Length(arc.Radius)),
                         Row("Start angle", () => f.Angle(arc.StartAngle)),
                         Row("End angle", () => f.Angle(arc.EndAngle)),
-                        Row("Arc length", () => Length(arc.Length), true)
+                        Row("Total angle", () => f.Plain(arc.Length / arc.Radius), true),
+                        Row("Arc length", () => Length(arc.Length), true),
+                        // The sector the arc and its two radii enclose, half the radius times the arc's length.
+                        Row("Area", () => Length(arc.Radius * arc.Length / 2.0), true)
                     );
                     break;
                 case DxfEllipse ellipse:
@@ -1093,18 +1090,37 @@ namespace OpenCAD2D
                     break;
                 }
                 case DxfDBText text:
-                    Group(
-                        "Text",
-                        Row("Contents", () => text.TextString),
-                        Row("Height", () => Length(text.Height)),
-                        Row("Rotation", () => f.Angle(text.Rotation))
-                    );
+                    var words = new List<CadPropertyRow>();
+
+                    if (text is DxfAttributeDefinition definition)
+                    {
+                        words.Add(Row("Tag", () => definition.Tag));
+                        words.Add(Row("Prompt", () => definition.Prompt));
+                    }
+
+                    words.Add(Row("Contents", () => text.TextString));
+                    words.Add(Pick("Style", () => text.TextStyleName, TextStyles(f.Database)));
+                    words.Add(Row("Height", () => Length(text.Height)));
+                    words.Add(Row("Rotation", () => f.Angle(text.Rotation)));
+                    words.Add(Row("Width factor", () => Length(text.WidthFactor)));
+                    words.Add(Row("Obliquing", () => f.Degrees(text.Oblique)));
+                    groups.Add(new CadPropertyGroup("Text", words));
                     Group(
                         "Geometry",
                         Row("Position X", () => Length(text.Position.X)),
                         Row("Position Y", () => Length(text.Position.Y)),
                         Row("Position Z", () => Length(text.Position.Z))
                     );
+
+                    if (text is DxfAttributeDefinition mode)
+                    {
+                        Group(
+                            "Misc",
+                            Pick("Invisible", () => YesNo(mode.Invisible), YesNoChoices),
+                            Pick("Constant", () => YesNo(mode.Constant), YesNoChoices)
+                        );
+                    }
+
                     break;
                 case DxfMText mtext:
                     Group(
@@ -1287,13 +1303,14 @@ namespace OpenCAD2D
                     break;
             }
 
+            groups.AddRange(KindGroups(entity, f));
             AddAnnotative(entity, groups);
             return groups;
         }
 
         /// <summary>
         /// The rows of an annotative object, as AutoCAD's palette gives them in Misc: Annotative, Yes or No (read only for a kind the
-        /// presenter does not make annotative), and Annotation scale, the scales the object is shown at, comma apart. An object
+        /// presenter does not make annotative), and Annotative scale, the scales the object is shown at, comma apart. An object
         /// that can never be annotative gives none.
         /// </summary>
         private static void AddAnnotative(DxfEntity entity, List<CadPropertyGroup> groups)
@@ -1315,22 +1332,24 @@ namespace OpenCAD2D
             {
                 rows.Add(
                     new CadPropertyRow(
-                        "Annotation scale",
+                        "Annotative scale",
                         Read(() => string.Join(", ", entity.GetContexts().Select(s => s.Name)), string.Empty),
                         true
                     )
                 );
             }
 
-            int at = groups.FindIndex(g => g.Title == "Misc");
+            // As AutoCAD heads them: with the words of a text and an MTEXT, in Misc for the rest.
+            string title = entity is DxfDBText || entity is DxfMText ? "Text" : "Misc";
+            int at = groups.FindIndex(g => g.Title == title);
 
             if (at < 0)
             {
-                groups.Add(new CadPropertyGroup("Misc", rows));
+                groups.Add(new CadPropertyGroup(title, rows));
                 return;
             }
 
-            groups[at] = new CadPropertyGroup("Misc", groups[at].Rows.Concat(rows).ToList());
+            groups[at] = new CadPropertyGroup(title, groups[at].Rows.Concat(rows).ToList());
         }
 
         /// <summary>The groups two sets share, by title and label, in the order of the first; a value that differs varies.</summary>
@@ -1807,6 +1826,13 @@ namespace OpenCAD2D
                         Read(() => Database.Angbase, 0.0),
                         Read(() => Database.Angdir, false)
                     )
+                );
+
+            /// <summary>An angle that is no direction, in radians, written in degrees to the places of AUPREC with its sign: -15 for a text leaning 15 degrees the other way.</summary>
+            public string Degrees(double radians) =>
+                (Math.Abs(radians) < 5E-12 ? 0.0 : radians * 180.0 / Math.PI).ToString(
+                    _angle,
+                    CultureInfo.InvariantCulture
                 );
 
             /// <summary>An angle in radians written in degrees from 0 up to 360.</summary>

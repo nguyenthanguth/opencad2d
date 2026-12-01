@@ -1,0 +1,465 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using GeometryHelper;
+using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
+
+namespace OpenCAD2D
+{
+    /// <summary>
+    /// The rows of points, xlines, rays, 2D solids, leaders and tables, those a text and an attribute definition have beside the
+    /// rows of a text, and the rows of no selection that are set here.
+    /// </summary>
+    public static partial class CadPropertyEditor
+    {
+        /// <summary>
+        /// Works out how a row of a point, an xline, a ray, a 2D solid, a leader, a table, a text or an attribute definition is
+        /// written: true where the kind has the row, with the reason it cannot be or null and the writer.
+        /// </summary>
+        private static bool Shapes(
+            DxfDatabase db,
+            string label,
+            string text,
+            int vertex,
+            DxfEntity entity,
+            bool number,
+            double v,
+            out Action<DxfEntity> write,
+            out string error
+        )
+        {
+            write = null;
+            error = null;
+            string notNumber = label + " is a number.";
+            string notPositive = label + " is a number above nought.";
+
+            switch (entity)
+            {
+                case DxfDBPoint _:
+                    switch (label)
+                    {
+                        case "Position X":
+                        case "Position Y":
+                        case "Position Z":
+                            write = e =>
+                            {
+                                var p = (DxfDBPoint)e;
+                                p.Position = Moved(p.Position, label, v);
+                            };
+                            error = number ? null : notNumber;
+                            return true;
+                    }
+
+                    break;
+                case DxfXline _:
+                case DxfRay _:
+                    return Infinite(label, text, entity, number, v, notNumber, out write, out error);
+                case DxfSolid _:
+                    switch (label)
+                    {
+                        case "Vertex X":
+                        case "Vertex Y":
+                        case "Vertex Z":
+                        {
+                            short at = (short)Math.Max(0, Math.Min(vertex, 4) - 1);
+                            write = e =>
+                            {
+                                var s = (DxfSolid)e;
+                                s.SetPointAt(at, Moved(s.GetPointAt(at), label, v));
+                            };
+                            error = number ? null : notNumber;
+                            return true;
+                        }
+                    }
+
+                    break;
+                case DxfLeader _:
+                    return Leader(db, label, text, number, v, notPositive, out write, out error);
+                case DxfTable _:
+                    return Grid(db, label, text, number, v, notPositive, out write, out error);
+                case DxfDBText _:
+                    return Words(db, label, text, number, v, notNumber, notPositive, entity, out write, out error);
+            }
+
+            return false;
+        }
+
+        /// <summary>A point with the coordinate a label ends in (X, Y or Z) set to a value.</summary>
+        private static GeoPoint3 Moved(GeoPoint3 point, string label, double value)
+        {
+            char axis = label[label.Length - 1];
+            return new GeoPoint3(
+                axis == 'X' ? value : point.X,
+                axis == 'Y' ? value : point.Y,
+                axis == 'Z' ? value : point.Z
+            );
+        }
+
+        /// <summary>The rows of an xline and of a ray: Basepoint, Second point and Direction vector, each of X, Y and Z.</summary>
+        private static bool Infinite(
+            string label,
+            string text,
+            DxfEntity entity,
+            bool number,
+            double v,
+            string notNumber,
+            out Action<DxfEntity> write,
+            out string error
+        )
+        {
+            write = null;
+            error = null;
+            bool xline = entity is DxfXline;
+
+            GeoPoint3 BaseOf(DxfEntity e) => xline ? ((DxfXline)e).BasePoint : ((DxfRay)e).BasePoint;
+            GeoVector3 DirectionOf(DxfEntity e) => xline ? ((DxfXline)e).UnitDir : ((DxfRay)e).UnitDir;
+            GeoPoint3 SecondOf(DxfEntity e) => BaseOf(e).Add(DirectionOf(e));
+
+            void Aim(DxfEntity e, GeoVector3 direction)
+            {
+                if (xline)
+                {
+                    ((DxfXline)e).UnitDir = direction;
+                }
+                else
+                {
+                    ((DxfRay)e).UnitDir = direction;
+                }
+            }
+
+            if (label.StartsWith("Basepoint ", StringComparison.Ordinal) && label.Length == "Basepoint X".Length)
+            {
+                write = e =>
+                {
+                    GeoPoint3 moved = Moved(BaseOf(e), label, v);
+
+                    if (xline)
+                    {
+                        ((DxfXline)e).BasePoint = moved;
+                    }
+                    else
+                    {
+                        ((DxfRay)e).BasePoint = moved;
+                    }
+                };
+                error = number ? null : notNumber;
+                return true;
+            }
+
+            if (label.StartsWith("Second point ", StringComparison.Ordinal) && label.Length == "Second point X".Length)
+            {
+                GeoPoint3 second = number ? Moved(SecondOf(entity), label, v) : default;
+                write = e => Aim(e, BaseOf(e).GetVectorTo(Moved(SecondOf(e), label, v)));
+                error =
+                    !number ? notNumber
+                    : second.DistanceTo(BaseOf(entity)) <= Tolerance.Default.EqualPoint
+                        ? "The second point cannot be the base point."
+                    : null;
+                return true;
+            }
+
+            if (
+                label.StartsWith("Direction vector ", StringComparison.Ordinal)
+                && label.Length == "Direction vector X".Length
+            )
+            {
+                GeoPoint3 turned = number
+                    ? Moved(
+                        new GeoPoint3(DirectionOf(entity).X, DirectionOf(entity).Y, DirectionOf(entity).Z),
+                        label,
+                        v
+                    )
+                    : default;
+                write = e =>
+                {
+                    GeoVector3 now = DirectionOf(e);
+                    GeoPoint3 moved = Moved(new GeoPoint3(now.X, now.Y, now.Z), label, v);
+                    Aim(e, new GeoVector3(moved.X, moved.Y, moved.Z));
+                };
+                error =
+                    !number ? notNumber
+                    : new GeoVector3(turned.X, turned.Y, turned.Z).Length <= Tolerance.Default.EqualVector
+                        ? "The direction vector needs some length."
+                    : null;
+                return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>The rows of a leader: Dim style, Type (Straight or Spline), Arrow (as the arrowheads of a multileader are named) and Arrow size.</summary>
+        private static bool Leader(
+            DxfDatabase db,
+            string label,
+            string text,
+            bool number,
+            double v,
+            string notPositive,
+            out Action<DxfEntity> write,
+            out string error
+        )
+        {
+            write = null;
+            error = null;
+
+            switch (label)
+            {
+                case "Dim style":
+                {
+                    string name = text.Length > 0 && db.DimStyleTable.Has(text) ? db.DimStyleTable[text].Name : null;
+                    write = e => ((DxfLeader)e).DimensionStyleName = name;
+                    error = name != null ? null : "Dimension style \"" + text + "\" not found.";
+                    return true;
+                }
+
+                case "Type":
+                {
+                    bool spline = string.Equals(text, "Spline", StringComparison.OrdinalIgnoreCase);
+                    write = e => ((DxfLeader)e).IsSplined = spline;
+                    error =
+                        spline || string.Equals(text, "Straight", StringComparison.OrdinalIgnoreCase)
+                            ? null
+                            : "Type is Straight or Spline.";
+                    return true;
+                }
+
+                case "Arrow":
+                {
+                    string name = ArrowNamed(db, text);
+                    write = e => ((DxfLeader)e).Dimldrblk = CadArrowheads.Ensure(db, name);
+                    error = name != null ? null : "The drawing has no arrowhead \"" + text + "\".";
+                    return true;
+                }
+
+                case "Arrow size":
+                    write = e => ((DxfLeader)e).Dimasz = v;
+                    error = number && v > 0.0 ? null : notPositive;
+                    return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>The arrowhead a typed name stands for: one of <see cref="CadArrowheads.Names"/>, or a block of the drawing; null for none.</summary>
+        private static string ArrowNamed(DxfDatabase db, string text)
+        {
+            foreach (string arrow in CadArrowheads.Names)
+            {
+                if (string.Equals(arrow, text, StringComparison.OrdinalIgnoreCase))
+                {
+                    return arrow;
+                }
+            }
+
+            return text.Length > 0 && db.BlockTable.Has(text) && !text.StartsWith("*", StringComparison.Ordinal)
+                ? db.BlockTable[text].Name
+                : null;
+        }
+
+        /// <summary>The rows of a table: Table style, and Table width and Table height, which scale the columns and the rows alike.</summary>
+        private static bool Grid(
+            DxfDatabase db,
+            string label,
+            string text,
+            bool number,
+            double v,
+            string notPositive,
+            out Action<DxfEntity> write,
+            out string error
+        )
+        {
+            write = null;
+            error = null;
+
+            switch (label)
+            {
+                case "Table style":
+                {
+                    DxfTableStyle style = CadTableStyleEditor.Find(db, text);
+                    write = e =>
+                    {
+                        var table = (DxfTable)e;
+                        table.TableStyle = style;
+                        CadTableEditor.Redraw(table, CadDocument.Showing(db));
+                    };
+                    error = style != null ? null : "Table style \"" + text + "\" not found.";
+                    return true;
+                }
+
+                case "Table width":
+                case "Table height":
+                {
+                    bool wide = label == "Table width";
+                    write = e =>
+                    {
+                        var table = (DxfTable)e;
+                        double now = wide ? table.Width : table.Height;
+
+                        if (!(now > 0.0))
+                        {
+                            throw new InvalidOperationException(
+                                "The table has no " + label.Substring(6) + " to scale."
+                            );
+                        }
+
+                        double scale = v / now;
+
+                        if (wide)
+                        {
+                            for (int i = 0; i < table.NumColumns; i++)
+                            {
+                                table.SetColumnWidth(i, table.ColumnWidth(i) * scale);
+                            }
+                        }
+                        else
+                        {
+                            for (int i = 0; i < table.NumRows; i++)
+                            {
+                                table.SetRowHeight(i, table.RowHeight(i) * scale);
+                            }
+                        }
+
+                        CadTableEditor.Redraw(table, CadDocument.Showing(db));
+                    };
+                    error = number && v > 0.0 ? null : notPositive;
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>The rows of a text beside its contents, height and rotation: Style, Width factor and Obliquing, and of an attribute definition its Tag, Prompt, Invisible and Constant.</summary>
+        private static bool Words(
+            DxfDatabase db,
+            string label,
+            string text,
+            bool number,
+            double v,
+            string notNumber,
+            string notPositive,
+            DxfEntity entity,
+            out Action<DxfEntity> write,
+            out string error
+        )
+        {
+            write = null;
+            error = null;
+
+            switch (label)
+            {
+                case "Style":
+                {
+                    // The style the text has is taken back as shown, though a drawing written with none of its name has no record of it.
+                    bool has = text.Length > 0 && db.TextStyleTable.Has(text);
+                    string name = has ? db.TextStyleTable[text].Name : null;
+                    bool same = string.Equals(
+                        text,
+                        ((DxfDBText)entity).TextStyleName,
+                        StringComparison.OrdinalIgnoreCase
+                    );
+                    write = e => ((DxfDBText)e).TextStyleName = name ?? text;
+                    error = has || same ? null : "The drawing has no text style \"" + text + "\".";
+                    return true;
+                }
+
+                case "Width factor":
+                    write = e => ((DxfDBText)e).WidthFactor = v;
+                    error = number && v > 0.0 ? null : notPositive;
+                    return true;
+                case "Obliquing":
+                    write = e => ((DxfDBText)e).Oblique = v * Math.PI / 180.0;
+                    error = number && Math.Abs(v) <= 85.0 ? null : "Obliquing is a number between -85 and 85.";
+                    return true;
+            }
+
+            if (!(entity is DxfAttributeDefinition))
+            {
+                return false;
+            }
+
+            switch (label)
+            {
+                case "Tag":
+                    write = e => ((DxfAttributeDefinition)e).Tag = text;
+                    error =
+                        text.Length > 0 && text.IndexOfAny(new[] { ' ', '\t', '\r', '\n' }) < 0
+                            ? null
+                            : "A Tag is one word, with no space in it.";
+                    return true;
+                case "Prompt":
+                    write = e => ((DxfAttributeDefinition)e).Prompt = text;
+                    error = text.IndexOfAny(new[] { '\r', '\n' }) < 0 ? null : "A prompt is on one line.";
+                    return true;
+                case "Invisible":
+                    return Flag(
+                        text,
+                        CadProperties.YesNoChoices,
+                        label,
+                        (e, on) => ((DxfAttributeDefinition)e).Invisible = on,
+                        out write,
+                        out error
+                    );
+                case "Constant":
+                    return Flag(
+                        text,
+                        CadProperties.YesNoChoices,
+                        label,
+                        (e, on) => ((DxfAttributeDefinition)e).Constant = on,
+                        out write,
+                        out error
+                    );
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Sets Annotation scale, UCS icon On and UCS icon at origin of the drawing, the rows of no selection that are no layer, colour
+        /// or the like: the scale as CANNOSCALE sets it, one undo step; the icon as UCSICON sets it, which is no step of undo.
+        /// </summary>
+        private static CadEditResult SetDrawing(CadDocument document, string label, string text)
+        {
+            if (label == "Annotation scale")
+            {
+                DxfAnnotationScale scale = CadCommands.ScaleNamed(document.Database, text);
+
+                if (scale == null)
+                {
+                    return CadEditResult.Refuse("The drawing has no annotation scale \"" + text + "\".");
+                }
+
+                string name = scale.Name;
+                string old = document.Database.Cannoscale;
+                int auto = document.AnnoAutoScale;
+
+                return string.Equals(old, name, StringComparison.Ordinal)
+                    ? CadEditResult.Done(Array.Empty<CadEditRecord>())
+                    : document.ApplyEdit(
+                        "Properties",
+                        new[] { new CadEditRecord(CadEditRecordKind.SettingChanged, null, "CANNOSCALE", old, name) },
+                        s => CadAnnotationScale.Set(s.Database, name, auto)
+                    );
+            }
+
+            bool yes = string.Equals(text, "Yes", StringComparison.OrdinalIgnoreCase);
+
+            if (!yes && !string.Equals(text, "No", StringComparison.OrdinalIgnoreCase))
+            {
+                return CadEditResult.Refuse(label + " is Yes or No.");
+            }
+
+            if (label == "UCS icon On")
+            {
+                document.Ucs.IconOn = yes;
+            }
+            else
+            {
+                document.Ucs.IconAtOrigin = yes;
+            }
+
+            return CadEditResult.Done(Array.Empty<CadEditRecord>());
+        }
+    }
+}

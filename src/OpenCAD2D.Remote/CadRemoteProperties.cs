@@ -50,7 +50,7 @@ namespace OpenCAD2D.Remote
         /// <summary>Gets the label, such as <c>Length</c>.</summary>
         public string Label { get; }
 
-        /// <summary>Gets the value as the palette writes it, such as <c>500.0000</c>; <c>*Varies*</c> where several entities differ.</summary>
+        /// <summary>Gets the value as the palette writes it, such as <c>500.0000</c>; <c>*VARIES*</c> where several entities differ.</summary>
         public string Value { get; }
 
         /// <summary>Gets whether the palette shows the row as one that cannot be changed.</summary>

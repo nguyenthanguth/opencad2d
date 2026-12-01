@@ -4,6 +4,29 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Properties shows and sets the rows of a point (Position X, Y and Z), a 2D solid (Current vertex, Vertex X, Y and Z), an
+  xline and a ray (Basepoint, Second point, Direction vector), a leader (Dim style, Type, Arrow, Arrow size) and a table (Table
+  style, Table width, Table height); a spline (Control points, Fit points, Degree, Length, Method, Closed), a wipeout (Vertices,
+  Frame, Show clipped) and the Direction, Rows and Columns of a table are read only. Each was General alone before, a point's
+  position the one thing the palette could not give. An attribute definition has its Tag, Prompt, Invisible and Constant, and a
+  text its Style, Width factor and Obliquing, each one undo step through the palette's own commit path; a circle reads its Area, a
+  line Delta X, Y and Z and an arc its Total angle and Area. A second point put on the base point, a direction of no length and a
+  tag with a space are refused in words. The editing guide no longer says every kind has its rows.
+- **FIXED.** With nothing selected, Properties' Annotation scale is a list of the drawing's scales that sets CANNOSCALE, and UCS icon
+  On and UCS icon at origin are Yes/No lists that set the icon as UCSICON does; before, each looked editable and refused every
+  value. UCS icon On and at origin now read what the canvas draws (in model space they always read Yes). Plot style table is read
+  only.
+- **FIXED.** The Layer manager acts on every chosen layer, as AutoCAD's Layer Properties Manager does: a click on the bulb, sun, lock
+  or printer of a chosen row, and a change of its colour, linetype, lineweight, transparency or plot style, reach all chosen
+  layers as one undo step, and Delete Layer deletes every chosen layer it can, saying why it kept the others. Before, only the row
+  clicked changed and only the focused layer was deleted.
+- **CHANGED.** The text a Properties row shows where selected objects differ is `*VARIES*`, as AutoCAD 2021's palette writes it
+  (`CadPropertyRow.VariesText`; it was `*Varies*`). A reader of the rows of Remote or MCP that compares the text must compare with
+  the constant or the new spelling.
+- **CHANGED.** An annotative object's scales row in Properties is "Annotative scale", as AutoCAD names it for an object ("Annotation
+  scale" is the row of no selection and of a viewport), and for a text and an MTEXT it stands in the Text group beside Annotative.
+  The editor's refusal of a value typed there carries the new label.
+
 - **NEW.** The MCP tool `add_attribute_definition` takes `justify` (the list of `add_text`: `left`, `center`, `right`, `middle`,
   `TL` to `BR`) and `rotation` (degrees, counter-clockwise), as ATTDEF does. With `justify`, `at` is the point the words stand
   about: `MC` at the centre of a circle holds `1`, `10` and `A1'` of each insert centred on it, with no offset worked out by
