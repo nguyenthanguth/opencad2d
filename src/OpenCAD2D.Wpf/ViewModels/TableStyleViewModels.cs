@@ -1039,31 +1039,11 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>The style a New made, added and given its settings as one undo step; left out of the drawing where the settings are refused.</summary>
-        private CadEditResult Create()
-        {
-            _document.BeginGroup("TABLESTYLE");
-
-            try
+        private CadEditResult Create() => _document.InOneStep("TABLESTYLE", () =>
             {
-                CadEditResult result = CadTableStyleEditor.Add(_document, _name, _startWith);
-
-                if (result.Succeeded)
-                {
-                    result = CadTableStyleEditor.Apply(_document, _name, _settings);
-
-                    if (!result.Succeeded)
-                    {
-                        CadTableStyleEditor.Delete(_document, _name);
-                    }
-                }
-
-                return result;
-            }
-            finally
-            {
-                _document.EndGroup();
-            }
-        }
+                CadEditResult added = CadTableStyleEditor.Add(_document, _name, _startWith);
+                return added.Succeeded ? CadTableStyleEditor.Apply(_document, _name, _settings) : added;
+            });
 
         private void Border(string name)
         {

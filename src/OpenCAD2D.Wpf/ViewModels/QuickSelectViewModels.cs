@@ -281,7 +281,7 @@ namespace OpenCAD2D.Wpf
 
     /// <summary>
     /// AutoCAD's Find and Replace dialog, which FIND shows: Find what, Replace with, Find where, the list of results, and the
-    /// Search Options and Text Types. Its logic is <see cref="CadFind"/>; Replace and Replace All are each one undo step, Zoom
+    /// Search Options and Text Types. Its logic is <see cref="CadFind"/>; Replace and Replace All are steps the dialog joins into one, Zoom
     /// shows the result highlighted and Select selects the results highlighted.
     /// </summary>
     public sealed class FindReplaceViewModel : ObservableObject
@@ -535,7 +535,6 @@ namespace OpenCAD2D.Wpf
             CadFindResult found = _current.Result;
             string key = Key(found);
             _cursors.TryGetValue(key, out int from);
-            _session?.OpenUndoStep();
             CadEditResult result = CadFind.ReplaceOne(
                 _document,
                 found,
@@ -574,7 +573,6 @@ namespace OpenCAD2D.Wpf
                 return CadEditResult.Done(Array.Empty<CadEditRecord>());
             }
 
-            _session?.OpenUndoStep();
             CadEditResult result = CadFind.ReplaceAll(
                 _document,
                 Results.Select(r => r.Result).ToList(),

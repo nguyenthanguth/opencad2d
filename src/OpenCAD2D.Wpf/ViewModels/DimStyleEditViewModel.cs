@@ -71,7 +71,7 @@ namespace OpenCAD2D.Wpf
         /// <param name="mode">New, Modify or Override.</param>
         /// <param name="name">The style: the new name for New, the style changed for Modify, the current style for Override.</param>
         /// <param name="startWith">The style New starts with; ignored by the others.</param>
-        /// <param name="selection">The dimensions Override writes into; ignored by the others.</param>
+        /// <param name="selection">The objects selected; the dimensions among them are those Override writes into, and with none it sets the overrides of the current style. Ignored by the others.</param>
         /// <exception cref="ArgumentNullException">Thrown when the document or the name is null.</exception>
         /// <exception cref="ArgumentException">Thrown when the style read is not in the drawing.</exception>
         public DimStyleEditViewModel(
@@ -92,7 +92,18 @@ namespace OpenCAD2D.Wpf
                 throw new ArgumentException("The drawing has no dimension style " + read + ".", nameof(name));
             }
 
-            _values = CadDimStyleEditor.Read(document.Database.DimStyleTable[read]);
+            // Only the dimensions of the selection count: with none, Override works on the current style's overrides.
+            _selection = (selection ?? Array.Empty<string>())
+                .Where(h => document.FindEntity(h) is DxfDimension)
+                .ToList();
+
+            // Override of the current style opens on the values in force, those the dimensions drawn next take, the overrides
+            // already set included, so that a value typed back to the style's removes its override.
+            _values = CadDimStyleEditor.Read(
+                mode == DimStyleEditMode.Override && _selection.Count == 0
+                    ? document.Database.GetDimstyleData()
+                    : document.Database.DimStyleTable[read]
+            );
 
             if (mode != DimStyleEditMode.Override)
             {
@@ -101,7 +112,6 @@ namespace OpenCAD2D.Wpf
             }
 
             Original = new SortedDictionary<string, object>(_values, StringComparer.Ordinal);
-            _selection = selection ?? Array.Empty<string>();
             _startWith = startWith;
             _uses = mode == DimStyleEditMode.Modify ? CadDimStyleEditor.CountUses(document, name) : 0;
             OkCommand = new DelegateCommand(_ => Ok());

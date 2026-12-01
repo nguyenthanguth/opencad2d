@@ -4,6 +4,15 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **CHANGED.** `CadDimStyleEditor.Override` with no dimension among the handles no longer refuses ("Select the dimensions to override
+  first..."): it writes the variables into the drawing's dimension variables as overrides of the current style, which the dimensions
+  drawn next take (the style itself is kept). With dimensions it writes into them as before.
+- **FIXED.** Work sent from another program (Remote, MCP, a Python tool) while a style dialog, BATTMAN or FIND is open used to join the
+  dialog's undo step. It is now refused as it is while a DCL dialog is up: "OpenCAD2D is busy: a dialog is open in the app. Close it and
+  try again."
+- **FIXED.** Override in the Dimension Style Manager with no dimension selected opens on the values in force, overrides included, so that
+  a second Override shows DIMTXT 7 and typing the style's 2.5 back removes the override; only dimensions of the selection count (three
+  lines selected is the overrides of the current style, not a refusal).
 - **FIXED.** The style dialogs, BATTMAN and FIND were an undo step for each button pressed in them: the Text Style dialog's New, Apply, Set
   current and Apply were 4 steps of STYLE, the Multileader and Table Style managers 2 each, BATTMAN's Apply then OK 2, and every Replace of
   FIND a step. Each dialog is now one undo step, as AutoCAD's U takes back a dialog command whole; Apply followed by Cancel keeps what was

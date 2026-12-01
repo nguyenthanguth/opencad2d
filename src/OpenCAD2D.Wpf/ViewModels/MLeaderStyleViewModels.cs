@@ -1110,31 +1110,11 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>The style a New made, added and given its settings as one undo step; left out of the drawing where the settings are refused.</summary>
-        private CadEditResult Create()
-        {
-            _document.BeginGroup("MLEADERSTYLE");
-
-            try
+        private CadEditResult Create() => _document.InOneStep("MLEADERSTYLE", () =>
             {
-                CadEditResult result = CadMLeaderStyleEditor.Add(_document, StyleName, _startWith);
-
-                if (result.Succeeded)
-                {
-                    result = CadMLeaderStyleEditor.Apply(_document, StyleName, _settings);
-
-                    if (!result.Succeeded)
-                    {
-                        CadMLeaderStyleEditor.Delete(_document, StyleName);
-                    }
-                }
-
-                return result;
-            }
-            finally
-            {
-                _document.EndGroup();
-            }
-        }
+                CadEditResult added = CadMLeaderStyleEditor.Add(_document, StyleName, _startWith);
+                return added.Succeeded ? CadMLeaderStyleEditor.Apply(_document, StyleName, _settings) : added;
+            });
 
         /// <summary>The description of a style's settings as the Manager writes it under its preview.</summary>
         internal static string Summary(string name, CadMLeaderStyleSettings s, int uses)

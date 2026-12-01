@@ -1559,6 +1559,38 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>
+        /// Runs edits as one undo step: a group that is taken back, with no step made and the drawing as it was, where the last
+        /// result they give is not a success. Inside a group already open only the edits of this call are taken back.
+        /// </summary>
+        /// <param name="name">The name of the step.</param>
+        /// <param name="edits">Makes the edits and gives what the last of them came to.</param>
+        /// <returns>What <paramref name="edits"/> gave.</returns>
+        internal CadEditResult InOneStep(string name, Func<CadEditResult> edits)
+        {
+            BeginGroup(name);
+
+            try
+            {
+                CadGroupMark mark = MarkGroup();
+                CadEditResult result = edits();
+
+                if (!result.Succeeded && !_groupFailed)
+                {
+                    BackTo(mark);
+                }
+
+                return result;
+            }
+            finally
+            {
+                EndGroup();
+            }
+        }
+
+        /// <summary>Gets whether a modal dialog of the drawing is open now (<see cref="InDialog"/>): work from outside the window must wait.</summary>
+        internal bool IsInDialog => _dialogDepth > 0;
+
         /// <summary>Whether a step made now joins the dialog's step: one is open (<see cref="InDialog"/>) and is still the last of the list.</summary>
         private bool JoinsDialog() =>
             _dialogStep != null && _position > 0 && ReferenceEquals(_steps[_position - 1], _dialogStep);

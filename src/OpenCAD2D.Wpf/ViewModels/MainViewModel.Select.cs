@@ -119,7 +119,7 @@ namespace OpenCAD2D.Wpf
                 dialog.FindWhat = FindWhatNext;
             }
 
-            ShowFindReplace(dialog);
+            document.InDialog(() => ShowFindReplace(dialog));
             e.Handled = true;
         }
     }

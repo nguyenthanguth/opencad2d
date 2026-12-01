@@ -459,6 +459,133 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void OverrideTwice_OpensOnTheValuesInForce_AndTypingTheStyleValueBackRemovesTheOverride()
+        {
+            MainViewModel model = Opened(out CadDocument document);
+            string current = CadDimStyleEditor.Current(document.Database);
+            double styleText = document.Database.DimStyleTable[current].Dimtxt;
+            DimStyleManagerViewModel manager = model.CreateDimStyleManager();
+
+            DimStyleEditViewModel first = manager.CreateOverride();
+            first.Tab = "Text";
+            first.Fields.Single(f => f.Variable == "DIMTXT").Text = "7";
+            Assert.True(first.Ok());
+
+            DimStyleEditViewModel second = manager.CreateOverride();
+            second.Tab = "Text";
+            DimFieldViewModel field = second.Fields.Single(f => f.Variable == "DIMTXT");
+            Assert.Equal(7.0, double.Parse(field.Text, System.Globalization.CultureInfo.InvariantCulture));
+            field.Text = styleText.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            Assert.True(second.Ok());
+
+            Assert.Equal(styleText, document.Database.Dimtxt);
+            Assert.Empty(CadDimStyleEditor.Overrides(document.Database));
+            Assert.DoesNotContain(model.CreateDimStyleManager().Styles, s => s.IsOverrides);
+        }
+
+        [Fact]
+        public void OverrideCountsOnlyTheDimensionsOfTheSelection_ThreeTextsSelectedIsOverrideMode()
+        {
+            MainViewModel model = Opened(out CadDocument document);
+            Text(model, "0,0", "AA");
+            Text(model, "0,10", "BB");
+            Text(model, "0,20", "CC");
+            document.Selection.Add(document.ModelSpace.Block.OfType<DxfDBText>().Select(t => t.Handle).ToList());
+            Assert.Equal(3, document.Selection.Handles.Count());
+            DimStyleManagerViewModel manager = model.CreateDimStyleManager();
+
+            DimStyleEditViewModel editor = manager.CreateOverride();
+            Assert.StartsWith("OK sets the changes as overrides of the current style", editor.Notice);
+            editor.Tab = "Text";
+            editor.Fields.Single(f => f.Variable == "DIMTXT").Text = "7";
+            Assert.True(editor.Ok());
+
+            Assert.Equal(7.0, document.Database.Dimtxt);
+        }
+
+        [Fact]
+        public void ARefusedNewOfTheMultileaderStyleManager_LeavesNoStyleNoStepAndTheDrawingUnmodified()
+        {
+            MainViewModel model = Opened(out CadDocument document);
+            MLeaderStyleManagerViewModel manager = model.CreateMLeaderStyleManager();
+            string before = document.Database.ToText();
+            bool canUndo = document.CanUndo;
+            bool modified = document.IsModified;
+            string nextUndo = document.NextUndo?.Name;
+            manager.AskName = ask => ask.Name;
+            manager.ShowEditor = editor =>
+            {
+                // A text style the drawing has not makes Apply refuse after Add made the style.
+                editor.Settings.TextStyle = "NoSuchTextStyle";
+                Assert.False(editor.Ok());
+                Assert.NotEqual(string.Empty, editor.Notice);
+                return false;
+            };
+
+            Assert.False(manager.New());
+
+            Assert.Null(CadMLeaderStyleEditor.Find(document.Database, "Copy of Standard"));
+            Assert.Equal(canUndo, document.CanUndo);
+            Assert.Equal(nextUndo, document.NextUndo?.Name);
+            Assert.Equal(modified, document.IsModified);
+            Assert.Equal(before, document.Database.ToText());
+        }
+
+        [Fact]
+        public void ARefusedSecondApplyOfBattman_IsTakenBackAlone_AndTheDialogGoesOn()
+        {
+            using (var folder = new TestFolder())
+            {
+                MainViewModel model = Attributed(folder);
+                CadDocument document = model.Document;
+                string before = document.Database.ToText();
+                model.ShowBlockAttributeManager = manager =>
+                {
+                    manager.ShowEditor = editor =>
+                    {
+                        editor.Tag = "AXIS";
+                        return editor.Ok();
+                    };
+                    manager.Selected = manager.Rows[0];
+                    Assert.True(manager.Edit());
+                    manager.Apply();
+
+                    // A text style the drawing has not makes the write throw: that Apply is taken back, the first stays.
+                    manager.Request.Rows[1].TextStyle = "NoSuchTextStyle";
+                    manager.Apply();
+                    manager.Request.Rows[1].TextStyle = null;
+                    manager.Request.Rows[1].Prompt = "Level of the floor";
+                    manager.Apply();
+                    manager.Close(CadDialogAction.Ok);
+                    return true;
+                };
+
+                model.Execute("BATTMAN");
+
+                DxfAttributeDefinition[] definitions = document
+                    .Database.BlockTable["GB"]
+                    .OfType<DxfAttributeDefinition>()
+                    .ToArray();
+                Assert.Equal(new[] { "AXIS", "LEVEL" }, definitions.Select(d => d.Tag));
+                Assert.Equal("Level of the floor", definitions[1].Prompt);
+                Assert.True(document.Undo());
+                Assert.Equal(before, document.Database.ToText());
+            }
+        }
+
+        [Fact]
+        public void AFailedEditIsNotAStepOfTheDialogItWasMadeIn_ParameterNamesStayWhereTheMessageNeedsThem()
+        {
+            Assert.DoesNotContain(
+                "Parameter",
+                CadEditResult.Fail(new ArgumentException("A name cannot have a letter.", "value")).Message
+            );
+            Assert.Contains("value", CadEditResult.Fail(new ArgumentNullException("value")).Message);
+            Assert.Contains("value", CadEditResult.Fail(new ArgumentOutOfRangeException("value")).Message);
+            Assert.Contains("value", CadEditResult.Fail(new ArgumentException(null, "value")).Message);
+        }
+
+        [Fact]
         public void ATextStyleNameTheDrawingRefuses_ShowsNoDotNetParameterTail()
         {
             MainViewModel model = Opened(out _);

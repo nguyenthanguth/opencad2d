@@ -198,12 +198,19 @@ namespace OpenCAD2D
         /// <summary>
         /// A failure in the words of the exception, without the tail .NET puts on the message of a bad argument ("Parameter name:
         /// value" on a line of its own, or " (Parameter 'value')"), so that a name refused by the drawing reads as a sentence.
+        /// The tail stays where the sentence says nothing without it: an ArgumentNullException or ArgumentOutOfRangeException
+        /// ("Value cannot be null. Parameter name: value") and the default words of an ArgumentException ("Value does not fall
+        /// within the expected range.", "Exception of type ... was thrown.").
         /// </summary>
         internal static CadEditResult Fail(Exception exception)
         {
             string message = exception.Message;
 
-            if (exception is ArgumentException argument && !string.IsNullOrEmpty(argument.ParamName))
+            if (
+                exception.GetType() == typeof(ArgumentException)
+                && exception is ArgumentException argument
+                && !string.IsNullOrEmpty(argument.ParamName)
+            )
             {
                 int tail = message.IndexOf(Environment.NewLine + "Parameter name:", StringComparison.Ordinal);
 
@@ -212,7 +219,11 @@ namespace OpenCAD2D
                     tail = message.IndexOf(" (Parameter '" + argument.ParamName + "')", StringComparison.Ordinal);
                 }
 
-                if (tail > 0)
+                if (
+                    tail > 0
+                    && !message.StartsWith("Value does not fall within the expected range", StringComparison.Ordinal)
+                    && !message.StartsWith("Exception of type", StringComparison.Ordinal)
+                )
                 {
                     message = message.Substring(0, tail);
                 }

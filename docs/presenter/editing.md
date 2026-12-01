@@ -2492,7 +2492,7 @@ selection looks among every object of the space and not among the selection, as 
 selection does not hold already: with one line selected, Line, Layer, WALLS and Append select it and the lines of WALLS; the
 types and values the dialog lists follow, and go back to those of the selection when Append is unticked. FIND searches TEXT, MTEXT by its words, attribute values, dimension text,
 multileader text and table cells, and replaces in MTEXT its words alone: `{\fArial|b1;Bolts M20}` with M20 replaced by
-M24 is `{\fArial|b1;Bolts M24}`. Replace changes one match at a time, the first one the last Replace did not pass in the text highlighted, and goes on from after the words it put in, so that XX replaced by XXY twice gives XXY, then the next object, not XXYY; Replace All changes every match, and with none it does nothing and makes no undo step. Everything done in the dialog, Replace after Replace All, is one undo step, FIND, as AutoCAD's U takes back all of a dialog command. Find says what it found under its list in the singular of AutoCAD's own strings: `1 match in 1 object`, `2 matches in 1 object`, `6 matches in 6 objects`. Over 100 000 objects Quick Select by
+M24 is `{\fArial|b1;Bolts M24}`. Replace changes one match at a time, the first one the last Replace did not pass in the text highlighted, and goes on from after the words it put in, so that XX replaced by XXY twice gives XXY, then the next object, not XXYY; Replace All changes every match, and with none it does nothing and makes no undo step. Everything done in the dialog, Replace after Replace All, is one undo step, FIND, as AutoCAD's U takes back all of a dialog command; an edit of it that fails is taken back alone. Find says what it found under its list in the singular of AutoCAD's own strings: `1 match in 1 object`, `2 matches in 1 object`, `6 matches in 6 objects`. Over 100 000 objects Quick Select by
 layer takes 0.25 s and FIND 0.04 s.
 
 DRAWORDER and TEXTTOFRONT write the sort table AutoCAD writes, a SORTENTSTABLE under ACAD_SORTENTS in the extension
@@ -2783,7 +2783,7 @@ API has no way to write them, so they are kept in the underlay's extended data a
 BATTMAN shows the Block Attribute Manager of the block of an INSERT selected, else of the first block with attributes:
 its attribute definitions in the block's order, the modes as AutoCAD's letters (I invisible, C constant, V verify, P
 preset, L lock position, M multiple lines), a tag given twice in red. Move Up, Move Down, Edit (tag, prompt, default,
-modes, text options and properties) and Remove change the list; Apply and OK write it into the block, and what the manager did from its opening to its closing is one undo step, BATTMAN; Apply followed by Cancel keeps what was applied, still as that one step,
+modes, text options and properties) and Remove change the list; Apply and OK write it into the block, and what the manager did from its opening to its closing is one undo step, BATTMAN (Select block shows the next block in a step of its own); Apply followed by Cancel keeps what was applied, still as that one step,
 and the INSERTs keep their attributes until Sync runs ATTSYNC's logic on every one of them, or at once with "Apply changes
 to existing references" in its Settings. Found in drawing counts the INSERTs of the block everywhere (every space, layout and
 other block); the second count is that of the current space, as AutoCAD's: Found in model space on the Model tab, Found in
@@ -3698,6 +3698,8 @@ differ from the current style's are the overrides in force: the Manager lists `<
 are any, selecting it describes them ("DIMTXT 7 (style 2.5)"), and making a style current while they are in force says "Setting another
 style current will discard your style overrides." first, OK discarding them with the change and Cancel keeping them. With dimensions
 selected, OK still writes the overrides into each of them, as DIMOVERRIDE does.
+
+While a style dialog, BATTMAN or FIND is open, work sent from another program (Remote, MCP, a Python tool) is refused as it is during a DCL dialog, "OpenCAD2D is busy: a dialog is open in the app.", so that it cannot join the dialog's step. The Override of the Dimension Style Manager opens on the values in force, the overrides set before included, and counts only the dimensions among the objects selected.
 
 The Text Style dialog, the Dimension Style Manager, the Multileader Style Manager and the Table Style dialog are each one undo step,
 as AutoCAD's U takes back all a style dialog did: New, Apply, Set current and Apply again in the Text Style dialog are one U, named
