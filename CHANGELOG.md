@@ -16,6 +16,14 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 - **FIXED.** The right-click Default menu no longer has Convert PS to MS / Convert MS to PS, which started CHSPACE and moved
   objects between the spaces; AutoCAD's item runs SPACETRANS, which converts a length between model and paper units and which
   is not built, and a thing not built has no item.
+- **NEW.** The MCP tool `publish_pdf(path, sheets, overwrite)` writes several sheets to one PDF of a page each, in the order given,
+  as PUBLISH to a multi-sheet PDF does. Each sheet takes what `plot_pdf` takes (`layout`, `box`, `paper`, `scale`, `fit`), and
+  several sheets may be of one space: the seven frames KT-01 to KT-07 drawn side by side in one model space are one PDF of seven
+  pages at 1:100 on A3, each page holding only its own frame's lines and words. It uses the sheet list and the PDF writer of the
+  PUBLISH command, not a second plot path. Every sheet is checked before any file or folder is made; a sheet that is wrong
+  refuses the whole call and names it (`Sheet 3: the drawing has no layout named ...`). It answers the file and, for each page,
+  the layout, the sheet in millimetres, the scale and the part of the drawing on it. It is written last in a plan and refused
+  with `--read-only`, as `plot_pdf` is, and an attached server plots the app's drawing as it stands in its own process.
 - **NEW.** The MCP tools `render_png` and `export_svg` take `background`: `white`, the default and exactly as before (colour 7
   drawn black, as on paper), or `dark`, the app canvas's own black ground with colour 7 drawn white as the canvas shows it, so
   that colour 2 (yellow) and colour 9 (light grey) read. Any other word is refused in words. `CadRenderOptions.Background` was
