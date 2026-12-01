@@ -43,60 +43,119 @@ namespace OpenCAD2D
             registry.Add(new CadCommand("PDFLAYERS", PdfLayers));
             registry.Add(new CadCommand("-PDFUNDERLAY", PdfUnderlayTyped));
 
-            // Whether the frames of PDF underlays are drawn and plotted: none, shown and plotted, shown and left off a plot.
+            // Whether the frames of PDF underlays are drawn and plotted: none, shown and plotted, shown and left off a plot. A change
+            // is one undo step, as AutoCAD's U takes PDFFRAME back; the value is kept in memory, so its record puts it back.
             registry.AddVariable(
-                CadSystemVariable.Whole(
-                    "PDFFRAME",
-                    false,
-                    0,
-                    2,
-                    s => s.Document.PdfFrame,
-                    (c, v) =>
-                    {
-                        c.Document.PdfFrame = v;
-                        c.Document.Regen();
-                    }
-                )
+                CadSystemVariable
+                    .Whole(
+                        "PDFFRAME",
+                        true,
+                        0,
+                        2,
+                        s => s.Document.PdfFrame,
+                        (c, v) => c.Document.PdfFrame = v,
+                        "PDFFRAME"
+                    )
+                    .Recorded(CadEditRecordKind.TableChanged)
+                    .KeptIn(CadVariableStorage.NotSaved)
+                    .AlsoRecording(PdfFrameRecord)
             );
 
-            // Whether object snaps find the geometry of PDF underlays.
+            // Whether object snaps find the geometry of PDF underlays; one undo step as well.
             registry.AddVariable(
-                CadSystemVariable.Whole(
-                    "PDFOSNAP",
-                    false,
-                    0,
-                    1,
-                    s => s.Document.PdfOsnap ? 1 : 0,
-                    (c, v) =>
-                    {
-                        c.Document.PdfOsnap = v != 0;
-                        c.Document.Regen();
-                    }
-                )
+                CadSystemVariable
+                    .Whole(
+                        "PDFOSNAP",
+                        true,
+                        0,
+                        1,
+                        s => s.Document.PdfOsnap ? 1 : 0,
+                        (c, v) => c.Document.PdfOsnap = v != 0,
+                        "PDFOSNAP"
+                    )
+                    .Recorded(CadEditRecordKind.TableChanged)
+                    .KeptIn(CadVariableStorage.NotSaved)
+                    .AlsoRecording(PdfOsnapRecord)
             );
 
-            // The frames of images and PDF underlays set together: 0 none, 1 shown and plotted, 2 shown and not plotted; 3 where the
-            // two differ, as AutoCAD reads FRAME of a drawing whose frames are set differently.
+            // The frames of images, PDF underlays and clipped references set together: 0 none, 1 shown and plotted, 2 shown and
+            // not plotted (IMAGEFRAME, PDFFRAME and XCLIPFRAME); 3 where they differ, as AutoCAD reads FRAME of a drawing whose
+            // frames are set differently (accoreconsole: a new drawing reads 3, FRAME 0 makes the three 0 and U gives them back).
             registry.AddVariable(
-                CadSystemVariable.Whole(
-                    "FRAME",
-                    false,
-                    0,
-                    2,
-                    s =>
-                    {
-                        int images = ImageFrameOf(s);
-                        return images == s.Document.PdfFrame ? images : 3;
-                    },
-                    (c, v) =>
-                    {
-                        (ImageVariables(c.Database) ?? DxfRasterVariables.GetRasterVariables(c.Database)).ImageFrame =
-                            FrameSettingOf(v);
-                        c.Document.PdfFrame = v;
-                        c.Document.Regen();
-                    }
-                )
+                CadSystemVariable
+                    .Whole(
+                        "FRAME",
+                        true,
+                        0,
+                        2,
+                        s =>
+                        {
+                            DxfDatabase database = s.Document.Database;
+                            int images = ImageFrameOf(database);
+                            return images == s.Document.PdfFrame && (!KeepsXclipFrame(database) || images == database.XclipFrame)
+                                ? images
+                                : 3;
+                        },
+                        (c, v) =>
+                        {
+                            (ImageVariables(c.Database) ?? DxfRasterVariables.GetRasterVariables(c.Database)).ImageFrame =
+                                FrameSettingOf(v);
+                            c.Document.PdfFrame = v;
+
+                            if (KeepsXclipFrame(c.Database))
+                            {
+                                c.Database.XclipFrame = v;
+                            }
+                        },
+                        "FRAME"
+                    )
+                    .Recorded(CadEditRecordKind.TableChanged)
+                    .AlsoRecording(PdfFrameRecord)
             );
+        }
+
+        /// <summary>Whether the drawing keeps XCLIPFRAME, as the variable itself says: a drawing before R2004 does not.</summary>
+        private static bool KeepsXclipFrame(DxfDatabase database) =>
+            string.CompareOrdinal(database.Version ?? "AC1032", "AC1018") >= 0;
+
+        /// <summary>The record that puts PDFFRAME back (false) or forward (true) when its step is undone or redone.</summary>
+        private static CadEditRecord PdfFrameRecord(CadCommandSession session, int value)
+        {
+            int was = session.Document.PdfFrame;
+            return new CadEditRecord(
+                CadEditRecordKind.SettingChanged,
+                null,
+                CadDocument.PdfFrameProperty,
+                was.ToString(CultureInfo.InvariantCulture),
+                value.ToString(CultureInfo.InvariantCulture)
+            )
+            {
+                Replay = (document, forward) =>
+                {
+                    document.PdfFrame = forward ? value : was;
+                    document.Regen();
+                },
+            };
+        }
+
+        /// <summary>The record that puts PDFOSNAP back (false) or forward (true) when its step is undone or redone.</summary>
+        private static CadEditRecord PdfOsnapRecord(CadCommandSession session, int value)
+        {
+            bool was = session.Document.PdfOsnap;
+            return new CadEditRecord(
+                CadEditRecordKind.SettingChanged,
+                null,
+                CadDocument.PdfOsnapProperty,
+                was ? "1" : "0",
+                value.ToString(CultureInfo.InvariantCulture)
+            )
+            {
+                Replay = (document, forward) =>
+                {
+                    document.PdfOsnap = forward ? value != 0 : was;
+                    document.Regen();
+                },
+            };
         }
 
         #region PDFATTACH

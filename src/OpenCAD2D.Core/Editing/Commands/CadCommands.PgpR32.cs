@@ -101,7 +101,7 @@ namespace OpenCAD2D
             }
 
             IEnumerable<CadPrompt> asked =
-                c.Command.Name == "IMAGEADJUST" ? ImageAdjustDialog(c, handles) : ImageAdjustOptions(c, handles);
+                c.Command.Name != "-IMAGEADJUST" ? ImageAdjustDialog(c, handles) : ImageAdjustOptions(c, handles);
 
             foreach (CadPrompt prompt in asked)
             {

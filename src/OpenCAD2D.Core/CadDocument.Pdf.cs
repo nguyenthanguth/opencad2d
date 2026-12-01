@@ -16,5 +16,11 @@ namespace OpenCAD2D
         /// as long as the document is open.
         /// </summary>
         public bool PdfOsnap { get; set; } = true;
+
+        /// <summary>The property of the record of a change of <see cref="PdfFrame"/>, which an undo or a redo puts back by its replay.</summary>
+        internal const string PdfFrameProperty = "PDFFRAME";
+
+        /// <summary>The property of the record of a change of <see cref="PdfOsnap"/>, which an undo or a redo puts back by its replay.</summary>
+        internal const string PdfOsnapProperty = "PDFOSNAP";
     }
 }

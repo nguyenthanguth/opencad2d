@@ -42,6 +42,7 @@ namespace OpenCAD2D
         private bool _switch;
         private string _rule;
         private CadVariableStorage? _storage;
+        private Func<CadCommandSession, int, CadEditRecord> _alsoRecord;
 
         private CadSystemVariable(
             string name,
@@ -819,6 +820,19 @@ namespace OpenCAD2D
             return this;
         }
 
+        /// <summary>
+        /// Gives a whole-number variable of the drawing a second record in the step of each change, for a value the drawing's
+        /// text does not hold (PDFFRAME, which lasts as long as the document is open): the undo list reads the drawing back as it
+        /// was and then puts that value back by the record's replay (see <c>CadDocument.MoveUcs</c>).
+        /// </summary>
+        /// <param name="make">Makes the record from the session and the value being set; read before the value is written, so that its old value is the one now held.</param>
+        /// <returns>The variable.</returns>
+        internal CadSystemVariable AlsoRecording(Func<CadCommandSession, int, CadEditRecord> make)
+        {
+            _alsoRecord = make;
+            return this;
+        }
+
         /// <summary>Gives the variable its own prompts for when its name is typed alone.</summary>
         internal CadSystemVariable Asking(Func<CadCommandContext, IEnumerable<CadPrompt>> own)
         {
@@ -1266,7 +1280,12 @@ namespace OpenCAD2D
                 return;
             }
 
-            c.Apply(new[] { new CadEditRecord(_recordKind, null, record ?? "$" + Name, old, value) }, s => set());
+            var main = new CadEditRecord(_recordKind, null, record ?? "$" + Name, old, value);
+            CadEditRecord also = _alsoRecord?.Invoke(
+                c.Session,
+                int.Parse(value, NumberStyles.Integer, CultureInfo.InvariantCulture)
+            );
+            c.Apply(also == null ? new[] { main } : new[] { main, also }, s => set());
         }
     }
 }
