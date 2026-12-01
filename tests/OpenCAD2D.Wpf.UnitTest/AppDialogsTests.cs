@@ -65,6 +65,14 @@ namespace OpenCAD2D.Wpf.UnitTest
             );
             DxfObjectContextCollection list = db.ObjectContextManager.GetContextCollection("ACDB_ANNOTATIONSCALES");
 
+            // The template has the default list of scales; the sample works with the six it names.
+            foreach (
+                string name in list.OfType<DxfAnnotationScale>().Select(s => s.Name).Where(n => n != "1:1").ToList()
+            )
+            {
+                list.RemoveContext(name);
+            }
+
             foreach (string name in new[] { "1:1", "1:5", "1:10", "1:20", "1:50", "1:100" })
             {
                 if (list.GetContext(name) == null)

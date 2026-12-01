@@ -139,6 +139,26 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void AMetricDwgWithNoScaleList_IsGivenTheMetricScalesAsItIsShown()
+        {
+            OnModel(
+                (model, folder) =>
+                {
+                    var database = new DxfDatabase("AC1027");
+                    database.SetHeader("$MEASUREMENT", new DxfTypedValue(70, "1"));
+                    string path = Path.Combine(folder, "plain.dwg");
+                    CadDocument.From(database, "plain.dwg").SaveAs(path);
+                    Assert.True(CadDrawingFile.IsDwg(path));
+                    Assert.True(model.Open(path));
+
+                    Assert.Equal(Metric, model.ScaleMenu().Select(i => i.Header));
+                    Type(model, "CANNOSCALE", "1:50");
+                    Assert.Equal("1:50", model.Document.Database.Cannoscale);
+                }
+            );
+        }
+
+        [Fact]
         public void TheSampleTemplate_StartsADrawingWithTheScaleList()
         {
             OnModel(
