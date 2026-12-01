@@ -142,7 +142,7 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Gets the command of Named on the View tab: VPORTS started, the Viewports dialog opening on its Named Viewports tab.
-        /// Its parameter is not read.
+        /// Its parameter is not read. It runs in model space only, as AutoCAD's Named does: on a layout tab it cannot run.
         /// </summary>
         public ICommand NamedViewportsCommand
         {
@@ -165,7 +165,7 @@ namespace OpenCAD2D.Wpf
                                     _openNamedViewports = false;
                                 }
                             },
-                            _ => HasDocument
+                            _ => IsModelSpace
                         )
                     );
             }
@@ -175,14 +175,15 @@ namespace OpenCAD2D.Wpf
         /// Gets the command of an item of the Viewport Configuration list, given its line, as "-VPORTS 3 Right": as AutoCAD 2021's
         /// ribbon macro <c>(ai_tiledvp 3 "_R")</c> does, it runs <c>-VPORTS SI</c> first, so that the configuration is made of the
         /// whole display and not of the current viewport, then the line, the two together one undo step. "-VPORTS SI",
-        /// "-VPORTS 4Right" and "-VPORTS 4Left" are run as they are, as each of them begins with the whole display.
+        /// "-VPORTS 4Right" and "-VPORTS 4Left" are run as they are, as each of them begins with the whole display. It runs in
+        /// model space only, as AutoCAD's list does: on a layout tab it cannot run, and run all the same it starts nothing.
         /// </summary>
         public ICommand ViewportConfigurationCommand =>
             _viewportConfigurationCommand
             ?? (
                 _viewportConfigurationCommand = new DelegateCommand(
                     p => StartViewportConfiguration(p as string),
-                    _ => HasDocument
+                    _ => IsModelSpace
                 )
             );
 
@@ -191,7 +192,7 @@ namespace OpenCAD2D.Wpf
             CadDocument document = Document;
             string[] words = (line ?? string.Empty).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
 
-            if (document == null || words.Length < 2)
+            if (document == null || words.Length < 2 || !IsModelSpace)
             {
                 return;
             }
@@ -237,10 +238,16 @@ namespace OpenCAD2D.Wpf
                 ReadNamedViews(true);
                 ForgetPickedViewIfMoved();
             }
+            else if (e.PropertyName == nameof(IsModelSpace))
+            {
+                _namedViewportsCommand?.RaiseCanExecuteChanged();
+                _viewportConfigurationCommand?.RaiseCanExecuteChanged();
+            }
             else if (e.PropertyName == nameof(HasDocument))
             {
                 _newViewCommand?.RaiseCanExecuteChanged();
                 _namedViewportsCommand?.RaiseCanExecuteChanged();
+                _viewportConfigurationCommand?.RaiseCanExecuteChanged();
                 Raise(nameof(IsUcsIconOn));
                 ReadNamedViews(true);
             }

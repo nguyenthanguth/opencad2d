@@ -285,7 +285,8 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                     Assert.Equal(new[] { false, true }, tabs);
 
-                    // Join asks for the dominant viewport of a split model area, Restore for the name of a configuration.
+                    // Join asks for the dominant viewport of a split model area; Restore, as AutoCAD's -VPORTS Toggle, asks nothing: it
+                    // goes to one viewport.
                     Pick(items.Single(i => Norm(i) == "Two: Vertical"));
                     model.Escape();
                     Click((ButtonBase)controls[2]);
@@ -296,9 +297,8 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                     Click((ButtonBase)controls[3]);
 
-                    Assert.True(model.IsCommandRunning);
-                    Assert.Contains("Enter name of viewport configuration to restore", model.Prompt);
-                    model.Escape();
+                    Assert.False(model.IsCommandRunning);
+                    Assert.False(model.Document.TiledViewports.IsTiled);
                 }
             );
         }

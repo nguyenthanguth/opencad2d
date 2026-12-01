@@ -7,7 +7,7 @@ namespace OpenCAD2D
 {
     /// <summary>
     /// PAN, ZOOM, CAL, SETVAR, the settings ORTHO, POLAR, OSNAP, GRID and SNAP, DIST, ID, LAYER, COLOR, LINETYPE, LWEIGHT,
-    /// UNITS, QUICKCALC, DSETTINGS, TEXTSCR and the name of any system variable run inside another command, as AutoCAD 2021
+    /// UNITS, QUICKCALC, DSETTINGS, TEXTSCR, SCRIPT and the name of any system variable run inside another command, as AutoCAD 2021
     /// runs 'PAN and 'ZOOM: typed with an apostrophe at any prompt
     /// but one for text, they ask their own prompts after "&gt;&gt;", and once they end the command they interrupted writes
     /// "Resuming LINE command." and asks its prompt again, the objects "Select objects:" gathered still gathered. One nests
@@ -19,7 +19,8 @@ namespace OpenCAD2D
     {
         // The commands that run inside another, as AutoCAD's transparent PAN, ZOOM, CAL, SETVAR and the settings ORTHO, POLAR,
         // OSNAP, GRID and SNAP, the inquiries DIST and ID, the settings LAYER, COLOR, LINETYPE, LWEIGHT and UNITS, QUICKCALC,
-        // DSETTINGS and TEXTSCR; a system variable's name is transparent too (see TryTransparent).
+        // DSETTINGS, TEXTSCR and SCRIPT, whose lines go to the prompt of the command it ran inside; a system variable's name is
+        // transparent too (see TryTransparent).
         private static readonly string[] Transparents =
         {
             "PAN",
@@ -46,6 +47,7 @@ namespace OpenCAD2D
             "QUICKCALC",
             "DSETTINGS",
             "TEXTSCR",
+            "SCRIPT",
         };
 
         // What a transparent command that shows a dialog runs instead: its prompts on the command line, which is what the
@@ -249,6 +251,9 @@ namespace OpenCAD2D
 
             // The wait of a routine that this one carried ended with it: the routine is told once the command it interrupted is back.
             RunLispCancel();
+
+            // The lines of a SCRIPT that ran here are read at the prompt that was waiting.
+            RunQueuedScript(outcome);
 
             // 'CAL's value is typed at the prompt that was waiting.
             if (result != null)

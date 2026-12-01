@@ -456,7 +456,7 @@ namespace OpenCAD2D
             PickRow = null;
         }
 
-        /// <summary>Gives the drawing what the dialog changed, in the undo step the command's group is: the named systems, the current system, then the icon settings.</summary>
+        /// <summary>Gives the drawing what the dialog changed, in the undo step the command's group is: the named systems, the current system, then the icon settings; the two icon boxes are part of the step as UCSICON's are, so that U puts them back.</summary>
         internal void Apply()
         {
             bool tableChanged = _named.Count != _manager.Named.Count;
@@ -492,8 +492,8 @@ namespace OpenCAD2D
                 _manager.SetCurrent(target);
             }
 
-            _manager.IconOn = IconOn;
-            _manager.IconAtOrigin = IconAtOrigin;
+            _manager.ChangeIconOn(IconOn);
+            _manager.ChangeIconAtOrigin(IconAtOrigin);
             _manager.IconSelectable = IconSelectable;
             _manager.SaveWithViewport = SaveWithViewport;
             _manager.FollowToPlan = FollowToPlan;

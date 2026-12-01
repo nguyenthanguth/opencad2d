@@ -111,6 +111,35 @@ namespace OpenCAD2D
 
         private bool _iconAtOrigin = true;
 
+        /// <summary>
+        /// Turns the UCS icon on or off as one undo step of the drawing, or part of the step of the group open, as AutoCAD 2021's
+        /// UCSICON and the UCS dialog do: U puts it back, and the drawing is modified. Nothing is recorded where it stays as it was.
+        /// </summary>
+        /// <param name="on">Whether the icon is shown.</param>
+        internal void ChangeIconOn(bool on) =>
+            _document.ApplySetting(
+                "UCSICON",
+                "UCSICON",
+                () => _iconOn ? "ON" : "OFF",
+                () => _iconOn = on,
+                (document, forward) => document.Ucs.IconOn = forward ? on : !on,
+                false
+            );
+
+        /// <summary>
+        /// Puts the UCS icon at the origin or at the lower left corner as one undo step, as <see cref="ChangeIconOn"/> does.
+        /// </summary>
+        /// <param name="atOrigin">Whether it is drawn at the origin of the system where that is in view.</param>
+        internal void ChangeIconAtOrigin(bool atOrigin) =>
+            _document.ApplySetting(
+                "UCSICON",
+                "UCSICON",
+                () => _iconAtOrigin ? "ORigin" : "Noorigin",
+                () => _iconAtOrigin = atOrigin,
+                (document, forward) => document.Ucs.IconAtOrigin = forward ? atOrigin : !atOrigin,
+                false
+            );
+
         /// <summary>Gets or sets whether the UCS icon can be selected (UCSSELECTMODE, "Allow Selecting UCS icon" of the UCS dialog); on until set, as AutoCAD's. The presenter draws the icon and does not select it, so the setting is kept and changes nothing else.</summary>
         public bool IconSelectable
         {

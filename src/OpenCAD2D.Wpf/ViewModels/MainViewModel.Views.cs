@@ -25,6 +25,7 @@ namespace OpenCAD2D.Wpf
                     if (_openNewViewFirst)
                     {
                         views.IsNewViewOpen = true;
+                        views.IsNewViewOnly = true;
                     }
 
                     e.Handled = ShowViewManager(new ViewManagerViewModel(views));
