@@ -8,8 +8,7 @@ using Xunit;
 namespace OpenCAD2D.Wpf.UnitTest
 {
     /// <summary>
-    /// The menu items, buttons and dialogs that said "not built" and are wired now: Convert PS to MS of the Default menu
-    /// (CHSPACE), the hatch's Set Boundary and Generate Boundary, the dimension menu's Edit Constraint, Dimension Name Format
+    /// The menu items, buttons and dialogs that said "not built" and are wired now: the hatch's Set Boundary and Generate Boundary, the dimension menu's Edit Constraint, Dimension Name Format
     /// and Dimension Style, the title bar's search box, and the % buttons of the attribute dialogs; what stays grey says why.
     /// </summary>
     public sealed class WiredMenusTests
@@ -41,15 +40,14 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void ConvertPsToMs_IsLive_AndStartsChspace_WhichRefusesTheModelTab()
+        public void TheDefaultMenu_HasNoConvertPsToMs_AutoCadsItemRunsSpacetransWhichIsNotBuilt_NotChspace()
         {
             MainViewModel model = Open();
 
-            CadMenuItemViewModel convert = Item(model.CanvasMenu(), "Convert PS to MS");
-            Assert.True(convert.IsEnabled);
-            convert.Command.Execute(null);
-
-            Assert.Contains("** Command not allowed in Model Tab **", model.Session.History);
+            Assert.DoesNotContain(model.CanvasMenu(), i =>
+                i.Header != null && i.Header.StartsWith("Convert ", StringComparison.Ordinal)
+            );
+            Assert.Null(model.Session.Registry.Find("SPACETRANS"));
         }
 
         [Fact]
