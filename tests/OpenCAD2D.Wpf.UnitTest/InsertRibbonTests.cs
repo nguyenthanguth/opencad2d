@@ -81,7 +81,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                     .OfType<Button>()
                     .Where(b => b.CommandParameter is string)
                     .ToList();
-                // The six panels of AutoCAD 2021's Insert; the frames and the snap run the setting they show, "IMAGEFRAME 1"
+                // The six panels of AutoCAD 2021's Insert; the frames and the snap run the setting they show, "FRAME 1"
                 // and "PDFOSNAP 1" in the room, through StartCommandWithOption.
                 string[] commands =
                 {
@@ -92,10 +92,10 @@ namespace OpenCAD2D.Wpf.UnitTest
                     "BATTMAN",
                     "BEDIT",
                     "XATTACH",
-                    "IMAGECLIP",
-                    "PDFADJUST",
+                    "CLIP",
+                    "ADJUST",
                     "PDFLAYERS",
-                    "IMAGEFRAME 1",
+                    "FRAME 1",
                     "PDFOSNAP 1",
                     "IMPORT",
                     "TXT2MTXT",
@@ -121,8 +121,8 @@ namespace OpenCAD2D.Wpf.UnitTest
                     "BATTMAN",
                     "BEDIT",
                     "XATTACH",
-                    "IMAGECLIP",
-                    "PDFADJUST",
+                    "CLIP",
+                    "ADJUST",
                     "PDFLAYERS",
                     "DATALINK",
                     "DATAEXTRACTION",
@@ -161,7 +161,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                     shown
                 );
 
-                // The buttons of PDF underlays: Adjust, Underlay Layers and Snap to Underlays run PDFADJUST, PDFLAYERS and PDFOSNAP.
+                // The buttons of underlays: Adjust, Underlay Layers and Snap to Underlays run ADJUST, PDFLAYERS and PDFOSNAP.
                 foreach (string name in new[] { "Adjust", "Underlay Layers", "Snap to Underlays ON" })
                 {
                     Button underlay = Descendants(strip).OfType<Button>().Single(b => Equals(b.Content, name));
@@ -196,6 +196,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Pick(blocks[1]);
                 model.Escape();
                 Assert.Equal("WBLOCK", create.CommandParameter);
+                Assert.Equal("Write\nBlock", create.Content);
                 Press(model, create.IsEnabled, () => create.Command.Execute(create.CommandParameter), "WBLOCK");
 
                 Button attach = Descendants(strip).OfType<Button>().Single(b => "XATTACH".Equals(b.CommandParameter));
@@ -214,7 +215,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void TheFramesSplitShowsTheDrawingsImageFrame_AndAChoiceSetsIt_AsImageFrameTyped()
+        public void TheFramesSplitShowsTheDrawingsFrame_AndAChoiceSetsIt_AsFrameTyped_AllThreeFramesTogether()
         {
             OnWorkspace(1600, true, (model, workspace, shown) =>
             {
@@ -224,53 +225,72 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Button frames = Descendants(strip)
                     .OfType<Button>()
                     .Single(b =>
-                        ((b.CommandParameter as string) ?? string.Empty).StartsWith(
-                            "IMAGEFRAME",
-                            StringComparison.Ordinal
-                        )
+                        ((b.CommandParameter as string) ?? string.Empty).StartsWith("FRAME", StringComparison.Ordinal)
                     );
                 Assert.True(frames.IsEnabled);
+                int xclipFrame = model.Document.Database.XclipFrame;
                 MenuItem Choice(string header) => MenuOf(SplitArrowOf(frames)).Single(i => (string)i.Header == header);
+                Assert.Equal(
+                    new[] { "FRAME 1", "FRAME 2", "FRAME 0" },
+                    MenuOf(SplitArrowOf(frames)).Select(i => (string)i.CommandParameter)
+                );
 
-                // No image yet: 1 shown; a choice gives the drawing its variables of images, as AutoCAD 2021 makes them, and
-                // undone takes them out again. The button reads the setting and runs it as it is.
-                Assert.Equal("Display and Plot Frames", frames.Content);
-                Assert.Equal("IMAGEFRAME 1", frames.CommandParameter);
+                // No image yet: the label reads the drawing's FRAME. A choice sets IMAGEFRAME (the drawing is given its variables of
+                // images, as AutoCAD 2021 makes them), PDFFRAME and XCLIPFRAME together, and undone puts all three back.
                 Pick(Choice("Hide Frames"));
                 Layout(workspace, 1600);
                 Assert.Equal(DxfFrameSetting.ImageFrameOff, ImageVariables(model).ImageFrame);
-                Assert.Equal("Hide Frames", model.CurrentImageFrame);
+                Assert.Equal(0, model.Document.PdfFrame);
+                Assert.Equal(0, model.Document.Database.XclipFrame);
+                Assert.Equal("Hide Frames", model.CurrentFrame);
                 Assert.Equal("Hide Frames", frames.Content);
-                Assert.Equal("IMAGEFRAME 0", frames.CommandParameter);
+                Assert.Equal("FRAME 0", frames.CommandParameter);
                 Assert.True(model.Undo());
+                Layout(workspace, 1600);
                 Assert.False(model.Document.Database.NamedObjectsDictionary.Contains("ACAD_IMAGE_VARS"));
-                Assert.Equal("Display and Plot Frames", model.CurrentImageFrame);
-                Assert.Equal("Display and Plot Frames", frames.Content);
+                Assert.Equal(1, model.Document.PdfFrame);
+                Assert.Equal(xclipFrame, model.Document.Database.XclipFrame);
+                Assert.NotEqual("Hide Frames", frames.Content);
+                Assert.Equal(model.CurrentFrame, frames.Content);
 
-                // An image attached: Hide Frames sets 0, ticked; Display but Not Plot Frames 2.
+                // An image attached: Display but Not Plot Frames sets 2 in all three.
                 string png = Path.Combine(Path.GetDirectoryName(model.Document.FileName), "logo.png");
                 WritePng(png);
                 model.RunWithAnswers("-IMAGE", "A", png, "10,20", string.Empty, string.Empty);
                 Assert.False(model.IsCommandRunning);
 
-                Pick(Choice("Hide Frames"));
-                Assert.Contains("Enter new value for IMAGEFRAME <1>: 0", model.History);
-                Assert.Equal(0, (int)ImageVariables(model).ImageFrame);
-                Assert.Equal(new[] { true, false, false }, model.ImageFrameItems.Select(i => i.IsCurrent));
-                Assert.Equal(
-                    new[] { "IMAGEFRAME 0", "IMAGEFRAME 1", "IMAGEFRAME 2" },
-                    model.ImageFrameItems.Select(i => i.Hint)
-                );
-
                 Pick(Choice("Display but Not Plot Frames"));
+                Assert.Contains(model.History, l =>
+                    l.StartsWith("Enter new value for FRAME <", StringComparison.Ordinal) && l.EndsWith(">: 2")
+                );
                 Assert.Equal(DxfFrameSetting.ImageFrameOnNoPlot, ImageVariables(model).ImageFrame);
+                Assert.Equal(2, model.Document.PdfFrame);
+                Assert.Equal(2, model.Document.Database.XclipFrame);
+                Assert.Equal(new[] { false, false, true }, model.ImageFrameItems.Select(i => i.IsCurrent));
+                Layout(workspace, 1600);
+                Assert.Equal("Display but Not Plot Frames", frames.Content);
+
+                // Set apart, the frames vary: the label says so, and the button runs nothing.
+                model.RunWithAnswers("PDFFRAME", "1");
+                Layout(workspace, 1600);
+                Assert.Equal("Frames vary*", frames.Content);
+                Assert.Null(frames.CommandParameter);
+                int history = model.History.Count;
+                frames.Command.Execute(frames.CommandParameter);
+                Assert.Equal(history, model.History.Count);
+                Pick(Choice("Hide Frames"));
+                Assert.Equal(0, model.Document.PdfFrame);
+                Assert.Equal(DxfFrameSetting.ImageFrameOff, ImageVariables(model).ImageFrame);
 
                 // Undone, the button reads the drawing again.
                 Assert.True(model.Undo());
                 Layout(workspace, 1600);
-                Assert.Equal("Hide Frames", frames.Content);
+                Assert.Equal("Frames vary*", frames.Content);
+                Assert.Equal(1, model.Document.PdfFrame);
+                Assert.Equal(2, model.Document.Database.XclipFrame);
+                Assert.Equal(DxfFrameSetting.ImageFrameOnNoPlot, ImageVariables(model).ImageFrame);
 
-                // The snap reads PDFOSNAP the same way: ON in the room, as AutoCAD starts it, OFF once chosen.
+                // The snap reads PDFOSNAP the same way: ON in the room, as AutoCAD starts it, OFF once chosen, and U puts it back.
                 Button snap = Descendants(strip)
                     .OfType<Button>()
                     .Single(b =>
@@ -284,7 +304,74 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Layout(workspace, 1600);
                 Assert.False(model.Document.PdfOsnap);
                 Assert.Equal("Snap to Underlays OFF", snap.Content);
+                Assert.True(model.Undo());
+                Layout(workspace, 1600);
+                Assert.True(model.Document.PdfOsnap);
+                Assert.Equal("Snap to Underlays ON", snap.Content);
             });
+        }
+
+        [Fact]
+        public void TheAttributeDisplayControl_FollowsAttmode_AndRunsAttdispWithTheSettingShown_NeverBare()
+        {
+            var model = new MainViewModel();
+            model.NewDrawing();
+            var names = new List<string>();
+
+            foreach (
+                (string mode, string label, string option) in new[]
+                {
+                    ("1", "Retain Attribute Display", "ATTDISP Normal"),
+                    ("0", "Hide All Attributes", "ATTDISP OFF"),
+                    ("2", "Display All Attributes", "ATTDISP ON"),
+                }
+            )
+            {
+                model.RunWithAnswers("ATTMODE", mode);
+                Assert.Equal(label, model.CurrentAttributeDisplay);
+                Assert.Equal(option, model.AttributeDisplayOption);
+
+                // The button runs ATTDISP with that setting: the setting is kept and no prompt is left waiting.
+                model.StartCommandWithOptionCommand.Execute(model.AttributeDisplayOption);
+                Assert.False(model.IsCommandRunning, option + " left a prompt waiting.");
+                Assert.Equal(mode, model.Document.Database.Attmode.ToString());
+                names.Add(model.CurrentAttributeDisplay);
+            }
+
+            Assert.Equal(new[] { "Retain Attribute Display", "Hide All Attributes", "Display All Attributes" }, names);
+
+            // A choice from the split changes ATTMODE, and the label follows it, undone as well.
+            model.StartCommandWithOptionCommand.Execute("ATTDISP OFF");
+            Assert.Equal("Hide All Attributes", model.CurrentAttributeDisplay);
+            Assert.True(model.Undo());
+            Assert.Equal("Display All Attributes", model.CurrentAttributeDisplay);
+        }
+
+        [Fact]
+        public void TheLauncherOfReference_ShowsExternalReferencesWhereHidden_AndClosesThemWhereShown()
+        {
+            var model = new MainViewModel();
+            model.NewDrawing();
+            var insert = (InsertRibbonViewModel)model.InsertTab.TabContent;
+            int opened = 0;
+            int closed = 0;
+            model.ShowExternalReferences = palette =>
+            {
+                opened++;
+                model.NoteExternalReferencesShown(true);
+            };
+            model.CloseExternalReferences = () =>
+            {
+                closed++;
+                model.NoteExternalReferencesShown(false);
+            };
+
+            insert.ExternalReferencesLauncherCommand.Execute(null);
+            Assert.Equal((1, 0), (opened, closed));
+            insert.ExternalReferencesLauncherCommand.Execute(null);
+            Assert.Equal((1, 1), (opened, closed));
+            insert.ExternalReferencesLauncherCommand.Execute(null);
+            Assert.Equal((2, 1), (opened, closed));
         }
 
         [Fact]

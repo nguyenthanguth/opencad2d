@@ -42,6 +42,8 @@ namespace OpenCAD2D
         private bool _switch;
         private string _rule;
         private CadVariableStorage? _storage;
+        private Func<CadCommandSession, int, CadEditRecord> _alsoRecord;
+        private bool _alsoAlone;
 
         private CadSystemVariable(
             string name,
@@ -819,6 +821,23 @@ namespace OpenCAD2D
             return this;
         }
 
+        /// <summary>
+        /// Gives a whole-number variable of the drawing a record of its own for a value the drawing's text does not hold (PDFFRAME,
+        /// which lasts as long as the document is open), put back and forward by the record's replay. With
+        /// <paramref name="alone"/> it is the only record of the step, which then keeps no copy of the drawing, as a setting's
+        /// step does (see <see cref="CadDocument.ApplySetting"/>); otherwise it joins the variable's own record, the drawing
+        /// being read back as it was and the value put back by the replay (see <c>CadDocument.MoveUcs</c>).
+        /// </summary>
+        /// <param name="make">Makes the record from the session and the value being set; read before the value is written, so that its old value is the one now held.</param>
+        /// <param name="alone">Whether the record is the step's only one.</param>
+        /// <returns>The variable.</returns>
+        internal CadSystemVariable AlsoRecording(Func<CadCommandSession, int, CadEditRecord> make, bool alone = false)
+        {
+            _alsoRecord = make;
+            _alsoAlone = alone;
+            return this;
+        }
+
         /// <summary>Gives the variable its own prompts for when its name is typed alone.</summary>
         internal CadSystemVariable Asking(Func<CadCommandContext, IEnumerable<CadPrompt>> own)
         {
@@ -1266,7 +1285,17 @@ namespace OpenCAD2D
                 return;
             }
 
-            c.Apply(new[] { new CadEditRecord(_recordKind, null, record ?? "$" + Name, old, value) }, s => set());
+            var main = new CadEditRecord(_recordKind, null, record ?? "$" + Name, old, value);
+            CadEditRecord also = _alsoRecord?.Invoke(
+                c.Session,
+                int.Parse(value, NumberStyles.Integer, CultureInfo.InvariantCulture)
+            );
+            c.Apply(
+                also == null ? new[] { main }
+                    : _alsoAlone ? new[] { also }
+                    : new[] { main, also },
+                s => set()
+            );
         }
     }
 }

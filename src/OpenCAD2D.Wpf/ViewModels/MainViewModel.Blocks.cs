@@ -68,7 +68,7 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>Starts INSERT with the Blocks palette opened on a tab, as Recent Blocks… and Blocks from Other Drawings… of Insert's gallery do.</summary>
+        /// <summary>Starts INSERT with the Blocks palette opened on a tab, as Recent Blocks… and Blocks from Libraries… of Insert's gallery do.</summary>
         /// <param name="tab">The tab: "Recent" or "Other drawing"; null for Current drawing.</param>
         internal void OpenBlocksPalette(string tab)
         {

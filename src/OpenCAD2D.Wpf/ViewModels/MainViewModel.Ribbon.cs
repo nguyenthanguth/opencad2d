@@ -33,13 +33,13 @@ namespace OpenCAD2D.Wpf
                 IsGalleryOpen = false;
                 model.OpenBlocksPalette(p as string);
             });
-            ExternalReferencesLauncherCommand = new DelegateCommand(_ => model.StartCommand("EXTERNALREFERENCES"));
+            ExternalReferencesLauncherCommand = new DelegateCommand(_ => model.ToggleExternalReferences());
         }
 
         /// <summary>Gets the window's view model, whose commands the buttons run.</summary>
         public MainViewModel Model { get; }
 
-        /// <summary>Gets the command of the launcher of Reference: EXTERNALREFERENCES, the External References palette.</summary>
+        /// <summary>Gets the command of the launcher of Reference: EXTERNALREFERENCES where the External References palette is hidden, the palette closed where it is shown.</summary>
         public ICommand ExternalReferencesLauncherCommand { get; }
 
         /// <summary>Gets the command of Insert ▾, which drops the gallery.</summary>
