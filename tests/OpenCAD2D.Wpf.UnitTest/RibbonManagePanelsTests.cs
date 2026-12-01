@@ -10,7 +10,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 {
     /// <summary>
     /// Manage as AutoCAD 2021's (D1345), found in the window drawn offscreen: Customization (User Interface and Tool Palettes large,
-    /// Edit Aliases), Applications (Load Manager, From Share and Run Script large, Load Lisp, Load Plugin and Load Python small), CAD Standards (Layer Translator, Check, Configure, the
+    /// Edit Aliases), Applications (Load Manager, From Share, Run Script and Copy MCP Config large, Load Lisp, Load Plugin and Load Python small), CAD Standards (Layer Translator, Check, Configure, the
     /// last two greyed as not built yet) and Cleanup (Purge and Find Non-Purgeable Items large, then Overkill, Audit and Recover).
     /// The tab has no steps: its panels are full down to 884 pixels. A strip width is the width the RibbonStrip gets, which is the
     /// window's less the pixels the window gives to what is around it.
@@ -102,7 +102,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void ApplicationsHoldsLoadManagerAndFromShareLarge_ThenLoadLispLoadPluginLoadPythonSmall_ThenRunScriptLarge()
+        public void ApplicationsHoldsLoadManagerAndFromShareLarge_ThenLoadLispLoadPluginLoadPythonSmall_ThenRunScriptAndCopyMcpConfigLarge()
         {
             OnTab(
                 m => m.ManageTab,
@@ -121,14 +121,16 @@ namespace OpenCAD2D.Wpf.UnitTest
                             "Load Plugin|NETLOAD",
                             "Load Python|PYLOAD",
                             "Run Script|SCRIPT",
+                            "Copy MCP Config|MCPCONFIG",
                         },
                         controls
                     );
 
-                    // Load Manager, From Share and Run Script are large with their labels; the three loaders small, with text, 24 apart.
+                    // Load Manager, From Share, Run Script and Copy MCP Config are large with their labels; the three loaders small, with text, 24 apart.
                     Assert.Equal(LargeHeight, controls[0].ActualHeight, 0.5);
                     Assert.Equal(LargeHeight, controls[1].ActualHeight, 0.5);
                     Assert.Equal(LargeHeight, controls[5].ActualHeight, 0.5);
+                    Assert.Equal(LargeHeight, controls[6].ActualHeight, 0.5);
                     Assert.All(controls.Skip(2).Take(3), c => Assert.Equal(TileHeight, c.ActualHeight, 0.5));
                     Assert.Equal(Pitch, Top(controls[3], applications.Body) - Top(controls[2], applications.Body), 0.5);
                     Assert.Equal(Pitch, Top(controls[4], applications.Body) - Top(controls[3], applications.Body), 0.5);

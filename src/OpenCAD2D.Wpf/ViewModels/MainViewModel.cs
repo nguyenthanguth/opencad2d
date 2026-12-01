@@ -171,7 +171,10 @@ namespace OpenCAD2D.Wpf
             });
             ActivateFileCommand = new DelegateCommand(p => Activate(p as FileRowViewModel));
             SelectSpaceCommand = new DelegateCommand(p => SelectSpace((p as SpaceTabViewModel)?.Space));
-            StartCommandCommand = new DelegateCommand(p => StartButtonCommand(p as string), _ => HasDocument);
+            StartCommandCommand = new DelegateCommand(
+                p => StartButtonCommand(p as string),
+                p => HasDocument || string.Equals(p as string, McpConfigName, StringComparison.OrdinalIgnoreCase)
+            );
             UndoCommand = new DelegateCommand(_ => Undo());
             RedoCommand = new DelegateCommand(_ => Redo());
             SaveCommand = new DelegateCommand(_ => Save());
@@ -1472,6 +1475,13 @@ namespace OpenCAD2D.Wpf
         private void StartButtonCommand(string name)
         {
             string trimmed = name?.Trim();
+
+            // The Copy MCP Config button needs no drawing: with none open it is typed at the command line as NEW is.
+            if (_current == null && string.Equals(trimmed, McpConfigName, StringComparison.OrdinalIgnoreCase))
+            {
+                Execute(McpConfigName);
+                return;
+            }
 
             if (_current == null || string.IsNullOrEmpty(trimmed) || RefusedWhileOpening(trimmed))
             {
