@@ -263,5 +263,48 @@ namespace OpenCAD2D.Wpf.UnitTest
                 }
             );
         }
+
+        [Fact]
+        public void TheItemsRetileTheWholeDisplayAsAutoCADsRibbonDoes_AndAreOneUndoStep()
+        {
+            OnTab(
+                m => m.ViewTab,
+                3000,
+                (model, workspace, strip) =>
+                {
+                    var configuration = (ButtonBase)BodyControls(Panel(strip, "Model Viewports"))[0];
+                    List<MenuItem> items = MenuOf(SplitArrowOf(configuration));
+                    MenuItem Item(string name) => items.Single(i => Norm(i) == name);
+
+                    // From Four: Equal, Two: Vertical gives two tiles (it split the current one of the four before), and one
+                    // Undo takes it back to the four.
+                    Pick(Item("Four: Equal"));
+                    model.Escape();
+                    Assert.Equal(4, model.Document.TiledViewports.Tiles.Count);
+                    string[] four = model.Document.TiledViewports.Tiles.Select(t => t.Id + " " + t.Corners).ToArray();
+
+                    Pick(Item("Two: Vertical"));
+                    model.Escape();
+
+                    Assert.Equal(
+                        new[] { "3 0.5000,0.0000 1.0000,1.0000", "2 0.0000,0.0000 0.5000,1.0000" },
+                        model.Document.TiledViewports.Tiles.Select(t => t.Id + " " + t.Corners)
+                    );
+
+                    Assert.True(model.Document.Undo());
+                    Assert.Equal(four, model.Document.TiledViewports.Tiles.Select(t => t.Id + " " + t.Corners));
+
+                    // Four: Right from another configuration is the whole display too, and one step.
+                    Pick(Item("Three: Left"));
+                    model.Escape();
+                    Pick(Item("Four: Right"));
+                    model.Escape();
+                    Assert.Equal(4, model.Document.TiledViewports.Tiles.Count);
+                    Assert.Equal("0.7500,0.3333 1.0000,0.6667", model.Document.TiledViewports.Current.Corners);
+                    Assert.True(model.Document.Undo());
+                    Assert.Equal(3, model.Document.TiledViewports.Tiles.Count);
+                }
+            );
+        }
     }
 }

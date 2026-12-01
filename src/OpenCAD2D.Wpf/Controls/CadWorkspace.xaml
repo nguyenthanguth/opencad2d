@@ -3986,7 +3986,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                                     Style="{StaticResource GhPictureMenuItem}"
                                                     Header="Single"
                                                     Tag="{StaticResource GhIconVpSingle.Color}"
-                                                    Command="{Binding Model.StartCommandWithOptionCommand}"
+                                                    Command="{Binding Model.ViewportConfigurationCommand}"
                                                     CommandParameter="-VPORTS SI"
                                                     ToolTip="Single (-VPORTS, SIngle): one viewport again"
                                                 />
@@ -3994,7 +3994,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                                     Style="{StaticResource GhPictureMenuItem}"
                                                     Header="Two: Vertical"
                                                     Tag="{StaticResource GhIconVpTwoVertical.Color}"
-                                                    Command="{Binding Model.StartCommandWithOptionCommand}"
+                                                    Command="{Binding Model.ViewportConfigurationCommand}"
                                                     CommandParameter="-VPORTS 2 Vertical"
                                                     ToolTip="Two: Vertical (-VPORTS 2, Vertical)"
                                                 />
@@ -4002,7 +4002,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                                     Style="{StaticResource GhPictureMenuItem}"
                                                     Header="Two: Horizontal"
                                                     Tag="{StaticResource GhIconVpTwoHorizontal.Color}"
-                                                    Command="{Binding Model.StartCommandWithOptionCommand}"
+                                                    Command="{Binding Model.ViewportConfigurationCommand}"
                                                     CommandParameter="-VPORTS 2 Horizontal"
                                                     ToolTip="Two: Horizontal (-VPORTS 2, Horizontal)"
                                                 />
@@ -4010,7 +4010,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                                     Style="{StaticResource GhPictureMenuItem}"
                                                     Header="Three: Right"
                                                     Tag="{StaticResource GhIconVpThreeRight.Color}"
-                                                    Command="{Binding Model.StartCommandWithOptionCommand}"
+                                                    Command="{Binding Model.ViewportConfigurationCommand}"
                                                     CommandParameter="-VPORTS 3 Right"
                                                     ToolTip="Three: Right (-VPORTS 3, Right)"
                                                 />
@@ -4018,7 +4018,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                                     Style="{StaticResource GhPictureMenuItem}"
                                                     Header="Three: Left"
                                                     Tag="{StaticResource GhIconVpThreeLeft.Color}"
-                                                    Command="{Binding Model.StartCommandWithOptionCommand}"
+                                                    Command="{Binding Model.ViewportConfigurationCommand}"
                                                     CommandParameter="-VPORTS 3 Left"
                                                     ToolTip="Three: Left (-VPORTS 3, Left)"
                                                 />
@@ -4026,7 +4026,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                                     Style="{StaticResource GhPictureMenuItem}"
                                                     Header="Three: Above"
                                                     Tag="{StaticResource GhIconVpThreeAbove.Color}"
-                                                    Command="{Binding Model.StartCommandWithOptionCommand}"
+                                                    Command="{Binding Model.ViewportConfigurationCommand}"
                                                     CommandParameter="-VPORTS 3 Above"
                                                     ToolTip="Three: Above (-VPORTS 3, Above)"
                                                 />
@@ -4034,7 +4034,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                                     Style="{StaticResource GhPictureMenuItem}"
                                                     Header="Three: Below"
                                                     Tag="{StaticResource GhIconVpThreeBelow.Color}"
-                                                    Command="{Binding Model.StartCommandWithOptionCommand}"
+                                                    Command="{Binding Model.ViewportConfigurationCommand}"
                                                     CommandParameter="-VPORTS 3 Below"
                                                     ToolTip="Three: Below (-VPORTS 3, Below)"
                                                 />
@@ -4042,7 +4042,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                                     Style="{StaticResource GhPictureMenuItem}"
                                                     Header="Three: Vertical"
                                                     Tag="{StaticResource GhIconVpThreeVertical.Color}"
-                                                    Command="{Binding Model.StartCommandWithOptionCommand}"
+                                                    Command="{Binding Model.ViewportConfigurationCommand}"
                                                     CommandParameter="-VPORTS 3 Vertical"
                                                     ToolTip="Three: Vertical (-VPORTS 3, Vertical)"
                                                 />
@@ -4050,7 +4050,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                                     Style="{StaticResource GhPictureMenuItem}"
                                                     Header="Three: Horizontal"
                                                     Tag="{StaticResource GhIconVpThreeHorizontal.Color}"
-                                                    Command="{Binding Model.StartCommandWithOptionCommand}"
+                                                    Command="{Binding Model.ViewportConfigurationCommand}"
                                                     CommandParameter="-VPORTS 3 Horizontal"
                                                     ToolTip="Three: Horizontal (-VPORTS 3, Horizontal)"
                                                 />
@@ -4058,21 +4058,21 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                                     Style="{StaticResource GhPictureMenuItem}"
                                                     Header="Four: Equal"
                                                     Tag="{StaticResource GhIconVpFourEqual.Color}"
-                                                    Command="{Binding Model.StartCommandWithOptionCommand}"
+                                                    Command="{Binding Model.ViewportConfigurationCommand}"
                                                     CommandParameter="-VPORTS 4"
                                                     ToolTip="Four: Equal (-VPORTS 4)"
                                                 />
                                                 <MenuItem
                                                     Style="{StaticResource GhPictureMenuItem}"
                                                     Header="Four: Right"
-                                                    Command="{Binding Model.StartCommandWithOptionCommand}"
+                                                    Command="{Binding Model.ViewportConfigurationCommand}"
                                                     CommandParameter="-VPORTS 4Right"
                                                     ToolTip="Four: Right (-VPORTS 4Right): the large viewport on the left, three on the right"
                                                 />
                                                 <MenuItem
                                                     Style="{StaticResource GhPictureMenuItem}"
                                                     Header="Four: Left"
-                                                    Command="{Binding Model.StartCommandWithOptionCommand}"
+                                                    Command="{Binding Model.ViewportConfigurationCommand}"
                                                     CommandParameter="-VPORTS 4Left"
                                                     ToolTip="Four: Left (-VPORTS 4Left): three viewports on the left, the large one on the right"
                                                 />

@@ -40,6 +40,7 @@ namespace OpenCAD2D.Wpf
 
         private DelegateCommand _newViewCommand;
         private DelegateCommand _namedViewportsCommand;
+        private DelegateCommand _viewportConfigurationCommand;
         private DelegateCommand _appearanceSettingsCommand;
 
         /// <summary>
@@ -167,6 +168,49 @@ namespace OpenCAD2D.Wpf
                             _ => HasDocument
                         )
                     );
+            }
+        }
+
+        /// <summary>
+        /// Gets the command of an item of the Viewport Configuration list, given its line, as "-VPORTS 3 Right": as AutoCAD 2021's
+        /// ribbon macro <c>(ai_tiledvp 3 "_R")</c> does, it runs <c>-VPORTS SI</c> first, so that the configuration is made of the
+        /// whole display and not of the current viewport, then the line, the two together one undo step. "-VPORTS SI",
+        /// "-VPORTS 4Right" and "-VPORTS 4Left" are run as they are, as each of them begins with the whole display.
+        /// </summary>
+        public ICommand ViewportConfigurationCommand =>
+            _viewportConfigurationCommand
+            ?? (
+                _viewportConfigurationCommand = new DelegateCommand(
+                    p => StartViewportConfiguration(p as string),
+                    _ => HasDocument
+                )
+            );
+
+        internal void StartViewportConfiguration(string line)
+        {
+            CadDocument document = Document;
+            string[] words = (line ?? string.Empty).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+
+            if (document == null || words.Length < 2)
+            {
+                return;
+            }
+
+            bool wholeAlready = words[1] == "SI" || words[1] == "4Right" || words[1] == "4Left";
+            document.BeginGroup("VPORTS");
+
+            try
+            {
+                if (!wholeAlready)
+                {
+                    StartCommandWithOption("-VPORTS SI");
+                }
+
+                StartCommandWithOption(line);
+            }
+            finally
+            {
+                document.EndGroup();
             }
         }
 

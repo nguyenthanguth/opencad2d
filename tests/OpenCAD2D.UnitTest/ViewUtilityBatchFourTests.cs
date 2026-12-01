@@ -379,7 +379,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void Vports_FourRightOfTheDialog_ForTheWholeArea_MakesTheTilesAutoCADsRibbonMakes()
+        public void Vports_FourRightOfTheDialog_KeepsTheRightHalfCurrent_AndThirdsTheLeftFromTheTop()
         {
             CadDocument document = Plan();
             CadTiledViewports tiles = document.TiledViewports;
@@ -387,10 +387,10 @@ namespace OpenCAD2D.UnitTest
             Assert.Null(tiles.SplitAs("Four: Right", true));
 
             Assert.Equal(4, tiles.Tiles.Count);
-            Rect(tiles.Tiles[0], 5, 0.75, 1.0 / 3.0, 1.0, 2.0 / 3.0);
-            Rect(tiles.Tiles[1], 3, 0.75, 2.0 / 3.0, 1.0, 1.0);
-            Rect(tiles.Tiles[2], 4, 0.0, 0.0, 0.75, 1.0);
-            Rect(tiles.Tiles[3], 2, 0.75, 0.0, 1.0, 1.0 / 3.0);
+            Rect(tiles.Tiles[0], 2, 0.5, 0.0, 1.0, 1.0);
+            Rect(tiles.Tiles[1], 3, 0.0, 2.0 / 3.0, 0.5, 1.0);
+            Rect(tiles.Tiles[2], 4, 0.0, 1.0 / 3.0, 0.5, 2.0 / 3.0);
+            Rect(tiles.Tiles[3], 5, 0.0, 0.0, 0.5, 1.0 / 3.0);
             Assert.Equal(12, CadTiledViewports.StandardNames.Count);
             Assert.Equal(4, CadTiledViewports.PiecesOf("Four: Left").Count);
             Assert.Throws<ArgumentException>(() => tiles.SplitAs("Five: Equal", true));

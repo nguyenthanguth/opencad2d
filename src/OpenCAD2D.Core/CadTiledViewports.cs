@@ -259,9 +259,7 @@ namespace OpenCAD2D
         /// Applies a standard configuration as <see cref="SplitAs(string, bool)"/>, each new tile showing the model view its
         /// entry of the views names, as the Viewports dialog's Change view to gives it: the view's centre, its width and height
         /// fitted into the tile's shape. An entry that is null, *Current* or no model view of the drawing keeps the view the
-        /// tile was split from; Single with a view shows it in the tile kept. Four: Right and Four: Left of the whole area are
-        /// made as AutoCAD 2021's ribbon makes them, the large tile three quarters wide; of the current tile, as its pieces. One
-        /// undo step.
+        /// tile was split from; Single with a view shows it in the tile kept. One undo step.
         /// </summary>
         /// <param name="name">A name of <see cref="StandardNames"/>.</param>
         /// <param name="whole">Whether the whole drawing area is split.</param>
@@ -293,21 +291,17 @@ namespace OpenCAD2D
                 throw new ArgumentException("No standard configuration " + name + ".", nameof(name));
             }
 
-            if (whole && (name == "Four: Right" || name == "Four: Left"))
-            {
-                return FourWithLargeTile(name == "Four: Right", views);
-            }
-
             return Split(pieces, whole, views);
         }
 
         /// <summary>
         /// Four: Right and Four: Left of the whole drawing area, made as AutoCAD 2021's ribbon makes them (its macro
         /// <c>(ai_tiledvp 4 "_R")</c>): SIngle, 2 and 2 again, the current tile picked and the two beside it joined, 3 Horizontal on
-        /// the half left, then the tile in the middle current. The large tile is three quarters wide, the three others a quarter
+        /// the half left, then the tile in the middle current. The Viewports dialog's Four: Right and Four: Left are not these
+        /// (<see cref="SplitAs(string, bool)"/>), AutoCAD's dialog not having been probed. The large tile is three quarters wide, the three others a quarter
         /// each, a third high; the numbers the tiles get are those AutoCAD gives, whichever tile was current before. One undo step.
         /// </summary>
-        private string FourWithLargeTile(bool largeOnLeft, IReadOnlyList<string> views)
+        internal string FourWithLargeTile(bool largeOnLeft)
         {
             _document.BeginGroup("VPORTS");
 
@@ -338,8 +332,15 @@ namespace OpenCAD2D
 
                 MakeCurrent(_tiles[1].Id);
                 refused = Split(3, "Horizontal", false);
-                MakeCurrent(_tiles[3].Id);
-                ShowViews(views);
+
+                // The tile in the middle of the three made current, as a change of its own so that Redo ends on it.
+                ReadView?.Invoke(Current);
+                Change(() =>
+                {
+                    CadTiledViewport middle = _tiles[3];
+                    _tiles.RemoveAt(3);
+                    _tiles.Insert(0, middle);
+                });
                 return refused;
             }
             finally
@@ -1110,19 +1111,16 @@ namespace OpenCAD2D
                             return null;
                     }
                 default:
-                    // Four: Right and Four: Left as AutoCAD 2021's ribbon makes them: the large tile three quarters wide on the left
-                    // (Right) or the right (Left), the middle one of the other three current, then the top one, the large one and the
-                    // bottom one, as AutoCAD lists them.
+                    // Four: Right and Four: Left of the dialog: the big half current, the other half in three, top first.
                     if (a == "RIGHT" || a == "LEFT")
                     {
-                        double x0 = a == "RIGHT" ? 0.75 : 0.0;
-                        double x1 = a == "RIGHT" ? 1.0 : 0.25;
-                        double big = a == "RIGHT" ? 0.0 : 0.25;
+                        double x0 = a == "RIGHT" ? 0.0 : 0.5;
+                        double big = a == "RIGHT" ? 0.5 : 0.0;
                         return Rows(
-                            new[] { x0, Third, x1, 2 * Third },
-                            new[] { x0, 2 * Third, x1, 1.0 },
-                            new[] { big, 0.0, big + 0.75, 1.0 },
-                            new[] { x0, 0.0, x1, Third }
+                            new[] { big, 0.0, big + 0.5, 1.0 },
+                            new[] { x0, 2 * Third, x0 + 0.5, 1.0 },
+                            new[] { x0, Third, x0 + 0.5, 2 * Third },
+                            new[] { x0, 0.0, x0 + 0.5, Third }
                         );
                     }
 

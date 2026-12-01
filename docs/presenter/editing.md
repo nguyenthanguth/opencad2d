@@ -1152,9 +1152,11 @@ middle made current), run in accoreconsole from six starting states: the large t
 `0.0000,0.0000 0.7500,1.0000`; Left: on the right, `0.2500,0.0000 1.0000,1.0000`), the other three a quarter wide and a third high,
 and the middle one of them is current and listed first, then the top one, the large one and the bottom one, with the numbers
 AutoCAD gives (5, 2, 4, 3 from one viewport). The first prompt of -VPORTS takes `4Right` and `4Left` without showing them, so that
-the View tab's list can start them as `-VPORTS 4Right` and `-VPORTS 4Left`, the whole display re-tiled in one undo step; the
-Viewports dialog's Four: Right and Four: Left apply to the whole display the same way, and to the current viewport as pieces of it
-in the same shapes. SIngle keeps the
+the View tab's list can start them as `-VPORTS 4Right` and `-VPORTS 4Left`, the whole display re-tiled in one undo step, which
+Redo brings back with the middle tile current. Each item of that list runs `-VPORTS SI` first, as the macro does (so Two: Vertical
+from Four: Equal gives two tiles), the two one undo step; typed -VPORTS 2, 3 and 4 split the current viewport, as AutoCAD's
+command does. The Viewports dialog's Four: Right and Four: Left are as they were (the large half current, the other half in
+three), which awaits a check in AutoCAD's own dialog: its code is separate from the macro's. SIngle keeps the
 current viewport alone (nothing where it is alone already); Save asks `Enter name for new viewport configuration or [?]:`
 and, for a name in use, `Viewport configuration "A" already exists.  Replace it? <N>`; Restore asks `Enter name of viewport
 configuration to restore or [?]:` and says `Cannot find viewport configuration "NOPE".` before asking again; Delete takes

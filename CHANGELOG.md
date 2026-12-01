@@ -8,8 +8,9 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   (probed in accoreconsole with its own macro): the large tile three quarters wide on the left (Right) or the right (Left), the
   other three a quarter wide and a third high, the middle one current. `-VPORTS 4Right` and `-VPORTS 4Left` make them in one undo
   step (AutoCAD's own `-VPORTS 4` still makes four equal tiles and asks nothing more).
-- **FIXED.** The Viewports dialog's Four: Right and Four: Left tiled the display in halves with the large tile on the wrong side
-  (Right put it on the right); they are the tiles above, the same as the ribbon's.
+  The list's items now begin with `-VPORTS SI`, as AutoCAD's ribbon macro does, so each makes its configuration of the whole
+  display (Two: Vertical from Four: Equal gives two tiles, not a split of the current one), the two one undo step; typed
+  `-VPORTS 2`, `3` and `4` still split the current viewport.
 - **NEW.** Each item of the Viewport Configuration list shows a 24-pixel picture of its tiles before its name, as AutoCAD 2021's
   list does: vector geometry, tiles filled #4A5361 with a pixel edge #C9D1DB.
 - **FIXED.** MCP `run_command` on a drawing file split every line into words, so the text of a prompt that takes spaces came in

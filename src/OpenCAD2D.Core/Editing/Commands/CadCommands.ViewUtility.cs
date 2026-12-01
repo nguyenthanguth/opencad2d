@@ -252,7 +252,7 @@ namespace OpenCAD2D
                     break;
                 case "4Right":
                 case "4Left":
-                    string four = tiles.SplitAs(option == "4Right" ? "Four: Right" : "Four: Left", true);
+                    string four = tiles.FourWithLargeTile(option == "4Right");
                     c.Write(four ?? "Regenerating model.");
                     break;
                 case "Toggle":

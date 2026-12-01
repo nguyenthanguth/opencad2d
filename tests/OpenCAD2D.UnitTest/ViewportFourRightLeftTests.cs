@@ -235,41 +235,55 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void TheDialogsFourRightAndLeft_ArePiecesOfTheSameShapes_AndSplitTheCurrentTileInThem()
+        public void FourRight_RedoneAfterUndo_EndsWithTheMiddleTileCurrentAndTheListedOrderOfAutoCAD()
         {
-            Assert.Equal(
-                new[]
-                {
-                    new DisplayBox(0.75, Third, 1.0, 2 * Third),
-                    new DisplayBox(0.75, 2 * Third, 1.0, 1.0),
-                    new DisplayBox(0.0, 0.0, 0.75, 1.0),
-                    new DisplayBox(0.75, 0.0, 1.0, Third),
-                },
-                CadTiledViewports.PiecesOf("Four: Right").ToArray()
-            );
-            Assert.Equal(
-                new[]
-                {
-                    new DisplayBox(0.0, Third, 0.25, 2 * Third),
-                    new DisplayBox(0.0, 2 * Third, 0.25, 1.0),
-                    new DisplayBox(0.25, 0.0, 1.0, 1.0),
-                    new DisplayBox(0.0, 0.0, 0.25, Third),
-                },
-                CadTiledViewports.PiecesOf("Four: Left").ToArray()
-            );
+            CadDocument document = Plan();
+            Pick(document, "4Right");
+            string[] made = Listed(document);
 
-            // Apply to Current Viewport: the upper half of a Two: Horizontal made four, the half below left as it is.
+            Start(document, "U");
+            Assert.Single(document.TiledViewports.Tiles);
+            Assert.True(document.Redo());
+
+            Assert.Equal(made, Listed(document));
+            Assert.Equal(5, document.TiledViewports.Current.Id);
+            Assert.Equal(new[] { 5, 2, 4, 3 }, document.TiledViewports.Tiles.Select(t => t.Id).ToArray());
+        }
+
+        [Fact]
+        public void FourLeft_RedoneAfterUndo_EndsWithTheMiddleTileCurrentAndTheListedOrderOfAutoCAD()
+        {
+            CadDocument document = Plan();
+            Pick(document, "4Left");
+            string[] made = Listed(document);
+
+            Start(document, "U");
+            Assert.Single(document.TiledViewports.Tiles);
+            Assert.True(document.Redo());
+
+            Assert.Equal(made, Listed(document));
+            Assert.Equal(5, document.TiledViewports.Current.Id);
+            Assert.Equal(new[] { 5, 4, 3, 2 }, document.TiledViewports.Tiles.Select(t => t.Id).ToArray());
+        }
+
+        [Fact]
+        public void TheDialogsFourRightAndLeft_AreAsTheyWere_TheLargeHalfCurrentAndTheOtherHalfInThree()
+        {
             CadDocument document = Plan();
             Start(document, "-VPORTS", "2", "H");
-            Assert.Null(document.TiledViewports.SplitAs("Four: Left", false));
 
-            CadTiledViewport[] tiles = document.TiledViewports.Tiles.ToArray();
-            Assert.Equal(5, tiles.Length);
-            Rect(tiles[0], 2, 0.0, 0.5 + (Third / 2), 0.25, 0.5 + (Third));
-            Rect(tiles[1], 3, 0.0, 0.0, 1.0, 0.5);
-            Rect(tiles[2], 4, 0.0, 0.5 + Third, 0.25, 1.0);
-            Rect(tiles[3], 5, 0.25, 0.5, 1.0, 1.0);
-            Rect(tiles[4], 6, 0.0, 0.5, 0.25, 0.5 + (Third / 2));
+            Assert.Null(document.TiledViewports.SplitAs("Four: Right", true));
+
+            Assert.Equal(
+                new[]
+                {
+                    "2 0.5000,0.0000 1.0000,1.0000",
+                    "3 0.0000,0.6667 0.5000,1.0000",
+                    "4 0.0000,0.3333 0.5000,0.6667",
+                    "5 0.0000,0.0000 0.5000,0.3333",
+                },
+                Listed(document)
+            );
         }
     }
 }
