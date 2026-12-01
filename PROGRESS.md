@@ -138,7 +138,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
         7. 3.6 render_png and export_svg take a text detail option that draws small text as its strokes instead of a
            solid bar (the canvas's greeking under 5 pixels stays the default). -> verify: a 150 mm text in a 64 m
            view at 1800 px is drawn as strokes with the option (pixel count differs from a bar), unchanged without.
-      M4 multi-sheet PDF (branch mcp/M4, coder, after M2 merges; the maintainer 2026-12-01):
+      M4 multi-sheet PDF (branch mcp/M4; DONE e528ff18, full check green on the merged tree; review fixes bde4b371; MERGED 2026-12-01; MCP M1-M5 all merged):
         8. publish_pdf(path, sheets, overwrite): one PDF, a page per sheet, as PUBLISH to a multi-sheet PDF (reuse
            Core/Plotting CadPublishList/CadCommands.Publish, not a second plot path); each sheet takes plot_pdf's
            layout, box, paper, scale, fit. Written last in a plan, refused with --read-only, attached server plots the
@@ -164,9 +164,9 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
            and POLAR exclude each other from the toggles; L1 "<Ortho on>" messages, L2 CANNOSCALE refusal words, L7.
         F3 (DONE 40c74566; review: fix first, round 2 .claude/tmp/f3-round2.txt queued) U8 H1 Properties rows for Point, Spline, Xline, Ray, 2D Solid, Wipeout, Leader, Table and ATTDEF Tag/Prompt;
            M3 rows that refuse every value; M4 Layer manager acts on every chosen layer; M1/M2 rows as far as small.
-        F4 U9 H1 grips for ellipse, point, xline, ray, 2D solid, leader, multileader, wipeout (stretch/move at least);
+        F4 (running, ui/F4, coder) U9 H1 grips for ellipse, point, xline, ray, 2D solid, leader, multileader, wipeout (stretch/move at least);
            M2 Convert PS to MS runs SPACETRANS; L5.
-        F5 U3 M1 Annotation Scaling split label follows the pick, M2 Text Height box is TEXTSIZE (undone, saved); L1,
+        F5 (running, ui/F5, coder) U3 M1 Annotation Scaling split label follows the pick, M2 Text Height box is TEXTSIZE (undone, saved); L1,
            L4, L6 (the "or or" prompt).
         F6 U4 M1 Restore runs -VPORTS Toggle, M2 Model Viewports controls model space only; L1, L3.
         F7 U6 M1 closing several drawings keeps the shown one; M2 Drawing Utilities and Sheet Set entries; L3-L6.
@@ -260,7 +260,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
 - **Asked for since the split** (2026-11-23 to 2026-11-26): ribbon and palettes polish, multi-functional grips, style
   previews, Applications window, Edit Reference panel, A12/A13; parked follow-ups P1-P9 and core C1-C3.
 - **Part C, scripting**: AutoLISP L1-L9; Python PW1-PW7 (render, spatial queries, data preparation, measure, standards
-  checker, snapshots, labelled renders, the MCP server with 137 tools, compare, sheets, parallel workers, synthetic
+  checker, snapshots, labelled renders, the MCP server with 138 tools, compare, sheets, parallel workers, synthetic
   drawings); C# source plugins CS1-CS5; tools as folders TF1-TF8; N1-N8 (styles of attribute definitions, MCP style
   tools, timing tests tagged, the maintainer's reports).
 - **The website and Share** (2026-11-28): opencad2d.com live (its own repository and ROADMAP), Share with Google

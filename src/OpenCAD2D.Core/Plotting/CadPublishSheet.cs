@@ -64,6 +64,9 @@ namespace OpenCAD2D
         /// <summary>Gets the space the sheet plots, null where its drawing was not read or has no such space.</summary>
         public CadSpace Space { get; internal set; }
 
+        /// <summary>Gets or sets a change made to the sheet's settings each time <see cref="CadPublishList.Plan"/> reads them, for a sheet plotted by a window, a sheet or a scale of its own and not by its page setup alone; null for none.</summary>
+        internal Action<CadPlotSettings> Adjust { get; set; }
+
         /// <summary>Gets how far the sheet is ready: <see cref="Loaded"/>, or the reason it is not.</summary>
         public string Status { get; internal set; }
 

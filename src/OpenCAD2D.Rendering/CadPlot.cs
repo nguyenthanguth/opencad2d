@@ -101,7 +101,25 @@ namespace OpenCAD2D
             // The text of an SHX font is written as text no eye can see over its strokes, so that a reader's search (and a program
             // that reads the plot back) finds the words: PDFSHX. The picture is the same.
             settings.PdfShx = true;
+            Adjust(document, space, settings, paper, scale, fit, window);
+            return CadPdfWriter.Write(path, document, space, settings, DisplayBox.Empty);
+        }
 
+        /// <summary>
+        /// Changes the settings of a plot as <see cref="WritePdf(string, CadDocument, string, string, string, bool, DisplayBox?)"/> is
+        /// asked to: the window, the sheet, the scale or the fit, for this plot alone. A multi-sheet PDF (the MCP tool
+        /// <c>publish_pdf</c>) changes the settings of each of its sheets with it, so that a sheet plots as a single plot does.
+        /// </summary>
+        internal static void Adjust(
+            CadDocument document,
+            CadSpace space,
+            CadPlotSettings settings,
+            string paper,
+            string scale,
+            bool fit,
+            DisplayBox? window
+        )
+        {
             if (window.HasValue)
             {
                 settings.Area = CadPlotArea.Window;
@@ -125,8 +143,6 @@ namespace OpenCAD2D
                 // A sheet changed has no scale that suits it, and a space never set up has no sheet at all: both are fitted, as AutoCAD's page setup starts out.
                 settings.FitToPaper = true;
             }
-
-            return CadPdfWriter.Write(path, document, space, settings, DisplayBox.Empty);
         }
     }
 }
