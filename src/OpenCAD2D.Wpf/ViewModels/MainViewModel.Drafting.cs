@@ -23,6 +23,9 @@ namespace OpenCAD2D.Wpf
         // Set while the toggles are given a drawing's own, so that showing them writes nothing back.
         private bool _loadingDrafting;
 
+        // Set while a toggle is set by a typed variable, a command, the settings or a dialog: no line, no turning the other off.
+        private bool _settingToggle;
+
         /// <summary>
         /// Gets whether lineweights are drawn: the <c>$LWDISPLAY</c> of the drawing shown, as LWDISPLAY sets it; where the
         /// drawing has none, or none is open, <see cref="GlobalSettings.ShowLineWeights"/>.

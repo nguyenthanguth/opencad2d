@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using GeometryHelper.Dxf;
 
 namespace OpenCAD2D
@@ -18,6 +19,20 @@ namespace OpenCAD2D
     /// </remarks>
     internal static class CadHeaderDefaults
     {
+        // The drawings whose MEASUREMENT the header left out and Apply wrote as 0: their list of scales follows INSUNITS (see
+        // MeasurementWasLeftOut), which the 0 written in no longer says.
+        private static readonly ConditionalWeakTable<DxfDatabase, object> LeftOut =
+            new ConditionalWeakTable<DxfDatabase, object>();
+
+        /// <summary>
+        /// Gets whether <see cref="Apply"/> wrote the MEASUREMENT of a drawing because its header left it out (the 0 of AutoCAD's
+        /// own imperial drawing), as against a 0 the file holds. Such a drawing keeps MEASUREMENT 0, and so the imperial hatch and
+        /// linetype files, but takes the metric list of scales where its INSUNITS is a metric unit.
+        /// </summary>
+        /// <param name="database">The drawing.</param>
+        /// <returns>Whether the MEASUREMENT in it is the one written in for the header's silence.</returns>
+        internal static bool MeasurementWasLeftOut(DxfDatabase database) => LeftOut.TryGetValue(database, out _);
+
         /// <summary>
         /// Writes into the header of a drawing read from a DXF the MEASUREMENT, the dimension variables, the current dimension
         /// style and the current linetype it leaves out, with the values of AutoCAD's own drawing.
@@ -33,6 +48,7 @@ namespace OpenCAD2D
             if (database.GetHeader("$MEASUREMENT") == null)
             {
                 database.Measurement = DxfMeasurementValue.English;
+                LeftOut.Add(database, null);
             }
 
             database.TakeLeftOutDimensions(new DxfDimStyleTableRecord());

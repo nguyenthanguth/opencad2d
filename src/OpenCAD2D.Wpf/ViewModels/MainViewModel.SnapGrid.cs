@@ -51,7 +51,7 @@ namespace OpenCAD2D.Wpf
 
                 if (c.Input.Is("ON") || c.Input.Is("OFF"))
                 {
-                    toggle.IsOn = c.Input.Is("ON");
+                    SetToggle(toggle, c.Input.Is("ON"));
                     yield break;
                 }
 
@@ -103,7 +103,7 @@ namespace OpenCAD2D.Wpf
                     yield break;
                 }
 
-                toggle.IsOn = true;
+                SetToggle(toggle, true);
                 yield break;
             }
         }
@@ -342,7 +342,7 @@ namespace OpenCAD2D.Wpf
 
                 if (c.Input.Is("ON") || c.Input.Is("OFF"))
                 {
-                    toggle.IsOn = c.Input.Is("ON");
+                    SetToggle(toggle, c.Input.Is("ON"));
                     yield break;
                 }
 
@@ -410,7 +410,7 @@ namespace OpenCAD2D.Wpf
                     yield break;
                 }
 
-                toggle.IsOn = true;
+                SetToggle(toggle, true);
                 yield break;
             }
         }

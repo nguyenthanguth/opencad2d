@@ -622,6 +622,11 @@ namespace OpenCAD2D.Wpf
             CloseDynamicInputMenu();
             RaiseDynamicInput();
             RaiseSuggestionPlace();
+
+            if (!_settingToggle)
+            {
+                SayToggle(DynamicInput);
+            }
         }
 
         private void SetDynamicOptions(IReadOnlyList<DynamicInputOptionViewModel> rows)

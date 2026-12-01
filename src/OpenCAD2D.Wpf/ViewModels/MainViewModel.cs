@@ -136,7 +136,8 @@ namespace OpenCAD2D.Wpf
                 GridY = 10.0,
                 PolarAngle = Math.PI / 2.0,
             };
-            // As AutoCAD 2021 starts: SNAPMODE 0 and ORTHOMODE 0, AUTOSNAP 63 (POLAR and OTRACK on), OSMODE 4133 (OSNAP on).
+            // As AutoCAD 2021 starts: SNAPMODE 0 and ORTHOMODE 0, AUTOSNAP 63 (POLAR and OTRACK on), OSNAP on (OSMODE 439 here, the
+            // snaps the presenter ticks: AutoCAD's own is 4133).
             Toggles = new ObservableCollection<StatusToggleViewModel>
             {
                 new StatusToggleViewModel("GRID", false),
@@ -2901,7 +2902,95 @@ namespace OpenCAD2D.Wpf
             if (sender is StatusToggleViewModel toggle)
             {
                 WriteDraftingToggle(toggle);
+
+                // A switch of the buttons and keys, not of a typed variable, a command or the settings: ORTHO on turns POLAR off and
+                // the other way about, and AutoCAD's line is written ("<Ortho on>").
+                if (!_settingToggle && !_loadingDrafting)
+                {
+                    TurnOffOtherOfOrthoAndPolar(toggle);
+                    SayToggle(toggle);
+                }
             }
+        }
+
+        /// <summary>
+        /// Sets a toggle as a typed variable, a command, the settings or a dialog does: the other of ORTHO and POLAR is left as it
+        /// is, and no line is written on the command line (AutoCAD writes "&lt;Ortho on&gt;" for its keys and buttons only).
+        /// </summary>
+        /// <param name="toggle">The toggle.</param>
+        /// <param name="on">Whether it is on.</param>
+        internal void SetToggle(StatusToggleViewModel toggle, bool on)
+        {
+            bool before = _settingToggle;
+            _settingToggle = true;
+
+            try
+            {
+                toggle.IsOn = on;
+            }
+            finally
+            {
+                _settingToggle = before;
+            }
+        }
+
+        /// <summary>
+        /// ORTHO turned on turns POLAR off and POLAR turned on turns ORTHO off, as AutoCAD 2021's Ctrl+O, Ctrl+U, F8, F10 and
+        /// ORTHO do (AUTOSNAP 63 to 55 with ORTHOMODE 1); a toggle turned off, or any other, changes nothing.
+        /// </summary>
+        private void TurnOffOtherOfOrthoAndPolar(StatusToggleViewModel toggle)
+        {
+            if (!toggle.IsOn || (toggle.Name != "ORTHO" && toggle.Name != "POLAR"))
+            {
+                return;
+            }
+
+            StatusToggleViewModel other = FindToggle(toggle.Name == "ORTHO" ? "POLAR" : "ORTHO");
+
+            if (other != null && other.IsOn)
+            {
+                SetToggle(other, false);
+            }
+        }
+
+        /// <summary>The line AutoCAD 2021 writes when a key or button switches a toggle: "&lt;Grid on&gt;", "&lt;Polar off&gt;", "&lt;Object Snap Tracking on&gt;".</summary>
+        private void SayToggle(StatusToggleViewModel toggle)
+        {
+            if (_current == null)
+            {
+                return;
+            }
+
+            string name;
+
+            switch (toggle.Name)
+            {
+                case "GRID":
+                    name = "Grid";
+                    break;
+                case "SNAP":
+                    name = "Snap";
+                    break;
+                case "ORTHO":
+                    name = "Ortho";
+                    break;
+                case "POLAR":
+                    name = "Polar";
+                    break;
+                case "OSNAP":
+                    name = "Osnap";
+                    break;
+                case "OTRACK":
+                    name = "Object Snap Tracking";
+                    break;
+                case "DYN":
+                    name = "Dynamic Input";
+                    break;
+                default:
+                    return;
+            }
+
+            Say("<" + name + (toggle.IsOn ? " on>" : " off>"));
         }
 
         private void ApplyToggles()

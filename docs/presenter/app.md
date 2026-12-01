@@ -467,7 +467,7 @@ tab that shows only while a plugin has added a panel to it (see [Command plugins
 | Ctrl+Z, Ctrl+Y | undo, redo; Redo with no step to redo leaves a command running alone, and the Redo button of the quick access bar is grey until a step has been undone |
 | Delete | erases the selection |
 | F2 | the text window (TEXTSCR): the command history as read-only text in a resizable window, with Copy; F2 or Esc inside it closes it |
-| F3, F7, F8, F9, F10, F11, F12 | OSNAP, GRID, ORTHO, SNAP, POLAR, OTRACK, DYN |
+| F3, F7, F8, F9, F10, F11, F12 | OSNAP, GRID, ORTHO, SNAP, POLAR, OTRACK, DYN; each writes AutoCAD's line on the command line, `<Grid on>`, `<Ortho off>`, `<Object Snap Tracking on>`, `<Dynamic Input off>`, and ORTHO turned on turns POLAR off and POLAR turned on turns ORTHO off, as Ctrl+O and Ctrl+U do (AUTOSNAP 63 to 55 with ORTHOMODE 1); the status bar buttons do the same, and the ORTHO command turns POLAR off too, while a typed ORTHOMODE or AUTOSNAP leaves the other on, as AutoCAD 2021 does; the buttons' tooltips name the setting, its variable and its key ("Display grid (GRIDMODE, F7)") |
 | F5, Ctrl+E | the next isometric plane, Left, Top, Right (SNAPISOPAIR), written "<Isoplane Top>"; a command running goes on |
 | Ctrl+0 | the clean screen (CLEANSCREENON, CLEANSCREENOFF): the ribbon, Properties and the Drawings list hidden, the command line kept; pressed again, shown as they were |
 
