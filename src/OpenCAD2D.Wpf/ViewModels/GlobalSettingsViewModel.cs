@@ -1624,7 +1624,12 @@ namespace OpenCAD2D.Wpf
                             "Command history kept",
                             "lines",
                             () => s.CommandHistoryLinesKept,
-                            v => s.CommandHistoryLinesKept = Whole(v)
+                            v =>
+                                s.CommandHistoryLinesKept = Within(
+                                    Whole(v),
+                                    GlobalSettings.CommandHistoryLinesKeptLeast,
+                                    GlobalSettings.CommandHistoryLinesKeptMost
+                                )
                         ),
                     }
                 ),
@@ -2147,6 +2152,21 @@ namespace OpenCAD2D.Wpf
             RaisePython();
             RaiseErrors();
         }
+
+        // A value of a row whose setting brings an out-of-range value to the nearest end (a file may hold one), refused as the
+        // other rows' settings refuse it, so that what is typed is what is kept.
+        private static int Within(int value, int least, int most) =>
+            value >= least && value <= most
+                ? value
+                : throw new ArgumentOutOfRangeException(
+                    nameof(value),
+                    value,
+                    "The value has to be from "
+                        + least.ToString(CultureInfo.InvariantCulture)
+                        + " to "
+                        + most.ToString(CultureInfo.InvariantCulture)
+                        + "."
+                );
 
         private static int Whole(double value) =>
             value == Math.Floor(value) && Math.Abs(value) < int.MaxValue

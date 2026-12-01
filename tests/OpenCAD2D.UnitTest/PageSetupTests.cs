@@ -101,7 +101,7 @@ namespace OpenCAD2D.UnitTest
         public void SetCurrent_CopiesThePageSetupAndItsNameIntoTheLayout_AsOneUndoStep()
         {
             CadDocument document = PlotTests.Plan();
-            OnA2().SaveAsPageSetup(document, "A2 plan");
+            OnA2().SaveAsPageSetup(document, "A2 plan", true);
             CadPlotSettings before = CadPlotSettings.Read(document, document.ModelSpace);
 
             CadEditResult result = CadPlotSettings.SetCurrentPageSetup(document, document.ModelSpace, "a2 plan");
@@ -165,6 +165,73 @@ namespace OpenCAD2D.UnitTest
             Assert.True(target.Undo());
             Assert.Equal(new[] { "A2 plan" }, CadPlotSettings.PageSetupNames(target));
             Assert.False(CadPlotSettings.ImportPageSetups(target, file, new[] { "Missing" }).Succeeded);
+        }
+
+        /// <summary>A drawing with the page setup Room made in Model and Sheet made in a layout.</summary>
+        private static CadDocument WithRoomAndSheet()
+        {
+            CadDocument document = PlotTests.Plan();
+            Assert.True(OnA2().SaveAsPageSetup(document, "Room", true).Succeeded);
+            Assert.True(OnA2().SaveAsPageSetup(document, "Sheet").Succeeded);
+            return document;
+        }
+
+        [Fact]
+        public void APageSetupMadeInModel_KeepsFlag1024_WhenSaved_AndImportKeepsTheKindOfTheSource()
+        {
+            CadDocument source = WithRoomAndSheet();
+
+            Assert.True(CadPlotSettings.PageSetupIsModel(source.Database, "Room"));
+            Assert.False(CadPlotSettings.PageSetupIsModel(source.Database, "Sheet"));
+            DxfDatabase file = DxfDatabase.Parse(source.Database.ToText());
+            Assert.True(CadPlotSettings.PageSetupIsModel(file, "Room"));
+            Assert.False(CadPlotSettings.PageSetupIsModel(file, "Sheet"));
+
+            CadDocument target = PlotTests.Plan();
+            Assert.True(CadPlotSettings.ImportPageSetups(target, file, new[] { "Room", "Sheet" }).Succeeded);
+
+            Assert.True(CadPlotSettings.PageSetupIsModel(target.Database, "Room"));
+            Assert.False(CadPlotSettings.PageSetupIsModel(target.Database, "Sheet"));
+        }
+
+        [Fact]
+        public void EachSpaceListsOnlyThePageSetupsOfItsKind_AndSetCurrentRefusesTheOtherKindInAutoCadsWords()
+        {
+            CadDocument document = WithRoomAndSheet();
+            CadSpace layout = document.Spaces.First(s => !s.IsModel);
+
+            Assert.Equal(new[] { "Room" }, CadPlotSettings.PageSetupNames(document, document.ModelSpace));
+            Assert.Equal(new[] { "Sheet" }, CadPlotSettings.PageSetupNames(document, layout));
+
+            CadEditResult paperInModel = CadPlotSettings.SetCurrentPageSetup(document, document.ModelSpace, "Sheet");
+            CadEditResult modelInPaper = CadPlotSettings.SetCurrentPageSetup(document, layout, "Room");
+
+            Assert.False(paperInModel.Succeeded);
+            Assert.Equal("Cannot use paper space setup in model space.", paperInModel.Message);
+            Assert.False(modelInPaper.Succeeded);
+            Assert.Equal("Cannot use model tab setup in paper space.", modelInPaper.Message);
+            Assert.True(CadPlotSettings.SetCurrentPageSetup(document, document.ModelSpace, "Room").Succeeded);
+            Assert.True(CadPlotSettings.SetCurrentPageSetup(document, layout, "Sheet").Succeeded);
+        }
+
+        [Fact]
+        public void APlotWithAPageSetupOfTheOtherKind_IsRefusedInAutoCadsWords_AndAsksTheNameAgain()
+        {
+            CadDocument document = WithRoomAndSheet();
+            CadCommandSession session = EditingDrawings.Session(document);
+
+            EditingDrawings.Run(session, "-PLOT", "No", "Model", "Sheet");
+            Assert.Equal("Cannot use paper space setup in model space.", session.History.Last());
+            Assert.Equal("Enter a page setup name <>:", session.PromptText);
+
+            string layout = document.Spaces.First(s => !s.IsModel).Name;
+            session = EditingDrawings.Session(document);
+            EditingDrawings.Run(session, "-PLOT", "No", layout, "Room");
+            Assert.Equal("Cannot use model tab setup in paper space.", session.History.Last());
+            Assert.Equal("Enter a page setup name <>:", session.PromptText);
+
+            EditingDrawings.Run(session, "Sheet");
+            Assert.NotEqual("Enter a page setup name <>:", session.PromptText);
         }
 
         [Fact]

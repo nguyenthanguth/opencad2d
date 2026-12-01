@@ -507,6 +507,76 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Gets the page setups of a drawing that a space can use, by name, as AutoCAD's Page Setup Manager lists them: the
+        /// ones made for model space (flag 1024, see <see cref="PageSetupIsModel"/>) in the Model tab, the others in a layout.
+        /// </summary>
+        /// <param name="document">The document.</param>
+        /// <param name="space">The space.</param>
+        /// <returns>The names in ordinal order, a new list; empty where the drawing has none of the space's kind.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
+        public static IReadOnlyList<string> PageSetupNames(CadDocument document, CadSpace space)
+        {
+            if (document == null)
+            {
+                throw new ArgumentNullException(nameof(document));
+            }
+
+            if (space == null)
+            {
+                throw new ArgumentNullException(nameof(space));
+            }
+
+            return PageSetupNames(document.Database, space.IsModel);
+        }
+
+        /// <summary>
+        /// Gets the page setups of a drawing opened without a document that a kind of space can use, by name, as
+        /// <see cref="PageSetupNames(CadDocument, CadSpace)"/> lists them.
+        /// </summary>
+        /// <param name="database">The drawing, as <see cref="CadDrawingFile.Open(string)"/> opens it.</param>
+        /// <param name="isModel">True for the page setups of model space, false for those of a layout.</param>
+        /// <returns>The names in ordinal order, a new list; empty where the drawing has none of the kind.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when the drawing is null.</exception>
+        public static IReadOnlyList<string> PageSetupNames(DxfDatabase database, bool isModel)
+        {
+            if (database == null)
+            {
+                throw new ArgumentNullException(nameof(database));
+            }
+
+            var names = new List<string>();
+
+            foreach (KeyValuePair<string, DxfPlotSettings> pair in PageSetups(database))
+            {
+                if (pair.Value.ModelType == isModel)
+                {
+                    names.Add(pair.Key);
+                }
+            }
+
+            return names;
+        }
+
+        /// <summary>
+        /// Says why a space cannot use a page setup, in AutoCAD 2021's words: the page setup of a layout in model space, or the
+        /// one of model space in a layout.
+        /// </summary>
+        /// <param name="setupIsModel">True where the page setup was made for model space.</param>
+        /// <param name="isModel">True for model space.</param>
+        /// <returns>The reason; null where the space can use it.</returns>
+        internal static string PageSetupRefusedIn(bool setupIsModel, bool isModel)
+        {
+            if (setupIsModel == isModel)
+            {
+                return null;
+            }
+
+            return isModel
+                ? "Cannot use paper space setup in model space."
+                : "Cannot use model tab setup in paper space.";
+        }
+
+        /// <summary>
         /// Reads a page setup of the drawing by name, as choosing it in the Page setup list of the Plot dialog applies it to the
         /// space plotted: the settings read as <see cref="Read"/> reads a layout's.
         /// </summary>
@@ -621,16 +691,30 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Writes the settings as a named page setup of the drawing, one undo step named PAGESETUP, as the Plot dialog's Add…
-        /// and the Page Setup Manager's New… and Modify… do: the PLOTSETTINGS of the name added to ACAD_PLOTSETTINGS (the
-        /// dictionary made where the drawing has none), or replaced where the name, letters of either case the same, is taken.
-        /// What is written is as <see cref="ApplyTo"/> writes it into a layout.
+        /// Writes the settings as a named page setup of a layout, as <see cref="SaveAsPageSetup(CadDocument, string, bool)"/>
+        /// does with <c>isModel</c> false.
         /// </summary>
         /// <param name="document">The document.</param>
         /// <param name="name">The page setup's name, trimmed.</param>
         /// <returns>What came of the edit; refused where the name is not a good one (<see cref="CheckPageSetupName"/>).</returns>
         /// <exception cref="ArgumentNullException">Thrown when the document is null.</exception>
-        public CadEditResult SaveAsPageSetup(CadDocument document, string name)
+        public CadEditResult SaveAsPageSetup(CadDocument document, string name) =>
+            SaveAsPageSetup(document, name, false);
+
+        /// <summary>
+        /// Writes the settings as a named page setup of the drawing, one undo step named PAGESETUP, as the Plot dialog's Add…
+        /// and the Page Setup Manager's New… and Modify… do: the PLOTSETTINGS of the name added to ACAD_PLOTSETTINGS (the
+        /// dictionary made where the drawing has none), or replaced where the name, letters of either case the same, is taken.
+        /// What is written is as <see cref="ApplyTo"/> writes it into a layout, and the page setup is kept to the space it is
+        /// made in: one made in Model carries flag 1024 (<see cref="PageSetupIsModel"/>), which AutoCAD needs to offer it in
+        /// the Model tab.
+        /// </summary>
+        /// <param name="document">The document.</param>
+        /// <param name="name">The page setup's name, trimmed.</param>
+        /// <param name="isModel">True where the page setup is made in model space, false in a layout.</param>
+        /// <returns>What came of the edit; refused where the name is not a good one (<see cref="CheckPageSetupName"/>).</returns>
+        /// <exception cref="ArgumentNullException">Thrown when the document is null.</exception>
+        public CadEditResult SaveAsPageSetup(CadDocument document, string name, bool isModel)
         {
             if (document == null)
             {
@@ -650,6 +734,7 @@ namespace OpenCAD2D
             {
                 var made = new DxfPlotSettings();
                 PageSetupDictionary(scope.Document.Database).SetAt(key, made);
+                made.ModelType = isModel;
                 settings.Write(made);
             });
         }
@@ -691,6 +776,13 @@ namespace OpenCAD2D
             if (LayoutOf(document, space) == null)
             {
                 return CadEditResult.Refuse("The space " + space.Name + " has no LAYOUT to keep its page setup in.");
+            }
+
+            string kind = PageSetupRefusedIn(found.Value.Value.ModelType, space.IsModel);
+
+            if (kind != null)
+            {
+                return CadEditResult.Refuse(kind);
             }
 
             string key = found.Value.Key;
@@ -771,6 +863,7 @@ namespace OpenCAD2D
 
                     var made = new DxfPlotSettings();
                     dictionary.SetAt(key, made);
+                    made.ModelType = pair.Value.ModelType;
                     made.CopyFrom(pair.Value);
                     made.PlotSettingsName = key;
                 }

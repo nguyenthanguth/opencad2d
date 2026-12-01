@@ -62,10 +62,10 @@ namespace OpenCAD2D.Wpf.UnitTest
         public void TheManagerListsThePageSetups_WithHowTheyPlot_AndSetCurrentCopiesOneIntoTheLayout()
         {
             CadDocument document = PlotPdfTests.Plan();
-            Assert.True(OnA2().SaveAsPageSetup(document, "A2 plan").Succeeded);
+            Assert.True(OnA2().SaveAsPageSetup(document, "A2 plan", true).Succeeded);
             Assert.True(
                 new CadPlotSettings { Paper = CadPaper.Standard[4] }
-                    .SaveAsPageSetup(document, "Small")
+                    .SaveAsPageSetup(document, "Small", true)
                     .Succeeded
             );
             PageSetupManagerViewModel manager = Manager(document);
@@ -152,6 +152,38 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void TheManagerAndThePlotDialog_ListOnlyThePageSetupsOfTheirSpaceKind_AndAddKeepTheKindOfTheSpace()
+        {
+            CadDocument document = PlotPdfTests.Plan();
+            Assert.True(OnA2().SaveAsPageSetup(document, "Room", true).Succeeded);
+            Assert.True(OnA2().SaveAsPageSetup(document, "Sheet").Succeeded);
+            CadSpace layout = document.Spaces.First(s => !s.IsModel);
+
+            var inModel = new PageSetupManagerViewModel(document, document.ModelSpace, new IPlotPrinter[0]);
+            var inLayout = new PageSetupManagerViewModel(document, layout, new IPlotPrinter[0]);
+
+            Assert.Equal(new[] { "*Model*", "Room" }, inModel.Items.Select(i => i.Name).ToArray());
+            Assert.Equal(new[] { "*" + layout.Name + "*", "Sheet" }, inLayout.Items.Select(i => i.Name).ToArray());
+            inModel.Selected = inModel.Items[1];
+            Assert.True(inModel.SetCurrent().Succeeded);
+            var modelDialog = new PlotDialogViewModel(
+                document,
+                new CadPlotJob(document.ModelSpace, PlotPdfTests.AtOneToTwenty(), DisplayBox.Empty, null)
+            );
+            var layoutDialog = new PlotDialogViewModel(
+                document,
+                new CadPlotJob(layout, PlotPdfTests.AtOneToTwenty(), DisplayBox.Empty, null)
+            );
+            Assert.Equal(new[] { "<None>", "Room" }, modelDialog.PageSetups.ToArray());
+            Assert.Equal(new[] { "<None>", "Sheet" }, layoutDialog.PageSetups.ToArray());
+
+            Assert.True(modelDialog.AddPageSetup("Roof").Succeeded);
+            Assert.True(layoutDialog.AddPageSetup("Floor").Succeeded);
+            Assert.True(CadPlotSettings.PageSetupIsModel(document.Database, "Roof"));
+            Assert.False(CadPlotSettings.PageSetupIsModel(document.Database, "Floor"));
+        }
+
+        [Fact]
         public void New_AddsNothing_WhenTheNameOrThePageSetupDialogIsCancelled()
         {
             CadDocument document = PlotPdfTests.Plan();
@@ -207,7 +239,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         public void Modify_ShowsThePageSetupInTheDialog_AndWritesItBackOnOk_AsOneUndoStep()
         {
             CadDocument document = PlotPdfTests.Plan();
-            Assert.True(OnA2().SaveAsPageSetup(document, "A2 plan").Succeeded);
+            Assert.True(OnA2().SaveAsPageSetup(document, "A2 plan", true).Succeeded);
             PageSetupManagerViewModel manager = Manager(document);
             manager.Selected = manager.Items.Single(i => i.Name == "A2 plan");
             manager.ShowPageSetup = dialog =>
@@ -235,7 +267,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         public void Modify_AndNew_OfferThePrintersOfWindowsInTheirDialog()
         {
             CadDocument document = PlotPdfTests.Plan();
-            Assert.True(OnA2().SaveAsPageSetup(document, "A2 plan").Succeeded);
+            Assert.True(OnA2().SaveAsPageSetup(document, "A2 plan", true).Succeeded);
             PageSetupManagerViewModel manager = Manager(document, new FakePlotPrinter("Office printer"));
             manager.Selected = manager.Items.Single(i => i.Name == "A2 plan");
             string[] devices = null;
@@ -263,10 +295,10 @@ namespace OpenCAD2D.Wpf.UnitTest
             using (var folder = new TestFolder())
             {
                 CadDocument source = PlotPdfTests.Plan();
-                Assert.True(OnA2().SaveAsPageSetup(source, "A2 plan").Succeeded);
+                Assert.True(OnA2().SaveAsPageSetup(source, "A2 plan", true).Succeeded);
                 Assert.True(
                     new CadPlotSettings { Paper = CadPaper.Standard[4] }
-                        .SaveAsPageSetup(source, "Small")
+                        .SaveAsPageSetup(source, "Small", true)
                         .Succeeded
                 );
                 string withSetups = folder.Write("source.dxf", source.Database);
@@ -377,7 +409,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 try
                 {
                     CadDocument document = PlotPdfTests.Plan();
-                    Assert.True(OnA2().SaveAsPageSetup(document, "A2 plan").Succeeded);
+                    Assert.True(OnA2().SaveAsPageSetup(document, "A2 plan", true).Succeeded);
                     var manager = new PageSetupManagerWindow(Manager(document));
                     manager.Body.Measure(new System.Windows.Size(640, 440));
                     manager.Body.Arrange(new System.Windows.Rect(0, 0, 640, 440));
