@@ -46,43 +46,7 @@ namespace OpenCAD2D.Mcp
         ) => _session.Run("plot_pdf", true, drawing =>
             {
                 // What the plot needs is checked before the file's folder is made: a plot that is refused leaves no folder behind.
-                string space = Layout(drawing, layout);
-                DisplayBox? window = Box("box", box);
-
-                if (window.HasValue && !(window.Value.Width > Tol.EqualPoint))
-                {
-                    throw new ArgumentException(
-                        "The box is a window wider than 0.001 mm, [minX, minY, maxX, maxY]; a window of no width plots nothing, not "
-                            + string.Join(", ", box.Select(v => v.ToString("0.###", CultureInfo.InvariantCulture)))
-                            + "."
-                    );
-                }
-
-                if (window.HasValue && !(window.Value.Height > Tol.EqualPoint))
-                {
-                    throw new ArgumentException(
-                        "The box is a window higher than 0.001 mm, [minX, minY, maxX, maxY]; a window of no height plots nothing, not "
-                            + string.Join(", ", box.Select(v => v.ToString("0.###", CultureInfo.InvariantCulture)))
-                            + "."
-                    );
-                }
-
-                if (scale != null && fit)
-                {
-                    throw new ArgumentException(
-                        "Give a scale or fit, not both: a scale is how big the drawing is plotted."
-                    );
-                }
-
-                if (paper != null)
-                {
-                    CadLayouts.Paper(paper);
-                }
-
-                if (scale != null)
-                {
-                    CadLayouts.ParseScale(scale, out _, out _);
-                }
+                (string space, DisplayBox? window) = CheckPlot(drawing, layout, box, paper, scale, fit);
 
                 string full = McpKit.Target(path, ".pdf", overwrite, drawing.Path);
                 CadDocument document = McpKit.Snapshot(drawing);
@@ -103,6 +67,211 @@ namespace OpenCAD2D.Mcp
                             EntityDescriber.R(page.Area.MaxX),
                             EntityDescriber.R(page.Area.MaxY),
                         },
+                };
+            });
+
+        /// <summary>
+        /// Checks what a plot is asked for, as <c>plot_pdf</c> and each sheet of <c>publish_pdf</c> are: the layout is in the drawing, the box is a
+        /// window of some width and height, scale and fit are not both given, the sheet and the scale are ones the plotter knows.
+        /// </summary>
+        private static (string Space, DisplayBox? Window) CheckPlot(
+            IDrawingBackend drawing,
+            string layout,
+            double[] box,
+            string paper,
+            string scale,
+            bool fit
+        )
+        {
+            string space = Layout(drawing, layout);
+            DisplayBox? window = Box("box", box);
+
+            if (window.HasValue && !(window.Value.Width > Tol.EqualPoint))
+            {
+                throw new ArgumentException(
+                    "The box is a window wider than 0.001 mm, [minX, minY, maxX, maxY]; a window of no width plots nothing, not "
+                        + string.Join(", ", box.Select(v => v.ToString("0.###", CultureInfo.InvariantCulture)))
+                        + "."
+                );
+            }
+
+            if (window.HasValue && !(window.Value.Height > Tol.EqualPoint))
+            {
+                throw new ArgumentException(
+                    "The box is a window higher than 0.001 mm, [minX, minY, maxX, maxY]; a window of no height plots nothing, not "
+                        + string.Join(", ", box.Select(v => v.ToString("0.###", CultureInfo.InvariantCulture)))
+                        + "."
+                );
+            }
+
+            if (scale != null && fit)
+            {
+                throw new ArgumentException(
+                    "Give a scale or fit, not both: a scale is how big the drawing is plotted."
+                );
+            }
+
+            if (paper != null)
+            {
+                CadLayouts.Paper(paper);
+            }
+
+            if (scale != null)
+            {
+                CadLayouts.ParseScale(scale, out _, out _);
+            }
+
+            return (space, window);
+        }
+
+        /// <summary>The most sheets one <c>publish_pdf</c> takes.</summary>
+        private const int MostSheets = 100;
+
+        [WritesFile]
+        [McpServerTool(
+            Name = "publish_pdf",
+            ReadOnly = false,
+            Destructive = true,
+            Idempotent = true,
+            OpenWorld = false
+        )]
+        [Description(
+            "Plots several sheets to ONE PDF file of a page each, in the order given, as PUBLISH to a multi-sheet PDF does (1 to 100 sheets). Each sheet takes what plot_pdf takes: layout (or Model), box, paper, scale, fit, with the same meanings, and is plotted as plot_pdf plots it, a page of the size of its own sheet. Several sheets may be of one space: the frames KT-01 to KT-07 drawn side by side in one model space are seven sheets of [{\"box\": [...frame 1 with its margin...], \"scale\": \"1:100\", \"paper\": \"A3\"}, ...], each page holding only the words and lines of its own window. Every sheet is checked before any file or folder is made: a sheet that is wrong (a layout the drawing has not, a box that is no window, a scale with fit, a sheet the plotter does not list, a space with nothing to plot and no box given) refuses the whole call, in words that name the sheet by its place; a box over nothing plots a blank page, as plot_pdf does. Answers the file and, for each page, its layout, sheet size in millimetres, scale and the part of the drawing on it. An attached server plots the app's drawing as it stands, changes not saved included, in its own process; the app is not touched. Written last in a plan, as plot_pdf is. Refused with --read-only."
+        )]
+        public PublishResult PublishPdf(
+            [Description("The PDF file to write; .pdf is added where there is no extension.")] string path,
+            [Description(
+                "The sheets, one page each, in order: {layout, box, paper, scale, fit}, each as plot_pdf takes it; {} is model space as its setup has it."
+            )]
+                PublishSheet[] sheets,
+            [Description(OverwriteText)] bool overwrite = false
+        ) => _session.Run("publish_pdf", true, drawing =>
+            {
+                if (sheets == null || sheets.Length == 0)
+                {
+                    throw new ArgumentException(
+                        "Give the sheets to publish: a list of 1 to "
+                            + MostSheets
+                            + ", each {layout, box, paper, scale, fit}."
+                    );
+                }
+
+                if (sheets.Length > MostSheets)
+                {
+                    throw new ArgumentException(
+                        "A publish takes "
+                            + MostSheets
+                            + " sheets at most, not "
+                            + sheets.Length.ToString(CultureInfo.InvariantCulture)
+                            + ": publish the rest to a second file."
+                    );
+                }
+
+                // Every sheet is checked before the file's folder is made: a publish that is refused leaves no file and no folder.
+                var checkedSheets = new List<(string Space, DisplayBox? Window)>();
+
+                for (int i = 0; i < sheets.Length; i++)
+                {
+                    PublishSheet sheet = sheets[i];
+
+                    try
+                    {
+                        checkedSheets.Add(
+                            CheckPlot(drawing, sheet.Layout, sheet.Box, sheet.Paper, sheet.Scale, sheet.Fit)
+                        );
+                    }
+                    catch (ArgumentException exception)
+                    {
+                        throw new ArgumentException(
+                            "Sheet " + (i + 1).ToString(CultureInfo.InvariantCulture) + ": " + exception.Message
+                        );
+                    }
+                }
+
+                CadDocument document = McpKit.Snapshot(drawing);
+                CadRender.Prepare(document);
+
+                // The sheet list is PUBLISH's: each sheet a space of the drawing with the window, sheet and scale of its own, planned
+                // by the list and written by the writer PUBLISH writes a multi-sheet PDF with.
+                var list = new CadPublishList(document) { PdfShx = true };
+
+                for (int i = 0; i < sheets.Length; i++)
+                {
+                    PublishSheet sheet = sheets[i];
+
+                    // A layout the app deleted between the check and the snapshot is refused as the check refuses it.
+                    CadSpace space = document.Spaces.FirstOrDefault(s =>
+                        string.Equals(s.Name, checkedSheets[i].Space, StringComparison.OrdinalIgnoreCase)
+                    )
+                        ?? throw new ArgumentException(
+                            "Sheet "
+                                + (i + 1).ToString(CultureInfo.InvariantCulture)
+                                + ": the drawing has no layout named "
+                                + checkedSheets[i].Space
+                                + "."
+                        );
+                    DisplayBox? window = checkedSheets[i].Window;
+                    list.AddSheet(
+                        document,
+                        space,
+                        "Sheet " + (i + 1).ToString(CultureInfo.InvariantCulture),
+                        settings =>
+                        {
+                            // The plotter first, as plot_pdf sets it: a page setup that names a raster device is put back on the PDF one before the sheet and scale are applied.
+                            settings.UseDevice(CadPlotSettings.PdfDevice);
+                            CadPlot.Adjust(document, space, settings, sheet.Paper, sheet.Scale, sheet.Fit, window);
+                        }
+                    );
+                }
+
+                IReadOnlyList<CadPublishStep> steps = list.Plan(null);
+
+                for (int i = 0; i < steps.Count; i++)
+                {
+                    if (steps[i].Skipped != null)
+                    {
+                        // Refused before the file's folder is made: a space with nothing to plot (and no box) plots nothing.
+                        throw new ArgumentException(
+                            "Sheet " + (i + 1).ToString(CultureInfo.InvariantCulture) + ": " + steps[i].Skipped
+                        );
+                    }
+                }
+
+                string full = McpKit.Target(path, ".pdf", overwrite, drawing.Path);
+                IReadOnlyList<CadPlotPage> pages = CadPdfWriter.WritePages(
+                    full,
+                    steps.Select(s => s.Sheet.Document).ToList(),
+                    steps.Select(s => new CadPlotJob(s.Sheet.Space, s.Settings, DisplayBox.Empty, full)).ToList()
+                );
+                return new PublishResult
+                {
+                    Path = full,
+                    Bytes = new FileInfo(full).Length,
+                    Pages = pages
+                        .Select(
+                            (page, index) =>
+                                new PublishedPage
+                                {
+                                    Page = index + 1,
+                                    Layout = steps[index].Sheet.Space.Name,
+                                    Sheet = new[]
+                                    {
+                                        EntityDescriber.R(page.SheetWidth),
+                                        EntityDescriber.R(page.SheetHeight),
+                                    },
+                                    Scale = CadLayouts.ScaleText(page.Scale),
+                                    Area = page.Area.IsEmpty
+                                        ? null
+                                        : new[]
+                                        {
+                                            EntityDescriber.R(page.Area.MinX),
+                                            EntityDescriber.R(page.Area.MinY),
+                                            EntityDescriber.R(page.Area.MaxX),
+                                            EntityDescriber.R(page.Area.MaxY),
+                                        },
+                                }
+                        )
+                        .ToList(),
                 };
             });
 

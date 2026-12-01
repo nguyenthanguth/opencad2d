@@ -38,13 +38,13 @@ namespace OpenCAD2D.Mcp
             + "set_current_multileader_style, add_table_style, set_table_style, set_current_table_style. Layouts: create_layout, rename_layout, delete_layout, "
             + "set_current_layout, add_viewport, set_viewport_scale, lock_viewport, list_layouts. Blocks: define_block, "
             + "add_attribute_definition, insert_block_with_attributes, set_attribute, get_block, list_blocks. Output: render_png "
-            + "(a picture), plot_pdf, export_svg, export_json and export_graph (a page at a time), export_to_file, save_as, save. "
+            + "(a picture), plot_pdf (and publish_pdf, many sheets to one PDF), export_svg, export_json and export_graph (a page at a time), export_to_file, save_as, save. "
             + "Plans: run_plan runs many calls in one, which are one undo step. Try and go back: snapshot, reset, release_snapshot, "
             + "undo, redo. Debug: audit, dump_drawing, timings, last_errors, command_history, app_screenshot, compare_drawings, "
             + "server_status. "
             + "Undo: each tool that draws or changes the drawing is one undo step that undo takes back (run_plan's are one step in "
             + "all; run_command is the steps of its commands). Files: only save writes the drawing's own file; save_as (a copy), "
-            + "plot_pdf, export_svg, export_to_file and dump_drawing write other files, and no other tool writes a file. "
+            + "plot_pdf, publish_pdf, export_svg, export_to_file and dump_drawing write other files, and no other tool writes a file. "
             + "A call with a missing or wrongly typed argument is refused with the name of the argument and what it takes.";
 
         /// <summary>Makes the options of a server over a session: every tool of <see cref="DrawingTools"/>.</summary>
