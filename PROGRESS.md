@@ -29,7 +29,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
      U5 review DONE (U5.md: H1 Model of a new drawing plots 25.4 mm/unit not Fit; M1/M2 page setups and their
      space); U5 fixer DONE 66835aee (+ GeometryHelper fix/plotsettings-modeltype bb164030 in Lib, to merge into GH main first);
      U5 round 2 DONE d8042513 + 5c5882a8 (2.2.0 overload kept); GeometryHelper 13.17.0 = 3a087e4b on its main, NOT pushed
-     or on NuGet yet (push + publish before the next OpenCAD2D release); U5 full check running; U6 review DONE (U6.md: M1 closing several drawings switches the shown one, M2 Drawing Utilities and Sheet Set
+     or on NuGet yet (push + publish before the next OpenCAD2D release); U5 MERGED 2026-12-01; U6 review DONE (U6.md: M1 closing several drawings switches the shown one, M2 Drawing Utilities and Sheet Set
      entries missing from the application menu; L1-L7); U7 review DONE (U7.md: H1 Model annotation scale list holds only 1:1 in new drawings, M1 ORTHO/POLAR both on,
      M2 prompt options not clickable, M3 toggle menus, M4 missing status buttons; L1-L7); U8 review DONE (U8.md: H1 eight kinds show only General in Properties, M1-M4 rows missing, Layer manager acts on
      one of several chosen layers; L1-L7); U9 review DONE (U9.md: H1 eight kinds have no grips, M1 layout tab menu, M2 SPACETRANS item runs CHSPACE, M3 no
@@ -129,6 +129,9 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
         5. 3.2/3.7 run_plan's text and mcp.md say a reference also works inside an array, with the example
            "handles": ["$c1.handle", "$att1.handle"]. -> verify: a plan add_circle + add_attribute_definition +
            define_block + insert_block_with_attributes, and one add_line + array_rectangular, each one undo step.
+      Order (the maintainer 2026-12-01): finish M3, M5, M4 next, before F4-F8; then build the setup
+      (make-installer.ps1) and tell him: he installs it and tests the MCP work on the installed app. No run copy
+      any more (publish-run.sh retired; he deletes D:\OpenCAD2D-run).
       M3 pictures (branch mcp/M3, coder, after M1):
         6. 3.3 render_png and export_svg take background "white" (default, as now) or "dark" (the canvas's ground,
            colour 7 white), so yellow (2) and light grey (9) read. -> verify: pixel test of a colour-2 line on each.
@@ -206,8 +209,8 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
 - [ ] The installer on a real desktop: the icon in the Start menu, on the setup and on a `.dxf` in Explorer;
       SmartScreen's warning on the unsigned setup; an upgrade over a running app as a standard user.
 - [ ] A look at the ribbon on a real 125 % and 150 % desktop; PLOT to a real paper printer and the Windows print path.
-- [ ] The run copy: a shortcut to `D:\OpenCAD2D-run\OpenCAD2D.exe`, `OpenCAD2D.exe --register` once for the
-      `.dxf`/`.dwg` association, deleting `D:\GeometryHelper-run` when no longer wanted.
+- [ ] The run copy is retired (2026-12-01): delete `D:\OpenCAD2D-run` (the agent's delete was refused by the safety
+      check) and `D:\GeometryHelper-run`; the app is tested from the setup.
 
 ## Parked (taken up only on the maintainer's word; details in the long version and .claude/tmp/review)
 

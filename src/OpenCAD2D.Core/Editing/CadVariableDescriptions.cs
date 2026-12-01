@@ -182,7 +182,7 @@ namespace OpenCAD2D
             ["TABLEINDICATOR"] =
                 "1 draws the column letters and row numbers round a table while its cells are selected, 0 leaves them out.",
             ["SMALLTEXTBARS"] = "1 draws a text too small to read as a bar of its colour, 0 leaves such text out.",
-            ["SAVETIME"] = "The minutes between two automatic saves, 0 to 240. 0 turns them off.",
+            ["SAVETIME"] = "The minutes between two automatic saves, 0 to 600. 0 turns them off.",
             ["ISAVEBAK"] = "1 keeps the file a save replaces as a .bak copy, 0 does not.",
             ["LWDISPLAY"] = "1 draws the lineweights as their width on screen, 0 draws every line thin.",
             ["LWDEFAULT"] =

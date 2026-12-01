@@ -356,6 +356,15 @@ row has Set Current alone, being current already, and there is no page setup of 
 set to a page setup that is renamed follows the new name; one set to a page setup that is deleted keeps its settings and is set
 to none. New Page Setup, Add Page Setup, Import Page Setups and the Plot dialog put OK before Cancel and have a Help button.
 
+A page setup belongs to the kind of space it was made in, as in AutoCAD: one made in Model carries flag 1024 of group 70
+(`DxfPlotSettings.ModelType`, set by `CadPlotSettings.SaveAsPageSetup(document, name, true)`), one made in a layout does not.
+The Page Setup Manager, its New… Start with list and the Plot dialog's Page setup list show only the page setups of the kind
+of the space they are opened from (`CadPlotSettings.PageSetupNames(document, space)`), and Import… keeps the kind each page
+setup had in its drawing. Set Current is refused with `Cannot use paper space setup in model space.` or `Cannot use model tab
+setup in paper space.`, and so is a name typed at `Enter a page setup name <>:` of -PLOT, which then asks again.
+Publish keeps to it too: a sheet's Page Setup list and Import Page Setups for Publishing list the page setups of the sheet's kind, and `CadPublishList.SetPageSetup` refuses the other kind in the same words. A page setup an
+older version made in Model carries no flag 1024, so it is offered in the layouts and not in Model, as AutoCAD would read it.
+
 Add… of the Plot dialog asks Add Page Setup and keeps the dialog's settings under the name, which is then the one chosen in the
 Page setup list; a name the drawing has, or one AutoCAD refuses, is shown in red with its reason, the name box is framed in red
 and OK is greyed. Import… at the left of its footer asks a drawing as the manager's does and copies its page setups in, after
