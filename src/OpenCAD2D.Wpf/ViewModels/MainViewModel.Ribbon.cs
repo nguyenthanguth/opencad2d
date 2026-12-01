@@ -657,7 +657,10 @@ namespace OpenCAD2D.Wpf
 
             if (c.Input.Is("ON") || c.Input.Is("OFF"))
             {
-                toggle.IsOn = c.Input.Is("ON");
+                SetToggle(toggle, c.Input.Is("ON"));
+
+                // ORTHO on turns POLAR off, as AutoCAD's ORTHO does (AUTOSNAP 63 to 55).
+                TurnOffOtherOfOrthoAndPolar(toggle);
             }
         }
 

@@ -149,8 +149,10 @@ namespace OpenCAD2D.Wpf.UnitTest
                 model.Execute("GRID ON");
                 Assert.True(model.GridOn);
 
+                // ORTHO turned on took POLAR off, as AutoCAD's ORTHO does.
+                Assert.False(On("POLAR"));
                 model.Execute("POLAR");
-                model.Enter();
+                model.Execute("ON");
                 Assert.True(On("POLAR"));
 
                 model.Execute("SNAP OFF");

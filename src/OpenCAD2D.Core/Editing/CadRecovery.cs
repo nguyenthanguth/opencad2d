@@ -48,6 +48,8 @@ namespace OpenCAD2D
                 database = DxfDatabase.Recover(path, out report);
             }
 
+            // As a file opened is: a drawing of R2007 or later with no list of scales is given the default list.
+            CadAnnotationScale.EnsureList(database);
             return CadDocument.From(database, Path.GetFileName(path) + " (recovered)");
         }
 

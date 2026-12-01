@@ -106,6 +106,9 @@ namespace OpenCAD2D.Wpf
                 return null;
             }
 
+            // A template with no list of scales gives the drawing the default list, as AutoCAD 2021 reads it.
+            CadAnnotationScale.EnsureList(database);
+
             string name = NextDrawingName();
             CadDocument document = CadDocument.From(database, name);
             OpenDocument(document, name);

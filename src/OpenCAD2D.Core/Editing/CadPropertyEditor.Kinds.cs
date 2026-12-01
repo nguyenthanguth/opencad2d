@@ -17,7 +17,7 @@ namespace OpenCAD2D
         /// Steps the vertex the rows of a polyline show (Current vertex), which is no edit of the drawing and no step of undo:
         /// 3 shows the third vertex, a number past the last the last.
         /// </summary>
-        private static CadEditResult Browse(CadDocument document, List<DxfEntity> polylines, string text)
+        private static CadEditResult Browse(CadDocument document, List<DxfEntity> shapes, string text)
         {
             if (!int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int vertex) || vertex < 1)
             {
@@ -26,9 +26,9 @@ namespace OpenCAD2D
 
             int most = 1;
 
-            foreach (DxfEntity entity in polylines)
+            foreach (DxfEntity entity in shapes)
             {
-                most = Math.Max(most, ((DxfPolyline)entity).NumberOfVertices);
+                most = Math.Max(most, entity is DxfSolid ? 4 : ((DxfPolyline)entity).NumberOfVertices);
             }
 
             document.Selection.CurrentVertex = Math.Min(vertex, most);
@@ -51,6 +51,11 @@ namespace OpenCAD2D
             string notNumber = label + " is a number.";
             string notPositive = label + " is a number above nought.";
             string notNegative = label + " is a number, nought or more.";
+
+            if (Shapes(db, label, text, vertex, entity, number, v, out write, out error))
+            {
+                return true;
+            }
 
             switch (entity)
             {

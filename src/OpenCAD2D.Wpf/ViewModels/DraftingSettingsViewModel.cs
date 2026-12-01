@@ -350,11 +350,11 @@ namespace OpenCAD2D.Wpf
                 _model.SetPluginSnaps(
                     PluginSnaps.Select(r => new KeyValuePair<CadCustomSnap, bool>(r.Snap, r.IsChecked))
                 );
-                _model.Toggles.First(t => t.Name == "OSNAP").IsOn = _isSnapOn;
-                _model.Toggles.First(t => t.Name == "SNAP").IsOn = _isGridSnapOn;
-                _model.Toggles.First(t => t.Name == "GRID").IsOn = _isGridOn;
-                _model.Toggles.First(t => t.Name == "POLAR").IsOn = _isPolarOn;
-                _model.Toggles.First(t => t.Name == "OTRACK").IsOn = _isTrackingOn;
+                _model.SetToggle(_model.Toggles.First(t => t.Name == "OSNAP"), _isSnapOn);
+                _model.SetToggle(_model.Toggles.First(t => t.Name == "SNAP"), _isGridSnapOn);
+                _model.SetToggle(_model.Toggles.First(t => t.Name == "GRID"), _isGridOn);
+                _model.SetToggle(_model.Toggles.First(t => t.Name == "POLAR"), _isPolarOn);
+                _model.SetToggle(_model.Toggles.First(t => t.Name == "OTRACK"), _isTrackingOn);
                 ApplySnap(snap);
                 _model.SetPolarAngle(degrees);
                 ApplyPolar();
