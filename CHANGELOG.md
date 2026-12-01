@@ -4,6 +4,21 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Annotate > Annotation Scaling: the split reads and runs what was picked, as AutoCAD's does. After the second item was
+  picked the button still read "Add Current Scale" while it ran AIOBJECTSCALEREMOVE, so a press meant to add took the scale off
+  the objects. The item is now "Delete Current Scale", AutoCAD's word, and the button reads it and runs it until Add Current
+  Scale is picked again.
+- **FIXED.** Annotate > Text: after Single Line is picked from the Multiline Text split, the button reads "Single Line" and runs TEXT, as
+  AutoCAD's Annotate tab does (it read "Multiline Text" and ran TEXT). Home's Text split keeps its label, as AutoCAD's does.
+- **FIXED.** Annotate > Text > the Text Height box is TEXTSIZE of the drawing, as AutoCAD's box is. A height typed set only a value the
+  window kept, so the drawing still held its old $TEXTSIZE, saved it, and U did not take the height back (a height 25 typed over
+  2.5 saved $TEXTSIZE 2.5). It now sets TEXTSIZE as one step of undo, saved with the drawing, and the box follows TEXTSIZE
+  typed, undone or redone: TEXTSIZE 40 then U shows 2.5 in the box again and `(getvar "TEXTSIZE")` agrees.
+- **FIXED.** The launchers of the Text, Dimensions, Leaders and Tables panels of Annotate and of Reference on Insert are off with no
+  drawing open, as every other button of the tab is; they were on and did nothing.
+- **FIXED.** DIMARC asked "Specify arc length dimension location, or or [Mtext/Text/Angle/Partial/Leader]:"; it asks "Specify arc length
+  dimension location, or [Mtext/Text/Angle/Partial/Leader]:", as AutoCAD 2021 does.
+
 - **NEW.** The MCP tools `render_png` and `export_svg` take `background`: `white`, the default and exactly as before (colour 7
   drawn black, as on paper), or `dark`, the app canvas's own black ground with colour 7 drawn white as the canvas shows it, so
   that colour 2 (yellow) and colour 9 (light grey) read. Any other word is refused in words. `CadRenderOptions.Background` was

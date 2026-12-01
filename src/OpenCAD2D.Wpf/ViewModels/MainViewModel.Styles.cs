@@ -74,8 +74,10 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// Gets or sets the text height the box shows, the one TEXT and MTEXT offer next ("text.height" of the command line);
-        /// a text that is not a number above nought is not taken.
+        /// Gets or sets the text height the box shows, the one TEXT and MTEXT offer next ("text.height" of the command line),
+        /// as AutoCAD's box shows TEXTSIZE: a height typed is the drawing's <c>$TEXTSIZE</c> (one undo step, saved with the
+        /// drawing), and the box follows TEXTSIZE typed, undone or redone, and the drawing shown. A text that is not a number
+        /// above nought is not taken.
         /// </summary>
         public string TextHeight
         {
@@ -101,6 +103,28 @@ namespace OpenCAD2D.Wpf
                     && !double.IsInfinity(height)
                 )
                 {
+                    double old = SafeTextSize(_current.Document.Database);
+
+                    if (Math.Abs(old - height) > TextSizeStep)
+                    {
+                        SayRefused(
+                            _current.Document.ApplyEdit(
+                                "TEXTSIZE",
+                                new[]
+                                {
+                                    new CadEditRecord(
+                                        CadEditRecordKind.SettingChanged,
+                                        null,
+                                        "$TEXTSIZE",
+                                        old.ToString("R", CultureInfo.InvariantCulture),
+                                        height.ToString("R", CultureInfo.InvariantCulture)
+                                    ),
+                                },
+                                s => s.Database.Textsize = height
+                            )
+                        );
+                    }
+
                     _current.Session.Remembered["text.height"] = height;
                 }
 
@@ -345,6 +369,34 @@ namespace OpenCAD2D.Wpf
             string name = e.Name;
             _afterCommand = () => RequestStyleDialog(name);
             e.Handled = true;
+        }
+
+        /// <summary>The least difference of two text sizes the box takes for a change of TEXTSIZE.</summary>
+        private const double TextSizeStep = 1E-9;
+
+        /// <summary>
+        /// Gives the text height TEXT offers the drawing's TEXTSIZE once it has changed (typed, undone, redone, read again),
+        /// as AutoCAD's text height box follows it; while TEXTSIZE stays as it was, the height of Global settings or the last
+        /// one typed in TEXT stays.
+        /// </summary>
+        private void FollowTextSize(KnownFile file)
+        {
+            if (file.Session == null)
+            {
+                return;
+            }
+
+            double size = SafeTextSize(file.Document.Database);
+
+            if (double.IsNaN(file.TextSizeSeen) || Math.Abs(size - file.TextSizeSeen) > TextSizeStep)
+            {
+                if (!double.IsNaN(file.TextSizeSeen))
+                {
+                    file.Session.Remembered["text.height"] = size;
+                }
+
+                file.TextSizeSeen = size;
+            }
         }
 
         /// <summary>The style boxes and the image frame box read again: the drawing shown changed, or another is shown.</summary>
