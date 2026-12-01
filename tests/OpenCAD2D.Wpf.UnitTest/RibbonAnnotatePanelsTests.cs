@@ -641,10 +641,86 @@ namespace OpenCAD2D.Wpf.UnitTest
                 AssertMenu(
                     model,
                     SplitArrowOf((ButtonBase)controls[0]),
-                    new[] { new[] { "Add Current Scale", "Remove Current Scale" } },
+                    new[] { new[] { "Add Current Scale", "Delete Current Scale" } },
                     null,
                     new[] { "AIOBJECTSCALEADD", "AIOBJECTSCALEREMOVE" }
                 );
+            });
+        }
+
+        [Fact]
+        public void TheLaunchersOfAnnotateAndInsert_AreOffWithNoDrawingOpen_AndOnOnceOneIs()
+        {
+            var model = new MainViewModel();
+            var annotate = (AnnotateRibbonViewModel)model.AnnotateTab.TabContent;
+            var insert = (InsertRibbonViewModel)model.InsertTab.TabContent;
+            ICommand[] launchers =
+            {
+                annotate.TextLauncherCommand,
+                annotate.DimensionsLauncherCommand,
+                annotate.LeadersLauncherCommand,
+                annotate.TablesLauncherCommand,
+                insert.ExternalReferencesLauncherCommand,
+            };
+            int raised = 0;
+
+            foreach (ICommand launcher in launchers)
+            {
+                Assert.False(launcher.CanExecute(null));
+                launcher.CanExecuteChanged += (s, e) => raised++;
+            }
+
+            model.OpenDocument(CadDocument.From(new DxfDatabase("AC1027"), "plan.dxf"));
+
+            Assert.All(launchers, l => Assert.True(l.CanExecute(null)));
+            Assert.True(raised >= launchers.Length);
+        }
+
+        [Fact]
+        public void AnnotationScalingSplitFollowsThePick_ItsLabelAndItsCommandTogether()
+        {
+            OnTab(AnnotateTab, Full, (model, workspace, strip) =>
+            {
+                RibbonPanel scaling = Panel(strip, "Annotation Scaling");
+                var main = (Button)BodyControls(scaling)[0];
+                List<MenuItem> items = MenuOf(SplitArrowOf(main));
+
+                Pick(items[1]);
+                model.Escape();
+
+                // AutoCAD's own split reads "Delete Current Scale" once that is picked, and runs what it reads.
+                Assert.Equal("deletecurrentscale", Compact((string)main.Content));
+                Assert.Equal("AIOBJECTSCALEREMOVE", main.CommandParameter);
+
+                Pick(items[0]);
+                model.Escape();
+
+                Assert.Equal("addcurrentscale", Compact((string)main.Content));
+                Assert.Equal("AIOBJECTSCALEADD", main.CommandParameter);
+            });
+        }
+
+        [Fact]
+        public void TheMultilineTextSplitOfAnnotateFollowsThePick_ItsLabelAndItsCommandTogether()
+        {
+            OnTab(AnnotateTab, Full, (model, workspace, strip) =>
+            {
+                RibbonPanel text = Panel(strip, "Text");
+                var main = (Button)BodyControls(text).OfType<ButtonBase>().First(b => CommandWord(b) == "MTEXT");
+                List<MenuItem> items = MenuOf(SplitArrowOf(main));
+
+                Pick(items[1]);
+                model.Escape();
+
+                // AutoCAD's Annotate split reads "Single Line" once that is picked, and runs TEXT.
+                Assert.Equal("singleline", Compact((string)main.Content));
+                Assert.Equal("TEXT", main.CommandParameter);
+
+                Pick(items[0]);
+                model.Escape();
+
+                Assert.Equal("multilinetext", Compact((string)main.Content));
+                Assert.Equal("MTEXT", main.CommandParameter);
             });
         }
 

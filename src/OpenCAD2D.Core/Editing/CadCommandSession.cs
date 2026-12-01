@@ -1460,9 +1460,10 @@ namespace OpenCAD2D
         internal string RevCloudArcStyle { get; set; } = "Normal";
 
         /// <summary>
-        /// Gets the values the commands remember from one run to the next, by name, as TEXT the height last typed
-        /// ("text.height"); a host sets a default here, as Global settings sets the text height of TEXT and MTEXT, their width
-        /// factor ("text.widthFactor") and the height of the text of the dimensions DIM* makes ("dim.text.height").
+        /// Gets the values the commands remember from one run to the next, by name, as TEXT the angle last typed
+        /// ("text.rotation"); a host sets a default here, as Global settings sets the width factor of TEXT and MTEXT
+        /// ("text.widthFactor") and the height of the text of the dimensions DIM* makes ("dim.text.height"). The height of TEXT
+        /// and MTEXT is not here: it is the drawing's <c>$TEXTSIZE</c>.
         /// </summary>
         public Dictionary<string, double> Remembered { get; } =
             new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);

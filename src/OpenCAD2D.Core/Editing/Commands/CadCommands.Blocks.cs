@@ -2302,7 +2302,7 @@ namespace OpenCAD2D
         private static double AttributeHeight(CadCommandContext c, string style)
         {
             DxfTextStyleTableRecord record = StyleRecord(c, style);
-            return record != null && record.TextSize > 0.0 ? record.TextSize : c.Remembered("text.height", TextSize(c));
+            return record != null && record.TextSize > 0.0 ? record.TextSize : TextSize(c);
         }
 
         /// <summary>
@@ -2632,7 +2632,7 @@ namespace OpenCAD2D
                     MakeAnnotative(s.Database, definition);
                 }
             });
-            c.Remember("text.height", request.Height);
+            SetTextSizeTyped(c, request.Height);
         }
 
         /// <summary>

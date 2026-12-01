@@ -33,7 +33,15 @@ namespace OpenCAD2D.Wpf
                 IsGalleryOpen = false;
                 model.OpenBlocksPalette(p as string);
             });
-            ExternalReferencesLauncherCommand = new DelegateCommand(_ => model.ToggleExternalReferences());
+            var externalReferences = new DelegateCommand(_ => model.ToggleExternalReferences(), _ => model.HasDocument);
+            model.PropertyChanged += (s, e) =>
+            {
+                if (e.PropertyName == nameof(MainViewModel.HasDocument))
+                {
+                    externalReferences.RaiseCanExecuteChanged();
+                }
+            };
+            ExternalReferencesLauncherCommand = externalReferences;
         }
 
         /// <summary>Gets the window's view model, whose commands the buttons run.</summary>
@@ -132,7 +140,18 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the command of the launcher of Tables: TABLESTYLE, the Table Style dialog.</summary>
         public ICommand TablesLauncherCommand { get; }
 
-        private ICommand Launcher(string command) => new DelegateCommand(_ => Model.StartCommand(command));
+        private ICommand Launcher(string command)
+        {
+            var launcher = new DelegateCommand(_ => Model.StartCommand(command), _ => Model.HasDocument);
+            Model.PropertyChanged += (s, e) =>
+            {
+                if (e.PropertyName == nameof(MainViewModel.HasDocument))
+                {
+                    launcher.RaiseCanExecuteChanged();
+                }
+            };
+            return launcher;
+        }
     }
 
     /// <summary>

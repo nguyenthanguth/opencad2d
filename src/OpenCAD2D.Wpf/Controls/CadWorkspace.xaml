@@ -3051,7 +3051,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                                     Header="Single Line"
                                                     Tag="{StaticResource GhIconText.Color}"
                                                     Click="OnSplitChoice"
-                                                    AutomationProperties.Name="Multiline&#10;Text"
+                                                    AutomationProperties.Name="Single&#10;Line"
                                                     Command="{Binding Model.StartCommandCommand}"
                                                     CommandParameter="TEXT"
                                                     ToolTip="Single Line Text (TEXT)"
@@ -3805,7 +3805,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                         ContentTemplate="{StaticResource BigSplitLabelInline}"
                                         IsEnabled="{Binding Model.HasDocument}"
                                         Click="OnRibbonMenu"
-                                        ToolTip="Add Current Scale, Remove Current Scale"
+                                        ToolTip="Add Current Scale, Delete Current Scale"
                                     >
                                         <Button.ContextMenu>
                                             <ContextMenu
@@ -3824,13 +3824,13 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                                 />
                                                 <MenuItem
                                                     Style="{StaticResource GhMenuItem}"
-                                                    Header="Remove Current Scale"
+                                                    Header="Delete Current Scale"
                                                     Tag="{StaticResource GhIconAnnoScaleDelete.Color}"
                                                     Click="OnSplitChoice"
-                                                    AutomationProperties.Name="Add Current&#10;Scale"
+                                                    AutomationProperties.Name="Delete Current&#10;Scale"
                                                     Command="{Binding Model.StartCommandCommand}"
                                                     CommandParameter="AIOBJECTSCALEREMOVE"
-                                                    ToolTip="Remove Current Scale (AIOBJECTSCALEREMOVE)"
+                                                    ToolTip="Delete Current Scale (AIOBJECTSCALEREMOVE)"
                                                 />
                                             </ContextMenu>
                                         </Button.ContextMenu>

@@ -4,6 +4,27 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Annotate > Annotation Scaling: the split reads and runs what was picked, as AutoCAD's does. After the second item was
+  picked the button still read "Add Current Scale" while it ran AIOBJECTSCALEREMOVE, so a press meant to add took the scale off
+  the objects. The item is now "Delete Current Scale", AutoCAD's word, and the button reads it and runs it until Add Current
+  Scale is picked again.
+- **FIXED.** Annotate > Text: after Single Line is picked from the Multiline Text split, the button reads "Single Line" and runs TEXT, as
+  AutoCAD's Annotate tab does (it read "Multiline Text" and ran TEXT). Home's Text split keeps its label, as AutoCAD's does.
+- **FIXED.** The text height is the drawing's `$TEXTSIZE`, for every host, as AutoCAD's is. TEXT and MTEXT offered a height the
+  session kept apart from the drawing (one the Annotate > Text > Text Height box set, or Global settings gave), so the box did
+  not set the drawing's TEXTSIZE, U did not take a height back, `(getvar "TEXTSIZE")` and the TEXT prompt could disagree with
+  the drawing (TEXTSIZE 40 then U left both at 40 while the drawing held 2.5), and TEXTSIZE 2.5 typed in a drawing of 0.2 wrote
+  nothing when 2.5 was the height TEXT had last offered. TEXT, MTEXT, ATTDEF and FIELD now offer the drawing's TEXTSIZE, a
+  height typed in them sets it, and TEXTSIZE typed is compared with the drawing's own value.
+- **CHANGED.** The Text Height box of Annotate > Text reads the drawing's TEXTSIZE (so it shows the drawing's height on open and
+  follows TEXTSIZE typed, undone, redone and the drawing shown) and writes it as one undo step, saved with the drawing, only
+  where the height differs: Enter on a box left as it was writes nothing, so 2.55555 is not rounded to the 2.5556 shown. It
+  changes nothing while a command runs, as the edit would join the command's undo step. The text height of Global settings is
+  now the TEXTSIZE of a new drawing made from the built-in metric template, not a height given to every drawing open.
+- **FIXED.** The launchers of the Text, Dimensions, Leaders and Tables panels of Annotate and of Reference on Insert are off with no
+  drawing open, as every other button of the tab is; they were on and did nothing.
+- **FIXED.** DIMARC asked "Specify arc length dimension location, or or [Mtext/Text/Angle/Partial/Leader]:"; it asks "Specify arc length
+  dimension location, or [Mtext/Text/Angle/Partial/Leader]:", as AutoCAD 2021 does.
 - **CHANGED.** `CadDimStyleEditor.Override` with no dimension among the handles no longer refuses ("Select the dimensions to override
   first..."): it writes the variables into the drawing's dimension variables as overrides of the current style, which the dimensions
   drawn next take (the style itself is kept). With dimensions it writes into them as before.
