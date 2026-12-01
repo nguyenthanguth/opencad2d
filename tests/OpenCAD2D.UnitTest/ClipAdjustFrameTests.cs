@@ -287,7 +287,9 @@ namespace OpenCAD2D.UnitTest
             string text = document.Database.ToText();
 
             Run(session, "PDFOSNAP", "0");
+            Assert.Equal(CadEditRecordKind.SettingChanged, Assert.Single(document.NextUndo.Records).Kind);
             Run(session, "PDFFRAME", "0");
+            Assert.Equal(CadEditRecordKind.SettingChanged, Assert.Single(document.NextUndo.Records).Kind);
 
             Assert.Equal(text, document.Database.ToText());
             Assert.True(document.Undo());
@@ -323,6 +325,26 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("CLIP", document.NextUndo.Name);
             Assert.True(document.Undo());
             Assert.False(Entity<DxfViewport>(document, handle).NonRectClipOn);
+        }
+
+        [Fact]
+        public void PdfOsnapAndPdfFrame_InOneGroupWithALine_AreBothPutBackByOneU()
+        {
+            CadDocument document = Room(out CadCommandSession session, out _, out _, out _, out _);
+            int count = document.Database.ModelSpace.Count();
+
+            Run(session, "UNDO", "BE");
+            Run(session, "PDFOSNAP", "0");
+            Run(session, "PDFFRAME", "0");
+            Run(session, "LINE", "0,0", "10,0", Enter);
+            Run(session, "UNDO", "E");
+            Assert.Equal(count + 1, document.Database.ModelSpace.Count());
+
+            Run(session, "U");
+
+            Assert.Equal(count, document.Database.ModelSpace.Count());
+            Assert.True(document.PdfOsnap);
+            Assert.Equal(1, document.PdfFrame);
         }
 
         [Fact]
