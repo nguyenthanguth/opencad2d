@@ -22,6 +22,18 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   ended the LINE with `*Cancel*`. A SCRIPT called inside a script replaces it, as AutoCAD's does, and a chain of more than 100
   scripts, a script that calls itself among them, stops with "Script stopped: more than 100 scripts, one calling the next."
   Before, a script that called itself nested without end and closed the app with a stack overflow.
+- **FIXED.** An ellipse, an elliptical arc, a point, an xline, a ray, a 2D solid, a leader, a multileader and a wipeout have grips,
+  as in AutoCAD 2021, and can be grip-edited in all five modes (Stretch, Move, Rotate, Scale, Mirror), each edit one undo
+  step and Esc leaving the drawing as it was. An ellipse has its centre and the ends of its axes (an arc also its start and end):
+  the grip at (200, 0) of the ellipse (0, 0) to (200, 0), the other axis 50, dragged to (250, 0) makes the major radius 150,
+  the centre staying. A point has one grip; an xline has its base point and a grip each side of it that turns it; a ray its
+  start and one that turns it; a solid a grip on each corner; a leader on each vertex; a wipeout on each corner of its
+  polygon; a multileader on each leader line's vertices, its landing, the end of the landing and the words. Before, none of
+  them had a grip, so a point or an xline could be changed only by MOVE and ROTATE and an ellipse's axes only by redrawing it.
+  The hover menus of the multileader's landing (Lengthen Landing, Add Leader, Remove Leader) are not built.
+- **FIXED.** The right-click Default menu's Convert PS to MS / Convert MS to PS is grey, "Not built yet.", as SteeringWheels is.
+  It started CHSPACE and moved objects between the spaces; AutoCAD's item runs SPACETRANS, which converts a length between
+  model and paper units and which is not built.
 - **FIXED.** The annotation scale list of the Model tab held 1:1 alone in every new drawing (NEW, the shipped `OpenCAD2D-mm.dwt`, a
   DXF read with no ACAD_SCALELIST), and `CANNOSCALE 1:50` was refused. A drawing now always has a list, as in AutoCAD 2021: the 17
   metric scales 1:1 to 100:1 (1:1, 1:2, 1:4, 1:5, 1:8, 1:10, 1:16, 1:20, 1:30, 1:40, 1:50, 1:100, 2:1, 4:1, 8:1, 10:1, 100:1), or

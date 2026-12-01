@@ -33,7 +33,11 @@ namespace OpenCAD2D
 
             foreach (KeyValuePair<string, int> grip in hot)
             {
-                origins.Add(CadGrips.Shown(c.Document, c.Document.FindEntity(grip.Key))[grip.Value].Point);
+                origins.Add(
+                    CadGrips
+                        .ShownAt(c.Document, c.Document.FindEntity(grip.Key), c.Session.GripUnitsPerPixel)[grip.Value]
+                        .Point
+                );
             }
 
             GeoPoint2 basePoint = origins[0];

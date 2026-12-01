@@ -237,6 +237,12 @@ namespace OpenCAD2D
         /// </summary>
         public double PickAperture { get; set; } = 3.0;
 
+        /// <summary>
+        /// Gets or sets the drawing units to one pixel of the view the canvas shows, which the grips of an xline and a ray stand
+        /// off their base point by (see <see cref="CadGrips.OfAt"/>); nought, where no view is known.
+        /// </summary>
+        internal double GripUnitsPerPixel { get; set; }
+
         /// <summary>Gets or sets the tolerance of the commands' checks, as whether two points given are one; <see cref="GeometryHelper.Tolerance.Default"/> until set.</summary>
         public Tolerance Tolerance { get; set; } = Tolerance.Default;
 
@@ -516,7 +522,7 @@ namespace OpenCAD2D
                 if (
                     entity != null
                     && grip.Value >= 0
-                    && grip.Value < CadGrips.Shown(Document, entity).Count
+                    && grip.Value < CadGrips.ShownAt(Document, entity, GripUnitsPerPixel).Count
                     && !hot.Contains(grip)
                 )
                 {

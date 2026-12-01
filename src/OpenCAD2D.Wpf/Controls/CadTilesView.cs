@@ -345,9 +345,9 @@ namespace OpenCAD2D.Wpf
             int made = PicturesMade;
             long began = Stopwatch.GetTimestamp();
 
-            // The selection's grips, found once for every tile, drawn in each over its picture.
+            // The selection's grips, found for each tile (an xline's stand a number of pixels off its base point, which a tile's
+            // zoom changes), drawn in it over its picture.
             _gripsDrawn = GripsKey();
-            List<KeyValuePair<string, CadGrip>> grips = GripsShown ? Grips() : null;
 
             foreach (CadTiledViewport tile in tiles.Tiles.Skip(1))
             {
@@ -359,7 +359,12 @@ namespace OpenCAD2D.Wpf
                 }
 
                 dc.DrawImage(Picture(tile, rect), rect);
-                DrawGrips(dc, tile, rect, grips);
+                DrawGrips(
+                    dc,
+                    tile,
+                    rect,
+                    GripsShown ? Grips(tile.Height > 0.0 ? tile.Height / rect.Height : 0.0) : null
+                );
                 dc.DrawText(
                     new FormattedText(
                         MainViewModel.TileViewportLabel,
@@ -386,11 +391,11 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>The grips of what is highlighted (the selection), as the canvas finds them for it: the first 100 entities in the order of their handles.</summary>
-        private List<KeyValuePair<string, CadGrip>> Grips()
+        private List<KeyValuePair<string, CadGrip>> Grips(double unitsPerPixel)
         {
             var handles = new List<string>(_options.Selected);
             handles.Sort(StringComparer.OrdinalIgnoreCase);
-            return CadCanvas.ShownGrips(_model.Document, handles);
+            return CadCanvas.ShownGrips(_model.Document, handles, unitsPerPixel);
         }
 
         /// <summary>
