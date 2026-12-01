@@ -13,9 +13,9 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   polygon; a multileader on each leader line's vertices, its landing, the end of the landing and the words. Before, none of
   them had a grip, so a point or an xline could be changed only by MOVE and ROTATE and an ellipse's axes only by redrawing it.
   The hover menus of the multileader's landing (Lengthen Landing, Add Leader, Remove Leader) are not built.
-- **FIXED.** The right-click Default menu no longer has Convert PS to MS / Convert MS to PS, which started CHSPACE and moved
-  objects between the spaces; AutoCAD's item runs SPACETRANS, which converts a length between model and paper units and which
-  is not built, and a thing not built has no item.
+- **FIXED.** The right-click Default menu's Convert PS to MS / Convert MS to PS is grey, "Not built yet.", as SteeringWheels is.
+  It started CHSPACE and moved objects between the spaces; AutoCAD's item runs SPACETRANS, which converts a length between
+  model and paper units and which is not built.
 - **NEW.** The MCP tool `publish_pdf(path, sheets, overwrite)` writes several sheets to one PDF of a page each, in the order given,
   as PUBLISH to a multi-sheet PDF does. Each sheet takes what `plot_pdf` takes (`layout`, `box`, `paper`, `scale`, `fit`), and
   several sheets may be of one space: the seven frames KT-01 to KT-07 drawn side by side in one model space are one PDF of seven

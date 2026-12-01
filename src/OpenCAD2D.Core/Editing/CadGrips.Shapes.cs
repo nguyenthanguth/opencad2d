@@ -13,9 +13,16 @@ namespace OpenCAD2D
     public static partial class CadGrips
     {
         // How far from the base point of an xline or a ray the grip that turns it stands, along it: the line has no end to put it
-        // at, and the grips (which know no view) cannot follow the zoom, so it is a distance a drawing in millimetres shows apart
-        // from the base point at the zooms a plan is drawn at.
+        // at, so as AutoCAD's view-dependent grips it stands a fixed number of pixels off, where the view is known, and where it
+        // is not (a caller with no view) 100 drawing units.
+        internal const double DirectionGripPixels = 60.0;
+
         private const double DirectionGripDistance = 100.0;
+
+        private static double DirectionReach(double unitsPerPixel) =>
+            unitsPerPixel > 0.0 && !double.IsInfinity(unitsPerPixel)
+                ? DirectionGripPixels * unitsPerPixel
+                : DirectionGripDistance;
 
         private const double Turn = 2.0 * Math.PI;
 
@@ -58,6 +65,7 @@ namespace OpenCAD2D
             GeoPoint3 basePoint,
             GeoVector3 direction,
             bool bothWays,
+            double reach,
             Action<CadGripKind, double, double> add
         )
         {
@@ -68,19 +76,11 @@ namespace OpenCAD2D
                 return;
             }
 
-            add(
-                CadGripKind.End,
-                basePoint.X + along.X * DirectionGripDistance,
-                basePoint.Y + along.Y * DirectionGripDistance
-            );
+            add(CadGripKind.End, basePoint.X + along.X * reach, basePoint.Y + along.Y * reach);
 
             if (bothWays)
             {
-                add(
-                    CadGripKind.End,
-                    basePoint.X - along.X * DirectionGripDistance,
-                    basePoint.Y - along.Y * DirectionGripDistance
-                );
+                add(CadGripKind.End, basePoint.X - along.X * reach, basePoint.Y - along.Y * reach);
             }
         }
 
@@ -182,11 +182,11 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// An axis grip of an ellipse dragged: that axis takes the way and the length of the point from the centre, as a
-        /// quadrant gives a circle its radius, the other axis keeping its length and standing square to it, so that the ellipse
-        /// turns about its centre as it is resized; one stretched past the other's length becomes the major axis. The grip at
-        /// (200, 0) of the ellipse (0, 0) to (200, 0), the other axis 50, dragged to (250, 0) makes the major radius 150. An
-        /// end of an elliptical arc goes to the angle of the point from the centre, the other end and the ellipse kept.
+        /// An axis grip of an ellipse dragged: that axis takes the distance of the point from the centre as its length and keeps
+        /// its way, as a quadrant gives a circle its radius, the other axis as it was; one stretched past the other's length
+        /// becomes the major axis. The grip at (200, 0) of the ellipse about (100, 0) with radii 100 and 50, dragged to (250, 0)
+        /// or to (100, 150), makes the major radius 150 along x. An end of an elliptical arc goes to the angle of the point from
+        /// the centre, the other end and the ellipse kept.
         /// </summary>
         private static CadEditResult DragEllipse(
             CadDocument document,
@@ -235,11 +235,10 @@ namespace OpenCAD2D
                 });
             }
 
-            // The dragged axis follows the point; the one end of the pair it is the far side of is reached from the other way.
-            GeoVector3 toward = gripIndex <= 2 ? d : d.Negate();
-            GeoVector3 u = toward.Divide(r);
+            // The dragged axis keeps its way and takes the distance of the point from the centre as its length, as a quadrant
+            // gives a circle its radius; the other axis is as it was.
             bool majorGrip = gripIndex == 1 || gripIndex == 3;
-            GeoVector3 along = majorGrip ? u : u.CrossProduct(normal);
+            GeoVector3 along = major.Divide(a);
             double alongRadius = majorGrip ? r : a;
             double acrossRadius = majorGrip ? b : r;
 

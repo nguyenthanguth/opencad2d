@@ -4421,18 +4421,19 @@ and its place; `document.GripDrag(handle, index, point)` drags one, as one undo 
 | angular DIMENSION | the vertex and the two line points (an angle between two lines: the ends of both lines), the arc, the words | a point measures anew; the arc runs through the point |
 | ordinate DIMENSION | the feature, the leader's end | moves that point |
 | dynamic INSERT | its custom grips, then the insertion point | a linear arrow sets the distance along its parameter, a rotation circle the angle about its base, a point, polar or XY square its values (an XY corner the one of its axes the end gives); a flip arrow clicked flips; a visibility, lookup or block table triangle clicked lists its values |
-| ELLIPSE | the centre, then the ends of the major axis, the minor axis, the major axis opposite and the minor axis opposite (a circle's quadrants in turn); an elliptical arc also its start and its end | the centre moves it; an axis end sets that axis to the distance and way of the point from the centre, the other axis keeping its length and standing square to it, so the ellipse turns about its centre (one stretched past the other becomes the major axis, an arc keeping its ends' eccentric angles); an end of an arc takes the angle of the point from the centre |
+| ELLIPSE | the centre, then the ends of the major axis, the minor axis, the major axis opposite and the minor axis opposite (a circle's quadrants in turn); an elliptical arc also its start and its end | the centre moves it; an axis end sets that axis's length to the distance of the point from the centre, its way and the other axis kept, as a circle's quadrant sets its radius (one stretched past the other becomes the major axis, an arc keeping its ends' eccentric angles); an end of an arc takes the angle of the point from the centre |
 | POINT | its place | moves it |
-| XLINE | the base point, then one grip each side of it along the line, 100 from it | the base point moves the line; either other turns it about the base point to run through the point |
-| RAY | the start, then one grip along it, 100 from the start | the start moves it; the other turns it about the start |
+| XLINE | the base point, then one grip each side of it along the line, 60 pixels from it | the base point moves the line; either other turns it about the base point to run through the point |
+| RAY | the start, then one grip along it, 60 pixels from it | the start moves it; the other turns it about the start |
 | 2D SOLID | each corner (three for a triangle) | a corner moves, its height kept; a triangle's third corner takes the fourth with it |
 | LEADER | each vertex | a vertex moves, the others and the annotation staying |
 | MULTILEADER | for each leader the own vertices of its lines (the arrowhead first), the landing (where its lines end), the far end of the landing where one is drawn; then the words' location or the block's position | a vertex or the landing moves, the library carrying the lines' ends, the words and the other landings as AutoCAD 2021 does (`DxfMLeader.SetVertex`); the far end of a landing and the words move the content and the landings by the way dragged, the leader lines' own vertices staying |
 | WIPEOUT | each corner of its polygon | a corner moves, the polygon written anew in the frame; a rectangular boundary becomes a polygon of four corners |
 | anything else | none | |
 
-The grips of the xline and the ray stand 100 from the base point, since the line has no end to put them at and a grip
-knows no view. The grips of the multileader are those AutoCAD 2021 shows (the arrowhead, the landing's two ends, the words);
+The grips of the xline and the ray stand 60 pixels from the base point as the canvas shows the line (100 drawing units
+where a caller has no view, as `CadGrips.Of(entity)` gives them), since the line has no end to put them at; zooming moves
+them, and where grips are under the cursor together the nearest is the one it is on. The grips of the multileader are those AutoCAD 2021 shows (the arrowhead, the landing's two ends, the words);
 the order of the grips is the presenter's. Their hover menus are not built: the multileader landing's Lengthen Landing, Add
 Leader and Remove Leader, and the vertex items of its leader lines.
 

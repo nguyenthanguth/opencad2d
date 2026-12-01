@@ -24,7 +24,7 @@ namespace OpenCAD2D.Wpf
         /// <para>
         /// The Default menu: Repeat and the command run last (once one has run), Clipboard (Cut, Copy, Copy with Base Point,
         /// Paste, Paste as Block, Paste to Original Coordinates), Isolate, Undo, Redo, Pan, Zoom, SteeringWheels,
-        /// Quick Select..., QuickCalc, Find... and Options.... The Edit menu: Repeat, the items of
+        /// Convert PS to MS (Convert MS to PS on the paper; grey, its SPACETRANS is not built), Quick Select..., QuickCalc, Find... and Options.... The Edit menu: Repeat, the items of
         /// the object menu AutoCAD merges in for the objects selected (Edit... for one text, Polyline for one polyline, Size
         /// Columns Equally and the rest for one table, Display Locked for viewports; none for objects of more than one kind),
         /// Clipboard, Isolate, Erase, Move, Copy Selection, Scale, Rotate, Draw Order, Group, Add Selected, Select Similar,
@@ -72,6 +72,10 @@ namespace OpenCAD2D.Wpf
         /// <summary>AutoCAD's Default menu (POP501), with nothing selected and no command running.</summary>
         private List<CadMenuItemViewModel> DefaultMenu(CadCommandSession session)
         {
+            CadDocument document = _current.Document;
+
+            // AutoCAD names the item by the space that is current: on the paper of a layout, model space to paper space.
+            bool paper = !document.CurrentSpace.IsModel && document.ActiveViewport == null;
             List<CadMenuItemViewModel> items = RepeatItems(session);
             items.Add(ClipboardMenu());
             items.Add(CadMenuItemViewModel.Separator());
@@ -83,6 +87,9 @@ namespace OpenCAD2D.Wpf
             items.Add(MenuCommand("Zoom", "ZOOM", 'Z'));
             items.Add(NotBuilt("SteeringWheels"));
             items.Add(CadMenuItemViewModel.Separator());
+
+            // AutoCAD's item runs SPACETRANS, which is not built; CHSPACE, which moves objects, is not what it does.
+            items.Add(NotBuilt(paper ? "Convert MS to PS" : "Convert PS to MS", 'v'));
             items.Add(MenuCommand("Quick Select...", "QSELECT", 'Q'));
             items.Add(MenuCommand("QuickCalc", "QUICKCALC"));
             items.Add(MenuCommand("Find...", "FIND", 'F'));

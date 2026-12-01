@@ -121,7 +121,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void TheOppositeMajorGripAndTheMinorGrips_ChangeTheirOwnAxis_AndAGripPulledRoundTurnsTheEllipse()
+        public void TheOppositeMajorGripAndTheMinorGrips_ChangeTheirOwnAxis_AndAGripPulledAcrossKeepsItsAxisWay()
         {
             CadDocument document = Blank();
             string handle = Add(document, WholeEllipse());
@@ -136,11 +136,12 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(120.0, ellipse.MajorRadius, 9);
             Assert.Equal(80.0, ellipse.MinorRadius, 9);
 
-            // The major grip, now at (220, 0), pulled up to (100, 120): the major axis runs along y, 120 long.
-            Run(Hot(document, handle, 1), P(100, 120));
+            // The major grip, now at (220, 0), pulled up to (100, 150): only the length is taken, 150, the axis staying along x.
+            Run(Hot(document, handle, 1), P(100, 150));
             ellipse = Entity<DxfEllipse>(document, handle);
-            Near(new GeoPoint3(0, 120, 0), new GeoPoint3(ellipse.MajorAxis.X, ellipse.MajorAxis.Y, 0.0));
+            Near(new GeoPoint3(150, 0, 0), new GeoPoint3(ellipse.MajorAxis.X, ellipse.MajorAxis.Y, 0.0));
             Assert.Equal(80.0, ellipse.MinorRadius, 9);
+            Near(new GeoPoint3(100, 0, 0), ellipse.Center);
         }
 
         [Fact]
@@ -264,7 +265,9 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = Blank();
             string handle = Add(document, Xline(0, 0, 1, 0));
 
-            Assert.False(document.GripDrag(handle, 1, P(0, 0)).Succeeded);
+            CadEditResult refused = document.GripDrag(handle, 1, P(0, 0));
+            Assert.False(refused.Succeeded);
+            Assert.Equal("A direction needs a point apart from the base point.", refused.Message);
             DxfXline unchanged = Entity<DxfXline>(document, handle);
             Near(new GeoPoint3(1, 0, 0), new GeoPoint3(unchanged.UnitDir.X, unchanged.UnitDir.Y, 0));
             Assert.False(document.CanUndo);
@@ -364,6 +367,67 @@ namespace OpenCAD2D.UnitTest
 
         #endregion
 
+        [Fact]
+        public void TheStartOfAnEllipticalArcStretched_TakesTheAngleOfThePoint_TheEndKept()
+        {
+            CadDocument document = Blank();
+            var arc = new DxfEllipse(new GeoPoint3(100, 0, 0), Up, new GeoVector3(100, 0, 0), 0.5, 0.0, Math.PI / 2.0);
+            string handle = Add(document, arc);
+
+            // The start at (200, 0) stretched to (100, -50), straight below the centre: 270 degrees.
+            Run(Hot(document, handle, 5), P(100, -50));
+
+            DxfEllipse ellipse = Entity<DxfEllipse>(document, handle);
+            Assert.Equal(1.5 * Math.PI, ellipse.StartAngle, 9);
+            Assert.Equal(Math.PI / 2.0, ellipse.EndAngle, 9);
+            Assert.Equal(0.5, ellipse.RadiusRatio, 9);
+            Assert.Equal("GRIP", document.NextUndo.Name);
+        }
+
+        [Fact]
+        public void AnEllipseOrAnEntityNotInThePlan_HasNoGrips()
+        {
+            CadDocument document = Blank();
+            var tilted = new DxfWipeout();
+            tilted.SetFrom(new[] { P(0, 0), P(40, 0), P(40, 20), P(0, 20), P(0, 0) }, Up);
+            tilted.TransformBy(GeoTransform3.RotationX(Math.PI / 2.0));
+            string wipeout = Add(document, tilted);
+            Assert.Empty(CadGrips.Of(document.FindEntity(wipeout)));
+            Assert.False(document.GripDrag(wipeout, 0, P(5, 5)).Succeeded);
+
+            CadDocument leaders = LeaderDrawing(out string leader);
+            Entity<DxfLeader>(leaders, leader).TransformBy(GeoTransform3.RotationX(Math.PI / 2.0));
+            Assert.Empty(CadGrips.Of(leaders.FindEntity(leader)));
+
+            CadDocument multi = MLeaderDrawing(out string mleader);
+            Entity<DxfMLeader>(multi, mleader).TransformBy(GeoTransform3.RotationX(Math.PI / 2.0));
+            Assert.Empty(CadGrips.Of(multi.FindEntity(mleader)));
+        }
+
+        [Fact]
+        public void TheGripsOfAnXlineAndARay_StandSixtyPixelsOffTheBasePoint_WhereTheViewIsKnown()
+        {
+            CadDocument document = Blank();
+            string xline = Add(document, Xline(0, 0, 1, 0));
+            string ray = Add(
+                document,
+                new DxfRay { BasePoint = new GeoPoint3(10, 10, 0), UnitDir = new GeoVector3(0, 1, 0) }
+            );
+
+            // 2 drawing units to a pixel, then 0.05: 120 and 3 units off the base point; 100 with no view.
+            foreach (double unit in new[] { 2.0, 0.05 })
+            {
+                IReadOnlyList<CadGrip> grips = CadGrips.OfAt(document.FindEntity(xline), unit);
+                Assert.Equal(60.0 * unit, grips[1].Point.X, 9);
+                Assert.Equal(-60.0 * unit, grips[2].Point.X, 9);
+                IReadOnlyList<CadGrip> rays = CadGrips.ShownAt(document, document.FindEntity(ray), unit);
+                Near(P(10, 10 + 60.0 * unit), rays[1].Point);
+            }
+
+            Assert.Equal(100.0, CadGrips.Of(document.FindEntity(xline))[1].Point.X, 9);
+            Assert.Equal(100.0, CadGrips.OfAt(document.FindEntity(xline), 0.0)[1].Point.X, 9);
+        }
+
         #region Multileader
 
         private static CadDocument MLeaderDrawing(out string handle)
@@ -410,6 +474,36 @@ namespace OpenCAD2D.UnitTest
                 mleader.GetFirstVertex(mleader.GetLeaderLineIndexes(mleader.GetLeaderIndexes()[0])[0])
             );
             Near(P(45, 30), CadGrips.Of(mleader)[1].Point, 1E-6);
+        }
+
+        [Fact]
+        public void TheLandingAndTheLandingsEndOfAMultileaderStretched_MoveAsTheLibraryMovesThem()
+        {
+            CadDocument document = MLeaderDrawing(out string handle);
+            DxfMLeader before = Entity<DxfMLeader>(document, handle);
+            IReadOnlyList<CadGrip> grips = CadGrips.Of(before);
+            GeoPoint3 wasText = before.TextLocation;
+            GeoPoint2 landing = grips[1].Point;
+            GeoPoint2 landingEnd = grips[2].Point;
+
+            // The landing at (30, 20) to (35, 25): the lines' ends go there; the arrowhead stays.
+            Run(Hot(document, handle, 1), P(35, 25));
+            IReadOnlyList<CadGrip> after = CadGrips.Of(document.FindEntity(handle));
+            Near(P(0, 0), after[0].Point);
+            Near(P(35, 25), after[1].Point, 1E-6);
+            Assert.Equal("GRIP", document.NextUndo.Name);
+            Assert.True(document.Undo());
+            Near(landing, CadGrips.Of(document.FindEntity(handle))[1].Point, 1E-6);
+
+            // The landing's end by (10, 5): the content and the landing go with it, the arrowhead staying.
+            Run(Hot(document, handle, 2), P(landingEnd.X + 10, landingEnd.Y + 5));
+            DxfMLeader moved = Entity<DxfMLeader>(document, handle);
+            after = CadGrips.Of(moved);
+            Near(P(0, 0), after[0].Point);
+            Near(P(landing.X + 10, landing.Y + 5), after[1].Point, 1E-6);
+            Near(P(landingEnd.X + 10, landingEnd.Y + 5), after[2].Point, 1E-6);
+            Near(new GeoPoint3(wasText.X + 10, wasText.Y + 5, wasText.Z), moved.TextLocation, 1E-6);
+            Assert.Equal("GRIP", document.NextUndo.Name);
         }
 
         #endregion

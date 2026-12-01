@@ -235,9 +235,10 @@ namespace OpenCAD2D
         /// for an elliptical arc its start and its end last (<see cref="CadGripKind.End"/>); the ellipse about (100, 0) with a
         /// major radius of 100 along x and a minor radius of 50 has (100, 0), (200, 0), (100, 50), (0, 0) and (100, -50). A
         /// point has one grip at its place. An xline has its base point and one grip each side of it along the line, 100 from it,
-        /// a ray its start and one grip along it (<see cref="CadGripKind.End"/>): the line has no end to put them at and a grip
-        /// knows no view. A 2D solid has one at each corner, in the order of its corners (three for a triangle), a leader one at
-        /// each vertex, and a wipeout one at each corner of its polygon, the first not repeated. A multileader has, for each
+        /// a ray its start and one grip along it (<see cref="CadGripKind.End"/>): the line has no end to put them at, so they stand
+        /// 60 pixels from the base point as the canvas shows the line (100 drawing units where no view is known). A 2D solid has one at each corner, in the order of its corners (three for a triangle), a leader one at
+        /// each vertex, and a wipeout one at each corner of its polygon, the first not repeated; a leader, a multileader, a
+        /// wipeout, an ellipse or a solid not in the plan has none. A multileader has, for each
         /// leader in turn, a vertex grip on the own vertices of each of its lines (the arrowhead first), one where the leader
         /// lands, an end grip at the far end of its landing where one is drawn, and last, at the words' location or the block's
         /// position, an insertion grip: a leader of one line from (0, 0) to a landing at (30, 20) has four.
@@ -245,13 +246,21 @@ namespace OpenCAD2D
         /// <param name="entity">The entity.</param>
         /// <returns>The grips in the order of their indices; empty for an entity with none.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the entity is null.</exception>
-        public static IReadOnlyList<CadGrip> Of(DxfEntity entity)
+        public static IReadOnlyList<CadGrip> Of(DxfEntity entity) => OfAt(entity, 0.0);
+
+        /// <summary>
+        /// The grips of an entity as <see cref="Of"/> gives them, those of an xline or a ray standing as far from its
+        /// base point as the view shows them: <see cref="DirectionGripPixels"/> pixels, where a pixel is
+        /// <paramref name="unitsPerPixel"/> drawing units; 100 where it is not above nought (no view is known).
+        /// </summary>
+        internal static IReadOnlyList<CadGrip> OfAt(DxfEntity entity, double unitsPerPixel)
         {
             if (entity == null)
             {
                 throw new ArgumentNullException(nameof(entity));
             }
 
+            double reach = DirectionReach(unitsPerPixel);
             var grips = new List<CadGrip>();
 
             void Add(CadGripKind kind, double x, double y) =>
@@ -427,10 +436,10 @@ namespace OpenCAD2D
                     Add(CadGripKind.Insertion, point.Position.X, point.Position.Y);
                     break;
                 case DxfXline xline:
-                    InfiniteGrips(xline.BasePoint, xline.UnitDir, true, Add);
+                    InfiniteGrips(xline.BasePoint, xline.UnitDir, true, reach, Add);
                     break;
                 case DxfRay ray:
-                    InfiniteGrips(ray.BasePoint, ray.UnitDir, false, Add);
+                    InfiniteGrips(ray.BasePoint, ray.UnitDir, false, reach, Add);
                     break;
                 case DxfSolid solid when IsPlan(solid.Normal):
                     for (short i = 0; i < SolidCorners(solid); i++)
@@ -440,13 +449,14 @@ namespace OpenCAD2D
                     }
 
                     break;
-                case DxfLeader leader:
+                case DxfLeader leader when IsPlan(leader.Normal):
                     LeaderGrips(leader, Add);
                     break;
-                case DxfWipeout wipeout:
+                case DxfWipeout wipeout
+                    when IsPlan(wipeout.PixelToModelTransform.Transform(new GeoVector3(0.0, 0.0, 1.0))):
                     WipeoutGrips(wipeout, Add);
                     break;
-                case DxfMLeader mleader:
+                case DxfMLeader mleader when IsPlan(mleader.Normal):
                     MLeaderGrips(mleader, Add);
                     break;
                 case DxfViewport viewport when !(viewport.On && viewport.Number == 1):
@@ -547,10 +557,10 @@ namespace OpenCAD2D
         /// in place, as AutoCAD 2021's MoveGripPointsAt does: the arcs a tenth longer than the mean chord of the cloud was
         /// (a cloud of 20 arcs 10 long round a rectangle 60 by 40, its top middle grip dragged up by 5, is 19 vertices 11
         /// apart), a cloud too small for two arcs refused.
-        /// A grip of an ellipse's axis end sets that axis to the distance and way of the point from the centre, the other axis
-        /// keeping its length and standing square to it (the ellipse turns about its centre; the minor axis stretched past the
-        /// major takes its place): the grip at (200, 0) of the ellipse about (100, 0) with radii 100 and 50, dragged to (250, 0),
-        /// makes the major radius 150; the end of an elliptical arc takes the angle of the point. A grip along an xline or a ray
+        /// A grip of an ellipse's axis end sets that axis's length to the distance of the point from the centre, its way and the
+        /// other axis kept (an axis stretched past the other takes its place as the major axis): the grip at (200, 0) of the
+        /// ellipse about (100, 0) with radii 100 and 50, dragged to (250, 0), makes the major radius 150; the end of an
+        /// elliptical arc takes the angle of the point. A grip along an xline or a ray
         /// turns it about its base point to run through the point, refused at the base point. A corner of a 2D solid, a vertex of
         /// a leader and a corner of a wipeout move to the point (a wipeout of a rectangular boundary then has a polygon of four
         /// corners). A vertex of a multileader's line moves, and the landing with the lines' ends, the content and the other
