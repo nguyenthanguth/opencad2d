@@ -4,6 +4,16 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** The installed `OpenCAD2D.Mcp.exe` died at its start (`initialize: EOF`, `FileNotFoundException` for
+  `System.Text.Json, Version=10.0.0.0`) when the setup's runtime pack held a later-built `System.Text.Json` 8.0: the app's self-contained
+  publish put the 8.0 files in the folder, and the server's publish (which needs 10.0.13, with `System.Text.Encodings.Web`) copies a
+  file only if it is newer than the one there. `OpenCAD2D.App` now names `System.Text.Json` 10.0.13 itself, so its publish takes the
+  package's files and the one folder holds one version both programs run on. A test reads both versions and fails when they
+  differ, and a step of the build workflow publishes the app and starts the server from the folder
+  (`tools/installer/check-mcp-publish.py`).
+- **CHANGED.** `server_status` of a server started with no arguments (file mode, no drawing open), and every tool that finds no
+  drawing, now say how to work on the drawing open in the OpenCAD2D app: start the server with `--attach`. The guide lists the
+  five arguments and shows the `--attach` entry for a client's config.
 - **NEW.** `CadCommandSession.CanRunTransparent` tells a host whether a transparent command typed now (`'PAN`, `'ZOOM`) would run
   inside the command waiting: true at a prompt that takes no text, false at the Command prompt, at the text of TEXT and where a
   value is being set for a window. The ribbon's Zoom Extents, Pan, ID Point and Quick Calculator use it.

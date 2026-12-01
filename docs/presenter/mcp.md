@@ -47,6 +47,31 @@ claude mcp add opencad2d -- "C:\Users\you\AppData\Local\Programs\OpenCAD2D\OpenC
 
 **Cursor** — `.cursor/mcp.json` in the project, or `~/.cursor/mcp.json`, with the same `mcpServers` block.
 
+The arguments, all of them:
+
+| Argument | What it does |
+|---|---|
+| `--file <path>` | opens that DXF or DWG file in the server's own process; no app is needed |
+| `--attach` | works on the drawing open in the running OpenCAD2D app instead, so what the agent draws appears in its window |
+| `--pid <n>` | with `--attach`, the process id of the app to work with (by default the one activated last) |
+| `--read-only` | refuses every tool that writes ([Safety](#safety)) |
+| `--allow-scripts` | allows `run_command`, which types free command, AutoLISP or script text ([Safety](#safety)) |
+
+With neither `--file` nor `--attach` the server starts with no drawing open, and a server that was meant for the app says so
+in `server_status` (`mode: "file"`, `problem: "No drawing is open ... start the server with --attach"`). To work on the drawing
+that is open in the app, give `--attach`, as in this `mcpServers` entry (the app must allow other programs to connect, [the setting](remote.md#the-setting)):
+
+```json
+{
+  "mcpServers": {
+    "opencad2d": {
+      "command": "C:\\Users\\you\\AppData\\Local\\Programs\\OpenCAD2D\\OpenCAD2D.Mcp.exe",
+      "args": ["--attach"]
+    }
+  }
+}
+```
+
 A command line that is not understood stops the exe with a reason on standard error (exit code 2); a file that cannot be
 opened stops it with exit code 1. `OpenCAD2D.Mcp.exe --help` lists the options and `--version` the version.
 

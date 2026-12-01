@@ -162,6 +162,19 @@
         <ProjectReference Include="..\OpenCAD2D.Mcp\OpenCAD2D.Mcp.csproj" ReferenceOutputAssembly="false" />
     </ItemGroup>
 
+    <!--
+    System.Text.Json, the version OpenCAD2D.Mcp.exe runs on (the one ModelContextProtocol.Core 2.4.0 names). The self-contained
+    publish puts the app's own runtime pack (System.Text.Json 8.0, assembly version 8.0.0.0) in the folder first, and the
+    server's publish after it copies a file only when it is newer than the one there: when the pack's file was built later than
+    the package's, the 8.0 file stayed, and the server died at its start (FileNotFoundException, System.Text.Json 10.0.0.0).
+    With the app on the same version, the app's own publish takes the package's file, and the one folder holds one version both
+    programs run on. System.Text.Encodings.Web follows, as a dependency of this package. Keep it equal to the version the
+    ModelContextProtocol.Core package of OpenCAD2D.Mcp names (McpPublishedFolderTests reads both).
+  -->
+    <ItemGroup>
+        <PackageReference Include="System.Text.Json" Version="10.0.13" />
+    </ItemGroup>
+
     <Target Name="PublishMcpServer" AfterTargets="Publish">
         <MSBuild
             Projects="..\OpenCAD2D.Mcp\OpenCAD2D.Mcp.csproj"
