@@ -518,8 +518,8 @@ namespace OpenCAD2D.Wpf.UnitTest
             1
         )]
         [InlineData("Off, the underlay is shown as its frame alone", "check", 1)]
-        // PDFFRAME is a variable of the drawing, not a step of undo: no edit, and the tab answers once.
-        [InlineData("Frame: PDFFRAME, whether the frames of the PDF underlays are shown and plotted", "choose", 0)]
+        // PDFFRAME is one step of undo, as AutoCAD's U takes it back: one edit, and the tab answers once.
+        [InlineData("Frame: PDFFRAME, whether the frames of the PDF underlays are shown and plotted", "choose", 1)]
         public void AControlOfThePdfUnderlayTab_ChosenOnce_RunsOneEditAndReturns(
             string control,
             string how,

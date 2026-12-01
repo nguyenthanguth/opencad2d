@@ -56,6 +56,8 @@ namespace OpenCAD2D
             registry.Add(new CadCommand("-IMAGE", ImageTyped));
             registry.Add(new CadCommand("XOPEN", XrefOpen));
             registry.Add(new CadCommand("IMAGECLIP", ImageClip));
+            registry.Add(new CadCommand("CLIP", Clip));
+            registry.Add(new CadCommand("ADJUST", Adjust, true));
             registry.Add(new CadCommand("TRANSPARENCY", Transparency, true));
             registry.Add(new CadCommand("IMAGEQUALITY", ImageQuality));
         }

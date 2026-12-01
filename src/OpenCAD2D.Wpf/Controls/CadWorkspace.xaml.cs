@@ -1013,6 +1013,7 @@ namespace OpenCAD2D.Wpf
                 MainViewModel shown = _model;
                 _model.ShowExternalReferences = palette =>
                     ExternalReferencesWindow.ShowPalette(Window.GetWindow(this), shown, palette);
+                _model.CloseExternalReferences = ExternalReferencesWindow.ClosePalette;
                 _model.ShowAttachReference = dialog => AttachReferenceWindow.Show(Window.GetWindow(this), dialog);
                 _model.ShowLayerWalk = dialog => LayerWalkWindow.Show(Window.GetWindow(this), dialog);
                 _model.ShowLayerTranslator = dialog => LayerTranslatorWindow.Show(Window.GetWindow(this), dialog);

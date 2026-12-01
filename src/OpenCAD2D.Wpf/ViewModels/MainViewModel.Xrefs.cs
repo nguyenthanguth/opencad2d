@@ -22,6 +22,15 @@ namespace OpenCAD2D.Wpf
             "Display but Not Plot Frames",
         };
 
+        // The words of the frames split, FRAME 0, 1, 2 and 3 in turn, as AutoCAD 2021's FRAME drop-down reads them.
+        private static readonly string[] FrameNames =
+        {
+            "Hide Frames",
+            "Display and Plot Frames",
+            "Display but Not Plot Frames",
+            "Frames vary*",
+        };
+
         // The drawings whose referenced files are followed, and the references of each announced as changed: looked up only.
         private readonly Dictionary<CadDocument, EventHandler> _referenceWatchers =
             new Dictionary<CadDocument, EventHandler>();
@@ -31,6 +40,31 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets or sets how the workspace shows the External References palette, beside the window and left open.</summary>
         public Action<ExternalReferencesViewModel> ShowExternalReferences { get; set; }
+
+        /// <summary>Gets or sets how the workspace closes the External References palette (the launcher of Insert › Reference, a second time).</summary>
+        public Action CloseExternalReferences { get; set; }
+
+        /// <summary>Gets whether the External References palette is open, as its window says.</summary>
+        public bool IsExternalReferencesShown { get; private set; }
+
+        /// <summary>Tells the model the External References palette is open or closed; the window calls it as it is shown and closed.</summary>
+        /// <param name="shown">Whether it is open.</param>
+        public void NoteExternalReferencesShown(bool shown) => IsExternalReferencesShown = shown;
+
+        /// <summary>
+        /// Shows or hides the External References palette, as the launcher of Insert › Reference does in AutoCAD 2021: EXTERNALREFERENCES
+        /// where it is hidden, the palette closed where it is shown.
+        /// </summary>
+        public void ToggleExternalReferences()
+        {
+            if (IsExternalReferencesShown && CloseExternalReferences != null)
+            {
+                CloseExternalReferences();
+                return;
+            }
+
+            StartCommand("EXTERNALREFERENCES");
+        }
 
         /// <summary>Gets or sets how the workspace shows the attach dialog; the action it closed with is in its request.</summary>
         public Func<AttachReferenceViewModel, bool> ShowAttachReference { get; set; }
@@ -361,6 +395,23 @@ namespace OpenCAD2D.Wpf
                     : 1;
             }
         }
+
+        /// <summary>
+        /// Gets the label of the frames split of Insert › Reference, which reads the drawing's FRAME as AutoCAD's does: Hide
+        /// Frames (0), Display and Plot Frames (1), Display but Not Plot Frames (2), or "Frames vary*" (3) where the frames of
+        /// images, PDF underlays and clipped references are not set alike; null with no drawing.
+        /// </summary>
+        public string CurrentFrame => _current == null ? null : FrameNames[Frame];
+
+        /// <summary>
+        /// Gets the line FRAME with the setting the drawing has, "FRAME 1": what the frames button of Insert › Reference runs,
+        /// which sets it as it is; null where the frames vary, so that the button does nothing then.
+        /// </summary>
+        public string FrameOption =>
+            _current == null || Frame == 3 ? null : "FRAME " + Frame.ToString(CultureInfo.InvariantCulture);
+
+        /// <summary>The drawing's FRAME, 0 to 3.</summary>
+        private int Frame => _current == null ? 1 : Convert.ToInt32(_current.Session.Editor.GetVariable("FRAME"));
 
         /// <summary>
         /// A request of the external reference commands: the palette or an attach dialog shown where the workspace shows them,

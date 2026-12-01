@@ -799,6 +799,8 @@ namespace OpenCAD2D.Wpf
             ["IMAGE"] = "Images in the External References palette",
             ["IMAGEATTACH"] = "Attach an image",
             ["IMAGECLIP"] = "Clip an image to a boundary",
+            ["CLIP"] = "Clip a reference, image or PDF underlay to a boundary",
+            ["ADJUST"] = "Adjust an image or a PDF underlay",
             ["IMPORT"] = "Bring a DWG or DXF in as a block",
             ["INPUTSEARCHOPTIONS"] = "Command line search options",
             ["INSERT"] = "Insert a block or a drawing",

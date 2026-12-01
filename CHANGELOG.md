@@ -14,6 +14,28 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 - **CHANGED.** `server_status` of a server started with no arguments (file mode, no drawing open), and every tool that finds no
   drawing, now say how to work on the drawing open in the OpenCAD2D app: start the server with `--attach`. The guide lists the
   five arguments and shows the `--attach` entry for a client's config.
+- **NEW.** `CLIP` and `ADJUST`, which the Clip and Adjust buttons of the Insert tab's Reference panel run as AutoCAD 2021's do. CLIP
+  asks `Select Object to clip:` and hands the one object to XCLIP (a block or an external reference), IMAGECLIP (an image), PDFCLIP
+  (a PDF underlay) or VPCLIP (a viewport), `The object is ineligible for clipping.` for any other; before, the button ran IMAGECLIP and refused a block
+  reference or an underlay with `Object selected is not an image.` ADJUST asks `Select image or underlay:` and hands the selection
+  to IMAGEADJUST (its dialog) or PDFADJUST; before, the button ran PDFADJUST and refused an image.
+- **FIXED.** The frames split of the Insert tab ran IMAGEFRAME only, so Hide Frames left the frames of PDF underlays and of
+  clipped references shown and plotted. It runs `FRAME` as AutoCAD's does, which now sets IMAGEFRAME, PDFFRAME and XCLIPFRAME
+  together (`FRAME 0` makes the three 0) and reads 3 where they differ, the button then reading "Frames vary*".
+- **FIXED.** `PDFFRAME`, `PDFOSNAP` and `FRAME` are one undo step each, as AutoCAD's: U puts `PDFOSNAP 0` back to 1 (before, it
+  stayed 0 and U undid the step before). PDFFRAME and PDFOSNAP keep no copy of the drawing in the step; FRAME, which writes
+  the drawing's IMAGEFRAME and XCLIPFRAME, does. `FRAME`, like PDFFRAME, is not saved with the drawing (the System Variables
+  window says so), and on a drawing of R12 it is refused as IMAGEFRAME is.
+- **FIXED.** The Attribute Display control of Insert › Block (Block ▾) follows the drawing's ATTMODE, reading Retain Attribute
+  Display, Display All Attributes or Hide All Attributes, and runs `ATTDISP` with that setting; the button used to read Retain
+  Attribute Display whatever ATTMODE was and, before a choice, ran a bare ATTDISP that left its prompt waiting.
+- **FIXED.** The Create Block split of Insert › Block Definition reads Write Block after Write Block is chosen (it kept reading
+  Create Block while running WBLOCK).
+- **FIXED.** The launcher of Insert › Reference closes the External References palette where it is open, as AutoCAD's macro does
+  (it only brought it forward).
+- **CHANGED.** The lower line of the block gallery (Insert's and Home's) reads "Blocks from Libraries…", the words of AutoCAD 2021's ribbon
+  (AcWindows resources), for "Blocks from Other Drawings…".
+
 - **NEW.** `CadCommandSession.CanRunTransparent` tells a host whether a transparent command typed now (`'PAN`, `'ZOOM`) would run
   inside the command waiting: true at a prompt that takes no text, false at the Command prompt, at the text of TEXT and where a
   value is being set for a window. The ribbon's Zoom Extents, Pan, ID Point and Quick Calculator use it.
