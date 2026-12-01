@@ -57,10 +57,15 @@ namespace OpenCAD2D.Wpf
             window.Closed += (s, e) =>
             {
                 window.Detach();
+                mainModel.NoteExternalReferencesShown(false);
                 _open = null;
             };
+            mainModel.NoteExternalReferencesShown(true);
             window.Show();
         }
+
+        /// <summary>Closes the palette that is open, as the launcher of Insert › Reference does the second time; nothing where none is.</summary>
+        public static void ClosePalette() => _open?.Close();
 
         private void Attach(MainViewModel model)
         {

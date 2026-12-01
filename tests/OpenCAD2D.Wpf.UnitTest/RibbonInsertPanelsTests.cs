@@ -207,15 +207,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.NotNull(SplitArrowOf(snap));
 
                 AssertControls(
-                    new[]
-                    {
-                        "Attach|XATTACH",
-                        "Clip|IMAGECLIP",
-                        "Adjust|PDFADJUST",
-                        "Underlay Layers|PDFLAYERS",
-                        "|",
-                        "|",
-                    },
+                    new[] { "Attach|XATTACH", "Clip|CLIP", "Adjust|ADJUST", "Underlay Layers|PDFLAYERS", "|", "|" },
                     controls
                 );
                 Assert.All(controls.Take(3), c => Assert.Equal(LargeHeight, LargeHeightOf(c), 0.5));
@@ -249,13 +241,13 @@ namespace OpenCAD2D.Wpf.UnitTest
                     new[] { "XATTACH", "IMAGEATTACH", "PDFATTACH" }
                 );
 
-                // The frames drop-down: the three settings of IMAGEFRAME; the snap drop-down: on and off, PDFOSNAP.
+                // The frames drop-down: the three settings of FRAME; the snap drop-down: on and off, PDFOSNAP.
                 List<MenuItem> frameItems = MenuOf(SplitArrowOf(frames));
                 Assert.Equal(
                     new[] { "Display and Plot Frames", "Display but Not Plot Frames", "Hide Frames" },
                     frameItems.Select(Norm).OrderBy(n => n, StringComparer.Ordinal)
                 );
-                Assert.All(frameItems, i => Assert.Equal("IMAGEFRAME", ((string)i.CommandParameter).Split(' ')[0]));
+                Assert.All(frameItems, i => Assert.Equal("FRAME", ((string)i.CommandParameter).Split(' ')[0]));
                 PickEach(model, frameItems);
 
                 List<MenuItem> snapItems = MenuOf(SplitArrowOf(snap));
@@ -359,7 +351,12 @@ namespace OpenCAD2D.Wpf.UnitTest
                 ButtonBase display = Assert.Single(Descendants(block.SlideOut).OfType<ButtonBase>(), b =>
                     CommandWord(b) == "ATTDISP"
                 );
-                AssertMenu(model, SplitArrowOf(display), new[] { new[] { "Normal", "On", "Off" } }, "ATTDISP");
+                AssertMenu(
+                    model,
+                    SplitArrowOf(display),
+                    new[] { new[] { "Retain Attribute Display", "Display All Attributes", "Hide All Attributes" } },
+                    "ATTDISP"
+                );
 
                 RibbonPanel definition = Panel(strip, "Block Definition");
                 AssertSlideOut(definition, new[] { new[] { "Set Base Point|BASE" }, new[] { "Synchronize|ATTSYNC" } });

@@ -19,115 +19,55 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
       description of our own; search, chips, Set through SETVAR's rules silently (sysvar reactors, no command reactors,
       one undo step for a drawing variable); live update; Manage tab button. Open 35-45 ms for 310 variables.
 - [x] Text Window and command history selection (.reports/text-window): merged 2026-11-30 22:20.
-- Resumed 2026-11-30 ~16:05 (weekly usage 81%; 2-3 agents at once; PROGRESS updated at each start and end):
-  - review2/V1 MERGED 20:30 (full check green; Remote restart flake once, rerun green). V6 fixer can start.
-  - review2/V6 e1929771 DONE by the fixer 22:10 (7 of 7 fixed, full check green, on main 092152a3); (running)
-    review: fit to merge with 3 Low from the fix (restore after OwnPicture -> empty *D; refused edit leaves a layer;
-    dimension with no *D block refuses all entmod) -> round 2 56097932, main merged 812f7667, full check green;
-    MERGED 23:25. Left: a refused edit of a shared dimension leaves an empty orphan *D block in the table.
-    Parked: zero-length DIMENSION via entmod (AutoCAD draws 0; we refuse); OwnPicture has no effect in entmod.
-  - review2/V7 582085bb DONE by the fixer 21:50 (full check green but the Remote restart flake; on main 30790d82):
-    review: fit to merge (docs narrowed by the leader); full check green on 58e77cb7 (main 092152a3); main 7bf49c4d
-    merged again e77851d8 (CHANGELOG union), full check green; MERGED 23:50 over V6 (docs-only overlap: build and
-    the LISP, system variable and history tests on the merged tree). Left for the V10
-    fixer: tests for HPLAYER/ANGBASE Set with the box unchanged; angle/point boxes still rounded.
-  - fix/text-window MERGED 22:20 as 7bf49c4d (full check green; python timeout and Remote flake rerun green).
-  - review2/V9 1f4bee15 DONE by the fixer 22:45 (4 of 4, full check green, on main 7bf49c4d); review: fit to merge,
-    Low: tail take-back rebuilds both history views (selection lost), HistoryAdded doc -> round 2 61e56afc
-    (TryRemoveTail in place, 1000-call CMDECHO 0 routine 5.0 s -> ~3.8 s), full check green on main 7bf49c4d;
-    MERGED 00:30 over V6+V7+V8 (CHANGELOG-only overlap: build, Wpf history/sysvar, LISP, Remote tests green).
-    Left: window sync per PromptChanged still lays out the box per (command) in a CMDECHO 0 routine.
-    Decided: a Recent Input item clicked at another prompt feeds nothing.
-  - V9 review DONE 16:40: Medium 1 (CMDECHO 0 echoes shown, routine lines lost, SyncHistory early return), Low 3
-    (REVCLOUD lengths written back, OpenDocument doc, Recent Input by position); .claude/tmp/review2/V9.md. Fixer
-    after fix/text-window lands (same SyncHistory area).
-  - V10 review DONE 20:11: Medium 2 (SYSVDLG Set with unedited box changes the value = already fixed on review2/V7;
-    window open slows LISP loops ~40x, full Refresh per PromptChanged), Low 1 (Remote/MCP sets stale until
-    activation); .claude/tmp/review2/V10.md. Fixer after review2/V7 lands (same file).
-  - V11 review DONE 20:20: Low 3 (in-place MTEXT editor not counted as typed-in, focus jumps to canvas; closing one
-    app overwrites settings another app saved; CleanScreenshotFolders deletes a live pid's folder after a day);
-    R11 faults all still fixed; .claude/tmp/review2/V11.md.
-  - V12 review DONE 20:45: Low 4 (publish reads live drawings while Remote edits; Sheet Set palette never unhooked;
-    style preview renders twice; Python install can differ from approved list); R12 faults still fixed;
-    .claude/tmp/review2/V12.md.
-  - V13 review DONE 21:00: Medium 1 (MCP run_command on a file splits "Room 101" at a text prompt), Low 2
-    (compare_drawings relative paths vs docs; reused pid hides an app restart); .claude/tmp/review2/V13.md.
-  - V14 review DONE 21:15: Medium 1 (run_many workers die when the tool calls setting() at import), Low 4 (DrawRandom
-    arc comment, python.md old namespaces, member count 19 548, pool outcome seconds 0); .claude/tmp/review2/V14.md.
-  - V15 review DONE 21:30: Low 6 (1e400 tests only on net48 cannot fail; fixed pipe names "dcl"/"shot"; test temp
-    folders leak; installer onlyifdoesntexist keeps old samples; MCP busy test fixed 1 s wait; Ctrl+C test never
-    presses Ctrl+C); R15 faults still fixed; .claude/tmp/review2/V15.md.
-  - V8 rest review DONE 21:45: Medium 1 (settings file that cannot be opened at start gets defaults written over it),
-    Low 3 (ResolveLink \\?\ prefix, Standards chain angle seam, IsCancelled doc); .claude/tmp/review2/V8b.md. Still
-    not reached: Display/, Styles/, Fonts/, Linetypes/, CadStandardRun rest, CadSpatial.Free, CadToolRun, CadPlugin.
-  - review2/V8 935edd0d DONE by the fixer 23:05 (Remote Stop waits for client threads = restart flake fixed, settings
-    not overwritten when unreadable, ResolveLink, chain seam, IsCancelled doc; finding 2 skipped; full check green, on
-    main 092152a3); review: link test fails on 8.3 TEMP (CI), Stop freezes UI 2 s when a client is in Dispatch,
-    held file drops the session's saves silently, CHANGELOG prefix -> round 2 1520047f (Stop waits only for threads
-    in a pipe call, settings read retried 4x150 ms, link test path-independent), full check green on main 7bf49c4d;
-    MERGED 00:10 over V6+V7 (docs-only overlap: build, Remote/settings/plugins/Wpf tests green). Left: no user note
-    when a settings save is skipped; CadLaunchChannel has the same Stop pattern.
-  - Review 2 reviews V1-V15 all done. Fixers left after the running ones: V9 (after text-window), V10 (after V7),
-    V11, V12, V13, V14, V15.
-  - review2/V5 review 23:40: not yet (Medium regression: -PLOT Window of another space mapped through the current
-    viewport; Low: second-corner base, typed-then-@ turned by twist; WIP commit, no full check) -> round 3 5e862daa
-    (WIP replaced), full check green on main 71ed4368; MERGED 00:50 over V7+V8+V9 (MainViewModel/CHANGELOG merged
-    clean: build, plot/layout/output and history tests green).
-  - review2/V10 8924e572 DONE by the fixer 01:40 (prompt-change Refresh posted once at Background: 300-LINE loop with
-    the window 2934 -> 69 ms; editor sets refresh; Moving set; Attach refusal; V7 follow-up tests; full check green on
-    main 680b0958); review: fit to merge; MERGED 02:00 over V9+V5+V12 (CHANGELOG-only overlap: build and sysvar,
-    xref, V9, V12 Wpf tests green). Left: app-kept variables set over Remote raise no signal; IMAGEFRAME,
-    XCLIPFRAME, WIPEOUTFRAME are recorded as TableChanged so the list misses them; old STA window tests never close.
-  - review2/V11 22a7c428 DONE by the fixer 00:45 (3 of 3, full check green, on main 3c309c8e); review: Medium
-    regression (close re-reads a file broken in the session -> defaults written over it), docs overclaim ->
-    round 2 ca04700b (DidNotParse falls back to the in-memory copy, SettingsSaveFailed writes the whole copy at close,
-    docs narrowed), full check green on main 9021341b; MERGED 02:15 over V12+V10 (CHANGELOG/app.md union: build,
-    placement/settings/sysvar tests green).
-    Left: SaveCommandUse / SettingsChanged still write the whole settings (a second running copy can lose changes).
-  - review2/V12 bc696fc3 DONE by the fixer 01:20 (4 of 4, full check green, on main 9021341b); review: fit to merge
-    (wording narrowed by the leader); MERGED 01:35 (main unchanged since the check; clean build). Left: ConfirmExit /
-    AskSaveBeforeExit do not hold back while IsPublishing (log-off during a publish); no test pins pip --no-deps.
-  - review2/V13 259e66ff DONE by the fixer 02:05 (3 of 3, full check green, on main ac2676fe); review: fit to merge
-    after docs (one-line TEXT example works on a file only) -> docs round ced8125a, main ddc8d746 merged in (clean
-    build, Mcp 433 green); MERGED 02:40.
-    Left: -TEXT / -MTEXT not registered (check AutoCAD 2021 before adding); app feeds a whole line at any String
-    prompt, scripts/MCP only where TakesSpaces.
-  - review2/V14 07701efa DONE by the fixer 02:30 (5 of 5; guide numbers test added, PyStubs tests now load
-    Rendering; full check green on main eb6da877); review: Medium regression (by-path tool import now inside the
-    first item's timeout) + 2 Low docs -> round 2 7ff47277 (Lazy resolved once at worker start), full check green
-    on main 8ccdee71; MERGED 04:35 (CHANGELOG union; build, PyStubs 77 green).
-  - review2/V15 8432adbe DONE by the fixer 03:00 (6 of 6; full check green but one flake:
-    SettingsFileNotOpenedTests.ASettingsFileHeldForAMomentAtLoad... got Point, rerun 3/3 green -> fixed 03:30: the
-    holder is let go by a thread of its own at Highest after 100 ms, not a pool timer);
-    DECIDED: installer writes the samples as they ship (onlyifdoesntexist dropped, docs say copy a sample to change
-    it); review: fit to merge; MERGED 03:20 over V13 (CHANGELOG union: build, Mcp, Plugins, data link/settings,
-    sysvar/Remote host tests green).
-  - review2/V13 MERGED 02:40 as 8ccdee71.
-  - fix/tiled-viewports 6cbc4472 DONE by the fixer 04:00 (items 2 and 3: tile switch kept the old pixel scale ->
-    FitPending per switch; selection + plain grips in every tile; label [-][Top][2D Wireframe] in every tile; full
-    check green on main 8ccdee71; 100k lines: tiles 10.4 -> 16 ms with 5000 selected); review: fit to merge;
-    MERGED 04:20 over V15 (CHANGELOG-only overlap: build, tile/viewport/grip tests green). Left (Low): RENAME or
-    -VPORTS Delete of a saved configuration zooms back to the tile's stale view (pre-existing); tiles may draw the
-    old drawing's handles for one pass after a switch; Grips() sorts the whole selection per pass.
-    Left: untiled model label still [-][Model] (AutoCAD says [Top]); tile grips are plain/cold only.
-  - Item 1 designed 03:50: board ViewportConfigList.dc.html in the app UI artifact (v237), twelve pictures from the
-    tile list in .claude/tmp/vpicons/gen.py (AutoCAD: Four: Right = large tile left, three narrow right).
-    feat/vports-list MERGED 08:30 (round 2 f99b01da: redo keeps tile 5 current, ribbon items SIngle first, dialog
-    left as it was; full check green on main ca4ee3dd). Earlier: 904f74d5 committed 03:11, python timeout, then
-    review. 2026-12-01 07:35 the machine restarted (a Windows restart from the Start menu, not a crash): agents
-    U1/U2 fixers resumed by message.
-  - UI review U1 (Home tab) DONE 05:10: H1 (Zoom Extents types into the running command), M2 (Pan/ID/QuickCalc
-    cancel the command; Multiple Points stops after one), L6; .claude/tmp/review-ui/U1.md. (running) fixer ui/U1 in
-    .claude/worktrees/U1: DONE faed72df (main 232a47ca merged; H1, M1, M2, L1, L3, L5 fixed; L2 not reproduced; L4
-    parked; L6 AutoCAD agrees; full check green) -> review: Medium (Multiple Points greyed after opening a drawing)
-    + 5 Low -> round 2 2a2f3ed9 (4 fixed, MLEADER landing-prompt Esc left), full check green; MERGED 09:50.
-    Left: View tab Quick Calculator and Navigate
-    buttons still end the running command.
-  - UI review U2 (Insert tab) DONE 05:20: M3 (frames drop-down sets IMAGEFRAME not FRAME; no CLIP; no ADJUST), L7;
-    .claude/tmp/review-ui/U2.md. ui/U2 DONE 261f9dff (main 232a47ca merged; M1-M3, L1-L5 fixed, CLIP and ADJUST new,
-    L6 skipped; full check green) -> (running) review. Earlier: paused, resumed after U1
-    or vports-list lands (max 2 coders since the 2026-12-01 memory crash).
-  - next: merge V14 and vports-list when green and reviewed; UI review U2-U10 (2-3 at once), then fixers.
+- HAND-OVER 2026-12-01 ~10:00 (weekly usage 98%, the maintainer switches accounts). Main 9c08b864, pushed; the run
+  copy D:\OpenCAD2D-run is published from it. Merged since 2026-11-30: Review 2 V1-V15, Text Window, tiled viewports
+  (items 1-3), UI review U1 fixes. Open, in order:
+  0. 2026-12-01 (new account): U2 MERGED (round 2 + review fix 490c7875: PDFOSNAP in MoveUcs; full check green;
+     the run wrote settings.json maximized true->false once, restored by fullcheck, source not found: watch M1's check); U3 review DONE (.claude/tmp/review-ui/U3.md: M1
+     Annotation Scaling split label, M2 Text Height box not TEXTSIZE, L1-L7; fixer queued for a coder slot);
+     U4 review DONE (U4.md: M1 Restore runs -VPORTS Restore not Toggle, M2 Model Viewports on a layout; L1-L6);
+     U5 review (running, reviewer). Brief for UI reviewers: .claude/gk/leader/ui-review-brief.md.
+  1. ui/U2 (worktree .claude/worktrees/U2): Insert tab fixes 261f9dff reviewed "fit to merge"; round 2 is the WIP
+     commit 7d6cc797 (main 9c08b864 merged in, CHANGELOG union, Home gallery label "Blocks from Libraries"), all six
+     items EDITED BUT NOT BUILT OR RUN: (a) CLIP hands a viewport to VPCLIP (test
+     Clip_SendsAViewportToVpclip_WithTheViewportPicked); (b) editing.md says 396 commands; (c) FRAME KeptIn(NotSaved)
+     (rows in SystemVariableSetFromTextTests); (d) FRAME takes ImageFrameRefused on R12 (test assumes
+     new DxfDatabase("AC1009") has no named object dictionary); (e) PDFFRAME/PDFOSNAP one replayed SettingChanged record
+     each via AlsoRecording(..., alone: true), no drawing copy; MoveUcs keeps a replay only for FRAME's mixed step;
+     (f) ImageFrameOption removed, firmer frames test. To do: build -warnaserror --no-incremental (a `using
+     System.Globalization` in MainViewModel.RibbonBoxes.cs may be unused), run ClipAdjustFrameTests,
+     SystemVariableSetFromTextTests, InsertRibbonTests, RibbonInsertPanelsTests, HatchTabLoopTests, csharpier format,
+     optionally mention viewports in app.md:1295's Clip sentence, reword the WIP commit, full check
+     (fullcheck.sh U2 on a fresh detached worktree), a short review of round 2, merge into main.
+  2. UI review U3-U10 (item below), findings to .claude/tmp/review-ui/Un.md (U1.md and U2.md are the model), a fixer
+     per area, a review of each fix, full check, merge.
+  3. Leftovers (Low, parked unless cheap): see "Review 2 and UI leftovers" just below.
+  Rules in force: at most 2 coder agents with builds at once (machine ran out of commit memory 2026-12-01 04:33:
+  apps crashed; .claude/memory/commit-exhaustion-2026-12-01.md); fullcheck.sh now kills the whole process tree on a
+  step timeout, python step 60 min; every python call names a script file (never `python -`, never `python3`: the
+  Store alias); TEMP=TMP=D:/GitHub/opencad2d/.claude/tmp; Bash not PowerShell; no real clipboard, no desktop
+  capture, no windows; review before merge; merge main into a branch and run the full check before merging;
+  stash PROGRESS.md only when dirty; PROGRESS.md at the start and end of each task, never committed alone.
+- Review 2 and UI leftovers (Low unless said):
+  - V6: a refused entmod of a shared dimension leaves an empty orphan *D block; zero-length DIMENSION via entmod
+    (AutoCAD draws 0, we refuse).
+  - V7/V10: angle and point boxes of SYSVDLG still rounded; app-kept variables set over Remote raise no signal;
+    IMAGEFRAME/XCLIPFRAME/WIPEOUTFRAME recorded as TableChanged so the window misses them; old STA window tests
+    never close their window.
+  - V8: no user note when a settings save is skipped; CadLaunchChannel has the Stop pattern V8 fixed in Remote;
+    not reviewed yet: Display/, Styles/, Fonts/, Linetypes/, CadStandardRun rest, CadSpatial.Free, CadToolRun,
+    CadPlugin.
+  - V9: the window's history sync still lays out the box per (command) in a CMDECHO 0 routine.
+  - V11: SaveCommandUse / SettingsChanged still write the whole settings (a second running copy can lose changes).
+  - V12: ConfirmExit / AskSaveBeforeExit do not hold back while IsPublishing; no test pins pip --no-deps.
+  - V13: -TEXT / -MTEXT not registered (check AutoCAD 2021 first); the app feeds a whole line at any String prompt,
+    scripts and MCP only where TakesSpaces.
+  - Tiled viewports: RENAME or -VPORTS Delete of a saved configuration zooms back to the tile's stale view; tiles
+    may draw the old drawing's handles for one pass after a switch; Grips() sorts the whole selection per pass;
+    untiled model label still [-][Model] (AutoCAD [Top]); tile grips plain/cold only; the Viewports DIALOG's Four:
+    Right/Left await a look at AutoCAD's own dialog.
+  - U1: View tab Quick Calculator and Navigate buttons still end the running command; MLEADER Esc at the landing
+    prompt leaves a style-only undo step; transparent STYLE/PTYPE/BASE/MATCHPROP absent in the core.
 - [x] Review 2 of the whole repository (the maintainer, 2026-11-30; V1-V15 all merged by 2026-12-01 04:35, leftovers noted per area above), after the System Variables window and the Text
       Window are merged. The same areas as the first review (R1-R15, see `git show 3e44ef92:PROGRESS.md`), each a
       read-only reviewer with .claude/gk/leader/review-brief.md writing .claude/tmp/review2/Vn.md, then a fixer per
@@ -152,6 +92,57 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
          "[Model]" and the views move between tiles. Each tile must keep its own view (centre, height, direction) and
          label ([Top]) whichever is active, as AutoCAD. -> verify: a test that switching the active tile N times keeps
          every tile's view unchanged; the label text.
+- [ ] MCP feedback of a user (.reports/opencad2d-mcp-feedback.md, the maintainer 2026-12-01; tested 2.2.0 attached
+      from Antigravity). Checked against main 9c08b864: 1.1, 1.2, 2, 3.1, 3.3, 3.5 and 3.6 are real; 3.2 and 3.7 are
+      already done (run_plan fills $id.path inside arrays since 2.2.0: PlanRunner.Fill walks JsonArray), only the tool
+      text does not say so; 3.4 is a new feature. Plan, each item a test red first, a review, a full check, a merge:
+      M1 packaging and connection (branch mcp/M1, coder; running):
+        1. 1.1 The setup's MCP server dies at initialize: the self-contained publish of the app puts the runtime pack's
+           System.Text.Json and System.Text.Encodings.Web 8.0.0.0 in the folder the server's deps.json wants 10.0.0.0
+           of (ModelContextProtocol.Core 2.4.0). Make the folder hold one version both programs run on (lead: the app
+           references System.Text.Json 10.0.13 too, so the publish keeps 10; or the server publishes to its own folder,
+           which breaks configs that point beside OpenCAD2D.exe). -> verify: make-installer.ps1's publish step into a
+           scratch folder, file versions of both DLLs 10.x, OpenCAD2D.Mcp.exe answers initialize + tools/list over
+           stdio (script file), the app starts headless check unchanged; build.yml or a test guards it.
+        2. 2 server_status in file mode with no drawing: the problem text also says "to work on the drawing open in
+           OpenCAD2D, start the server with --attach"; docs/presenter/mcp.md opens with a config example naming
+           --attach, --pid, --allow-scripts, --read-only. -> verify: Mcp test of the text; docs build.
+        (1.2, the run copy missing OpenCAD2D.Mcp.dll and its packages, was publish-run.sh copying the app's bin only:
+        fixed in the leader script 2026-12-01, not in the product.)
+      M2 tools (branch mcp/M2, coder; running):
+        3. 3.1 add_attribute_definition takes justify (add_text's list and meaning: at is the point the words stand
+           about) and rotation, as ATTDEF does. -> verify: a MC attribute of 1, 2 and 3 letters centred on its point
+           (measure the inserted ATTRIB's box); round trip through DXF.
+        4. 3.5 plot_pdf takes box [minX, minY, maxX, maxY], a Window plot as PLOT's Window, with scale or fit as now.
+           -> verify: two boxes of one model space plotted to two PDFs at 1:100 on A3, each holding only its part (read
+           back the PDF text); accoreconsole -PLOT Window for AutoCAD's placement.
+        5. 3.2/3.7 run_plan's text and mcp.md say a reference also works inside an array, with the example
+           "handles": ["$c1.handle", "$att1.handle"]. -> verify: a plan add_circle + add_attribute_definition +
+           define_block + insert_block_with_attributes, and one add_line + array_rectangular, each one undo step.
+      M3 pictures (branch mcp/M3, coder, after M1):
+        6. 3.3 render_png and export_svg take background "white" (default, as now) or "dark" (the canvas's ground,
+           colour 7 white), so yellow (2) and light grey (9) read. -> verify: pixel test of a colour-2 line on each.
+        7. 3.6 render_png and export_svg take a text detail option that draws small text as its strokes instead of a
+           solid bar (the canvas's greeking under 5 pixels stays the default). -> verify: a 150 mm text in a 64 m
+           view at 1800 px is drawn as strokes with the option (pixel count differs from a bar), unchanged without.
+      M4 multi-sheet PDF (branch mcp/M4, coder, after M2 merges; the maintainer 2026-12-01):
+        8. publish_pdf(path, sheets, overwrite): one PDF, a page per sheet, as PUBLISH to a multi-sheet PDF (reuse
+           Core/Plotting CadPublishList/CadCommands.Publish, not a second plot path); each sheet takes plot_pdf's
+           layout, box, paper, scale, fit. Written last in a plan, refused with --read-only, attached server plots the
+           app's drawing in its own process as plot_pdf does. -> verify: model space with KT-01..KT-03 frames, three
+           box sheets at 1:100 on A3 give one PDF of 3 pages, each page only its frame's words (read back); two layouts
+           give 2 pages; a bad sheet refuses the whole call and writes no file.
+      M5 "Copy MCP Config" in the app (the maintainer 2026-12-01; design first):
+        9. Design: one button "Copy MCP Config" in the Manage tab's Applications panel of the app UI artifact
+           (J3yNSVKeLNqd6aJnnVQMZ3), icon + tooltip, and the command-line message. DONE 2026-12-01 (artifact v239; spec .claude/tmp/design-M5/spec.md)
+        10. Code (branch ui/M5, coder, when a coder slot frees): the button runs a command (MCPCONFIG, OpenCAD2D's own)
+           that copies {"mcpServers": {"opencad2d": {"command": "<full path of OpenCAD2D.Mcp.exe beside the exe>",
+           "args": ["--attach"]}}} to the clipboard and writes "MCP config copied: paste it into your MCP client's
+           settings (mcpServers)." on the command line; mcp.md tells it. -> verify: window-free test with the app's
+           clipboard seam (never the real clipboard): the JSON parses, the path ends OpenCAD2D.Mcp.exe and is the
+           exe's folder; the button's state with and without a drawing (works with none).
+      For the maintainer (not started): 3.4 a block library tool (the maintainer 2026-12-01: later) (a Blocks folder beside the app, list + insert from
+      it): which blocks ship, and where; (Copy MCP config and multi-page PDF became M5 and M4.)
 - [ ] Review of the user interface against AutoCAD 2021 (the maintainer 2026-11-30), after or beside Review 2: every
       control is tried, not only read — each item of the area runs its command from the control (window-free tests
       or an offscreen render where a window is needed; a short look in AutoCAD 2021's GUI where the behaviour is in
