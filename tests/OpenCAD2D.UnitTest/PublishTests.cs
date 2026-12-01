@@ -219,6 +219,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(new[] { "Room" }, list.ImportablePageSetups(model, other.FileName, out string problem));
             Assert.Null(problem);
             Assert.Equal(new[] { "Sheet" }, list.ImportablePageSetups(layout, other.FileName, out problem));
+            Assert.Equal(new[] { "Room", "Sheet" }, list.ImportablePageSetups(other.FileName, out problem));
             Assert.Equal(
                 "Cannot use paper space setup in model space.",
                 list.SetPageSetup(model, "Sheet", other.FileName)

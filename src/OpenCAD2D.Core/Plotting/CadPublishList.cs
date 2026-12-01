@@ -381,6 +381,21 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Gets every page setup of another drawing, model and paper space alike, as 2.2.0 did; the drawing is kept so that a
+        /// sheet set to one of them (<see cref="SetPageSetup"/>) plots by it. A sheet takes only those of its kind: the overload
+        /// with the sheet lists those.
+        /// </summary>
+        /// <param name="file">The drawing's file.</param>
+        /// <param name="problem">Why none were listed: <c>Drawing not found</c> or <c>Drawing failed to load: …</c>; null where the drawing was read.</param>
+        /// <returns>The names in ordinal order; empty where the drawing has none or was not read.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when the file is null.</exception>
+        public IReadOnlyList<string> ImportablePageSetups(string file, out string problem)
+        {
+            DxfDatabase database = ImportedFrom(file ?? throw new ArgumentNullException(nameof(file)), out problem);
+            return database == null ? new string[0] : CadPlotSettings.PageSetupNames(database);
+        }
+
+        /// <summary>
         /// Gets the page setups of another drawing, as Import Page Setups for Publishing lists them; the drawing is kept so that
         /// a sheet set to one of them (<see cref="SetPageSetup"/>) plots by it.
         /// </summary>
