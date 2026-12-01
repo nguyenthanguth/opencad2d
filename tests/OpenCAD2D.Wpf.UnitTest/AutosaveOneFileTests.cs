@@ -135,6 +135,27 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void TheAutosaveInterval_IsZeroToSixHundredMinutes_AsSavetimeTakesIt()
+        {
+            var model = new MainViewModel();
+            GlobalSettingsViewModel dialog = model.CreateGlobalSettings("Save and export");
+            GlobalSettingRow row = dialog.Row("Save and export", "Autosave every");
+
+            row.Value = "300";
+            Assert.False(row.HasError, row.Error);
+            row.Value = "600";
+            Assert.False(row.HasError, row.Error);
+            row.Value = "601";
+            Assert.Equal("The value has to be from 0 to 600.", row.Error);
+            row.Value = "-1";
+            Assert.True(row.HasError);
+            row.Value = "0";
+            Assert.False(row.HasError);
+            Assert.Equal(600, new GlobalSettings { AutosaveMinutes = 600 }.AutosaveMinutes);
+            Assert.Throws<ArgumentOutOfRangeException>(() => new GlobalSettings().AutosaveMinutes = 601);
+        }
+
+        [Fact]
         public void TheDrawingRecoveryManagerListsTheOneCopyOfEachFormat_AndTheNumberedOnesOfOlderVersions()
         {
             string a = _folder.Write("a.dxf", TestFiles.Room(out _, out _));

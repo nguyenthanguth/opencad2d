@@ -5023,7 +5023,9 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                                 AutomationProperties.Name="Export"
                                                 Command="{Binding Model.StartCommandCommand}"
                                                 CommandParameter="EXPORTDWF"
-                                                ToolTip="Export DWF (EXPORTDWF)"
+                                                IsEnabled="False"
+                                                ToolTipService.ShowOnDisabled="True"
+                                                ToolTip="Export DWF (EXPORTDWF): there is no DWF writer yet, use Export PDF"
                                             />
                                             <MenuItem
                                                 Style="{StaticResource GhMenuItem}"

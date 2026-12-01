@@ -48,13 +48,13 @@ namespace OpenCAD2D.Wpf.UnitTest
                 StyleTable = CadPlotStyleTable.Grayscale,
             };
 
-        private static CadDocument TwoSetups()
+        private static CadDocument TwoSetups(bool isModel = true)
         {
             CadDocument document = PlotPdfTests.Plan();
-            Assert.True(OnA2().SaveAsPageSetup(document, "A2 plan").Succeeded);
+            Assert.True(OnA2().SaveAsPageSetup(document, "A2 plan", isModel).Succeeded);
             Assert.True(
                 new CadPlotSettings { Paper = CadPaper.Standard[4] }
-                    .SaveAsPageSetup(document, "Small")
+                    .SaveAsPageSetup(document, "Small", isModel)
                     .Succeeded
             );
             return document;
@@ -71,7 +71,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         [Fact]
         public void InALayout_TheLayoutsOwnSetupIsTheFirstRow_NamedWithThePageSetupItIsSetTo()
         {
-            CadDocument document = TwoSetups();
+            CadDocument document = TwoSetups(false);
             CadSpace layout = Layout(document);
             PageSetupManagerViewModel manager = Manager(document, layout);
 
@@ -109,7 +109,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             // A turned sheet is told with its orientation, the shorter side first.
             Assert.True(
                 new CadPlotSettings { Paper = CadPaper.Standard[2], Landscape = false }
-                    .SaveAsPageSetup(document, "Upright")
+                    .SaveAsPageSetup(document, "Upright", true)
                     .Succeeded
             );
             manager = Manager(document);
@@ -119,7 +119,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             // An image device is sized in pixels.
             var image = new CadPlotSettings();
             image.UseDevice(CadPlotSettings.PngDevice);
-            Assert.True(image.SaveAsPageSetup(document, "Picture").Succeeded);
+            Assert.True(image.SaveAsPageSetup(document, "Picture", true).Succeeded);
             manager = Manager(document);
             manager.Selected = manager.Items.Single(i => i.Name == "Picture");
             Assert.Equal("OpenCAD2D PNG", manager.SelectedInfo.DeviceName);
@@ -353,7 +353,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         {
             using (var folder = new TestFolder())
             {
-                CadDocument source = TwoSetups();
+                CadDocument source = TwoSetups(false);
                 string path = folder.Write("source.dxf", source.Database);
                 CadDocument document = PlotPdfTests.Plan();
                 PageSetupManagerViewModel manager = Manager(document);

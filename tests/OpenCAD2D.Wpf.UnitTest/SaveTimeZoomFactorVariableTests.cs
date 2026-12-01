@@ -18,7 +18,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void Savetime_IsTheAutosaveInterval_ZeroToSixHundred_CutToWhatGlobalSettingsKeeps_WithNoUndoStep()
+        public void Savetime_IsTheAutosaveInterval_ZeroToSixHundred_WithNoUndoStep()
         {
             MainViewModel model = Room();
 
@@ -35,10 +35,10 @@ namespace OpenCAD2D.Wpf.UnitTest
             model.Execute("0");
             Assert.Equal(0, model.Settings.AutosaveMinutes);
 
-            // Global settings keeps four hours at most.
+            // Global settings keeps the whole range, as the variable does.
             model.Execute("SAVETIME");
             model.Execute("600");
-            Assert.Equal(240, model.Settings.AutosaveMinutes);
+            Assert.Equal(600, model.Settings.AutosaveMinutes);
         }
 
         [Fact]

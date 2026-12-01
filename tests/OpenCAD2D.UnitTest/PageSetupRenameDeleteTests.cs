@@ -23,7 +23,7 @@ namespace OpenCAD2D.UnitTest
                 DrawingUnits = 20,
                 FitToPaper = false,
             };
-            Assert.True(onA2.SaveAsPageSetup(document, "A2 plan").Succeeded);
+            Assert.True(onA2.SaveAsPageSetup(document, "A2 plan", true).Succeeded);
             Assert.True(
                 new CadPlotSettings { Paper = CadPaper.Standard[4] }
                     .SaveAsPageSetup(document, "Small")
@@ -112,7 +112,8 @@ namespace OpenCAD2D.UnitTest
             Assert.True(read.Paper.IsSameAs(CadPaper.Standard[2]));
             Assert.Equal(20.0, read.DrawingUnits);
             Assert.Null(CadPlotSettings.ReadPageSetup(file, "Nothing", false));
-            Assert.False(CadPlotSettings.PageSetupIsModel(file, "A2 plan"));
+            Assert.True(CadPlotSettings.PageSetupIsModel(file, "A2 plan"));
+            Assert.False(CadPlotSettings.PageSetupIsModel(file, "Small"));
             Assert.False(CadPlotSettings.PageSetupIsModel(file, "Nothing"));
 
             // AutoCAD marks the page setups made in model space with flag 1024 of group 70.

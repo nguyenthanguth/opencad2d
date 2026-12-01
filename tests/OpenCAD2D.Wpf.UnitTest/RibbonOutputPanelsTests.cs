@@ -110,22 +110,39 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Assert.Equal("EXPORTPDF", CommandWord(top));
                     Assert.Equal("Export▾", Label(top.Parent));
 
-                    AssertMenu(
-                        model,
-                        SplitArrowOf(top),
-                        new[] { new[] { "Export PDF", "Export DWF", "Export" } },
-                        null,
-                        new[] { "EXPORTPDF", "EXPORTDWF", "EXPORT" }
+                    // Export DWF has no writer, so it is greyed with its reason; the other two start their commands.
+                    List<MenuItem> items = MenuOf(SplitArrowOf(top));
+                    Assert.Equal(new[] { "Export PDF", "Export DWF", "Export" }, items.Select(Norm).ToArray());
+                    Assert.Equal(
+                        new[] { "EXPORTPDF", "EXPORTDWF", "EXPORT" },
+                        items.Select(i => (string)i.CommandParameter).ToArray()
                     );
+                    Assert.False(items[1].IsEnabled);
+                    Assert.True(ToolTipService.GetShowOnDisabled(items[1]));
+                    Assert.Equal(
+                        "Export DWF (EXPORTDWF): there is no DWF writer yet, use Export PDF",
+                        items[1].ToolTip
+                    );
+                    Assert.True(items[0].IsEnabled);
+                    Assert.True(items[2].IsEnabled);
+                    foreach (MenuItem item in new[] { items[0], items[2] })
+                    {
+                        int before = model.History.Count;
+
+                        Pick(item);
+
+                        Assert.Contains("Command: " + (string)item.CommandParameter, model.History.Skip(before));
+                        model.Escape();
+                    }
 
                     // The split follows its pick: the top now runs Export, and the label stays Export.
                     Assert.Equal("EXPORT", CommandWord(top));
                     Assert.Equal("Export▾", Label(top.Parent));
 
-                    Pick(MenuOf(SplitArrowOf(top)).Single(i => Norm(i) == "Export DWF"));
+                    Pick(MenuOf(SplitArrowOf(top)).Single(i => Norm(i) == "Export PDF"));
                     model.Escape();
 
-                    Assert.Equal("EXPORTDWF", CommandWord(top));
+                    Assert.Equal("EXPORTPDF", CommandWord(top));
                     Assert.Equal("Export▾", Label(top.Parent));
                 }
             );

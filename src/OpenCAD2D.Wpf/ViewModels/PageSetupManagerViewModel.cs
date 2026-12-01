@@ -507,7 +507,7 @@ namespace OpenCAD2D.Wpf
         private IReadOnlyList<string> StartWithChoices()
         {
             var choices = new List<string> { None, DefaultDevice, PreviousPlotChoice, _items[0].Name };
-            choices.AddRange(CadPlotSettings.PageSetupNames(Document));
+            choices.AddRange(CadPlotSettings.PageSetupNames(Document, Space));
             return choices;
         }
 
@@ -578,7 +578,7 @@ namespace OpenCAD2D.Wpf
                 ),
             };
 
-            foreach (string name in CadPlotSettings.PageSetupNames(Document))
+            foreach (string name in CadPlotSettings.PageSetupNames(Document, Space))
             {
                 CadPlotSettings settings = CadPlotSettings.ReadPageSetup(Document, Space, name);
                 rows.Add(
