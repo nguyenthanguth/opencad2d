@@ -45,5 +45,13 @@ namespace OpenCAD2D
         /// is white, on which the colour 7 is drawn black. The paper of a layout is white whatever this is.
         /// </summary>
         public int Background { get; set; }
+
+        /// <summary>
+        /// Gets or sets whether every text is drawn in its letters, however small: false, the default, is the canvas's level of
+        /// detail, where a text under 5 pixels high is a solid bar of its colour (a note 150 mm high on a sheet 64 m across at
+        /// 1 800 pixels is 4.2 pixels, so a bar); true draws the letters of the 150 mm note, readable once the picture is
+        /// zoomed in on. Text of the same size draws more slowly, so a picture of a drawing of very many small texts takes longer.
+        /// </summary>
+        public bool EveryTextInLetters { get; set; }
     }
 }
