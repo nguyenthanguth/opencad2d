@@ -156,7 +156,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
            exe's folder; the button's state with and without a drawing (works with none).
       For the maintainer (not started): 3.4 a block library tool (the maintainer 2026-12-01: later) (a Blocks folder beside the app, list + insert from
       it): which blocks ship, and where; (Copy MCP config and multi-page PDF became M5 and M4.)
-      RELEASE (the maintainer 2026-12-01 night): when F2-F8 are merged and CI is green, release 2.3.0 myself:
+      RELEASE 2.3.0 (the maintainer 2026-12-01 night; F2-F8 all merged 2026-12-02 03:03; GeometryHelper 13.17.0 released):
       GeometryHelper 13.17.0 pushed + tagged + NuGet first, then the OpenCAD2D version, CHANGELOG, tag, release,
       installer/NuGet/PyPI workflows; check opencad2d.com's Download; Telegram him what to test.
       UI review fix queue (2026-12-01, all ten areas reviewed; a coder per item, then a review, a full check, a

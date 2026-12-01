@@ -2,6 +2,271 @@
 
 The released versions of OpenCAD2D, newest first. What is not released yet is in [CHANGELOG.md](CHANGELOG.md).
 
+## 2.2.0 (2026-11-30)
+
+- **CHANGED.** A block made by BLOCK, -BLOCK, WBLOCK with Convert to block and ATTREDEF holds its base point as AutoCAD 2021 stores it
+  (checked in its console): the block's own base point is (0, 0, 0) and its objects are moved by minus the point chosen, where the
+  presenter kept the point chosen as the block's base point and the objects where they stood. -BLOCK BB at 105,50 of a line from
+  (105, 50) to (115, 50) and a circle of radius 5 about (110, 60) now stores the line from (0, 0) to (10, 0) and the circle about
+  (5, 10), and the reference Convert to block leaves stands at (105, 50), so the drawing looks as it did; in a UCS that is turned the
+  objects are turned back to its axes as before, from the base point. A file WBLOCK writes was already so (its INSBASE is nought). A
+  selection holding an object the library cannot move (a 3DSOLID and the like) keeps the old way, the objects as they stand and
+  the point chosen as the block's base point. Blocks already in a drawing are not changed; the DXF of a block made now differs from
+  what an earlier version wrote, and draws the same. A dimension in the selection is copied into the block with a picture block of its
+  own, moved with it (as COPY does); its copy shared the original's picture, which the move left where it was, so a dimension
+  blocked from a base point off the origin (or in a turned UCS) was drawn shifted by the base point.
+- **CHANGED.** -PLOT, -PAGESETUP and -EXPORT write `<>` where AutoCAD does while nothing is chosen (checked in its console): -PLOT's
+  `Enter a page setup name <>:`, and `Enter view name <>:` and `Enter plot style table name or [?] (enter . for none) <>:` in -PLOT
+  and -PAGESETUP (-EXPORT's Pdf asks the second after its detailed configuration; -PAGESETUP asks no page setup name). The style table
+  prompt read `<.>` and the other two had no brackets; Enter still takes nothing. A table the layout has, or a view the page setup
+  names, stands in the brackets as before.
+- **NEW.** OpenCAD2D.exe shows a start-up window while it loads, as AutoCAD does: a 600 by 340 window with the mark, the name, the
+  version and the copyright, the step the start is at (Building the ribbon and palettes…, Reading settings…, Loading plugins…,
+  Preparing Python…, Opening plan.dxf…, Starting Remote…, Opening the window…) and a bar that moves by the step, never back. It is drawn
+  on a thread of its own, centred on the monitor the main window opens on, and closes when the main window has drawn, or at once when the
+  start hands its file to an OpenCAD2D that is already running, or as soon as a question of the start is shown (an untrusted plugin, the
+  packages of a C# plugin), which it would otherwise hide. A start with `--screenshot`, `--register` or `--unregister`, a test and
+  a presenter hosted in another program show none (`CadAppHost.StartProgress` is null unless the app sets it). It does not slow the
+  start (time to the main window's first draw, median of 6 runs: 2.00 s without, 1.91 s with, within noise).
+- **NEW.** The main window opens where it was closed: the same size, place and monitor, maximised if it was. Kept in the
+  settings file as `mainWindow`; a file with none opens the window as before. If that place is on no
+  monitor now (a monitor unplugged, a lower resolution) or shows less than 100 pixels of the window, the window opens centred on the
+  main monitor's work area; one half off the screen is pushed inside it. It is never started minimised.
+- **FIXED.** The canvas has the keyboard after a drawing is made, opened or switched to, and after a dialog closes: a command typed
+  after the first NEW reaches the command line with no click on the canvas first, as in AutoCAD. A box the user is typing in
+  (the command line, a value of Properties) keeps the keyboard, also when the keyboard has left the window for a moment. A workspace
+  hosted in another program, with no window of its own, takes the keyboard only for a drawing shown and only from within itself.
+- **CHANGED.** Recent Input of the Command menu follows AutoCAD 2021 as measured in its window: it keeps 20 entries (it kept 10),
+  stores a point as the absolute point it gave in the drawing's units however it was given (`@10,0` after `1,1` is `11.0000,1.0000`
+  where it showed `@10.0000,0.0000`), keeps the points picked on the canvas too (it kept none), and offers nothing at Select
+  objects (it offered "Selection set (2 items)"). A radius, offset or other distance prompt lists the distances typed at that
+  command first, then, after a line, those typed at other commands and the distance of each point from the origin (CIRCLE 2,2 then
+  the radius prompt offers 2.8284), and an angle prompt the same with the angles of the points. Input from a script, a LISP
+  `(command)` and a menu macro is not kept, as in AutoCAD, nor what a Remote client, a tool of Python or the MCP feeds, nor the
+  points SKETCH and REVCLOUD Freehand take from each move of the mouse. OFFSET's distance prompt keeps and offers the distances
+  typed at it, as AutoCAD does (it offered points). The two corners of a window made at a command's Select objects (clicked, dragged or typed) are kept like any point; the implied
+  window at the Command prompt keeps none.
+- **NEW.** The INPUTHISTORYMODE variable, 0 to 15 and 15 as AutoCAD 2021 starts, kept in the settings of this machine: 2 offers the
+  entries of the prompt's own kind, 4 those from other input in one list, 15 both with a line between, and 0, 1 or 8 hide Recent
+  Input. Bit 1 is said to be the history of the command line and dynamic input and bit 8 markers for the recent points; neither is
+  built, and AutoCAD 2021's menu shows no difference for them.
+- **FIXED.** LENGTHEN Dynamic refuses an open lightweight polyline, an old-style 2D polyline, a 3D polyline and a spline with
+  `Cannot LENGTHEN this object by dynamic point.` and asks the next object, as AutoCAD 2021 does (checked in its window); it ran the
+  end on of a polyline. A closed polyline, a circle, a whole ellipse, a ray, a construction line and a text say `Cannot LENGTHEN this
+  object.` in capitals (they said `Cannot lengthen this object.`), and so does a spline that Delta,
+  Percent or Total would run on, where it said `Cannot lengthen this object: a spline is shortened, not run on.`
+- **FIXED.** The Plot dialog (PLOT), PREVIEW, the Page Setup Manager (PAGESETUP) and the layout name -PLOT offers as its default take
+  the current layout while a viewport of it is worked through (after MSPACE), as AutoCAD does with its current tab; they took
+  Model, whose page setup they then showed and changed. -PAGESETUP already did. The corners the Window< button of the Plot dialog picks
+  through that viewport are model points and are taken to where they stand on the paper (AutoCAD's -PLOT takes a window's corners as
+  paper coordinates, checked in its console); they were kept as model coordinates, a window of the layout in the wrong place.
+- **FIXED.** A save from the window or from QSAVE, SAVEAS or SAVE works out the fields of the drawing again with the session's system
+  variables, as FIELDEVAL's save bit asks and AutoCAD does: a DIESEL field of `$(getvar,cdate)` or `$(getvar,expert)`, which the DXF
+  header does not hold, kept the words it showed at the last edit and was written so. A variable neither the session nor the header
+  holds (USERS1 to USERS5) cannot be worked out, and its field keeps the words it showed, at save and at REGEN, where it was written as
+  `$(GETVAR,??)` once a session was asked.
+- **FIXED.** BLOCK, -BLOCK and WBLOCK in a UCS that is turned make the block in the world axes, saying so, where the selection holds a
+  REGION whose ACIS data the library cannot read (a spline-bounded one) or an MLINE whose style the drawing has not, as they do for a
+  3DSOLID; they counted every REGION and MLINE as movable, and the edit failed with "not supported", taken back, no block.
+- **FIXED.** -WBLOCK and WBLOCK of a 3DSOLID or another object the library cannot move (an unreadable REGION, an MLINE without its
+  style), with a base point off the origin, or of a block with such an object whose base point is off the origin, write the file with
+  the objects as they stand and the base point as the file's INSBASE; they said the block was defined in the world axes (in a turned
+  UCS) and then failed with "Cannot write ...", in the world UCS and for a block as well. Convert to block says the world axes once,
+  not twice.
+- **FIXED.** A PDF of several sheets gives each page its own exact size where two sheets round to the same whole points: ISO A3 on
+  its side (1190.5512 by 841.8898 points) and a sheet of 420.1 by 297 mm (1190.8346 by 841.8898) both come out of SkiaSharp as
+  1191 by 842, and the second page took the first's size; each page's box is now set in its own page object.
+- **FIXED.** A PDF (PLOT, EXPORTPDF, PUBLISH) is written in one piece, a temporary file beside it and the file replaced when whole,
+  as the other files a user saves are; a write that failed halfway (a full disk) left a broken or empty PDF where the old one was.
+- **FIXED.** -LAYOUT Delete of the layout that holds `*Paper_Space` leaves the layout that follows everything it had, as AutoCAD 2021
+  does (checked in its console: with Layout1, handle 59, deleted from Layout1 and Layout2, handle 5E, viewport 166 and entity 16B,
+  Layout2 is listed with the handle 5E, tab 2, the block `*Paper_Space`, its own sheet viewport 166, its own last active viewport and
+  the entity on 16B). The layout that took the block got the deleted layout's sheet viewport (its grid, snap and paper view, and
+  the window a plot of area Display uses) and new handles for its own viewports and entities, and kept the deleted layout's
+  handle, so a sheet of a sheet set that named Layout1 found Layout2 for it without a word, and a publish of the set printed Layout2
+  twice and never said Layout1's sheet was missing. Now Layout1's sheet is reported "Layout not found", Layout2 is published once,
+  and Layout2's viewports and entities are on their own handles, also saved and read again. The layout also keeps its draw order (DRAWORDER), which went with the old block, and the deleted layout's
+  draw order no longer stays on `*Paper_Space` naming erased entities; a layout that had no sheet viewport of its own gets a new one made
+  from its own sheet, as AutoCAD does, where it kept the deleted layout's. Needs the core library 13.16.1.
+- **FIXED.** -LAYOUT Delete of the only sheet leaves a new empty layout on the tab after the deleted one, named as AutoCAD 2021 names
+  it (checked in its console): the first LayoutN that no layout has and none deleted in the session had, by the names they had when
+  they went. Deleting Layout1 leaves Layout2 on tab 2 and deleting that one Layout3 on tab 3; a Layout1 renamed Plan and deleted
+  leaves Layout1 on tab 2; it was always Layout1, on tab 1. The names deleted are kept for the session by the document, not saved in
+  the file, and an Undo of the delete takes its name back out (checked in the console: Layout1 deleted and the delete undone, a
+  later replacement may be named Layout1 again) and a Redo does not give it again (also checked there). The MCP tool delete_layout does the same.
+- **FIXED.** The recall list of the command line (Up and Down) keeps the last 500 lines typed; it grew by every line of a session,
+  those of Remote, the MCP and scripts among them, and kept them all.
+- **FIXED.** Save As to another folder leaves the row of the file the drawing came from in the Drawings list (the full view), as the
+  file is still on the disk; the row came back only at Refresh.
+- **FIXED.** OK in Drafting Settings no longer rounds the polar increment angle to four places when the box was not touched: a
+  POLARANG of 22.123456 was written back as 22.1235 by every OK. An OK that touches nothing writes back the very degrees
+  the settings hold, so POLARANG 30 stays exactly 30.0.
+- **FIXED.** An Attach dialog (external reference, image, PDF) whose scale box holds no number ("2,5x", an empty box), or 0,
+  refuses OK and stays open, where it read the box as 1 without a word. It says it in the words of AutoCAD 2021's own dialogs,
+  read from its resource files: "Invalid scale factor. Please enter non-zero numbers." for an external reference and "Invalid
+  scale factor." for an image or a PDF. The insertion point boxes and the angle box do the same ("Invalid insertion point.",
+  "Invalid rotation setting."), where they read as 0.
+- **FIXED.** The Sheet Set Manager's Publish, Publish Dialog Box and eTransmit on a row the set's file no longer has say "The part
+  ... is no longer in the sheet set: refresh the palette." and do nothing; with every row of the selection gone the selection was
+  empty, which stands for the whole set, and the whole set was published or sent. The Open in drawing editor of New Sheet says "The sheet is
+  no longer in the sheet set." where the sheet is not in the tree, adding "refresh the palette" only where the set still has it.
+- **FIXED.** The other tiles of model space (-VPORTS 2 to 4) are drawn a quarter of a second after the last edit once drawing them
+  took 50 ms or more, keeping their old pictures meanwhile; three tiles over 100 000 lines took about 0.4 s on the window's thread
+  after every edit, so Undo held down or a script of edits was that much slower for each.
+- **FIXED.** -LAYOUT Delete of the layout that holds `*Paper_Space` leaves the named views saved in it in no layout, and keeps the views
+  of the layout moved into its place in that layout, as AutoCAD 2021 treats the views of a deleted layout (checked in its console:
+  they stay in the VIEW table); the views of the deleted layout showed as the next layout's, and the next layout's as no one's.
+- **FIXED.** OFFSET Through a point past an end of an open arc, ellipse, polyline or spline measures to the line tangent at that end,
+  as AutoCAD 2021 does, where it measured to the end (or, for an arc, to the circle through the point): on the arc of radius 10
+  about (0, 0) from 30 to 100 degrees, Through (12, -6) gives the arc of radius 7.3923 (it gave 21.4958), and Through (6, -12)
+  makes nothing, as AutoCAD makes nothing; on the polyline (0, 0), (10, 0), (10, 10), Through (12, 14) gives (0, -2), (12, -2),
+  (12, 10) (it gave y = -4.4721). A point whose nearest place is inside the curve gives the same as before. A polyline
+  whose end vertex is given twice (FILLET Polyline leaves one after an arc) gives the same copy as without the repeat, on the
+  side of the point, where the copy of a polyline (0, 0), (10, 0), (10, 10), (10, 10) went to the left whatever side the point
+  stood. A vertex given twice in the middle does the same: on (0, 0), (10, 0), (10, 0), (2, 9), Through (12, 1) puts the
+  copy on the side of the point as it does without the repeat, where it went to the other side.
+- **FIXED.** CHANGE with ORTHOMODE on squares the line to the axes of the UCS, as AutoCAD does, not to the world's: with the UCS
+  turned 30 degrees, LINE (0, 0) to (10, 0) given the point (9, -4) of the UCS ends at (9, 0) of the UCS (7.794, 4.5), where the end
+  went level in the world. SNAPANG turns those axes, as AutoCAD 2021 does: with SNAPANG 20 and ORTHOMODE on, the same line given
+  (9, -4) ends at (6.6616, 2.4246), along the snap's turned X axis from (0, 0). With an isometric snap (SNAPSTYL 1) the line is
+  held along an axis of the isoplane (SNAPISOPAIR), as AutoCAD 2021 does, where it was held to the rectangular axes: LINE (0, 0)
+  to (10, 0) given (9, -4) ends at (9, -5.1962) on the Left plane, (7.9641, -4.5981) on the Top and (0, -9.1962) on the Right,
+  on the axis the way to the point lies nearer (an upright axis counted 1 and a slanted one the cosine of 30 degrees), at the
+  place the line along the plane's other axis through the point meets it. SNAPANG turns the axes.
+- **FIXED.** U says "Nothing to undo" once "Everything has been undone" has been said, until REDO puts a step again, as AutoCAD
+  2021 does (checked in its console): LINE, LINE, U, U, U, U writes "LINE", "LINE", "Everything has been undone", "Nothing to
+  undo"; under UNDO Control One, LINE, U, REDO, U, U writes "LINE" and "Everything has been undone", "LINE" and "Everything has
+  been redone", "LINE" and "Everything has been undone", "Nothing to undo". It said "Everything has been undone" every time.
+  UNDO Control One or None, which throw the list away, make the next U say "Nothing to undo" at once. UNDO Back follows the same
+  rule: after "Everything has been undone" it asks "This will undo everything. OK?" again and says "Nothing to undo".
+- **FIXED.** A request another program sends (Remote, the MCP, a Python tool) while a DCL dialog is up is refused at once, "OpenCAD2D
+  is busy: a dialog is open in the app. Close it and try again.", as one is while the app waits for a pick: the dialog is modal to
+  the whole app, and the work could open a window over it. A command already running keeps its own time limit; a save is still
+  waited for.
+- **FIXED.** WIPEOUT Polyline takes a closed old-style 2D POLYLINE of straight segments (it asked again with no word), puts the
+  wipeout of a polyline with an elevation at that elevation (a LWPOLYLINE at 10 made a wipeout at Z 0), and says `Invalid polyline
+  type selected.` and ends for a 3D polyline, a polyface mesh or a polygon mesh, as AutoCAD 2021 does.
+- **FIXED.** TRIM and BREAK of a circle keep its handle: the ARC they leave is the circle's object (AutoCAD 2021: CIRCLE:181
+  becomes ARC:181), so a group, an associative dimension or a Remote client that held the handle still holds it.
+- **NEW.** LENGTHEN works on an old-style 2D POLYLINE and a 3D polyline (it said `Cannot lengthen this object.`): lengthening keeps
+  the handle, shortening makes a new object, both as AutoCAD 2021 does; the end of (0, 0, 0), (10, 0, 0), (10, 10, 5) given
+  Delta 3 goes to (10, 12.6833, 6.3416).
+- **FIXED.** EXTEND of a polyline whose last segment has no length (a vertex given twice, as FILLET Polyline leaves one) no longer
+  fails with `Cannot normalize a zero-length vector.` and undoes the objects extended before it: it says `Object does not intersect
+  an edge.` and asks the next object, as AutoCAD 2021 does.
+- **FIXED.** `entmod` of a CIRCLE with a negative radius writes `Invalid circle radius (-5.0000) defaulted to 1.0000.` and sets the
+  radius to 1, and an ARC, with `entmake` too, the same with `arc`, as AutoCAD 2021 does (the radius stayed -5).
+- **FIXED.** DIESEL (a DieselExpression field, `(menucmd "M=...")`) writes AutoCAD's words where a call cannot be worked out, each with
+  a space either side: `$(foo)` is ` $(FOO)?? ` (it was empty), a call with too few or too many arguments ` $(STRLEN,??) `, a word where a
+  number is needed ` $(+,??) ` or ` $(FIX,??) `, and `$(getvar,nosuch)` ` $(GETVAR,??) `. The comparisons take two numbers (`$(=,a,b)` is
+  an error, not a text comparison), `and`, `or` and `xor` work bit by bit (`$(and,6,3)` is 2, it was 1), a number is the longest one at the
+  start of the text (`1abc` is 1, an exponent has two digits so `1e400` is 1e40), and a name is taken as typed (` strlen` is no function);
+  `$(fix,1e20)` is -2147483648 as AutoCAD's. A result from 1E16 up is written with eight places and an exponent (`$(*,1e9,1e9)` is
+  `1.00000000E+18`) and one beyond a double is the error text (AutoCAD writes `0.00000000E+99`). A DIESEL field of a variable the drawing's header lacks (`$(getvar,cdate)`)
+  keeps its words at open and save, and REGEN, plotting, ATTDEF, the attribute editors and Insert Field in a table cell read the session's variables
+  (a new field shows the date, as AutoCAD does); `loginname` is the login.
+- **FIXED.** A data link that grows or shrinks its table (Update, Link Cell) moves the references of the table's formulas with the
+  rows and columns it adds or takes out, as inserting and deleting a row or column does (a formula that read A6 reads A8 after two rows
+  are added above it).
+- **FIXED.** A cell style a table uses is not deleted (Manage Cell Styles, Delete): "The cell style "Heavy" is used by 1 table and cannot
+  be deleted." The table is left as it was, on an open layer or a locked one, as AutoCAD 2021 refuses it (checked in its console:
+  `AcDbTableStyle::deleteCellStyle` answers eCannotBeErasedByCaller and `isCellStyleInUse` is true once a cell names the style, whatever
+  the layer); give the cells another cell style (or By Row/Column) first. Deleting a cell style used to rewrite the cells of every table
+  that named it, on locked layers and outside the working set of a reference edited in place as well, and gave them back to their row.
+- **FIXED.** A number in scientific form (`3e9`, `1.5E-3*2`, `2E+2`) is read in a field's `\AcExpr` and in a table formula; it was "not a
+  number" (`####`).
+- **FIXED.** `cvunit` converts temperatures (kelvin, celsius or centigrade, rankine, fahrenheit) with AutoCAD's own factors and offsets:
+  `(cvunit 100 "celsius" "fahrenheit")` is 212.0 (it was `nil`).
+- **FIXED.** `done_dialog` called by an action that made another dialog with `new_dialog` ends the dialog of the action, not the new
+  one (which it left alone, so that the dialog stayed open and the call gave `(0 0)`).
+- **FIXED.** `write-char` of the two halves of a character beyond plane 0 writes the one character (it wrote each half alone, U+FFFD in
+  UTF-8); a first half that nothing follows is written alone when the file is closed.
+- **FIXED.** `angtos` in surveyor's units at precision 0 writes AutoCAD's letters: only a bearing of 89d30' to 89d31' from north or south is
+  `E` or `W` (`(angtos 0.0087 4 0)` is `"E"`, it was `"N 90d E"`), and the quarters are `"N 90d E"`, `"N 0d W"`, `"S 90d W"` and `"S 0d E"`
+  (they were `"E"`, `"N"`, `"W"` and `"S"`). The side is that of the angle as given: `(angtos 3.14159265358979 4 0)`, a hair under pi, is
+  `"N 90d W"`.
+- **FIXED.** `vla-Item` of a selection set no longer reads every member for each call: 1000 calls over a set of 20 000 lines took 2.4 s
+  and take 22 ms (the list of members is kept until the set or the drawing's entities change, and after an undo it is made again).
+- **FIXED.** BLOCK, -BLOCK and WBLOCK in a UCS other than the world's define the block in the axes of the UCS, as AutoCAD 2021 does
+  (checked in its console): in UCS Z 90 a line drawn from 0,0 to 10,0 is stored from (0, 0) to (10, 0) in the block, where it was stored
+  along the world's X as (0, 10), and an INSERT put later in that UCS at rotation 0 shows the block as it was drawn. The reference that
+  Convert to block leaves is turned by the UCS (rotation 90) so that the drawing looks unchanged, and a file WBLOCK writes holds its
+  objects in the UCS axes with the base point at its origin. ATTREDEF defines its new block the same way and puts each reference at the
+  rotation of the old one, as AutoCAD's routine does. A UCS that only moves the origin changes nothing.
+  A selection holding a 3DSOLID, a BODY, a surface, a mesh or a proxy, which the library cannot move, makes its block in the world axes and says
+  so (`A 3DSOLID cannot be turned to the axes of the UCS: the block is defined in the world axes.`) rather than failing.
+- **FIXED.** BATTMAN keeps the values of a renamed tag when the rename is applied first and synchronized after: Apply with "Apply
+  changes to existing references" off, then Sync in the same dialog (or after Select block), gives each INSERT the value of the tag it
+  had, where it gave the new tag its default and dropped the old attribute.
+- **FIXED.** GROUPEDIT on an object in more than one group asks `Object is a member of more than one group [Accept/Next] <Accept>` as
+  UNGROUP does (checked in AutoCAD 2021's console), the groups offered by name, and edits the one reached; it took the first group in
+  the dictionary's order without asking.
+- **FIXED.** HATCHSETORIGIN and the Origin option of -HATCHEDIT and the Hatch Editor on a hatch whose pattern is a user's (a file of its
+  own name on the support path, ZIGLINE in ZIGLINE.pat) lay its lines from the real origin: the pattern is read from its file, where
+  it was taken to have been laid from (0, 0), so a hatch laid from (10, 5) and set to (0, 0) did not move.
+- **FIXED.** DesignCenter's Open Drawings tab copies a block out of the drawing as it is when the item is copied: a block redefined
+  (or an edit undone) after the tab was filled came over as the old definition, from a copy read once.
+- **FIXED.** Turning "Allow other programs to connect" off and on again quickly, or restarting the Remote server of a process, no
+  longer fails with `The pipe OpenCAD2D.<pid> could not be made: Windows error 5`: a client's connection waited in a read that closing
+  its handle does not end, and kept the name of the pipe for as long as the client stayed, so a server started in its place could not
+  take it (2 of 3 runs of a loop of 100 stops and starts with a client connected failed, 8 of 8 pass now). `Stop` cancels the reads first,
+  and a client's read that it cancels is the end of that connection in the log, no longer a warning with a stack.
+- **FIXED.** The Remote client reads a number exactly over the whole range of a double on .NET Framework (it had left everything
+  beyond 1E290 and under 1E-290, and every subnormal, to the runtime's parser, which read 2.4703282292062327E-324 as 4.94E-324):
+  300 000 random numbers of 1E-345 to 1E311 read to the bits .NET 8 gives, and only a number past 1.8E308 is left to the runtime.
+- **FIXED.** A picture of a plot, a preview or a render between two frames of the canvas no longer lets go of the pictures of the
+  canvas's scene (over the cache's cap they were decoded again at the next frame): each renderer has a scene of its own in the cache of
+  decoded pictures, and the scene of a renderer that is disposed, or that nobody disposes and is collected, is let go like any picture
+  (the plot preview disposes its renderer when it closes: its pictures stayed over the cap for good).
+- **FIXED.** `run_many` runs a function of a tool folder the app imports by its path (a folder named `json`, or `Stairs.v2`) in worker
+  processes, with a `timeout` too, instead of refusing it: the function is pickled as the place of its folder, and the worker imports
+  the folder there.
+- **FIXED.** Closing the app within 5 s of Esc on a tool command that does not stop no longer waits the 5 s for the tool: the tool is
+  still in the command, and cannot hear of the unload before it is out of it, so it is ended at once as one in the middle of a command is.
+- **FIXED.** Printing no longer draws the sheet once for each band of the page: it is drawn once and played into each band, and each band
+  goes to Windows as its pixels, not as a PNG written and read again (an A3 of 60 000 objects took 2.4 s, now 1.0 s; the pixels are the
+  same but for the antialiasing of 93 edge pixels in a band of 4 million, a level or two apart).
+- **FIXED.** -PLOT's prompts and refusals are AutoCAD 2021's words, checked in its console: a layout, paper size, plot style table or
+  page setup that is not there is `<x> not found.`, a scale or an offset that is not one `<x> not a valid scale.` or `<x> not a valid
+  offset.`, the plot style prompt is `Enter plot style table name or [?] (enter . for none)`, the last two prompts are `Save changes to
+  page setup [Yes/No]? <N>` and `Proceed with plot [Yes/No] <Y>:`, `?` lists under `Layout(s) in drawing:`, `Available plot devices.`,
+  `Available media sizes.` and `Available plot style tables.` (each name in quotes, as AutoCAD writes them), and the plot area Layout
+  offers no Center for the offset.
+- **NEW.** -PAGESETUP, the command-line page setup of AutoCAD 2021: the questions of -PLOT's detailed configuration from the output
+  device on, for the current layout (the Model tab or the layout shown, even with a viewport worked through), kept in it as one undo
+  step; nothing is plotted.
+- **FIXED.** The test of the Windows clipboard (a watcher asking for the text while a copy is made) runs only where `OPENCAD2D_CLIPBOARD_TEST=1`
+  (the GitHub build sets it): it wrote the real clipboard of whoever ran the suite, and lost a picture or files they had copied. The
+  test that counts the folders `--screenshot` leaves under the temporary folder looks only at those of its own runs, which have a
+  temporary folder of their own; it failed when another check's screenshot ran at the same time.
+- **FIXED.** A settings file (and the plugin startup list) in UTF-16, with or without a byte order mark, that holds an escaped quote
+  (`"Fancy\"Sans"`) is read, not taken for cut off: the check that tells a file cut short by a crash looked at bytes, so the byte
+  after a backslash was half of the quote it escapes, and the file was copied aside as `.bad` and replaced by the defaults.
+- **FIXED.** The files a user saves or exports that hold work of their own are written in one piece, a temporary file beside them and
+  the file replaced when whole, as the settings are: a new workbook and a data extraction (.xlsx, .csv, .txt), the CSV of a data link,
+  a data extraction settings file (.dxe), the list of named selection filters, the custom spelling dictionary after a word is deleted,
+  a plot style table (.ctb, .stb), a plot stamp parameter file (.pss), a publish list (.dsd), a layer state export (.las), a layout
+  template (-LAYOUT Save as, .dwt and .dwg) and the registry file of `vl-registry-write`. A text no XML holds (a control character) in a cell used to leave the user's workbook cut off
+  once the write had begun; it now fails the write and leaves the old file. Where the folder lets the file be changed but no file be
+  made in it (a share's access list), the file is written in the system's temporary folder and its bytes copied over the file, as a
+  plain write would, so a text no XML holds leaves the old file there too. Exports that make a new file of a drawing (pictures,
+  reports) are written as before.
+- **CHANGED.** Whether a TIFF is bitonal, which building the display asks for every IMAGE, is read from the file's header and its first
+  directory (4 KiB pages, a seek to the directory at the end of a scan) and not from the whole file: for a scan of 200 MB the answer takes
+  under 1 ms, where reading it took 87 ms with the file cached and the file's size from the disk without (up to 1 GB held in memory).
+  The result is the same.
+- **CHANGED.** UNDO Control None and One keep no copy of the drawing for steps that can no longer be undone, so 40 edits under None hold
+  one drawing in memory and under One two (under All 41). REDO is off under None as AutoCAD 2021 has it (`REDO command disabled. Use
+  UNDO C to turn it on.`); under One it puts the step just undone back, as AutoCAD 2021 does, and says `Nothing to redo` for a step
+  undone before One was set, which setting One forgets. Under One a REDO leaves only the step redone to undo.
+- **FIXED.** A viewport configuration changed (-VPORTS Save, Restore, Delete, a split, RENAME) in the same step as an edit of the drawing
+  (a RENAME that renames a configuration and a layer, a routine's command) is taken back by U and put again by REDO with it, and by a
+  command that is cancelled or fails; the configuration kept its new value before.
+- **FIXED.** `DxfDatabase.Filename` follows a Save As, DXF or DWG (a DXF is written through a stream, which left the path of the file
+  the drawing was opened from), so a relative path of an external reference is checked against the folder saved to, and it stays on the
+  drawing after U, REDO and a command that is cancelled, which read the drawing back from bytes (it was lost there, after Open too), and a REDO after a Save As keeps the new path, not the one the drawing had when the undo left it; it takes
+  GeometryHelper 13.16.1.
+
 ## 2.1.1 (2026-11-29)
 
 - **FIXED.** A setting an `@on_unload` function sets as the app closes is written to the settings file (the save was posted to a
