@@ -124,7 +124,7 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void ADxfWithNoScaleList_AndNoMeasurement_HasTheImperialScales_AsAutoCadReadsIt()
         {
-            var database = new DxfDatabase("AC1027");
+            var database = new DxfDatabase("AC1027") { Insunits = DxfUnits.Undefined };
             string path = Path.Combine(_root, "bare.dxf");
             database.Save(path);
 
@@ -174,6 +174,117 @@ namespace OpenCAD2D.UnitTest
             document.SaveAs(path);
 
             Assert.Equal(Metric, NamesOf(CadDrawingFile.Open(path)));
+        }
+
+        private string Saved(string name, DxfUnits? units, bool measurement)
+        {
+            var database = new DxfDatabase("AC1027");
+
+            if (units.HasValue)
+            {
+                database.Insunits = units.Value;
+            }
+
+            if (measurement)
+            {
+                database.SetHeader("$MEASUREMENT", new DxfTypedValue(70, "0"));
+            }
+
+            string path = Path.Combine(_root, name);
+            database.Save(path);
+            return path;
+        }
+
+        [Theory]
+        [InlineData(DxfUnits.Millimeters)]
+        [InlineData(DxfUnits.Centimeters)]
+        [InlineData(DxfUnits.Meters)]
+        [InlineData(DxfUnits.Kilometers)]
+        [InlineData(DxfUnits.Microns)]
+        public void ADxfWithNoMeasurementAndAMetricInsunits_HasTheMetricScales_AndKeepsMeasurementZero(DxfUnits units)
+        {
+            CadDocument document = CadDocument.Open(Saved("metric-" + units + ".dxf", units, false));
+
+            Assert.Equal(Metric, NamesOf(document.Database));
+            Assert.Equal(DxfMeasurementValue.English, document.Database.Measurement);
+        }
+
+        [Theory]
+        [InlineData(DxfUnits.Inches)]
+        [InlineData(DxfUnits.Feet)]
+        [InlineData(DxfUnits.Yards)]
+        [InlineData(DxfUnits.Undefined)]
+        public void ADxfWithNoMeasurementAndAnImperialOrNoInsunits_HasTheImperialScales(DxfUnits units)
+        {
+            Assert.Equal(
+                Imperial,
+                NamesOf(CadDocument.Open(Saved("imperial-" + units + ".dxf", units, false)).Database)
+            );
+        }
+
+        [Fact]
+        public void ADxfThatSaysMeasurementZero_HasTheImperialScales_WhateverItsInsunits()
+        {
+            Assert.Equal(
+                Imperial,
+                NamesOf(CadDocument.Open(Saved("zero-mm.dxf", DxfUnits.Millimeters, true)).Database)
+            );
+        }
+
+        [Fact]
+        public void ResetOfAScaleListEdit_GivesTheListTheDrawingGotOnOpening_ByItsInsunits()
+        {
+            foreach (DxfUnits units in new[] { DxfUnits.Millimeters, DxfUnits.Inches })
+            {
+                CadDocument document = CadDocument.Open(Saved("reset-" + units + ".dxf", units, false));
+                CadCommandSession session = EditingDrawings.Session(document);
+
+                EditingDrawings.Run(session, "-SCALELISTEDIT", "D", "*", "R", "Y", "E");
+
+                Assert.Equal(units == DxfUnits.Millimeters ? Metric : Imperial, NamesOf(document.Database));
+            }
+        }
+
+        [Fact]
+        public void ADwgWithNoScaleList_OpenedThroughTheCore_HasTheScalesAndTakesCannoscale150()
+        {
+            var database = new DxfDatabase("AC1027");
+            database.SetHeader("$MEASUREMENT", new DxfTypedValue(70, "1"));
+            string path = Path.Combine(_root, "plain.dwg");
+            CadDocument.From(database, "plain.dwg").SaveAs(path);
+            Assert.True(CadDrawingFile.IsDwg(path));
+            Assert.Empty(NamesOf(CadDrawingFile.Open(path)));
+
+            CadDocument document = CadDocument.Open(path);
+
+            Assert.Equal(Metric, NamesOf(document.Database));
+            CadAnnotationScale.Set(document.Database, "1:50", 0);
+            Assert.Equal("1:50", document.Database.Cannoscale);
+        }
+
+        [Fact]
+        public void ARecoveredDrawingWithNoScaleList_IsGivenTheScalesToo()
+        {
+            var database = new DxfDatabase("AC1027");
+            database.SetHeader("$MEASUREMENT", new DxfTypedValue(70, "1"));
+            string path = Path.Combine(_root, "recover.dxf");
+            database.Save(path);
+
+            CadDocument document = CadRecovery.Open(path, out _);
+
+            Assert.Equal(Metric, NamesOf(document.Database));
+        }
+
+        [Fact]
+        public void ADrawingOfR2000_CannotHoldAList_AndKeepsOneToOne()
+        {
+            var database = new DxfDatabase("AC1015");
+            string path = Path.Combine(_root, "old.dxf");
+            database.Save(path);
+
+            CadDocument document = CadDocument.Open(path);
+
+            Assert.Equal("1:1", document.Database.Cannoscale);
         }
 
         [Fact]

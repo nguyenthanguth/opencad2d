@@ -84,9 +84,10 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Gives a drawing that has no list of scales (ACAD_SCALELIST) the default list, as AutoCAD 2021 does when it makes a
-        /// drawing or reads a DXF that has none: the 17 metric scales 1:1 to 100:1, or, where the drawing's MEASUREMENT is 0 or
-        /// missing, 1:1 and the 16 imperial ones, in AutoCAD's order (<see cref="CadCommands.DefaultScales"/>). A drawing that
-        /// has a list is left as it is, whatever it holds, and so is one older than R2007 (AC1021), which has no place for it.
+        /// drawing or reads a file that has none: the 17 metric scales 1:1 to 100:1, or, where the drawing's MEASUREMENT is 0 or
+        /// missing, 1:1 and the 16 imperial ones, in AutoCAD's order; a header with no MEASUREMENT and a metric INSUNITS takes
+        /// the metric list (<see cref="CadCommands.DefaultScales"/>). A drawing that has a list is left as it is, whatever it
+        /// holds, and so is one older than R2007 (AC1021), which has no place for it: its annotation scale stays 1:1.
         /// </summary>
         /// <param name="database">The drawing, one just made or read.</param>
         internal static void EnsureList(DxfDatabase database)

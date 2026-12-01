@@ -118,13 +118,34 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void ADxfInMillimetresWithNoMeasurement_ListsTheMetricScales_AndTakesCannoscale150()
+        {
+            OnModel(
+                (model, folder) =>
+                {
+                    string path = Path.Combine(folder, "room.dxf");
+                    DxfDatabase room = TestFiles.Room(out _, out _);
+                    room.Insunits = DxfUnits.Millimeters;
+                    room.Save(path);
+                    Assert.True(model.Open(path));
+
+                    Assert.Equal(Metric, model.ScaleMenu().Select(i => i.Header));
+                    Type(model, "CANNOSCALE", "1:50");
+                    Assert.Equal("1:50", model.Document.Database.Cannoscale);
+                }
+            );
+        }
+
+        [Fact]
         public void ADxfWithNoScaleListAndNoMeasurement_ListsTheImperialScales_AsAutoCadReadsIt()
         {
             OnModel(
                 (model, folder) =>
                 {
                     string path = Path.Combine(folder, "room.dxf");
-                    TestFiles.Room(out _, out _).Save(path);
+                    DxfDatabase room = TestFiles.Room(out _, out _);
+                    room.Insunits = DxfUnits.Undefined;
+                    room.Save(path);
                     Assert.True(model.Open(path));
 
                     string[] names = model.ScaleMenu().Select(i => i.Header).ToArray();
@@ -342,6 +363,25 @@ namespace OpenCAD2D.Wpf.UnitTest
                     model.Execute("ON");
 
                     Assert.DoesNotContain(model.History.Skip(from), l => l.StartsWith("<", StringComparison.Ordinal));
+                }
+            );
+        }
+
+        [Fact]
+        public void ATypedSnapmode_WritesNoSnapLine_ButTheKeyDoes()
+        {
+            OnModel(
+                (model, folder) =>
+                {
+                    model.NewDrawing();
+                    int from = model.History.Count;
+
+                    Type(model, "SNAPMODE", "1");
+                    Assert.True(Toggle(model, "SNAP").IsOn);
+                    Assert.DoesNotContain(model.History.Skip(from), l => l.StartsWith("<", StringComparison.Ordinal));
+
+                    Assert.True(model.RunKey("F9"));
+                    Assert.Equal("<Snap off>", model.History.Last());
                 }
             );
         }

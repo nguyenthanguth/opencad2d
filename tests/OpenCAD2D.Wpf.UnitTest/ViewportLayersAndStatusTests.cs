@@ -22,11 +22,9 @@ namespace OpenCAD2D.Wpf.UnitTest
                     using (var folder = new TestFolder())
                     {
                         var model = new MainViewModel();
-                        DxfDatabase room = TestFiles.RoomWithViewport(folder, out _, out string viewport);
-
-                        // A header with no MEASUREMENT reads as imperial, with the imperial list of scales: the room is metric.
-                        room.SetHeader("$MEASUREMENT", new DxfTypedValue(70, "1"));
-                        model.Open(folder.Write("room.dxf", room));
+                        model.Open(
+                            folder.Write("room.dxf", TestFiles.RoomWithViewport(folder, out _, out string viewport))
+                        );
                         test(model, viewport);
                     }
                 }

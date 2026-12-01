@@ -431,13 +431,14 @@ namespace OpenCAD2D
 
             DxfDatabase database = CadDrawingFile.Open(path, progress, cancellationToken);
 
-            // A DXF's header values left out read as AutoCAD's own drawing has them, and its list of scales, where it has none, is
-            // the default list; a DWG's header is whole (the window gives a DWG without a list one as it shows it).
+            // A DXF's header values left out read as AutoCAD's own drawing has them; a DWG's header is whole.
             if (!CadDrawingFile.IsDwg(path))
             {
                 CadHeaderDefaults.Apply(database);
-                CadAnnotationScale.EnsureList(database);
             }
+
+            // A drawing of R2007 or later with no list of scales, of either kind of file, is given the default list.
+            CadAnnotationScale.EnsureList(database);
 
             // The two passes over the records that come next, the scan of the handles WithHandles asks for and the entities of
             // model space the document lists, made here where they can be stopped.

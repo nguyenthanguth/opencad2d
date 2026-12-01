@@ -341,7 +341,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>SNAPMODE set: SNAP on for 1 and 2, off for 0, and 2 kept for the space shown alone.</summary>
         private void SetSnapMode(int value)
         {
-            FindToggle("SNAP").IsOn = value != 0;
+            SetToggle(FindToggle("SNAP"), value != 0);
 
             if (value == 2)
             {

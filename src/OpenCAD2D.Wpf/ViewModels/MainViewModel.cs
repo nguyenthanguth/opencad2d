@@ -890,9 +890,6 @@ namespace OpenCAD2D.Wpf
         private bool ShowOpened(string full, KnownFile known, CadDocument document, IReadOnlyList<string> said)
         {
             known = known ?? new KnownFile(full, System.IO.Path.GetDirectoryName(full));
-
-            // A DWG saved with no list of scales (as NEW's drawings were saved before) is given the default list, as AutoCAD reads it.
-            CadAnnotationScale.EnsureList(document.Database);
             Attach(known, document);
             _files[full] = known;
             ListFolder(known.Folder);
