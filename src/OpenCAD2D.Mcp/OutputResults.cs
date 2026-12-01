@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.ComponentModel;
 
 namespace OpenCAD2D.Mcp
 {
@@ -20,6 +21,62 @@ namespace OpenCAD2D.Mcp
 
         /// <summary>Gets or sets the part of the drawing on the page, <c>[minX, minY, maxX, maxY]</c>; null for an empty page.</summary>
         public double[] Area { get; set; }
+    }
+
+    /// <summary>One sheet of a <c>publish_pdf</c>: what <c>plot_pdf</c> takes to plot one page.</summary>
+    internal sealed class PublishSheet
+    {
+        /// <summary>Gets or sets the layout, or <c>Model</c>; model space where left out.</summary>
+        [Description("The layout, or Model; model space where left out, as in the other tools.")]
+        public string Layout { get; set; }
+
+        /// <summary>Gets or sets the window to plot, <c>[minX, minY, maxX, maxY]</c>.</summary>
+        [Description(
+            "The window to plot, [minX, minY, maxX, maxY] in the units of the layout (millimetres, as the other boxes), the corners in either order, wider and higher than 0.001; the plot area the layout's setup has where left out."
+        )]
+        public double[] Box { get; set; }
+
+        /// <summary>Gets or sets the sheet, as <c>A3</c>.</summary>
+        [Description("The sheet, as A3 or ISO A3.")]
+        public string Paper { get; set; }
+
+        /// <summary>Gets or sets the scale, as <c>1:100</c>.</summary>
+        [Description("The scale, as 1:10 (paper millimetres to drawing units).")]
+        public string Scale { get; set; }
+
+        /// <summary>Gets or sets whether the plot is fitted to the sheet.</summary>
+        [Description("True to fit the plot to the sheet.")]
+        public bool Fit { get; set; }
+    }
+
+    /// <summary>One page of what <c>publish_pdf</c> answers.</summary>
+    internal sealed class PublishedPage
+    {
+        /// <summary>Gets or sets the page's place, counted from 1, which is the sheet's place in the call.</summary>
+        public int Page { get; set; }
+
+        public string Layout { get; set; }
+
+        /// <summary>Gets or sets the sheet as the plot laid it, <c>[width, height]</c> in millimetres.</summary>
+        public double[] Sheet { get; set; }
+
+        /// <summary>Gets or sets the scale the drawing was plotted at, as <c>1:100</c>.</summary>
+        public string Scale { get; set; }
+
+        /// <summary>Gets or sets the part of the drawing on the page, <c>[minX, minY, maxX, maxY]</c>; null for an empty page.</summary>
+        public double[] Area { get; set; }
+    }
+
+    /// <summary>What <c>publish_pdf</c> answers.</summary>
+    internal sealed class PublishResult
+    {
+        /// <summary>Gets or sets the full path of the PDF written.</summary>
+        public string Path { get; set; }
+
+        public long Bytes { get; set; }
+
+        /// <summary>Gets or sets the pages, in the order of the sheets given.</summary>
+        public IReadOnlyList<PublishedPage> Pages { get; set; }
     }
 
     /// <summary>What <c>export_svg</c> answers.</summary>
