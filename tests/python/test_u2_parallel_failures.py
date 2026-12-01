@@ -34,4 +34,5 @@ def test_a_value_the_parent_cannot_rebuild_keeps_the_seconds_it_took_in_every_mo
     outcomes = run_many(work.stubborn_after_a_sleep, [0, 1, 2], workers=2, timeout=timeout)
 
     assert outcomes[1].error is not None and "cannot be rebuilt" in outcomes[1].error
-    assert outcomes[1].seconds >= 0.2
+    # The item sleeps 0.2 s; Windows' clock ticks every 15.6 ms, so a sleep can measure a tick short (0.187 on CI).
+    assert outcomes[1].seconds >= 0.15
