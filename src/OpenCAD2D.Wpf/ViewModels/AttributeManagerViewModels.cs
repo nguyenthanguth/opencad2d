@@ -222,7 +222,7 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>Sync: the rows written into the block and every INSERT of it brought in line, one undo step.</summary>
+        /// <summary>Sync: the rows written into the block and every INSERT of it brought in line; a part of the manager's one undo step.</summary>
         public void Sync()
         {
             int at = Math.Max(0, Index);
@@ -230,7 +230,7 @@ namespace OpenCAD2D.Wpf
             Rebuild(at);
         }
 
-        /// <summary>Apply: the rows written into the block, one undo step, the manager staying open.</summary>
+        /// <summary>Apply: the rows written into the block, a part of the manager's one undo step, the manager staying open.</summary>
         public void Apply()
         {
             int at = Math.Max(0, Index);
@@ -771,7 +771,7 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>Gets what OK said where it kept the dialog open, as "Value must be positive and nonzero."; empty otherwise.</summary>
+        /// <summary>Gets what OK said where it kept the dialog open, as "Text height must be set to a positive value."; empty otherwise.</summary>
         public string Message
         {
             get => _message;
@@ -804,7 +804,9 @@ namespace OpenCAD2D.Wpf
 
             if (!(height > 0.0) || !(width > 0.0))
             {
-                Message = "Value must be positive and nonzero.";
+                Message = !(height > 0.0)
+                    ? "Text height must be set to a positive value."
+                    : "Value must be positive and nonzero.";
                 return false;
             }
 

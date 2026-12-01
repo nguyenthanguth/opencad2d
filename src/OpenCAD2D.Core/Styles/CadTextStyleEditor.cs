@@ -230,7 +230,7 @@ namespace OpenCAD2D
         /// <param name="document">The document.</param>
         /// <param name="name">The style's name.</param>
         /// <param name="settings">The settings.</param>
-        /// <returns>What came of it; refused for a width not above nought, a height below nought or a slant past 85 degrees.</returns>
+        /// <returns>What came of it; refused for a width outside 0.01 to 100, a height below nought or a slant past 85 degrees.</returns>
         public static CadEditResult Apply(CadDocument document, string name, CadTextStyleSettings settings)
         {
             if (settings == null)
@@ -245,9 +245,17 @@ namespace OpenCAD2D
                 return refused;
             }
 
-            if (!(settings.WidthFactor > 0.0) || double.IsInfinity(settings.WidthFactor))
+            // From 0.01 to 100, as AutoCAD takes it; the width a style has already is not refused for being outside it.
+            if (
+                !(settings.WidthFactor > 0.0)
+                || double.IsInfinity(settings.WidthFactor)
+                || (
+                    (settings.WidthFactor < 0.01 || settings.WidthFactor > 100.0)
+                    && !settings.WidthFactor.Equals(style.XScale)
+                )
+            )
             {
-                return CadEditResult.Refuse("Width factor must be a number above nought.");
+                return CadEditResult.Refuse("Invalid Width Factor, please enter a new value.");
             }
 
             if (!(settings.Height >= 0.0) || double.IsInfinity(settings.Height))

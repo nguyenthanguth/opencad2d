@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Linq;
+using System.Text.RegularExpressions;
 using GeometryHelper;
 
 namespace OpenCAD2D.Wpf
@@ -280,7 +281,7 @@ namespace OpenCAD2D.Wpf
 
     /// <summary>
     /// AutoCAD's Find and Replace dialog, which FIND shows: Find what, Replace with, Find where, the list of results, and the
-    /// Search Options and Text Types. Its logic is <see cref="CadFind"/>; Replace and Replace All are each one undo step, Zoom
+    /// Search Options and Text Types. Its logic is <see cref="CadFind"/>; Replace and Replace All are steps the dialog joins into one, Zoom
     /// shows the result highlighted and Select selects the results highlighted.
     /// </summary>
     public sealed class FindReplaceViewModel : ObservableObject
@@ -296,6 +297,9 @@ namespace OpenCAD2D.Wpf
         private FindResultRowViewModel _current;
         private string _searched;
         private string _summary = string.Empty;
+
+        // Where Replace went on in each text it replaced in, by object and cell, so that XX replaced by XXY is not replaced again.
+        private readonly Dictionary<string, int> _cursors = new Dictionary<string, int>(StringComparer.Ordinal);
 
         /// <summary>Makes the dialog over a document.</summary>
         /// <param name="document">The document.</param>
@@ -508,7 +512,11 @@ namespace OpenCAD2D.Wpf
             return true;
         }
 
-        /// <summary>Replace: the text replaced in the result highlighted, one undo step, then the search made again.</summary>
+        /// <summary>
+        /// Replace: the text replaced once, at its first place in the result highlighted that the last Replace did not pass, then
+        /// the search made again and the next place highlighted. With the dialog shown by FIND, all that is done in it is one
+        /// undo step.
+        /// </summary>
         /// <returns>What came of it; null with no result highlighted.</returns>
         public CadEditResult Replace()
         {
@@ -524,7 +532,24 @@ namespace OpenCAD2D.Wpf
             }
 
             int at = Results.IndexOf(_current);
-            CadEditResult result = CadFind.Replace(_document, _current.Result, _findWhat, _replaceWith, Options);
+            CadFindResult found = _current.Result;
+            string key = Key(found);
+            _cursors.TryGetValue(key, out int from);
+            CadEditResult result = CadFind.ReplaceOne(
+                _document,
+                found,
+                _findWhat,
+                _replaceWith,
+                Options,
+                from,
+                out int next
+            );
+
+            if (result.Succeeded)
+            {
+                _cursors[key] = next;
+            }
+
             Search();
 
             if (Results.Count > 0)
@@ -535,12 +560,19 @@ namespace OpenCAD2D.Wpf
             return result;
         }
 
-        /// <summary>Replace All: the text replaced in every result, one undo step, saying how many on the command line.</summary>
+        /// <summary>Replace All: the text replaced in every result, saying how many on the command line; where there is none, nothing is done and no undo step is made.</summary>
         /// <returns>What came of it.</returns>
         public CadEditResult ReplaceAll()
         {
+            _cursors.Clear();
             Search();
             int matches = Results.Sum(r => r.Result.Count);
+
+            if (matches == 0)
+            {
+                return CadEditResult.Done(Array.Empty<CadEditRecord>());
+            }
+
             CadEditResult result = CadFind.ReplaceAll(
                 _document,
                 Results.Select(r => r.Result).ToList(),
@@ -588,7 +620,12 @@ namespace OpenCAD2D.Wpf
 
             foreach (CadFindResult result in CadFind.Find(_document, _findWhat, Options, scope, _selected))
             {
-                Results.Add(new FindResultRowViewModel(result));
+                CadFindResult left = Left(result);
+
+                if (left != null)
+                {
+                    Results.Add(new FindResultRowViewModel(left));
+                }
             }
 
             int objects = Results.Select(r => r.Result.Handle).Distinct(StringComparer.OrdinalIgnoreCase).Count();
@@ -602,9 +639,45 @@ namespace OpenCAD2D.Wpf
             _searched = _findWhat;
         }
 
+        /// <summary>Which text a result is of: its object and, in a table, its cell.</summary>
+        private static string Key(CadFindResult result) =>
+            result.Target
+            + "|"
+            + result.Row.ToString(CultureInfo.InvariantCulture)
+            + "|"
+            + result.Column.ToString(CultureInfo.InvariantCulture);
+
+        /// <summary>The result with only the matches Replace has not passed counted; null where none is left.</summary>
+        private CadFindResult Left(CadFindResult result)
+        {
+            if (!_cursors.TryGetValue(Key(result), out int from))
+            {
+                return result;
+            }
+
+            int count = CadFind
+                .Pattern(_findWhat, Options)
+                .Matches(result.Text, Math.Min(from, result.Text.Length))
+                .Cast<Match>()
+                .Count(m => m.Length > 0);
+            return count == 0
+                ? null
+                : new CadFindResult(
+                    result.Handle,
+                    result.Location,
+                    result.ObjectType,
+                    result.Text,
+                    result.Target,
+                    result.Row,
+                    result.Column,
+                    count
+                );
+        }
+
         /// <summary>The text or an option changed: the result highlighted is no longer one of this search, and the next Find Next or Replace searches again.</summary>
         private void Changed()
         {
+            _cursors.Clear();
             _searched = null;
             Results.Clear();
             Current = null;

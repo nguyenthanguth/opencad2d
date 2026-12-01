@@ -61,6 +61,8 @@ namespace OpenCAD2D
         private List<CadEditRecord> _groupRecords;
         private bool _groupFailed;
         private bool _groupJoins;
+        private int _dialogDepth;
+        private CadUndoStep _dialogStep;
         private bool _realTime;
         private CadUndoStep _realTimeStep;
         private bool _realTimeView;
@@ -353,7 +355,7 @@ namespace OpenCAD2D
             {
                 GeometryHelperLog.Warn("CadDocument: the edit " + name + " failed and was taken back.", exception);
                 TakeBack();
-                return CadEditResult.Fail(exception.Message);
+                return CadEditResult.Fail(exception);
             }
 
             var records = new List<CadEditRecord>(planned.Count + scope.Records.Count + followed.Count);
@@ -514,7 +516,7 @@ namespace OpenCAD2D
                         exception
                     );
                     Restore(savepoint, kept);
-                    return CadEditResult.Fail(exception.Message);
+                    return CadEditResult.Fail(exception);
                 }
 
                 measured = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -1512,7 +1514,7 @@ namespace OpenCAD2D
             ForgetRedo();
 
             // A step that joins the one before it (see EndGroup) carries its name, as CommitView's does.
-            bool joins = joinsPrevious && _position > UndoFloor;
+            bool joins = (joinsPrevious || JoinsDialog()) && _position > UndoFloor;
             var step = new CadUndoStep(joins ? _steps[_position - 1].Name : name, records.ToArray(), joins)
             {
                 GroupId = _undoGroup,
@@ -1523,10 +1525,83 @@ namespace OpenCAD2D
             _steps.Add(step);
             _states.Add(Keep());
             _position++;
+            KeepDialogStep(step);
             LimitUndo();
             _realTimeStep = _realTime ? step : null;
             _realTimeViewStep = null;
             ReadAround();
+        }
+
+        /// <summary>
+        /// Runs a modal dialog whose changes are one undo step, as AutoCAD's dialog commands are: the first step the dialog
+        /// makes stands, and each step it makes after joins it, so that one U takes back all of them, and Apply followed by
+        /// Cancel leaves what was applied as one step still. It is not a group (<see cref="BeginGroup"/>): an edit that fails
+        /// is taken back alone, not the dialog's earlier edits with it. A dialog shown inside a dialog shares its step.
+        /// </summary>
+        /// <param name="dialog">Shows the dialog and returns when it is closed.</param>
+        internal void InDialog(Action dialog)
+        {
+            if (_dialogDepth++ == 0)
+            {
+                _dialogStep = null;
+            }
+
+            try
+            {
+                dialog();
+            }
+            finally
+            {
+                if (--_dialogDepth == 0)
+                {
+                    _dialogStep = null;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Runs edits as one undo step: a group that is taken back, with no step made and the drawing as it was, where the last
+        /// result they give is not a success. Inside a group already open only the edits of this call are taken back.
+        /// </summary>
+        /// <param name="name">The name of the step.</param>
+        /// <param name="edits">Makes the edits and gives what the last of them came to.</param>
+        /// <returns>What <paramref name="edits"/> gave.</returns>
+        internal CadEditResult InOneStep(string name, Func<CadEditResult> edits)
+        {
+            BeginGroup(name);
+
+            try
+            {
+                CadGroupMark mark = MarkGroup();
+                CadEditResult result = edits();
+
+                if (!result.Succeeded && !_groupFailed)
+                {
+                    BackTo(mark);
+                }
+
+                return result;
+            }
+            finally
+            {
+                EndGroup();
+            }
+        }
+
+        /// <summary>Gets whether a modal dialog of the drawing is open now (<see cref="InDialog"/>): work from outside the window must wait.</summary>
+        internal bool IsInDialog => _dialogDepth > 0;
+
+        /// <summary>Whether a step made now joins the dialog's step: one is open (<see cref="InDialog"/>) and is still the last of the list.</summary>
+        private bool JoinsDialog() =>
+            _dialogStep != null && _position > 0 && ReferenceEquals(_steps[_position - 1], _dialogStep);
+
+        /// <summary>Remembers a step made while a dialog is open, which the next step of the dialog joins.</summary>
+        private void KeepDialogStep(CadUndoStep step)
+        {
+            if (_dialogDepth > 0)
+            {
+                _dialogStep = step;
+            }
         }
 
         /// <summary>Forgets the steps undone, which a new step cannot be redone after.</summary>
@@ -1573,7 +1648,7 @@ namespace OpenCAD2D
 
             ForgetRedo();
 
-            bool joins = joinsPrevious && _position > UndoFloor;
+            bool joins = (joinsPrevious || JoinsDialog()) && _position > UndoFloor;
             var step = new CadUndoStep(joins ? _steps[_position - 1].Name : name, records.ToArray(), joins)
             {
                 GroupId = _undoGroup,
@@ -1581,6 +1656,7 @@ namespace OpenCAD2D
             _steps.Add(step);
             _states.Add(_states[_position]);
             _position++;
+            KeepDialogStep(step);
             LimitUndo();
             _realTimeStep = null;
             _realTimeViewStep = _realTimeView ? step : null;

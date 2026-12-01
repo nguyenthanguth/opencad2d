@@ -153,8 +153,8 @@ namespace OpenCAD2D
     /// <summary>
     /// The Block Attribute Manager of BATTMAN, as data its command and the window share: the blocks with attributes, the one
     /// shown and a row for each of its attribute definitions, in the block's order. The window moves, edits and removes rows;
-    /// <see cref="Apply"/> and OK write them into the block as one undo step, <see cref="Sync"/> writes them and brings every
-    /// INSERT of the block in line, as ATTSYNC does, as one undo step.
+    /// <see cref="Apply"/> and OK write them into the block, <see cref="Sync"/> writes them and brings every INSERT of the
+    /// block in line, as ATTSYNC does; what the manager does from its opening to its closing is one undo step.
     /// </summary>
     public sealed class CadAttributeManagerRequest
     {
@@ -229,7 +229,7 @@ namespace OpenCAD2D
         public void Revert() => Reverting?.Invoke();
 
         /// <summary>
-        /// Apply, the manager staying open: the rows written into the block, as one undo step, and read again; the INSERTs of
+        /// Apply, the manager staying open: the rows written into the block, a part of the manager's one undo step, and read again; the INSERTs of
         /// the block brought in line too where <see cref="CadAttributeManagerSettings.ApplyToExistingReferences"/> says so.
         /// Nothing is written where nothing changed.
         /// </summary>
@@ -237,7 +237,7 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Sync: the rows written into the block, then every INSERT of it brought in line with them as ATTSYNC brings it, the
-        /// values typed in them kept, as one undo step; the rows read again.
+        /// values typed in them kept; the rows read again.
         /// </summary>
         public void Sync() => Applying?.Invoke(true);
 

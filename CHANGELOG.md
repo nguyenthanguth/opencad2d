@@ -4,6 +4,33 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **CHANGED.** `CadDimStyleEditor.Override` with no dimension among the handles no longer refuses ("Select the dimensions to override
+  first..."): it writes the variables into the drawing's dimension variables as overrides of the current style, which the dimensions
+  drawn next take (the style itself is kept). With dimensions it writes into them as before.
+- **FIXED.** Work sent from another program (Remote, MCP, a Python tool) while a style dialog, BATTMAN or FIND is open used to join the
+  dialog's undo step. It is now refused as it is while a DCL dialog is up: "OpenCAD2D is busy: a dialog is open in the app. Close it and
+  try again."
+- **FIXED.** Override in the Dimension Style Manager with no dimension selected opens on the values in force, overrides included, so that
+  a second Override shows DIMTXT 7 and typing the style's 2.5 back removes the override; only dimensions of the selection count (three
+  lines selected is the overrides of the current style, not a refusal).
+- **FIXED.** The style dialogs, BATTMAN and FIND were an undo step for each button pressed in them: the Text Style dialog's New, Apply, Set
+  current and Apply were 4 steps of STYLE, the Multileader and Table Style managers 2 each, BATTMAN's Apply then OK 2, and every Replace of
+  FIND a step. Each dialog is now one undo step, as AutoCAD's U takes back a dialog command whole; Apply followed by Cancel keeps what was
+  applied, still as that one step. An edit refused inside a dialog is taken back alone.
+- **FIXED.** New in the Multileader Style Manager and the Table Style dialog added the style before its Modify dialog was shown, and Cancel
+  there kept it. The style is added when that dialog is closed with OK, with the settings made there, as one step; Cancel adds none.
+- **FIXED.** Override in the Dimension Style Manager refused to work with no dimension selected. It now sets overrides of the current
+  style, as AutoCAD's does: the dimension variables of the drawing take the changes (the style is kept), the dimensions drawn next take
+  them, the Manager lists `<style overrides>` under the current style while the header differs from it, and making a style current says
+  "Setting another style current will discard your style overrides." first. With dimensions selected, OK still writes the overrides into
+  them.
+- **FIXED.** Find and Replace: Replace All with nothing to replace no longer leaves an empty undo step; Replace changes one match at a time
+  and goes on from after the words it put in, so that XX replaced by XXY is not replaced again in the same text.
+- **FIXED.** A style name the drawing refuses (Text Style, New "a<b") no longer shows .NET's "Parameter name: value" under the message.
+- **FIXED.** The Width factor of a text style takes 0.01 to 100 as AutoCAD does ("Invalid Width Factor, please enter a new value." beyond
+  it; it took 0.005 and 1000). A text height of nought or less in the Enhanced Attribute Editor is refused in the dialog's foot, not on the
+  command line, and in it and in the Block Attribute Manager's Edit Attribute with AutoCAD's words, "Text height must be set to a positive
+  value."
 - **FIXED.** An ellipse, an elliptical arc, a point, an xline, a ray, a 2D solid, a leader, a multileader and a wipeout have grips,
   as in AutoCAD 2021, and can be grip-edited in all five modes (Stretch, Move, Rotate, Scale, Mirror), each edit one undo
   step and Esc leaving the drawing as it was. An ellipse has its centre and the ends of its axes (an arc also its start and end):

@@ -158,7 +158,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                         editor.Tag = "axis";
                         editor.Height = "0";
                         Assert.False(editor.Ok());
-                        Assert.Equal("Value must be positive and nonzero.", editor.Message);
+                        Assert.Equal("Text height must be set to a positive value.", editor.Message);
                         editor.Height = "3.5";
                         Assert.True(editor.Ok());
                         return true;
