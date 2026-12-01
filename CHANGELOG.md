@@ -29,6 +29,20 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 - **CHANGED.** The Export DWF item of Output › Export is greyed with a tooltip saying there is no DWF writer yet, use Export PDF;
   it was enabled and only answered "DWF files have no writer in the presenter: nothing was exported." EXPORTDWF typed still
   answers so.
+- **NEW.** The MCP tool `add_attribute_definition` takes `justify` (the list of `add_text`: `left`, `center`, `right`, `middle`,
+  `TL` to `BR`) and `rotation` (degrees, counter-clockwise), as ATTDEF does. With `justify`, `at` is the point the words stand
+  about: `MC` at the centre of a circle holds `1`, `10` and `A1'` of each insert centred on it, with no offset worked out by
+  hand, and the ATTRIB of an insert keeps the justification and the turn (a DXF written and read gives them back).
+- **NEW.** The MCP tool `plot_pdf` takes `box`, `[minX, minY, maxX, maxY]`, a Window plot as AutoCAD's PLOT: only that window of
+  the layout is plotted, at the `scale`, `fit` and `paper` given, centred on the sheet where the setup centres the plot (a space
+  never set up does). Two frames of one model space plotted with their own boxes at 1:100 on A3 are two PDFs that hold each its
+  own words. The corners may be given in either order, as `export_svg` takes them; a box that is not four numbers, or not wider
+  and higher than 0.001 mm, is refused in words. An overload of `CadPlot.WritePdf` takes the window; the call of 2.2.0 is as it was.
+- **NEW.** `get_entity` and `query_entities` give the justification and the alignment point of a TEXT, an ATTDEF or an ATTRIB that
+  is not left-justified, and the turn of an ATTDEF or ATTRIB, so what `add_text` and `add_attribute_definition` set can be read back.
+- **CHANGED.** The description of `run_plan`'s step arguments and its guide say that a reference `"$id.path"` works anywhere in the
+  arguments, inside a list too (`"handles": ["$c1.handle", "$att1.handle"]`, `"handles": ["$l.handle"]` of `array_rectangular`):
+  a circle and an attribute drawn, made a block and inserted take one plan and one undo step.
 - **NEW.** `CLIP` and `ADJUST`, which the Clip and Adjust buttons of the Insert tab's Reference panel run as AutoCAD 2021's do. CLIP
   asks `Select Object to clip:` and hands the one object to XCLIP (a block or an external reference), IMAGECLIP (an image), PDFCLIP
   (a PDF underlay) or VPCLIP (a viewport), `The object is ineligible for clipping.` for any other; before, the button ran IMAGECLIP and refused a block
@@ -50,7 +64,6 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   (it only brought it forward).
 - **CHANGED.** The lower line of the block gallery (Insert's and Home's) reads "Blocks from Libraries…", the words of AutoCAD 2021's ribbon
   (AcWindows resources), for "Blocks from Other Drawings…".
-
 - **NEW.** `CadCommandSession.CanRunTransparent` tells a host whether a transparent command typed now (`'PAN`, `'ZOOM`) would run
   inside the command waiting: true at a prompt that takes no text, false at the Command prompt, at the text of TEXT and where a
   value is being set for a window. The ribbon's Zoom Extents, Pan, ID Point and Quick Calculator use it.
