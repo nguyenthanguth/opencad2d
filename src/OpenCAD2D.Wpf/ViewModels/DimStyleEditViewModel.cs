@@ -18,7 +18,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>Modify dimension style: a style's variables written.</summary>
         Modify,
 
-        /// <summary>Override current style: the variables that differ from the current style written as overrides of the dimensions selected.</summary>
+        /// <summary>Override current style: the variables that differ from the current style written as overrides of the dimensions selected, or of the current style where none is selected.</summary>
         Override,
     }
 
@@ -380,7 +380,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the command of the "…" beside Text style: the Text Style dialog, then the list of text styles read again.</summary>
         public ICommand TextStylesCommand { get; }
 
-        /// <summary>Writes what the fields set, as OK does: the style added (New), written (Modify) or the overrides written into the dimensions selected (Override).</summary>
+        /// <summary>Writes what the fields set, as OK does: the style added (New), written (Modify) or the overrides written into the dimensions selected, or set on the current style where none is (Override).</summary>
         /// <returns>Whether it was written; the reason in <see cref="Notice"/> where not.</returns>
         public bool Ok()
         {
@@ -1384,7 +1384,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>The notice of Override: what OK writes, and into how many dimensions.</summary>
         internal static string Override(int count) =>
             count == 0
-                ? "Select dimensions before Override: OK writes the changes as overrides into each dimension selected."
+                ? "OK sets the changes as overrides of the current style, which the dimensions drawn next take; the style is kept."
                 : "OK writes the changes as overrides into the "
                     + count.ToString(CultureInfo.InvariantCulture)
                     + (count == 1 ? " dimension" : " dimensions")

@@ -610,7 +610,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the command of Set Current.</summary>
         public ICommand SetCurrentCommand { get; }
 
-        /// <summary>Gets the command of New…: a name and the style it starts with asked, the style added, then the Modify dialog over it.</summary>
+        /// <summary>Gets the command of New…: a name and the style it starts with asked, then the Modify dialog; the style is added when that dialog is closed with OK.</summary>
         public ICommand NewCommand { get; }
 
         /// <summary>Gets the command of Modify….</summary>
@@ -628,8 +628,8 @@ namespace OpenCAD2D.Wpf
             _selected != null && Report(CadMLeaderStyleEditor.SetCurrent(_document, _selected.Name), _selected.Name);
 
         /// <summary>
-        /// New…: the name asked (Copy of the style selected offered) with the style it starts with; the style added, one undo
-        /// step, then the Modify dialog over it.
+        /// New…: the name asked (Copy of the style selected offered) with the style it starts with, then the Modify dialog over a
+        /// style not made yet; OK of it adds the style with what was set, one undo step, and Cancel adds none.
         /// </summary>
         /// <returns>Whether a style was added.</returns>
         public bool New()
@@ -647,12 +647,32 @@ namespace OpenCAD2D.Wpf
             };
             string name = AskName?.Invoke(ask);
 
-            if (name == null || !Report(CadMLeaderStyleEditor.Add(_document, name, ask.StartWith), name.Trim()))
+            if (name == null)
             {
                 return false;
             }
 
-            Open(CreateModify());
+            string why = CadMLeaderStyleEditor.WhyNotNew(_document.Database, name);
+
+            if (why != null)
+            {
+                Report(CadEditResult.Refuse(why));
+                return false;
+            }
+
+            string trimmed = name.Trim();
+            var editor = new MLeaderStyleEditViewModel(_document, trimmed, ask.StartWith);
+
+            if (
+                ShowEditor == null
+                || !ShowEditor(editor)
+                || CadMLeaderStyleEditor.Find(_document.Database, trimmed) == null
+            )
+            {
+                return false;
+            }
+
+            Reload(trimmed);
             return true;
         }
 
@@ -738,6 +758,8 @@ namespace OpenCAD2D.Wpf
         private readonly CadDocument _document;
         private readonly CadMLeaderStyleSettings _settings;
         private readonly int _uses;
+        private readonly bool _adding;
+        private readonly string _startWith;
         private readonly bool _extendable;
         private readonly Dictionary<string, IReadOnlyList<MLeaderFieldViewModel>> _tabs = new Dictionary<
             string,
@@ -758,14 +780,35 @@ namespace OpenCAD2D.Wpf
         /// <exception cref="ArgumentNullException">Thrown when the document is null.</exception>
         /// <exception cref="ArgumentException">Thrown when the drawing has no multileader style of the name.</exception>
         public MLeaderStyleEditViewModel(CadDocument document, string name)
+            : this(document, name, null, false) { }
+
+        /// <summary>
+        /// Makes the dialog's view model over a style the drawing does not have yet, as New of the Multileader Style Manager shows
+        /// it: the settings are those of the style it starts with, and OK adds the style with them as one undo step.
+        /// </summary>
+        /// <param name="document">The document.</param>
+        /// <param name="name">The new style's name, which no style of the drawing has.</param>
+        /// <param name="startWith">The style whose settings it starts with; the presenter's Standard where null or none.</param>
+        /// <exception cref="ArgumentNullException">Thrown when the document is null.</exception>
+        public MLeaderStyleEditViewModel(CadDocument document, string name, string startWith)
+            : this(document, (name ?? string.Empty).Trim(), startWith ?? string.Empty, true) { }
+
+        private MLeaderStyleEditViewModel(CadDocument document, string name, string startWith, bool adding)
         {
             _document = document ?? throw new ArgumentNullException(nameof(document));
-            DxfMLeaderStyle style = CadMLeaderStyleEditor.Find(document.Database, name)
-                ?? throw new ArgumentException("The drawing has no multileader style \"" + name + "\".", nameof(name));
-            StyleName = style.Name;
-            _settings = CadMLeaderStyleSettings.Of(style);
+            DxfMLeaderStyle style = CadMLeaderStyleEditor.Find(document.Database, adding ? startWith : name);
+
+            if (style == null && !adding)
+            {
+                throw new ArgumentException("The drawing has no multileader style \"" + name + "\".", nameof(name));
+            }
+
+            _adding = adding;
+            _startWith = startWith;
+            StyleName = adding ? name : style.Name;
+            _settings = style == null ? new CadMLeaderStyleSettings() : CadMLeaderStyleSettings.Of(style);
             Original = _settings.Clone();
-            _uses = CadMLeaderStyleEditor.Uses(document.Database, StyleName).Count;
+            _uses = adding ? 0 : CadMLeaderStyleEditor.Uses(document.Database, StyleName).Count;
             _extendable = string.CompareOrdinal(document.Database.Version ?? string.Empty, "AC1027") >= 0;
             OkCommand = new DelegateCommand(_ => Ok());
             CancelCommand = new DelegateCommand(_ => CloseRequested?.Invoke(this, false));
@@ -1054,7 +1097,7 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            CadEditResult result = CadMLeaderStyleEditor.Apply(_document, StyleName, _settings);
+            CadEditResult result = _adding ? Create() : CadMLeaderStyleEditor.Apply(_document, StyleName, _settings);
 
             if (!result.Succeeded)
             {
@@ -1064,6 +1107,33 @@ namespace OpenCAD2D.Wpf
 
             CloseRequested?.Invoke(this, true);
             return true;
+        }
+
+        /// <summary>The style a New made, added and given its settings as one undo step; left out of the drawing where the settings are refused.</summary>
+        private CadEditResult Create()
+        {
+            _document.BeginGroup("MLEADERSTYLE");
+
+            try
+            {
+                CadEditResult result = CadMLeaderStyleEditor.Add(_document, StyleName, _startWith);
+
+                if (result.Succeeded)
+                {
+                    result = CadMLeaderStyleEditor.Apply(_document, StyleName, _settings);
+
+                    if (!result.Succeeded)
+                    {
+                        CadMLeaderStyleEditor.Delete(_document, StyleName);
+                    }
+                }
+
+                return result;
+            }
+            finally
+            {
+                _document.EndGroup();
+            }
         }
 
         /// <summary>The description of a style's settings as the Manager writes it under its preview.</summary>

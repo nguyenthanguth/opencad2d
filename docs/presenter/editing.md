@@ -2492,7 +2492,7 @@ selection looks among every object of the space and not among the selection, as 
 selection does not hold already: with one line selected, Line, Layer, WALLS and Append select it and the lines of WALLS; the
 types and values the dialog lists follow, and go back to those of the selection when Append is unticked. FIND searches TEXT, MTEXT by its words, attribute values, dimension text,
 multileader text and table cells, and replaces in MTEXT its words alone: `{\fArial|b1;Bolts M20}` with M20 replaced by
-M24 is `{\fArial|b1;Bolts M24}`. Replace and Replace All are one undo step each. Find says what it found under its list in the singular of AutoCAD's own strings: `1 match in 1 object`, `2 matches in 1 object`, `6 matches in 6 objects`. Over 100 000 objects Quick Select by
+M24 is `{\fArial|b1;Bolts M24}`. Replace changes one match at a time, the first one the last Replace did not pass in the text highlighted, and goes on from after the words it put in, so that XX replaced by XXY twice gives XXY, then the next object, not XXYY; Replace All changes every match, and with none it does nothing and makes no undo step. Everything done in the dialog, Replace after Replace All, is one undo step, FIND, as AutoCAD's U takes back all of a dialog command. Find says what it found under its list in the singular of AutoCAD's own strings: `1 match in 1 object`, `2 matches in 1 object`, `6 matches in 6 objects`. Over 100 000 objects Quick Select by
 layer takes 0.25 s and FIND 0.04 s.
 
 DRAWORDER and TEXTTOFRONT write the sort table AutoCAD writes, a SORTENTSTABLE under ACAD_SORTENTS in the extension
@@ -2783,7 +2783,7 @@ API has no way to write them, so they are kept in the underlay's extended data a
 BATTMAN shows the Block Attribute Manager of the block of an INSERT selected, else of the first block with attributes:
 its attribute definitions in the block's order, the modes as AutoCAD's letters (I invisible, C constant, V verify, P
 preset, L lock position, M multiple lines), a tag given twice in red. Move Up, Move Down, Edit (tag, prompt, default,
-modes, text options and properties) and Remove change the list; Apply and OK write it into the block, each one undo step,
+modes, text options and properties) and Remove change the list; Apply and OK write it into the block, and what the manager did from its opening to its closing is one undo step, BATTMAN; Apply followed by Cancel keeps what was applied, still as that one step,
 and the INSERTs keep their attributes until Sync runs ATTSYNC's logic on every one of them, or at once with "Apply changes
 to existing references" in its Settings. Found in drawing counts the INSERTs of the block everywhere (every space, layout and
 other block); the second count is that of the current space, as AutoCAD's: Found in model space on the Model tab, Found in
@@ -3690,6 +3690,24 @@ dimensions, leaders and feature control frames selected, each drawn anew, one un
 dimension selected has its words 6 high, and the overrides it holds are the variables that differ from the style. ? asks `Enter
 dimension style(s) to list <*>:` and lists the styles that match, an annotative one marked. DIMALTMZF, DIMALTMZS, DIMMZF and
 DIMMZS, which AutoCAD lists, are not kept by the library and are not listed.
+
+The Override of the Dimension Style Manager sets overrides of the current style, as AutoCAD's does: with no dimension selected, OK writes
+the variables that were changed into the drawing's dimension variables (what typing DIMTXT 7 does), and the dimensions drawn next take
+them; the style itself is kept (the current style's DIMTXT 2.5 stays 2.5 while the header's is 7). The variables of the header that
+differ from the current style's are the overrides in force: the Manager lists `<style overrides>` under the current style while there
+are any, selecting it describes them ("DIMTXT 7 (style 2.5)"), and making a style current while they are in force says "Setting another
+style current will discard your style overrides." first, OK discarding them with the change and Cancel keeping them. With dimensions
+selected, OK still writes the overrides into each of them, as DIMOVERRIDE does.
+
+The Text Style dialog, the Dimension Style Manager, the Multileader Style Manager and the Table Style dialog are each one undo step,
+as AutoCAD's U takes back all a style dialog did: New, Apply, Set current and Apply again in the Text Style dialog are one U, named
+STYLE, and Apply followed by Cancel keeps what was applied as that one step. A failed edit in the dialog (a name the drawing refuses)
+is taken back alone and the dialog goes on. The New of the Multileader Style Manager and of the Table Style dialog adds its style when
+the Modify dialog over it is closed with OK, one step with the settings made there; Cancel there adds no style. A name a style dialog
+refuses is said in a sentence, with no .NET "Parameter name" under it. The Width factor of a text style is from 0.01 to 100 ("Invalid
+Width Factor, please enter a new value." otherwise; a style that has a width outside that keeps it). A text height of nought or less in the
+Enhanced Attribute Editor is refused in the dialog's foot, "Text height must be set to a positive value.", and so is it in the Edit
+Attribute of the Block Attribute Manager.
 
 The sample dimensions of the Dimension Style Manager's preview (and of the New and Modify dialogs and the Purge
 dialog's preview of a style) are drawn as many times bigger as the style's overall scale says, as AutoCAD's are, DIMSCALE 0

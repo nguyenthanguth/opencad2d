@@ -349,6 +349,27 @@ namespace OpenCAD2D
                 : CadEditResult.Refuse("\"" + set + "\" cannot be made current: " + result.Message);
         }
 
+        /// <summary>Why a name cannot be given to a new style, in the words Add refuses it in: empty, with a letter AutoCAD does not take, or taken; null where it can.</summary>
+        /// <param name="database">The drawing.</param>
+        /// <param name="name">The name.</param>
+        /// <returns>The reason, or null.</returns>
+        internal static string WhyNotNew(DxfDatabase database, string name)
+        {
+            string trimmed = (name ?? string.Empty).Trim();
+
+            if (trimmed.Length == 0)
+            {
+                return "A table style needs a name.";
+            }
+
+            if (trimmed.IndexOfAny(new[] { '<', '>', '/', '\\', '"', ':', ';', '?', '*', '|', ',', '=', '`' }) >= 0)
+            {
+                return "The name \"" + trimmed + "\" has a letter AutoCAD does not take in a name.";
+            }
+
+            return Find(database, trimmed) != null ? "Table style \"" + trimmed + "\" already exists." : null;
+        }
+
         /// <summary>
         /// Adds a style, as New of the Table Style dialog: a copy of the settings of another (Start With), under a name no style
         /// of the drawing has, letters of either case the same; the dictionary ACAD_TABLESTYLE made where the drawing has none,
@@ -366,22 +387,11 @@ namespace OpenCAD2D
             }
 
             string trimmed = (name ?? string.Empty).Trim();
+            string why = WhyNotNew(document.Database, name);
 
-            if (trimmed.Length == 0)
+            if (why != null)
             {
-                return CadEditResult.Refuse("A table style needs a name.");
-            }
-
-            if (trimmed.IndexOfAny(new[] { '<', '>', '/', '\\', '"', ':', ';', '?', '*', '|', ',', '=', '`' }) >= 0)
-            {
-                return CadEditResult.Refuse(
-                    "The name \"" + trimmed + "\" has a letter AutoCAD does not take in a name."
-                );
-            }
-
-            if (Find(document.Database, trimmed) != null)
-            {
-                return CadEditResult.Refuse("Table style \"" + trimmed + "\" already exists.");
+                return CadEditResult.Refuse(why);
             }
 
             DxfTableStyle source = from == null ? null : Find(document.Database, from);

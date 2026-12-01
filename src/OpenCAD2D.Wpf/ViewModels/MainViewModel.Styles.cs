@@ -334,6 +334,19 @@ namespace OpenCAD2D.Wpf
             return true;
         }
 
+        /// <summary>Shows a dialog of the drawing so that what is done in it, button after button, is one undo step; with no drawing it is only shown.</summary>
+        /// <param name="show">Shows the dialog and returns when it is closed.</param>
+        internal void ShowAsOneStep(Action show)
+        {
+            if (_current == null)
+            {
+                show();
+                return;
+            }
+
+            _current.Document.InDialog(show);
+        }
+
         /// <summary>STYLE or DIMSTYLE asked for its dialog: the window shows it once the command has ended; with no window, STYLE runs -STYLE's prompts.</summary>
         private void OnStyleRequest(CadUiRequestEventArgs e)
         {

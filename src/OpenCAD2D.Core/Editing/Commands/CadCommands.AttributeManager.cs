@@ -7,8 +7,8 @@ namespace OpenCAD2D
 {
     /// <summary>
     /// BATTMAN, AutoCAD's Block Attribute Manager: the attribute definitions of a block listed, moved up and down, edited and
-    /// removed in the window's dialog, then written into the block on Apply or OK, each one undo step; Sync writes them and
-    /// brings every INSERT of the block in line as ATTSYNC does. AutoCAD has no command-line form of it, and neither has this.
+    /// removed in the window's dialog, then written into the block on Apply or OK; Sync writes them and brings every INSERT of
+    /// the block in line as ATTSYNC does. All of it is one undo step, BATTMAN's, whatever buttons were pressed. AutoCAD has no command-line form of it, and neither has this.
     /// </summary>
     internal static partial class CadCommands
     {
@@ -227,7 +227,11 @@ namespace OpenCAD2D
 
             if (changed.Any(p => !(p.Value.Height > 0.0) || !(p.Value.WidthFactor > 0.0)))
             {
-                c.Write("Value must be positive and nonzero.");
+                c.Write(
+                    changed.Any(p => !(p.Value.Height > 0.0))
+                        ? "Text height must be set to a positive value."
+                        : "Value must be positive and nonzero."
+                );
                 return;
             }
 
@@ -322,8 +326,6 @@ namespace OpenCAD2D
             {
                 request.Unsynced.Remove(name);
             }
-
-            c.CloseUndoStep();
 
             if (c.Database.BlockTable.Has(name))
             {

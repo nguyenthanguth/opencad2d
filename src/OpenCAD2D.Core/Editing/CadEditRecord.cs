@@ -195,6 +195,32 @@ namespace OpenCAD2D
         internal static CadEditResult Fail(string message) =>
             new CadEditResult(false, false, message, Array.Empty<CadEditRecord>());
 
+        /// <summary>
+        /// A failure in the words of the exception, without the tail .NET puts on the message of a bad argument ("Parameter name:
+        /// value" on a line of its own, or " (Parameter 'value')"), so that a name refused by the drawing reads as a sentence.
+        /// </summary>
+        internal static CadEditResult Fail(Exception exception)
+        {
+            string message = exception.Message;
+
+            if (exception is ArgumentException argument && !string.IsNullOrEmpty(argument.ParamName))
+            {
+                int tail = message.IndexOf(Environment.NewLine + "Parameter name:", StringComparison.Ordinal);
+
+                if (tail < 0)
+                {
+                    tail = message.IndexOf(" (Parameter '" + argument.ParamName + "')", StringComparison.Ordinal);
+                }
+
+                if (tail > 0)
+                {
+                    message = message.Substring(0, tail);
+                }
+            }
+
+            return Fail(message);
+        }
+
         /// <inheritdoc/>
         public override string ToString() =>
             Succeeded ? "Done (" + Records.Count + ")" : (Refused ? "Refused: " : "Failed: ") + Message;
