@@ -67,6 +67,24 @@ namespace OpenCAD2D.Mcp.UnitTest
             Assert.Equal(0, await bench.Count());
         }
 
+        [Theory]
+        [MemberData(nameof(Modes))]
+        public async Task A_reference_inside_a_list_of_numbers_gives_the_number_of_an_earlier_answer(string mode)
+        {
+            await using Bench bench = await Bench.Start(mode);
+            const string steps =
+                "[{\"tool\":\"add_circle\",\"id\":\"c\",\"arguments\":{\"center\":[10,20],\"radius\":5}},"
+                + "{\"tool\":\"bounds\",\"id\":\"b\",\"arguments\":{\"handles\":[\"$c.handle\"]}},"
+                + "{\"tool\":\"add_text\",\"arguments\":{\"text\":\"CORNER\",\"at\":[\"$b.rows[0].box[0]\",\"$b.rows[0].box[1]\"],\"height\":3}}]";
+
+            JsonNode result = await bench.Call("run_plan", ("steps", JsonNode.Parse(steps)));
+
+            Assert.True((bool)result["ok"], result.ToJsonString());
+            JsonNode text = Assert.Single(await bench.Entities("TEXT"));
+            Assert.Equal(5.0, (double)text["geometry"]["at"][0], 3);
+            Assert.Equal(15.0, (double)text["geometry"]["at"][1], 3);
+        }
+
         private sealed class Near : IEqualityComparer<double>
         {
             public bool Equals(double a, double b) => System.Math.Abs(a - b) <= 0.001;

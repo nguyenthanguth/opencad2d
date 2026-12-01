@@ -9,9 +9,12 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   about: `MC` at the centre of a circle holds `1`, `10` and `A1'` of each insert centred on it, with no offset worked out by
   hand, and the ATTRIB of an insert keeps the justification and the turn (a DXF written and read gives them back).
 - **NEW.** The MCP tool `plot_pdf` takes `box`, `[minX, minY, maxX, maxY]`, a Window plot as AutoCAD's PLOT: only that window of
-  the layout is plotted, at the `scale`, `fit` and `paper` given, centred as the setup centres. Two frames of one model space
-  plotted with their own boxes at 1:100 on A3 are two PDFs that hold each its own words. A box with minX not below maxX, minY not
-  below maxY, or not four numbers is refused in words. `CadPlot.WritePdf` takes the window as an optional last argument.
+  the layout is plotted, at the `scale`, `fit` and `paper` given, centred on the sheet where the setup centres the plot (a space
+  never set up does). Two frames of one model space plotted with their own boxes at 1:100 on A3 are two PDFs that hold each its
+  own words. The corners may be given in either order, as `export_svg` takes them; a box that is not four numbers, or not wider
+  and higher than 0.001 mm, is refused in words. An overload of `CadPlot.WritePdf` takes the window; the call of 2.2.0 is as it was.
+- **NEW.** `get_entity` and `query_entities` give the justification and the alignment point of a TEXT, an ATTDEF or an ATTRIB that
+  is not left-justified, and the turn of an ATTDEF or ATTRIB, so what `add_text` and `add_attribute_definition` set can be read back.
 - **CHANGED.** The description of `run_plan`'s step arguments and its guide say that a reference `"$id.path"` works anywhere in the
   arguments, inside a list too (`"handles": ["$c1.handle", "$att1.handle"]`, `"handles": ["$l.handle"]` of `array_rectangular`):
   a circle and an attribute drawn, made a block and inserted take one plan and one undo step.

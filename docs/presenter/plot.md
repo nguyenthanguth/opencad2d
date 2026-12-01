@@ -770,8 +770,8 @@ scale given, each call one undo step and none of them typed at a command prompt 
 
 A frame 200 by 100 at 1:10 shows 2 000 by 1 000 units; a centre left out is the middle of what model space draws. `CadPlot.WritePdf(path,
 document, "Layout1", paper, scale, fit)` (in `OpenCAD2D.Rendering.dll`, beside `CadRender`) plots a layout as the PDF plotter does with the
-layout's page setup, or with a sheet, a scale or fit given for that plot alone, and, with a `window` as a last argument (a
-`DisplayBox`), only that window of the space, as PLOT's Window plot area does; it writes the text of an SHX font also as invisible text so that
+layout's page setup, or with a sheet, a scale or fit given for that plot alone, and, with the overload that takes a `window` (a
+`DisplayBox`, null for the layout's own plot area) as a last argument, only that window of the space, as PLOT's Window plot area does; it writes the text of an SHX font also as invisible text so that
 the words of a plot can be found; it gives the `CadPlotPage` as it was laid on the sheet. From outside the app the same calls are
 `CadRemoteDocument.GetLayoutSetups`, `AddLayout`, `SetPageSetup` and `AddViewport` (the request `sheets`). Python's `drawing.layouts` is the
 [guide](../python.md#sheets-from-code-layouts-viewports-a-title-block-and-a-pdf).

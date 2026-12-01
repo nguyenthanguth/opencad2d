@@ -125,14 +125,53 @@ namespace OpenCAD2D.Mcp.UnitTest
                 await bench.Fail("plot_pdf", ("path", path), ("box", new[] { 0.0, 0.0, 100.0 }))
             );
             Assert.Contains(
-                "minX below maxX",
-                await bench.Fail("plot_pdf", ("path", path), ("box", new[] { 100.0, 0.0, 0.0, 50.0 }))
+                "wider than 0.001",
+                await bench.Fail("plot_pdf", ("path", path), ("box", new[] { 100.0, 0.0, 100.0, 50.0 }))
             );
             Assert.Contains(
-                "minY below maxY",
-                await bench.Fail("plot_pdf", ("path", path), ("box", new[] { 0.0, 50.0, 100.0, 50.0 }))
+                "higher than 0.001",
+                await bench.Fail("plot_pdf", ("path", path), ("box", new[] { 0.0, 50.0, 100.0, 50.0005 }))
             );
             Assert.False(Directory.Exists(Path.GetDirectoryName(folder)), "The folder was made for a plot refused.");
+        }
+
+        [Fact]
+        public async Task A_box_given_by_swapped_corners_is_the_same_window_as_export_svg_takes_it()
+        {
+            await using Bench bench = await Bench.Start("file");
+            await TwoFrames(bench);
+            string folder = TestFolder.Make("plotboxswap");
+
+            JsonNode plotted = await bench.Call(
+                "plot_pdf",
+                ("path", Path.Combine(folder, "swapped.pdf")),
+                ("box", new[] { 30500.0, 15500.0, -500.0, -500.0 }),
+                ("scale", "1:100")
+            );
+
+            Assert.Equal(new[] { -500.0, -500.0, 30500.0, 15500.0 }, plotted["area"].AsArray().Select(v => (double)v));
+            string words = PdfWords.Of(File.ReadAllBytes((string)plotted["path"]));
+            Assert.Contains("FIRSTFRAME", words);
+            Assert.DoesNotContain("SECONDFRAME", words);
+        }
+
+        [Fact]
+        public void The_plot_of_2_2_0_with_six_arguments_is_still_there_for_plugins_built_against_it()
+        {
+            System.Reflection.MethodInfo old = typeof(CadPlot).GetMethod(
+                "WritePdf",
+                new[]
+                {
+                    typeof(string),
+                    typeof(CadDocument),
+                    typeof(string),
+                    typeof(string),
+                    typeof(string),
+                    typeof(bool),
+                }
+            );
+
+            Assert.NotNull(old);
         }
 
         [Fact]
@@ -144,6 +183,7 @@ namespace OpenCAD2D.Mcp.UnitTest
 
             Assert.Contains("box", description);
             Assert.Contains("Window", description);
+            Assert.Contains("a space never set up does", description);
         }
     }
 }

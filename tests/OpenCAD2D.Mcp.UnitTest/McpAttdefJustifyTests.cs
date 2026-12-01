@@ -193,6 +193,48 @@ namespace OpenCAD2D.Mcp.UnitTest
             }
         }
 
+        [Theory]
+        [MemberData(nameof(Modes))]
+        public async Task A_text_and_an_attribute_definition_give_back_their_justification_and_alignment_point(
+            string mode
+        )
+        {
+            await using Bench bench = await Bench.Start(mode);
+            string centred = await bench.Add(
+                "add_text",
+                ("text", "MID"),
+                ("at", new[] { 100.0, 50.0 }),
+                ("height", 5.0),
+                ("justify", "MC")
+            );
+            string plain = await bench.Add("add_text", ("text", "LEFT"), ("at", new[] { 10.0, 10.0 }), ("height", 5.0));
+            string definition = await bench.Add(
+                "add_attribute_definition",
+                ("tag", "NAME"),
+                ("at", new[] { 200.0, 80.0 }),
+                ("height", 5.0),
+                ("justify", "TR"),
+                ("rotation", 90.0)
+            );
+
+            JsonNode text = (await bench.Call("get_entity", ("handle", centred)))["details"];
+            Assert.Equal("MiddleCenter", (string)text["justify"]);
+            Assert.Equal(100.0, (double)text["alignment"][0], 3);
+            Assert.Equal(50.0, (double)text["alignment"][1], 3);
+            JsonNode row = Assert.Single(await bench.Entities("TEXT"), e => (string)e["handle"] == centred);
+            Assert.Equal("MiddleCenter", (string)row["geometry"]["justify"]);
+            Assert.Equal(100.0, (double)row["geometry"]["alignment"][0], 3);
+
+            JsonNode left = (await bench.Call("get_entity", ("handle", plain)))["details"];
+            Assert.Null(left["alignment"]);
+
+            JsonNode attdef = (await bench.Call("get_entity", ("handle", definition)))["details"];
+            Assert.Equal("TopRight", (string)attdef["justify"]);
+            Assert.Equal(200.0, (double)attdef["alignment"][0], 3);
+            Assert.Equal(80.0, (double)attdef["alignment"][1], 3);
+            Assert.Equal(90.0, (double)attdef["rotation"], 3);
+        }
+
         /// <summary>Two boxes are the same where each of their four numbers agrees to 0.01 mm.</summary>
         private sealed class BoxComparer : IEqualityComparer<double[]>
         {
