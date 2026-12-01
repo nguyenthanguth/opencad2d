@@ -426,7 +426,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// UCSICON: ON, OFF, Noorigin (the icon at the lower left corner) and ORigin (at the origin where it is in view). All
-        /// asks again, each space having one view; Selectable and Properties are not available.
+        /// asks again, each space having one view; Selectable and Properties are not available. Each answer that changes the
+        /// icon is one undo step, as AutoCAD 2021's: U gives the icon back as it was.
         /// </summary>
         private static IEnumerable<CadPrompt> UcsIcon(CadCommandContext c)
         {
@@ -445,11 +446,27 @@ namespace OpenCAD2D
 
             if (c.Input.Is("ON") || c.Input.Is("OFF"))
             {
-                systems.IconOn = c.Input.Is("ON");
+                bool on = c.Input.Is("ON");
+                c.Document.ApplySetting(
+                    "UCSICON",
+                    "UCSICON",
+                    () => systems.IconOn ? "ON" : "OFF",
+                    () => systems.IconOn = on,
+                    (document, forward) => document.Ucs.IconOn = forward ? on : !on,
+                    false
+                );
             }
             else if (c.Input.Is("Noorigin") || c.Input.Is("ORigin"))
             {
-                systems.IconAtOrigin = c.Input.Is("ORigin");
+                bool atOrigin = c.Input.Is("ORigin");
+                c.Document.ApplySetting(
+                    "UCSICON",
+                    "UCSICON",
+                    () => systems.IconAtOrigin ? "ORigin" : "Noorigin",
+                    () => systems.IconAtOrigin = atOrigin,
+                    (document, forward) => document.Ucs.IconAtOrigin = forward ? atOrigin : !atOrigin,
+                    false
+                );
             }
             else if (c.Input.Is("Selectable") || c.Input.Is("Properties"))
             {

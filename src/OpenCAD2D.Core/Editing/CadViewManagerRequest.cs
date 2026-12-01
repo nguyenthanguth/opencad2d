@@ -94,6 +94,13 @@ namespace OpenCAD2D
         /// <summary>Gets or sets whether New View is open, so that it is shown again after its Define window.</summary>
         public bool IsNewViewOpen { get; set; }
 
+        /// <summary>
+        /// Gets or sets whether the dialog was asked for New View alone, as AutoCAD 2021's NEWVIEW shows it, with no View Manager
+        /// left behind: once New View is closed by OK or Cancel the manager closes with it, the view saved kept. False for VIEW,
+        /// whose manager stays open after its own New… button.
+        /// </summary>
+        public bool IsNewViewOnly { get; set; }
+
         /// <summary>Gets or sets the button the dialog was closed with for the command line: Boundaries or NewWindow.</summary>
         public string Pick { get; set; }
 

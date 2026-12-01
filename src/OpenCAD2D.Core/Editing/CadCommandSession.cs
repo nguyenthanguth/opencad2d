@@ -2002,23 +2002,7 @@ namespace OpenCAD2D
 
             Changed();
             RaiseCommandEnds(ended, outcome);
-            List<string> script = _script;
-            _script = null;
-
-            if (script != null && outcome == CadCommandOutcome.Completed)
-            {
-                bool scripting = _scriptFeeding;
-                _scriptFeeding = true;
-
-                try
-                {
-                    RunScript(script);
-                }
-                finally
-                {
-                    _scriptFeeding = scripting;
-                }
-            }
+            RunQueuedScript(outcome);
 
             // MULTIPLE starts its command again each time it ends but by Esc, or by an error, or with nothing asked.
             string repeat = _repeat;
@@ -2064,6 +2048,31 @@ namespace OpenCAD2D
 
         /// <summary>Keeps the lines of a script for the end of the SCRIPT that read them, which feeds them then.</summary>
         internal void QueueScript(List<string> lines) => _script = lines;
+
+        /// <summary>
+        /// Feeds the lines SCRIPT kept (<see cref="QueueScript"/>) where it ended completed; any other end drops them. Where SCRIPT
+        /// ran inside another command the lines go to the prompt that command is back at.
+        /// </summary>
+        private void RunQueuedScript(CadCommandOutcome outcome)
+        {
+            List<string> script = _script;
+            _script = null;
+
+            if (script != null && outcome == CadCommandOutcome.Completed)
+            {
+                bool scripting = _scriptFeeding;
+                _scriptFeeding = true;
+
+                try
+                {
+                    RunScript(script);
+                }
+                finally
+                {
+                    _scriptFeeding = scripting;
+                }
+            }
+        }
 
         /// <summary>
         /// Feeds each line of a script as AutoCAD reads it: a space (or tab) and the end of a line are each Enter, so the words

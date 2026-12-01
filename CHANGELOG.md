@@ -4,6 +4,21 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** View > Model Viewports > Restore runs `-VPORTS Toggle`, as AutoCAD 2021's `^C^C_-vports _T` does, and asks for no
+  name: with Three: Right picked it goes to one viewport, and a second press brings the three back. It ran `-VPORTS Restore`,
+  which waited for the name of a saved configuration and left the three tiles as they were.
+- **FIXED.** On a layout tab the Viewport Configuration split, Named, Join and Restore of Model Viewports are off, as AutoCAD's
+  model-space-only controls are, and on again in Model. They stayed on, and Two: Vertical on Layout1 ended at MVIEW's "Specify
+  corner of viewport" and made one viewport of the sheet.
+- **FIXED.** U gives the UCS icon back as AutoCAD 2021's does: each UCSICON ON, OFF, ORigin and Noorigin that changes the icon
+  (and the UCS Icon toggle of View, which runs it) is one undo step, and REDO puts it again. After the toggle U said
+  "Everything has been undone" and the icon stayed off.
+- **FIXED.** View > Named Views > New View shows the New View dialog alone, as AutoCAD's NEWVIEW does: the View Manager closes
+  with it, after OK (the view is kept) or Cancel, and after the Define window too. The manager stayed open behind it and had to
+  be closed by hand.
+- **FIXED.** Run Script (Manage) and `'SCRIPT` run inside the command waiting at a prompt that takes no text, as AutoCAD's
+  `'_script` does: LINE 0,500 then Run Script asks for the file, and the lines of the file answer LINE's next point. The button
+  ended the LINE with `*Cancel*`.
 - **NEW.** The MCP tool `publish_pdf(path, sheets, overwrite)` writes several sheets to one PDF of a page each, in the order given,
   as PUBLISH to a multi-sheet PDF does. Each sheet takes what `plot_pdf` takes (`layout`, `box`, `paper`, `scale`, `fit`), and
   several sheets may be of one space: the seven frames KT-01 to KT-07 drawn side by side in one model space are one PDF of seven

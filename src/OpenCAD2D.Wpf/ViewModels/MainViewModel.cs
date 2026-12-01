@@ -1461,13 +1461,13 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// The commands AutoCAD 2021's buttons run transparent (<c>'_pan</c>, <c>'_id</c>, and the QuickCalc palette, which stays
-        /// open while commands run): <see cref="StartButtonCommand"/> gives them to the command waiting instead of ending it.
+        /// The commands AutoCAD 2021's buttons run transparent (<c>'_pan</c>, <c>'_id</c>, <c>'_script</c>, and the QuickCalc
+        /// palette, which stays open while commands run): <see cref="StartButtonCommand"/> gives them to the command waiting instead of ending it.
         /// </summary>
-        private static readonly string[] ButtonTransparents = { "PAN", "ID", "QUICKCALC" };
+        private static readonly string[] ButtonTransparents = { "PAN", "ID", "QUICKCALC", "SCRIPT" };
 
         /// <summary>
-        /// Starts the command of a ribbon button. PAN, ID and QUICKCALC run inside the command waiting where AutoCAD's buttons do
+        /// Starts the command of a ribbon button. PAN, ID, SCRIPT and QUICKCALC run inside the command waiting where AutoCAD's buttons do
         /// (<see cref="CadCommandSession.CanRunTransparent"/>): the command waits, the transparent one runs, and "Resuming LINE
         /// command." follows. Every other button, and these at the Command prompt or at a prompt for text, is <see cref="StartCommand"/>.
         /// </summary>
