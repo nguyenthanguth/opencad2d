@@ -158,8 +158,8 @@ namespace OpenCAD2D.Wpf
             PropertyChanged += OnInputSourceChanged;
             StartLoadSecurity();
             StartLispEnvironment();
-            ZoomExtentsCommand = new DelegateCommand(_ => Execute("ZOOM E"));
-            PanCommand = new DelegateCommand(_ => StartCommand("PAN"));
+            ZoomExtentsCommand = new DelegateCommand(_ => ZoomExtentsFromButton());
+            PanCommand = new DelegateCommand(_ => StartButtonCommand("PAN"));
             OpenCommand = new DelegateCommand(_ => OpenRequested?.Invoke(this, EventArgs.Empty));
             // The button of the panel looks in the folders in the full view only; the open drawings view has nothing in them to look for.
             RefreshCommand = new DelegateCommand(_ =>
@@ -171,7 +171,7 @@ namespace OpenCAD2D.Wpf
             });
             ActivateFileCommand = new DelegateCommand(p => Activate(p as FileRowViewModel));
             SelectSpaceCommand = new DelegateCommand(p => SelectSpace((p as SpaceTabViewModel)?.Space));
-            StartCommandCommand = new DelegateCommand(p => StartCommand(p as string), _ => HasDocument);
+            StartCommandCommand = new DelegateCommand(p => StartButtonCommand(p as string), _ => HasDocument);
             UndoCommand = new DelegateCommand(_ => Undo());
             RedoCommand = new DelegateCommand(_ => Redo());
             SaveCommand = new DelegateCommand(_ => Save());
@@ -1453,6 +1453,83 @@ namespace OpenCAD2D.Wpf
             }
 
             _current.Session.Start(name);
+            SyncHistory();
+            RunAfterCommand();
+        }
+
+        /// <summary>
+        /// The commands AutoCAD 2021's buttons run transparent (<c>'_pan</c>, <c>'_id</c>, and the QuickCalc palette, which stays
+        /// open while commands run): <see cref="StartButtonCommand"/> gives them to the command waiting instead of ending it.
+        /// </summary>
+        private static readonly string[] ButtonTransparents = { "PAN", "ID", "QUICKCALC" };
+
+        /// <summary>
+        /// Starts the command of a ribbon button. PAN, ID and QUICKCALC run inside the command waiting where AutoCAD's buttons do
+        /// (<see cref="CadCommandSession.CanRunTransparent"/>): the command waits, the transparent one runs, and "Resuming LINE
+        /// command." follows. Every other button, and these at the Command prompt or at a prompt for text, is <see cref="StartCommand"/>.
+        /// </summary>
+        /// <param name="name">The name: LINE, PAN, ID.</param>
+        private void StartButtonCommand(string name)
+        {
+            string trimmed = name?.Trim();
+
+            if (
+                _current != null
+                && trimmed != null
+                && Array.Exists(ButtonTransparents, t => string.Equals(t, trimmed, StringComparison.OrdinalIgnoreCase))
+                && _current.Session.CanRunTransparent
+                && !RefusedWhileOpening(trimmed)
+            )
+            {
+                NoteCommandUsed(trimmed);
+                RunTransparently(trimmed);
+                return;
+            }
+
+            StartCommand(name);
+        }
+
+        /// <summary>
+        /// Zooms to the extents as the Zoom Extents button of AutoCAD 2021 does, <c>'_zoom _e</c>: with a command waiting the
+        /// view zooms and the command goes on at the prompt it was at. At a prompt that takes no <c>'ZOOM</c> (TEXT's
+        /// "Enter text:") the view is zoomed with no command, the prompt left unanswered. With no command running it is ZOOM E.
+        /// </summary>
+        private void ZoomExtentsFromButton()
+        {
+            CadCommandSession session = _current?.Session;
+
+            if (session == null || !session.IsRunning)
+            {
+                Execute("ZOOM E");
+            }
+            else if (session.CanRunTransparent)
+            {
+                RunTransparently("ZOOM", "E");
+            }
+            else
+            {
+                AttachTiles(_current);
+                session.Editor.ZoomExtents();
+                SyncHistory();
+            }
+        }
+
+        /// <summary>Types a command with an apostrophe at the prompt waiting, then the words it asks for one after another while it runs.</summary>
+        private void RunTransparently(string name, params string[] answers)
+        {
+            AttachTiles(_current);
+            CadCommandSession session = _current.Session;
+            session.FeedTyped("'" + name);
+
+            foreach (string answer in answers)
+            {
+                // A command refused inside another (ZOOM at ZOOM's own prompt) is not running: the word is not its answer.
+                if (session.IsTransparent)
+                {
+                    session.FeedTyped(answer);
+                }
+            }
+
             SyncHistory();
             RunAfterCommand();
         }

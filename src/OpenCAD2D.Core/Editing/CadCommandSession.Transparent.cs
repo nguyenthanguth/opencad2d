@@ -69,6 +69,17 @@ namespace OpenCAD2D
         public bool IsTransparent => _suspended.Count > 0;
 
         /// <summary>
+        /// Gets whether a transparent command typed now (<c>'PAN</c>) would run inside the command waiting: a command waits at a
+        /// prompt that does not take text, and it is not nested as deep as AutoCAD 2021 allows. False at the Command prompt,
+        /// at TEXT's "Enter text:" and any other prompt for text, and where a value is being set for a window.
+        /// </summary>
+        public bool CanRunTransparent =>
+            _captured == null
+            && Prompt != null
+            && Prompt.Kind != CadPromptKind.String
+            && _suspended.Count + 1 < NestingLimit;
+
+        /// <summary>
         /// 'PAN or 'ZOOM typed at a prompt: the command waiting is put aside and the transparent one runs. Another command
         /// typed with an apostrophe is "** That command may not be invoked transparently **", the text then going to the
         /// prompt as typed, as AutoCAD's; a name no command has goes to the prompt alone, unless it is a system variable's,

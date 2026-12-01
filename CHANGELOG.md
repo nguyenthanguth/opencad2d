@@ -4,6 +4,24 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Zoom Extents of Home typed `ZOOM E` into the command that was running: at the `Enter text:` of TEXT it made a text
+  whose words were `ZOOM E`, at ARC's second point it took E as the End option, and at the `Select objects:` of ERASE it said
+  `*Invalid selection*` twice, and the view never zoomed. It now runs `'ZOOM` `E` inside the command, as AutoCAD's `'_zoom _e`
+  does: the view zooms and the prompt is asked again ("Resuming ARC command."); at a prompt that takes no `'ZOOM` (the text of
+  TEXT) the view zooms and the prompt stays unanswered.
+- **FIXED.** Pan, ID Point and Quick Calculator of Home ended the command that was running (LINE's `*Cancel*`, the line lost).
+  They now run inside it, as AutoCAD's `'_pan`, `'_id` and QuickCalc palette do, and LINE asks its next point again; at a prompt
+  for text they still end it, as nothing runs transparent there. Layer Properties still ends the command: its Layer manager is a
+  dialog, where AutoCAD's is a palette.
+- **FIXED.** Multiple Points of Draw placed one point and stopped (a second point typed was `Unknown command "20,500"`);
+  it now places points until Esc, as AutoCAD's `*^C^C_point` does.
+- **FIXED.** The Measure button of Utilities ran Distance on a fresh window; it runs Quick, the first of its list, as AutoCAD
+  2021's does, until another item is picked.
+- **FIXED.** The Plot Style box of Properties said in its tooltip that it is greyed while the drawing is colour-dependent; it is
+  always greyed, as the presenter keeps no plot style for new objects, and the tooltip now says so.
+- **FIXED.** An MLEADER ended with Esc at its first prompt, in a drawing with no multileader style, left an undo step that made
+  the Standard style (a following U answered `MLEADER` and changed nothing seen). The style is made once the first point is
+  given, in the step of the leader. The multileader style box takes Standard from the style editor, as the table style box does.
 - **FIXED.** Clicking from tile to tile of model space (VPORTS) changed their zooms: the canvas kept the zoom of the tile it
   left while it was laid over the next one, which has another shape, so each click scaled the height of the tile it came to
   (a tile 120 units high showed 60 after the click), and the label of the current tile turned `[Model]`. Each tile now keeps

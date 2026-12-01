@@ -6199,9 +6199,9 @@ widths are those of the content: no panel has a floor of its own.
                                                 Tag="{StaticResource GhIconMultiplePoints.Color}"
                                                 Content="Multiple Points"
                                                 IsEnabled="{Binding HasDocument}"
-                                                Command="{Binding StartCommandCommand}"
+                                                Command="{Binding StartRepeatedCommand}"
                                                 CommandParameter="POINT"
-                                                ToolTip="Point, Multiple Points (POINT)"
+                                                ToolTip="Point, Multiple Points (POINT): points are placed until Esc"
                                             />
                                             <Border Width="6" />
                                             <Button
@@ -8210,7 +8210,7 @@ widths are those of the content: no panel has a floor of its own.
                                                 IsEnabled="False"
                                                 SelectedIndex="0"
                                                 AutomationProperties.Name="Plot Style"
-                                                ToolTip="Plot Style: greyed while the drawing is colour-dependent, as AutoCAD's"
+                                                ToolTip="Plot Style: greyed, as the presenter keeps no plot style for new objects"
                                             >
                                                 <ComboBoxItem>ByColor</ComboBoxItem>
                                             </ComboBox>
@@ -8448,12 +8448,12 @@ widths are those of the content: no panel has a floor of its own.
                                         <StackPanel>
                                             <Button
                                                 Style="{StaticResource BigSplitTop}"
-                                                Tag="{StaticResource GhIconMeasureGeom.Color}"
+                                                Tag="{StaticResource GhIconMeasureQuick.Color}"
                                                 Content="Measure"
                                                 IsEnabled="{Binding HasDocument}"
                                                 Command="{Binding StartCommandWithOptionCommand}"
-                                                CommandParameter="MEASUREGEOM Distance"
-                                                ToolTip="Measure, Distance (MEASUREGEOM)"
+                                                CommandParameter="MEASUREGEOM Quick"
+                                                ToolTip="Measure, Quick (MEASUREGEOM)"
                                             />
                                             <Button
                                                 Style="{StaticResource BigSplitArrow}"
