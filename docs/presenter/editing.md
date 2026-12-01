@@ -4048,8 +4048,8 @@ writes the extract as -ATTEXT does, a template not there said `"missing.txt": Ca
 A TEXT, an MTEXT, an attribute definition, a hatch and a multileader are made annotative as AutoCAD 2021 makes them
 ([`DxfDBObject.Annotative`](xref:GeometryHelper.Dxf.DxfDBObject.Annotative)); the palette's Annotative row (Misc, Yes or No) sets
 it for those kinds and for a linear, aligned, radius, jogged radius, diameter, angular, arc length or ordinate dimension (its words
-where they were put or turned or not), with Annotation scale, read only,
-listing the scales the object is shown at (`1:1, 1:50`); an INSERT, a leader, a tolerance and a dimension of another kind show
+where they were put or turned or not), with Annotative scale, read only,
+listing the scales the object is shown at (`1:1, 1:50`), in the Text group for a TEXT and an MTEXT and in Misc for the rest; an INSERT, a leader, a tolerance and a dimension of another kind show
 the row read only.
 -OBJECTSCALE asks `Select annotative objects:`, `Enter an option [Add/Delete/?] <Add>:` and `Enter named scale to add or [?]
 <1:50>:` (the annotation scale of the space is offered), answers `1 object updated to support annotation scale <1:100>.` or
@@ -4631,7 +4631,18 @@ scale of the list (`Scale list must contain at least one scale. 1:1 not deleted.
 `Reset scale list to defaults? [Yes/No] <No>:`, takes out every scale in no use and adds back the default list after the
 ones kept: the metric 1:1 to 100:1, or, where the header's MEASUREMENT is 0 (imperial), 1:1 and the 16 imperial scales
 `1/128" = 1'-0"` (0.0078125 to 12) to `1'-0" = 1'-0"`, as AutoCAD 2021's console resets them. A drawing with no
-MEASUREMENT in its header takes the imperial list, as AutoCAD 2021 reads such a header as MEASUREMENT 0. The command is one undo step. AutoCAD's console accepts a ratio of 0:1, which the presenter refuses, and its Reset leaves 1:1
+MEASUREMENT in its header takes the imperial list, as AutoCAD 2021 reads such a header as MEASUREMENT 0, unless its header has an
+INSUNITS that is a metric unit (millimetres, centimetres, metres, kilometres, microns and the other SI ones), which takes the metric list: a
+drawing in millimetres from a program that writes no MEASUREMENT gets the scales it works in. Such a drawing keeps MEASUREMENT 0 (the imperial
+hatch pattern and linetype files) while it carries the metric list, and Reset gives it the metric list again; a file that says MEASUREMENT 0
+itself, in millimetres or not, has the imperial list, as AutoCAD gives it, and a header with no INSUNITS is unitless and imperial. A drawing of
+R2007 or later always has a list: NEW (the built-in metric and imperial templates and the sample `OpenCAD2D-mm.dwt`) starts with the default
+list, and a DWG or DXF opened (by the window, the MCP server, CadRender and a plugin's DocumentOpened alike, a recovered drawing too), or a
+template started from, that has none is given it, the metric one where its header says MEASUREMENT 1 or leaves it out with a metric INSUNITS and
+the imperial one otherwise, so that CANNOSCALE 1:50 is taken in a metric drawing and the Model tab's scale list holds the 17 scales; a list the
+file has is kept as it is. A drawing of R2000 or R2004 (AC1015, AC1018) has no place for a list in its file: it is not given one, its annotation
+scale stays 1:1, and CANNOSCALE takes only the scales it has (none but the unit scale), as before. A scale
+CANNOSCALE is given that the list does not hold is written off as AutoCAD writes it, `Cannot set CANNOSCALE to that value.` and `*Invalid*`. The command is one undo step. AutoCAD's console accepts a ratio of 0:1, which the presenter refuses, and its Reset leaves 1:1
 alone there, having no profile's default list. Beside it the padlock locks and unlocks the viewport's display, one undo step; a locked viewport's scale is grey and
 its list greyed. On the paper with no viewport selected neither shows; on the Model tab the place shows the annotation
 scale (CANNOSCALE), its list the drawing's scales, and MODEL is a label rather than a button.
@@ -5057,7 +5068,7 @@ The static members are `CadGrips.AddVertex`, `RemoveVertex`, `ConvertToArc`, `Co
 [`CadSelectionInfo`](xref:OpenCAD2D.CadSelectionInfo) with the text of the selection box ("Circle (1)") and
 [`CadPropertyGroup`](xref:OpenCAD2D.CadPropertyGroup)s of [`CadPropertyRow`](xref:OpenCAD2D.CadPropertyRow)s.
 For the circle: General (Color ByLayer, Layer Steel, Linetype ByLayer, Linetype scale 1.0000, Lineweight ByLayer) and Geometry
-(Center X 50.0000, Center Y 30.0000, Radius 10.0000, Diameter 20.0000, Circumference 62.8319). Entities that differ in a row
+(Center X 50.0000, Center Y 30.0000, Radius 10.0000, Diameter 20.0000, Circumference 62.8319, Area 314.1593, read only). Entities that differ in a row
 show `*Varies*`; with nothing selected the panel shows the drawing's current colour, layer, linetype, linetype scale,
 lineweight and transparency, the plot style and the view.
 
@@ -5085,15 +5096,20 @@ CadPropertyEditor.Set(document, new[] { handle }, "Radius", "12.5");     // Done
 
 The rows that can be set are Color (ByLayer, ByBlock, Red to White, an index 1 to 255, or `255,128,0`), Layer, Linetype,
 Linetype scale and Lineweight of every entity; the ends of a line; the centre, radius, diameter and circumference of a
-circle; the centre, radius and start and end angles of an arc; the contents, height, rotation and position of a text. A value
+circle; the centre, radius and start and end angles of an arc; the contents, style, height, rotation, width factor, obliquing
+(degrees, -85 to 85) and position of a text. A line also reads Delta X, Y and Z, a circle its Area and an arc its Total angle and
+Area (between the arc and its chord: 28.5398 for radius 10 over 90 degrees), each read only. A value
 that cannot be taken, a row that cannot be set and an entity on a locked layer are refused with the reason: with Steel
 locked, setting the radius gives `Refused: The circle 105 is on a locked layer.` With nothing selected the first five rows set
-the drawing's current settings, which new entities take.
+the drawing's current settings, which new entities take, and so does Transparency. Annotation scale is a list of the drawing's
+scales and sets CANNOSCALE as the status bar does, one undo step. UCS icon On and UCS icon at origin are Yes or No and set the icon
+as UCSICON does, which is no step of undo, and read what the canvas draws, in a layout too. Plot style table, the View rows and
+Visual style are read only.
 
 **Picking a point on the drawing.** The coordinate rows of a point show a pick-point button at their right while the row is
 edited, as AutoCAD 2021's palette does: Start and End X, Y and Z of a line, Center X, Y and Z of a circle, an arc, an ellipse
-and a viewport, Position X, Y and Z of a text, an MTEXT and a block reference, Position X and Y of an OLE object, Vertex X and Y of a
-polyline. A click asks `Pick a point in the drawing:` on the command line, with a rubber band from the point, and writes no
+and a viewport, Position X, Y and Z of a point, a text, an MTEXT and a block reference, Position X and Y of an OLE object, Vertex X and Y of a
+polyline, Vertex X, Y and Z of a 2D solid. A click asks `Pick a point in the drawing:` on the command line, with a rubber band from the point, and writes no
 line of history for the point picked; Esc leaves the point. The pick sets X and Y together as one undo step, the Z each object
 has kept: a circle about (50, 30, 0) picked at (120.5, 80.25) has its centre there, and one undo puts it back. With several
 objects selected, whatever their *Varies* rows say, all of them are set to the point picked. The button is grey while a command
@@ -5106,7 +5122,8 @@ The row "Text override" of a dimension is set as in AutoCAD: `<>` stands for the
 and one undo takes it back. On a model drawing the edit goes through its owner as a hand edit (see
 [Owners](owners.md#what-a-model-drawing-makes-of-each)).
 
-The other kinds have AutoCAD 2021's rows too, each set the same way:
+These kinds have AutoCAD 2021's rows too, each set the same way. A kind not in the list above or below (a raster image, an
+underlay, a multiline, a 3D solid, a mesh or a surface) shows the General group alone:
 
 | Kind | Rows that can be set | Read only |
 |---|---|---|
@@ -5118,8 +5135,22 @@ The other kinds have AutoCAD 2021's rows too, each set the same way:
 | Block reference | Position, Scale X, Y and Z, Rotation, each attribute by its tag, the Custom rows of a dynamic block | Name (a dynamic block's own for its anonymous copy) |
 | Viewport | Center, Height, Width, On, Display locked, Standard scale, Custom scale | Clipped, Visual style |
 | Multileader | Multileader style, Leader type, Arrowhead, Horizontal landing, Landing distance, Contents, Text style, Text height | |
+| Point | Position X, Y and Z | |
+| Spline | | Control points, Fit points, Degree, Length, Method (Fit or Control vertices), Closed |
+| Xline, Ray | Basepoint, Second point and Direction vector, each X, Y and Z | |
+| 2D solid | Current vertex, Vertex X, Y and Z | |
+| Wipeout | | Vertices, Frame (WIPEOUTFRAME), Show clipped |
+| Leader | Dim style, Type (Straight or Spline), Arrow, Arrow size | |
+| Table | Table style, Table width, Table height | Direction, Rows, Columns |
+| Attribute definition | Tag, Prompt, Invisible, Constant, and the rows of a text (its Contents is the default value) | |
 
-Current vertex steps through a polyline's vertices and is no step of undo
+A spline's Degree and Closed, a table's rows and columns, and a wipeout's boundary are read here and changed by their own commands
+(SPLINEDIT, TABLE and TABLEDIT, WIPEOUT). A second point set to the base point of an xline or a ray, a direction vector of no length,
+a tag with a space in it (a tag is kept in upper case, as AutoCAD keeps it: `id` becomes `ID`), a width factor of nought and an obliquing past 85 are refused with the reason, nothing written. Table width
+and Table height scale the columns and the rows alike and draw the table again, a row never lower than its words ask. Style of a text
+takes the style it has as shown, though a drawing written with no record of it, and refuses a name the drawing has not.
+
+Current vertex steps through a polyline's vertices, or through the four corners of a 2D solid, and is no step of undo
 ([`CadSelection.CurrentVertex`](xref:OpenCAD2D.CadSelection.CurrentVertex)): on the rectangle (0, 0)
 (30, 0) (30, 20) (0, 20), vertex 3 shows Vertex X 30.0000 and Vertex Y 20.0000, and Vertex Y typed as 25 moves that corner
 alone. A row of a dimension is written as an override of its variable, the style left as it is, and the dimension drawn
@@ -5191,6 +5222,12 @@ OFF changes are no longer kept and LAYERP says `Layer-Previous is disabled. Use 
 `CadDocument.LayerPreviousMode`, and `BeginLayerSet` and `EndLayerSet` make everything between them one set, as the Layer
 manager does. At most 100 sets are kept. LAYERPMODE is a command in AutoCAD 2021 and not a system variable (SETVAR says
 `Unknown variable name.`), and here too. The viewport overrides of a layer (VP Freeze and the rest) are not kept.
+
+With several rows chosen, the Layer manager acts as AutoCAD 2021's Layer Properties Manager does: a click on the bulb, the sun, the
+lock or the printer of a chosen row, and a change of its colour, linetype, lineweight, transparency or plot style, reaches every
+chosen layer, as one undo step; a row that is not among the chosen is changed alone, and so is a single chosen row. Delete Layer
+deletes every chosen layer it can, as one undo step, and says on the command line why it kept each of the others (the current
+layer, layer 0, a layer with objects on it).
 
 The Layer manager renames a layer in place: F2, a slow second click on the chosen name, a double click on it, or Rename
 Layer (F2) of its right-click menu opens the name cell with the whole name chosen; Enter or a click elsewhere keeps the

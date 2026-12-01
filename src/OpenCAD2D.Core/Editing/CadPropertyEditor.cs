@@ -22,10 +22,12 @@ namespace OpenCAD2D
     /// one of a single space, which is not trimmed as every other value is, no text at all, as AutoCAD reads it; the arrowhead
     /// of a multileader, one of <see cref="CadArrowheads.Names"/> (its block made as AutoCAD makes it on first use) or a block
     /// of the drawing as a user arrow; and the rows AutoCAD 2021 sets of a polyline, an ellipse, a hatch, a dimension (as
-    /// overrides of its variables, the dimension drawn again), an MTEXT, a block reference and its attributes, a viewport and a
-    /// multileader. Current vertex of a polyline is no edit: it sets <see cref="CadSelection.CurrentVertex"/>. With
+    /// overrides of its variables, the dimension drawn again), an MTEXT, a block reference and its attributes, a viewport, a
+    /// multileader, a point, an xline, a ray, a 2D solid, a leader, a table and an attribute definition. Current vertex of a
+    /// polyline or a 2D solid is no edit: it sets <see cref="CadSelection.CurrentVertex"/>. With
     /// no entity selected, the first five set the drawing's current settings, which new entities take, and so does
-    /// Transparency (ByLayer, ByBlock or the per cent 0 to 90, as CETRANSPARENCY takes it).
+    /// Transparency (ByLayer, ByBlock or the per cent 0 to 90, as CETRANSPARENCY takes it); Annotation scale sets CANNOSCALE
+    /// from the drawing's list of scales, and UCS icon On and UCS icon at origin set the icon as UCSICON does.
     /// </remarks>
     public static partial class CadPropertyEditor
     {
@@ -90,7 +92,7 @@ namespace OpenCAD2D
                 return SetCurrent(document, label, value.Trim());
             }
 
-            if (label == "Current vertex" && entities.TrueForAll(e => e is DxfPolyline))
+            if (label == "Current vertex" && entities.TrueForAll(e => e is DxfPolyline || e is DxfSolid))
             {
                 return Browse(document, entities, value.Trim());
             }
@@ -400,11 +402,11 @@ namespace OpenCAD2D
             string notNumber = label + " is a number.";
             string notPositive = label + " is a number above nought.";
 
-            if (label == "Annotative" || label == "Annotation scale")
+            if (label == "Annotative" || label == "Annotative scale")
             {
-                if (label == "Annotation scale")
+                if (label == "Annotative scale")
                 {
-                    return "Annotation scale is read only here: -OBJECTSCALE adds and deletes the scales of an object.";
+                    return "Annotative scale is read only here: -OBJECTSCALE adds and deletes the scales of an object.";
                 }
 
                 if (!CadCommands.CanMakeAnnotative(entity))
@@ -752,6 +754,10 @@ namespace OpenCAD2D
                     error = ParseTransparency(text, out DxfTransparency transparency);
                     write = d => d.Cetransparency = transparency;
                     break;
+                case "Annotation scale":
+                case "UCS icon On":
+                case "UCS icon at origin":
+                    return SetDrawing(document, label, text);
                 default:
                     return CadEditResult.Refuse("The property " + label + " of the drawing cannot be set here.");
             }

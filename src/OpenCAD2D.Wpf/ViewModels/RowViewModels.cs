@@ -122,7 +122,7 @@ namespace OpenCAD2D.Wpf
         public override string ToString() => Name;
     }
 
-    /// <summary>A toggle of the status bar, as GRID or OSNAP: a flag for now, which nothing reads yet.</summary>
+    /// <summary>A toggle of the status bar, as GRID or OSNAP: a flag the snap, the grid and the system variables read and write.</summary>
     public sealed class StatusToggleViewModel : ObservableObject
     {
         private bool _isOn;
@@ -145,6 +145,34 @@ namespace OpenCAD2D.Wpf
         {
             get => _isOn;
             set => Set(ref _isOn, value);
+        }
+
+        /// <summary>
+        /// Gets the tooltip of the toggle, as AutoCAD 2021's button names the setting, with the variable behind it and its key:
+        /// "Display grid (GRIDMODE, F7)" for GRID; null for a toggle that has none (DYN's is its own).
+        /// </summary>
+        public string ToolTip
+        {
+            get
+            {
+                switch (Name)
+                {
+                    case "GRID":
+                        return "Display grid (GRIDMODE, F7)";
+                    case "SNAP":
+                        return "Snap mode (SNAPMODE, F9)";
+                    case "ORTHO":
+                        return "Ortho mode (ORTHOMODE, F8)";
+                    case "POLAR":
+                        return "Polar tracking (AUTOSNAP, F10)";
+                    case "OTRACK":
+                        return "Object snap tracking (AUTOSNAP, F11)";
+                    case "OSNAP":
+                        return "Object snap (OSMODE, F3)";
+                    default:
+                        return null;
+                }
+            }
         }
 
         /// <summary>Gets the command that switches it, as its function key does.</summary>
