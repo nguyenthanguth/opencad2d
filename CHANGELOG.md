@@ -21,6 +21,19 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   POLAR, OTRACK and OSNAP have tooltips naming the setting, its variable and its key ("Display grid (GRIDMODE, F7)").
 - **FIXED.** A scale the drawing's list does not hold, typed for CANNOSCALE, wrote the library's exception text ("Parameter name:
   value"); it now writes `Cannot set CANNOSCALE to that value.` and `*Invalid*`, as AutoCAD does.
+- **NEW.** The MCP tools `render_png` and `export_svg` take `background`: `white`, the default and exactly as before (colour 7
+  drawn black, as on paper), or `dark`, the app canvas's own black ground with colour 7 drawn white as the canvas shows it, so
+  that colour 2 (yellow) and colour 9 (light grey) read. Any other word is refused in words. `CadRenderOptions.Background` was
+  there already; the tools now reach it.
+- **NEW.** The MCP tools `render_png` and `export_svg` take `text`: `canvas`, the default and as before, draws a text under 5 pixels
+  high as a solid bar, as the app's canvas does; `full` draws every text in its letters however small (a note 150 mm high on a
+  drawing 64 m across at 1 800 pixels, 4.2 pixels a line, is a bar by default and its letters with `full`). New
+  `CadRenderOptions.EveryTextInLetters` and `CanvasOptions.EveryTextInLetters` (off by default; the app's canvas is not changed).
+- **NEW.** A Copy MCP Config button in the Manage tab (Applications, after Run Script) and the command MCPCONFIG, OpenCAD2D's own: they put on
+  the clipboard the `mcpServers` settings an AI client needs to drive the running app, the full path of the
+  `OpenCAD2D.Mcp.exe` beside `OpenCAD2D.exe` with `--attach`, and say `MCP config copied: paste it into your MCP client's
+  settings (mcpServers).` on the command line. It works with no drawing open, and says so and copies nothing where the server
+  is not beside the app. Colour icon `GhIconMcpConfig` (sheet, clip, plug).
 - **FIXED.** A new drawing's Model plots the display fitted to the sheet, as the Model of AutoCAD's acadiso.dwt does, not at 25.4 millimetres to the
   unit. The template gave Model the library's paper in inches and a scale of 1:1, so PLOT opened on Custom 25.4 mm = 1 unit and
   EXPORTPDF wrote a PDF with the same scale and no warning: a room 4000 by 3000 millimetres showed 16 by 11 units on the A3

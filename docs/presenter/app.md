@@ -694,14 +694,14 @@ holds Layer Translator, Check and Configure, in AutoCAD's order; Check (CHECKSTA
 Action Recorder panel is not here at all: it will not be built. **Customization** has User Interface (CUI) and Edit Aliases
 (ALIASEDIT), which both open Global settings on Shortcuts, where the aliases and the keys are kept, Tool Palettes
 (TOOLPALETTES, see [Tool Palettes](#tool-palettes)), and a small System Variables button under Edit Aliases (SYSVDLG, see
-[The System Variables window](#the-system-variables-window)). **Applications** has six buttons, as the design draws them: Load Manager,
+[The System Variables window](#the-system-variables-window)). **Applications** has seven buttons, as the design draws them: Load Manager,
 large, which runs APPLOAD and shows Load/Unload Applications, one table where an AutoLISP file or a plugin is loaded, unloaded
 and kept for every start (see [AutoLISP](lisp.md#appload)), and is greyed where the window cannot show that dialog
 (`ManageRibbonViewModel.CanLoadApplication`); From Share, large (SHAREDOWNLOAD, see [Download from Share](lisp.md#sharedownload)); then three small buttons with text, Load Lisp (LISPLOAD, the Windows Open dialog
 for `.lsp` files), Load Plugin (NETLOAD, the Open dialog for a plugin `.dll` or `.csproj`) and Load Python (PYLOAD, the Open dialog for the `requirements.txt` of a Python
-tool); then Run Script (SCRIPT), large. **Cleanup** has Purge (PURGE) and Find Non-Purgeable Items, both large (the second starts PURGE with its
+tool); then Run Script (SCRIPT), large, and Copy MCP Config (MCPCONFIG, see [Registering it](mcp.md#registering-it)), large, the one button of the panel that works with no drawing open. **Cleanup** has Purge (PURGE) and Find Non-Purgeable Items, both large (the second starts PURGE with its
 window on the named items in use, the view the window's own list calls Find Non-Purgeable Items), then Overkill
-(OVERKILL), Audit (AUDIT) and Recover (RECOVER). CUI, ALIASEDIT, APPLOAD, LISPLOAD and SHAREDOWNLOAD are commands of the window, not of
+(OVERKILL), Audit (AUDIT) and Recover (RECOVER). CUI, ALIASEDIT, APPLOAD, LISPLOAD, SHAREDOWNLOAD and MCPCONFIG are commands of the window, not of
 `CadCommandRegistry.CreateDefault()`: APPLOAD says `Load/Unload Applications cannot be shown here.` where the
 window has no such dialog, LISPLOAD says `LISPLOAD needs a file dialog, which the window cannot show here.` where it has no Open
 dialog, and a `.dll` given with no plugin manager gets `No plugin manager is in use: applications cannot be loaded.` Layer Translator, the first button of CAD Standards, runs LAYTRANS (see the layers guide).

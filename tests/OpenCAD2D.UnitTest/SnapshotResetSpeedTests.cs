@@ -225,6 +225,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        [Trait("Category", "Timing")]
         public void AThousandEpisodesOfAHundredEdits_EachEndedByAReset_LeaveTheMemoryWhereItWas()
         {
             CadDocument document = Drawing(200);

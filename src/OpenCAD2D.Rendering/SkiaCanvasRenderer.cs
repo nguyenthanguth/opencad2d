@@ -44,6 +44,14 @@ namespace OpenCAD2D.Wpf
         public bool SmallTextAsBars { get; set; } = true;
 
         /// <summary>
+        /// Gets or sets whether every text is drawn in its letters, however small it is on the screen: one of 1.7 pixels high is
+        /// 1.7 pixels of letters, where the canvas draws a bar or nothing. False, the default, is the canvas's level of detail
+        /// (<see cref="SmallTextAsBars"/>); true wins over it. A picture drawn so is for a reader that zooms in on it, not for the
+        /// screen: a drawing of many small texts takes longer.
+        /// </summary>
+        public bool EveryTextInLetters { get; set; }
+
+        /// <summary>
         /// Gets or sets how much wider than their printed width lineweights are drawn while shown, the Adjust Display Scale of
         /// Lineweight Settings: 1 by default, a 0.50 mm line about 2 pixels wide, 4 at 2.
         /// </summary>
@@ -869,6 +877,7 @@ namespace OpenCAD2D.Wpf
             ) =>
                 renderer._plot == null
                 && !options.SmallTextAsBars
+                && !options.EveryTextInLetters
                 && item is DisplayText2 text
                 && text.Parts == null
                 && text.Height * zoom < LeastTextPixels;
@@ -876,6 +885,7 @@ namespace OpenCAD2D.Wpf
             /// <summary>Whether an item is a text of one look the screen draws as a bar, which lies in its box.</summary>
             private static bool IsBar(DisplayItem2 item, double zoom, CanvasOptions options) =>
                 options.SmallTextAsBars
+                && !options.EveryTextInLetters
                 && item is DisplayText2 text
                 && text.Parts == null
                 && !text.IsQuick
@@ -1132,7 +1142,13 @@ namespace OpenCAD2D.Wpf
                     bool isHover =
                         hover != null && string.Equals(item.Handle, hover, StringComparison.OrdinalIgnoreCase);
 
-                    if (_plot == null && !isSelected && !isHover && IsTiny(item, zoom))
+                    if (
+                        _plot == null
+                        && !isSelected
+                        && !isHover
+                        && !(options.EveryTextInLetters && item is DisplayText2)
+                        && IsTiny(item, zoom)
+                    )
                     {
                         // A wipeout that small shows nothing, and nor does a text of spaces alone or, where small texts are not
                         // bars, any text; anything else one pixel of its colour.
@@ -2471,13 +2487,13 @@ namespace OpenCAD2D.Wpf
         {
             double heightPx = text.Height * zoom;
 
-            if (_plot == null && options.SmallTextAsBars && heightPx < BarTextPixels)
+            if (_plot == null && options.SmallTextAsBars && !options.EveryTextInLetters && heightPx < BarTextPixels)
             {
                 DrawTextBar(canvas, text, m, zoom, fill, color);
                 return;
             }
 
-            if (_plot == null && heightPx < LeastTextPixels)
+            if (_plot == null && !options.EveryTextInLetters && heightPx < LeastTextPixels)
             {
                 return;
             }
