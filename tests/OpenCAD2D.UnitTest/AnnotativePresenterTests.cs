@@ -215,13 +215,13 @@ namespace OpenCAD2D.UnitTest
                     .FirstOrDefault(r => r.Label == label);
 
             Assert.Equal("No", Row("Annotative").Value);
-            Assert.Null(Row("Annotation scale"));
+            Assert.Null(Row("Annotative scale"));
 
             CadEditResult result = CadPropertyEditor.Set(document, new[] { text.Handle }, "Annotative", "Yes");
             Assert.True(result.Succeeded, result.Message);
             Assert.Equal("Yes", Row("Annotative").Value);
-            Assert.Equal("1:50", Row("Annotation scale").Value);
-            Assert.True(Row("Annotation scale").IsReadOnly);
+            Assert.Equal("1:50", Row("Annotative scale").Value);
+            Assert.True(Row("Annotative scale").IsReadOnly);
             Assert.Equal(DxfAnnotativeStates.True, Entity<DxfDBText>(document, text.Handle).Annotative);
 
             Assert.True(document.Undo());

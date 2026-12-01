@@ -156,20 +156,23 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
            exe's folder; the button's state with and without a drawing (works with none).
       For the maintainer (not started): 3.4 a block library tool (the maintainer 2026-12-01: later) (a Blocks folder beside the app, list + insert from
       it): which blocks ship, and where; (Copy MCP config and multi-page PDF became M5 and M4.)
+      RELEASE (the maintainer 2026-12-01 night): when F2-F8 are merged and CI is green, release 2.3.0 myself:
+      GeometryHelper 13.17.0 pushed + tagged + NuGet first, then the OpenCAD2D version, CHANGELOG, tag, release,
+      installer/NuGet/PyPI workflows; check opencad2d.com's Download; Telegram him what to test.
       UI review fix queue (2026-12-01, all ten areas reviewed; a coder per item, then a review, a full check, a
       merge; Lows only where small; findings files .claude/tmp/review-ui/Un.md):
         F1 U5 round 2 (.claude/tmp/u5-round2-brief.txt: GeometryHelper 13.17.0 on its main, Lib, H1 flags, Publish).
         F2 (DONE 19a8f6cc; review: fix first, round 2 .claude/tmp/f2-round2.txt running; DECIDED: a DXF with no $MEASUREMENT and metric INSUNITS gets
            the metric list) U7 H1 the Model annotation scale list holds only 1:1 (a new drawing gets AutoCAD's 17 scales); M1 ORTHO
            and POLAR exclude each other from the toggles; L1 "<Ortho on>" messages, L2 CANNOSCALE refusal words, L7.
-        F3 (DONE 40c74566; review: fix first, round 2 .claude/tmp/f3-round2.txt queued) U8 H1 Properties rows for Point, Spline, Xline, Ray, 2D Solid, Wipeout, Leader, Table and ATTDEF Tag/Prompt;
+        F3 (MERGED 2026-12-01; left for later: General rows M1, Text Justify, viewport/multileader rows; AutoCAD shows *VARIES* — needs a major version) U8 H1 Properties rows for Point, Spline, Xline, Ray, 2D Solid, Wipeout, Leader, Table and ATTDEF Tag/Prompt;
            M3 rows that refuse every value; M4 Layer manager acts on every chosen layer; M1/M2 rows as far as small.
         F4 (running, ui/F4, coder) U9 H1 grips for ellipse, point, xline, ray, 2D solid, leader, multileader, wipeout (stretch/move at least);
            M2 Convert PS to MS runs SPACETRANS; L5.
         F5 (running, ui/F5, coder) U3 M1 Annotation Scaling split label follows the pick, M2 Text Height box is TEXTSIZE (undone, saved); L1,
            L4, L6 (the "or or" prompt).
-        F6 U4 M1 Restore runs -VPORTS Toggle, M2 Model Viewports controls model space only; L1, L3.
-        F7 U6 M1 closing several drawings keeps the shown one; M2 Drawing Utilities and Sheet Set entries; L3-L6.
+        F6 (running, ui/F6, coder) U4 M1 Restore runs -VPORTS Toggle, M2 Model Viewports controls model space only; L1, L3.
+        F7 (running, ui/F7, coder) U6 M1 closing several drawings keeps the shown one; M2 Drawing Utilities and Sheet Set entries; L3-L6.
         F8 U10 M2 style dialogs, BATTMAN and Find one undo step each, M3 New in Multileader/Table Style kept only on
            OK, M1 DIMSTYLE Override as AutoCAD's <style overrides>; L2-L4.
         Larger, for later (the maintainer's word): U7 M2 clickable prompt options, M3 toggle menus, M4 status
