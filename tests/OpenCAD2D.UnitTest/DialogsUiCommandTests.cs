@@ -51,7 +51,9 @@ namespace OpenCAD2D.UnitTest
             // AutoCAD 2021 reads a DXF whose header has no $MEASUREMENT as MEASUREMENT 0 (English), as a new Database is
             // (probe GHCMU1: Database.DxfIn of such a file gives English, of one with $MEASUREMENT 1 gives Metric), so Reset
             // puts back the imperial list there, not the metric one.
+            // The drawing's unit is none, as a header with no INSUNITS has it: a metric unit would take the metric list.
             CadDocument document = Blank();
+            document.Database.Insunits = DxfUnits.Undefined;
             Assert.Null(document.Database.GetHeader("$MEASUREMENT"));
             CadCommandSession session = Session(document);
 

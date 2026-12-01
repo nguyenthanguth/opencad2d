@@ -87,6 +87,9 @@ namespace OpenCAD2D.UnitTest
 
                 // The older road: the DXF cut to its length and read from a stream of it.
                 DxfDatabase older = DwgReader.Open(path);
+
+                // A drawing opened is given the default list of scales when it has none; the older road is given it too.
+                CadAnnotationScale.EnsureList(older);
                 CadDocument viaOlder = CadDocument.From(older, "older.dxf");
 
                 Assert.Equal(older.ToText(), opened.Database.ToText());

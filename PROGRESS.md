@@ -162,7 +162,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
       UI review fix queue (2026-12-01, all ten areas reviewed; a coder per item, then a review, a full check, a
       merge; Lows only where small; findings files .claude/tmp/review-ui/Un.md):
         F1 U5 round 2 (.claude/tmp/u5-round2-brief.txt: GeometryHelper 13.17.0 on its main, Lib, H1 flags, Publish).
-        F2 (DONE 19a8f6cc; review: fix first, round 2 .claude/tmp/f2-round2.txt running; DECIDED: a DXF with no $MEASUREMENT and metric INSUNITS gets
+        F2 (MERGED 2026-12-01; DECIDED: a DXF with no $MEASUREMENT and metric INSUNITS gets
            the metric list) U7 H1 the Model annotation scale list holds only 1:1 (a new drawing gets AutoCAD's 17 scales); M1 ORTHO
            and POLAR exclude each other from the toggles; L1 "<Ortho on>" messages, L2 CANNOSCALE refusal words, L7.
         F3 (MERGED 2026-12-01; left for later: General rows M1, Text Justify, viewport/multileader rows; AutoCAD shows *VARIES* — needs a major version) U8 H1 Properties rows for Point, Spline, Xline, Ray, 2D Solid, Wipeout, Leader, Table and ATTDEF Tag/Prompt;

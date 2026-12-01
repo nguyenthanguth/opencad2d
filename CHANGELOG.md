@@ -4,6 +4,23 @@ Older versions, from 2.1.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** The annotation scale list of the Model tab held 1:1 alone in every new drawing (NEW, the shipped `OpenCAD2D-mm.dwt`, a
+  DXF read with no ACAD_SCALELIST), and `CANNOSCALE 1:50` was refused. A drawing now always has a list, as in AutoCAD 2021: the 17
+  metric scales 1:1 to 100:1 (1:1, 1:2, 1:4, 1:5, 1:8, 1:10, 1:16, 1:20, 1:30, 1:40, 1:50, 1:100, 2:1, 4:1, 8:1, 10:1, 100:1), or
+  1:1 and the 16 imperial ones where the header says MEASUREMENT 0, or has none and no metric INSUNITS (AutoCAD's console lists the
+  imperial ones for a DXF with no MEASUREMENT; a DXF that leaves MEASUREMENT out but says INSUNITS 4, millimetres, or any metric unit,
+  gets the metric list and keeps MEASUREMENT 0), written into the file as ACAD_SCALELIST. A drawing of R2007 or later always has a
+  list, whether it is a DXF or a DWG and whoever opens it (the window, the MCP server, CadRender, a plugin); a drawing of R2000 or
+  R2004 cannot hold one and keeps its annotation scale 1:1. -SCALELISTEDIT Reset gives the same list. A drawing, a DXF or a
+  template that has a list keeps it.
+- **FIXED.** ORTHO and POLAR could both be on. F8, F10, the status bar buttons and the ORTHO command now turn the other off, as
+  AutoCAD's Ctrl+O and Ctrl+U do (AUTOSNAP 63 to 55 with ORTHOMODE 1); a typed ORTHOMODE or AUTOSNAP leaves the other on, as AutoCAD.
+  A typed SNAPMODE, like the other typed variables, writes no `<Snap on>` line.
+- **FIXED.** F3, F7 to F12 and the status bar buttons write AutoCAD's line on the command line, `<Grid on>`, `<Snap off>`,
+  `<Ortho on>`, `<Polar on>`, `<Osnap on>`, `<Object Snap Tracking on>`, `<Dynamic Input off>`, and the buttons GRID, SNAP, ORTHO,
+  POLAR, OTRACK and OSNAP have tooltips naming the setting, its variable and its key ("Display grid (GRIDMODE, F7)").
+- **FIXED.** A scale the drawing's list does not hold, typed for CANNOSCALE, wrote the library's exception text ("Parameter name:
+  value"); it now writes `Cannot set CANNOSCALE to that value.` and `*Invalid*`, as AutoCAD does.
 - **FIXED.** Properties shows and sets the rows of a point (Position X, Y and Z), a 2D solid (Current vertex, Vertex X, Y and Z), an
   xline and a ray (Basepoint, Second point, Direction vector), a leader (Dim style, Type, Arrow, Arrow size) and a table (Table
   style, Table width, Table height); a spline (Control points, Fit points, Degree, Length, Method, Closed), a wipeout (Vertices,
