@@ -295,6 +295,61 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Four: Right and Four: Left of the whole drawing area, made as AutoCAD 2021's ribbon makes them (its macro
+        /// <c>(ai_tiledvp 4 "_R")</c>): SIngle, 2 and 2 again, the current tile picked and the two beside it joined, 3 Horizontal on
+        /// the half left, then the tile in the middle current. The Viewports dialog's Four: Right and Four: Left are not these
+        /// (<see cref="SplitAs(string, bool)"/>), AutoCAD's dialog not having been probed. The large tile is three quarters wide, the three others a quarter
+        /// each, a third high; the numbers the tiles get are those AutoCAD gives, whichever tile was current before. One undo step.
+        /// </summary>
+        internal string FourWithLargeTile(bool largeOnLeft)
+        {
+            _document.BeginGroup("VPORTS");
+
+            try
+            {
+                Single();
+                Split(2, "Vertical", false);
+
+                // Four: Right splits the right half again, picks the third tile and joins the second to it; Four: Left picks the
+                // second tile, the left half, splits it again and joins the second to it. Then 3 Horizontal on the half that is left.
+                if (largeOnLeft)
+                {
+                    Split(2, "Vertical", false);
+                    MakeCurrent(_tiles[2].Id);
+                }
+                else
+                {
+                    MakeCurrent(_tiles[1].Id);
+                    Split(2, "Vertical", false);
+                }
+
+                string refused = Join(Current.Id, _tiles[largeOnLeft ? 2 : 1].Id);
+
+                if (refused != null)
+                {
+                    return refused;
+                }
+
+                MakeCurrent(_tiles[1].Id);
+                refused = Split(3, "Horizontal", false);
+
+                // The tile in the middle of the three made current, as a change of its own so that Redo ends on it.
+                ReadView?.Invoke(Current);
+                Change(() =>
+                {
+                    CadTiledViewport middle = _tiles[3];
+                    _tiles.RemoveAt(3);
+                    _tiles.Insert(0, middle);
+                });
+                return refused;
+            }
+            finally
+            {
+                _document.EndGroup();
+            }
+        }
+
+        /// <summary>
         /// Shows model views in the tiles as they are, as the Viewports dialog's Change view to does with *Active Model
         /// Configuration* picked: each tile, in the order of <see cref="Tiles"/>, the view its entry names, its centre kept and
         /// its size fitted to the tile; an entry that is null, *Current* or no model view leaves its tile as it is. One undo
