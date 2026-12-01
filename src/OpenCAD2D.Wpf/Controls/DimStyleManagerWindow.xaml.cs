@@ -27,6 +27,7 @@ namespace OpenCAD2D.Wpf
                 }
             };
             model.AskName = ask => StyleNameWindow.Ask(this, ask);
+            model.ConfirmDiscardOverrides = () => CadQuestionWindow.AskDiscardStyleOverrides(this);
             model.ShowEditor = editor =>
             {
                 editor.ShowTextStyles = showTextStyles;

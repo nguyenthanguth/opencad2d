@@ -2461,6 +2461,12 @@ namespace OpenCAD2D.Wpf
         private IDclHost _dclHost;
 
         /// <summary>
+        /// Gets whether a modal dialog of any open drawing is up (a style dialog, BATTMAN, FIND: <c>InDialog</c>), which the
+        /// Remote channel treats as it does a DCL dialog: work sent from another thread is refused, "busy".
+        /// </summary>
+        internal bool IsModalDialogUp => _files.Values.Any(f => f.Document != null && f.Document.IsInDialog);
+
+        /// <summary>
         /// Gets whether a routine of any open drawing waits in <c>start_dialog</c>: a DCL dialog is up, modal to the whole app. Read
         /// on the window's thread, which the dialog's pushed frame keeps running, by the work sent from other threads.
         /// </summary>

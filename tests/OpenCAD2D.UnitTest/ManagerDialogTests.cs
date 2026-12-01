@@ -200,7 +200,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void BattmanApply_IsAnUndoStepOfItsOwn_AndApplyChangesToExistingReferences_SyncsTheInsertsAtOnce()
+        public void BattmanApplyThenOk_IsOneUndoStep_AndApplyChangesToExistingReferences_SyncsTheInsertsAtOnce()
         {
             CadDocument document = Bubbles();
             CadCommandSession session = Answering(document, "BATTMAN", e =>
@@ -222,10 +222,10 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Z", Definitions(document)[0].TextString);
             Assert.Equal("B", FirstInsert(document).AttributeCollection.Single().TextString);
             Assert.True(session.AttributeManager.ApplyToExistingReferences);
+
+            // Apply and OK are the one step of the command, as AutoCAD's U takes back all that BATTMAN did.
             Assert.True(document.Undo());
             Assert.Equal("A", Definitions(document)[0].TextString);
-            Assert.Equal(new[] { "GRID", "REV" }, Definitions(document).Select(d => d.Tag));
-            Assert.True(document.Undo());
             Assert.Equal(new[] { "GRID", "LEVEL", "REV" }, Definitions(document).Select(d => d.Tag));
             Assert.Equal(new[] { "GRID", "LEVEL" }, FirstInsert(document).AttributeCollection.Select(a => a.Tag));
         }

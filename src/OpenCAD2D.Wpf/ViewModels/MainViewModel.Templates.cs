@@ -75,6 +75,12 @@ namespace OpenCAD2D.Wpf
             DxfDatabase database = metric ? CadTemplate.CreateMetric() : CadTemplate.CreateImperial();
             database.ViewportTable["*Active"].GridEnabled = _settings.Grid;
 
+            // The text height of Global settings is the TEXTSIZE of a new metric drawing; imperial keeps the template's.
+            if (metric)
+            {
+                database.Textsize = _settings.TextHeight;
+            }
+
             string name = NextDrawingName();
             CadDocument document = CadDocument.From(database, name);
             OpenDocument(document, name);

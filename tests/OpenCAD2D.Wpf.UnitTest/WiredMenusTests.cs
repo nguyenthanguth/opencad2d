@@ -8,8 +8,7 @@ using Xunit;
 namespace OpenCAD2D.Wpf.UnitTest
 {
     /// <summary>
-    /// The menu items, buttons and dialogs that said "not built" and are wired now: Convert PS to MS of the Default menu
-    /// (CHSPACE), the hatch's Set Boundary and Generate Boundary, the dimension menu's Edit Constraint, Dimension Name Format
+    /// The menu items, buttons and dialogs that said "not built" and are wired now: the hatch's Set Boundary and Generate Boundary, the dimension menu's Edit Constraint, Dimension Name Format
     /// and Dimension Style, the title bar's search box, and the % buttons of the attribute dialogs; what stays grey says why.
     /// </summary>
     public sealed class WiredMenusTests
@@ -41,15 +40,35 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void ConvertPsToMs_IsLive_AndStartsChspace_WhichRefusesTheModelTab()
+        public void ConvertPsToMs_IsGreyNotBuilt_BecauseAutoCadsItemRunsSpacetrans_AndDoesNotStartChspace()
         {
             MainViewModel model = Open();
+            Assert.Null(model.Session.Registry.Find("SPACETRANS"));
 
             CadMenuItemViewModel convert = Item(model.CanvasMenu(), "Convert PS to MS");
-            Assert.True(convert.IsEnabled);
+            Assert.False(convert.IsEnabled);
+            Assert.Equal(MainViewModel.NotBuiltYet, convert.ToolTip);
+            Assert.Equal('v', convert.AccessKey);
             convert.Command.Execute(null);
 
-            Assert.Contains("** Command not allowed in Model Tab **", model.Session.History);
+            Assert.False(model.Session.IsRunning);
+            Assert.DoesNotContain("** Command not allowed in Model Tab **", model.Session.History);
+        }
+
+        [Fact]
+        public void OnThePaperOfALayout_TheGreyItemReadsConvertMsToPs()
+        {
+            using (var folder = new TestFolder())
+            {
+                var model = new MainViewModel();
+                model.OpenDocument(CadDocument.From(TestFiles.RoomWithViewport(folder, out _, out _), "sheet.dxf"));
+                model.Document.CurrentSpace = model.Document.Spaces.First(s => !s.IsModel);
+
+                CadMenuItemViewModel convert = Item(model.CanvasMenu(), "Convert MS to PS");
+                Assert.False(convert.IsEnabled);
+                Assert.Equal(MainViewModel.NotBuiltYet, convert.ToolTip);
+                Assert.DoesNotContain(model.CanvasMenu(), i => i.Header == "Convert PS to MS");
+            }
         }
 
         [Fact]

@@ -319,6 +319,24 @@ namespace OpenCAD2D.Wpf
                 )
             ) == true;
 
+        /// <summary>
+        /// Warns that making a dimension style current discards the style overrides, in AutoCAD's words "Setting another style
+        /// current will discard your style overrides.", with OK and Cancel.
+        /// </summary>
+        /// <param name="owner">The window it is shown over; null for none.</param>
+        /// <returns>Whether to go on.</returns>
+        public static bool AskDiscardStyleOverrides(Window owner) =>
+            Shown(
+                owner,
+                new CadQuestionWindow(
+                    CadQuestionTexts.DiscardOverridesTitle,
+                    CadQuestionTexts.DiscardOverridesLine,
+                    string.Empty,
+                    "OK",
+                    "Cancel"
+                )
+            ) == true;
+
         /// <summary>Shows a message with OK alone, as the Layer manager shows why a rename is refused.</summary>
         /// <param name="owner">The window it is shown over; null for none.</param>
         /// <param name="message">The message.</param>

@@ -293,12 +293,14 @@ namespace OpenCAD2D
         /// <summary>
         /// Writes variables as overrides of the dimensions given, as AutoCAD's DIMOVERRIDE writes them into a dimension's
         /// extended data (ACAD, DSTYLE), each dimension then drawn again; the style is left as it is. A dimension an owner keeps is
-        /// refused through the document's edit gate.
+        /// refused through the document's edit gate. Where no dimension is given the variables are overrides of the current
+        /// style, as the Override of the Dimension Style Manager sets them: written into the header's dimension variables, which
+        /// the dimensions drawn next take, the style left as it is.
         /// </summary>
         /// <param name="document">The document.</param>
-        /// <param name="handles">The dimensions.</param>
+        /// <param name="handles">The dimensions; none for the overrides of the current style.</param>
         /// <param name="values">The variables that differ from their style, by name.</param>
-        /// <returns>What came of it; refused where no dimension is given.</returns>
+        /// <returns>What came of it.</returns>
         public static CadEditResult Override(
             CadDocument document,
             IReadOnlyCollection<string> handles,
@@ -317,9 +319,7 @@ namespace OpenCAD2D
 
             if (dimensions.Count == 0)
             {
-                return CadEditResult.Refuse(
-                    "Select the dimensions to override first: an override is written into each dimension selected."
-                );
+                return SetOverrides(document, values ?? throw new ArgumentNullException(nameof(values)));
             }
 
             var planned = dimensions
@@ -345,6 +345,53 @@ namespace OpenCAD2D
                     CadCommands.Redraw(dimension);
                 }
             });
+        }
+
+        /// <summary>Writes variables into the header's dimension variables, over the current style's, as the overrides of the style.</summary>
+        private static CadEditResult SetOverrides(CadDocument document, IDictionary<string, object> values)
+        {
+            if (values.Count == 0)
+            {
+                return CadEditResult.Done(Array.Empty<CadEditRecord>());
+            }
+
+            return document.ApplyEdit(
+                "DIMSTYLE",
+                new[]
+                {
+                    new CadEditRecord(
+                        CadEditRecordKind.SettingChanged,
+                        null,
+                        "Dimension style overrides",
+                        null,
+                        Current(document.Database)
+                    ),
+                },
+                s =>
+                {
+                    DxfDimStyleTableRecord header = s.Database.GetDimstyleData();
+                    Write(s.Database, header, values);
+                    s.Database.SetDimstyleData(header);
+                }
+            );
+        }
+
+        /// <summary>
+        /// Gets the overrides in force: the header's dimension variables that differ from the current style's, which the
+        /// dimensions drawn next take, as the Manager lists them under the style as <c>&lt;style overrides&gt;</c>.
+        /// </summary>
+        /// <param name="database">The drawing.</param>
+        /// <returns>The variables that differ: the name, the style's value, the header's; none where the header is the style's.</returns>
+        internal static IReadOnlyList<KeyValuePair<string, string[]>> Overrides(DxfDatabase database)
+        {
+            string current = Current(database);
+
+            if (current == null || !database.DimStyleTable.Has(current))
+            {
+                return Array.Empty<KeyValuePair<string, string[]>>();
+            }
+
+            return Compare(Read(database.DimStyleTable[current]), Read(database.GetDimstyleData()));
         }
 
         /// <summary>

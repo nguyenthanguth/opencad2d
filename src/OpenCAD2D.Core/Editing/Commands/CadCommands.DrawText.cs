@@ -107,7 +107,7 @@ namespace OpenCAD2D
                 style = TextStyle(c);
                 record = StyleRecord(c, style);
                 fixedHeight = record != null && record.TextSize > 0.0 ? record.TextSize : 0.0;
-                height = fixedHeight > 0.0 ? fixedHeight : c.Remembered("text.height", TextSize(c));
+                height = fixedHeight > 0.0 ? fixedHeight : TextSize(c);
                 c.Write(
                     "Current text style:  \""
                         + (style ?? "Standard")
@@ -270,7 +270,7 @@ namespace OpenCAD2D
 
                 if (fixedHeight <= 0.0 && TextPoints[justify] != DxfAttachmentPoint.BaseAlign)
                 {
-                    c.Remember("text.height", height);
+                    SetTextSizeTyped(c, height);
                 }
             }
 
@@ -554,8 +554,7 @@ namespace OpenCAD2D
         {
             string style = TextStyle(c);
             DxfTextStyleTableRecord record = StyleRecord(c, style);
-            double height =
-                record != null && record.TextSize > 0.0 ? record.TextSize : c.Remembered("text.height", TextSize(c));
+            double height = record != null && record.TextSize > 0.0 ? record.TextSize : TextSize(c);
             c.Write(
                 "Current text style:  \""
                     + (style ?? "Standard")
@@ -882,7 +881,7 @@ namespace OpenCAD2D
                     DxfMText.WidthChange + widthFactor.ToString("0.0000", CultureInfo.InvariantCulture) + ";" + words;
             }
 
-            c.Remember("text.height", height);
+            SetTextSizeTyped(c, height);
             string styleName = style;
             DxfLineSpacingStyle lineSpacing =
                 spacing == "Exactly" ? DxfLineSpacingStyle.Exactly : DxfLineSpacingStyle.AtLeast;

@@ -165,11 +165,19 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void TheTextHeightOfGlobalSettingsIsTheDefaultOfText()
+        public void TheTextHeightOfGlobalSettingsIsTextsizeOfANewDrawing_NotOfOneOpen()
         {
             var model = new MainViewModel();
-            model.OpenDocument(CadDocument.From(new DxfDatabase("AC1027"), "a.dxf"));
+            CadDocument open = CadDocument.From(new DxfDatabase("AC1027"), "a.dxf");
+            model.OpenDocument(open);
+            double before = open.Database.Textsize;
             model.ApplySettings(new GlobalSettings { TextHeight = 7.5 });
+
+            // A drawing open keeps its own TEXTSIZE; one made from the built-in template takes the setting.
+            Assert.Equal(before, open.Database.Textsize, 9);
+            CadDocument made = model.NewDrawingWithNoTemplate(true);
+            Assert.Equal(7.5, made.Database.Textsize, 9);
+            Assert.Equal("7.5", model.TextHeight);
 
             model.Execute("TEXT");
             model.Execute("0,0");

@@ -196,6 +196,13 @@
                         Text="Double-click a block with attributes opens this editor."
                         Foreground="{StaticResource GhTextMuted}"
                         VerticalAlignment="Center"
+                        Visibility="{Binding HasNoMessage, Converter={StaticResource Shown}}"
+                    />
+                    <TextBlock
+                        Text="{Binding Message}"
+                        Foreground="{StaticResource GhProblem}"
+                        VerticalAlignment="Center"
+                        Visibility="{Binding HasMessage, Converter={StaticResource Shown}}"
                     />
                 </DockPanel>
             </Border>

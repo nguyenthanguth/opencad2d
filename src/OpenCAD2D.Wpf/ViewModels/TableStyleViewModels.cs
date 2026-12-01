@@ -449,7 +449,10 @@ namespace OpenCAD2D.Wpf
             Raise(nameof(CurrentStyle));
         }
 
-        /// <summary>New…: a style named, a copy of the style chosen to start with, then the Modify dialog over it as New Table Style.</summary>
+        /// <summary>
+        /// New…: a style named, a copy of the style chosen to start with, then the New Table Style dialog over a style not made
+        /// yet; OK of it adds the style with what was set, one undo step, and Cancel adds none.
+        /// </summary>
         public void New()
         {
             Standard();
@@ -462,22 +465,24 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            CadEditResult result = CadTableStyleEditor.Add(_document, answer.Item1, answer.Item2);
-            Said(result);
+            string why = CadTableStyleEditor.WhyNotNew(_document.Database, answer.Item1);
 
-            if (!result.Succeeded)
+            if (why != null)
+            {
+                Said(CadEditResult.Refuse(why));
+                return;
+            }
+
+            Message = string.Empty;
+
+            if (ShowModify == null)
             {
                 return;
             }
 
-            string name = CadTableStyleEditor.Find(_document.Database, answer.Item1).Name;
-            Reload(name);
-
-            if (ShowModify != null)
-            {
-                ShowModify(new TableStyleModifyViewModel(_document, name, true));
-                Reload(name);
-            }
+            string name = answer.Item1.Trim();
+            ShowModify(new TableStyleModifyViewModel(_document, name, answer.Item2));
+            Reload(CadTableStyleEditor.Find(_document.Database, name) != null ? name : _selected?.Name);
         }
 
         /// <summary>Modify…: the Modify Table Style dialog over the style selected.</summary>
@@ -607,6 +612,8 @@ namespace OpenCAD2D.Wpf
 
         private readonly CadDocument _document;
         private readonly string _name;
+        private readonly bool _adding;
+        private readonly string _startWith;
         private readonly CadTableStyleSettings _settings;
         private string _cellStyle = "Data";
         private string _tab = "General";
@@ -622,12 +629,36 @@ namespace OpenCAD2D.Wpf
         /// <param name="name">The style's name.</param>
         /// <param name="isNew">Whether the style was just made by New….</param>
         public TableStyleModifyViewModel(CadDocument document, string name, bool isNew)
+            : this(document, name, null, false, isNew) { }
+
+        /// <summary>
+        /// Makes the New Table Style dialog's view model over a style the drawing does not have yet: the settings are those of the
+        /// style it starts with, and OK adds the style with them as one undo step.
+        /// </summary>
+        /// <param name="document">The document.</param>
+        /// <param name="name">The new style's name, which no style of the drawing has.</param>
+        /// <param name="startWith">The style whose settings it starts with; Standard where null or none.</param>
+        public TableStyleModifyViewModel(CadDocument document, string name, string startWith)
+            : this(document, (name ?? string.Empty).Trim(), startWith, true, true) { }
+
+        private TableStyleModifyViewModel(CadDocument document, string name, string startWith, bool adding, bool isNew)
         {
             _document = document ?? throw new ArgumentNullException(nameof(document));
-            DxfTableStyle style = CadTableStyleEditor.Find(document.Database, name)
-                ?? throw new ArgumentException("The drawing has no table style \"" + name + "\".", nameof(name));
-            _name = style.Name;
-            _settings = CadTableStyleSettings.Of(style);
+            DxfTableStyle style = CadTableStyleEditor.Find(
+                document.Database,
+                adding ? startWith ?? string.Empty : name
+            );
+
+            if (style == null && !adding)
+            {
+                throw new ArgumentException("The drawing has no table style \"" + name + "\".", nameof(name));
+            }
+
+            _adding = adding;
+            _startWith = startWith;
+            _name = adding ? name : style.Name;
+            _settings =
+                style == null ? CadTableStyleEditor.Standard(document.Database) : CadTableStyleSettings.Of(style);
             Title = (isNew ? "New Table Style: " : "Modify Table Style: ") + _name;
             TextStyles = CadTextStyleEditor.Styles(document.Database).Select(s => s.Name).ToList();
             BorderCommand = new DelegateCommand(p => Border(p as string));
@@ -996,7 +1027,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>OK: the style written, one undo step; the dialog closed, or the refusal shown.</summary>
         public void Ok()
         {
-            CadEditResult result = CadTableStyleEditor.Apply(_document, _name, _settings);
+            CadEditResult result = _adding ? Create() : CadTableStyleEditor.Apply(_document, _name, _settings);
 
             if (!result.Succeeded)
             {
@@ -1006,6 +1037,13 @@ namespace OpenCAD2D.Wpf
 
             CloseRequested?.Invoke(this, true);
         }
+
+        /// <summary>The style a New made, added and given its settings as one undo step; left out of the drawing where the settings are refused.</summary>
+        private CadEditResult Create() => _document.InOneStep("TABLESTYLE", () =>
+            {
+                CadEditResult added = CadTableStyleEditor.Add(_document, _name, _startWith);
+                return added.Succeeded ? CadTableStyleEditor.Apply(_document, _name, _settings) : added;
+            });
 
         private void Border(string name)
         {

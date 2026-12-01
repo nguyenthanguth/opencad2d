@@ -205,7 +205,11 @@ namespace OpenCAD2D.Wpf.UnitTest
             );
 
             DimStyleEditViewModel nothingSelected = manager.CreateOverride();
-            Assert.StartsWith("Select dimensions before Override", nothingSelected.Notice, StringComparison.Ordinal);
+            Assert.StartsWith(
+                "OK sets the changes as overrides of the current style",
+                nothingSelected.Notice,
+                StringComparison.Ordinal
+            );
             document.Selection.Add(new[] { handle });
             DimStyleEditViewModel editor = manager.CreateOverride();
             Assert.Equal("Override current style: " + start, editor.Title);
@@ -232,14 +236,20 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Equal("OC_NOTES", model.CurrentTextStyle);
             model.CurrentDimStyle = MainViewModel.ManageDimensionStyles;
             model.TextHeight = "3.5";
-            Assert.Equal(3.5, model.Session.Remembered["text.height"]);
+            Assert.Equal(3.5, document.Database.Textsize, 6);
             model.TextHeight = "-1";
-            Assert.Equal(3.5, model.Session.Remembered["text.height"]);
+            Assert.Equal(3.5, document.Database.Textsize, 6);
 
             model.Execute("ST");
             model.Execute("DDIM");
 
             Assert.Equal(new[] { "STYLE", "DIMSTYLE", "STYLE", "DIMSTYLE" }, asked);
+
+            // The height box set TEXTSIZE, the last step of the drawing; the style came before it.
+            Assert.Equal(3.5, document.Database.Textsize, 6);
+            Assert.True(document.Undo());
+            Assert.Equal(2.5, document.Database.Textsize, 6);
+            Assert.Equal("OC_NOTES", model.CurrentTextStyle);
             Assert.True(document.Undo());
             Assert.Equal("Standard", model.CurrentTextStyle);
         }
@@ -251,6 +261,88 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             Assert.NotNull(model.CreateTextStyle().Preview);
             Assert.NotNull(model.CreateDimStyleManager().Preview);
+        }
+
+        [Fact]
+        public void TheTextHeightBox_SetsTextsizeOfTheDrawing_OneUndoStepAndTheBoxFollowsIt()
+        {
+            MainViewModel model = Opened(out CadDocument document);
+            double start = document.Database.Textsize;
+            Assert.Equal(2.5, start, 6);
+
+            model.TextHeight = "25";
+
+            // The drawing holds it (and so does the file saved), TEXT offers it, and one step of undo takes it back.
+            Assert.Equal(25.0, document.Database.Textsize, 6);
+            Assert.Equal("25", model.TextHeight);
+            Assert.True(document.Undo());
+            Assert.Equal(start, document.Database.Textsize, 6);
+            Assert.Equal("2.5", model.TextHeight);
+            Assert.True(document.Redo());
+            Assert.Equal("25", model.TextHeight);
+
+            // A height not above nought, or not a number, changes nothing.
+            model.TextHeight = "0";
+            model.TextHeight = "abc";
+            Assert.Equal(25.0, document.Database.Textsize, 6);
+            Assert.Equal("25", model.TextHeight);
+        }
+
+        [Fact]
+        public void TheTextHeightBox_FollowsTextsizeTyped_AndUndone_AndEachDrawingKeepsItsOwn()
+        {
+            MainViewModel model = Opened(out CadDocument first);
+            model.Execute("TEXTSIZE");
+            model.Execute("40");
+            Assert.Equal("40", model.TextHeight);
+            Assert.True(first.Undo());
+            Assert.Equal("2.5", model.TextHeight);
+
+            model.TextHeight = "7";
+            var second = CadDocument.From(new DxfDatabase("AC1027"), "second.dxf");
+            model.OpenDocument(second);
+            Assert.Equal("2.5", model.TextHeight);
+            model.TextHeight = "12";
+            Assert.Equal(12.0, second.Database.Textsize, 6);
+
+            model.Activate(model.FileRows.Single(r => r.Label == "styles.dxf"));
+            Assert.Equal("7", model.TextHeight);
+            Assert.Equal(7.0, first.Database.Textsize, 6);
+            model.Activate(model.FileRows.Single(r => r.Label == "second.dxf"));
+            Assert.Equal("12", model.TextHeight);
+        }
+
+        [Fact]
+        public void TheTextHeightBox_ShowsTheDrawingsHeightOnOpen_AndEnterOnAnUnchangedBoxWritesNothing()
+        {
+            var database = new DxfDatabase("AC1027") { Textsize = 2.55555 };
+            var model = new MainViewModel();
+            model.OpenDocument(CadDocument.From(database, "height.dxf"));
+
+            // The box shows 4 places; the same words given back are no change, so the height is not rounded to them.
+            Assert.Equal("2.5556", model.TextHeight);
+            model.TextHeight = model.TextHeight;
+
+            Assert.Equal(2.55555, model.Document.Database.Textsize, 9);
+            Assert.False(model.Document.CanUndo);
+        }
+
+        [Fact]
+        public void TheTextHeightBox_ChangesNothingWhileACommandRuns_SoItJoinsNoUndoGroup()
+        {
+            MainViewModel model = Opened(out CadDocument document);
+            double start = document.Database.Textsize;
+
+            model.Execute("LINE");
+            model.TextHeight = "9";
+
+            Assert.Equal(start, document.Database.Textsize, 9);
+            Assert.False(document.CanUndo);
+            Assert.Equal(start.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture), model.TextHeight);
+            model.Escape();
+
+            model.TextHeight = "9";
+            Assert.Equal(9.0, document.Database.Textsize, 9);
         }
 
         private static MainViewModel Opened(out CadDocument document)

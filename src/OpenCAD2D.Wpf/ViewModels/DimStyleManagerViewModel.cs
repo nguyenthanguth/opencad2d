@@ -329,6 +329,11 @@ namespace OpenCAD2D.Wpf
         {
             get
             {
+                if (_selected != null && _selected.IsOverrides)
+                {
+                    return OverridesText();
+                }
+
                 if (_selected == null || !_document.Database.DimStyleTable.Has(_selected.Name))
                 {
                     return string.Empty;
@@ -375,7 +380,7 @@ namespace OpenCAD2D.Wpf
                     ? null
                     : _preview = CadStylePreview.Dimensions(
                         _document.Database,
-                        CadDimStyleEditor.Read(_document.Database.DimStyleTable[_selected.Name]),
+                        ValuesOfSelected(),
                         _document.Fonts,
                         360,
                         230
@@ -392,10 +397,7 @@ namespace OpenCAD2D.Wpf
                 _previewModel = new StylePreviewViewModel(
                     new DimPreviewSource(
                         _document.Database,
-                        () =>
-                            _selected != null && _document.Database.DimStyleTable.Has(_selected.Name)
-                                ? CadDimStyleEditor.Read(_document.Database.DimStyleTable[_selected.Name])
-                                : new SortedDictionary<string, object>(),
+                        ValuesOfSelected,
                         () => CadDimSampleKind.Overview,
                         _ => string.Empty
                     ),
@@ -405,6 +407,32 @@ namespace OpenCAD2D.Wpf
                     CanEdit = false,
                 }
             );
+
+        /// <summary>The variables of the row selected: the style's, or the header's for <c>&lt;style overrides&gt;</c>; none where no row is.</summary>
+        private SortedDictionary<string, object> ValuesOfSelected()
+        {
+            if (_selected != null && _selected.IsOverrides)
+            {
+                return CadDimStyleEditor.Read(_document.Database.GetDimstyleData());
+            }
+
+            return _selected != null && _document.Database.DimStyleTable.Has(_selected.Name)
+                ? CadDimStyleEditor.Read(_document.Database.DimStyleTable[_selected.Name])
+                : new SortedDictionary<string, object>();
+        }
+
+        /// <summary>What the description says of <c>&lt;style overrides&gt;</c>: the variables the header changes over the current style, each with the style's value.</summary>
+        private string OverridesText() =>
+            "<style overrides> of "
+            + CadDimStyleEditor.Current(_document.Database)
+            + " · "
+            + string.Join(
+                ", ",
+                CadDimStyleEditor
+                    .Overrides(_document.Database)
+                    .Select(d => d.Key.ToUpperInvariant() + " " + d.Value[1] + " (style " + d.Value[0] + ")")
+            )
+            + " · the dimensions drawn next take them.";
 
         /// <summary>Gets the notice under the description: why an edit was refused; else empty, the notice hidden.</summary>
         public string Notice => _notice;
@@ -418,7 +446,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the command of Modify...</summary>
         public ICommand ModifyCommand { get; }
 
-        /// <summary>Gets the command of Override...: the current style's dialog, OK writing overrides into the dimensions selected.</summary>
+        /// <summary>Gets the command of Override...: the current style's dialog; OK writes overrides into the dimensions selected, or with none selected sets them on the current style for the dimensions drawn next.</summary>
         public ICommand OverrideCommand { get; }
 
         /// <summary>Gets the command of Compare...</summary>
@@ -433,10 +461,31 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the command of Close.</summary>
         public ICommand CloseCommand { get; }
 
-        /// <summary>Makes the style selected current, its variables given to the header.</summary>
+        /// <summary>
+        /// Gets or sets what warns that making a style current discards the overrides in force, "Setting another style current
+        /// will discard your style overrides.": true to go on. Set by the window; with none the style is made current.
+        /// </summary>
+        public Func<bool> ConfirmDiscardOverrides { get; set; }
+
+        /// <summary>
+        /// Makes the style selected current, its variables given to the header. Where overrides are in force (the list shows
+        /// <c>&lt;style overrides&gt;</c>) the warning is shown first, and they are discarded with the change.
+        /// </summary>
         /// <returns>Whether it was made current.</returns>
-        public bool SetCurrent() =>
-            _selected != null && Report(CadDimStyleEditor.SetCurrent(_document, _selected.Name), _selected.Name);
+        public bool SetCurrent()
+        {
+            if (_selected == null || _selected.IsOverrides)
+            {
+                return false;
+            }
+
+            if (CadDimStyleEditor.Overrides(_document.Database).Count > 0 && ConfirmDiscardOverrides?.Invoke() == false)
+            {
+                return false;
+            }
+
+            return Report(CadDimStyleEditor.SetCurrent(_document, _selected.Name), _selected.Name);
+        }
 
         /// <summary>
         /// Makes the New dialog as Continue of Create New Dimension Style opens it: the name asked (Copy of the style selected
@@ -462,9 +511,11 @@ namespace OpenCAD2D.Wpf
         /// <summary>Makes the Modify dialog of the style selected.</summary>
         /// <returns>The dialog's view model; null where none is selected.</returns>
         public DimStyleEditViewModel CreateModify() =>
-            _selected == null ? null : new DimStyleEditViewModel(_document, DimStyleEditMode.Modify, _selected.Name);
+            _selected == null || _selected.IsOverrides
+                ? null
+                : new DimStyleEditViewModel(_document, DimStyleEditMode.Modify, _selected.Name);
 
-        /// <summary>Makes the Override dialog of the current style, OK writing into the dimensions selected in the drawing.</summary>
+        /// <summary>Makes the Override dialog of the current style, OK writing into the dimensions selected in the drawing, or with none selected setting the overrides of the current style.</summary>
         /// <returns>The dialog's view model; null where the drawing has no dimension style.</returns>
         public DimStyleEditViewModel CreateOverride()
         {
@@ -483,12 +534,19 @@ namespace OpenCAD2D.Wpf
         /// <summary>Makes Compare, the style selected compared with itself until another is chosen, as AutoCAD opens it.</summary>
         /// <returns>The view model.</returns>
         public DimStyleCompareViewModel CreateCompare() =>
-            new DimStyleCompareViewModel(_document, _selected?.Name, _selected?.Name);
+            new DimStyleCompareViewModel(_document, SelectedStyleName, SelectedStyleName);
+
+        /// <summary>The name of the style selected; the current style where <c>&lt;style overrides&gt;</c> is.</summary>
+        private string SelectedStyleName =>
+            _selected != null && _selected.IsOverrides
+                ? CadDimStyleEditor.Current(_document.Database)
+                : _selected?.Name;
 
         /// <summary>Deletes the style selected; refused for Standard, the current style and a style in use, the reason in <see cref="Notice"/>.</summary>
         /// <returns>Whether it was deleted.</returns>
         public bool Delete() =>
             _selected != null
+            && !_selected.IsOverrides
             && Report(
                 CadDimStyleEditor.Delete(_document, _selected.Name),
                 CadDimStyleEditor.Current(_document.Database)
@@ -499,6 +557,7 @@ namespace OpenCAD2D.Wpf
         /// <returns>Whether it was renamed.</returns>
         public bool Rename(string name) =>
             _selected != null
+            && !_selected.IsOverrides
             && name != null
             && Report(CadDimStyleEditor.Rename(_document, _selected.Name, name), name.Trim());
 
@@ -507,7 +566,7 @@ namespace OpenCAD2D.Wpf
         {
             if (editor != null && ShowEditor != null && ShowEditor(editor))
             {
-                Reload(editor.Mode == DimStyleEditMode.Override ? _selected?.Name : editor.StyleName);
+                Reload(editor.Mode == DimStyleEditMode.Override ? SelectedStyleName : editor.StyleName);
             }
         }
 
@@ -542,13 +601,14 @@ namespace OpenCAD2D.Wpf
                     || string.Equals(style.Name, current, StringComparison.OrdinalIgnoreCase)
                 )
                 {
-                    Styles.Add(
-                        new StyleRowViewModel(
-                            style.Name,
-                            string.Equals(style.Name, current, StringComparison.OrdinalIgnoreCase),
-                            uses
-                        )
-                    );
+                    bool isCurrent = string.Equals(style.Name, current, StringComparison.OrdinalIgnoreCase);
+                    Styles.Add(new StyleRowViewModel(style.Name, isCurrent, uses));
+
+                    // The overrides in force are listed under the current style, as AutoCAD lists <style overrides>.
+                    if (isCurrent && CadDimStyleEditor.Overrides(_document.Database).Count > 0)
+                    {
+                        Styles.Add(new StyleRowViewModel("<style overrides>", false, 0, null, true));
+                    }
                 }
             }
 
