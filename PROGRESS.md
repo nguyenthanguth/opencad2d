@@ -109,8 +109,8 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
   worktree .claude/worktrees/gemini-<task> on branch gemini/<task> and a prompt .reports/gemini/<task>/PROMPT.md that the
   maintainer pastes into Antigravity; Gemini commits on its branch only and writes .reports/gemini/<task>/HANDBACK.md
   last; the lead watches for it, reviews, merges main in, runs the full check and merges (fixes asked in REVIEW.md).
-  - [ ] (Gemini done 4adc44cb, lead review OK, full check running) gemini/mleader-esc: MLEADER Esc at the landing prompt leaves a style-only undo step (U1 leftover).
-  - [ ] (running, Gemini) gemini/esc-audit: MLINE/MLSTYLE make Standard before the first prompt; audit of the draw commands for steps left on Esc/Cancel.
+  - [x] (MERGED, Gemini 4adc44cb, lead review, full check green; one timing test green alone) gemini/mleader-esc: MLEADER Esc at the landing prompt leaves a style-only undo step (U1 leftover).
+  - [ ] (Gemini 2241880a; review: no bug; the REVIEW.md items taken over by a lead coder, the maintainer 2026-12-02: no more Gemini tasks for now) gemini/esc-audit: MLINE/MLSTYLE make Standard before the first prompt; audit of the draw commands for steps left on Esc/Cancel.
 - PLAN P + B (the maintainer, 2026-12-02: .reports/command-preview, .reports/save-format-file). Queued: started when a
   coder slot of Plan H + N frees (cap 3 working agents).
   - [ ] (ui/P1 17b88c8e; review: HIGH far-from-origin INSERT ghost + 6 more being fixed) P1 Command previews as AutoCAD 2021 (branch ui/P1, coder). Cause found: the drag ghost (src/OpenCAD2D.Wpf/
