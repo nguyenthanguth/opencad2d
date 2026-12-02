@@ -186,7 +186,6 @@ HATCHGENERATEBOUNDARY editing.html#the-commands
 HATCHSETBOUNDARY editing.html#the-commands
 HATCHSETORIGIN editing.html#the-commands
 HATCHTOBACK editing.html#the-commands
-HELP editing.html#help-and-f1
 HIDEOBJECTS editing.html#the-commands
 HYPERLINK editing.html#the-commands
 ID editing.html#the-commands

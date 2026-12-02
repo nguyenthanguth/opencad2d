@@ -36,7 +36,27 @@ namespace OpenCAD2D.UnitTest
             return Path.Combine(folder, "docs", "presenter");
         }
 
-        /// <summary>The headings of a guide, each with the anchor docfx gives it: lower case, spaces as hyphens, any other mark but - _ . dropped, a repeat numbered -1, -2.</summary>
+        /// <summary>The anchor docfx gives a heading before any number for a repeat: lower case, spaces as hyphens, any other mark but - and _ dropped (a dot too, as in "The .NET names", the-net-names).</summary>
+        internal static string Anchor(string heading)
+        {
+            var anchor = new StringBuilder();
+
+            foreach (char c in heading.ToLowerInvariant())
+            {
+                if (char.IsLetterOrDigit(c) || c == '-' || c == '_')
+                {
+                    anchor.Append(c);
+                }
+                else if (c == ' ')
+                {
+                    anchor.Append('-');
+                }
+            }
+
+            return anchor.ToString();
+        }
+
+        /// <summary>The headings of a guide, each with the anchor docfx gives it: lower case, spaces as hyphens, any other mark but - and _ dropped, a repeat numbered -1, -2.</summary>
         private static List<KeyValuePair<string, string>> Headings(string guide)
         {
             var headings = new List<KeyValuePair<string, string>>();
@@ -60,21 +80,7 @@ namespace OpenCAD2D.UnitTest
                 string text = Regex
                     .Replace(match.Groups[1].Value.Trim(), @"\[([^\]]*)\]\([^)]*\)", "$1")
                     .Replace("`", "");
-                var anchor = new StringBuilder();
-
-                foreach (char c in text.ToLowerInvariant())
-                {
-                    if (char.IsLetterOrDigit(c) || c == '-' || c == '_' || c == '.')
-                    {
-                        anchor.Append(c);
-                    }
-                    else if (c == ' ')
-                    {
-                        anchor.Append('-');
-                    }
-                }
-
-                string key = anchor.ToString();
+                string key = Anchor(text);
                 seen.TryGetValue(key, out int times);
                 seen[key] = times + 1;
                 headings.Add(
@@ -138,8 +144,11 @@ namespace OpenCAD2D.UnitTest
         private static string Expected()
         {
             var pages = new SortedDictionary<string, string>(StringComparer.Ordinal);
+
+            // HELP has no page of its own: typed at the Command prompt it opens the index, and 'HELP inside a command opens that
+            // command's page.
             var names = new HashSet<string>(
-                CadCommandRegistry.CreateDefault().Commands.Select(c => c.Name),
+                CadCommandRegistry.CreateDefault().Commands.Select(c => c.Name).Where(n => n != "HELP"),
                 StringComparer.Ordinal
             );
 
@@ -218,6 +227,15 @@ namespace OpenCAD2D.UnitTest
             {
                 Assert.True(CadHelp.Pages.ContainsKey(name), name + " has no page.");
             }
+        }
+
+        [Fact]
+        public void TheAnchorOfAHeading_DropsADot_AsDocfxDoes()
+        {
+            Assert.Equal("the-net-names", Anchor("The .NET names"));
+            Assert.Equal("opencad2dlisp", Anchor("OpenCAD2D.Lisp"));
+            Assert.Equal("publish-and--publish", Anchor("PUBLISH and -PUBLISH"));
+            Assert.Equal("copys-options-selectsimilar", Anchor("COPY's options, SELECTSIMILAR"));
         }
     }
 }

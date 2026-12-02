@@ -21,6 +21,6 @@ namespace OpenCAD2D
         /// no page on it, as F1 does. The command is not ended and its prompt is not changed, at a prompt for text too.
         /// </summary>
         /// <returns>Whether the window opened it; false where there is no window to ask, which HELP answers by writing the address.</returns>
-        public bool ShowHelp() => Request("HELP", Document, HelpAddress());
+        internal bool ShowHelp() => Request("HELP", Document, HelpAddress());
     }
 }

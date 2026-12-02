@@ -10,8 +10,9 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   MATCHPROP running F1 opens `editing.html#matchprop`, with LINE waiting at `Specify next point or [Undo]:` it opens the
   table of the commands and the prompt is the same after. F1 works at a prompt for text too. A command the guides have no page
   for opens the index. The page of each command comes from the guides, not from a list kept by hand: the first heading of
-  `editing.md`, `plot.md`, `sheet-sets.md` or `sheet-sets-dialogs.md` that names the command (367 of the 397 commands have
-  one), and a test fails when a heading is renamed. HELP is the 397th command, and F1 the 26th default key; a settings file
+  `editing.md`, `plot.md`, `sheet-sets.md` or `sheet-sets-dialogs.md` that names the command (40 of the 397 commands have a
+  heading of their own, 326 open the table of the commands and 31, HELP among them, the index), and a test fails when a
+  heading is renamed. HELP is the 397th command, and F1 the 26th default key; a settings file
   that lists the default keys it has seen gets F1 once, if no key of its own is bound to HELP.
 
 ## 2.3.0 (2026-12-02)

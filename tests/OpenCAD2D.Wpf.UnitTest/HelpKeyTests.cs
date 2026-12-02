@@ -54,15 +54,25 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void F1AtTheCommandPrompt_OpensTheIndexOfTheGuide()
+        public void F1AtTheCommandPrompt_OpensTheIndexOfTheGuide_AsNoCommandRun_AndEnterDoesNotRepeatIt()
         {
             var opened = new List<string>();
             MainViewModel model = Opened(opened);
+            model.Execute("ZOOM");
+            model.Execute("E");
+            int written = model.History.Count;
 
             Assert.True(model.RunKey("F1"));
 
             Assert.Equal(new[] { Guide + "index.html" }, opened);
             Assert.False(model.IsCommandRunning);
+            Assert.Equal(written, model.History.Count);
+
+            // Enter alone runs the last command typed, which is still ZOOM, not HELP.
+            model.Execute(string.Empty);
+            Assert.Equal(new[] { Guide + "index.html" }, opened);
+            Assert.Equal("ZOOM", model.Session.Current.Name);
+            model.Escape();
         }
 
         [Fact]
@@ -105,6 +115,40 @@ namespace OpenCAD2D.Wpf.UnitTest
         public void TheKeyF1_IsWrittenAsTheShortcutsWriteIt()
         {
             Assert.Equal("F1", CadWorkspace.Gesture(Key.F1, ModifierKeys.None));
+        }
+
+        [Fact]
+        public void ASettingsFileThatListsItsDefaultKeysWithoutF1_GetsF1ForHelp()
+        {
+            using (var folder = new TestFolder())
+            {
+                GlobalSettings settings = GlobalSettings.Load(
+                    folder.WriteText(
+                        "settings.json",
+                        "{ \"shortcuts\": { \"keys\": { \"F3\": \"OSNAP\" }, \"knownDefaultKeys\": [\"F3\"] } }"
+                    )
+                );
+
+                Assert.Equal("HELP", settings.Keys["F1"]);
+                Assert.Equal("OSNAP", settings.Keys["F3"]);
+            }
+        }
+
+        [Fact]
+        public void AnF1TheUserBoundToAnotherCommand_IsKept_AndHelpGetsNoSecondKey()
+        {
+            using (var folder = new TestFolder())
+            {
+                GlobalSettings settings = GlobalSettings.Load(
+                    folder.WriteText(
+                        "settings.json",
+                        "{ \"shortcuts\": { \"keys\": { \"F1\": \"MOVE\" }, \"knownDefaultKeys\": [\"F3\"] } }"
+                    )
+                );
+
+                Assert.Equal("MOVE", settings.Keys["F1"]);
+                Assert.DoesNotContain(settings.Keys, p => p.Value == "HELP");
+            }
         }
     }
 }

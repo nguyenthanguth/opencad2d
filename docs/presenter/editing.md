@@ -3307,13 +3307,15 @@ command, and the command goes on: with LINE waiting at `Specify next point or [U
 (LINE has no heading of its own) and the prompt is the same after it; with MATCHPROP running, F1 opens
 `editing.html#matchprop`. F1 writes nothing on the command line; `'HELP` echoes itself and ends with `Resuming LINE
 command.`, as any transparent command does. F1 works at a prompt for text too (TEXT's `Enter text:`), where `'HELP` cannot be
-typed. A command the guides have no page for, a plugin's command or HELP itself, opens the index.
+typed. HELP typed at the Command prompt, F1 there, and a command the guides have no page for (a plugin's, for one) open the index; F1 at
+the Command prompt writes nothing and is not a command run, so Enter after it does not repeat HELP.
 
 The page of each command is not written by hand. The file `help-pages.txt`, built into OpenCAD2D.Core, has a line for each
 command with the page and heading of the guides that tell about it (`PUBLISH plot.html#publish-and--publish`): the first
 heading of editing.md, plot.md, sheet-sets.md or sheet-sets-dialogs.md that names the command, else the table of
-[the commands](#the-commands) above; between them they name all but 30 of the 397 commands, which open the index. The anchor is the one docfx gives
-the heading: lower case, spaces as hyphens, any mark but `-`, `_` and `.` dropped. A test, `HelpPagesTests`, runs the same
+[the commands](#the-commands) above. Of the 397 commands, 40 have a heading of their own, 326 open the table of the commands and
+31 (HELP and 30 more) open the index. The anchor is the one docfx gives the heading: lower case, spaces as hyphens, any mark but
+`-` and `_` dropped (a dot too: `The .NET names` is `the-net-names`). A test, `HelpPagesTests`, runs the same
 rules over these guides and fails with the text the file should have when a heading is renamed or a command moves, and when an
 anchor of the file is no heading. The window opens the address through `MainViewModel.OpenGuide`, which starts the browser
 as the Help buttons of the plot dialogs do; with none, HELP writes `The guide is at <address>.` on the command line.

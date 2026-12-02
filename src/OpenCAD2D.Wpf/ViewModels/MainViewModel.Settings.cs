@@ -559,16 +559,17 @@ namespace OpenCAD2D.Wpf
             }
 
             // A key given HELP (F1) opens the guide at the page of the command running, which it does not end, as AutoCAD's F1;
-            // with no drawing open, at the index of the guide.
-            if (target == "HELP" && (Session == null || Session.IsRunning))
+            // with none running, or no drawing open, at the index of the guide. It is no command typed, as F2 is none: nothing is
+            // written, and Enter does not repeat it.
+            if (target == "HELP")
             {
-                if (Session == null)
+                if (Session != null && Session.IsRunning)
                 {
-                    OpenGuide?.Invoke(CadHelp.Index);
-                    return OpenGuide != null;
+                    return Session.ShowHelp();
                 }
 
-                return Session.ShowHelp();
+                OpenGuide?.Invoke(CadHelp.Index);
+                return OpenGuide != null;
             }
 
             StatusToggleViewModel toggle = FindToggle(target);
