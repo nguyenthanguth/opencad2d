@@ -234,9 +234,10 @@ refuses the request in words.
 | `ExportToFile(what, layout, tolerance, path, overwrite)` | `exportPath` (`path` of `export`) | the JSON or graph of the drawing written to a `.json` file by the app, as UTF-8; a text of any size never crosses the pipe |
 
 The picture is the one `CadRender` draws from a file: the same renderer, fonts and colours, so that a picture of the app's drawing
-and a picture of the same drawing read from its file are the same pixels. A drawing of 200 by 100 millimetres drawn 400 pixels wide
-comes back in about 5 KB. The app draws on its window's thread, so its window does not answer for as long as the picture takes; a
-picture of a very large drawing takes seconds. A path is a full path with the extension of the kind (`.pdf`, `.svg`, `.dxf` or `.dwg`, `.json`) that is not the open drawing's
+and a picture of the same drawing read from its file are the same pixels. A drawing of 81 000 lines, circles and texts drawn
+800 pixels wide comes back as a PNG of 788 KB in 0.1 s once the app has its display, where the whole drawing as DXF text is 6.3 MB. The
+app draws on its window's thread, so its window does not answer for as long as the picture takes: a drawing of 10 699 entities that place blocks of 961 305
+entities takes 9.9 s the first time, while the app builds the display of the layout, and 0.3 s after. A path is a full path with the extension of the kind (`.pdf`, `.svg`, `.dxf` or `.dwg`, `.json`) that is not the open drawing's
 own file, and a file that is there is refused unless `overwrite` is true.
 An answer is never over 64 MiB: a picture or an `export` text that large is refused in words, and `ExportToFile` is the way for the text.
 

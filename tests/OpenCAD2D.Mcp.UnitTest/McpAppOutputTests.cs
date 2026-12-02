@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using ModelContextProtocol.Protocol;
@@ -377,6 +378,67 @@ namespace OpenCAD2D.Mcp.UnitTest
             Assert.Contains("open drawing's own file", await attached.FailAsync("save_as", ("path", path)));
             Assert.Equal(0, proxy.Count("database"));
             Assert.Equal(2, proxy.Count("saveCopy"));
+        }
+
+        [Fact]
+        public async Task The_last_steps_of_a_plan_plot_and_copy_the_app_while_the_plan_holds_its_group_of_undo_steps_open()
+        {
+            using TestApp app = TestApp.Start();
+            string path = Drawings.Plate(TestFolder.Make("appplan"));
+            string folder = TestFolder.Make("appplanout");
+            await app.OpenAsync(path);
+            using AppProxy proxy = AppProxy.Start(app);
+            await using McpHarness attached = await Attach(proxy);
+            string steps = JsonSerializer.Serialize(
+                new object[]
+                {
+                    new { tool = "add_line", arguments = new { start = new[] { 0, 0 }, end = new[] { 50, 0 } } },
+                    new { tool = "plot_pdf", arguments = new { path = Path.Combine(folder, "plan.pdf") } },
+                    new { tool = "save_as", arguments = new { path = Path.Combine(folder, "plan.dxf") } },
+                }
+            );
+
+            JsonNode result = await attached.CallAsync("run_plan", ("steps", JsonNode.Parse(steps)));
+
+            Assert.True((bool)result["ok"], (string)result["message"]);
+            Assert.Equal(
+                5,
+                CadDocument.Open(Path.Combine(folder, "plan.dxf")).ModelSpace.Block.Count(e => !e.IsErased)
+            );
+            Assert.True(new FileInfo(Path.Combine(folder, "plan.pdf")).Length > 100);
+            Assert.Equal(0, proxy.Count("database"));
+            Assert.Equal(1, proxy.Count("saveCopy"));
+        }
+
+        [Fact]
+        public async Task A_copy_of_the_app_is_still_written_while_the_user_has_a_command_running_in_it()
+        {
+            using TestApp app = TestApp.Start();
+            string path = Drawings.Plate(TestFolder.Make("appbusy"));
+            string folder = TestFolder.Make("appbusyout");
+            await app.OpenAsync(path);
+            using AppProxy proxy = AppProxy.Start(app);
+            await using McpHarness user = await McpHarness.StartAsync(
+                new McpOptions
+                {
+                    Attach = true,
+                    RemoteFolder = proxy.Folder,
+                    AllowScripts = true,
+                }
+            );
+            await user.CallAsync("run_command", ("text", "LINE 0,0 10,10"));
+            Assert.True((bool)(await user.CallAsync("command_history"))["running"]);
+
+            JsonNode copy = await user.CallAsync("save_as", ("path", Path.Combine(folder, "busy.dxf")));
+            await user.CallAsync("plot_pdf", ("path", Path.Combine(folder, "busy.pdf")));
+            using (SKBitmap picture = Decode(await user.CallRawAsync("render_png", ("width", 200))))
+            {
+                Assert.Equal(200, picture.Width);
+            }
+
+            Assert.True(4 <= CadDocument.Open((string)copy["path"]).ModelSpace.Block.Count(e => !e.IsErased));
+            Assert.True((bool)(await user.CallAsync("command_history"))["running"]);
+            Assert.Equal(0, proxy.Count("database"));
         }
 
         [Fact]
