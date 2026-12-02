@@ -1492,15 +1492,26 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// The commands AutoCAD 2021's buttons run transparent (<c>'_pan</c>, <c>'_id</c>, <c>'_script</c>, and the QuickCalc
-        /// palette, which stays open while commands run): <see cref="StartButtonCommand"/> gives them to the command waiting instead of ending it.
+        /// The commands AutoCAD 2021's buttons run transparent (<c>'_pan</c>, <c>'_id</c>, <c>'_script</c>, <c>'_quickcalc</c>,
+        /// <c>'_ToolPalettes</c>, <c>'_adcenter</c>): <see cref="StartButtonCommand"/> gives them to the command waiting instead of ending it.
         /// </summary>
-        private static readonly string[] ButtonTransparents = { "PAN", "ID", "QUICKCALC", "SCRIPT" };
+        private static readonly string[] ButtonTransparents =
+        {
+            "PAN",
+            "ID",
+            "QUICKCALC",
+            "SCRIPT",
+            "TOOLPALETTES",
+            "ADCENTER",
+        };
 
         /// <summary>
-        /// Starts the command of a ribbon button. PAN, ID, SCRIPT and QUICKCALC run inside the command waiting where AutoCAD's buttons do
-        /// (<see cref="CadCommandSession.CanRunTransparent"/>): the command waits, the transparent one runs, and "Resuming LINE
-        /// command." follows. Every other button, and these at the Command prompt or at a prompt for text, is <see cref="StartCommand"/>.
+        /// Starts the command of a ribbon button. When idle, every button runs its command through <see cref="StartCommand"/>
+        /// (except closing an already-open modeless palette). While a command waits, PAN, ID, SCRIPT, QUICKCALC, TOOLPALETTES
+        /// and ADCENTER run transparently (<see cref="CadCommandSession.CanRunTransparent"/>), and modeless palette toggles
+        /// (Quick Calculator, Tool Palettes, Design Center, View › Palettes › External References outside the Block Editor) do
+        /// not cancel the running command. Every other button, and transparent commands at a prompt for text, is
+        /// <see cref="StartCommand"/>.
         /// </summary>
         /// <param name="name">The name: LINE, PAN, ID.</param>
         private void StartButtonCommand(string name)
@@ -1519,6 +1530,11 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
+            if (TryRunPaletteButton(trimmed))
+            {
+                return;
+            }
+
             if (
                 Array.Exists(ButtonTransparents, t => string.Equals(t, trimmed, StringComparison.OrdinalIgnoreCase))
                 && _current.Session.CanRunTransparent
@@ -1530,6 +1546,77 @@ namespace OpenCAD2D.Wpf
             }
 
             StartCommand(name);
+        }
+
+        /// <summary>
+        /// Handles ribbon buttons for modeless palettes (Quick Calculator, Tool Palettes, Design Center and View › Palettes ›
+        /// External References). When idle and closed, returns false so <see cref="StartButtonCommand"/> runs the command through
+        /// <see cref="StartCommand"/> (history, Enter repeat, Recent Commands, LISP reactors and Block Editor refusals). While a
+        /// command runs, opens or closes transparently (or directly at a text prompt) without cancelling the command, refusing
+        /// External References inside the Block Editor.
+        /// </summary>
+        private bool TryRunPaletteButton(string name)
+        {
+            if (string.Equals(name, "QUICKCALC", StringComparison.OrdinalIgnoreCase))
+            {
+                if (IsQuickCalcShown && CloseQuickCalc != null)
+                {
+                    CloseQuickCalc();
+                    return true;
+                }
+
+                if (_current.Session.IsRunning && !_current.Session.CanRunTransparent)
+                {
+                    if (!OpenQuickCalc())
+                    {
+                        Say("QuickCalc is shown by the window.");
+                    }
+
+                    return true;
+                }
+
+                return false;
+            }
+
+            if (string.Equals(name, "TOOLPALETTES", StringComparison.OrdinalIgnoreCase))
+            {
+                return ToggleToolPalettes();
+            }
+
+            if (string.Equals(name, "ADCENTER", StringComparison.OrdinalIgnoreCase))
+            {
+                return ToggleDesignCenter();
+            }
+
+            if (string.Equals(name, "EXTERNALREFERENCES", StringComparison.OrdinalIgnoreCase))
+            {
+                if (IsBlockEditing)
+                {
+                    if (_current.Session.IsRunning)
+                    {
+                        Say(CadBlockEditor.NotAllowed);
+                        return true;
+                    }
+
+                    return false;
+                }
+
+                if (IsExternalReferencesShown && CloseExternalReferences != null)
+                {
+                    CloseExternalReferences();
+                    return true;
+                }
+
+                if (_current.Session.IsRunning && ShowExternalReferences != null)
+                {
+                    ShowExternalReferences(new ExternalReferencesViewModel(this));
+                    return true;
+                }
+
+                return false;
+            }
+
+            return false;
         }
 
         /// <summary>
