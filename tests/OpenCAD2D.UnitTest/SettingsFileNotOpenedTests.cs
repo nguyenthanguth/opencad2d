@@ -47,22 +47,45 @@ namespace OpenCAD2D.UnitTest
                 settings = GlobalSettings.Load(path);
             }
 
+            Assert.Equal(path, settings.UnreadPath);
+            Assert.False(settings.LastSaveSkipped);
+            string skippedPath = null;
+            int skippedCount = 0;
+            settings.SaveSkipped += (s, p) =>
+            {
+                skippedCount++;
+                skippedPath = p;
+            };
+
             settings.Save(path);
 
+            Assert.True(settings.LastSaveSkipped);
+            Assert.Equal(1, skippedCount);
+            Assert.Equal(path, skippedPath);
             Assert.Equal(mine, File.ReadAllBytes(path));
             Assert.Equal(new[] { "settings.json" }, Files());
 
-            // The loaded settings are copied by the host before they are saved: the copy leaves the file alone as well.
-            settings.Clone().Save(path);
+            // The loaded settings are copied by the host before they are saved: the copy leaves the file alone as well,
+            // and does not inherit the original's SaveSkipped subscribers.
+            GlobalSettings clone = settings.Clone();
+            Assert.Equal(path, clone.UnreadPath);
+            Assert.False(clone.LastSaveSkipped);
+            clone.Save(path);
+            Assert.True(clone.LastSaveSkipped);
+            Assert.Equal(1, skippedCount);
             Assert.Equal(mine, File.ReadAllBytes(path));
 
             // Settings saved to a file of their own are written as ever.
             string other = Path.Combine(_folder, "other.json");
             settings.Save(other);
+            Assert.False(settings.LastSaveSkipped);
+            Assert.Equal(1, skippedCount);
             Assert.Equal(settings.ToJson(), File.ReadAllText(other));
 
             File.Delete(path);
             settings.Save(path);
+            Assert.False(settings.LastSaveSkipped);
+            Assert.Null(settings.UnreadPath);
             Assert.Equal(settings.ToJson(), File.ReadAllText(path));
         }
 

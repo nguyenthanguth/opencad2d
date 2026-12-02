@@ -19,6 +19,145 @@ namespace OpenCAD2D.Wpf
             CadPublishOptions
         >(StringComparer.OrdinalIgnoreCase);
 
+        private ActivePublish _activePublish;
+
+        private sealed class ActivePublish
+        {
+            internal ActivePublish(CadPublishList list)
+            {
+                List = list;
+                SetName = list?.SheetSetName ?? "Sheets";
+                Target =
+                    list == null ? string.Empty
+                    : list.Options.MultiSheet ? list.MultiSheetFile()
+                    : list.OutputFolder();
+            }
+
+            internal CadPublishList List { get; }
+            internal string SetName { get; }
+            internal string Target { get; }
+            internal Action Cancel { get; set; }
+            internal Action Wait { get; set; }
+            internal Func<bool> IsFinished { get; set; }
+            internal bool Resolved { get; set; }
+        }
+
+        private sealed class PublishTracker : IDisposable
+        {
+            private readonly ActivePublish _active;
+
+            internal PublishTracker(ActivePublish active) => _active = active;
+
+            public void Dispose()
+            {
+                if (_active != null)
+                {
+                    _active.Cancel = null;
+                    _active.Wait = null;
+                    _active.IsFinished = null;
+                }
+            }
+        }
+
+        /// <summary>Gets whether a sheet set publish is currently running and has not yet been finished or cancelled.</summary>
+        private bool HasActivePublish =>
+            IsPublishing
+            && _activePublish != null
+            && !_activePublish.Resolved
+            && !(_activePublish.IsFinished?.Invoke() ?? false);
+
+        /// <summary>
+        /// Registers how the active publish running inside <see cref="RunSheetSetPublish"/> can be cancelled or waited on when
+        /// the user closes the window or the drawing being published.
+        /// </summary>
+        internal IDisposable TrackPublishJob(Action cancel, Action wait, Func<bool> isFinished = null)
+        {
+            ActivePublish active = _activePublish;
+
+            if (active != null)
+            {
+                active.Cancel = cancel;
+                active.Wait = wait;
+                active.IsFinished = isFinished;
+            }
+
+            return new PublishTracker(active);
+        }
+
+        /// <summary>Whether <paramref name="document"/> is being read by the active sheet set publish.</summary>
+        private bool IsDocumentBeingPublished(CadDocument document)
+        {
+            ActivePublish active = _activePublish;
+
+            if (!HasActivePublish || document == null)
+            {
+                return false;
+            }
+
+            CadPublishList list = active.List;
+
+            if (list == null)
+            {
+                return ReferenceEquals(document, Document);
+            }
+
+            if (ReferenceEquals(list.Current, document))
+            {
+                return true;
+            }
+
+            foreach (CadPublishSheet sheet in list.Sheets)
+            {
+                if (
+                    ReferenceEquals(sheet.Document, document)
+                    || (
+                        document.HasFile
+                        && !string.IsNullOrEmpty(sheet.DrawingFile)
+                        && string.Equals(sheet.DrawingFile, document.FileName, StringComparison.OrdinalIgnoreCase)
+                    )
+                )
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Asks the user what to do about an active publish before closing the app or a drawing being published: keep open, wait
+        /// for the publish to finish, or cancel it.
+        /// </summary>
+        private bool ResolvePublishBeforeClose(bool closingApp, string drawingTitle)
+        {
+            ActivePublish active = _activePublish;
+
+            if (!HasActivePublish)
+            {
+                return true;
+            }
+
+            var info = new CadPublishInProgress(active.SetName, active.Target, closingApp, drawingTitle);
+            CadPublishExitChoice choice = AskPublishInProgress?.Invoke(info) ?? CadPublishExitChoice.KeepOpen;
+
+            if (choice == CadPublishExitChoice.KeepOpen)
+            {
+                return false;
+            }
+
+            if (choice == CadPublishExitChoice.CancelPublish)
+            {
+                active.Cancel?.Invoke();
+                active.Wait?.Invoke();
+                active.Resolved = true;
+                return true;
+            }
+
+            active.Wait?.Invoke();
+            active.Resolved = true;
+            return true;
+        }
+
         /// <summary>Gets or sets how the workspace shows Sheet Set PDF Publish Options: true when OK was pressed and the options were saved.</summary>
         public Func<SheetSetPublishOptionsViewModel, bool> ShowSheetSetPublishOptions { get; set; }
 
@@ -82,7 +221,8 @@ namespace OpenCAD2D.Wpf
                 if (to == CadPublishTo.Pdf && RunSheetSetPublish != null)
                 {
                     // The run reads the drawings on another thread while the window's goes on: the work sent from other threads
-                    // and autosave wait for it (IsPublishing).
+                    // and autosave wait for it (IsPublishing), and closing the app or a drawing being published asks first.
+                    _activePublish = new ActivePublish(list);
                     System.Threading.Interlocked.Increment(ref _publishing);
 
                     try
@@ -92,6 +232,7 @@ namespace OpenCAD2D.Wpf
                     finally
                     {
                         System.Threading.Interlocked.Decrement(ref _publishing);
+                        _activePublish = null;
                     }
                 }
                 else

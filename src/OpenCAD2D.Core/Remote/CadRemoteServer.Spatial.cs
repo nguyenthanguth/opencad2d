@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using GeometryHelper;
@@ -22,6 +23,25 @@ namespace OpenCAD2D
                 handles != null
                     ? CadSpatial.Bounds(document, handles)
                     : CadSpatial.Bounds(document, SpaceNamed(document, layout));
+
+            // A page of the rows (skip and take) is cut here, so a client that wants five of ten thousand is sent five.
+            if (request.Get("take") != null)
+            {
+                if (request.GetLong("skip") < 0 || request.GetLong("take") < 0)
+                {
+                    throw new Refusal("The request bounds takes a skip and a take of nought or more.");
+                }
+
+                long skip = Math.Min(request.GetLong("skip"), table.Count);
+                long take = Math.Min(request.GetLong("take"), table.Count - skip);
+                var page = new double[4 * take];
+                Array.Copy(table.Boxes, 4 * skip, page, 0, 4 * take);
+                return new JsonObject()
+                    .Set("handles", Strings(table.Handles.Skip((int)skip).Take((int)take).ToArray()))
+                    .Set("boxes", Numbers(page))
+                    .Set("total", (long)table.Count);
+            }
+
             return new JsonObject().Set("handles", Strings(table.Handles)).Set("boxes", Numbers(table.Boxes));
         }
 

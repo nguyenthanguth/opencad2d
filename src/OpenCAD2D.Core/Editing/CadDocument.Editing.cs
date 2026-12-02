@@ -418,7 +418,7 @@ namespace OpenCAD2D
                     case CadEditRecordKind.Erased:
                     case CadEditRecordKind.SettingChanged:
                         continue;
-                    case CadEditRecordKind.TableChanged when record.IsLayerLook:
+                    case CadEditRecordKind.TableChanged when record.IsLayerLook || record.AddsLayer:
                         continue;
                     case CadEditRecordKind.Added:
                         DxfEntity entity = scope.AddedEntityOf(record);
@@ -1710,18 +1710,47 @@ namespace OpenCAD2D
 
         private PackedDrawing Snapshot()
         {
-            var raw = new MemoryStream();
+            MemoryStream raw = SaveBuffer();
             Database.Save(raw);
-            return PackedDrawing.Pack(raw.GetBuffer(), (int)raw.Length);
+            _savedLength = (int)raw.Length;
+            return PackedDrawing.Pack(raw.GetBuffer(), _savedLength);
         }
 
         /// <summary>The drawing as it stands, saved now and compressed on a worker thread, for a step of the undo list.</summary>
         private KeptState Keep()
         {
-            var raw = new MemoryStream();
+            MemoryStream raw = SaveBuffer();
             Database.Save(raw);
-            return new KeptState(raw.GetBuffer(), (int)raw.Length);
+            _savedLength = (int)raw.Length;
+            return new KeptState(raw.GetBuffer(), _savedLength, raw.Capacity);
         }
+
+        // The bytes of the drawing the last save for undo wrote: the next is about as long.
+        private int _savedLength;
+
+        /// <summary>
+        /// The stream a drawing is saved into for undo, with room for what the last save wrote and a thirty-second more: a stream
+        /// grown by doubling copies the drawing (800 MB as text for a DWG of 10 000 entities and 50 000 blocks) at each doubling,
+        /// and the copies were 80 to 95 percent of the 0.46 s an edit took to keep it. A drawing that grew past the room is
+        /// grown as before.
+        /// </summary>
+        private MemoryStream SaveBuffer()
+        {
+            return new MemoryStream(SaveBufferFor(_savedLength));
+        }
+
+        /// <summary>The capacity of the stream for a save after one of <paramref name="lastLength"/> bytes: that and a thirty-second and 64 KB, in a long so that a save of 2 GB does not wrap, no more than an array holds; nought where there was none.</summary>
+        internal static int SaveBufferFor(int lastLength)
+        {
+            long room = lastLength <= 0 ? 0 : (long)lastLength + (lastLength >> 5) + 65536L;
+            return (int)Math.Min(room, MaxSaveBuffer);
+        }
+
+        // The longest array a stream can hold.
+        private const int MaxSaveBuffer = 0x7FFFFFC7;
+
+        /// <summary>The state kept for the newest step of the undo list; null where there is none.</summary>
+        internal KeptState NewestKept => _states.Count == 0 ? null : _states[_states.Count - 1];
 
         /// <summary>
         /// A drawing kept for undo: saved at once, as the step stands, and compressed on worker threads, so that an edit of a
@@ -1731,10 +1760,18 @@ namespace OpenCAD2D
         {
             private readonly Task<PackedDrawing> _packing;
 
-            public KeptState(byte[] raw, int length)
+            public KeptState(byte[] raw, int length, int capacity)
             {
+                Length = length;
+                Capacity = capacity;
                 _packing = Task.Run(() => PackedDrawing.Pack(raw, length));
             }
+
+            /// <summary>Gets how many bytes the drawing saved was.</summary>
+            public int Length { get; }
+
+            /// <summary>Gets how long the array the drawing was saved into was, before it was packed.</summary>
+            public int Capacity { get; }
 
             public PackedDrawing Bytes => _packing.GetAwaiter().GetResult();
         }
@@ -2313,6 +2350,15 @@ namespace OpenCAD2D
 
             foreach (CadEditRecord record in records)
             {
+                // A layer added is a change of a table, but no space is drawn again for it, unless a list was drawn from an entity
+                // that named it before there was a layer of the name (see Invalidate).
+                if (record.Kind == CadEditRecordKind.TableChanged && record.AddsLayer)
+                {
+                    tables = true;
+                    all |= LayerNamedInLists(record.NewValue);
+                    continue;
+                }
+
                 // The drawing's linetype scale changes every dash drawn, as AutoCAD regenerates after LTSCALE, and its point
                 // style every point: a new builder reads them.
                 if (
@@ -2366,7 +2412,13 @@ namespace OpenCAD2D
 
             foreach (CadEditRecord record in records)
             {
-                if (record.Kind == CadEditRecordKind.TableChanged)
+                if (record.Kind == CadEditRecordKind.TableChanged && record.AddsLayer)
+                {
+                    // A layer added draws nothing, where no list was drawn from an entity that named it before: such an entity was
+                    // drawn as one on a layer with no record, and is drawn as the new layer says now.
+                    whole |= LayerNamedInLists(record.NewValue);
+                }
+                else if (record.Kind == CadEditRecordKind.TableChanged)
                 {
                     layers |= record.IsLayerLook;
                     whole |= !record.IsLayerLook;
@@ -2425,6 +2477,30 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>Whether any display list held, or kept stale, was drawn from an entity on a layer of this name.</summary>
+        private bool LayerNamedInLists(string layer)
+        {
+            var named = new[] { layer };
+
+            foreach (DisplayList2 list in _displays.Values)
+            {
+                if (list.LayerMask(named) != 0)
+                {
+                    return true;
+                }
+            }
+
+            foreach (StaleDisplay stale in _stale.Values)
+            {
+                if (stale.List.LayerMask(named) != 0)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         /// <summary>A display list an edit changed, with the handles of the entities and the layers it changed since the list was made.</summary>
         private sealed class StaleDisplay
         {
@@ -2459,8 +2535,21 @@ namespace OpenCAD2D
 
             if (tables && kind == CadChangeKind.Edit)
             {
-                // The builder reads the layers once; a layer switched off or given a colour needs a new one.
-                _builder = new DisplayBuilder(Database, this);
+                if (
+                    records.Any(r =>
+                        (r.Kind == CadEditRecordKind.TableChanged && !r.AddsLayer)
+                        || (r.Kind == CadEditRecordKind.SettingChanged && Redraws(r.Property))
+                    )
+                )
+                {
+                    // The builder reads the layers once; a layer switched off or given a colour needs a new one.
+                    _builder = new DisplayBuilder(Database, this);
+                }
+                else
+                {
+                    // Layers added alone: the builder keeps what it has read and learns the new layers.
+                    _builder.TakeNewLayers();
+                }
             }
 
             Invalidate(records, older);

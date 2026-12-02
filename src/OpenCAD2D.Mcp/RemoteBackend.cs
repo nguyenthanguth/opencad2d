@@ -223,6 +223,12 @@ namespace OpenCAD2D.Mcp
             return new BoxRows(table.Handles, table.Boxes);
         }
 
+        public BoxRows BoundsPage(string layout, int skip, int take)
+        {
+            CadRemoteBounds table = Document.GetBounds(Layout(layout), skip, take);
+            return new BoxRows(table.Handles, table.Boxes, table.Total);
+        }
+
         public BoxRows BoundsOf(IReadOnlyList<string> handles)
         {
             CadRemoteBounds table = Document.GetBoundsOf(handles);
