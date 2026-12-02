@@ -62,9 +62,10 @@ namespace OpenCAD2D
             "HELP",
         };
 
-        // What a transparent command that shows a dialog runs instead when typed without a UI host (or inside a script or
-        // AutoLISP for UNITS): its prompts on the command line, which is what the dialog's name asks for in AutoCAD's console,
-        // so that 'LAYER asks "Enter an option [?/Make/Set/...]:".
+        // Dialog commands whose transparent form runs on the command line: LAYER, COLOR, LINETYPE and LWEIGHT always map to
+        // their "-" forms (so 'LAYER asks "Enter an option [?/Make/Set/...]:"). UNITS maps to -UNITS only when no UI host is
+        // attached or when fed from a script, AutoLISP or a program (Remote, tools, MCP); interactive 'UNITS and menu macros
+        // open the Drawing Units dialog.
         private static readonly Dictionary<string, string> TransparentForms = new Dictionary<string, string>
         {
             ["LAYER"] = "-LAYER",
@@ -149,7 +150,7 @@ namespace OpenCAD2D
 
             if (
                 TransparentForms.TryGetValue(command.Name, out string form)
-                && (command.Name != "UNITS" || UiRequested == null || _scriptFeeding || _lispFeeding)
+                && (command.Name != "UNITS" || UiRequested == null || _scriptFeeding || _lispFeeding || _programFeeding)
             )
             {
                 command = Registry.Find(form) ?? command;

@@ -2541,7 +2541,7 @@ Remove layers takes out those chosen, and Layer properties to restore greys the 
 the state as an edit of LAYERSTATE's one undo step, the drawing's layers left as they are. VIEW shows the View Manager and its New View, -VIEW asks on the command line: a view is a record of
 the VIEW table (`db.ViewTable`), its layer snapshot the hidden state ACAD_VIEWS_ and its name, restored with it; Edit
 Boundaries and Define window ask two corners and bring the dialog back, Cancel takes the run back. UNITS shows Drawing Units
-and its Direction Control, writing LUNITS, LUPREC, AUNITS, AUPREC, ANGDIR, INSUNITS and ANGBASE on OK as one step; typed as `'UNITS` while a command waits at a non-text prompt (or picked from Drawing Utilities › Units), it opens Drawing Units over the command and resumes it afterwards when a window is attached, and runs `-UNITS`'s typed prompts inside a script, in AutoLISP or with no dialog host. Typed
+and its Direction Control, writing LUNITS, LUPREC, AUNITS, AUPREC, ANGDIR, INSUNITS and ANGBASE on OK as one step; typed as `'UNITS` while a command waits at a non-text prompt (or picked from Drawing Utilities › Units), it opens Drawing Units over the command and resumes it afterwards when a window is attached, and runs `-UNITS`'s typed prompts inside a script, in AutoLISP, in a program call (Remote, MCP, tools) or with no dialog host. Typed
 lengths and angles are read in those units, `1'3-1/2"` in architectural units and `100` as grads where AUNITS is 2; a distance
 typed at OFFSET or XLINE Offset, a radius at POLYGON, a spacing at MINSERT and the reference length of SCALE and of a grip's
 Scale are read the same way (OFFSET `1'6"` in architectural units offsets by 18, and the distances Recent Input offers there,
@@ -4244,8 +4244,8 @@ line; F7, F9, F8 and F5 pressed at the prompt, and the status bar's SNAP, GRID a
 command before them, one U for both under that command's name (F7 after a LINE is taken back with the line, and a second
 line drawn after it leaves the grid as F7 left it when U takes that line back), and are a step of their own where no
 command came before them. A drawing counts as changed after one, as AutoCAD's does (DBMOD 4). The Drafting Settings
-dialog's OK is one step, DSETTINGS. LWDISPLAY and the variables kept in the settings file (OSMODE, GRIDSTYLE, ...) are
-still not steps.
+PICKFIRST 0 makes a command that works on objects ask `Select objects:` whatever is selected before it: with a line
+selected, MOVE asks for objects rather than its base point. PICKADD 0 makes what is picked last the selection, Shift
 adding to it, at `Select objects:` and on the canvas: a click on line A, then on line B, leaves B alone; 1, the default,
 and 2 add, Shift taking out. ATTREQ 0 makes INSERT give each attribute its default without asking; ATTDIA 1, 0 by
 default, makes it ask them in the Edit Attributes dialog where there is a window. DYNMODE keeps -3 to

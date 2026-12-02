@@ -319,5 +319,58 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Contains(model.History.Skip(before), l => l.Contains("*Cancel*"));
             Assert.Contains("Enter base point", model.Prompt);
         }
+
+        [Fact]
+        public void TextAndDimLinear_RenameCurrentStyleTransparentlyViaButton_WriteRenamedExistingStyle()
+        {
+            MainViewModel model = Opened();
+            Assert.True(CadTextStyleEditor.Add(model.Document, "NOTES", "Standard").Succeeded);
+            Assert.True(CadTextStyleEditor.SetCurrent(model.Document, "NOTES").Succeeded);
+            Assert.True(CadDimStyleEditor.Add(model.Document, "ARCH", "Standard", null).Succeeded);
+            Assert.True(CadDimStyleEditor.SetCurrent(model.Document, "ARCH").Succeeded);
+
+            model.StyleDialogRequested += (s, name) =>
+            {
+                if (name == "STYLE")
+                {
+                    Assert.True(CadTextStyleEditor.Rename(model.Document, "NOTES", "LABELS").Succeeded);
+                }
+                else if (name == "DIMSTYLE")
+                {
+                    Assert.True(CadDimStyleEditor.Rename(model.Document, "ARCH", "METRIC").Succeeded);
+                }
+            };
+
+            // 1. TEXT: at Specify start point of text, press Text Style button and rename NOTES -> LABELS.
+            model.Execute("TEXT");
+            Assert.StartsWith("Specify start point of text", model.Prompt);
+            model.StartCommandCommand.Execute("STYLE");
+            Assert.True(model.IsCommandRunning);
+            Assert.StartsWith("Specify start point of text", model.Prompt);
+
+            model.Execute("0,0");
+            model.Execute("5");
+            model.Execute("0");
+            model.Execute("Hello");
+            model.Execute(string.Empty);
+            Assert.False(model.IsCommandRunning);
+
+            DxfDBText madeText = model.Document.ModelSpace.Block.OfType<DxfDBText>().Last();
+            Assert.Equal("LABELS", madeText.TextStyleName);
+            Assert.True(model.Document.Database.TextStyleTable.Has(madeText.TextStyleName));
+
+            // 2. DIMLINEAR: while waiting for second extension line, press Dimension Style and rename ARCH -> METRIC.
+            model.Execute("DIMLINEAR");
+            model.Execute("0,0");
+            model.StartCommandCommand.Execute("DIMSTYLE");
+            Assert.True(model.IsCommandRunning);
+            model.Execute("100,0");
+            model.Execute("50,30");
+            Assert.False(model.IsCommandRunning);
+
+            DxfDimension madeDim = model.Document.ModelSpace.Block.OfType<DxfDimension>().Last();
+            Assert.Equal("METRIC", madeDim.DimensionStyleName);
+            Assert.True(model.Document.Database.DimStyleTable.Has(madeDim.DimensionStyleName));
+        }
     }
 }

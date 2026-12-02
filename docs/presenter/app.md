@@ -507,12 +507,14 @@ nests in it, each resumed in turn; 'ZOOM at ZOOM's own prompt gets ZOOM's "Requi
 keyword."; 'SETVAR asks ">>Enter variable name or [?]:" and its value, and 'ORTHO, 'POLAR, 'GRID and 'SNAP do what they do at the Command prompt, while 'OSNAP opens Drafting Settings on the Object Snap tab and the command resumes (it does not toggle the object snaps: F3 and the status bar do); 'CAL is the third: its prompts read ">>>> Expression:", it writes no value, and once the command resumes the value is
 typed at the prompt that was waiting (a point as 11,21,0, a distance as 7); another command typed with an apostrophe gets
 "** That command may not be invoked transparently **", the text then going to the prompt; Esc ends the command interrupted
-too. 'ZOOM at the Command prompt is ZOOM. DIST, ID, LAYER, COLOR, LINETYPE, LWEIGHT, UNITS, QUICKCALC, DSETTINGS, TEXTSCR, SCRIPT and HELP
+too. 'ZOOM at the Command prompt is ZOOM. DIST, ID, LAYER, COLOR, LINETYPE, LWEIGHT, UNITS, STYLE (`-STYLE`), DIMSTYLE, PTYPE, BASE, MATCHPROP, QUICKCALC, TOOLPALETTES, ADCENTER, DSETTINGS, TEXTSCR, SCRIPT and HELP
 run inside a command the same way (`'DIST` asks `>>Specify first point:`, `'ID` `>>Specify point:`; a transparent ID, like
 a transparent DIST, leaves the point the command is drawn from where it was), and the name of any system variable with an
-apostrophe asks its value as SETVAR does: `'PDMODE` asks `>>Enter new value for PDMODE <0>:`. A command that shows a dialog
-runs its command-line form while it waits, as AutoCAD's console does: 'LAYER asks -LAYER's options (`>>Enter an option
-[Set/New/ON/...]:`), 'COLOR, 'LINETYPE, 'LWEIGHT and 'UNITS those of -COLOR, -LINETYPE, -LWEIGHT and -UNITS. A fifth command
+apostrophe asks its value as SETVAR does: `'PDMODE` asks `>>Enter new value for PDMODE <0>:`. 'LAYER, 'COLOR, 'LINETYPE and
+'LWEIGHT run their command-line forms while a command waits, as AutoCAD's console does ('LAYER asks -LAYER's options
+`>>Enter an option [Set/New/ON/...]:`, and 'COLOR, 'LINETYPE and 'LWEIGHT those of -COLOR, -LINETYPE and -LWEIGHT). 'UNITS
+opens the Drawing Units dialog over the running command when a window is attached (and runs -UNITS's typed prompts in a
+script, in AutoLISP, in a program call from Remote, MCP or tools, or with no dialog host). A fifth command
 inside four is "Commands may not be nested more than 4 deep", the text going to the prompt. MEASUREGEOM
 is not transparent, as in AutoCAD.
 

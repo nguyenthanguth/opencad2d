@@ -245,5 +245,123 @@ namespace OpenCAD2D.UnitTest
             DxfLine lispLine = Assert.Single(All<DxfLine>(lispDoc.ModelSpace));
             Near(new GeoPoint3(50, 0, 0), lispLine.EndPoint);
         }
+
+        [Fact]
+        public void UnitsTyped_ThroughProgramFeedingWithUiHostAttached_RunsMinusUnitsPromptsWithoutDialog()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Line(document);
+            int dialogCalls = 0;
+            session.UiRequested += (s, e) =>
+            {
+                if (e.Name == "UNITS")
+                {
+                    dialogCalls++;
+                    e.Handled = true;
+                }
+            };
+
+            // Remote, MCP and Python tools feed via FeedForProgram: must run -UNITS prompts, never open a modal dialog.
+            Assert.True(session.FeedForProgram(() => session.Feed("'UNITS")));
+            Assert.Equal(0, dialogCalls);
+            Assert.Equal("-UNITS", session.Current.Name);
+            Assert.Equal(">>Enter choice, 1 to 5 <2>:", session.PromptText);
+
+            foreach (string answer in new[] { "3", "2", "1", "0", "0", "N" })
+            {
+                Assert.True(session.FeedForProgram(() => session.Feed(answer)));
+            }
+
+            Assert.Equal(0, dialogCalls);
+            Assert.Equal(3, document.Database.Lunits);
+            Assert.Equal(2, document.Database.Luprec);
+            AssertResumedLine(session);
+        }
+
+        [Fact]
+        public void Text_StyleRenamedViaTransparentStyleAtStartPoint_WritesRenamedExistingStyle()
+        {
+            CadDocument document = Blank();
+            Assert.True(CadTextStyleEditor.Add(document, "NOTES", "Standard").Succeeded);
+            Assert.True(CadTextStyleEditor.SetCurrent(document, "NOTES").Succeeded);
+
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+            session.UiRequested += (s, e) =>
+            {
+                if (e.Name == "STYLE")
+                {
+                    Assert.True(CadTextStyleEditor.Rename(document, "NOTES", "LABELS").Succeeded);
+                    e.Handled = true;
+                }
+            };
+
+            Run(session, "TEXT");
+            Assert.StartsWith("Specify start point of text", session.PromptText, StringComparison.Ordinal);
+
+            // Rename the current text style transparently while TEXT waits at its start point.
+            Run(session, "'STYLE");
+            Assert.Equal("TEXT", session.Current.Name);
+            Assert.Equal("Resuming TEXT command.", session.History.Last());
+            Assert.True(document.Database.TextStyleTable.Has("LABELS"));
+            Assert.False(document.Database.TextStyleTable.Has("NOTES"));
+
+            Run(session, P(0, 0), "5", "0", "Hello", Enter);
+            Assert.False(session.IsRunning);
+
+            DxfDBText made = Assert.Single(All<DxfDBText>(document.ModelSpace));
+            Assert.Equal("LABELS", made.TextStyleName);
+            Assert.True(document.Database.TextStyleTable.Has(made.TextStyleName));
+        }
+
+        [Fact]
+        public void Matchprop_EscDuringTransparentMatchpropInsideErase_CancelsEraseWithNothingErased()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+
+            Run(session, "LINE", P(0, 0), P(10, 0), Enter);
+            Run(session, "LINE", P(0, 20), P(10, 20), Enter);
+            DxfLine[] lines = All<DxfLine>(document.ModelSpace).ToArray();
+            string eraseHandle = lines[0].Handle;
+            string sourceHandle = lines[1].Handle;
+
+            Run(session, "ERASE");
+            session.FeedSelection(new[] { eraseHandle });
+            Assert.Equal(new[] { eraseHandle }, session.Gathering);
+
+            Run(session, "'MATCHPROP");
+            session.FeedSelection(new[] { sourceHandle });
+            Assert.StartsWith(">>Select destination object(s)", session.PromptText, StringComparison.Ordinal);
+
+            // Esc during transparent MATCHPROP ends ERASE too, leaving both lines intact.
+            Run(session, Esc);
+            Assert.False(session.IsRunning);
+            Assert.NotNull(document.FindEntity(eraseHandle));
+            Assert.NotNull(document.FindEntity(sourceHandle));
+            Assert.Equal(2, All<DxfLine>(document.ModelSpace).Count);
+        }
+
+        [Fact]
+        public void Base_TransparentInsideLineAfterFirstSegment_UndoesWithLineAsOneStep()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+
+            // Once LINE has drawn its first segment (opening its undo group), 'BASE shares that group so one U undoes both.
+            Run(session, "LINE", P(0, 0), P(50, 0));
+            Run(session, "'BASE", P(12, 34));
+            AssertResumedLine(session);
+            Run(session, P(100, 0), Enter);
+
+            Assert.Equal(2, All<DxfLine>(document.ModelSpace).Count);
+            Near(new GeoPoint3(12, 34, 0), document.Database.Insbase);
+
+            Run(session, "U");
+            Assert.Empty(All<DxfLine>(document.ModelSpace));
+            Near(new GeoPoint3(0, 0, 0), document.Database.Insbase);
+        }
     }
 }
