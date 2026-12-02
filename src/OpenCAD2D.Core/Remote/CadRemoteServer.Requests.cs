@@ -315,6 +315,20 @@ namespace OpenCAD2D
                     return BlockPage(Find(request), request);
                 case RemoteOps.Find:
                     return FindRows(Find(request), request);
+                case RemoteOps.RenderPng:
+                    return RenderPng(Find(request), request);
+                case RemoteOps.PlotPdf:
+                    return PlotPdf(Find(request), request);
+                case RemoteOps.PublishPdf:
+                    return PublishPdf(Find(request), request);
+                case RemoteOps.ExportSvg:
+                    return ExportSvg(Find(request), request);
+                case RemoteOps.SaveCopy:
+                    return SaveCopy(Find(request), request);
+                case RemoteOps.Audit:
+                    return Audit(Find(request));
+                case RemoteOps.Timings:
+                    return Timings(Find(request), request);
                 default:
                     return OtherRequest(op, request);
             }

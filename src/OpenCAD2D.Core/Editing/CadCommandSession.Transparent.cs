@@ -7,7 +7,7 @@ namespace OpenCAD2D
 {
     /// <summary>
     /// PAN, ZOOM, CAL, SETVAR, the settings ORTHO, POLAR, OSNAP, GRID and SNAP, DIST, ID, LAYER, COLOR, LINETYPE, LWEIGHT,
-    /// UNITS, QUICKCALC, DSETTINGS, TEXTSCR, SCRIPT, HELP and the name of any system variable run inside another command, as AutoCAD 2021
+    /// UNITS, QUICKCALC, TOOLPALETTES, ADCENTER, DSETTINGS, TEXTSCR, SCRIPT, HELP and the name of any system variable run inside another command, as AutoCAD 2021
     /// runs 'PAN and 'ZOOM: typed with an apostrophe at any prompt
     /// but one for text, they ask their own prompts after "&gt;&gt;", and once they end the command they interrupted writes
     /// "Resuming LINE command." and asks its prompt again, the objects "Select objects:" gathered still gathered. One nests
@@ -45,6 +45,10 @@ namespace OpenCAD2D
             "UNITS",
             "-UNITS",
             "QUICKCALC",
+            "TOOLPALETTES",
+            "TOOLPALETTESCLOSE",
+            "ADCENTER",
+            "ADCCLOSE",
             "DSETTINGS",
             "TEXTSCR",
             "SCRIPT",

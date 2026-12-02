@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Windows.Threading;
+using OpenCAD2D.Remote;
 using SkiaSharp;
 
 namespace OpenCAD2D.Wpf
@@ -16,13 +17,15 @@ namespace OpenCAD2D.Wpf
             ICadRemoteDispatcher,
             ICadRemoteOwnerThread,
             ICadRemoteDialogs,
-            ICadRemoteDiagnostics
+            ICadRemoteDiagnostics,
+            ICadRemoteOutput
     {
         private readonly MainViewModel _model;
         private readonly Func<string> _title;
         private readonly Dispatcher _dispatcher;
         private readonly Func<CadCanvas> _canvas;
         private readonly string _crashLog;
+        private readonly CadLiveOutput _output = new CadLiveOutput();
 
         public CadAppRemoteHost(
             MainViewModel model,
@@ -108,6 +111,21 @@ namespace OpenCAD2D.Wpf
         public bool IsDialogUp => _model.IsDclDialogUp || _model.IsModalDialogUp;
 
         public string CrashLogPath => _crashLog;
+
+        public CadRemotePicture RenderPng(CadDocument document, CadRemoteRenderRequest request) =>
+            _output.RenderPng(document, request);
+
+        public void WriteSvg(CadDocument document, string path, CadRemoteRenderRequest request) =>
+            _output.WriteSvg(document, path, request);
+
+        public CadPlotPage PlotPdf(CadDocument document, string path, CadRemotePlotRequest request) =>
+            _output.PlotPdf(document, path, request);
+
+        public IReadOnlyList<CadPlotPage> PublishPdf(
+            CadDocument document,
+            string path,
+            IReadOnlyList<CadRemotePlotRequest> sheets
+        ) => _output.PublishPdf(document, path, sheets);
 
         /// <summary>
         /// The canvas's own bitmap as last drawn (what the user sees under the overlays), made smaller to a side of

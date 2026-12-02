@@ -580,23 +580,7 @@ namespace OpenCAD2D.Mcp
         public byte[] RenderPng(RenderRequest request)
         {
             request.Box = request.Box ?? McpViews.Get(Document, request.Layout);
-            string file = System.IO.Path.Combine(
-                System.IO.Path.GetTempPath(),
-                "opencad2d-mcp-" + Guid.NewGuid().ToString("N") + ".png"
-            );
-
-            try
-            {
-                CadRender.WritePng(file, Document, RenderOptions.Of(request));
-                return File.ReadAllBytes(file);
-            }
-            finally
-            {
-                if (File.Exists(file))
-                {
-                    File.Delete(file);
-                }
-            }
+            return CadOutputJobs.RenderPng(Document, RenderOptions.Remote(request));
         }
 
         public string RunCommand(string text)

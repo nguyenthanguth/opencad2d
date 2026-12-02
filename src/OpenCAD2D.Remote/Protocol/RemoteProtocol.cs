@@ -252,6 +252,48 @@ namespace OpenCAD2D.Remote
         /// (<c>fragment</c>, <c>refs</c>, <c>stubs</c>). Announced as the feature <c>find</c>, which the paged <c>bounds</c> goes with.
         /// </summary>
         public const string Find = "find";
+
+        /// <summary>
+        /// Draws a layout of the drawing as it stands in the app to a PNG, from the display list the app has (<c>layout</c>, <c>box</c>,
+        /// <c>width</c>, <c>height</c>, <c>dpi</c>, <c>background</c> as white or dark, <c>text</c> as canvas or full): <c>png</c> as base64,
+        /// <c>width</c> and <c>height</c>. Announced as the feature <c>renderPng</c>; a host with no drawing of its own refuses it.
+        /// </summary>
+        public const string RenderPng = "renderPng";
+
+        /// <summary>
+        /// Plots a layout of the drawing to a one-page PDF file the app writes (<c>path</c>, <c>overwrite</c>, <c>layout</c>, <c>paper</c>,
+        /// <c>scale</c>, <c>fit</c>, <c>box</c>): <c>path</c>, <c>bytes</c> and <c>pages</c>, one with its <c>sheet</c>, <c>scale</c> and <c>area</c>.
+        /// Announced as the feature <c>plotPdf</c>.
+        /// </summary>
+        public const string PlotPdf = "plotPdf";
+
+        /// <summary>
+        /// Plots several sheets to one PDF file the app writes (<c>path</c>, <c>overwrite</c>, <c>sheets</c>, each with the members of
+        /// <see cref="PlotPdf"/> beside <c>path</c>): <c>path</c>, <c>bytes</c> and <c>pages</c>. Announced as the feature <c>publishPdf</c>.
+        /// </summary>
+        public const string PublishPdf = "publishPdf";
+
+        /// <summary>Draws a layout to an SVG file the app writes (the members of <see cref="RenderPng"/>, <c>path</c> and <c>overwrite</c>): <c>path</c> and <c>bytes</c>. Announced as the feature <c>exportSvg</c>.</summary>
+        public const string ExportSvg = "exportSvg";
+
+        /// <summary>
+        /// Writes a copy of the drawing as it stands to a DXF or DWG file the app writes (<c>path</c>, <c>overwrite</c>, <c>format</c>,
+        /// <c>version</c> as <c>AC1027</c>), the open drawing left as it is: <c>path</c>, <c>bytes</c> and <c>leftOut</c>, what a DWG cannot hold.
+        /// Announced as the feature <c>saveCopy</c>.
+        /// </summary>
+        public const string SaveCopy = "saveCopy";
+
+        /// <summary>
+        /// Checks the drawing as AUDIT does and fixes nothing: <c>found</c>, <c>kinds</c> (the count of each kind) and <c>messages</c>, the
+        /// first 20 sentences. Announced as the feature <c>audit</c>.
+        /// </summary>
+        public const string Audit = "audit";
+
+        /// <summary>
+        /// Times <c>runs</c> (1 to 20) of <c>what</c>, <c>regen</c> or <c>render</c> (of <c>layout</c>), in the app: <c>ms</c>, one number for each run.
+        /// Announced as the feature <c>timings</c>.
+        /// </summary>
+        public const string Timings = "timings";
     }
 
     /// <summary>One app that has announced itself in the instance folder.</summary>

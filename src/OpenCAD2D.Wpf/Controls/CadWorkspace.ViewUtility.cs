@@ -21,7 +21,8 @@ namespace OpenCAD2D.Wpf
             MainViewModel model = _model;
             model.ShowViewports = dialog => ViewportsWindow.Show(Window.GetWindow(this), dialog);
             model.ShowSelectionFilters = dialog => SelectionFiltersWindow.Show(Window.GetWindow(this), dialog);
-            model.ShowQuickCalc = palette => QuickCalcWindow.ShowPalette(Window.GetWindow(this), palette);
+            model.ShowQuickCalc = palette => QuickCalcWindow.ShowPalette(Window.GetWindow(this), model, palette);
+            model.CloseQuickCalc = QuickCalcWindow.ClosePalette;
 
             // Round 2: Rename, Lineweight Settings, Check Spelling and Boundary Creation.
             model.ShowRename = dialog => RenameWindow.Show(Window.GetWindow(this), dialog);

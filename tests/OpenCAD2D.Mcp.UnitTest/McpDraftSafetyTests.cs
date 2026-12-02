@@ -102,6 +102,7 @@ namespace OpenCAD2D.Mcp.UnitTest
                 ),
                 ("set_viewport_scale", new (string, object)[] { ("handle", "1"), ("scale", 2.0) }),
                 ("lock_viewport", new (string, object)[] { ("handle", "1") }),
+                ("edit_viewport", new (string, object)[] { ("handle", "1"), ("frame", new[] { 0.0, 0.0, 5.0, 5.0 }) }),
             };
 
         [Fact]

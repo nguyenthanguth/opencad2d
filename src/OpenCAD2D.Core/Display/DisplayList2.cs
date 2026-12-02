@@ -1192,6 +1192,12 @@ namespace OpenCAD2D
             );
         }
 
+        /// <summary>
+        /// Gets whether the frame is left out of a plot, because the viewport is on a layer whose Plot is off (or Defpoints); the
+        /// viewport still shows its model space in a plot, only its frame is not drawn.
+        /// </summary>
+        public bool IsFrameNotPlotted { get; internal set; }
+
         /// <summary>Gets the X of the centre of the frame, in paper units.</summary>
         public double CenterX { get; }
 
