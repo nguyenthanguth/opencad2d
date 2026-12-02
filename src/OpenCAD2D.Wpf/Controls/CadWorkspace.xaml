@@ -4920,7 +4920,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                     Style="{StaticResource SmallButton}"
                                     Tag="{StaticResource GhIconRefresh.Color}"
                                     Content="Recover"
-                                    IsEnabled="{Binding Model.HasDocument}"
+                                    IsEnabled="True"
                                     Command="{Binding Model.StartCommandCommand}"
                                     CommandParameter="RECOVER"
                                     ToolTip="Recover (RECOVER): open a damaged drawing and repair it"

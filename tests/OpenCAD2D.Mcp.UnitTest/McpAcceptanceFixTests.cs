@@ -365,7 +365,10 @@ namespace OpenCAD2D.Mcp.UnitTest
             await using Bench bench = await Bench.Start(mode);
 
             async Task<int> Weight(string layer) =>
-                (int)(await bench.Call("list_layers")).AsArray().Single(l => (string)l["name"] == layer)["lineWeight"];
+                (int)
+                    (await bench.Call("list_layers"))["layers"].AsArray().Single(l => (string)l["name"] == layer)[
+                        "lineWeight"
+                    ];
 
             await bench.Call("add_layer", ("name", "Mm"), ("lineweight", 0.5));
             await bench.Call("add_layer", ("name", "Hundredths"), ("lineweight", 50));
@@ -379,7 +382,9 @@ namespace OpenCAD2D.Mcp.UnitTest
             Assert.Equal(100, await Weight("One"));
             Assert.False(
                 (bool)
-                    (await bench.Call("list_layers")).AsArray().Single(l => (string)l["name"] == "Hidden")["plottable"]
+                    (await bench.Call("list_layers"))["layers"].AsArray().Single(l => (string)l["name"] == "Hidden")[
+                        "plottable"
+                    ]
             );
 
             await bench.Call("set_layer", ("name", "Mm"), ("lineweight", 0.35));

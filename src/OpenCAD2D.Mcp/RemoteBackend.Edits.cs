@@ -316,6 +316,8 @@ namespace OpenCAD2D.Mcp
 
         public IReadOnlyList<string> Make(string what, CadMakeArgs args) => Document.Make(what, args.Values);
 
+        public bool MakesInApp(string what) => Document.AppAnnounces(what);
+
         public IReadOnlyList<string> Apply(
             DxfDatabase records,
             IReadOnlyList<DxfEntity> add,

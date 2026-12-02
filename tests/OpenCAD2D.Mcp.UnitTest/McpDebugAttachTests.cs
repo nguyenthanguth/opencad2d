@@ -192,11 +192,13 @@ namespace OpenCAD2D.Mcp.UnitTest
 
             JsonNode purged = await harness.CallAsync("purge", ("kinds", new[] { "layers" }));
             Assert.Equal(1, (int)purged["purged"]["layers"]);
-            Assert.DoesNotContain((await harness.CallAsync("list_layers")).AsArray(), l =>
+            Assert.DoesNotContain((await harness.CallAsync("list_layers"))["layers"].AsArray(), l =>
                 (string)l["name"] == "Spare"
             );
             await harness.CallAsync("undo");
-            Assert.Contains((await harness.CallAsync("list_layers")).AsArray(), l => (string)l["name"] == "Spare");
+            Assert.Contains((await harness.CallAsync("list_layers"))["layers"].AsArray(), l =>
+                (string)l["name"] == "Spare"
+            );
             Assert.Equal(own, File.ReadAllBytes(path));
         }
 

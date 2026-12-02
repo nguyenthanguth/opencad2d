@@ -274,12 +274,14 @@ namespace OpenCAD2D.Mcp.UnitTest
             Assert.Equal(1, (int)result["total"]);
             Assert.Equal(1, (int)result["purged"]["layers"]);
             Assert.Contains(result["messages"].AsArray(), m => ((string)m).Contains("Spare"));
-            JsonNode layers = await harness.CallAsync("list_layers");
+            JsonNode layers = (await harness.CallAsync("list_layers"))["layers"];
             Assert.DoesNotContain(layers.AsArray(), l => (string)l["name"] == "Spare");
             Assert.Contains(layers.AsArray(), l => (string)l["name"] == "Used");
 
             await harness.CallAsync("undo");
-            Assert.Contains((await harness.CallAsync("list_layers")).AsArray(), l => (string)l["name"] == "Spare");
+            Assert.Contains((await harness.CallAsync("list_layers"))["layers"].AsArray(), l =>
+                (string)l["name"] == "Spare"
+            );
         }
 
         [Fact]

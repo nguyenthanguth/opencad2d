@@ -135,6 +135,12 @@ namespace OpenCAD2D.Mcp
         IReadOnlyList<string> Make(string what, CadMakeArgs args);
 
         /// <summary>
+        /// Whether an edit of the core is made by the app itself, from what it holds, so that nothing the edit reads crosses to this
+        /// server: true for an app that announces the edit, false for a drawing file and for an app of an older version.
+        /// </summary>
+        bool MakesInApp(string what);
+
+        /// <summary>
         /// As one undo step: brings in the text styles, linetypes, dimension styles and blocks of a small drawing that the drawing
         /// has not, adds objects to a layout, and erases objects. Gives the handles of the objects added, in order.
         /// </summary>

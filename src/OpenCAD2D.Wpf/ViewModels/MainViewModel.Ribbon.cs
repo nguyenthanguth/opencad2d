@@ -142,7 +142,7 @@ namespace OpenCAD2D.Wpf
 
         private ICommand Launcher(string command)
         {
-            var launcher = new DelegateCommand(_ => Model.StartCommand(command), _ => Model.HasDocument);
+            var launcher = new DelegateCommand(_ => Model.StartButtonCommand(command), _ => Model.HasDocument);
             Model.PropertyChanged += (s, e) =>
             {
                 if (e.PropertyName == nameof(MainViewModel.HasDocument))

@@ -27,6 +27,7 @@ namespace OpenCAD2D.Remote
             "plotStyle",
             "ignoreSelection",
             "find",
+            "hatchFromHandles",
             "undo",
             "redo",
             "undoGroup",

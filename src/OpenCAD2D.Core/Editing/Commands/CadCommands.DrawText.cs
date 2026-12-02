@@ -192,6 +192,12 @@ namespace OpenCAD2D
                     second = c.Input.Point;
                 }
 
+                // Re-read the current text style in case a transparent 'STYLE renamed or switched it while waiting for points.
+                style = TextStyle(c);
+                record = StyleRecord(c, style);
+                fixedHeight = record != null && record.TextSize > 0.0 ? record.TextSize : 0.0;
+                height = fixedHeight > 0.0 ? fixedHeight : TextSize(c);
+
                 // A style of a fixed height (its height not 0) gives every text that height, and AutoCAD does not ask for one; an
                 // aligned text takes the height its two points give it.
                 if (fixedHeight <= 0.0 && TextPoints[justify] != DxfAttachmentPoint.BaseAlign)
@@ -273,6 +279,10 @@ namespace OpenCAD2D
                     SetTextSizeTyped(c, height);
                 }
             }
+
+            // Re-read the current text style in case a transparent 'STYLE renamed or switched it at height or rotation.
+            style = TextStyle(c);
+            record = StyleRecord(c, style);
 
             // The width, slant and mirroring of the style are the text's own, as AutoCAD's TEXT copies them; a host's width wins.
             double widthFactor = c.Remembered("text.widthFactor", record?.XScale ?? 1.0);
@@ -811,6 +821,10 @@ namespace OpenCAD2D
             GeoPoint2 corner = ucs.ToWorld(ua + way * left + upward * top);
             GeoPoint2 location = ucs.ToWorld(ua + way * x + upward * y);
             var attachment = (DxfAttachmentPoint)(place + 1);
+
+            // Re-read the current text style in case a transparent 'STYLE renamed or switched it while waiting for corners.
+            style = TextStyle(c);
+            record = StyleRecord(c, style);
 
             // The window writes the words in the MTEXT editor over the box; the command line takes them typed.
             var edit = new CadInPlaceEdit(

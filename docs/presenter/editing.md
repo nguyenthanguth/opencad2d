@@ -73,6 +73,33 @@ after an undo takes about 185 ms under .NET 10 where it took 220 (110 once the r
 Block and its changes discarded on closing read ahead the drawing the next undo goes to, as any step does; the first undo
 after them, with finding an entity, takes about 1 ms where it read the drawing then and took 300.
 
+A drawing of more than 256 MB as text (the 58 MB DWG of 10 699 model entities and 50 951 blocks is 801 MB as DXF text; a
+drawing of 1 000 000 entities is 77 MB and does as described above) is too large to read twice. The size of the drawing shown
+decides: where it is over the limit no redo is read ahead and only the drawing the next undo goes to is (a small drawing shown
+with a large one to undo to reads both, as before). The readings run at below-normal priority, so a settled `U` still takes
+0.01 s, and a redo reads its drawing when it is asked, 1.2 to 4 s on that drawing. The state kept for each step is packed one at
+a time in the whole process, on a quarter of the processors (one at least) at below-normal priority, and saved into the buffer an
+earlier state was packed from where the drawing still fits it (and is not more than twice as long as it, plus 64 KB), not a new
+one of 801 MB; the array is let go of 30 s after the last state was packed, so an idle document does not hold it. A plain `add_line`
+on the drawing allocated 1.9 to 3.7 GB in the benchmark runs before these changes and allocates 2.9 GB in the runs after them; the
+reused buffer is 0.8 GB of that, measured in a run with no undo read-ahead, where an edit allocated 1.0 GB with a new buffer and
+0.22 GB with the one reused. Ten `add_line` in a row on the drawing, on the same build with and without the one-at-a-time rule,
+ran 86 threads and 33.7 CPU-seconds and settled after 18 s, and run 28 threads and 13.1 CPU-seconds and settle after 9 s; the
+queued states hold their 801 MB arrays until their turn, so the working set still reaches the 14 GB cap of the bench in a burst.
+A drawing below 256 MB does as before. (`CadSnapshot` readings ahead for a reset run at low priority too.)
+
+### How long the undo list is
+
+The undo list holds no more than 1 GB of drawings, each counted as an eighth of its text (what packing makes of the 801 MB text
+above: about 100 MB), whether it is packed yet or not, so that where the list is cut is the same whatever the packing workers
+have done: about ten edits of the drawing above, about eight hundred of one of 10 MB as text. Past it the oldest steps are let go
+of, as UNDO Control One lets go of all but the last: `U` takes back the steps that are left, then says "Everything has been
+undone", and "Nothing to undo" after that, as at the beginning of the list. The step just made is always left to undo, a group
+(UNDO BEgin and End, or steps that join) is let go of whole or not at all, and the steps undone and waiting for a redo are never
+let go of. While the Block Editor or a reference edit is open nothing is let go of. The UNDO Mark and Back marks set below the
+place the list now begins are forgotten (UNDO Back then takes back what is left and says "Everything has been undone"), and a
+snapshot whose point was let go of is reset to from its own bytes, the slower reset, with the undo list starting afresh.
+
 After an undo or a redo `Database` is a [`DxfDatabase`](xref:GeometryHelper.Dxf.DxfDatabase) read from those bytes: a new
 one, or the one an undo or a redo left where it goes back to it unchanged. The circle that `FindEntity(handle)` gave before
 the undo is not the object it gives after, so keep handles, not entities, across a step. The
@@ -2541,7 +2568,7 @@ Remove layers takes out those chosen, and Layer properties to restore greys the 
 the state as an edit of LAYERSTATE's one undo step, the drawing's layers left as they are. VIEW shows the View Manager and its New View, -VIEW asks on the command line: a view is a record of
 the VIEW table (`db.ViewTable`), its layer snapshot the hidden state ACAD_VIEWS_ and its name, restored with it; Edit
 Boundaries and Define window ask two corners and bring the dialog back, Cancel takes the run back. UNITS shows Drawing Units
-and its Direction Control, writing LUNITS, LUPREC, AUNITS, AUPREC, ANGDIR, INSUNITS and ANGBASE on OK as one step; typed
+and its Direction Control, writing LUNITS, LUPREC, AUNITS, AUPREC, ANGDIR, INSUNITS and ANGBASE on OK as one step; typed as `'UNITS` while a command waits at a non-text prompt (or picked from Drawing Utilities › Units), it opens Drawing Units over the command and resumes it afterwards when a window is attached, and runs `-UNITS`'s typed prompts inside a script, in AutoLISP, in a program call (Remote, MCP, tools) or with no dialog host. Typed
 lengths and angles are read in those units, `1'3-1/2"` in architectural units and `100` as grads where AUNITS is 2; a distance
 typed at OFFSET or XLINE Offset, a radius at POLYGON, a spacing at MINSERT and the reference length of SCALE and of a grip's
 Scale are read the same way (OFFSET `1'6"` in architectural units offsets by 18, and the distances Recent Input offers there,
@@ -4244,8 +4271,6 @@ line; F7, F9, F8 and F5 pressed at the prompt, and the status bar's SNAP, GRID a
 command before them, one U for both under that command's name (F7 after a LINE is taken back with the line, and a second
 line drawn after it leaves the grid as F7 left it when U takes that line back), and are a step of their own where no
 command came before them. A drawing counts as changed after one, as AutoCAD's does (DBMOD 4). The Drafting Settings
-dialog's OK is one step, DSETTINGS. LWDISPLAY and the variables kept in the settings file (OSMODE, GRIDSTYLE, ...) are
-still not steps.
 PICKFIRST 0 makes a command that works on objects ask `Select objects:` whatever is selected before it: with a line
 selected, MOVE asks for objects rather than its base point. PICKADD 0 makes what is picked last the selection, Shift
 adding to it, at `Select objects:` and on the canvas: a click on line A, then on line B, leaves B alone; 1, the default,
@@ -5244,7 +5269,9 @@ MTEXT's text style and height (and a text's oblique angle and width factor onto 
 or spacing and double, or its gradient (name, angle, shift, tint and colours), the destination keeping its origin, a polyline's linetype generation and its width where the source has one width all along, a
 viewport's scale, display lock and frozen layers, a table's table style and a multileader's style. Material, Shadow display
 and Center object are greyed; Plot style is copied in a drawing of named plot styles and greyed where plot styles follow
-the colour.
+the colour. MATCHPROP, STYLE (`-STYLE`), DIMSTYLE, PTYPE and BASE can also run transparently (`'MATCHPROP`, `'STYLE`,
+`'DIMSTYLE`, `'PTYPE`, `'BASE`) while another command waits at a non-text prompt, resuming the command afterwards with its
+prompt and any selection it had gathered intact.
 
 ## Layers
 
