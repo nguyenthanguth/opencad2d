@@ -4,6 +4,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** AutoLISP `entmod` of a linear, aligned, radius, diameter or jogged radius `DIMENSION` to a zero measurement (`14` equal to `13`, or chord point `15` on the centre `10`) returns the list, writes `0.0` to group `42` and draws the dimension reading `0` (`R0`, `%%c0`), as AutoCAD 2021 does; it gave `nil` and restored the old groups.
+- **FIXED.** AutoLISP `entmod` of a `DIMENSION` that shares its `*D` picture block with another dimension no longer leaves an empty orphan `*D` block in the block table when the edit is refused, and gives the edited dimension a populated `*D` block of its own without overwriting the shared picture when the edit succeeds.
 - **NEW.** HELP and F1, as AutoCAD 2021's: HELP opens the guide in the browser, at the index of
   `https://nguyenthanguth.github.io/opencad2d/guides/presenter/`, and F1 does the same. While a command runs, F1 and the
   transparent `'HELP` open the page that tells about that command, and the command goes on with its prompt as it was: with

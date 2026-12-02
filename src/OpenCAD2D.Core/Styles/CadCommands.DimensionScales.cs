@@ -237,11 +237,11 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Draws every picture of an annotative dimension anew, each block at the scale of its context, as <see cref="Redraw(DxfDimension)"/>
+        /// Draws every picture of an annotative dimension anew, each block at the scale of its context, as <see cref="Redraw(DxfDimension, DxfDatabase)"/>
         /// draws a dimension of one: the middle of the words of each context written, and the record's words and measurement
         /// those of the default.
         /// </summary>
-        private static bool RedrawAnnotative(DxfDimension dimension)
+        private static bool RedrawAnnotative(DxfDimension dimension, DxfDatabase database = null)
         {
             var drawn = new List<KeyValuePair<DxfDBObject.DimensionPicture, List<DxfEntity>>>();
 
@@ -255,6 +255,21 @@ namespace OpenCAD2D
                 }
 
                 drawn.Add(new KeyValuePair<DxfDBObject.DimensionPicture, List<DxfEntity>>(held, picture));
+            }
+
+            if (database != null && CadPropertyEditor.SharesPicture(database, dimension, dimension.DimBlock))
+            {
+                OwnPicture(database, dimension);
+                CopyContextPictures(database, dimension, dimension.DimBlock);
+                IReadOnlyList<DxfDBObject.DimensionPicture> refreshed = dimension.DimensionPictures();
+
+                for (int i = 0; i < drawn.Count && i < refreshed.Count; i++)
+                {
+                    drawn[i] = new KeyValuePair<DxfDBObject.DimensionPicture, List<DxfEntity>>(
+                        refreshed[i],
+                        drawn[i].Value
+                    );
+                }
             }
 
             foreach (KeyValuePair<DxfDBObject.DimensionPicture, List<DxfEntity>> pair in drawn)
@@ -289,7 +304,7 @@ namespace OpenCAD2D
             return true;
         }
 
-        /// <summary>The picture of a dimension at a scale of the drawing's list, its variables read as <see cref="Redraw(DxfDimension)"/> reads them, DIMSCALE one over the scale.</summary>
+        /// <summary>The picture of a dimension at a scale of the drawing's list, its variables read as <see cref="Redraw(DxfDimension, DxfDatabase)"/> reads them, DIMSCALE one over the scale.</summary>
         private static List<DxfEntity> PictureAtScale(DxfDimension dimension, DxfAnnotationScale scale)
         {
             DxfDimStyleTableRecord data = dimension.GetDimstyleData();

@@ -833,18 +833,14 @@ namespace OpenCAD2D.Lisp
 
                     List<KeyValuePair<int, string>> was = null;
                     List<DxfTypedValue> wasData = null;
-                    bool drawn = false;
 
-                    // What a dimension was, kept before OwnPicture gives a dimension that shares its picture a block of its own.
-                    if (target is DxfDimension dimension)
+                    if (target is DxfDimension)
                     {
-                        drawn = dimension.DimBlock != null && dimension.DimBlock.IsAnonymous;
                         was = LispEntityData.ToGroups(
                             target.Item.Type,
                             LispEntityData.Read(target.Item.Groups, target.Item.Type)
                         );
                         wasData = new List<DxfTypedValue>(target.Item.File.XDataOf(target.Item));
-                        CadCommands.OwnPicture(s.Database, dimension);
                     }
 
                     target.Item.File.ReplaceTail(target.Item, 0, LispEntityData.ToGroups(target.Item.Type, record));
@@ -858,11 +854,16 @@ namespace OpenCAD2D.Lisp
                     {
                         AlignText(s.Document, text);
                     }
-                    else if (target is DxfDimension changed && !CadCommands.Redraw(changed) && drawn)
+                    else if (
+                        target is DxfDimension changed
+                        && changed.DimBlock != null
+                        && changed.DimBlock.IsAnonymous
+                        && !CadCommands.Redraw(changed, s.Database)
+                    )
                     {
-                        // A dimension whose picture cannot be made (a measured length of 0) is given back as it was, so that the
-                        // answer, nil, and the drawing agree; the picture is untouched, as Redraw fails before it erases any. One
-                        // with no picture block of its own has nothing to draw and keeps the change.
+                        // A dimension whose picture cannot be made (parallel lines, an arc point on the vertex, or a non-finite
+                        // span) is given back as it was, with no new *D block made, so the answer nil and the drawing agree. One
+                        // with no anonymous picture block has nothing to draw and keeps the change.
                         target.Item.File.ReplaceTail(target.Item, 0, was);
                         target.Item.File.SetXData(target.Item, wasData);
                         failure = "The dimension cannot be drawn with the groups it was given.";

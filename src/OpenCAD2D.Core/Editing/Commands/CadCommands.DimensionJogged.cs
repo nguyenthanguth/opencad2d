@@ -420,13 +420,22 @@ namespace OpenCAD2D
             string words
         )
         {
-            double radius = (chord - center).Length;
-
-            if (radius <= 1E-12)
+            if (
+                !IsFinitePoint(P3(center))
+                || !IsFinitePoint(P3(chord))
+                || !IsFinitePoint(P3(over))
+                || !IsFinitePoint(P3(jog))
+                || !IsFinitePoint(P3(at))
+                || !IsFiniteSpan(center, chord)
+                || !IsFiniteSpan(center, over)
+                || !IsFiniteSpan(center, jog)
+                || !IsFiniteSpan(center, at)
+            )
             {
                 return null;
             }
 
+            double radius = (chord - center).Length;
             Sizes(
                 style,
                 dimscale,
@@ -439,7 +448,12 @@ namespace OpenCAD2D
                 out _
             );
             var picture = new List<DxfEntity>();
-            GeoVector2 u = (chord - center) / radius;
+            GeoVector2 toward =
+                radius > 1E-12 ? chord - center
+                : (at - center).Length > 1E-12 ? at - center
+                : (over - center).Length > 1E-12 ? over - center
+                : new GeoVector2(1.0, 0.0);
+            GeoVector2 u = toward / toward.Length;
             double angle = Readable(Math.Atan2(u.Y, u.X));
             // DIMTIH keeps the words level, on the line when it is not level, as AutoCAD 2021 draws them (see FreeRadial).
             bool level = style.Dimtih && Math.Abs(Math.Sin(angle)) > 1E-9;
@@ -552,11 +566,6 @@ namespace OpenCAD2D
             GeoPoint2 center = P2(dimension.Center);
             GeoPoint2 chord = P2(dimension.ChordPoint);
             double radius = (chord - center).Length;
-
-            if (radius <= 1E-12)
-            {
-                return null;
-            }
 
             return Jogged(
                 style,

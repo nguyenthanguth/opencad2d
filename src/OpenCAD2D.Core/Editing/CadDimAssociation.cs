@@ -1518,7 +1518,7 @@ namespace OpenCAD2D
                 }
             }
 
-            if (kept.Count == 0 || (itselfEdited && !OnItsPoints(dimension, points)))
+            if (kept.Count == 0 || (itselfEdited && !OnItsPoints(dimension, points, objects)))
             {
                 dimension.ReleaseDimAssoc();
                 return "Untied";
@@ -1803,7 +1803,11 @@ namespace OpenCAD2D
         }
 
         /// <summary>Whether the tied points of a dimension are still where its own points are, as after it moved with its objects.</summary>
-        private static bool OnItsPoints(DxfDimension dimension, Dictionary<int, GeoPoint3> points)
+        private static bool OnItsPoints(
+            DxfDimension dimension,
+            Dictionary<int, GeoPoint3> points,
+            Dictionary<int, DxfEntity> objects
+        )
         {
             double least = Tolerance.Default.EqualPoint;
 
@@ -1812,6 +1816,28 @@ namespace OpenCAD2D
                 GeoPoint3? own = PointOf(dimension, pair.Key);
 
                 if (own.HasValue && Distance(pair.Value, own.Value) > least)
+                {
+                    return false;
+                }
+            }
+
+            if (
+                (dimension is DxfRadialDimension || dimension is DxfDiametricDimension)
+                && objects.TryGetValue(1, out DxfEntity round)
+            )
+            {
+                double? radius =
+                    round is DxfCircle circle ? circle.Radius
+                    : round is DxfArc arc ? arc.Radius
+                    : (double?)null;
+                double oldRadius = dimension is DxfRadialDimension r
+                    ? Distance(r.ChordPoint, r.Center)
+                    : Distance(
+                        ((DxfDiametricDimension)dimension).ChordPoint,
+                        ((DxfDiametricDimension)dimension).FarChordPoint
+                    ) / 2.0;
+
+                if (radius.HasValue && Math.Abs(radius.Value - oldRadius) > least)
                 {
                     return false;
                 }
