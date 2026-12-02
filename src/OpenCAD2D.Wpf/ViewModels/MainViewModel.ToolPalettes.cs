@@ -99,7 +99,7 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            StartCommand("TOOLPALETTES");
+            ShowToolPalettes(new ToolPalettesViewModel(this));
             return true;
         }
 

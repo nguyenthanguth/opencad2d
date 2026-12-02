@@ -1498,9 +1498,11 @@ namespace OpenCAD2D.Wpf
         private static readonly string[] ButtonTransparents = { "PAN", "ID", "QUICKCALC", "SCRIPT" };
 
         /// <summary>
-        /// Starts the command of a ribbon button. PAN, ID, SCRIPT and QUICKCALC run inside the command waiting where AutoCAD's buttons do
-        /// (<see cref="CadCommandSession.CanRunTransparent"/>): the command waits, the transparent one runs, and "Resuming LINE
-        /// command." follows. Every other button, and these at the Command prompt or at a prompt for text, is <see cref="StartCommand"/>.
+        /// Starts the command of a ribbon button. Modeless palette buttons (QUICKCALC, TOOLPALETTES, ADCENTER,
+        /// EXTERNALREFERENCES, SYSVDLG) show or toggle their palette without touching the running command; PAN, ID and SCRIPT
+        /// run inside the command waiting where AutoCAD's buttons do (<see cref="CadCommandSession.CanRunTransparent"/>): the
+        /// command waits, the transparent one runs, and "Resuming LINE command." follows. Every other button, and transparent
+        /// commands at the Command prompt or at a prompt for text, is <see cref="StartCommand"/>.
         /// </summary>
         /// <param name="name">The name: LINE, PAN, ID.</param>
         private void StartButtonCommand(string name)
@@ -1519,6 +1521,11 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
+            if (TryRunPaletteButton(trimmed))
+            {
+                return;
+            }
+
             if (
                 Array.Exists(ButtonTransparents, t => string.Equals(t, trimmed, StringComparison.OrdinalIgnoreCase))
                 && _current.Session.CanRunTransparent
@@ -1530,6 +1537,65 @@ namespace OpenCAD2D.Wpf
             }
 
             StartCommand(name);
+        }
+
+        /// <summary>
+        /// Runs a ribbon button for a modeless palette (QuickCalc, Tool Palettes, Design Center, External References or System
+        /// Variables) directly without touching the command running; false where no window handler is attached and the button
+        /// should fall back to the command path.
+        /// </summary>
+        private bool TryRunPaletteButton(string name)
+        {
+            if (string.Equals(name, "QUICKCALC", StringComparison.OrdinalIgnoreCase))
+            {
+                if (ToggleQuickCalc())
+                {
+                    return true;
+                }
+
+                if (_current.Session.IsRunning && !_current.Session.CanRunTransparent)
+                {
+                    Say("QuickCalc is shown by the window.");
+                    return true;
+                }
+
+                return false;
+            }
+
+            if (string.Equals(name, "TOOLPALETTES", StringComparison.OrdinalIgnoreCase))
+            {
+                return ToggleToolPalettes();
+            }
+
+            if (string.Equals(name, "ADCENTER", StringComparison.OrdinalIgnoreCase))
+            {
+                return ToggleDesignCenter();
+            }
+
+            if (string.Equals(name, "EXTERNALREFERENCES", StringComparison.OrdinalIgnoreCase))
+            {
+                if (IsExternalReferencesShown && CloseExternalReferences != null)
+                {
+                    CloseExternalReferences();
+                    return true;
+                }
+
+                if (ShowExternalReferences != null)
+                {
+                    ShowExternalReferences(new ExternalReferencesViewModel(this));
+                    return true;
+                }
+
+                return false;
+            }
+
+            if (string.Equals(name, "SYSVDLG", StringComparison.OrdinalIgnoreCase) && ShowSystemVariables != null)
+            {
+                ShowSystemVariables(new SystemVariablesViewModel(this));
+                return true;
+            }
+
+            return false;
         }
 
         /// <summary>

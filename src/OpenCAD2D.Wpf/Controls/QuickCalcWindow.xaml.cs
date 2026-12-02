@@ -31,7 +31,10 @@ namespace OpenCAD2D.Wpf
         /// <summary>Shows the palette over a window, or brings the one open to the front.</summary>
         /// <param name="owner">The window it is shown over; null for none.</param>
         /// <param name="model">The view model.</param>
-        public static void ShowPalette(Window owner, QuickCalcViewModel model)
+        public static void ShowPalette(Window owner, QuickCalcViewModel model) => ShowPalette(owner, null, model);
+
+        /// <summary>Shows the palette over a window, or brings the one open to the front, telling <paramref name="mainModel"/> while it is open.</summary>
+        internal static void ShowPalette(Window owner, MainViewModel mainModel, QuickCalcViewModel model)
         {
             if (_open != null)
             {
@@ -41,9 +44,17 @@ namespace OpenCAD2D.Wpf
 
             var window = new QuickCalcWindow(model) { Owner = owner };
             _open = window;
-            window.Closed += (s, e) => _open = null;
+            mainModel?.NoteQuickCalcShown(true);
+            window.Closed += (s, e) =>
+            {
+                _open = null;
+                mainModel?.NoteQuickCalcShown(false);
+            };
             window.Show();
         }
+
+        /// <summary>Closes the open QuickCalc palette; nothing where none is open.</summary>
+        internal static void ClosePalette() => _open?.Close();
 
         private void OnHeaderDown(object sender, MouseButtonEventArgs e)
         {

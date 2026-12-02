@@ -236,7 +236,7 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            StartCommand("ADCENTER");
+            ShowDesignCenter(new DesignCenterViewModel(this));
             return true;
         }
 

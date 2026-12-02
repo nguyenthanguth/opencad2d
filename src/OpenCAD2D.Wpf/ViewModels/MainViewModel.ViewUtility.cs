@@ -39,6 +39,16 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets or sets how the workspace shows the QuickCalc palette, which stays open.</summary>
         public Action<QuickCalcViewModel> ShowQuickCalc { get; set; }
 
+        /// <summary>Gets or sets how the workspace closes the QuickCalc palette when the Quick Calculator button toggles it off.</summary>
+        internal Action CloseQuickCalc { get; set; }
+
+        /// <summary>Gets whether the QuickCalc palette is open, as its window says.</summary>
+        internal bool IsQuickCalcShown { get; private set; }
+
+        /// <summary>Tells the model the QuickCalc palette is open or closed; the window calls it as it is shown and closed.</summary>
+        /// <param name="shown">Whether it is open.</param>
+        internal void NoteQuickCalcShown(bool shown) => IsQuickCalcShown = shown;
+
         /// <summary>Raised when the tiles of model space change, or another tile becomes current, so that the canvas lays them out again.</summary>
         public event EventHandler TilesChanged;
 
@@ -250,6 +260,21 @@ namespace OpenCAD2D.Wpf
             _quickCalc = _quickCalc ?? new QuickCalcViewModel(PickForCalc, text => CommandText = text);
             ShowQuickCalc(_quickCalc);
             return true;
+        }
+
+        /// <summary>
+        /// Shows or hides the QuickCalc palette without touching the running command, as AutoCAD 2021's Quick Calculator button
+        /// does: closes it where open, else shows it. False where the workspace shows none.
+        /// </summary>
+        internal bool ToggleQuickCalc()
+        {
+            if (IsQuickCalcShown && CloseQuickCalc != null)
+            {
+                CloseQuickCalc();
+                return true;
+            }
+
+            return OpenQuickCalc();
         }
 
         /// <summary>

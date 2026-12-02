@@ -176,7 +176,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the window's view model.</summary>
         public MainViewModel Model => _model;
 
-        /// <summary>Gets the command that runs a line of the command line, given it, as "ZOOM 2X": the command it names is started, ending any running, and the rest answers its prompts.</summary>
+        /// <summary>Gets the command that runs a line of the command line, given it, as "ZOOM 2X": ZOOM and PAN run transparently while another command waits, and other commands (as REGEN) end any running.</summary>
         public ICommand RunCommand { get; }
 
         /// <summary>Gets the command that shows model space.</summary>
@@ -324,13 +324,31 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Gets the command of the launcher of Home › Properties, as AutoCAD's macro: PROPERTIES where the palette is hidden,
-        /// PROPERTIESCLOSE where it is shown.
+        /// PROPERTIESCLOSE where it is shown; while another command runs, toggles the panel directly without cancelling it.
         /// </summary>
         public ICommand PropertiesLauncherCommand =>
             _propertiesLauncherCommand
             ?? (
                 _propertiesLauncherCommand = new DelegateCommand(
-                    _ => StartCommand(IsPropertiesPanelShown ? "PROPERTIESCLOSE" : "PROPERTIES"),
+                    _ =>
+                    {
+                        if (IsCommandRunning)
+                        {
+                            if (IsPropertiesPanelShown)
+                            {
+                                IsPropertiesPanelShown = false;
+                            }
+                            else
+                            {
+                                IsPropertiesPanelShown = true;
+                                PropertiesRequested?.Invoke(this, EventArgs.Empty);
+                            }
+
+                            return;
+                        }
+
+                        StartCommand(IsPropertiesPanelShown ? "PROPERTIESCLOSE" : "PROPERTIES");
+                    },
                     _ => HasDocument
                 )
             );
@@ -423,7 +441,11 @@ namespace OpenCAD2D.Wpf
             return (template == null ? null : NewDrawingFrom(template)) ?? NewDrawingWithNoTemplate(true);
         }
 
-        /// <summary>Runs a line of the command line from a button, as "ZOOM 2X": the command named started, ending any running, then each word after it given to its prompts.</summary>
+        /// <summary>
+        /// Runs a line of the command line from a button, as "ZOOM 2X" or "PAN": ZOOM and PAN run transparently while a command
+        /// waits (as AutoCAD's navigation buttons do, with ZOOM E as <see cref="ZoomExtentsFromButton"/>), and other commands
+        /// (as REGEN) end any running and answer their prompts with the words that follow.
+        /// </summary>
         internal void RunCommandLine(string line)
         {
             string[] words = (line ?? string.Empty).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
@@ -431,6 +453,53 @@ namespace OpenCAD2D.Wpf
             if (_current == null || words.Length == 0)
             {
                 return;
+            }
+
+            if (
+                words.Length == 2
+                && string.Equals(words[0], "ZOOM", StringComparison.OrdinalIgnoreCase)
+                && string.Equals(words[1], "E", StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                ZoomExtentsFromButton();
+                return;
+            }
+
+            if (words.Length == 1 && string.Equals(words[0], "PAN", StringComparison.OrdinalIgnoreCase))
+            {
+                StartButtonCommand("PAN");
+                return;
+            }
+
+            if (string.Equals(words[0], "ZOOM", StringComparison.OrdinalIgnoreCase))
+            {
+                if (RefusedWhileOpening(line))
+                {
+                    return;
+                }
+
+                CadCommandSession session = _current.Session;
+
+                if (session.IsRunning && string.Equals(session.Current?.Name, "ZOOM", StringComparison.Ordinal))
+                {
+                    AttachTiles(_current);
+
+                    for (int i = 1; i < words.Length && session.IsRunning; i++)
+                    {
+                        session.FeedTyped(words[i]);
+                    }
+
+                    SyncHistory();
+                    RunAfterCommand();
+                    return;
+                }
+
+                if (session.CanRunTransparent)
+                {
+                    NoteCommandUsed("ZOOM");
+                    RunTransparently("ZOOM", words.Skip(1).ToArray());
+                    return;
+                }
             }
 
             StartCommand(words[0]);
