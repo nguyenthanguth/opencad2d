@@ -34,6 +34,49 @@ namespace OpenCAD2D.Mcp.UnitTest
             string
         >(StringComparer.Ordinal);
 
+        // Tools expected to return an error against the headless test server, with the reason.
+        // Any other refusal fails the guard so missing or renamed parameters cannot bypass coverage silently.
+        private static readonly IReadOnlyDictionary<string, string> ExpectedRefusedTools = new Dictionary<
+            string,
+            string
+        >(StringComparer.Ordinal)
+        {
+            ["app_screenshot"] = "The headless test app has no window or canvas.",
+        };
+
+        // Tools that legitimately take no arguments when called by the guard; every other listed tool must appear in the
+        // arguments table so a newly added tool with parameters fails the test until its arguments are added.
+        private static readonly HashSet<string> NoArgumentTools = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "describe_kinds",
+            "help",
+            "info",
+            "list_dimension_styles",
+            "list_layouts",
+            "list_linetypes",
+            "list_multileader_styles",
+            "list_table_styles",
+            "list_text_styles",
+            "overlaps",
+            "redo",
+            "save",
+            "server_status",
+            "snapshot",
+            "undo",
+            "zoom_extents",
+        };
+
+        // Pure-MCP tools that answer entirely inside the MCP server process without sending a Remote op to the app.
+        // Every other tool must show at least one op in its count window to prove the call reached the app.
+        private static readonly IReadOnlyDictionary<string, string> PureMcpTools = new Dictionary<string, string>(
+            StringComparer.Ordinal
+        )
+        {
+            ["describe_kinds"] = "Returns static entity-kind metadata inside the MCP server.",
+            ["help"] = "Returns the embedded Markdown guide inside the MCP server.",
+            ["measure_distance"] = "Computes 2D distance/delta/angle purely from the two input points.",
+        };
+
         private readonly ITestOutputHelper _output;
 
         public McpNoDatabaseGuardTests(ITestOutputHelper output)
@@ -483,7 +526,6 @@ namespace OpenCAD2D.Mcp.UnitTest
                 ["command_history"] = () => new (string, object)[] { ("count", 10) },
                 ["compare_drawings"] = () => new (string, object)[] { ("a", drawingPath), ("b", "current") },
                 ["count_entities"] = () => new (string, object)[] { ("group_by", "kind") },
-                ["describe_kinds"] = () => Array.Empty<(string, object)>(),
                 ["dump_drawing"] = () => new (string, object)[] { ("path", dumpName) },
                 ["export_graph"] = () => new (string, object)[] { ("page", 1), ("page_size", 10) },
                 ["export_json"] = () => new (string, object)[] { ("page", 1), ("page_size", 10) },
@@ -510,19 +552,11 @@ namespace OpenCAD2D.Mcp.UnitTest
                 ["get_entity"] = () => new (string, object)[] { ("handle", viewport) },
                 ["get_texts"] = () => new (string, object)[] { ("page", 1), ("page_size", 10) },
                 ["get_variables"] = () => new (string, object)[] { ("names", new[] { "CLAYER", "LTSCALE" }) },
-                ["help"] = () => Array.Empty<(string, object)>(),
                 ["id_point"] = () => new (string, object)[] { ("point", new[] { 0.0, 0.0 }) },
-                ["info"] = () => Array.Empty<(string, object)>(),
                 ["last_errors"] = () => new (string, object)[] { ("count", 5) },
                 ["list_blocks"] = () => new (string, object)[] { ("page", 1), ("page_size", 20) },
-                ["list_dimension_styles"] = () => Array.Empty<(string, object)>(),
                 ["list_layers"] = () => new (string, object)[] { ("page", 1), ("page_size", 20) },
-                ["list_layouts"] = () => Array.Empty<(string, object)>(),
-                ["list_linetypes"] = () => Array.Empty<(string, object)>(),
-                ["list_multileader_styles"] = () => Array.Empty<(string, object)>(),
                 ["list_properties"] = () => new (string, object)[] { ("handles", new[] { line1, viewport }) },
-                ["list_table_styles"] = () => Array.Empty<(string, object)>(),
-                ["list_text_styles"] = () => Array.Empty<(string, object)>(),
                 ["measure_area"] = () => new (string, object)[] { ("handle", polyline) },
                 ["measure_dimension"] = () =>
                     new (string, object)[]
@@ -544,7 +578,6 @@ namespace OpenCAD2D.Mcp.UnitTest
                     new (string, object)[] { ("text", "HELLO"), ("at", new[] { 0.0, 0.0 }), ("height", 3.5) },
                 ["measure_text"] = () =>
                     new (string, object)[] { ("text", "HELLO"), ("at", new[] { 0.0, 0.0 }), ("height", 3.5) },
-                ["overlaps"] = () => Array.Empty<(string, object)>(),
                 ["plot_pdf"] = () =>
                     new (string, object)[]
                     {
@@ -565,9 +598,7 @@ namespace OpenCAD2D.Mcp.UnitTest
                     new (string, object)[] { ("path", Path.Combine(folder, "copy.dxf")), ("overwrite", true) },
                 ["select"] = () => new (string, object)[] { ("mode", "all") },
                 ["select_similar"] = () => new (string, object)[] { ("handle", line1) },
-                ["server_status"] = () => Array.Empty<(string, object)>(),
                 ["timings"] = () => new (string, object)[] { ("what", "render"), ("runs", 1) },
-                ["zoom_extents"] = () => Array.Empty<(string, object)>(),
                 ["zoom_object"] = () => new (string, object)[] { ("handles", new[] { circle }) },
                 ["zoom_window"] = () => new (string, object)[] { ("box", new[] { 0.0, 0.0, 100.0, 60.0 }) },
 
@@ -682,7 +713,6 @@ namespace OpenCAD2D.Mcp.UnitTest
                 ["offset"] = () =>
                     new (string, object)[] { ("handle", line1), ("side", new[] { 50.0, 10.0 }), ("distance", 5.0) },
                 ["purge"] = () => new (string, object)[] { ("kinds", new[] { "layers" }) },
-                ["redo"] = () => Array.Empty<(string, object)>(),
                 ["release_snapshot"] = () => new (string, object)[] { ("snapshot", snapshotId) },
                 ["reset"] = () => new (string, object)[] { ("snapshot", snapshotId) },
                 ["rotate"] = () =>
@@ -712,7 +742,6 @@ namespace OpenCAD2D.Mcp.UnitTest
                             )
                         ),
                     },
-                ["save"] = () => Array.Empty<(string, object)>(),
                 ["scale"] = () =>
                     new (string, object)[]
                     {
@@ -722,7 +751,6 @@ namespace OpenCAD2D.Mcp.UnitTest
                     },
                 ["set_draw_order"] = () => new (string, object)[] { ("handles", new[] { circle }), ("where", "front") },
                 ["set_properties"] = () => new (string, object)[] { ("handles", new[] { circle }), ("color", 1) },
-                ["snapshot"] = () => Array.Empty<(string, object)>(),
                 ["stretch"] = () =>
                     new (string, object)[]
                     {
@@ -735,15 +763,34 @@ namespace OpenCAD2D.Mcp.UnitTest
                         ("pick_points", new[] { new[] { 50.0, 60.0 } }),
                         ("edges", new[] { line1 }),
                     },
-                ["undo"] = () => Array.Empty<(string, object)>(),
                 ["new_drawing"] = () => new (string, object)[] { ("discard", true) },
                 ["open_drawing"] = () => new (string, object)[] { ("path", drawingPath), ("discard", true) },
             };
 
+            // Every listed tool must appear explicitly either in the arguments table or in NoArgumentTools.
+            List<string> unmapped = order
+                .Where(name => !arguments.ContainsKey(name) && !NoArgumentTools.Contains(name))
+                .ToList();
+            Assert.True(
+                unmapped.Count == 0,
+                "Listed tool(s) missing from the guard's arguments table or NoArgumentTools: "
+                    + string.Join(", ", unmapped)
+            );
+            List<string> overlap = arguments
+                .Keys.Where(NoArgumentTools.Contains)
+                .OrderBy(k => k, StringComparer.Ordinal)
+                .ToList();
+            Assert.True(
+                overlap.Count == 0,
+                "Tool(s) listed in both arguments table and NoArgumentTools: " + string.Join(", ", overlap)
+            );
+
             var offenders = new List<string>();
+            var refusedTools = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            var silentTools = new List<string>();
             var called = new HashSet<string>(StringComparer.Ordinal);
+            IReadOnlyDictionary<string, long> infoOps = null;
             int succeeded = 0;
-            int refused = 0;
 
             using var probe = new CadApplication(app.Folder);
 
@@ -760,10 +807,15 @@ namespace OpenCAD2D.Mcp.UnitTest
                     IReadOnlyDictionary<string, long> counts = probe.GetOpCounts(reset: true);
                     called.Add(tool);
 
+                    if (tool == "info")
+                    {
+                        infoOps = counts;
+                    }
+
                     if (result.IsError == true)
                     {
-                        refused++;
                         string msg = string.Join(" ", result.Content.OfType<TextContentBlock>().Select(t => t.Text));
+                        refusedTools[tool] = msg;
                         _output.WriteLine("REFUSED " + tool + ": " + msg);
                     }
                     else
@@ -778,6 +830,11 @@ namespace OpenCAD2D.Mcp.UnitTest
                         {
                             dumpFile = (string)dump["path"];
                         }
+                    }
+
+                    if (!PureMcpTools.ContainsKey(tool) && counts.Count == 0)
+                    {
+                        silentTools.Add(tool);
                     }
 
                     if (counts.TryGetValue(RemoteOps.Database, out long dbCalls) && dbCalls > 0)
@@ -805,11 +862,40 @@ namespace OpenCAD2D.Mcp.UnitTest
                     + " listed tools ("
                     + succeeded
                     + " succeeded, "
-                    + refused
+                    + refusedTools.Count
                     + " refused)."
             );
 
             Assert.Equal(listed.Count, called.Count);
+
+            // Explicitly prove the probe observes the MCP server's own traffic so the guard cannot pass against an empty counter.
+            Assert.True(
+                infoOps != null && infoOps.TryGetValue(RemoteOps.Find, out long infoFinds) && infoFinds >= 1,
+                "The probe did not observe the MCP server's `find` op during `info`: the counter may not be reading the live app."
+            );
+
+            List<string> unexpectedRefusals = refusedTools
+                .Where(pair => !ExpectedRefusedTools.ContainsKey(pair.Key))
+                .Select(pair => pair.Key + " (" + pair.Value + ")")
+                .ToList();
+            List<string> missingExpectedRefusals = ExpectedRefusedTools
+                .Keys.Where(name => !refusedTools.ContainsKey(name))
+                .OrderBy(name => name, StringComparer.Ordinal)
+                .ToList();
+            Assert.True(
+                unexpectedRefusals.Count == 0 && missingExpectedRefusals.Count == 0,
+                "Refused tools did not match ExpectedRefusedTools. Unexpected: ["
+                    + string.Join("; ", unexpectedRefusals)
+                    + "]. Missing expected: ["
+                    + string.Join(", ", missingExpectedRefusals)
+                    + "]."
+            );
+
+            Assert.True(
+                silentTools.Count == 0,
+                "App-backed tool(s) recorded zero Remote ops (did not reach the app): " + string.Join(", ", silentTools)
+            );
+
             Assert.True(
                 offenders.Count == 0,
                 "MCP tool(s) asked the app for the whole drawing (`database` op): " + string.Join(", ", offenders)

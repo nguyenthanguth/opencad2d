@@ -43,5 +43,39 @@ namespace OpenCAD2D.Remote.UnitTest
                 Assert.Empty(app.GetOpCounts());
             }
         }
+
+        [Fact]
+        public void Distinct_op_names_past_the_cap_fold_into_one_bucket_so_the_counter_stays_bounded()
+        {
+            using (var harness = new Harness())
+            {
+                var host = new TestHost();
+                host.Add(CadDocument.From(new DxfDatabase("AC1027"), "A.dxf"));
+                CadRemoteServer server = harness.Serve(host);
+                CadApplication app = harness.Connect();
+                _ = app.GetOpCounts(reset: true);
+
+                const int Overflow = 15;
+
+                for (int i = 0; i < CadRemoteServer.MaxTrackedOps + Overflow; i++)
+                {
+                    string name = "unknown_op_" + i;
+                    Assert.Throws<CadRemoteException>(() => app.Connection.Request(new JsonObject().Set("op", name)));
+                }
+
+                // A name already recorded still increments its own slot without spilling into the overflow bucket.
+                Assert.Throws<CadRemoteException>(() =>
+                    app.Connection.Request(new JsonObject().Set("op", "unknown_op_0"))
+                );
+
+                IReadOnlyDictionary<string, long> counts = app.GetOpCounts();
+
+                Assert.Equal(CadRemoteServer.MaxTrackedOps + 1, counts.Count);
+                Assert.Equal(2, counts["unknown_op_0"]);
+                Assert.False(counts.ContainsKey("unknown_op_" + CadRemoteServer.MaxTrackedOps));
+                Assert.Equal(Overflow, counts[CadRemoteServer.OtherOpsKey]);
+                Assert.Equal(Overflow, server.OpCount(CadRemoteServer.OtherOpsKey));
+            }
+        }
     }
 }

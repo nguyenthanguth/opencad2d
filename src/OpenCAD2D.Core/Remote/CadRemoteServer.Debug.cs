@@ -19,6 +19,12 @@ namespace OpenCAD2D
         // The requests the app could not answer for a fault of its own, newest last: touched from the pipe's threads.
         private readonly List<JsonObject> _failures = new List<JsonObject>();
 
+        /// <summary>The most distinct op names kept individually before further unseen names are folded under <see cref="OtherOpsKey"/>.</summary>
+        internal const int MaxTrackedOps = 256;
+
+        /// <summary>The bucket key used once <see cref="MaxTrackedOps"/> distinct op names have already been recorded.</summary>
+        internal const string OtherOpsKey = "<other>";
+
         // How many requests this server has answered per op name: touched from the pipe's threads and tests.
         private readonly Dictionary<string, long> _opCounts = new Dictionary<string, long>(StringComparer.Ordinal);
 
@@ -52,7 +58,10 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Records one answered request under its op name; the counter query itself is not counted.</summary>
+        /// <summary>
+        /// Records one answered request under its op name; the counter query itself is not counted, and distinct names past
+        /// <see cref="MaxTrackedOps"/> fold under <see cref="OtherOpsKey"/> so the map stays bounded for the life of the app.
+        /// </summary>
         private void NoteOp(string op)
         {
             if (string.IsNullOrEmpty(op) || string.Equals(op, RemoteDebugOps.OpCounts, StringComparison.Ordinal))
@@ -62,6 +71,11 @@ namespace OpenCAD2D
 
             lock (_opCounts)
             {
+                if (!_opCounts.ContainsKey(op) && _opCounts.Count >= MaxTrackedOps)
+                {
+                    op = OtherOpsKey;
+                }
+
                 _opCounts.TryGetValue(op, out long count);
                 _opCounts[op] = count + 1;
             }
