@@ -178,9 +178,14 @@ in vectors, from the display list the canvas draws, as a plotter draws rather th
 its size, every text however small, every line of a hatch, arcs flattened to a twentieth of a point, colours through the
 table, and each line at its lineweight on the sheet, 0.5 mm as 1.417 points (scaled with the plot where Scale lineweights
 is ticked), the thinnest line the reader draws where Plot object lineweights is off. The plot is clipped to the printable
-area and to the area plotted. Solids and hatches are filled. A layer whose Plot is off (Defpoints, or a layer set so in the Layer manager's Plot
-column) draws nothing, and nor does the frame of a viewport on one, though the viewport still shows its model space: a sheet whose
-viewports sit on Defpoints has no frame round them in the PDF.
+area and to the area plotted. Solids and hatches are filled. A layer whose Plot is off draws nothing, as AutoCAD 2021's plot leaves it (probed with -PLOT to a PDF): an INSERT on one plots
+nothing of its block, whatever layers the block's entities are on, and an entity on one in a block inserted on a plottable
+layer is left out; Defpoints never plots whatever its flag says (AutoCAD refuses a drawing that gives it a Plot of on); a layer of
+an external reference is read from the reference's own drawing where the drawing showing it has no record of it. The frame of a
+viewport on such a layer is left out, though the viewport still shows its model space: a sheet whose viewports sit on Defpoints
+has no frame round them in the PDF. The display list carries it, one flag on each item (`DisplayItem2.IsNotPlotted`,
+`DisplayViewport2.IsFrameNotPlotted`). `CadPlot.WritePdf(path, document, layout, paper, scale, fit, window, plotStyle)` plots with a
+plot style table for that plot alone (`monochrome.ctb`, empty for none, null for the page setup's own).
 
 The page is the sheet's exact size: ISO A3 on its side is 1 190.5512 by 841.8898 points, where SkiaSharp alone writes 1 191
 by 842. The text of a TrueType font is written as text with its font embedded and a map from its glyphs to its letters, so

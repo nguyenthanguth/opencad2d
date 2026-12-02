@@ -375,7 +375,6 @@ namespace OpenCAD2D
                     document,
                     options.PlotStyle ?? plot.EffectiveStyleSheet
                 );
-                canvas.Unplotted = SkiaCanvasRenderer.UnplottedLayers(document);
             }
 
             return space;

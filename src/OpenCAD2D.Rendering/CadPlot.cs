@@ -79,7 +79,7 @@ namespace OpenCAD2D
         /// <param name="scale">A scale for this plot, <c>1:10</c>, <c>2:1</c> or paper millimetres to the unit as <c>0.1</c>; null for the layout's own.</param>
         /// <param name="fit">True to fit the plot to the sheet; not with a scale.</param>
         /// <param name="window">The part of the space to plot, in the units of the space (millimetres of the sheet for a layout); null for the plot area the layout's setup has.</param>
-        /// <param name="plotStyle">The file name of the plot style table (<c>monochrome.ctb</c>, read from the document's <see cref="CadDocument.PlotStyleFolder"/>); empty to plot with no table, in the colours of the objects; null for the table the layout's page setup has.</param>
+        /// <param name="plotStyle">The file name of the plot style table (<c>monochrome.ctb</c>, read from the document's <see cref="CadDocument.PlotStyleFolder"/>); empty to plot with no table, in the colours of the objects; null for the table the layout's page setup has. A name that is none of the folder's tables nor one the presenter makes is not refused: it plots as a page setup naming a missing table does, a name with <c>monochrome</c> or <c>grayscale</c> in it as those tables and any other in the colours of the objects.</param>
         /// <returns>The plot as it was laid on its sheet.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the path or the document is null.</exception>
         /// <exception cref="ArgumentException">Thrown when the layout is not in the drawing, the sheet is not one the plotter lists, the scale is not above nought, or a scale and fit are both given.</exception>

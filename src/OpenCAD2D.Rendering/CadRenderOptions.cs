@@ -67,7 +67,7 @@ namespace OpenCAD2D
         /// <summary>
         /// Gets or sets the plot style table a <see cref="PlotPreview"/> draws through, by its file name as
         /// <c>monochrome.ctb</c> (read from the document's <see cref="CadDocument.PlotStyleFolder"/>); empty for none, the colours
-        /// of the objects; null, the default, for the table the page setup of the space has. It has no effect without
+        /// of the objects; null, the default, for the table the page setup of the space has. A name that is none of the folder's tables nor one the presenter makes is not refused: the preview is drawn as a plot naming a missing table plots (a name with <c>monochrome</c> or <c>grayscale</c> in it as those tables, any other in the colours of the objects). It has no effect without
         /// <see cref="PlotPreview"/>.
         /// </summary>
         public string PlotStyle { get; set; }

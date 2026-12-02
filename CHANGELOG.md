@@ -8,21 +8,29 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   of what a plot draws, with no layer whose plot is off and no viewport frame on one, the plot style table of the page setup (or
   `plot_style`: `monochrome.ctb`, `grayscale.ctb`, another table, `none`) and white paper. A sheet whose viewport frames are on
   Defpoints shows the frames by default and not with `plot_preview`, and a preview with `monochrome.ctb` has no coloured pixel.
-- **FIXED.** A plot leaves out the layers whose Plot is off, as AutoCAD's does: PLOT, EXPORTPDF, PUBLISH and the MCP `plot_pdf` drew
-  the line of a layer set to plot nothing, and a grey frame round every viewport placed on such a layer (Defpoints is the usual
-  one, to keep the frames off paper). A viewport on such a layer still shows its model space.
+  New public members: `CadRenderOptions.PlotPreview` and `CadRenderOptions.PlotStyle`.
+- **FIXED.** A plot leaves out what a layer's Plot flag leaves out, as AutoCAD 2021's does (probed with accoreconsole and -PLOT to a
+  PDF): PLOT, EXPORTPDF, PUBLISH and the MCP `plot_pdf` drew the line of a layer set to plot nothing, and a grey frame round every
+  viewport placed on such a layer. An INSERT on a layer whose Plot is off plots nothing of its block, the entities of the block on
+  a plottable layer too (a block of three lines on layers 0, PL and NP inserted on NP: none plotted; inserted on PL: those on 0 and
+  PL, not the one on NP); Defpoints never plots, whatever its flag (AutoCAD refuses a drawing that gives it one of on); a layer of
+  an external reference is read from the reference's own drawing where the drawing showing it has no record of it. A viewport on
+  such a layer still shows its model space, only its frame is left out (new public member `DisplayViewport2.IsFrameNotPlotted`).
 - **NEW.** MCP `edit_viewport(handle, frame=, center=, scale=, freeze_layers=, thaw_layers=, locked=, layout=)` changes a viewport
-  of a layout in place, in one undo step, as the Properties palette and the grips do: a frame `[20, 30, 120, 100]` given to a
-  viewport 200 by 140 at 1:10 makes it 100 by 70 at 1:10 with the same view centre, where the only way was to erase the
-  viewport and add it again. A locked viewport keeps its view (`center` and `scale` are refused unless `locked` is false in
-  the same call) while its frame and layers may change, as AutoCAD 2021 lets a locked viewport be stretched with its scale
-  kept. Refused with `--read-only`.
+  of a layout in place, in one undo step, where the only way was to erase the viewport and add it again. A `frame` stretches it as
+  the grips and AutoCAD's STRETCH do: the scale kept and the model standing still on the sheet, so that trimming the right edge
+  of a viewport 200 wide at 1:10 from 210 to 190 leaves model x 500 at sheet x 110 and stops the neighbour showing; `center` and
+  `scale` given in the same call win. A locked viewport keeps its view (`center` and `scale` are refused unless `locked` is false
+  in the same call) while its frame and layers may change, as AutoCAD 2021 lets a locked viewport be stretched with its scale kept
+  (the app's own grips refuse a locked viewport). Refused with `--read-only`.
 - **NEW.** MCP `plot_pdf` and `publish_pdf` take `plot_style`: `monochrome.ctb`, `grayscale.ctb`, another table of the drawing's
   plot style folder, or `none`, for that output only (the page setups and the drawing are not changed, nothing to undo,
   lineweights kept). A drawing with a red layer (colour 1) and a line of a direct colour 3 plotted with `monochrome.ctb` has
   every stroke black, with `grayscale.ctb` greys of 76 and 150 out of 255, where a black and white set took `set_layer` to
   every layer and still missed the direct colours. `publish_pdf` takes it for the whole call and for a sheet of its own; a
-  name the drawing has not is refused with the names there are.
+  name the drawing has not is refused with the names there are. New public member: the overload of `CadPlot.WritePdf` with
+  `plotStyle`.
+
 ## 2.3.0 (2026-12-02)
 
 - **FIXED.** View > Model Viewports > Restore runs `-VPORTS Toggle`, as AutoCAD 2021's `^C^C_-vports _T` does, and asks for no

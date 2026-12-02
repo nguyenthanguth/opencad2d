@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Threading;
-using GeometryHelper.Dxf;
 using SkiaSharp;
 
 namespace OpenCAD2D.Wpf
@@ -33,16 +32,10 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Gets or sets the resolver of the plot style table a picture of what a plot draws goes through: every item is drawn in
-        /// the colour the table plots it in, and an item a plot leaves out (<see cref="Unplotted"/>, an image frame shown and not
-        /// plotted) is left out; null, the default, draws the picture as the canvas does.
+        /// the colour the table plots it in, and an item a plot leaves out (<see cref="DisplayItem2.IsNotPlotted"/>: one on a layer whose
+        /// Plot is off, an image frame shown and not plotted) is left out; null, the default, draws the picture as the canvas does.
         /// </summary>
         internal CadPlotStyleResolver PlotPreview { get; set; }
-
-        /// <summary>
-        /// Gets or sets the names of the layers a plot leaves out (the layers whose Plot is off): the items on them are not drawn,
-        /// and nor is the frame of a viewport on one, though the viewport still shows what it shows; null, the default, leaves none out.
-        /// </summary>
-        internal ISet<string> Unplotted { get; set; }
 
         /// <summary>Gets or sets the colour of selected entities and their grips as 0xRRGGBB.</summary>
         public int SelectionColor { get; set; } = 0x3D9BFF;
@@ -244,12 +237,7 @@ namespace OpenCAD2D.Wpf
             try
             {
                 canvas.ClipRect(new SKRect(Math.Min(x0, x1), Math.Min(y0, y1), Math.Max(x0, x1), Math.Max(y0, y1)));
-                var options = new CanvasOptions
-                {
-                    Background = 0xFFFFFF,
-                    Paper = 0xFFFFFF,
-                    Unplotted = UnplottedLayers(document),
-                };
+                var options = new CanvasOptions { Background = 0xFFFFFF, Paper = 0xFFFFFF };
                 DrawList(
                     canvas,
                     document,
@@ -1016,26 +1004,6 @@ namespace OpenCAD2D.Wpf
             );
         }
 
-        /// <summary>
-        /// The names of the layers whose Plot is off, letters of either case the same, for <see cref="CanvasOptions.Unplotted"/>:
-        /// Defpoints, which the presenter makes with Plot off, and any layer a drawing sets so; null where every layer plots.
-        /// </summary>
-        internal static ISet<string> UnplottedLayers(CadDocument document)
-        {
-            HashSet<string> off = null;
-
-            foreach (DxfLayerTableRecord layer in document.Database.LayerTable)
-            {
-                if (!layer.IsPlottable)
-                {
-                    off = off ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                    off.Add(layer.Name);
-                }
-            }
-
-            return off;
-        }
-
         /// <summary>The ring of a box, its four corners.</summary>
         private static double[] Frame(DisplayBox box) =>
             new[] { box.MinX, box.MinY, box.MaxX, box.MinY, box.MaxX, box.MaxY, box.MinX, box.MaxY };
@@ -1173,16 +1141,6 @@ namespace OpenCAD2D.Wpf
 
                     // The frame of a clip boundary is plotted only where XCLIPFRAME is 1.
                     if ((_plot != null || options.PlotPreview != null) && item.IsNotPlotted)
-                    {
-                        continue;
-                    }
-
-                    // A layer whose Plot is off draws nothing on paper; a viewport on one still shows its model space, only its frame is left out.
-                    if (
-                        options.Unplotted != null
-                        && !(item is DisplayViewport2)
-                        && options.Unplotted.Contains(item.Layer ?? string.Empty)
-                    )
                     {
                         continue;
                     }
@@ -2950,13 +2908,14 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
+            CadPlotStyleResolver framed = _plot?.Resolver ?? options.PlotPreview;
+
             // A frame on a layer whose Plot is off is not on paper.
-            if (options.Unplotted != null && options.Unplotted.Contains(viewport.Layer ?? string.Empty))
+            if (framed != null && viewport.IsFrameNotPlotted)
             {
                 return;
             }
 
-            CadPlotStyleResolver framed = _plot?.Resolver ?? options.PlotPreview;
             stroke.Color =
                 isSelected ? Color(options.SelectionColor, 255)
                 : framed != null ? Color(framed.PlottedColor(0x808080), 255)
