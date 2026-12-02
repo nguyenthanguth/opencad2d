@@ -28,9 +28,10 @@ namespace OpenCAD2D.Mcp
         public CadRemoteDocument Document { get; }
 
         /// <summary>
-        /// Gets whether the app reads objects with the blocks they place left out (<c>objectsShallow</c>) and gives a block a page at
-        /// a time (<c>block</c>): then the answer of an INSERT does not grow with its block, and a viewport comes with no copy of the
-        /// whole database. An app of an older version does not, and the paths the earlier versions took are used with it.
+        /// Gets whether the app reads objects with the blocks they place left out (<c>objectsShallow</c>): then the answer of an INSERT
+        /// does not grow with its block, and a viewport comes with no copy of the whole database. An app of an older version does not,
+        /// and the paths the earlier versions took are used with it. A block is read a page at a time where the app announces
+        /// <c>block</c>, which <see cref="BlockPage"/> asks for itself.
         /// </summary>
         private bool Shallow { get; }
 
