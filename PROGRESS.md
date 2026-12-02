@@ -14,6 +14,66 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
 
 ## Open
 
+- PLAN H + N (the maintainer, 2026-12-02; reviewed against this list). H: help for people and for AI agents, instead of
+  a .chm (decided: no .chm; AI clients cannot read it, Windows blocks a downloaded one, AutoCAD 2021 itself uses HTML
+  help). N: .reports/opencad2d-mcp-feedback-v2.3.md (2.3.0 tested in Antigravity, --attach). Agents: coder H1 + H5,
+  coder H2 + H3, coder N1-N3; each a worktree, a reviewer pass, full check, merge. Every public change updates its
+  guide and CHANGELOG (## Unreleased).
+  - [ ] (ui/H1 bb644588 done; review running) H1 HELP command and F1, as AutoCAD 2021: HELP (also 'HELP transparent, and F1) opens the guide in the browser
+        (https://nguyenthanguth.github.io/opencad2d/guides/presenter/index.html); F1 or 'HELP while a command runs
+        opens the guide page that documents that command when one is known (a map command -> page#anchor built from
+        docs/presenter/*.md headings, else the index). No new button (a "?" button is new UI: design first, later).
+        Check: Core tests (HELP asks the host to open the address; the map gives editing.html#... for LINE, the index
+        for an unknown command), a Wpf test that F1 runs HELP without ending the running command; no browser opens in
+        tests (the host's opener is faked).
+  - [x] (MERGED eb2b4b08) H2 MCP help for agents: a `help(topic)` tool (no topic: the list of topics, one line each; a topic: that
+        section of docs/presenter/mcp.md as Markdown) and MCP resources opencad2d://guide (the whole guide) and
+        opencad2d://guide/<topic>; the guide is embedded in OpenCAD2D.Mcp.exe at build from docs/presenter/mcp.md
+        (one source, no copy to keep in sync); the server Instructions name `help`. Check: Mcp tests (topics list
+        equals the guide's ## headings in order; help("registering-it") returns that section; an unknown topic says
+        so and lists the topics; resources list and read), read-only allows help.
+  - [x] (MERGED eb2b4b08) H3 MCP_README.md beside OpenCAD2D.Mcp.exe (installer + publish output): what the server is, the five
+        arguments, two mcpServers blocks (--attach, --file), Copy MCP Config, the help tool, the link to the full
+        guide; short (under 80 lines). Check: the installer script lists it; tools/installer/check-mcp-publish.py
+        asserts it is in the publish folder.
+  - [ ] H4 (later, not now) offline HTML help folder in the installer, F1 falls back to it with no network.
+  - [ ] (website feat/llms-txt c6eea34 done; review running) H5 opencad2d.com/llms.txt (the website repo): what OpenCAD2D is, links to the guides as Markdown sources
+        (GitHub raw docs/*.md), the MCP guide first. Check: website vitest for /llms.txt (200, text/plain), layout
+        test unaffected.
+  - [ ] (running, mcp/N) N1 plot_pdf and publish_pdf take `plot_style`: "monochrome.ctb", "grayscale.ctb", the name of a table in the
+        drawing's plot style folder, or "none"; for this output only (the page setups and the drawing are not
+        changed, nothing to undo); lineweights kept. Uses the core's CadPlotStyles (as PLOT's plot style table).
+        Check: a red layer and an object with a direct colour both come out black in the PDF with monochrome.ctb,
+        grey levels with grayscale.ctb; layer colours unchanged after; an unknown name is refused with the list.
+  - [ ] (running, mcp/N) N2 edit_viewport(handle, frame?, center?, scale?, freeze_layers?, thaw_layers?, locked?): changes a viewport
+        of a layout in place, one undo step, as Properties / grips do in AutoCAD; set_viewport_scale kept as it is.
+        Check: frame moved and resized with the view centre kept (unless center given), scale kept; VP freeze and thaw;
+        a locked viewport's view refused unless locked:false given; refused under --read-only; works attached.
+  - [ ] (running, mcp/N) N3 render_png `plot_preview: true` (a layout or model): draws what a plot draws: no layer with Plot off
+        (Defpoints), no non-plotting objects, the plot style (the page setup's, or `plot_style` as in N1), paper
+        white; default false keeps today's picture. Check: a viewport frame on Defpoints is in the picture without it
+        and not with it; a monochrome preview has no coloured pixel.
+  - Not taken: the block library (the maintainer: later); a .ctb editor.
+- PLAN P + B (the maintainer, 2026-12-02: .reports/command-preview, .reports/save-format-file). Queued: started when a
+  coder slot of Plan H + N frees (cap 3 working agents).
+  - [ ] (running, ui/P1) P1 Command previews as AutoCAD 2021 (branch ui/P1, coder). Cause found: the drag ghost (src/OpenCAD2D.Wpf/
+        Controls/CadGhost.cs ~442) draws a TEXT/MTEXT as its bounding box, so MOVE and COPY drag magenta boxes where
+        AutoCAD drags the words (app.png vs cad.png). Audit every preview against AutoCAD 2021 (accoreconsole cannot
+        show drags: AutoCAD's help for DRAGMODE / COMMANDPREVIEW / DRAGP1, the GUI with our PID only if needed):
+        MOVE, COPY, ROTATE, SCALE, MIRROR, STRETCH, ARRAY*, ALIGN, grips (move/rotate/scale/mirror/stretch), INSERT,
+        PASTECLIP, and what each kind looks like dragged (text and mtext as strokes, attributes, dimensions, hatch,
+        solid fills, images, blocks, viewports). Fix what differs; keep drag speed (time the ghost of a 900-entity
+        selection with many texts before and after; text strokes from the display list already built, not re-laid
+        out per mouse move). Check: tests that the ghost of a TEXT is its strokes (not 5 points of a box), per kind
+        found; timings before/after; self-check screenshots offscreen.
+  - [ ] (running, fix/B1) B1 Two "x.bak" rows in Explorer after a second save (image2.png). Checked 2026-12-02: the folder holds one
+        .dwg and one .bak; Explorer's view is stale. Save puts the file in place with File.Replace (ReplaceFile,
+        CadDrawingFile.PutInPlace): Explorer misses its change notices (the .dwg row is renamed to .bak, the old
+        .bak row stays, the new .dwg never shows) until F5. Fix: after a save (the replace and every fallback path),
+        tell the shell the folder changed (SHChangeNotify SHCNE_UPDATEDIR on the folder, or SHCNE_RENAMEITEM +
+        SHCNE_CREATE), keeping the atomic File.Replace; harmless where shell32 is missing. Check: a test through a
+        seam that a save with ISAVEBAK 1 notifies the folder once; the maintainer confirms in Explorer from the
+        installed app (left to the maintainer).
 - [x] System Variables window (SYSVDLG), the maintainer's request of 2026-11-30: DONE (feat/sysvdlg, two review rounds;
       design board SYSVDLG v235). Every variable with value, kind, kept in (Drawing / App / Not saved), read only and a
       description of our own; search, chips, Set through SETVAR's rules silently (sysvar reactors, no command reactors,
@@ -156,7 +216,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
            exe's folder; the button's state with and without a drawing (works with none).
       For the maintainer (not started): 3.4 a block library tool (the maintainer 2026-12-01: later) (a Blocks folder beside the app, list + insert from
       it): which blocks ship, and where; (Copy MCP config and multi-page PDF became M5 and M4.)
-      RELEASE 2.3.0 (the maintainer 2026-12-01 night; F2-F8 all merged 2026-12-02 03:03; GeometryHelper 13.17.0 released):
+      RELEASE 2.3.0 DONE 2026-12-02 04:30 (tag v2.3.0 on 12fab65a; setup, PyPI, NuGet green; opencad2d.com Download serves it):
       GeometryHelper 13.17.0 pushed + tagged + NuGet first, then the OpenCAD2D version, CHANGELOG, tag, release,
       installer/NuGet/PyPI workflows; check opencad2d.com's Download; Telegram him what to test.
       UI review fix queue (2026-12-01, all ten areas reviewed; a coder per item, then a review, a full check, a
