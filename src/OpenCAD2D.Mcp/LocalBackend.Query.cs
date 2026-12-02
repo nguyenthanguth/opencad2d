@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
+using OpenCAD2D.Remote;
 
 namespace OpenCAD2D.Mcp
 {
@@ -17,6 +18,8 @@ namespace OpenCAD2D.Mcp
 
         public IReadOnlyList<EntityRef> FindAll(IReadOnlyList<string> handles) =>
             handles.Select(Find).Where(e => e != null).ToList();
+
+        public CadRemoteFindResult Find(CadRemoteFindRequest request) => CadEntityQuery.Find(Document, request);
 
         public PaletteView Properties(IReadOnlyList<string> handles)
         {
