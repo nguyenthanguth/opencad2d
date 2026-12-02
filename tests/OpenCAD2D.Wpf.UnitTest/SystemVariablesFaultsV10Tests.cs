@@ -188,14 +188,20 @@ namespace OpenCAD2D.Wpf.UnitTest
                     MainViewModel model = Opened();
                     SystemVariablesViewModel dialog = Shown(model, null);
                     var window = new SystemVariablesWindow(dialog);
-                    Func<int> reads = CountReads(dialog);
 
-                    model.Execute("(repeat 20 (command \"LINE\" '(0 0) '(10 10) \"\"))");
-                    before = reads();
-                    Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
-                    after = reads();
-                    dialog.Dispose();
-                    GC.KeepAlive(window);
+                    try
+                    {
+                        Func<int> reads = CountReads(dialog);
+
+                        model.Execute("(repeat 20 (command \"LINE\" '(0 0) '(10 10) \"\"))");
+                        before = reads();
+                        Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                        after = reads();
+                    }
+                    finally
+                    {
+                        window.Close();
+                    }
                 }
                 catch (Exception ex)
                 {

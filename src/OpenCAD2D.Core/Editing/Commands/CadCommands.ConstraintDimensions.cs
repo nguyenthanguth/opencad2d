@@ -205,7 +205,9 @@ namespace OpenCAD2D
 
                 var block = new DxfBlockTableRecord { Name = "*D" };
                 s.Database.BlockTable.Add(block);
-                DxfDimStyleTableRecord named = s.Database.DimStyleTable[style.Name];
+                DxfDimStyleTableRecord named = s.Database.DimStyleTable.Has(style.Name)
+                    ? s.Database.DimStyleTable[style.Name]
+                    : NamedDimStyle(c);
                 made.DimensionStyle = named;
                 made.DimBlock = block;
                 made.Layer = s.Database.Clayer;

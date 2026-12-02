@@ -69,8 +69,9 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// Gets or sets the value as the value box holds it: a text without its quotes, a real number whole (DIMALTF is listed as
-        /// 0.0394 and held as 0.03937007874015748), so that what is set from the box is the value it was filled with.
+        /// Gets or sets the value as the value box holds it: a text without its quotes, and a real number, angle or point with
+        /// full round-trip precision (DIMALTF is listed as 0.0394 and held as 0.03937007874015748), so that what is set from
+        /// the box keeps every untouched part at full precision.
         /// </summary>
         internal string EditText { get; set; }
 
@@ -180,6 +181,7 @@ namespace OpenCAD2D.Wpf
         private bool _refreshPosted;
         private bool _disposed;
         private string _changedNote;
+        private string _clipboardMessage;
 
         /// <summary>Makes the window's logic over a window's view model, showing the variables of the drawing it shows.</summary>
         /// <param name="model">The window's view model.</param>
@@ -275,6 +277,7 @@ namespace OpenCAD2D.Wpf
                 if (Set(ref _selected, value))
                 {
                     _problem = null;
+                    _clipboardMessage = null;
                     _typed = value?.EditText ?? string.Empty;
                     RaiseDetail();
                     Raise(nameof(TypedText));
@@ -362,11 +365,16 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets whether <see cref="NoteText"/> is the warning that a command runs.</summary>
         public bool IsNoteWarning => (IsCommandRunning || IsLispPending) && _selected != null && !_selected.IsReadOnly;
 
-        /// <summary>Gets the line of the footer: how many variables there are and where they are kept, or how many show, with the search and what changed from outside.</summary>
+        /// <summary>Gets the line of the footer: a busy-clipboard notice when a copy failed, else how many variables there are and where they are kept, or how many show, with the search and what changed from outside.</summary>
         public string StatusText
         {
             get
             {
+                if (_clipboardMessage != null)
+                {
+                    return _clipboardMessage;
+                }
+
                 if (!HasDrawing)
                 {
                     return "No drawing";
@@ -437,6 +445,7 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
+            _clipboardMessage = null;
             SystemVariableRow row = _selected;
             string refused;
 
@@ -480,6 +489,7 @@ namespace OpenCAD2D.Wpf
         public void RevertTyped()
         {
             _problem = null;
+            _clipboardMessage = null;
             _typed = _selected?.EditText ?? string.Empty;
             RaiseDetail();
             Raise(nameof(TypedText));
@@ -532,6 +542,17 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets what Ctrl+C on a row copies: "NAME = value"; null where no row is picked.</summary>
         public string CopyText => _selected == null ? null : _selected.Name + " = " + _selected.Value;
+
+        /// <summary>Shows or clears a clipboard notice in the window's status line (<see cref="StatusText"/>).</summary>
+        /// <param name="message">The notice to show, or null to show the variable counts again.</param>
+        internal void SetClipboardMessage(string message)
+        {
+            if (!string.Equals(_clipboardMessage, message, StringComparison.Ordinal))
+            {
+                _clipboardMessage = message;
+                Raise(nameof(StatusText));
+            }
+        }
 
         /// <summary>
         /// Reads the values again, as the window does when the app is idle after the prompt or a setting of the drawing changed,
@@ -705,7 +726,16 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        private static bool IsSetting(CadEditRecord record) => record.Kind == CadEditRecordKind.SettingChanged;
+        // IMAGEFRAME, XCLIPFRAME, WIPEOUTFRAME, FRAME and PDFFRAME record a table change of no object, named after the
+        // variable, so that every space is drawn again; other table changes (layers, styles, blocks) read nothing again.
+        private bool IsSetting(CadEditRecord record) =>
+            record.Kind == CadEditRecordKind.SettingChanged
+            || (
+                record.Kind == CadEditRecordKind.TableChanged
+                && record.Handle == null
+                && !string.IsNullOrEmpty(record.Property)
+                && _session?.Registry.FindVariable(record.Property) != null
+            );
 
         /// <summary>
         /// Reads the values again when the app is idle, once for any number of calls before it, or at once where nothing puts it
@@ -781,6 +811,7 @@ namespace OpenCAD2D.Wpf
         {
             string kept = _selected?.Name;
             _changedNote = null;
+            _clipboardMessage = null;
             _all = new List<SystemVariableRow>();
 
             if (_session != null)
@@ -799,6 +830,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>Applies the chip and the search to the list, and keeps the pick where it is still listed, else takes the first.</summary>
         private void Filter(string keep = null)
         {
+            _clipboardMessage = null;
             string text = _search.Trim();
             keep = keep ?? _selected?.Name;
             List<SystemVariableRow> matching = text.Length == 0 ? _all : _all.Where(r => Matches(r, text) > 0).ToList();

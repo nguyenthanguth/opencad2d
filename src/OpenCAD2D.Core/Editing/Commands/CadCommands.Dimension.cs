@@ -1333,7 +1333,8 @@ namespace OpenCAD2D
             double jogHeight = 0.0,
             double? turned = null,
             bool flipFirst = false,
-            bool flipSecond = false
+            bool flipSecond = false,
+            double? lineAngle = null
         )
         {
             Sizes(
@@ -1348,7 +1349,11 @@ namespace OpenCAD2D
                 out double beyond
             );
             var picture = new List<DxfEntity>();
-            GeoVector2 along = (q2 - q1) / (q2 - q1).Length;
+            double span = (q2 - q1).Length;
+            GeoVector2 along =
+                span > 1E-12 ? (q2 - q1) / span
+                : lineAngle.HasValue ? new GeoVector2(Math.Cos(lineAngle.Value), Math.Sin(lineAngle.Value))
+                : new GeoVector2(1.0, 0.0);
             double angle = Math.Atan2(along.Y, along.X);
 
             // The words read from the left or from below, as AutoCAD turns them.
@@ -1541,6 +1546,12 @@ namespace OpenCAD2D
             for (int i = 0; i < segments.Count; i++)
             {
                 KeyValuePair<GeoPoint2, GeoPoint2> segment = segments[i];
+
+                if (span <= 1E-12 && (segment.Value - segment.Key).Length <= 1E-12)
+                {
+                    continue;
+                }
+
                 picture.Add(
                     Tag(
                         Lined(new DxfLine(P3(segment.Key), P3(segment.Value)), style.Dimclrd, style.Dimlwd),
@@ -2973,7 +2984,9 @@ namespace OpenCAD2D
                     block.AppendEntity(entity);
                 }
 
-                DxfDimStyleTableRecord named = s.Database.DimStyleTable[style.Name];
+                DxfDimStyleTableRecord named = s.Database.DimStyleTable.Has(style.Name)
+                    ? s.Database.DimStyleTable[style.Name]
+                    : NamedDimStyle(c);
                 dimension.DimensionStyle = named;
                 dimension.DimBlock = block;
                 dimension.Layer = s.Database.Clayer;

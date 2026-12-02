@@ -8,7 +8,10 @@ namespace OpenCAD2D
     /// What <see cref="CadSpatial"/> asks of one display list, made once for it: the box of each entity as it is drawn, and its
     /// leaves, the pieces overlaps are tested on (a piece of text with its frame, a chain, some segments, an arc, a fill), with
     /// the R-tree over their boxes. A list is not changed after it is made (an edit makes another), so the index lasts as long
-    /// as the list does and a program that asks again after each edit pays for the new list alone.
+    /// as the list does and a program that asks again after each edit pays for the new list alone. The boxes of the entities
+    /// are made at once; the leaves and the R-tree, which only the overlap and free-space queries read, are made when first
+    /// asked for, so that the bounds of a drawing of 1 300 000 items asked for after each edit cost the one walk of the items
+    /// and not that, the leaves and the sorting of the tree (the tree was 60 percent of 0.54 s).
     /// </summary>
     internal sealed class CadSpatialIndex
     {
@@ -29,12 +32,22 @@ namespace OpenCAD2D
         private readonly List<string> _handles = new List<string>();
         private double[] _handleBox = new double[64];
 
-        private readonly List<DisplayItem2> _items = new List<DisplayItem2>();
-        private readonly List<int> _leafHandle = new List<int>();
-        private readonly List<byte> _leafKind = new List<byte>();
-        private readonly List<int> _leafFrame = new List<int>();
-        private readonly List<double> _leafBox = new List<double>();
-        private readonly List<CadTextFrame> _frames = new List<CadTextFrame>();
+        // What the list draws, kept until the leaves are made from it.
+        private IReadOnlyList<DisplayItem2> _source;
+        private readonly int _sourceCount;
+        private readonly bool _loose;
+
+        private readonly object _gate = new object();
+        private volatile LeafSet _leaves;
+        private volatile CadRTree _tree;
+
+        // What the leaves are made into, while they are: see MakeLeaves.
+        private List<DisplayItem2> _items;
+        private List<int> _leafHandle;
+        private List<byte> _leafKind;
+        private List<int> _leafFrame;
+        private List<double> _leafBox;
+        private List<CadTextFrame> _frames;
 
         // The TrueType files the words are measured in, by font and cut, found once for the list.
         private readonly Dictionary<string, CadFontFace> _faces = new Dictionary<string, CadFontFace>(
@@ -55,6 +68,12 @@ namespace OpenCAD2D
 
         private CadSpatialIndex(IReadOnlyList<DisplayItem2> items, int count, bool loose)
         {
+            _source = items;
+            _sourceCount = count;
+            _loose = loose;
+            string last = null;
+            int lastSlot = -1;
+
             for (int i = 0; i < count; i++)
             {
                 DisplayItem2 item = items[i];
@@ -70,41 +89,24 @@ namespace OpenCAD2D
                     handle = LooseHandle;
                 }
 
-                int slot = SlotOf(handle);
-                DisplayBox drawn;
+                // The items of one entity share the string its record gave them: looked up once for the run of them.
+                if (!ReferenceEquals(handle, last))
+                {
+                    lastSlot = SlotOf(handle);
+                    last = handle;
+                }
 
-                if (item is DisplayText2 text)
-                {
-                    drawn = AddText(text, slot, true);
-                }
-                else if (item is DisplayRay2 ray)
-                {
-                    // A line without end counts by its base point, as the list's box takes it.
-                    drawn = DisplayBox.Empty.Add(ray.X, ray.Y);
-                }
-                else
-                {
-                    drawn = item.VisibleBounds;
-                    AddCurve(item, slot);
-                }
+                DisplayBox drawn = DrawnBox(item);
 
                 if (!drawn.IsEmpty)
                 {
-                    Grow(slot, drawn);
+                    Grow(lastSlot, drawn);
                 }
             }
 
-            LeafCount = _leafHandle.Count;
-            LeafHandle = _leafHandle.ToArray();
-            LeafKind = _leafKind.ToArray();
-            LeafFrame = _leafFrame.ToArray();
-            LeafBox = _leafBox.ToArray();
-            Frames = _frames.ToArray();
-            LeafItem = _items.ToArray();
             HandleCount = _handles.Count;
             Handles = _handles.ToArray();
             HandleBox = _handleBox;
-            Tree = new CadRTree(LeafBox, LeafCount);
         }
 
         /// <summary>Gets the number of entities the list draws, by handle.</summary>
@@ -117,28 +119,77 @@ namespace OpenCAD2D
         public double[] HandleBox { get; }
 
         /// <summary>Gets the number of leaves.</summary>
-        public int LeafCount { get; }
+        public int LeafCount => Leaves.Count;
 
         /// <summary>Gets the handle slot of each leaf.</summary>
-        public int[] LeafHandle { get; }
+        public int[] LeafHandle => Leaves.Handle;
 
         /// <summary>Gets what each leaf is: <see cref="TextLeaf"/>, <see cref="ChainLeaf"/> and the others.</summary>
-        public byte[] LeafKind { get; }
+        public byte[] LeafKind => Leaves.Kind;
 
         /// <summary>Gets the number of the frame of each leaf of text in <see cref="Frames"/>; -1 for the others.</summary>
-        public int[] LeafFrame { get; }
+        public int[] LeafFrame => Leaves.Frame;
 
         /// <summary>Gets the box of each leaf, four numbers each.</summary>
-        public double[] LeafBox { get; }
+        public double[] LeafBox => Leaves.Box;
 
         /// <summary>Gets the display item each leaf is, or is a part of.</summary>
-        public DisplayItem2[] LeafItem { get; }
+        public DisplayItem2[] LeafItem => Leaves.Item;
 
         /// <summary>Gets the frames of the words.</summary>
-        public CadTextFrame[] Frames { get; }
+        public CadTextFrame[] Frames => Leaves.Frames;
 
-        /// <summary>Gets the tree over the boxes of the leaves.</summary>
-        public CadRTree Tree { get; }
+        /// <summary>Gets the tree over the boxes of the leaves, made on the first call.</summary>
+        public CadRTree Tree
+        {
+            get
+            {
+                CadRTree made = _tree;
+
+                if (made == null)
+                {
+                    LeafSet leaves = Leaves;
+
+                    lock (_gate)
+                    {
+                        made = _tree ?? (_tree = new CadRTree(leaves.Box, leaves.Count));
+                    }
+                }
+
+                return made;
+            }
+        }
+
+        /// <summary>What the leaves are, in arrays: made on the first call.</summary>
+        private LeafSet Leaves
+        {
+            get
+            {
+                LeafSet made = _leaves;
+
+                if (made == null)
+                {
+                    lock (_gate)
+                    {
+                        made = _leaves ?? (_leaves = MakeLeaves());
+                    }
+                }
+
+                return made;
+            }
+        }
+
+        /// <summary>The leaves of the items, in the order the list draws them, as arrays.</summary>
+        private sealed class LeafSet
+        {
+            public int Count;
+            public int[] Handle;
+            public byte[] Kind;
+            public int[] Frame;
+            public double[] Box;
+            public DisplayItem2[] Item;
+            public CadTextFrame[] Frames;
+        }
 
         /// <summary>Gets the number of the entity of a handle, or -1 where the list draws none of that handle.</summary>
         public int Find(string handle) => handle != null && _slots.TryGetValue(handle, out int slot) ? slot : -1;
@@ -162,6 +213,86 @@ namespace OpenCAD2D
             }
 
             return _kinds;
+        }
+
+        /// <summary>The box an item is drawn in: a text's as it is measured, a ray's its base point alone, any other's visible bounds.</summary>
+        private DisplayBox DrawnBox(DisplayItem2 item)
+        {
+            if (item is DisplayText2 text)
+            {
+                return text.Parts != null ? text.VisibleBounds : Measured(text).VisibleBounds;
+            }
+
+            if (item is DisplayRay2 ray)
+            {
+                // A line without end counts by its base point, as the list's box takes it.
+                return DisplayBox.Empty.Add(ray.X, ray.Y);
+            }
+
+            return item.VisibleBounds;
+        }
+
+        /// <summary>Makes the leaves of the items, in the order the list draws them.</summary>
+        private LeafSet MakeLeaves()
+        {
+            _items = new List<DisplayItem2>();
+            _leafHandle = new List<int>();
+            _leafKind = new List<byte>();
+            _leafFrame = new List<int>();
+            _leafBox = new List<double>();
+            _frames = new List<CadTextFrame>();
+            string last = null;
+            int lastSlot = -1;
+
+            for (int i = 0; i < _sourceCount; i++)
+            {
+                DisplayItem2 item = _source[i];
+                string handle = item.Handle;
+
+                if (string.IsNullOrEmpty(handle))
+                {
+                    if (!_loose)
+                    {
+                        continue;
+                    }
+
+                    handle = LooseHandle;
+                }
+
+                if (!ReferenceEquals(handle, last))
+                {
+                    lastSlot = _slots[handle];
+                    last = handle;
+                }
+
+                if (item is DisplayText2 text)
+                {
+                    AddText(text, lastSlot, true);
+                }
+                else if (!(item is DisplayRay2))
+                {
+                    AddCurve(item, lastSlot);
+                }
+            }
+
+            var made = new LeafSet
+            {
+                Count = _leafHandle.Count,
+                Handle = _leafHandle.ToArray(),
+                Kind = _leafKind.ToArray(),
+                Frame = _leafFrame.ToArray(),
+                Box = _leafBox.ToArray(),
+                Item = _items.ToArray(),
+                Frames = _frames.ToArray(),
+            };
+            _items = null;
+            _leafHandle = null;
+            _leafKind = null;
+            _leafFrame = null;
+            _leafBox = null;
+            _frames = null;
+            _source = null;
+            return made;
         }
 
         private int SlotOf(string handle)
@@ -195,11 +326,11 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Takes in a piece of text and returns the box it is drawn in. A text made of parts (an MTEXT) gives its parts, one
-        /// leaf each, and its own box, that of the parts; a TrueType text outside an MTEXT is measured by its font's letters
-        /// (<see cref="Measured"/>) where the display gave it a width of 0.6 of its height a letter.
+        /// Takes in a piece of text as leaves. A text made of parts (an MTEXT) gives its parts, one leaf each; a TrueType text
+        /// outside an MTEXT is measured by its font's letters (<see cref="Measured"/>) where the display gave it a width of 0.6 of
+        /// its height a letter.
         /// </summary>
-        private DisplayBox AddText(DisplayText2 text, int slot, bool top)
+        private void AddText(DisplayText2 text, int slot, bool top)
         {
             IReadOnlyList<DisplayItem2> parts = text.Parts;
 
@@ -217,11 +348,10 @@ namespace OpenCAD2D
                     }
                 }
 
-                return text.VisibleBounds;
+                return;
             }
 
             DisplayText2 shown = top ? Measured(text) : text;
-            DisplayBox box = shown.VisibleBounds;
 
             if (!string.IsNullOrWhiteSpace(text.Text))
             {
@@ -237,8 +367,6 @@ namespace OpenCAD2D
                     AddBox(frame.Box());
                 }
             }
-
-            return box;
         }
 
         private void AddCurve(DisplayItem2 item, int slot)

@@ -1106,7 +1106,7 @@ namespace OpenCAD2D.Mcp.UnitTest
         /// <summary>The members of the rows of an answer as one line of text, the rows in order of their text: a list of them as the tools give it.</summary>
         private static string Describe(JsonNode answer, string[] keys)
         {
-            JsonNode rows = answer is JsonArray ? answer : answer["texts"] ?? answer["entities"];
+            JsonNode rows = answer is JsonArray ? answer : answer["texts"] ?? answer["entities"] ?? answer["layers"];
             return string.Join(
                 " | ",
                 rows.AsArray()

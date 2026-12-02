@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -104,8 +105,10 @@ namespace OpenCAD2D
     /// <item><term>delete_layer</term><description><c>name</c>, and <c>move_to</c> to take the objects on it to another layer first; the name.</description></item>
     /// <item><term>viewport_view</term><description><c>handle</c> of a viewport, <c>scale</c> (the n of 1:n; 0.5 is 2:1) and <c>center</c> ([x, y] of model space); the handle.</description></item>
     /// <item><term>viewport_freeze</term><description><c>handle</c> of a viewport, <c>layers</c>, <c>frozen</c>; the handle.</description></item>
+    /// <item><term>edit_viewport</term><description><c>handle</c> of a viewport and any of <c>frame</c> ([x1, y1, x2, y2] on the sheet, the corners in either order), <c>center</c> ([x, y] of model space), <c>scale</c> (the n of 1:n), <c>freeze</c> and <c>thaw</c> (layers frozen or thawed in this viewport alone), <c>locked</c> (the display lock) and <c>layout</c> (the layout the viewport must be on): one undo step. A frame moves and resizes the viewport as the grips stretch it, its scale kept and the model standing still on the sheet (the centre of its view moves by the step of the frame's centre over the scale), and <c>center</c> and <c>scale</c> given with it win; <c>center</c> and <c>scale</c> set the view and are refused for a viewport whose display is locked unless <c>locked</c> is false in the same call, the frame of a locked viewport may change, as AutoCAD lets it be stretched; <c>locked</c> is set last when it locks, first when it unlocks; the handle.</description></item>
     /// <item><term>handles</term><description><c>layout</c> (Model where left out); the handles of every object of the layout in the order it draws them, those of kinds a query cannot carry (a viewport) among them.</description></item>
     /// <item><term>set_transparency</term><description><c>handles</c>, <c>percent</c> (0 solid to 90, or -1 for ByLayer); the handles.</description></item>
+    /// <item><term>hatchFromHandles</term><description><c>handles</c> of closed polylines, circles, whole ellipses, or lines, arcs, open polylines and elliptic arcs that join end to end, each once, all in the layout, and any of <c>layout</c> (Model where left out), <c>pattern</c> (ANSI31 where left out), <c>scale</c> (1), <c>angle</c> (degrees, 0), <c>layer</c>, <c>color</c> (an index) and <c>linetype</c>: a hatch of the area they enclose, the first outline the outer one, which follows no object; one undo step; the handle of the hatch. Only the objects of the handles are read, whatever else the drawing holds.</description></item>
     /// <item><term>set_attribute</term><description><c>handle</c> of a block reference, <c>tag</c>, <c>value</c>; the handle.</description></item>
     /// <item><term>insert_block</term><description><c>name</c> of a block, <c>at</c> ([x, y]), <c>scale</c> (above 0; 1 where left out), <c>rotation</c> (degrees, counter-clockwise; 0 where left out) and <c>rows</c> (pairs of an attribute's tag and its words; an attribute left out or given no words keeps its default): an INSERT in the working space as the command makes it, with no prompt and no dialog; the handle of the INSERT.</description></item>
     /// <item><term>current_layer</term><description><c>name</c>; the name.</description></item>
@@ -170,6 +173,8 @@ namespace OpenCAD2D
                     return ViewportView(document, args);
                 case "viewport_freeze":
                     return ViewportFreeze(document, args);
+                case "edit_viewport":
+                    return EditViewport(document, args);
                 case "add_mleader_style":
                     return AddMLeaderStyle(document, args);
                 case "set_mleader_style":
@@ -191,6 +196,8 @@ namespace OpenCAD2D
                     return InsertBlock(document, args);
                 case "set_transparency":
                     return SetTransparency(document, args);
+                case "hatchFromHandles":
+                    return HatchFromHandles(document, args);
                 case "handles":
                     return Handles(document, args.Text("layout"));
                 default:
@@ -632,6 +639,152 @@ namespace OpenCAD2D
                     "VPLAYER"
                 )
             );
+            return new[] { handle };
+        }
+
+        private static IReadOnlyList<string> EditViewport(CadDocument document, CadMakeArgs args)
+        {
+            string handle = Required(args, "handle");
+            DxfViewport viewport = Viewport(document, handle);
+            string layout = args.Text("layout");
+
+            if (
+                !string.IsNullOrWhiteSpace(layout)
+                && !Layout(document, layout.Trim()).Block.Any(e => ReferenceEquals(e, viewport))
+            )
+            {
+                throw new ArgumentException("The viewport " + handle + " is not on the layout " + layout.Trim() + ".");
+            }
+
+            IReadOnlyList<double> frame = args.Numbers("frame");
+            IReadOnlyList<double> at = args.Numbers("center");
+            double? scale = args.Number("scale");
+            IReadOnlyList<string> freeze = args.Texts("freeze");
+            IReadOnlyList<string> thaw = args.Texts("thaw");
+            bool setsLock = args.Values.ContainsKey("locked");
+            bool lockIt = args.Flag("locked");
+
+            if (
+                frame.Count == 0
+                && at.Count == 0
+                && !scale.HasValue
+                && freeze.Count == 0
+                && thaw.Count == 0
+                && !setsLock
+            )
+            {
+                throw new ArgumentException(
+                    "Give what to change: frame, center, scale, freeze_layers, thaw_layers or locked."
+                );
+            }
+
+            if (frame.Count != 0 && (frame.Count != 4 || frame.Any(v => double.IsNaN(v) || double.IsInfinity(v))))
+            {
+                throw new ArgumentException("The frame is [x1, y1, x2, y2], four numbers.");
+            }
+
+            double minX = frame.Count == 4 ? Math.Min(frame[0], frame[2]) : 0.0;
+            double minY = frame.Count == 4 ? Math.Min(frame[1], frame[3]) : 0.0;
+            double maxX = frame.Count == 4 ? Math.Max(frame[0], frame[2]) : 0.0;
+            double maxY = frame.Count == 4 ? Math.Max(frame[1], frame[3]) : 0.0;
+
+            if (
+                frame.Count == 4
+                && (!(maxX - minX > Tolerance.Default.EqualPoint) || !(maxY - minY > Tolerance.Default.EqualPoint))
+            )
+            {
+                throw new ArgumentException("The frame of a viewport has a width and a height.");
+            }
+
+            if (at.Count != 0 && (at.Count != 2 || at.Any(v => double.IsNaN(v) || double.IsInfinity(v))))
+            {
+                throw new ArgumentException("The centre is [x, y].");
+            }
+
+            if (scale.HasValue && (!(scale.Value > 0.0) || double.IsInfinity(scale.Value)))
+            {
+                throw new ArgumentException("The scale is the n of 1:n, a number above nought.");
+            }
+
+            foreach (string layer in freeze)
+            {
+                if (thaw.Any(t => string.Equals(t, layer, StringComparison.OrdinalIgnoreCase)))
+                {
+                    throw new ArgumentException("The layer " + layer + " is to be both frozen and thawed.");
+                }
+            }
+
+            bool view = at.Count == 2 || scale.HasValue;
+            bool unlocks = setsLock && !lockIt;
+
+            if (view && viewport.Locked && !unlocks)
+            {
+                throw new ArgumentException(
+                    "The viewport's display is locked: its view stays unless locked is false in the same call (its frame and layers may change)."
+                );
+            }
+
+            if (frame.Count == 4 && viewport.NonRectClipEntity != null)
+            {
+                throw new ArgumentException("The frame of a clipped viewport follows its boundary.");
+            }
+
+            Grouped(document, () =>
+            {
+                if (unlocks && viewport.Locked)
+                {
+                    Check(CadPropertyEditor.Set(document, new[] { handle }, "Display locked", "No"));
+                }
+
+                if (frame.Count == 4)
+                {
+                    // As the grips stretch a viewport: the scale kept and the model standing still on the sheet, so that the view's
+                    // centre moves by the step of the frame's centre over the scale (DxfViewport.FitFrame); a locked viewport's
+                    // frame may change, which the grips refuse.
+                    var was = (DxfViewport)document.FindEntity(handle);
+
+                    if (CadLayerEditor.IsLocked(document.Database, was.Layer))
+                    {
+                        throw new InvalidOperationException("The viewport " + handle + " is on a locked layer.");
+                    }
+
+                    var record = new CadEditRecord(
+                        CadEditRecordKind.Reshaped,
+                        handle,
+                        "Frame",
+                        CadCommands.Values(was.CenterPoint.X, was.CenterPoint.Y, was.Width, was.Height),
+                        CadCommands.Values((minX + maxX) / 2.0, (minY + maxY) / 2.0, maxX - minX, maxY - minY)
+                    );
+                    Check(
+                        document.ApplyEdit(Step, new[] { record }, s =>
+                            ((DxfViewport)s.Document.FindEntity(handle)).FitFrame(minX, minY, maxX, maxY)
+                        )
+                    );
+                }
+
+                if (view)
+                {
+                    var now = (DxfViewport)document.FindEntity(handle);
+                    GeoPoint2 center = at.Count == 2 ? new GeoPoint2(at[0], at[1]) : now.ViewCenter;
+                    double height = scale.HasValue ? now.Height * scale.Value : now.ViewHeight;
+                    Check(document.SetViewportView(handle, center, height, "MVIEW"));
+                }
+
+                if (freeze.Count != 0)
+                {
+                    Check(CadViewportLayerEditor.SetFrozen(document, new[] { handle }, freeze, true, "VPLAYER"));
+                }
+
+                if (thaw.Count != 0)
+                {
+                    Check(CadViewportLayerEditor.SetFrozen(document, new[] { handle }, thaw, false, "VPLAYER"));
+                }
+
+                if (setsLock && lockIt && !((DxfViewport)document.FindEntity(handle)).Locked)
+                {
+                    Check(CadPropertyEditor.Set(document, new[] { handle }, "Display locked", "Yes"));
+                }
+            });
             return new[] { handle };
         }
 

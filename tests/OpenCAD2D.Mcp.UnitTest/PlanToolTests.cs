@@ -462,10 +462,10 @@ namespace OpenCAD2D.Mcp.UnitTest
             JsonNode result = await Plan(
                 harness,
                 "[{\"tool\":\"list_layers\",\"id\":\"ll\"},"
-                    + "{\"tool\":\"add_text\",\"id\":\"a\",\"arguments\":{\"text\":\"$ll[0].name\",\"at\":[1,1],\"height\":3}},"
-                    + "{\"tool\":\"add_text\",\"id\":\"b\",\"arguments\":{\"text\":\"$ll[1].name\",\"at\":[1,6],\"height\":3}},"
-                    + "{\"tool\":\"add_text\",\"id\":\"c\",\"arguments\":{\"text\":\"$ll[2].name\",\"at\":[1,11],\"height\":3}},"
-                    + "{\"tool\":\"add_circle\",\"arguments\":{\"center\":[5,5],\"radius\":\"$ll[0].name\"}}]"
+                    + "{\"tool\":\"add_text\",\"id\":\"a\",\"arguments\":{\"text\":\"$ll.layers[0].name\",\"at\":[1,1],\"height\":3}},"
+                    + "{\"tool\":\"add_text\",\"id\":\"b\",\"arguments\":{\"text\":\"$ll.layers[1].name\",\"at\":[1,6],\"height\":3}},"
+                    + "{\"tool\":\"add_text\",\"id\":\"c\",\"arguments\":{\"text\":\"$ll.layers[2].name\",\"at\":[1,11],\"height\":3}},"
+                    + "{\"tool\":\"add_circle\",\"arguments\":{\"center\":[5,5],\"radius\":\"$ll.layers[0].name\"}}]"
             );
 
             // The last step puts a text where a number is taken: refused with the others run and taken back.
@@ -477,9 +477,9 @@ namespace OpenCAD2D.Mcp.UnitTest
             JsonNode texts = await Plan(
                 harness,
                 "[{\"tool\":\"list_layers\",\"id\":\"ll\"},"
-                    + "{\"tool\":\"add_text\",\"arguments\":{\"text\":\"$ll[0].name\",\"at\":[1,1],\"height\":3}},"
-                    + "{\"tool\":\"add_text\",\"arguments\":{\"text\":\"$ll[1].name\",\"at\":[1,6],\"height\":3}},"
-                    + "{\"tool\":\"add_text\",\"arguments\":{\"text\":\"$ll[2].name\",\"at\":[1,11],\"height\":3}}]"
+                    + "{\"tool\":\"add_text\",\"arguments\":{\"text\":\"$ll.layers[0].name\",\"at\":[1,1],\"height\":3}},"
+                    + "{\"tool\":\"add_text\",\"arguments\":{\"text\":\"$ll.layers[1].name\",\"at\":[1,6],\"height\":3}},"
+                    + "{\"tool\":\"add_text\",\"arguments\":{\"text\":\"$ll.layers[2].name\",\"at\":[1,11],\"height\":3}}]"
             );
             Assert.True((bool)texts["ok"], (string)texts["message"]);
             JsonNode found = await harness.CallAsync("query_entities", ("kinds", new[] { "TEXT" }));

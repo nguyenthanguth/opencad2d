@@ -22,7 +22,7 @@ namespace OpenCAD2D
         /// middle of the words at their default place and the measurement written into the dimension (groups 11 and 42), as
         /// AutoCAD writes them with the block it draws. False, and nothing changed, for another kind or a block not its own.
         /// </summary>
-        internal static bool Redraw(DxfDimension dimension)
+        internal static bool Redraw(DxfDimension dimension, DxfDatabase database = null)
         {
             DxfBlockTableRecord block = dimension.DimBlock;
 
@@ -33,7 +33,7 @@ namespace OpenCAD2D
 
             if (dimension.Annotative == DxfAnnotativeStates.True && dimension.DimensionPictures().Count > 0)
             {
-                return RedrawAnnotative(dimension);
+                return RedrawAnnotative(dimension, database);
             }
 
             DxfDimStyleTableRecord data = dimension.GetDimstyleData();
@@ -42,6 +42,12 @@ namespace OpenCAD2D
             if (picture == null)
             {
                 return false;
+            }
+
+            if (database != null)
+            {
+                OwnPicture(database, dimension);
+                block = dimension.DimBlock;
             }
 
             foreach (DxfEntity old in block.ToList())
@@ -71,6 +77,11 @@ namespace OpenCAD2D
         /// </summary>
         private static List<DxfEntity> Picture(DxfDimension dimension, DxfDimStyleTableRecord style, double textHeight)
         {
+            if (!IsFinitePoint(dimension.TextPosition) || !IsFiniteNumber(dimension.TextRotation))
+            {
+                return null;
+            }
+
             List<DxfEntity> picture = KindPicture(dimension, style, textHeight);
 
             if (picture == null)
@@ -206,6 +217,13 @@ namespace OpenCAD2D
             }
         }
 
+        private static bool IsFiniteNumber(double value) => !double.IsNaN(value) && !double.IsInfinity(value);
+
+        private static bool IsFinitePoint(GeoPoint3 point) =>
+            IsFiniteNumber(point.X) && IsFiniteNumber(point.Y) && IsFiniteNumber(point.Z);
+
+        private static bool IsFiniteSpan(GeoPoint2 a, GeoPoint2 b) => IsFiniteNumber((b - a).Length);
+
         private static List<DxfEntity> LinearPicture(
             DxfDimension dimension,
             DxfDimStyleTableRecord style,
@@ -216,15 +234,28 @@ namespace OpenCAD2D
             double angle
         )
         {
-            var along = new GeoVector2(Math.Cos(angle), Math.Sin(angle));
-            double measured = Math.Abs((p2 - p1).X * along.X + (p2 - p1).Y * along.Y);
-
-            if (measured <= 1E-12)
+            if (
+                !IsFinitePoint(P3(p1))
+                || !IsFinitePoint(P3(p2))
+                || !IsFinitePoint(P3(onLine))
+                || !IsFiniteNumber(angle)
+                || !IsFiniteSpan(p1, p2)
+                || !IsFiniteSpan(p1, onLine)
+                || !IsFiniteSpan(p2, onLine)
+            )
             {
                 return null;
             }
 
+            var along = new GeoVector2(Math.Cos(angle), Math.Sin(angle));
+            double measured = Math.Abs((p2 - p1).X * along.X + (p2 - p1).Y * along.Y);
             double oblique = ObliqueOf(dimension);
+
+            if (!IsFiniteNumber(oblique))
+            {
+                return null;
+            }
+
             GeoPoint2 q1 = Foot(p1, onLine, along, oblique);
             GeoPoint2 q2 = Foot(p2, onLine, along, oblique);
             string words = Formatted(dimension, measured, string.Empty);
@@ -244,7 +275,8 @@ namespace OpenCAD2D
                 jog.HasValue ? JogHeight(dimension, style, textHeight) : 0.0,
                 dimension.TextRotation != 0.0 ? Turned(dimension.TextRotation) : (double?)null,
                 dimension.FlipFirstArrow,
-                dimension.FlipSecondArrow
+                dimension.FlipSecondArrow,
+                angle
             );
         }
 
@@ -353,15 +385,24 @@ namespace OpenCAD2D
             bool diameter
         )
         {
-            double radius = (chord - center).Length;
-
-            if (radius <= 1E-12)
+            if (
+                !IsFinitePoint(P3(center))
+                || !IsFinitePoint(P3(chord))
+                || !IsFiniteSpan(center, chord)
+                || !IsFiniteSpan(center, P2(dimension.TextPosition))
+            )
             {
                 return null;
             }
 
-            GeoVector2 outward = (chord - center) / radius;
+            double radius = (chord - center).Length;
             DxfMText words = dimension.DimBlock.OfType<DxfMText>().FirstOrDefault();
+            GeoVector2 toward =
+                radius > 1E-12 ? chord - center
+                : (P2(dimension.TextPosition) - center).Length > 1E-12 ? P2(dimension.TextPosition) - center
+                : words != null && (P2(words.Location) - center).Length > 1E-12 ? P2(words.Location) - center
+                : new GeoVector2(1.0, 0.0);
+            GeoVector2 outward = toward / toward.Length;
             // Words at their default place with a leader of nought, as AutoCAD 2021 writes a radius or a diameter the fit or the
             // room next to the rim put them in (36 and 35), are laid out afresh as for a point on the rim.
             double leader =
@@ -390,7 +431,8 @@ namespace OpenCAD2D
                 diameter,
                 Formatted(dimension, diameter ? 2.0 * radius : radius, diameter ? "%%c" : "R"),
                 !dimension.UsingDefaultTextPosition,
-                free
+                free,
+                outward
             );
         }
 
@@ -405,6 +447,15 @@ namespace OpenCAD2D
             GeoPoint2 location
         )
         {
+            if (
+                !IsFinitePoint(P3(vertex))
+                || !IsFinitePoint(P3(location))
+                || !IsFiniteSpan(vertex, location)
+                || points.Any(p => !IsFinitePoint(P3(p)) || !IsFiniteSpan(vertex, p))
+            )
+            {
+                return null;
+            }
             var rays = new GeoVector2[2];
             var near = new double[2];
             var far = new double[2];

@@ -6,6 +6,7 @@ using System.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using ModelContextProtocol.Server;
+using OpenCAD2D.Remote;
 
 namespace OpenCAD2D.Mcp
 {
@@ -29,17 +30,6 @@ namespace OpenCAD2D.Mcp
             return colors;
         }
 
-        /// <summary>The entities of a layout that pass a filter, in the order the layout draws them.</summary>
-        private static List<EntityRef> Filtered(IDrawingBackend drawing, string space, EntityFilter filter)
-        {
-            Dictionary<string, int> colors = filter.NeedsLayerColors ? LayerColors(drawing) : null;
-            HashSet<string> inside = filter.HasBox ? filter.HandlesInBox(drawing.Bounds(space)) : null;
-            return drawing
-                .Entities(space)
-                .Where(e => filter.Matches(e, colors) && (inside == null || inside.Contains(e.Handle)))
-                .ToList();
-        }
-
         private static string Handle(string handle)
         {
             string trimmed = handle?.Trim();
@@ -54,6 +44,47 @@ namespace OpenCAD2D.Mcp
                     "The drawing " + drawing.Name + " has no object " + wanted + ": query_entities lists the handles."
                 );
         }
+
+        /// <summary>A request for the page of a layout the filters let through, from the page numbers a tool takes.</summary>
+        private static CadRemoteFindRequest Request(
+            string space,
+            string[] kinds,
+            string[] layers,
+            int[] colors,
+            string[] linetypes,
+            double[] box,
+            int page,
+            int pageSize
+        )
+        {
+            CheckPage(page, pageSize);
+            var request = new CadRemoteFindRequest
+            {
+                Layout = space,
+                Kinds = kinds,
+                Layers = layers,
+                Colors = colors,
+                Linetypes = linetypes,
+                Box = box,
+                Skip = (int)Math.Min((long)(page - 1) * pageSize, int.MaxValue),
+                Take = pageSize,
+            };
+            CadEntityQuery.Check(request);
+            return request;
+        }
+
+        /// <summary>Fills the numbers of the page into an answer, for a page the app or the file cut itself.</summary>
+        private static void Paged(PagedResult result, int total, int page, int pageSize)
+        {
+            result.Total = total;
+            result.Page = page;
+            result.PageSize = pageSize;
+            result.Pages = (total + pageSize - 1) / pageSize;
+        }
+
+        /// <summary>How many entities a layout has.</summary>
+        internal static int CountOf(IDrawingBackend drawing, string space) =>
+            Q(drawing).Find(new CadRemoteFindRequest { Layout = space }).Total;
 
         /// <summary>The boxes of some handles by handle, each <c>[minX, minY, maxX, maxY]</c>.</summary>
         private static Dictionary<string, double[]> DrawnBoxes(IDrawingBackend drawing, IEnumerable<string> handles)
@@ -72,43 +103,6 @@ namespace OpenCAD2D.Mcp
             }
 
             return byHandle;
-        }
-
-        private static string GroupKey(string groupBy, EntityRef item, IReadOnlyDictionary<string, int> layerColors)
-        {
-            switch (groupBy)
-            {
-                case "kind":
-                    return item.Entity.DxfName;
-                case "layer":
-                    return item.Entity.Layer;
-                case "block":
-                    return item.Entity is DxfBlockReference insert ? insert.Name : null;
-                case "color":
-                    return EntityFilter.ColorKey(item.Entity, layerColors);
-                default:
-                    return "all";
-            }
-        }
-
-        /// <summary>Orders group keys: whole numbers (colour indexes) by value, the rest by text without regard to case, then by text.</summary>
-        private static int KeyOrder(string a, string b)
-        {
-            bool aNumber = int.TryParse(a, NumberStyles.Integer, CultureInfo.InvariantCulture, out int x);
-            bool bNumber = int.TryParse(b, NumberStyles.Integer, CultureInfo.InvariantCulture, out int y);
-
-            if (aNumber && bNumber)
-            {
-                return x.CompareTo(y);
-            }
-
-            if (aNumber != bNumber)
-            {
-                return aNumber ? -1 : 1;
-            }
-
-            int byCase = string.Compare(a, b, StringComparison.OrdinalIgnoreCase);
-            return byCase != 0 ? byCase : string.CompareOrdinal(a, b);
         }
 
         private static string CheckGroup(string groupBy, bool allowNone)
@@ -141,7 +135,7 @@ namespace OpenCAD2D.Mcp
                     Handle = item.Handle,
                     Kind = entity.DxfName,
                     Layer = entity.Layer,
-                    Color = EntityFilter.ColorAsSet(entity),
+                    Color = EntityDescriber.ColorAsSet(entity),
                     Linetype = entity.Linetype ?? "ByLayer",
                     LineWeight = (int)entity.LineWeight,
                     LinetypeScale = EntityDescriber.R(entity.LinetypeScale),
@@ -178,30 +172,23 @@ namespace OpenCAD2D.Mcp
         ) => _session.Run("count_entities", false, drawing =>
             {
                 string by = CheckGroup(group_by, false);
-                EntityFilter filter = EntityFilter.Of(kinds, layers, colors, linetypes, box);
-                List<EntityRef> kept = Filtered(drawing, Layout(drawing, layout), filter);
-                Dictionary<string, int> layerColors = by == "color" ? LayerColors(drawing) : null;
-                var counts = new Dictionary<string, int>(StringComparer.Ordinal);
-                int total = 0;
-
-                foreach (EntityRef item in kept)
-                {
-                    string key = GroupKey(by, item, layerColors);
-
-                    if (key == null)
-                    {
-                        continue;
-                    }
-
-                    counts[key] = counts.TryGetValue(key, out int n) ? n + 1 : 1;
-                    total++;
-                }
-
-                List<string> keys = counts.Keys.ToList();
-                keys.Sort(KeyOrder);
-                var result = new CountResult { GroupBy = by, Entities = total };
-                result.Groups = Page(keys, page, page_size, result)
-                    .Select(k => new CountRow { Key = k, Count = counts[k] })
+                CadRemoteFindRequest request = Request(
+                    Layout(drawing, layout),
+                    kinds,
+                    layers,
+                    colors,
+                    linetypes,
+                    box,
+                    page,
+                    page_size
+                );
+                request.GroupBy = by;
+                request.Skip = 0;
+                request.Take = 0;
+                IReadOnlyList<CadRemoteFindGroup> groups = Q(drawing).Find(request).Groups;
+                var result = new CountResult { GroupBy = by, Entities = groups.Sum(g => g.Count) };
+                result.Groups = Page(groups, page, page_size, result)
+                    .Select(g => new CountRow { Key = g.Key, Count = g.Count })
                     .ToList();
                 return result;
             });
@@ -232,52 +219,37 @@ namespace OpenCAD2D.Mcp
                 }
 
                 string by = CheckGroup(group_by, true);
-                EntityFilter filter = EntityFilter.Of(kinds, layers, colors, linetypes, box);
-                List<EntityRef> kept = Filtered(drawing, Layout(drawing, layout), filter);
-                Dictionary<string, int> layerColors = by == "color" ? LayerColors(drawing) : null;
-                var groups = new Dictionary<string, List<double?>>(StringComparer.Ordinal);
-                int total = 0;
-
-                foreach (EntityRef item in kept)
-                {
-                    string key = by == "none" ? "all" : GroupKey(by, item, layerColors);
-
-                    if (key == null)
-                    {
-                        continue;
-                    }
-
-                    if (!groups.TryGetValue(key, out List<double?> values))
-                    {
-                        groups[key] = values = new List<double?>();
-                    }
-
-                    values.Add(what == "length" ? EntityMeasure.Length(item.Entity) : EntityMeasure.Area(item.Entity));
-                    total++;
-                }
-
-                List<string> keys = groups.Keys.ToList();
-                keys.Sort(KeyOrder);
+                CadRemoteFindRequest request = Request(
+                    Layout(drawing, layout),
+                    kinds,
+                    layers,
+                    colors,
+                    linetypes,
+                    box,
+                    page,
+                    page_size
+                );
+                request.GroupBy = by == "none" ? null : by;
+                request.Measure = what;
+                request.Skip = 0;
+                request.Take = 0;
+                IReadOnlyList<CadRemoteFindGroup> groups = Q(drawing).Find(request).Groups;
                 var result = new AggregateResult
                 {
                     Measure = what,
                     GroupBy = by,
-                    Entities = total,
+                    Entities = groups.Sum(g => g.Count + g.Skipped),
                 };
-                result.Groups = Page(keys, page, page_size, result)
-                    .Select(k =>
+                result.Groups = Page(groups, page, page_size, result)
+                    .Select(g => new AggregateRow
                     {
-                        List<double> have = groups[k].Where(v => v.HasValue).Select(v => v.Value).ToList();
-                        return new AggregateRow
-                        {
-                            Key = k,
-                            Count = have.Count,
-                            Skipped = groups[k].Count - have.Count,
-                            Sum = EntityDescriber.R(have.Sum()),
-                            Min = have.Count == 0 ? 0.0 : EntityDescriber.R(have.Min()),
-                            Max = have.Count == 0 ? 0.0 : EntityDescriber.R(have.Max()),
-                            Average = have.Count == 0 ? 0.0 : EntityDescriber.R(have.Sum() / have.Count),
-                        };
+                        Key = g.Key,
+                        Count = g.Count,
+                        Skipped = g.Skipped,
+                        Sum = EntityDescriber.R(g.Sum),
+                        Min = g.Count == 0 ? 0.0 : EntityDescriber.R(g.Min),
+                        Max = g.Count == 0 ? 0.0 : EntityDescriber.R(g.Max),
+                        Average = g.Count == 0 ? 0.0 : EntityDescriber.R(g.Sum / g.Count),
                     })
                     .ToList();
                 return result;
@@ -298,118 +270,45 @@ namespace OpenCAD2D.Mcp
             [Description("The rows of a page, 1 to 500.")] int page_size = DefaultPageSize
         ) => _session.Run("get_texts", false, drawing =>
             {
-                EntityFilter filter = EntityFilter.Of(null, layers, null, null, box);
-                HashSet<string> wantedStyles = Set(styles);
-                var rows = new List<TextRow>();
-
-                foreach (EntityRef item in Filtered(drawing, Layout(drawing, layout), filter))
-                {
-                    foreach (TextRow row in TextRows(item))
-                    {
-                        if (
-                            (wantedStyles == null || (row.Style != null && wantedStyles.Contains(row.Style)))
-                            && (
-                                string.IsNullOrEmpty(contains)
-                                || (row.Text ?? string.Empty).IndexOf(contains, StringComparison.OrdinalIgnoreCase) >= 0
-                            )
-                        )
-                        {
-                            rows.Add(row);
-                        }
-                    }
-                }
-
-                var result = new TextsResult();
-                List<TextRow> shown = Page(rows, page, page_size, result);
-                Dictionary<string, double[]> boxes = DrawnBoxes(
-                    drawing,
-                    shown.Where(r => r.Kind != "ATTRIB").Select(r => r.Handle)
+                CadRemoteFindRequest request = Request(
+                    Layout(drawing, layout),
+                    null,
+                    layers,
+                    null,
+                    null,
+                    box,
+                    page,
+                    page_size
                 );
-
-                foreach (TextRow row in shown)
-                {
-                    row.Box =
-                        row.Kind != "ATTRIB" && boxes.TryGetValue(row.Handle, out double[] corners) ? corners : null;
-                }
-
-                result.Texts = shown;
+                request.Rows = "texts";
+                request.Styles = styles;
+                request.Contains = contains;
+                request.WithBoxes = true;
+                request.WithObjects = true;
+                CadRemoteFindResult found = Q(drawing).Find(request);
+                var result = new TextsResult();
+                Paged(result, found.Total, page, page_size);
+                result.Texts = found.Rows.Where(r => r.Object != null).Select(r => TextRowOf(r)).ToList();
                 return result;
             });
 
-        private static IEnumerable<TextRow> TextRows(EntityRef item)
+        /// <summary>The row of get_texts a row of a find is: the word of its entity, the numbers to 0.0001, the box of what is not an attribute.</summary>
+        private static TextRow TextRowOf(CadRemoteFindRow found)
         {
-            DxfEntity entity = item.Entity;
-
-            switch (entity)
+            CadTextPart part = CadEntityQuery.TextParts(found.Object).ElementAt(found.RowIndex);
+            return new TextRow
             {
-                case DxfAttributeDefinition _:
-                    yield break;
-                case DxfDBText text:
-                    yield return new TextRow
-                    {
-                        Handle = item.Handle,
-                        Kind = entity.DxfName,
-                        Layer = entity.Layer,
-                        Text = text.TextString,
-                        At = new[] { EntityDescriber.R(text.Position.X), EntityDescriber.R(text.Position.Y) },
-                        Height = EntityDescriber.R(text.Height),
-                        Rotation = EntityDescriber.R(text.Rotation * 180.0 / Math.PI),
-                        Style = text.TextStyleName,
-                    };
-                    break;
-                case DxfMText mtext:
-                    yield return new TextRow
-                    {
-                        Handle = item.Handle,
-                        Kind = entity.DxfName,
-                        Layer = entity.Layer,
-                        Text = mtext.Text,
-                        At = new[] { EntityDescriber.R(mtext.Location.X), EntityDescriber.R(mtext.Location.Y) },
-                        Height = EntityDescriber.R(mtext.TextHeight),
-                        Rotation = EntityDescriber.R(mtext.Rotation * 180.0 / Math.PI),
-                        Style = mtext.TextStyleName,
-                    };
-                    break;
-                case DxfMLeader mleader when mleader.ContentType == DxfContentType.MTextContent:
-                    yield return new TextRow
-                    {
-                        Handle = item.Handle,
-                        Kind = entity.DxfName,
-                        Layer = entity.Layer,
-                        Text = mleader.MText.Text,
-                        At = new[]
-                        {
-                            EntityDescriber.R(mleader.TextLocation.X),
-                            EntityDescriber.R(mleader.TextLocation.Y),
-                        },
-                        Height = EntityDescriber.R(mleader.TextHeight),
-                        Rotation = EntityDescriber.R(mleader.MText.Rotation * 180.0 / Math.PI),
-                        Style = mleader.MText.TextStyleName,
-                    };
-                    break;
-                case DxfBlockReference insert:
-                    foreach (DxfAttributeReference attribute in EntityDetails.Attributes(insert))
-                    {
-                        yield return new TextRow
-                        {
-                            Handle = item.Handle,
-                            Kind = "ATTRIB",
-                            Layer = attribute.Layer,
-                            Text = attribute.TextString,
-                            At = new[]
-                            {
-                                EntityDescriber.R(attribute.Position.X),
-                                EntityDescriber.R(attribute.Position.Y),
-                            },
-                            Height = EntityDescriber.R(attribute.Height),
-                            Rotation = EntityDescriber.R(attribute.Rotation * 180.0 / Math.PI),
-                            Style = attribute.TextStyleName,
-                            Tag = attribute.Tag,
-                        };
-                    }
-
-                    break;
-            }
+                Handle = found.Handle,
+                Kind = part.Kind,
+                Layer = part.Layer,
+                Text = part.Text,
+                At = new[] { EntityDescriber.R(part.X), EntityDescriber.R(part.Y) },
+                Height = EntityDescriber.R(part.Height),
+                Rotation = EntityDescriber.R(part.Rotation * 180.0 / Math.PI),
+                Style = part.Style,
+                Tag = part.Tag,
+                Box = part.Kind == "ATTRIB" ? null : Rounded(found.Box),
+            };
         }
 
         [McpServerTool(
@@ -436,46 +335,33 @@ namespace OpenCAD2D.Mcp
             [Description("The rows of a page, 1 to 500.")] int page_size = DefaultPageSize
         ) => _session.Run("get_dimensions", false, drawing =>
             {
-                EntityFilter filter = EntityFilter.Of(new[] { "DIMENSION" }, layers, null, null, box);
-                HashSet<string> wantedTypes =
-                    types == null || types.Length == 0
-                        ? null
-                        : new HashSet<string>(
-                            types.Select(t =>
-                                t.Trim().EndsWith("Dimension", StringComparison.OrdinalIgnoreCase)
-                                || t.Trim().EndsWith("Dimension2", StringComparison.OrdinalIgnoreCase)
-                                    ? t.Trim()
-                                    : t.Trim() + "Dimension"
-                            ),
-                            StringComparer.OrdinalIgnoreCase
-                        );
-                HashSet<string> wantedStyles = Set(styles);
-                List<EntityRef> kept = Filtered(drawing, Layout(drawing, layout), filter)
-                    .Where(e => e.Entity is DxfDimension)
-                    .Where(e =>
-                        wantedTypes == null
-                        || wantedTypes.Any(t =>
-                            EntityDetails
-                                .TypeOf((DxfDimension)e.Entity)
-                                .StartsWith(t, StringComparison.OrdinalIgnoreCase)
-                        )
-                    )
-                    .Where(e =>
-                        wantedStyles == null
-                        || wantedStyles.Contains(((DxfDimension)e.Entity).DimensionStyleName ?? string.Empty)
-                    )
-                    .ToList();
+                CadRemoteFindRequest request = Request(
+                    Layout(drawing, layout),
+                    new[] { "DIMENSION" },
+                    layers,
+                    null,
+                    null,
+                    box,
+                    page,
+                    page_size
+                );
+                request.Rows = "dimensions";
+                request.Types = types;
+                request.Styles = styles;
+                request.WithBoxes = true;
+                request.WithObjects = true;
+                CadRemoteFindResult found = Q(drawing).Find(request);
                 var result = new DimensionsResult();
-                List<EntityRef> shown = Page(kept, page, page_size, result);
-                Dictionary<string, double[]> boxes = DrawnBoxes(drawing, shown.Select(e => e.Handle));
-                result.Dimensions = shown
-                    .Select(e =>
+                Paged(result, found.Total, page, page_size);
+                result.Dimensions = found
+                    .Rows.Where(r => r.Object != null)
+                    .Select(r =>
                     {
-                        var dimension = (DxfDimension)e.Entity;
+                        var dimension = (DxfDimension)r.Object;
                         bool angular = EntityDetails.IsAngular(dimension);
                         return new DimensionRow
                         {
-                            Handle = e.Handle,
+                            Handle = r.Handle,
                             Layer = dimension.Layer,
                             Type = EntityDetails.TypeOf(dimension),
                             Style = dimension.DimensionStyleName,
@@ -491,7 +377,7 @@ namespace OpenCAD2D.Mcp
                                 EntityDescriber.R(dimension.TextPosition.X),
                                 EntityDescriber.R(dimension.TextPosition.Y),
                             },
-                            Box = boxes.TryGetValue(e.Handle, out double[] corners) ? corners : null,
+                            Box = Rounded(r.Box),
                         };
                     })
                     .ToList();
@@ -536,13 +422,51 @@ namespace OpenCAD2D.Mcp
                 }
 
                 string space = Layout(drawing, layout);
-                EntityFilter filter = EntityFilter.Of(kinds, layers, colors, linetypes, null);
-                IReadOnlyList<string> handles = HandlesOf(drawing, how, points, space);
-                List<EntityRef> items = ItemsOf(drawing, handles, space, how);
-                Dictionary<string, int> layerColors = filter.NeedsLayerColors ? LayerColors(drawing) : null;
-                List<string> kept = items.Where(i => filter.Matches(i, layerColors)).Select(i => i.Handle).ToList();
+                CadRemoteFindRequest request = Request(space, kinds, layers, colors, linetypes, null, page, page_size);
                 var result = new SelectResult { Mode = how };
-                result.Handles = Page(kept, page, page_size, result);
+                CadRemoteFindResult found;
+
+                if (how == "all")
+                {
+                    request.Selectable = true;
+                    found = Q(drawing).Find(request);
+                }
+                else
+                {
+                    IReadOnlyList<string> handles = HandlesOf(drawing, how, points, space);
+
+                    if (handles.Count == 0)
+                    {
+                        found = new CadRemoteFindResult(
+                            0,
+                            space,
+                            new CadRemoteFindGroup[0],
+                            new CadRemoteFindRow[0],
+                            null
+                        );
+                    }
+                    else if (how == "previous")
+                    {
+                        // What is selected can be in any layout, in the order of its handles: the entities are read and queried here.
+                        found = CadEntityQuery.Run(
+                            request,
+                            space,
+                            Q(drawing).FindAll(handles).Select(e => new CadQueryItem(e.Handle, e.Entity)).ToList(),
+                            () => LayerColors(drawing),
+                            () => null,
+                            ignored => null,
+                            null
+                        );
+                    }
+                    else
+                    {
+                        request.Handles = handles;
+                        found = Q(drawing).Find(request);
+                    }
+                }
+
+                Paged(result, found.Total, page, page_size);
+                result.Handles = found.Rows.Select(r => r.Handle).ToList();
                 return result;
             });
 
@@ -555,15 +479,6 @@ namespace OpenCAD2D.Mcp
         )
         {
             IQueryBackend query = Q(drawing);
-
-            if (how == "all")
-            {
-                return drawing
-                    .Entities(space)
-                    .Where(e => !(e.Entity is DxfViewport viewport && viewport.Number == 1))
-                    .Select(e => e.Handle)
-                    .ToList();
-            }
 
             if (how == "previous")
             {
@@ -612,35 +527,6 @@ namespace OpenCAD2D.Mcp
             }
         }
 
-        /// <summary>The entities of some handles, in the order of the handles; one the drawing does not have is left out.</summary>
-        private static List<EntityRef> ItemsOf(
-            IDrawingBackend drawing,
-            IReadOnlyList<string> handles,
-            string space,
-            string how
-        )
-        {
-            if (how == "all")
-            {
-                return drawing.Entities(space).Where(e => handles.Contains(e.Handle)).ToList();
-            }
-
-            if (handles.Count == 0)
-            {
-                return new List<EntityRef>();
-            }
-
-            if (how == "previous")
-            {
-                return Q(drawing).FindAll(handles).ToList();
-            }
-
-            var wanted = new HashSet<string>(handles, StringComparer.OrdinalIgnoreCase);
-            return drawing.Entities(space).Where(e => wanted.Contains(e.Handle)).ToList();
-        }
-
-        private static readonly string[] SimilarKeys = { "kind", "layer", "color", "linetype", "text_style", "block" };
-
         [McpServerTool(
             Name = "select_similar",
             ReadOnly = true,
@@ -670,80 +556,32 @@ namespace OpenCAD2D.Mcp
 
                 foreach (string key in keys)
                 {
-                    if (!SimilarKeys.Contains(key))
+                    if (!CadEntityQuery.SimilarKeys.Contains(key))
                     {
-                        throw new ArgumentException("match is any of " + string.Join(", ", SimilarKeys) + ".");
+                        throw new ArgumentException(
+                            "match is any of " + string.Join(", ", CadEntityQuery.SimilarKeys) + "."
+                        );
                     }
                 }
 
-                string space = string.IsNullOrWhiteSpace(layout)
-                    ? SpaceOf(drawing, source.Handle)
-                    : Layout(drawing, layout);
-                Dictionary<string, int> colors = keys.Contains("color") ? LayerColors(drawing) : null;
-                List<string> found = drawing
-                    .Entities(space)
-                    .Where(e => keys.All(k => Same(k, source, e, colors)))
-                    .Select(e => e.Handle)
-                    .ToList();
+                // No layout given: the layout the entity is in, which the app or the file finds out itself.
+                CadRemoteFindRequest request = Request(
+                    string.IsNullOrWhiteSpace(layout) ? null : Layout(drawing, layout),
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    page,
+                    page_size
+                );
+                request.Like = source.Handle;
+                request.Match = keys;
+                CadRemoteFindResult found = Q(drawing).Find(request);
                 var result = new SelectResult { Mode = "similar" };
-                result.Handles = Page(found, page, page_size, result);
+                Paged(result, found.Total, page, page_size);
+                result.Handles = found.Rows.Select(r => r.Handle).ToList();
                 return result;
             });
-
-        /// <summary>The layout whose block holds an entity: model space unless a layout does.</summary>
-        private static string SpaceOf(IDrawingBackend drawing, string handle)
-        {
-            foreach (
-                string space in drawing
-                    .Layouts.Where(l => !string.Equals(l, "Model", StringComparison.OrdinalIgnoreCase))
-                    .Prepend("Model")
-            )
-            {
-                if (
-                    drawing
-                        .Entities(space)
-                        .Any(e => string.Equals(e.Handle, handle, StringComparison.OrdinalIgnoreCase))
-                )
-                {
-                    return space;
-                }
-            }
-
-            return "Model";
-        }
-
-        private static bool Same(string key, EntityRef a, EntityRef b, IReadOnlyDictionary<string, int> layerColors)
-        {
-            DxfEntity x = a.Entity;
-            DxfEntity y = b.Entity;
-
-            switch (key)
-            {
-                case "kind":
-                    return x.DxfName == y.DxfName;
-                case "layer":
-                    return string.Equals(x.Layer, y.Layer, StringComparison.OrdinalIgnoreCase);
-                case "color":
-                    return EntityFilter.ColorKey(x, layerColors) == EntityFilter.ColorKey(y, layerColors);
-                case "linetype":
-                    return string.Equals(
-                        x.Linetype ?? "ByLayer",
-                        y.Linetype ?? "ByLayer",
-                        StringComparison.OrdinalIgnoreCase
-                    );
-                case "text_style":
-                    return StyleOf(x) != null
-                        && string.Equals(StyleOf(x), StyleOf(y), StringComparison.OrdinalIgnoreCase);
-                default:
-                    return x is DxfBlockReference p
-                        && y is DxfBlockReference q
-                        && string.Equals(p.Name, q.Name, StringComparison.OrdinalIgnoreCase);
-            }
-        }
-
-        private static string StyleOf(DxfEntity entity) =>
-            entity is DxfDBText text ? text.TextStyleName
-            : entity is DxfMText mtext ? mtext.TextStyleName
-            : null;
     }
 }

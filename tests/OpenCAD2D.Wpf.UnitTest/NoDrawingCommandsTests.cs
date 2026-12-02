@@ -1,0 +1,320 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using OpenCAD2D.SheetSets;
+using Xunit;
+
+namespace OpenCAD2D.Wpf.UnitTest
+{
+    /// <summary>
+    /// RECOVER, DRAWINGRECOVERY, NEWSHEETSET and OPENSHEETSET with no drawing open (typed on the command line and chosen
+    /// from the application menu), matching AutoCAD 2021's zero-document behaviour, while keeping open-drawing behaviour
+    /// unchanged.
+    /// </summary>
+    public sealed class NoDrawingCommandsTests : IDisposable
+    {
+        private readonly TestFolder _folder = new TestFolder();
+
+        public void Dispose() => _folder.Dispose();
+
+        private MainViewModel EmptyModel() =>
+            new MainViewModel { SettingsPath = Path.Combine(_folder.FullPath, "settings", "settings.json") };
+
+        private string DamagedRoom(string name = "room.dxf")
+        {
+            string text = TestFiles.Room(out _, out _).ToText();
+            int line = text.IndexOf("100\nAcDbLine\n", StringComparison.Ordinal);
+            return _folder.WriteText(name, text.Insert(line, "not a code\n"));
+        }
+
+        private string MakeSheetSet(string name = "Tower")
+        {
+            string dir = Path.Combine(_folder.FullPath, "sets");
+            Directory.CreateDirectory(dir);
+            string dst = Path.Combine(dir, name + ".dst");
+            CadSheetSetFile.Create(dst, name, null);
+            return dst;
+        }
+
+        [Fact]
+        public void Recover_TypedWithNoDrawingOpen_PicksFileRecoversAndOpensAsFirstDocument()
+        {
+            string damaged = DamagedRoom();
+            MainViewModel model = EmptyModel();
+            CadGetFileRequest seen = null;
+            model.AskGetFile = request =>
+            {
+                seen = request;
+                return damaged;
+            };
+
+            model.Execute("RECOVER");
+
+            Assert.NotNull(seen);
+            Assert.Equal("Select File", seen.Title);
+            Assert.Equal("dwg;dxf", seen.Extension);
+            Assert.Equal(4, seen.Flags);
+            Assert.True(model.HasDocument);
+            Assert.Equal("room.dxf (recovered)", model.Document.Title);
+            Assert.False(model.Document.HasFile);
+            Assert.Equal(3, model.Document.EntityCount);
+            Assert.Contains("Command: RECOVER", model.History);
+            Assert.DoesNotContain(model.History, l => l.Contains("No drawing is open"));
+            Assert.Contains(model.History, l => l.Contains("not a group code"));
+        }
+
+        [Fact]
+        public void Recover_FromAppMenuDrawingUtilitiesWithNoDrawingOpen_IsEnabledAndOpensRecoveredDocument()
+        {
+            string damaged = DamagedRoom("wall.dxf");
+            MainViewModel model = EmptyModel();
+            model.AskGetFile = _ => damaged;
+
+            AppMenuViewModel menu = model.CreateAppMenu();
+            AppMenuItemViewModel utilities = menu.Items.Single(i => i.Key == "utilities");
+            Assert.True(utilities.IsEnabled);
+
+            AppMenuItemViewModel recover = utilities.Items.Single(i => i.Name == "Recover");
+            Assert.True(recover.IsEnabled);
+
+            // Per-drawing utilities remain disabled with no drawing open.
+            foreach (string disabled in new[] { "Drawing Properties", "Units", "Audit", "Status", "Purge" })
+            {
+                Assert.False(utilities.Items.Single(i => i.Name == disabled).IsEnabled);
+            }
+
+            menu.Choose(recover);
+
+            Assert.True(model.HasDocument);
+            Assert.Equal("wall.dxf (recovered)", model.Document.Title);
+            Assert.Contains("Command: RECOVER", model.History);
+        }
+
+        [Fact]
+        public void Recover_CancelledOrUnrecoverableWithNoDrawingOpen_LeavesNoDocumentOpen()
+        {
+            MainViewModel cancelled = EmptyModel();
+            cancelled.AskGetFile = _ => null;
+            cancelled.Execute("RECOVER");
+            Assert.False(cancelled.HasDocument);
+            Assert.Contains("Command: RECOVER", cancelled.History);
+
+            string garbage = _folder.WriteText("garbage.dxf", "not a dxf file at all\n");
+            MainViewModel bad = EmptyModel();
+            bad.AskGetFile = _ => garbage;
+            bad.Execute("RECOVER");
+            Assert.False(bad.HasDocument);
+            Assert.Contains(bad.History, l => l.StartsWith("Nothing could be recovered", StringComparison.Ordinal));
+        }
+
+        [Fact]
+        public void DrawingRecovery_TypedAndFromAppMenuWithNoDrawingOpen_ShowsRecoveryPalette()
+        {
+            MainViewModel model = EmptyModel();
+            DrawingRecoveryViewModel shown = null;
+            model.ShowDrawingRecovery = palette => shown = palette;
+
+            model.Execute("DRAWINGRECOVERY");
+            Assert.NotNull(shown);
+            Assert.Contains("Command: DRAWINGRECOVERY", model.History);
+            Assert.DoesNotContain(model.History, l => l.Contains("No drawing is open"));
+
+            MainViewModel fromMenu = EmptyModel();
+            DrawingRecoveryViewModel menuPalette = null;
+            fromMenu.ShowDrawingRecovery = palette => menuPalette = palette;
+
+            AppMenuViewModel menu = fromMenu.CreateAppMenu();
+            AppMenuItemViewModel utilities = menu.Items.Single(i => i.Key == "utilities");
+            AppMenuItemViewModel drm = utilities.Items.Single(i => i.Name == "Open the Drawing Recovery Manager");
+            Assert.True(utilities.IsEnabled);
+            Assert.True(drm.IsEnabled);
+
+            menu.Choose(drm);
+
+            Assert.NotNull(menuPalette);
+            Assert.Contains("Command: DRAWINGRECOVERY", fromMenu.History);
+        }
+
+        [Fact]
+        public void NewSheetSet_TypedAndFromAppMenuWithNoDrawingOpen_RunsWizard()
+        {
+            MainViewModel typed = EmptyModel();
+            int typedShown = 0;
+            typed.ShowNewSheetSet = wizard => typedShown++;
+
+            typed.Execute("NEWSHEETSET");
+
+            Assert.Equal(1, typedShown);
+            Assert.Contains("Command: NEWSHEETSET", typed.History);
+            Assert.DoesNotContain(typed.History, l => l.Contains("No drawing is open"));
+
+            MainViewModel fromMenu = EmptyModel();
+            int menuShown = 0;
+            fromMenu.ShowNewSheetSet = wizard => menuShown++;
+
+            AppMenuViewModel menu = fromMenu.CreateAppMenu();
+            AppMenuItemViewModel newSheetSet = menu
+                .Items.Single(i => i.Key == "new")
+                .Items.Single(i => i.Name == "Sheet Set");
+            Assert.True(newSheetSet.IsEnabled);
+
+            menu.Choose(newSheetSet);
+
+            Assert.Equal(1, menuShown);
+            Assert.Contains("Command: NEWSHEETSET", fromMenu.History);
+        }
+
+        [Fact]
+        public void OpenSheetSet_TypedAndFromAppMenuWithNoDrawingOpen_OpensChosenSetInManager()
+        {
+            string dst = MakeSheetSet();
+
+            MainViewModel typed = EmptyModel();
+            int typedManagerShown = 0;
+            typed.ShowSheetSetManager = manager =>
+            {
+                typedManagerShown++;
+                manager.AskOpenFile = () => dst;
+            };
+
+            typed.Execute("OPENSHEETSET");
+
+            Assert.Equal(1, typedManagerShown);
+            Assert.NotNull(typed.SheetSetManager.Current);
+            Assert.Equal(dst, typed.SheetSetManager.Current.Path, ignoreCase: true);
+            Assert.Contains("Command: OPENSHEETSET", typed.History);
+            Assert.DoesNotContain(typed.History, l => l.Contains("No drawing is open"));
+
+            MainViewModel fromMenu = EmptyModel();
+            int menuManagerShown = 0;
+            fromMenu.ShowSheetSetManager = manager =>
+            {
+                menuManagerShown++;
+                manager.AskOpenFile = () => dst;
+            };
+
+            AppMenuViewModel menu = fromMenu.CreateAppMenu();
+            AppMenuItemViewModel openSheetSet = menu
+                .Items.Single(i => i.Key == "open")
+                .Items.Single(i => i.Name == "Sheet Set");
+            Assert.True(openSheetSet.IsEnabled);
+
+            menu.Choose(openSheetSet);
+
+            Assert.Equal(1, menuManagerShown);
+            Assert.NotNull(fromMenu.SheetSetManager.Current);
+            Assert.Equal(dst, fromMenu.SheetSetManager.Current.Path, ignoreCase: true);
+            Assert.Contains("Command: OPENSHEETSET", fromMenu.History);
+        }
+
+        [Fact]
+        public void AllFourCommands_WithDrawingOpen_PreserveExistingBehaviour()
+        {
+            string dst = MakeSheetSet("Bridge");
+            MainViewModel model = EmptyModel();
+            Assert.True(model.Open(_folder.Write("plain.dxf", TestFiles.Room(out _, out _))));
+
+            int wizardShown = 0;
+            int recoveryShown = 0;
+            int managerShown = 0;
+            model.ShowNewSheetSet = _ => wizardShown++;
+            model.ShowDrawingRecovery = _ => recoveryShown++;
+            model.ShowSheetSetManager = manager =>
+            {
+                managerShown++;
+                manager.AskOpenFile = () => dst;
+            };
+
+            model.Execute("DRAWINGRECOVERY");
+            Assert.Equal(1, recoveryShown);
+
+            model.Execute("NEWSHEETSET");
+            Assert.Equal(1, wizardShown);
+
+            model.Execute("OPENSHEETSET");
+            Assert.Equal(1, managerShown);
+            Assert.Equal(dst, model.SheetSetManager.Current.Path, ignoreCase: true);
+
+            // RECOVER with a drawing open still prompts for the file name on the command line.
+            model.Execute("RECOVER");
+            Assert.True(model.IsCommandRunning);
+            Assert.StartsWith("Enter file name to recover", model.Prompt, StringComparison.Ordinal);
+            model.Escape();
+        }
+
+        [Fact]
+        public void StartCommandCommand_WithNoDrawingOpen_CanExecuteRecoverAndRunsIt()
+        {
+            string damaged = DamagedRoom("manage.dxf");
+            MainViewModel model = EmptyModel();
+            model.AskGetFile = _ => damaged;
+
+            Assert.True(model.StartCommandCommand.CanExecute("RECOVER"));
+            model.StartCommandCommand.Execute("RECOVER");
+
+            Assert.True(model.HasDocument);
+            Assert.Equal("manage.dxf (recovered)", model.Document.Title);
+            Assert.Contains("Command: RECOVER", model.History);
+        }
+
+        [Fact]
+        public void Recover_BothWithAndWithoutDrawingOpen_NotifyExtensionsAndRecordRecentFile()
+        {
+            string damagedA = DamagedRoom("first.dxf");
+            string damagedB = DamagedRoom("second.dxf");
+            var extension = new RecordingExtension();
+
+            // 1. Without a drawing open.
+            MainViewModel model = EmptyModel();
+            model.AddExtension(extension);
+            model.AskGetFile = _ => damagedA;
+            model.Execute("RECOVER");
+
+            Assert.Single(extension.Opened, d => d.Title == "first.dxf (recovered)");
+            Assert.Contains(model.RecentDocuments, r =>
+                string.Equals(r.Path, Path.GetFullPath(damagedA), StringComparison.OrdinalIgnoreCase)
+            );
+
+            // 2. With a drawing open (core RECOVER -> ShowRecovered).
+            model.Execute("RECOVER");
+            model.Execute(damagedB);
+
+            Assert.Single(extension.Opened, d => d.Title == "second.dxf (recovered)");
+            Assert.Contains(model.RecentDocuments, r =>
+                string.Equals(r.Path, Path.GetFullPath(damagedB), StringComparison.OrdinalIgnoreCase)
+            );
+        }
+
+        [Fact]
+        public void UnderscorePrefixedRecoverAndMcpConfig_WithNoDrawingOpen_RunNormally()
+        {
+            string app = Path.Combine(_folder.FullPath, "app");
+            Directory.CreateDirectory(app);
+            File.WriteAllText(Path.Combine(app, "OpenCAD2D.Mcp.exe"), string.Empty);
+            string damaged = DamagedRoom("prefixed.dxf");
+
+            var clipboard = new List<string>();
+            MainViewModel model = EmptyModel();
+            model.AppFolder = app;
+            model.WriteClipboardText = clipboard.Add;
+            model.AskGetFile = _ => damaged;
+
+            model.Execute("_MCPCONFIG");
+            Assert.Single(clipboard);
+            Assert.DoesNotContain(model.History, l => l.Contains("No drawing is open"));
+
+            model.Execute("_RECOVER");
+            Assert.True(model.HasDocument);
+            Assert.Equal("prefixed.dxf (recovered)", model.Document.Title);
+            Assert.DoesNotContain(model.History, l => l.Contains("No drawing is open"));
+        }
+
+        private sealed class RecordingExtension : CadWorkspaceExtension
+        {
+            public List<CadDocument> Opened { get; } = new List<CadDocument>();
+
+            public override void DocumentOpened(CadDocument document) => Opened.Add(document);
+        }
+    }
+}

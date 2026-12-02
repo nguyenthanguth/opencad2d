@@ -900,6 +900,8 @@ namespace OpenCAD2D.Wpf
                 _model.AskSaveChanges = document =>
                     CadQuestionWindow.AskSave(Window.GetWindow(this), new[] { document });
                 _model.AskSaveAll = documents => CadQuestionWindow.AskSave(Window.GetWindow(this), documents);
+                _model.AskPublishInProgress = publish =>
+                    CadQuestionWindow.AskPublishInProgress(Window.GetWindow(this), publish);
                 _model.PickColor = dialog => SelectColorWindow.Pick(Window.GetWindow(this), dialog);
                 _model.ShowLinetypeManager = manager => LinetypeManagerWindow.Show(Window.GetWindow(this), manager);
                 _model.ShowHatchSettings = settings => HatchSettingsWindow.Show(Window.GetWindow(this), settings);
@@ -1039,7 +1041,7 @@ namespace OpenCAD2D.Wpf
                 _model.ShowXrefBindRefused = box => XrefBindRefusedWindow.Show(Window.GetWindow(this), box);
                 _model.WatchReferenceFiles = true;
                 _model.ReadClipboardText = CadWindowsClipboard.TryGetText;
-                _model.WriteClipboardText = text => CadWindowsClipboard.TrySetText(text);
+                _model.WriteClipboardText = CadWindowsClipboard.SetText;
                 _model.PropertyChanged += OnModelPropertyChanged;
                 ApplyPanelLayout();
 

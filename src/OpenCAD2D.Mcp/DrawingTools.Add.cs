@@ -5,6 +5,7 @@ using System.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using ModelContextProtocol.Server;
+using OpenCAD2D.Remote;
 
 namespace OpenCAD2D.Mcp
 {
@@ -392,26 +393,65 @@ namespace OpenCAD2D.Mcp
             [Description(LinetypeText)] string linetype = null,
             [Description(LayoutText)] string layout = null
         ) =>
-            Add("add_hatch", layout, drawing =>
-                EntityFactory.Looks(
-                    EntityFactory.Hatch(
-                        HatchLoops(
-                            drawing,
-                            Layout(drawing, layout),
-                            boundary,
-                            bulges,
-                            circle_center,
-                            circle_radius,
-                            handles
+            Add(
+                "add_hatch",
+                layout,
+                drawing =>
+                    EntityFactory.Looks(
+                        EntityFactory.Hatch(
+                            HatchLoops(
+                                drawing,
+                                Layout(drawing, layout),
+                                boundary,
+                                bulges,
+                                circle_center,
+                                circle_radius,
+                                handles
+                            ),
+                            pattern,
+                            scale,
+                            Radians(angle)
                         ),
-                        pattern,
-                        scale,
-                        Radians(angle)
+                        layer,
+                        color,
+                        linetype
                     ),
-                    layer,
-                    color,
-                    linetype
-                )
+                drawing =>
+                {
+                    // Handles alone, in an app that reads them itself: the app makes the hatch from those objects and nothing else of
+                    // the drawing crosses the pipe. A file, an app of an older version and a hatch that also has corners or a circle
+                    // read the objects here, by the same code.
+                    if (
+                        handles == null
+                        || handles.Length == 0
+                        || boundary != null
+                        || bulges != null
+                        || circle_center != null
+                        || circle_radius.HasValue
+                        || !Editing(drawing).MakesInApp("hatchFromHandles")
+                    )
+                    {
+                        return null;
+                    }
+
+                    string space = Layout(drawing, layout);
+                    List<string> given = Handles(handles);
+                    CadHatchOutlines.NotTwice(handles);
+                    IReadOnlyList<string> made = Editing(drawing)
+                        .Make(
+                            "hatchFromHandles",
+                            new CadMakeArgs()
+                                .Set("handles", given.ToArray())
+                                .Set("layout", space)
+                                .Set("pattern", pattern)
+                                .Set("scale", scale)
+                                .Set("angle", angle)
+                                .Set("layer", layer)
+                                .Set("color", color.HasValue ? (double)color.Value : (double?)null)
+                                .Set("linetype", linetype)
+                        );
+                    return new AddedResult { Handle = made.FirstOrDefault(), Kind = "HATCH" };
+                }
             );
 
         /// <summary>The outlines of an <c>add_hatch</c>: the corners given (with their bulges), the circle, and the closed polylines, circles, ellipses and chains of lines and arcs of the drawing.</summary>
@@ -477,7 +517,7 @@ namespace OpenCAD2D.Mcp
                     throw new ArgumentException("A circular outline needs circle_center and circle_radius both.");
                 }
 
-                loops.Add(Circular(Point("circle_center", circleCenter), circleRadius.Value));
+                loops.Add(CadHatchOutlines.Circular(Point("circle_center", circleCenter), circleRadius.Value));
             }
 
             if (handles != null && handles.Length > 0)
@@ -485,118 +525,46 @@ namespace OpenCAD2D.Mcp
                 List<string> given = Handles(handles);
 
                 // Handles() drops a handle that is given again, so the twice is looked for in what was given.
-                string twice = handles
-                    .Where(h => !string.IsNullOrWhiteSpace(h))
-                    .GroupBy(h => h.Trim(), StringComparer.OrdinalIgnoreCase)
-                    .Where(g => g.Count() > 1)
-                    .Select(g => g.Key)
-                    .OrderBy(h => h, StringComparer.Ordinal)
-                    .FirstOrDefault();
+                CadHatchOutlines.NotTwice(handles);
 
-                if (twice != null)
+                // Only the objects of the handles are read, and only which of them are in the layout is asked of the drawing, a page
+                // of handles at a time: not the layout, which a large drawing cannot give.
+                var read = new Dictionary<string, DxfEntity>(StringComparer.OrdinalIgnoreCase);
+
+                foreach (EntityRef item in Editing(drawing).Objects(given))
                 {
-                    throw new ArgumentException(
-                        "The handle "
-                            + twice
-                            + " is given twice: an outline is hatched once, or the fill would cancel itself."
-                    );
+                    if (!read.ContainsKey(item.Handle))
+                    {
+                        read[item.Handle] = item.Entity;
+                    }
                 }
 
-                var inSpace = new HashSet<string>(
-                    drawing.Entities(space).Select(e => e.Handle),
-                    StringComparer.OrdinalIgnoreCase
-                );
+                var inSpace = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-                // The outlines the handles give, each at the place of the first handle it comes from; lines, arcs, open polylines and
-                // elliptic arcs are pieces, joined into outlines once all the handles are read.
-                var fromHandles = new List<(int Order, (GeoPoint2[] Points, double[] Bulges, object[] Edges) Loop)>();
-                var pieces = new List<HatchPiece>();
-                int order = -1;
-
-                foreach (string handle in given)
+                for (int from = 0; from < given.Count; from += MostPageSize)
                 {
-                    order++;
-                    if (!inSpace.Contains(handle) && Editing(drawing).Objects(new[] { handle }).Count > 0)
-                    {
-                        throw new ArgumentException(
-                            "The entity "
-                                + handle
-                                + " is not in the layout "
-                                + space
-                                + " where the hatch is made: give layout, or the handle of an entity of that layout."
+                    List<string> page = given.Skip(from).Take(MostPageSize).ToList();
+                    CadRemoteFindResult found = Q(drawing)
+                        .Find(
+                            new CadRemoteFindRequest
+                            {
+                                Layout = space,
+                                Handles = page,
+                                Take = page.Count,
+                            }
                         );
-                    }
-
-                    EntityRef found = Editing(drawing).Objects(new[] { handle }).FirstOrDefault();
-
-                    switch (found?.Entity)
-                    {
-                        case null:
-                            throw new ArgumentException("The drawing has no entity with the handle " + handle + ".");
-                        case DxfCircle circle:
-                            // The centre is in the world already; a circle facing -Z is the same circle seen from above.
-                            Facing(circle.Normal, handle);
-                            fromHandles.Add((order, Circular(circle.Center, circle.Radius)));
-                            break;
-                        case DxfEllipse whole when whole.Closed:
-                            Facing(whole.Normal, handle);
-                            fromHandles.Add((order, (null, null, new object[] { OnTheFloor(whole.ToGeoEllipse3()) })));
-                            break;
-                        case DxfLine line:
-                            pieces.Add(HatchPiece.OfLine(handle, order, line));
-                            break;
-                        case DxfArc arc:
-                            pieces.Add(HatchPiece.OfArc(handle, order, arc, Facing(arc.Normal, handle)));
-                            break;
-                        case DxfEllipse part:
-                            Facing(part.Normal, handle);
-                            pieces.Add(HatchPiece.OfEllipse(handle, order, part));
-                            break;
-                        case DxfPolyline open when !open.Closed && open.NumberOfVertices >= 2:
-                            pieces.Add(HatchPiece.OfPolyline(handle, order, open, Facing(open.Normal, handle)));
-                            break;
-                        case DxfPolyline polyline when polyline.Closed && polyline.NumberOfVertices >= 2:
-                            int count = polyline.NumberOfVertices;
-                            int facing = Facing(polyline.Normal, handle);
-                            fromHandles.Add(
-                                (
-                                    order,
-                                    (
-                                        Enumerable
-                                            .Range(0, count)
-                                            .Select(i =>
-                                            {
-                                                GeoPoint3 world = polyline.GetPoint3dAt(i);
-                                                return new GeoPoint2(world.X, world.Y);
-                                            })
-                                            .ToArray(),
-                                        // A polyline facing -Z turns the other way in the world than in its own system: its arcs bulge the other way.
-                                        Enumerable
-                                            .Range(0, count)
-                                            .Select(i => polyline.GetBulgeAt(i) * facing)
-                                            .ToArray(),
-                                        null
-                                    )
-                                )
-                            );
-                            break;
-                        default:
-                            throw new ArgumentException(
-                                "The entity "
-                                    + handle
-                                    + " is "
-                                    + (
-                                        found.Entity is DxfPolyline
-                                            ? "a polyline that is not closed"
-                                            : "a " + found.Entity.DxfName
-                                    )
-                                    + ": a hatch takes the handle of a closed polyline or a circle, a whole ellipse, or lines, arcs, open polylines and elliptic arcs that join end to end into a closed outline."
-                            );
-                    }
+                    inSpace.UnionWith(found.Rows.Select(r => r.Handle));
                 }
 
-                fromHandles.AddRange(HatchPiece.Join(pieces, Tol));
-                loops.AddRange(fromHandles.OrderBy(f => f.Order).Select(f => f.Loop));
+                // The outlines the handles give, each at the place of the first handle it comes from.
+                loops.AddRange(
+                    CadHatchOutlines.FromHandles(
+                        given,
+                        space,
+                        handle => read.TryGetValue(handle, out DxfEntity entity) ? entity : null,
+                        handle => inSpace.Contains(handle)
+                    )
+                );
             }
 
             if (loops.Count == 0)
@@ -607,46 +575,6 @@ namespace OpenCAD2D.Mcp
             }
 
             return loops;
-        }
-
-        /// <summary>Whether the plane of an object faces +Z (1) or -Z (-1): a hatch is made in the plane of the drawing, so the plane of an outline that is tilted has no outline there.</summary>
-        private static int Facing(GeoVector3 normal, string handle)
-        {
-            if (Math.Abs(normal.X) > Tol.EqualVector || Math.Abs(normal.Y) > Tol.EqualVector)
-            {
-                throw new ArgumentException(
-                    "The entity "
-                        + handle
-                        + " lies in a plane that is not the plane of the drawing (its normal is "
-                        + EntityDescriber.R(normal.X)
-                        + ", "
-                        + EntityDescriber.R(normal.Y)
-                        + ", "
-                        + EntityDescriber.R(normal.Z)
-                        + "): a hatch takes an outline that faces up or down."
-                );
-            }
-
-            return normal.Z < 0.0 ? -1 : 1;
-        }
-
-        /// <summary>An ellipse moved to the floor (z 0), where a hatch is made: a circle or a polyline at a height is flattened the same way.</summary>
-        private static GeoEllipse3 OnTheFloor(GeoEllipse3 ellipse) =>
-            ellipse.Translate(new GeoVector3(0.0, 0.0, -ellipse.Center.Z));
-
-        /// <summary>A circle as the outline of a hatch: two vertices on its ends across, each a half circle (bulge 1) to the other.</summary>
-        private static (GeoPoint2[] Points, double[] Bulges, object[] Edges) Circular(GeoPoint3 center, double radius)
-        {
-            if (!(radius > 0.0) || double.IsInfinity(radius))
-            {
-                throw new ArgumentException("The radius of a circular outline is a number above nought.");
-            }
-
-            return (
-                new[] { new GeoPoint2(center.X + radius, center.Y), new GeoPoint2(center.X - radius, center.Y) },
-                new[] { 1.0, 1.0 },
-                null
-            );
         }
 
         [McpServerTool(
@@ -678,10 +606,24 @@ namespace OpenCAD2D.Mcp
                 )
             );
 
-        /// <summary>Makes the entity and adds it as one undo step.</summary>
-        private AddedResult Add(string tool, string layout, Func<IDrawingBackend, DxfEntity> make) =>
-            _session.Run(tool, true, drawing =>
+        /// <summary>
+        /// Makes the entity and adds it as one undo step; where <paramref name="inApp"/> is given and gives an answer, the app made
+        /// the entity itself and nothing more is done.
+        /// </summary>
+        private AddedResult Add(
+            string tool,
+            string layout,
+            Func<IDrawingBackend, DxfEntity> make,
+            Func<IDrawingBackend, AddedResult> inApp = null
+        ) => _session.Run(tool, true, drawing =>
             {
+                AddedResult made = inApp?.Invoke(drawing);
+
+                if (made != null)
+                {
+                    return made;
+                }
+
                 DxfEntity entity = make(drawing);
                 string space = Layout(drawing, layout);
                 IReadOnlyList<string> handles = drawing.Add(new[] { entity }, space == "Model" ? null : space);

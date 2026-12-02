@@ -63,13 +63,21 @@ namespace OpenCAD2D.Wpf.UnitTest
             {
                 var watch = Stopwatch.StartNew();
                 var window = new SystemVariablesWindow(dialog);
-                FrameworkElement root = window.Body;
-                window.Content = null;
-                root.DataContext = dialog;
-                root.Measure(new Size(900, 560));
-                root.Arrange(new Rect(0, 0, 900, 560));
-                root.UpdateLayout();
-                layout = watch.Elapsed;
+
+                try
+                {
+                    FrameworkElement root = window.Body;
+                    window.Content = null;
+                    root.DataContext = dialog;
+                    root.Measure(new Size(900, 560));
+                    root.Arrange(new Rect(0, 0, 900, 560));
+                    root.UpdateLayout();
+                    layout = watch.Elapsed;
+                }
+                finally
+                {
+                    window.Close();
+                }
             });
 
             _output.WriteLine(

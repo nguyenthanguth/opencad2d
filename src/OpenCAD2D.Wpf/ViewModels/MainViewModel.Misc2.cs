@@ -220,7 +220,7 @@ namespace OpenCAD2D.Wpf
                 new[]
                 {
                     new CadMenuItemViewModel("Open \"" + open + "\"", () => FollowHyperlink(handle), accessKey: 'O'),
-                    new CadMenuItemViewModel("Copy Hyperlink", () => WriteClipboardText?.Invoke(copy), accessKey: 'C'),
+                    new CadMenuItemViewModel("Copy Hyperlink", () => CopyToClipboard(copy), accessKey: 'C'),
                     MenuCommand("Edit Hyperlink...", "HYPERLINK", 'E'),
                 },
                 'H'

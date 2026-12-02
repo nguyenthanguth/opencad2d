@@ -955,8 +955,15 @@ is the first entity of the block, `nil` for an empty block, and nothing follows 
 `(entmod list)` gives the list, or `nil` for a list with no `-1`, an unknown or erased entity, a change of group `0`, or a
 value of the wrong kind. An entity on a locked layer (or an attribute or vertex whose block reference or polyline is) is not
 changed: `nil`, and no layer the list names is made; `entdel` of it is `nil` too and the entity stays, as in AutoCAD 2021's console
-(`entmake` on a locked layer works). An `entmod` of a DIMENSION whose picture cannot be drawn from the groups (a measured length of 0,
-`14` equal to `13`) gives `nil` and leaves the dimension as it was; AutoCAD draws a dimension reading 0 there. A group code the list gives twice has the last value, as in AutoCAD: `(entmod (append (entget e) '((62 . 5) (62 . 6))))`
+(`entmake` on a locked layer works). An `entmod` of a linear, aligned, radius, diameter or jogged radius DIMENSION to a measured
+value of 0 (`14` equal to `13`, or a chord point `15` on the centre `10`) gives the list, writes `0.0` to group `42` and draws a
+dimension reading `0` (`R0`, `%%c0`), as AutoCAD 2021 does; one whose picture cannot be drawn (parallel lines in a two-line angular
+dimension, or an arc point on the vertex) gives `nil` and leaves the dimension and the block table as they were; so does one
+whose points are so far apart that their distance overflows (a point at `1e200` and one at `-1e200`), which is OpenCAD2D's own
+choice, not something AutoCAD 2021 was seen to do. An associative radius or diameter dimension put on its centre this way is
+let go of its circle so that it keeps reading 0 (AutoCAD 2021 keeps it tied and reading 0, and moves it with the circle; here a
+tied one would be fitted back to the circle's radius at once); any other change of it, a SCALE of
+the dimension alone about the circle's centre included, leaves it tied and fits it back to the circle, as AutoCAD 2021 does. A group code the list gives twice has the last value, as in AutoCAD: `(entmod (append (entget e) '((62 . 5) (62 . 6))))`
 makes the colour 6 and leaves one group `62`, which is also how `(entmod (append (entget e) '((62 . 6))))` changes the colour of an entity that
 has one; a code the entity has several of, the vertices of a polyline or the knots of a spline, is not collapsed, and a colour
 256 or a linetype ByLayer takes the entity's own group out. A partial list changes only the groups it has: `(entmod (list (cons -1 e) '(10 1.0 1.0 0.0)))` moves

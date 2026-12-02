@@ -214,6 +214,39 @@ checks the drawing in its own process opens the copy with `CadDocument.From(data
 renders an attached app's drawing so. The copy is a snapshot; a change made in the app afterwards is not in it. A drawing of 10 000
 entities (1 070 KB of text) is asked in about 20 ms and read into a document in about 5 to 25 ms.
 
+### Pictures, plots and copies the app makes
+
+A program that wants a picture, a plot or a copy of the drawing does not have to take the drawing out of the app first. The app does
+the work on its own drawing, as it stands with the changes not saved, and answers a picture or a few numbers, or writes the file
+where the program says. Nothing in the drawing changes, nothing is added to its undo steps and the drawing's own file is never written.
+Each needs its word in [`CadApplication.Features`](xref:OpenCAD2D.Remote.CadApplication.Features); an app of an older version
+refuses the request in words.
+
+| Method | Request, word | What it does |
+|---|---|---|
+| `RenderPng(CadRemoteRenderRequest)` | `renderPng` | a layout, or a part of it, as a PNG (8-bit red, green and blue), drawn from the display the app has, on white with colour 7 black or on the canvas's ground (`Background` is `white` or `dark`; `Text` is `canvas` or `full`); with `PlotPreview` (feature `plotStyle`) what a plot draws instead, through the plot style table `PlotStyle` names in the app's own plot style folder |
+| `ExportSvg(path, overwrite, request)` | `exportSvg` | the same picture as an SVG file the app writes |
+| `PlotPdf(path, overwrite, CadRemotePlotRequest)` | `plotPdf` | a layout plotted to a PDF of one page, as PLOT to the PDF plotter does: its own page setup, or `Paper`, `Scale` or `Fit` for this plot alone, or the `Box` window, or `PlotStyle` (a table of the app's plot style folder, or `none`; feature `plotStyle`); the answer gives the file and the sheet, scale and area of the page |
+| `PublishPdf(path, overwrite, sheets)` | `publishPdf` | 1 to 100 sheets to one PDF, a page each, as PUBLISH does; every sheet is checked before the file or its folder is made |
+| `SaveCopy(path, format, version, overwrite)` | `saveCopy` | a copy of the drawing as a DXF or DWG (`AC1027` and so on) written by the app, the open drawing left as it is; the answer lists what a DWG could not hold |
+| `Audit()` | `audit` | how many errors AUDIT finds, by kind, and the sentences of the first 20; nothing is fixed |
+| `Timings("regen" or "render", layout, runs)` | `timings` | the time of each of 1 to 20 runs in the app, in milliseconds, the request and the pipe not in it |
+| `ExportToFile(what, layout, tolerance, path, overwrite)` | `exportPath` (`path` of `export`) | the JSON or graph of the drawing written to a `.json` file by the app, as UTF-8; a text of any size never crosses the pipe |
+
+The picture is the one `CadRender` draws from a file: the same renderer, fonts and colours, so that a picture of the app's drawing
+and a picture of the same drawing read from its file are the same pixels. A drawing of 81 000 lines, circles and texts drawn
+800 pixels wide comes back as a PNG of 788 KB in 0.1 s once the app has its display, where the whole drawing as DXF text is 6.3 MB. The
+app draws on its window's thread, so its window does not answer for as long as the picture takes: a drawing of 10 699 entities that place blocks of 961 305
+entities takes 9.9 s the first time, while the app builds the display of the layout, and 0.3 s after. A path is a full path with the extension of the kind (`.pdf`, `.svg`, `.dxf` or `.dwg`, `.json`) that is not the open drawing's
+own file, and a file that is there is refused unless `overwrite` is true.
+A picture is never over 64 MiB, and an `export` with no `path` is refused over 64 MiB of UTF-8 text, in words that name `path`: `ExportToFile` is the way for a text that large. `ExportToFile` against an app that does not announce `exportPath` throws before it sends anything. A request that writes a file refuses the drawing's own file in any spelling of its name, the file of another drawing open in the app, a file that is there unless `overwrite` is true and a full path that is not one; a request with a layout, sheet, scale or paper the app refuses leaves no file and no folder.
+
+The host brings the drawing code, as it brings the picture of its canvas: a host that implements `ICadRemoteOutput` (the app's own
+window does) draws and plots; a host that leaves it out (a plugin's, a test's) refuses the picture, SVG and plot requests with "This
+OpenCAD2D cannot draw from outside". The copy, the audit, the timing of a regen and the export are the engine's and need no host. A
+program that gets either refusal reads the whole drawing with `GetDatabase()` below and draws it in its own process, as it did before
+these requests were added.
+
 `drawing.GetMultileaderStyles()` and `drawing.GetTableStyles()` list the styles of the Multileader Style Manager and the Table Style
 dialog without that copy (the request `annotationStyles`, with `kind` set to `multileader` or `table`). A multileader style comes with
 its name, text style, text height, arrowhead and its size, the landing's length and gap, the overall scale, whether it is annotative
@@ -234,6 +267,98 @@ blocks, external references and `xref|block` records out), sorted by name withou
 copying the objects of every block (`drawing.Blocks` still reads the `DxfBlockTableRecord` copies with their objects, loaded
 external-reference blocks included).
 
+### Objects and blocks without their blocks
+
+`drawing.GetObject(handle)` and the answer of an edit bring, with each INSERT, the whole definition of its block and of every block
+that one inserts, so reading one INSERT of a block of 2 000 lines is an answer of 254 467 bytes, and of 20 000 lines 2 540 635, and a
+drawing whose INSERTs place blocks that nest can answer with most of the drawing. Two calls read without that:
+
+- `drawing.GetObjectsByHandle(handles)` (the request `objectsShallow`) reads objects by their handles, 500 to a request and as many
+  requests as the handles need, in the order asked; a handle with no object is left out. Each **named block** an INSERT places
+  comes as a block of its name that holds only its attribute definitions (the lines of the 2 000 are not in it), so the same INSERT
+  is an answer of 6 724 bytes whether its block holds 20 lines, 2 000 or 20 000. A **viewport** comes too, as any object
+  (`GetObject` leaves a viewport out, and a program that wanted one had to copy the whole database with `GetDatabase`). Each is a
+  copy with its handle in the app in `HandleOf`. An INSERT read this way and written back with `Modify` in the same drawing leaves
+  the block of the drawing as it is: the drawing's own block of that name wins over the one in the commit, as it does for every
+  INSERT. What a shallow read does **not** cut is listed below.
+- `drawing.GetBlock(name, skip, take)` (the request `block`) reads a block a page at a time: the block (name, base point, units, flags)
+  with all its attribute definitions and the `take` entities from `skip`, 500 at most, as a `CadRemoteBlockPage`, which also says
+  `Total`, the entities the block holds that are not attribute definitions. A block of 100 000 lines is read in 200 pages, each of
+  under a megabyte, and the 40 000 blocks of a large drawing are not copied to read one. `take` 0 gives the attribute definitions
+  alone, which is all that inserting a block with attributes needs. An INSERT among the entities places a block of its name with its
+  attribute definitions only; read that with `GetBlock` in turn. It is null where the drawing has no block of the name, and answers
+  the blocks `drawing.Blocks` lists (so `grid|TAG` of a loaded reference, not a layout or `*D1`).
+
+What is shallow and what is not, exactly. Left to attribute definitions: every **named** block an INSERT among the objects places, and
+every named block that one of the blocks below inserts. Still carried whole, because an INSERT of them cannot be cut: the
+**anonymous block** an INSERT places (the `*U` of an associative array or of a dynamic block, a dimension's `*D` picture), and a
+**dynamic block's definition** (what makes the INSERT of it dynamic), with the objects they hold themselves; the named blocks they
+insert are stubbed in turn, so an array of an INSERT of a block of 2 000 lines is the array's INSERTs and the block's attribute
+definitions, not 2 000 lines. Carried as always: what other objects bring, as the blocks of a multileader or a table and a
+dimension's arrowheads. The objects in the blocks carried whole are counted before anything is built: more than 100 000, and the
+request is refused in words that say so, where a read of one block at a time with `GetBlock` is the way to see it. A named dynamic block
+is carried whole in the request that names an INSERT of it, so a dynamic INSERT written back is still dynamic.
+
+An INSERT read this way **goes back only into a drawing that has its block**. The block in the answer is a stub: put into a drawing
+that has no block of that name (another drawing, or the same one after the block was renamed or purged), it would be made there with
+its attribute definitions and no objects. `Insert` or `Modify` of such an object, committed to such a drawing, is refused with the name
+of the block and the advice to read the object with `GetObject` or `GetObjects`, which bring the whole block, or to make the block in
+the drawing first; nothing is applied. A drawing that has the block takes it and keeps its own.
+
+The two words `objectsShallow` and `block` are in `app.Features`. Both calls need them: an older app refuses the request ("does not
+know the request"), and a program that has to work with one asks `Features` first and falls back to `GetObject` and `Blocks`. The
+MCP server does so itself (see [MCP](mcp.md)). The edit calls (`Move`, `Copy`, `Rotate`, `Scale`, `Mirror`, `Offset`) still return
+the objects with their blocks, as before; the MCP server asks the app, in its commit, to leave them out (the commit's `shallow`
+member, taken by an app that announces `objectsShallow`).
+
+## Finding entities in the app
+
+`drawing.GetObjects(filter)` and the MCP server's query tools used to read every entity of a layout, and with them every block the
+INSERTs place, to count or filter them in the caller; on a drawing whose model space holds about 10 000 entities that insert blocks
+of a million, the answer was most of the drawing, over the channel's 512 MiB, and the app's window was frozen while it was built.
+`drawing.Find(request)` (the request `find`) does the filtering, counting, grouping and paging in the app and sends only the numbers
+and one page:
+
+```csharp
+CadRemoteFindResult found = drawing.Find(new CadRemoteFindRequest
+{
+    Layout = "Sheet1",            // null is model space
+    Kinds = new[] { "LINE", "CIRCLE" },
+    GroupBy = "layer",            // kind, layer, block or color; null for no groups
+    Skip = 0,
+    Take = 5,                     // 0 to 500; 0 gives the counts alone
+    WithObjects = true,           // the page's objects, as GetObjectsByHandle reads them
+    WithBoxes = true,             // the box each takes as drawn
+});
+// found.Total rows passed; found.Groups has the count of each layer; found.Rows is the page.
+```
+
+A request narrows by `Kinds` (DXF names), `Layers`, `Colors` (the colour each entity is drawn in: a by-layer entity has its layer's),
+`Linetypes` and a `Box` (what is drawn inside or across it, the box each entity takes as drawn grown by a thousandth of a
+millimetre), each left null to let everything through, and `Handles` to look at those entities only. `Rows` says what a row is:
+`entities` (the default), `texts` (a row for each TEXT, MTEXT and multileader text, and for each attribute of an INSERT; `Styles` and
+`Contains` keep some of them, and `CadRemoteFindRow.RowIndex` says which of its entity's rows it is) or `dimensions` (`Types` and
+`Styles` keep some). `GroupBy` counts the rows by `kind`, `layer`, `block` (the name each INSERT places) or `color`, in order of key,
+and `Measure` (`length` or `area`) adds up the groups' lengths or areas: each group gives its count, how many rows had no such
+measure, and the sum, least and greatest. `Like` (the handle of an entity) with `Match` keeps the rows that are the same as it in
+kind, layer, colour, linetype, text style or block, in the layout the entity is in; `Selectable` leaves out a layout's own viewport
+as selecting everything does; `WithExtents` adds the box everything of the layout takes as drawn. The app answers at most 10 000 groups,
+and a request for more is refused in words that say to narrow it.
+
+The answer is as long for a drawing of 2 000 blocks as for one of 4 000, and no longer for one of 10 000 entities in model space and
+nearly a million in blocks: the MCP tools asked for 5 rows of it (`info`, `count_entities`, `query_entities` of INSERTs, `get_texts`,
+`get_dimensions`) answered in 10 to 190 milliseconds with 834 to 3 258 bytes. The rules (which entity passes, what a text row is, how a group is keyed and
+ordered) are written once, in `CadEntityQuery`, which the MCP server's file backend runs as well, so a file and an app give the same
+answer. The boxes are the display list's, which the app has built for a layout it has drawn; asked of a layout it has not drawn, the app
+builds it first, which on a headless app and a drawing of 2.3 million display items is 12 seconds once (the index over it is half a second).
+
+`drawing.GetBounds(layout, skip, take)` gives one page of the rows `GetBounds(layout)` gives, in the same order, with
+`CadRemoteBounds.Total` the number of rows the layout has; the app cuts the page, so a page of five rows is a few hundred bytes whatever the layout holds.
+An older app ignores `skip` and `take` and answers every row, with no `total`: the call sees that and cuts the page itself, so the result is the same.
+
+The word is `find` in `app.Features`; an older app refuses the request, and the MCP server's tools then read the layout the way
+they did and run the same rules on it, adding to a failure for the size of the answer that the app is older than the server.
+
 ## Measuring before placing
 
 `drawing.Measure(entity)` asks the app what an object would take once added, without adding it, as a `CadRemoteMeasurement`: `Box`
@@ -252,10 +377,16 @@ answers of [`CadMeasure` and `CadSpatial`](display.md#measuring-before-placing) 
 The [MCP server](mcp.md) attached to the app uses two more requests, which the library keeps to itself. `make` asks the app to
 make one edit of the core in one call, as `CadMake` does (the Properties palette's rows set on objects, the words of a text changed, the
 cells of a table filled, a layout's sheet, a layer renamed or deleted, a viewport's scale and frozen layers, an attribute set, a
-layer's or a style's being current, the handles of a layout): one undo step, or part of the one `UNDO Begin` opened. `feedSelection`
+layer's or a style's being current, the handles of a layout, a hatch of the objects of some handles): one undo step, or part of the one `UNDO Begin` opened. The kind `hatchFromHandles` (announced as the feature `hatchFromHandles`) takes `handles` of closed polylines, circles, whole ellipses, or lines, arcs, open polylines and elliptic arcs that join end to end into a closed outline, and `layout`, `pattern`, `scale`, `angle` (degrees), `layer`, `color` and `linetype`; it reads those objects in the app and nothing else of the drawing, and answers the handle of the hatch, which the MCP server's `add_hatch` gives the same from a file. An app that does not announce it is not asked: the server reads the objects itself. `feedSelection`
 answers the object prompt of the command running in the drawing with objects given by handle, as a pick does, so that a tool
 never has to find them by a point. A line holding only the Esc character sent as part of a `command` request ends the command
 running, as Esc does in the window.
+
+A command started by typing takes the objects the user has selected (PICKFIRST) as its own before it asks for any: `COPY` with a line
+selected writes `1 found` and waits at the base point. A `command` request with `ignoreSelection: true` starts the command with no
+selection implied, as with PICKFIRST 0, so that it asks `Select objects:` and a program answers it with `feedSelection`; the user's
+selection and its grips are left as they were, also when the command ends. An app that announces the feature `ignoreSelection`
+(see [What the app can do](#what-the-app-can-do)) takes the flag; an older app ignores it.
 
 ## Layers and layouts
 
@@ -354,6 +485,7 @@ A program can move, copy, turn, scale, mirror and offset objects as the app's ow
 DxfLine line = (DxfLine)drawing.GetObject("2F");
 IReadOnlyList<DxfLine> moved = drawing.Move(new[] { line }, new GeoVector2(10, 5));        // MOVE: (10, 5) to (110, 5)
 IReadOnlyList<DxfLine> copies = drawing.Copy(new[] { line }, new GeoVector2(0, 50));       // COPY: new objects, new handles
+IReadOnlyList<DxfLine> rows = drawing.Copy(new[] { line }, new[] { new GeoVector2(0, 50), new GeoVector2(0, 100) }); // two copies, one step
 drawing.Rotate(copies, new GeoPoint2(0, 0), Math.PI / 2.0);                                // ROTATE, radians
 drawing.Scale(copies, new GeoPoint2(0, 0), 2.0);                                           // SCALE
 IReadOnlyList<DxfLine> mirrored = drawing.Mirror(copies, new GeoPoint2(0, 0), new GeoPoint2(0, 10)); // MIRROR, sources kept
@@ -368,7 +500,10 @@ IReadOnlyList<DxfCurve> offsets = drawing.Offset(line, 5.0, new GeoPoint2(50, 10
   of another drawing or one still queued by `Insert` is an `ArgumentException`), and the return is fresh copies as the app has
   them after the edit: the same handles for `Move`, `Rotate`, `Scale` and `Mirror(..., eraseSource: true)`, new handles for
   `Copy`, `Mirror` with the sources kept and `Offset`, each of its own type (`DxfLine`, not `DxfEntity`). An empty list is no
-  request.
+  request. `Copy` with a list of displacements makes the copies of the first displacement, in the order of the objects given, then
+  those of the second, and so on: three lines and two displacements give six copies, in one commit and one undo step, with one
+  `transform` operation of `how: "copy"` for each displacement. It writes nothing on the command line and does not touch what the
+  user has selected, which a typed COPY would take (see `ignoreSelection` below). No displacements make no copy and send nothing.
 - **The same meaning as in the app.** The numbers and the refusals are those of [`CadEditor`](plugins.md#the-editor-edits): an
   object erased since it was read, inside a block, on a locked layer (`The object 2F is on the locked layer Steel.`) or
   whose owner allows only moving (`This line belongs to the model and can only be moved.`) is refused with these words in
@@ -535,6 +670,41 @@ and what the window lays over them.
 A host that is not the app's window tells the server what it has by implementing `ICadRemoteDiagnostics` (`CanvasPicture` and
 `CrashLogPath`) beside `ICadRemoteHost`; the server asks only when the host does, so a plugin's or a test's host is not broken by it, and an
 app of an older version answers the three requests "does not know the request". The protocol stays at version 1.
+
+## What the app can do
+
+The protocol is at version 1 and stays there: an app and a client of another version refuse each other, so a new operation is
+never announced by raising the number. The app's hello answer carries `features`, a list of words, one for each ability added
+since the first words of the protocol, and [`CadApplication.Features`](xref:OpenCAD2D.Remote.CadApplication.Features) gives
+the list as it was when the connection was made. A program that wants a newer operation looks for its word first, and falls
+back to the older requests when it is not there, rather than sending the request and reading an error:
+
+```csharp
+using System.Linq;
+
+using (var app = new CadApplication())
+{
+    if (app.Features.Contains("find"))
+    {
+        // the newer request
+    }
+    else
+    {
+        // what every version can do
+    }
+}
+```
+
+An app of an older version sends no `features`, and the list is empty: a client then reads it as "none of the newer abilities", and
+every older operation works as it always did. A new app answers an old client's requests as before. The MCP server (`OpenCAD2D.Mcp.exe`)
+keeps the list for the app it is attached to, so that a tool can use a newer request where the app has it and the earlier ones where
+it has not; where the earlier request cannot do what a large drawing asks, the tool says that the app is older than the server and
+that updating OpenCAD2D lets the tool work on that drawing. The words themselves are named here as each ability is documented;
+the first app to announce one is the one that has the operation. The words so far are `objectsShallow` and `block`, which
+[Objects and blocks without their blocks](#objects-and-blocks-without-their-blocks) describes, and `find`, which [Finding entities in the app](#finding-entities-in-the-app) describes, and, for
+[pictures, plots and copies](#pictures-plots-and-copies-the-app-makes), `renderPng`, `plotPdf`, `publishPdf`, `exportSvg`,
+`saveCopy`, `audit`, `timings`, `exportPath` and `plotStyle`, and `ignoreSelection`, the flag of a `command` request described under
+[Edits for the MCP server](#edits-for-the-mcp-server).
 
 ## Errors
 

@@ -8,29 +8,15 @@ using Xunit;
 namespace OpenCAD2D.Wpf.UnitTest
 {
     /// <summary>
-    /// Marks a test that writes the real clipboard of Windows: it is skipped unless a person asked for it. The test puts back the text
-    /// it found, but a picture or files the person had copied are lost, and the text it sets goes into the clipboard history (Win+V).
-    /// A build server, where no one is at the desk, sets <c>OPENCAD2D_CLIPBOARD_TEST=1</c>.
-    /// </summary>
-    internal sealed class RealClipboardFactAttribute : FactAttribute
-    {
-        public RealClipboardFactAttribute()
-        {
-            if (Environment.GetEnvironmentVariable("OPENCAD2D_CLIPBOARD_TEST") != "1")
-            {
-                Skip = "Writes the real clipboard of Windows: set OPENCAD2D_CLIPBOARD_TEST=1 to run it.";
-            }
-        }
-    }
-
-    /// <summary>
     /// A program that watches the clipboard (clipboard history, a remote-desktop or phone sync, a screenshot tool) opens it
     /// at every change and asks for the text, and Windows puts that question to the program that set the clipboard: its
     /// thread has to answer before the watcher lets go. A copy that only slept between its tries never answered, so on
-    /// such a machine it failed every time.
+    /// such a machine it failed every time. The seam tests below exercise <see cref="CadWindowsClipboard.SetAndFlush"/>
+    /// without touching the real Windows clipboard; the live Win32 API test is skipped so automated runs never touch it.
     /// </summary>
     public sealed class WindowsClipboardWatcherTests
     {
+        private const int ClipboardCantOpen = unchecked((int)0x800401D0);
         private const uint UnicodeText = 13;
 
         [DllImport("user32.dll")]
@@ -51,7 +37,68 @@ namespace OpenCAD2D.Wpf.UnitTest
         [DllImport("kernel32.dll")]
         private static extern bool GlobalUnlock(IntPtr memory);
 
-        [RealClipboardFact]
+        [Fact]
+        public void SetAndFlush_WhileAWatcherHoldsFlushUntilMessagesArePumped_WaitsRetriesAndGivesTheWatcherTheText()
+        {
+            DataObject held = null;
+            string watched = null;
+            int flushCalls = 0;
+            int waitedMs = 0;
+
+            CadWindowsClipboard.SetAndFlush(
+                new DataObject(DataFormats.UnicodeText, "watched text"),
+                data => held = data,
+                () =>
+                {
+                    flushCalls++;
+                    return watched == null ? ClipboardCantOpen : 0;
+                },
+                ms =>
+                {
+                    waitedMs += ms;
+                    watched = held?.GetData(DataFormats.UnicodeText) as string;
+                }
+            );
+
+            Assert.Equal(2, flushCalls);
+            Assert.Equal(100, waitedMs);
+            Assert.Equal("watched text", watched);
+            Assert.Equal("watched text", held?.GetData(DataFormats.UnicodeText) as string);
+        }
+
+        [Fact]
+        public void SetAndFlush_WhenFlushAlwaysFails_TriesTenTimesAndThrowsComException()
+        {
+            int setCalls = 0;
+            int flushCalls = 0;
+            int waitCalls = 0;
+
+            COMException error = Assert.Throws<COMException>(() =>
+                CadWindowsClipboard.SetAndFlush(
+                    new DataObject(DataFormats.UnicodeText, "blocked"),
+                    _ => setCalls++,
+                    () =>
+                    {
+                        flushCalls++;
+                        return ClipboardCantOpen;
+                    },
+                    ms =>
+                    {
+                        Assert.Equal(100, ms);
+                        waitCalls++;
+                    }
+                )
+            );
+
+            Assert.Equal(ClipboardCantOpen, error.HResult);
+            Assert.Equal(1, setCalls);
+            Assert.Equal(10, flushCalls);
+            Assert.Equal(9, waitCalls);
+        }
+
+        [Fact(
+            Skip = "Tests the live Windows OLE clipboard API (OpenClipboard, GetClipboardData, OleFlushClipboard, PeekMessage) against the real Windows clipboard; never run in automated tests."
+        )]
         public void ACopyWhileAWatcherAsksForTheText_GoesThroughAndTheWatcherGetsTheText()
         {
             string watched = null;
@@ -138,31 +185,30 @@ namespace OpenCAD2D.Wpf.UnitTest
                 throw new Xunit.Sdk.XunitException(failure.ToString());
             }
         }
-    }
 
-    /// <summary>
-    /// A test that writes the real clipboard puts back the text it found there, so that it does not destroy what the person at
-    /// the desk had copied (a picture or files copied cannot be put back). Runs on an STA thread.
-    /// </summary>
-    internal static class RealClipboard
-    {
-        public static void Preserving(Action action)
+        /// <summary>
+        /// Helper used only by the skipped live-API test above to put back any text found on the Windows clipboard.
+        /// </summary>
+        private static class RealClipboard
         {
-            string before = CadWindowsClipboard.TryGetText();
+            public static void Preserving(Action action)
+            {
+                string before = CadWindowsClipboard.TryGetText();
 
-            try
-            {
-                action();
-            }
-            finally
-            {
-                if (before != null)
+                try
                 {
-                    CadWindowsClipboard.TrySetText(before);
+                    action();
                 }
-                else
+                finally
                 {
-                    CadWindowsClipboard.Retry(Clipboard.Clear);
+                    if (before != null)
+                    {
+                        CadWindowsClipboard.TrySetText(before);
+                    }
+                    else
+                    {
+                        CadWindowsClipboard.Retry(Clipboard.Clear);
+                    }
                 }
             }
         }

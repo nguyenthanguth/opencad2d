@@ -39,6 +39,16 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets or sets how the workspace shows the QuickCalc palette, which stays open.</summary>
         public Action<QuickCalcViewModel> ShowQuickCalc { get; set; }
 
+        /// <summary>Gets or sets how the workspace closes the QuickCalc palette when the Quick Calculator button toggles it off.</summary>
+        internal Action CloseQuickCalc { get; set; }
+
+        /// <summary>Gets whether the QuickCalc palette is open, as its window says.</summary>
+        internal bool IsQuickCalcShown { get; private set; }
+
+        /// <summary>Tells the model the QuickCalc palette is open or closed; the window calls it as it is shown and closed.</summary>
+        /// <param name="shown">Whether it is open.</param>
+        internal void NoteQuickCalcShown(bool shown) => IsQuickCalcShown = shown;
+
         /// <summary>Raised when the tiles of model space change, or another tile becomes current, so that the canvas lays them out again.</summary>
         public event EventHandler TilesChanged;
 

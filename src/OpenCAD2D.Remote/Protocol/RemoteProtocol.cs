@@ -176,7 +176,10 @@ namespace OpenCAD2D.Remote
         /// <summary>The objects a window or a crossing window takes, or all of the working space (<c>how</c>), as <see cref="Get"/> answers.</summary>
         public const string SelectArea = "selectArea";
 
-        /// <summary>The boxes of the entities of a space as they are drawn (<c>layout</c>), or of the handles asked (<c>handles</c>): <c>handles</c> and <c>boxes</c>, four numbers a handle.</summary>
+        /// <summary>
+        /// The boxes of the entities of a space as they are drawn (<c>layout</c>), or of the handles asked (<c>handles</c>): <c>handles</c> and
+        /// <c>boxes</c>, four numbers a handle. With <c>skip</c> and <c>take</c> only that page of the rows is answered, and <c>total</c> is the number of rows there are.
+        /// </summary>
         public const string Bounds = "bounds";
 
         /// <summary>The entities whose words overlap what is drawn near them (<c>layout</c>, <c>words</c>, <c>over</c>, <c>handles</c>, <c>tolerance</c>): <c>words</c>, <c>others</c> and <c>boxes</c>.</summary>
@@ -226,6 +229,71 @@ namespace OpenCAD2D.Remote
 
         /// <summary>The layouts of a drawing made and set up (<c>action</c>: <c>list</c>, <c>add</c>, <c>setup</c>, <c>viewport</c>, with the arguments of each): <c>layouts</c>, <c>layout</c> or <c>handle</c>.</summary>
         public const string Sheets = "sheets";
+
+        /// <summary>
+        /// Reads objects by handle with the blocks they place left out (<c>handles</c>, at most 500): an INSERT comes with a block of its
+        /// name that holds only the attribute definitions, a viewport comes too, and the handles there is no object for are in
+        /// <c>missing</c>. Announced as the feature <c>objectsShallow</c>, which a <c>commit</c> with <c>shallow</c> set also needs.
+        /// </summary>
+        public const string ObjectsShallow = "objectsShallow";
+
+        /// <summary>
+        /// Reads a block of the drawing a page at a time (<c>name</c>, <c>skip</c>, <c>take</c> up to 500): the block with its attribute
+        /// definitions and the entities of the page, <c>total</c> the entities that are not attribute definitions; <c>found</c> is false
+        /// where the drawing has no such block. Announced as the feature <c>block</c>.
+        /// </summary>
+        public const string Block = "block";
+
+        /// <summary>
+        /// Filters, counts, groups and pages the entities of a layout in the app (<c>layout</c>, <c>kinds</c>, <c>layers</c>, <c>colors</c>,
+        /// <c>linetypes</c>, <c>box</c>, <c>rows</c> as entities, texts or dimensions, <c>styles</c>, <c>contains</c>, <c>types</c>, <c>groupBy</c>,
+        /// <c>measure</c>, <c>handles</c>, <c>like</c> with <c>match</c>, <c>selectable</c>, <c>skip</c>, <c>take</c> up to 500, <c>with</c> objects and boxes, <c>extents</c>):
+        /// <c>total</c>, <c>layout</c>, <c>groups</c>, the page's <c>handles</c> (with <c>rowIndex</c> for texts), <c>boxes</c> and <c>noBox</c>, <c>extents</c>, and the page's objects as <see cref="ObjectsShallow"/> gives them
+        /// (<c>fragment</c>, <c>refs</c>, <c>stubs</c>). Announced as the feature <c>find</c>, which the paged <c>bounds</c> goes with.
+        /// </summary>
+        public const string Find = "find";
+
+        /// <summary>
+        /// Draws a layout of the drawing as it stands in the app to a PNG, from the display list the app has (<c>layout</c>, <c>box</c>,
+        /// <c>width</c>, <c>height</c>, <c>dpi</c>, <c>background</c> as white or dark, <c>text</c> as canvas or full): <c>png</c> as base64,
+        /// <c>width</c> and <c>height</c>. Announced as the feature <c>renderPng</c>; a host with no drawing of its own refuses it.
+        /// </summary>
+        public const string RenderPng = "renderPng";
+
+        /// <summary>
+        /// Plots a layout of the drawing to a one-page PDF file the app writes (<c>path</c>, <c>overwrite</c>, <c>layout</c>, <c>paper</c>,
+        /// <c>scale</c>, <c>fit</c>, <c>box</c>): <c>path</c>, <c>bytes</c> and <c>pages</c>, one with its <c>sheet</c>, <c>scale</c> and <c>area</c>.
+        /// Announced as the feature <c>plotPdf</c>.
+        /// </summary>
+        public const string PlotPdf = "plotPdf";
+
+        /// <summary>
+        /// Plots several sheets to one PDF file the app writes (<c>path</c>, <c>overwrite</c>, <c>sheets</c>, each with the members of
+        /// <see cref="PlotPdf"/> beside <c>path</c>): <c>path</c>, <c>bytes</c> and <c>pages</c>. Announced as the feature <c>publishPdf</c>.
+        /// </summary>
+        public const string PublishPdf = "publishPdf";
+
+        /// <summary>Draws a layout to an SVG file the app writes (the members of <see cref="RenderPng"/>, <c>path</c> and <c>overwrite</c>): <c>path</c> and <c>bytes</c>. Announced as the feature <c>exportSvg</c>.</summary>
+        public const string ExportSvg = "exportSvg";
+
+        /// <summary>
+        /// Writes a copy of the drawing as it stands to a DXF or DWG file the app writes (<c>path</c>, <c>overwrite</c>, <c>format</c>,
+        /// <c>version</c> as <c>AC1027</c>), the open drawing left as it is: <c>path</c>, <c>bytes</c> and <c>leftOut</c>, what a DWG cannot hold.
+        /// Announced as the feature <c>saveCopy</c>.
+        /// </summary>
+        public const string SaveCopy = "saveCopy";
+
+        /// <summary>
+        /// Checks the drawing as AUDIT does and fixes nothing: <c>found</c>, <c>kinds</c> (the count of each kind) and <c>messages</c>, the
+        /// first 20 sentences. Announced as the feature <c>audit</c>.
+        /// </summary>
+        public const string Audit = "audit";
+
+        /// <summary>
+        /// Times <c>runs</c> (1 to 20) of <c>what</c>, <c>regen</c> or <c>render</c> (of <c>layout</c>), in the app: <c>ms</c>, one number for each run.
+        /// Announced as the feature <c>timings</c>.
+        /// </summary>
+        public const string Timings = "timings";
     }
 
     /// <summary>One app that has announced itself in the instance folder.</summary>

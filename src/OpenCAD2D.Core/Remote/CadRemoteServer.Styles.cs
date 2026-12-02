@@ -172,7 +172,8 @@ namespace OpenCAD2D
                 string name,
                 DxfDatabase source,
                 bool dependent,
-                bool resolved
+                bool resolved,
+                bool attributesOnly = false
             )
             {
                 Block = block;
@@ -180,6 +181,7 @@ namespace OpenCAD2D
                 Source = source;
                 Dependent = dependent;
                 Resolved = resolved;
+                AttributesOnly = attributesOnly;
             }
 
             internal DxfBlockTableRecord Block { get; }
@@ -194,6 +196,9 @@ namespace OpenCAD2D
 
             /// <summary>Whether that reference is resolved (flag 32).</summary>
             internal bool Resolved { get; }
+
+            /// <summary>Whether only the attribute definitions of the block are carried, not the other objects it holds.</summary>
+            internal bool AttributesOnly { get; }
         }
 
         internal static void CarryBlocks(DxfDatabase fragment, DxfDatabase source, List<DxfBlockTableRecord> blocks) =>
@@ -275,7 +280,9 @@ namespace OpenCAD2D
 
             foreach (CarriedBlock carried in made)
             {
-                var objects = new List<DxfEntity>(carried.Block);
+                var objects = carried.AttributesOnly
+                    ? new List<DxfEntity>(carried.Block.OfType<DxfAttributeDefinition>().Where(a => !a.IsErased))
+                    : new List<DxfEntity>(carried.Block);
 
                 if (objects.Count > 0)
                 {

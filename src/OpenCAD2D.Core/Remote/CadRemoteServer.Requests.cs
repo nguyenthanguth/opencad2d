@@ -192,7 +192,8 @@ namespace OpenCAD2D
             new JsonObject()
                 .Set("protocol", (long)RemoteOps.Version)
                 .Set("processId", (long)System.Diagnostics.Process.GetCurrentProcess().Id)
-                .Set("title", _host.Title ?? string.Empty);
+                .Set("title", _host.Title ?? string.Empty)
+                .Set("features", new JsonArray(RemoteFeatures.All));
 
         private JsonObject Execute(string op, JsonObject request)
         {
@@ -308,6 +309,26 @@ namespace OpenCAD2D
                     return ListOf(Find(request), request);
                 case RemoteOps.Sheets:
                     return Sheets(Find(request), request);
+                case RemoteOps.ObjectsShallow:
+                    return ObjectsShallow(Find(request), request.GetArray("handles"));
+                case RemoteOps.Block:
+                    return BlockPage(Find(request), request);
+                case RemoteOps.Find:
+                    return FindRows(Find(request), request);
+                case RemoteOps.RenderPng:
+                    return RenderPng(Find(request), request);
+                case RemoteOps.PlotPdf:
+                    return PlotPdf(Find(request), request);
+                case RemoteOps.PublishPdf:
+                    return PublishPdf(Find(request), request);
+                case RemoteOps.ExportSvg:
+                    return ExportSvg(Find(request), request);
+                case RemoteOps.SaveCopy:
+                    return SaveCopy(Find(request), request);
+                case RemoteOps.Audit:
+                    return Audit(Find(request));
+                case RemoteOps.Timings:
+                    return Timings(Find(request), request);
                 default:
                     return OtherRequest(op, request);
             }
@@ -511,6 +532,9 @@ namespace OpenCAD2D
             // a word typed with no command running starts one.
             bool strict = request.GetBool("strict");
             bool continuing = request.GetBool("continuing");
+
+            // A client that picks the command's objects itself (the MCP server) asks that the user's selection is not taken as them.
+            bool ignoreSelection = request.GetBool("ignoreSelection");
             int skipped = 0;
 
             Dispatch(() =>
@@ -562,6 +586,15 @@ namespace OpenCAD2D
                         // What a program types answers the command as a script's lines do: Recent Input does not keep it.
                         session.FeedForProgram(() =>
                         {
+                            if (ignoreSelection)
+                            {
+                                return session.WithoutPreSelection(() =>
+                                {
+                                    _host.Type(document, line);
+                                    return true;
+                                });
+                            }
+
                             _host.Type(document, line);
                             return true;
                         });

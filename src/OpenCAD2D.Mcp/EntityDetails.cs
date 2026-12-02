@@ -145,7 +145,7 @@ namespace OpenCAD2D.Mcp
                     break;
                 case DxfSpline spline:
                     d["closed"] = spline.Closed;
-                    d["length"] = EntityMeasure.Length(spline) is double length ? R(length) : (double?)null;
+                    d["length"] = CadEntityMeasure.Length(spline) is double length ? R(length) : (double?)null;
                     break;
             }
 
@@ -217,7 +217,7 @@ namespace OpenCAD2D.Mcp
         }
 
         /// <summary>The name of the kind of dimension, as <c>query_entities</c> gives it: <c>RotatedDimension</c>.</summary>
-        public static string TypeOf(DxfDimension dimension) => dimension.GetType().Name.Replace("Dxf", string.Empty);
+        public static string TypeOf(DxfDimension dimension) => CadEntityQuery.DimensionType(dimension);
 
         /// <summary>Whether the measurement of a dimension is an angle (in radians as the library keeps it).</summary>
         public static bool IsAngular(DxfDimension dimension) =>

@@ -59,17 +59,51 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// Runs a command of this file that needs no drawing, typed or as an alias, with none open: OPEN (and OPENURL and
-        /// DXFIN), the quick views, and DRAWINGRECOVERY, which lists the copies and leaves opening one to OPEN.
+        /// Whether a button or menu command can run through <see cref="Execute"/> with no drawing open: MCPCONFIG, RECOVER,
+        /// DRAWINGRECOVERY (DRM), NEWSHEETSET and OPENSHEETSET.
+        /// </summary>
+        private static bool CanRunWithoutDocument(string word)
+        {
+            if (string.IsNullOrWhiteSpace(word))
+            {
+                return false;
+            }
+
+            switch (word.Trim().TrimStart('_', '.').ToUpperInvariant())
+            {
+                case McpConfigName:
+                case "RECOVER":
+                case "DRAWINGRECOVERY":
+                case "DRM":
+                case "NEWSHEETSET":
+                case "OPENSHEETSET":
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        /// <summary>
+        /// Runs a command that needs no drawing, typed or as an alias, with none open: OPEN (and OPENURL and DXFIN),
+        /// RECOVER, DRAWINGRECOVERY (DRM), NEWSHEETSET, OPENSHEETSET and the quick views.
         /// </summary>
         private bool RunPgpR32CommandWithoutDocument(string word)
         {
-            switch (word.ToUpperInvariant())
+            switch (word.TrimStart('_', '.').ToUpperInvariant())
             {
                 case "OPEN":
                 case "OPENURL":
                 case "DXFIN":
                     RequestOpenDialog();
+                    return true;
+                case "RECOVER":
+                    RecoverWithoutDocument();
+                    return true;
+                case "NEWSHEETSET":
+                    NewSheetSetWithoutDocument();
+                    return true;
+                case "OPENSHEETSET":
+                    OpenSheetSetWithoutDocument();
                     return true;
                 case "QVDRAWING":
                 case "QVD":

@@ -227,6 +227,38 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>The PNG that <see cref="WritePng"/> writes, as bytes: the same picture, encoded the same, with no file.</summary>
+        internal static byte[] PngBytes(CadDocument document, CadRenderOptions options)
+        {
+            CadSpace space = Set(document, options, out CadView view, out CanvasOptions canvas);
+
+            using (SKBitmap picture = CadRasterWriter.Draw(document, space, view, canvas, null))
+            {
+                return CadRasterWriter.Encode(picture, CadImageFormat.Png);
+            }
+        }
+
+        /// <summary>
+        /// Takes a drawing as set up already, without setting it up: the drawing of a window is set up by the window with the user's
+        /// fonts and settings, and <see cref="Prepare"/> would put the default ones on it and lay it out again. A drawing that
+        /// <see cref="Prepare"/> has seen, or this has, is left as it is.
+        /// </summary>
+        internal static void Adopt(CadDocument document)
+        {
+            if (document == null)
+            {
+                throw new ArgumentNullException(nameof(document));
+            }
+
+            lock (Preparing)
+            {
+                if (!Prepared.TryGetValue(document, out _))
+                {
+                    Prepared.Add(document, null);
+                }
+            }
+        }
+
         /// <summary>
         /// Draws a space of a drawing to an SVG file, replacing a file of the name: the picture of <see cref="WritePng"/> in
         /// vectors, its <c>width</c> and <c>height</c> the pixels of the picture, the images in it as PNG data. It is drawn by
@@ -360,7 +392,23 @@ namespace OpenCAD2D
             GetSize(options, space, box, out int width, out int height);
             view = new CadView(width, height);
             view.ZoomTo(box, given ? 0.0 : ExtentsMargin);
-            canvas = CanvasOf(document, options.Background, options.EveryTextInLetters);
+            canvas = CanvasOf(
+                document,
+                options.PlotPreview ? 0xFFFFFF : options.Background,
+                options.EveryTextInLetters
+            );
+
+            if (options.PlotPreview)
+            {
+                // What a plot draws, on white paper: its table (the page setup's unless one is given) and without the layers a plot leaves out.
+                CadPlotSettings plot = CadPlotSettings.Read(document, space);
+                canvas.Paper = 0xFFFFFF;
+                canvas.PlotPreview = CadPlotStyleResolver.Create(
+                    document,
+                    options.PlotStyle ?? plot.EffectiveStyleSheet
+                );
+            }
+
             return space;
         }
 

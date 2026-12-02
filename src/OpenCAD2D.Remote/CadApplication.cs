@@ -54,7 +54,7 @@ namespace OpenCAD2D.Remote
 
             Running = app;
             _connection = new RemoteConnection(app.Instance);
-            _connection.Request(new JsonObject().Set("op", RemoteOps.Hello));
+            Features = FeaturesOf(_connection.Request(new JsonObject().Set("op", RemoteOps.Hello)));
             Documents = new CadRemoteDocuments(this);
         }
 
@@ -94,7 +94,7 @@ namespace OpenCAD2D.Remote
                 string.Empty
             );
             _connection = new RemoteConnection(pipe, processId, token);
-            _connection.Request(new JsonObject().Set("op", RemoteOps.Hello));
+            Features = FeaturesOf(_connection.Request(new JsonObject().Set("op", RemoteOps.Hello)));
             Documents = new CadRemoteDocuments(this);
         }
 
@@ -145,6 +145,29 @@ namespace OpenCAD2D.Remote
 
         /// <summary>Gets the app this one is connected to.</summary>
         public CadRunningApp Running { get; }
+
+        /// <summary>
+        /// Gets the abilities the app announced when this connection was made, one word each, in the order the app gave them. A
+        /// program that wants a newer operation checks for its word here before it sends the request. It is empty for an app of an
+        /// older version, which announces none; the protocol is still version 1 and every older operation works with it.
+        /// </summary>
+        public IReadOnlyCollection<string> Features { get; }
+
+        /// <summary>Reads the <c>features</c> of a hello answer: the words, none where the app sent none or sent something else.</summary>
+        private static IReadOnlyCollection<string> FeaturesOf(JsonObject hello)
+        {
+            var words = new List<string>();
+
+            foreach (object item in hello.GetArray("features"))
+            {
+                if (item is string word && word.Length > 0 && !words.Contains(word))
+                {
+                    words.Add(word);
+                }
+            }
+
+            return words.AsReadOnly();
+        }
 
         /// <summary>Gets the drawings the app has open.</summary>
         public CadRemoteDocuments Documents { get; }

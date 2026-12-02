@@ -51,15 +51,7 @@ namespace OpenCAD2D.Wpf
             }
 
             // A second drawing recovered from the same name is "room.dxf (recovered 2)" to the extensions and the list alike.
-            NameFreely(document);
-
-            foreach (CadWorkspaceExtension extension in _extensions)
-            {
-                extension.DocumentOpened(document);
-            }
-
-            OpenDocument(document);
-            NoteRecentFile(full);
+            PresentRecovered(document, full);
             Say("Cannot open " + name + " as it is: " + why.Message);
             Say(
                 "The file could not be read as it is; opening what could be recovered: "
@@ -88,14 +80,86 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        /// <summary>
+        /// RECOVER with no drawing open: asks the window's Select File dialog (<see cref="AskGetFile"/>), repairs and opens the
+        /// chosen drawing as the first document, and writes the repair report on the command line.
+        /// </summary>
+        private void RecoverWithoutDocument()
+        {
+            if (AskGetFile == null)
+            {
+                Say("RECOVER is shown by the window.");
+                return;
+            }
+
+            string chosen = AskGetFile(new CadGetFileRequest("Select File", string.Empty, "dwg;dxf", 4));
+
+            if (string.IsNullOrWhiteSpace(chosen))
+            {
+                return;
+            }
+
+            string name = chosen.Trim().Trim('"');
+            CadDocument recovered;
+            DxfRepairReport report;
+
+            try
+            {
+                recovered = CadRecovery.Open(name, out report);
+            }
+            catch (Exception exception) when (!(exception is OutOfMemoryException))
+            {
+                Say("Cannot recover \"" + name + "\": " + exception.Message);
+                return;
+            }
+
+            if (CadRecovery.NothingRecovered(report))
+            {
+                foreach (string line in CadRecovery.Lines(report))
+                {
+                    Say(line);
+                }
+
+                Say("Nothing could be recovered of \"" + name + "\".");
+                return;
+            }
+
+            PresentRecovered(recovered, Path.GetFullPath(name));
+
+            foreach (string line in CadRecovery.Lines(report))
+            {
+                Say(line);
+            }
+        }
+
         /// <summary>Shows the drawing RECOVER opened, as a document of its own in the list.</summary>
         private void ShowRecovered(CadUiRequestEventArgs e)
         {
             if (e.Document != null)
             {
-                NameFreely(e.Document);
-                OpenDocument(e.Document);
+                PresentRecovered(e.Document, e.Payload as string);
                 e.Handled = true;
+            }
+        }
+
+        /// <summary>
+        /// Opens a recovered document under a free title, notifies extensions, shows it and records its source file in Recent
+        /// Documents when known.
+        /// </summary>
+        private void PresentRecovered(CadDocument document, string sourcePath)
+        {
+            NameFreely(document);
+
+            foreach (CadWorkspaceExtension extension in _extensions)
+            {
+                extension.DocumentOpened(document);
+            }
+
+            OpenDocument(document);
+
+            if (!string.IsNullOrEmpty(sourcePath))
+            {
+                NoteRecentFile(sourcePath);
             }
         }
     }

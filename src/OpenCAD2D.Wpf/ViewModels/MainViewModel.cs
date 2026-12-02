@@ -178,7 +178,7 @@ namespace OpenCAD2D.Wpf
             SelectSpaceCommand = new DelegateCommand(p => SelectSpace((p as SpaceTabViewModel)?.Space));
             StartCommandCommand = new DelegateCommand(
                 p => StartButtonCommand(p as string),
-                p => HasDocument || string.Equals(p as string, McpConfigName, StringComparison.OrdinalIgnoreCase)
+                p => HasDocument || CanRunWithoutDocument(p as string)
             );
             UndoCommand = new DelegateCommand(_ => Undo());
             RedoCommand = new DelegateCommand(_ => Redo(), _ => _current?.Document.HasStepsToRedo == true);
@@ -1397,7 +1397,7 @@ namespace OpenCAD2D.Wpf
                     }
                     else if (RunPgpR32CommandWithoutDocument(line.Trim()))
                     {
-                        // So are OPEN, DRAWINGRECOVERY and the quick views.
+                        // So are OPEN, RECOVER, DRAWINGRECOVERY, NEWSHEETSET, OPENSHEETSET and the quick views.
                     }
                     else if (!_extensions.Any(e => e.TryRunWithoutDocument(line.Trim())))
                     {
@@ -1472,7 +1472,24 @@ namespace OpenCAD2D.Wpf
         /// <param name="name">The name: LINE, MOVE, DIMLINEAR.</param>
         public void StartCommand(string name)
         {
-            if (_current == null || string.IsNullOrWhiteSpace(name) || RefusedWhileOpening(name))
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                return;
+            }
+
+            if (_current == null)
+            {
+                string trimmed = name.Trim();
+
+                if (CanRunWithoutDocument(trimmed))
+                {
+                    Execute(trimmed);
+                }
+
+                return;
+            }
+
+            if (RefusedWhileOpening(name))
             {
                 return;
             }
@@ -1492,29 +1509,54 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// The commands AutoCAD 2021's buttons run transparent (<c>'_pan</c>, <c>'_id</c>, <c>'_script</c>, and the QuickCalc
-        /// palette, which stays open while commands run): <see cref="StartButtonCommand"/> gives them to the command waiting instead of ending it.
+        /// The commands AutoCAD 2021's buttons and menus run transparent (<c>'_pan</c>, <c>'_id</c>, <c>'_script</c>,
+        /// <c>'_quickcalc</c>, <c>'_ToolPalettes</c>, <c>'_adcenter</c>, <c>'_style</c>, <c>'_dimstyle</c>, <c>'_ptype</c>,
+        /// <c>'_base</c>, <c>'_matchprop</c>, <c>'_units</c>): <see cref="StartButtonCommand"/> gives them to the command
+        /// waiting instead of ending it.
         /// </summary>
-        private static readonly string[] ButtonTransparents = { "PAN", "ID", "QUICKCALC", "SCRIPT" };
+        private static readonly string[] ButtonTransparents =
+        {
+            "PAN",
+            "ID",
+            "QUICKCALC",
+            "SCRIPT",
+            "TOOLPALETTES",
+            "ADCENTER",
+            "STYLE",
+            "DIMSTYLE",
+            "PTYPE",
+            "BASE",
+            "MATCHPROP",
+            "UNITS",
+        };
 
         /// <summary>
-        /// Starts the command of a ribbon button. PAN, ID, SCRIPT and QUICKCALC run inside the command waiting where AutoCAD's buttons do
-        /// (<see cref="CadCommandSession.CanRunTransparent"/>): the command waits, the transparent one runs, and "Resuming LINE
-        /// command." follows. Every other button, and these at the Command prompt or at a prompt for text, is <see cref="StartCommand"/>.
+        /// Starts the command of a ribbon button or menu entry. When idle, every button runs its command through
+        /// <see cref="StartCommand"/> (except closing an already-open modeless palette). While a command waits, PAN, ID,
+        /// SCRIPT, QUICKCALC, TOOLPALETTES, ADCENTER, STYLE, DIMSTYLE, PTYPE, BASE, MATCHPROP and UNITS run transparently
+        /// (<see cref="CadCommandSession.CanRunTransparent"/>), and modeless palette toggles (Quick Calculator, Tool Palettes,
+        /// Design Center, View › Palettes › External References outside the Block Editor) do not cancel the running command.
+        /// Every other button, and transparent commands at a prompt for text, is <see cref="StartCommand"/>.
         /// </summary>
         /// <param name="name">The name: LINE, PAN, ID.</param>
-        private void StartButtonCommand(string name)
+        internal void StartButtonCommand(string name)
         {
             string trimmed = name?.Trim();
 
-            // The Copy MCP Config button needs no drawing: with none open it is typed at the command line as NEW is.
-            if (_current == null && string.Equals(trimmed, McpConfigName, StringComparison.OrdinalIgnoreCase))
+            // Commands that work with no drawing open (MCPCONFIG, RECOVER, DRAWINGRECOVERY, NEWSHEETSET, OPENSHEETSET)
+            // go through the command line as NEW does.
+            if (_current == null && CanRunWithoutDocument(trimmed))
             {
-                Execute(McpConfigName);
+                Execute(trimmed);
                 return;
             }
 
             if (_current == null || string.IsNullOrEmpty(trimmed) || RefusedWhileOpening(trimmed))
+            {
+                return;
+            }
+
+            if (TryRunPaletteButton(trimmed))
             {
                 return;
             }
@@ -1530,6 +1572,77 @@ namespace OpenCAD2D.Wpf
             }
 
             StartCommand(name);
+        }
+
+        /// <summary>
+        /// Handles ribbon buttons for modeless palettes (Quick Calculator, Tool Palettes, Design Center and View › Palettes ›
+        /// External References). When idle and closed, returns false so <see cref="StartButtonCommand"/> runs the command through
+        /// <see cref="StartCommand"/> (history, Enter repeat, Recent Commands, LISP reactors and Block Editor refusals). While a
+        /// command runs, opens or closes transparently (or directly at a text prompt) without cancelling the command, refusing
+        /// External References inside the Block Editor.
+        /// </summary>
+        private bool TryRunPaletteButton(string name)
+        {
+            if (string.Equals(name, "QUICKCALC", StringComparison.OrdinalIgnoreCase))
+            {
+                if (IsQuickCalcShown && CloseQuickCalc != null)
+                {
+                    CloseQuickCalc();
+                    return true;
+                }
+
+                if (_current.Session.IsRunning && !_current.Session.CanRunTransparent)
+                {
+                    if (!OpenQuickCalc())
+                    {
+                        Say("QuickCalc is shown by the window.");
+                    }
+
+                    return true;
+                }
+
+                return false;
+            }
+
+            if (string.Equals(name, "TOOLPALETTES", StringComparison.OrdinalIgnoreCase))
+            {
+                return ToggleToolPalettes();
+            }
+
+            if (string.Equals(name, "ADCENTER", StringComparison.OrdinalIgnoreCase))
+            {
+                return ToggleDesignCenter();
+            }
+
+            if (string.Equals(name, "EXTERNALREFERENCES", StringComparison.OrdinalIgnoreCase))
+            {
+                if (IsBlockEditing)
+                {
+                    if (_current.Session.IsRunning)
+                    {
+                        Say(CadBlockEditor.NotAllowed);
+                        return true;
+                    }
+
+                    return false;
+                }
+
+                if (IsExternalReferencesShown && CloseExternalReferences != null)
+                {
+                    CloseExternalReferences();
+                    return true;
+                }
+
+                if (_current.Session.IsRunning && ShowExternalReferences != null)
+                {
+                    ShowExternalReferences(new ExternalReferencesViewModel(this));
+                    return true;
+                }
+
+                return false;
+            }
+
+            return false;
         }
 
         /// <summary>

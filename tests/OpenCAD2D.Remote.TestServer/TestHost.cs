@@ -32,11 +32,12 @@ namespace OpenCAD2D.Remote.TestServer
     /// An app with no window and no drawing to begin with: the drawings that are made or opened, the one that is active, and
     /// a command session for each, as the window's view model would keep them.
     /// </summary>
-    internal sealed class TestHost : ICadRemoteHost
+    internal sealed class TestHost : ICadRemoteHost, ICadRemoteOutput
     {
         private readonly List<CadDocument> _documents = new List<CadDocument>();
         private readonly Dictionary<CadDocument, CadCommandSession> _sessions =
             new Dictionary<CadDocument, CadCommandSession>();
+        private readonly CadLiveOutput _output = new CadLiveOutput();
         private int _newCount;
 
         public string Title => "OpenCAD2D (test server)";
@@ -72,6 +73,21 @@ namespace OpenCAD2D.Remote.TestServer
             Add(CadDocument.From(new DxfDatabase("AC1027"), "Drawing" + (++_newCount) + ".dxf"));
 
         public void Activate(CadDocument document) => ActiveDocument = document;
+
+        public CadRemotePicture RenderPng(CadDocument document, CadRemoteRenderRequest request) =>
+            _output.RenderPng(document, request);
+
+        public void WriteSvg(CadDocument document, string path, CadRemoteRenderRequest request) =>
+            _output.WriteSvg(document, path, request);
+
+        public CadPlotPage PlotPdf(CadDocument document, string path, CadRemotePlotRequest request) =>
+            _output.PlotPdf(document, path, request);
+
+        public IReadOnlyList<CadPlotPage> PublishPdf(
+            CadDocument document,
+            string path,
+            IReadOnlyList<CadRemotePlotRequest> sheets
+        ) => _output.PublishPdf(document, path, sheets);
 
         public CadCommandSession SessionOf(CadDocument document) => _sessions[document];
 

@@ -321,7 +321,7 @@ namespace OpenCAD2D.Mcp.UnitTest
             CadDocument.From(database).SaveAs(path);
             await using McpHarness harness = await McpHarness.StartAsync(new McpOptions { File = path });
 
-            JsonNode blocks = await harness.CallAsync("list_blocks");
+            JsonNode blocks = (await harness.CallAsync("list_blocks"))["blocks"];
             Assert.Equal("BOLT", (string)blocks[0]["name"]);
             Assert.Equal(1, (int)blocks[0]["entities"]);
 
@@ -469,7 +469,7 @@ namespace OpenCAD2D.Mcp.UnitTest
             );
 
             Assert.Equal("Steel", (string)made["name"]);
-            JsonNode steel = (await harness.CallAsync("list_layers"))
+            JsonNode steel = (await harness.CallAsync("list_layers"))["layers"]
                 .AsArray()
                 .Single(l => (string)l["name"] == "Steel");
             Assert.Equal(1, (int)steel["color"]);
@@ -480,7 +480,7 @@ namespace OpenCAD2D.Mcp.UnitTest
             Assert.True((bool)steel["on"]);
 
             await harness.CallAsync("undo");
-            Assert.DoesNotContain((await harness.CallAsync("list_layers")).AsArray(), l =>
+            Assert.DoesNotContain((await harness.CallAsync("list_layers"))["layers"].AsArray(), l =>
                 (string)l["name"] == "Steel"
             );
         }
@@ -499,7 +499,7 @@ namespace OpenCAD2D.Mcp.UnitTest
             );
             Assert.Contains("none of AutoCAD", await harness.FailAsync("add_layer", ("name", "X"), ("lineweight", 33)));
             Assert.Contains("1 to 255", await harness.FailAsync("add_layer", ("name", "X"), ("color", 0)));
-            Assert.Equal(4, (await harness.CallAsync("list_layers")).AsArray().Count);
+            Assert.Equal(4, (await harness.CallAsync("list_layers"))["layers"].AsArray().Count);
         }
 
         [Fact]

@@ -135,6 +135,70 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void Mline_CancelledBeforeMakingAMultiline_LeavesNoStyleAndNoUndoStep()
+        {
+            CadDocument document = Blank();
+            string start = document.Database.ToText();
+
+            Start(document, "MLINE", Esc);
+
+            Assert.Null(document.Database.MLStyleDictionary);
+            Assert.False(document.CanUndo);
+            Assert.Null(document.NextUndo);
+            Assert.Equal(start, document.Database.ToText());
+
+            CadCommandSession session = Start(document, "MLINE", "ST", "?", Enter, P(0, 0));
+            Assert.NotEmpty(session.Prompt.Preview.Items(P(100, 0)));
+            Run(session, Esc);
+
+            Assert.Null(document.Database.MLStyleDictionary);
+            Assert.False(document.CanUndo);
+            Assert.Equal(start, document.Database.ToText());
+
+            Start(document, "MLINE", P(0, 0), Enter);
+
+            Assert.Null(document.Database.MLStyleDictionary);
+            Assert.False(document.CanUndo);
+            Assert.Equal(start, document.Database.ToText());
+        }
+
+        [Fact]
+        public void Mline_FinishedInADrawingWithNoStyle_AddsStandardAndTheMlineInOneUndoStep()
+        {
+            CadDocument document = Blank();
+            string start = document.Database.ToText();
+
+            Start(document, "MLINE", P(0, 0), P(100, 0), Enter);
+
+            Assert.Single(Mlines(document));
+            Assert.NotNull(document.Database.MLStyleDictionary);
+            Assert.True(document.Database.MLStyleDictionary.Contains("Standard"));
+            Assert.Equal("MLINE", document.NextUndo.Name);
+
+            Assert.True(document.Undo());
+            Assert.False(document.CanUndo);
+            Assert.Null(document.Database.MLStyleDictionary);
+            Assert.Empty(Mlines(document));
+            Assert.Equal(start, document.Database.ToText());
+
+            Assert.True(document.Redo());
+            Assert.Single(Mlines(document));
+            Assert.Equal("STANDARD", new DxfMlineBuilder(Mlines(document)[0]).Style.Name);
+
+            // The style handle (group 340) is the drawing's own STANDARD, not the one made apart for the preview.
+            var own = (DxfMlineStyle)document.Database.MLStyleDictionary.GetAt("Standard");
+            Assert.Equal(own.Handle, Mlines(document)[0].Groups.Single(g => g.TypeCode == 340).Value.Trim());
+            Assert.Same(own, new DxfMlineBuilder(Mlines(document)[0]).Style);
+
+            CadDocument withStandard = Blank();
+            withStandard.Database.AddMlineStyle("Standard", new DxfMlineStyleSettings());
+            Start(withStandard, "MLINE", P(0, 0), P(100, 0), Enter);
+            Assert.Equal("MLINE", withStandard.NextUndo.Name);
+            Assert.True(withStandard.Undo());
+            Assert.False(withStandard.CanUndo);
+        }
+
+        [Fact]
         public void MlineJustification_AsksTopZeroBottom_AndComesBackToTheStart_TheNewSettingInTheLine()
         {
             CadDocument document = Blank();
@@ -591,6 +655,45 @@ namespace OpenCAD2D.UnitTest
             var style = (DxfMlineStyle)document.Database.MLStyleDictionary.GetAt("WALL");
             Assert.Equal("thick", style.Description);
             Assert.True(style.Filled);
+        }
+
+        [Fact]
+        public void Mlstyle_TypedCancelledOrExitedWithoutEdits_LeavesNoStyleAndNoUndoStep()
+        {
+            CadDocument document = Blank();
+            string start = document.Database.ToText();
+
+            Start(document, "MLSTYLE", Esc);
+
+            Assert.Null(document.Database.MLStyleDictionary);
+            Assert.False(document.CanUndo);
+            Assert.Null(document.NextUndo);
+            Assert.Equal(start, document.Database.ToText());
+
+            Start(document, "MLSTYLE", "?", Enter);
+
+            Assert.Null(document.Database.MLStyleDictionary);
+            Assert.False(document.CanUndo);
+            Assert.Equal(start, document.Database.ToText());
+
+            Start(document, "MLSTYLE", "N", "WALL", Esc);
+
+            Assert.Null(document.Database.MLStyleDictionary);
+            Assert.False(document.CanUndo);
+            Assert.Equal(start, document.Database.ToText());
+        }
+
+        [Fact]
+        public void Mlstyle_TypedCurrentStandardInABlankDrawing_AddsNoStyleAndNoUndoStep()
+        {
+            CadDocument document = Blank();
+            string start = document.Database.ToText();
+
+            Start(document, "MLSTYLE", "C", "standard", Esc);
+
+            Assert.Null(document.Database.MLStyleDictionary);
+            Assert.False(document.CanUndo);
+            Assert.Equal(start, document.Database.ToText());
         }
 
         #endregion

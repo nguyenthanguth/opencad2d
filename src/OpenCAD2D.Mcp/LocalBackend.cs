@@ -118,6 +118,13 @@ namespace OpenCAD2D.Mcp
         public IReadOnlyList<DxfBlockTableRecord> Blocks() =>
             Document.Database.BlockTable.Where(b => !b.IsLayout && !b.IsAnonymous && !b.Name.StartsWith("*")).ToList();
 
+        public BlockSlice BlockPage(string name, int skip, int take)
+        {
+            DxfBlockTableRecord block = Blocks()
+                .FirstOrDefault(b => string.Equals(b.Name, name, StringComparison.OrdinalIgnoreCase));
+            return block == null ? null : BlockSlice.Of(block, skip, take);
+        }
+
         public IReadOnlyList<string> Linetypes() => Document.Database.LinetypeTable.Select(l => l.Name).ToList();
 
         public object Variable(string name) => Session.Editor.GetVariable(name);
@@ -126,6 +133,18 @@ namespace OpenCAD2D.Mcp
         {
             CadBoundsTable table = CadSpatial.Bounds(Document, SpaceNamed(layout));
             return new BoxRows(table.Handles, table.Boxes);
+        }
+
+        public BoxRows BoundsPage(string layout, int skip, int take)
+        {
+            CadBoundsTable table = CadSpatial.Bounds(Document, SpaceNamed(layout));
+            int first = Math.Min(skip, table.Count);
+            int count = Math.Min(take, table.Count - first);
+            return new BoxRows(
+                table.Handles.Skip(first).Take(count).ToArray(),
+                table.Boxes.Skip(4 * first).Take(4 * count).ToArray(),
+                table.Count
+            );
         }
 
         public BoxRows BoundsOf(IReadOnlyList<string> handles)
@@ -492,6 +511,21 @@ namespace OpenCAD2D.Mcp
         public void Move(IReadOnlyList<string> handles, double dx, double dy) =>
             Session.Editor.Move(Found(handles), new GeoVector2(dx, dy));
 
+        public IReadOnlyList<string> Copy(IReadOnlyList<string> handles, IReadOnlyList<GeoVector2> displacements)
+        {
+            var made = new List<string>();
+
+            // One undo step, however many displacements; a refusal takes the copies made before it back.
+            Group(() =>
+            {
+                foreach (GeoVector2 displacement in displacements)
+                {
+                    made.AddRange(Session.Editor.Copy(Found(handles), displacement).Select(e => e.Handle));
+                }
+            });
+            return made;
+        }
+
         public void Rotate(IReadOnlyList<string> handles, double x, double y, double radians) =>
             Session.Editor.Rotate(Found(handles), new GeoPoint2(x, y), radians);
 
@@ -561,23 +595,7 @@ namespace OpenCAD2D.Mcp
         public byte[] RenderPng(RenderRequest request)
         {
             request.Box = request.Box ?? McpViews.Get(Document, request.Layout);
-            string file = System.IO.Path.Combine(
-                System.IO.Path.GetTempPath(),
-                "opencad2d-mcp-" + Guid.NewGuid().ToString("N") + ".png"
-            );
-
-            try
-            {
-                CadRender.WritePng(file, Document, RenderOptions.Of(request));
-                return File.ReadAllBytes(file);
-            }
-            finally
-            {
-                if (File.Exists(file))
-                {
-                    File.Delete(file);
-                }
-            }
+            return CadOutputJobs.RenderPng(Document, RenderOptions.Remote(request));
         }
 
         public string RunCommand(string text)

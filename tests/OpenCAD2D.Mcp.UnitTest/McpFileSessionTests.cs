@@ -83,6 +83,7 @@ namespace OpenCAD2D.Mcp.UnitTest
                 "dump_drawing",
                 "edit_dimension",
                 "edit_text",
+                "edit_viewport",
                 "erase",
                 "explode",
                 "export_graph",
@@ -261,7 +262,7 @@ namespace OpenCAD2D.Mcp.UnitTest
             Assert.Equal(200.0, extents[2], 3);
             Assert.Equal(100.0, extents[3], 3);
 
-            JsonNode layers = await harness.CallAsync("list_layers");
+            JsonNode layers = (await harness.CallAsync("list_layers"))["layers"];
             Assert.Equal(
                 new[] { "0", "Holes", "Notes", "Plate" },
                 layers.AsArray().Select(l => (string)l["name"]).ToArray()
