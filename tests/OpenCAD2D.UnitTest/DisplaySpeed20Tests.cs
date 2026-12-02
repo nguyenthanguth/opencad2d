@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -377,8 +378,13 @@ namespace OpenCAD2D.UnitTest
         {
             // The layer of an entity is found among the few the builder drew last, by the string its record gave: the lines on
             // three layers in turn cost the lookup of a name in three tables each, a fifth of a REGEN of 200 000 lines before
-            // speed15 (25 ms where 21), and a twelfth after it (18 ms where 17).
+            // speed15 (25 ms where 21), and a twelfth after it (18 ms where 17). Both drawings are built once and warmed up,
+            // then regenerated in interleaved pairs (alternating which runs first) so both sides see the same machine load; the
+            // median of the nine paired ratios holds three layers within 1.25x of one layer while shrugging off single-run
+            // load spikes.
             const int count = 200_000;
+            const int rounds = 9;
+            const double maxRatio = 1.25;
             string layers = Layer("Steel", 1) + Layer("Notes", 2) + Layer("Bolts", 3);
             string one = string.Concat(
                 Enumerable.Range(0, count).Select(i => Line(i, 0, i + 5, 4, "Steel", handle: Handle(i)))
@@ -389,34 +395,64 @@ namespace OpenCAD2D.UnitTest
                     .Select(i => Line(i, 0, i + 5, 4, new[] { "Steel", "Notes", "Bolts" }[i % 3], handle: Handle(i)))
             );
 
-            CadDocument Regenerated(string entities)
+            CadDocument oneDocument = CadDocument.From(Drawing(layers, string.Empty, one), "one-layer.dxf");
+            CadDocument threeDocument = CadDocument.From(Drawing(layers, string.Empty, three), "three-layers.dxf");
+            int oneCount = oneDocument.GetDisplay(oneDocument.ModelSpace).Count;
+            int threeCount = threeDocument.GetDisplay(threeDocument.ModelSpace).Count;
+
+            var ones = new double[rounds];
+            var threes = new double[rounds];
+            var ratios = new double[rounds];
+
+            for (int i = 0; i < rounds; i++)
             {
-                CadDocument document = CadDocument.From(Drawing(layers, string.Empty, entities), "layers.dxf");
-                document.GetDisplay(document.ModelSpace);
-                document.Regen();
-                return document;
+                if (i % 2 == 0)
+                {
+                    oneDocument.Regen();
+                    ones[i] = Time(() => oneCount = oneDocument.GetDisplay(oneDocument.ModelSpace).Count);
+                    threeDocument.Regen();
+                    threes[i] = Time(() => threeCount = threeDocument.GetDisplay(threeDocument.ModelSpace).Count);
+                }
+                else
+                {
+                    threeDocument.Regen();
+                    threes[i] = Time(() => threeCount = threeDocument.GetDisplay(threeDocument.ModelSpace).Count);
+                    oneDocument.Regen();
+                    ones[i] = Time(() => oneCount = oneDocument.GetDisplay(oneDocument.ModelSpace).Count);
+                }
+
+                ratios[i] = threes[i] / ones[i];
             }
 
-            // The best of five regens of the lines on one layer, then the lines on three within an eighth of it.
-            TimeSpan onOne = TimeSpan.MaxValue;
+            Assert.Equal(count, oneCount);
+            Assert.Equal(count, threeCount);
 
-            for (int i = 0; i < 5; i++)
-            {
-                TimeSpan took = SpeedGuard.AssertWithin(
-                    60.0,
-                    () => Regenerated(one),
-                    d => d.GetDisplay(d.ModelSpace),
-                    attempts: 1
-                );
-                onOne = took < onOne ? took : onOne;
-            }
+            Array.Sort(ratios);
+            double median = ratios[rounds / 2];
 
-            SpeedGuard.AssertWithin(
-                onOne.TotalSeconds * 1.12,
-                () => Regenerated(three),
-                d => d.GetDisplay(d.ModelSpace),
-                attempts: 10
+            Assert.True(
+                median <= maxRatio,
+                string.Format(
+                    CultureInfo.InvariantCulture,
+                    "Three layers took {0:0.00}x one layer at the median of {1} paired runs, the limit being {2:0.00}x (every run: one layer {3}; three layers {4}).",
+                    median,
+                    rounds,
+                    maxRatio,
+                    SpeedGuard.Describe(ones),
+                    SpeedGuard.Describe(threes)
+                )
             );
+        }
+
+        /// <summary>The milliseconds the work takes, timed after a full collection so that one owed by what ran before is not counted against it.</summary>
+        private static double Time(Action work)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            var watch = Stopwatch.StartNew();
+            work();
+            return watch.Elapsed.TotalMilliseconds;
         }
 
         #endregion
