@@ -178,7 +178,8 @@ namespace OpenCAD2D.Wpf
         /// <summary>
         /// Gets the outlines of the objects in drawing units, each a run of X and Y: lines, polylines, arcs flattened to the
         /// tolerance, the rings of fills, and a text's letters (its box where it is under 5 pixels high, shown as its box, in a font
-        /// <see cref="Letters"/> does not outline, or among more than <see cref="LetterPathsLimit"/> outlines of letters). Kept
+        /// <see cref="Letters"/> does not outline, or past the budget of <see cref="LetterPathsLimit"/> outlines of letters,
+        /// which the biggest texts spend first). Kept
         /// until the objects, the display list or the zoom much change. An
         /// XLINE or a RAY has no outline here: <see cref="Rays"/> gives the part of it the view shows once it is transformed.
         /// </summary>
@@ -360,42 +361,13 @@ namespace OpenCAD2D.Wpf
             Lettering words
         )
         {
-            int made = paths.Count;
-            int madeRays = rays.Count;
-            int madeViewports = viewports.Count;
-            GatherOnce(document, list, handles, tolerance, paths, colours, fills, rays, viewports, words);
-
-            // Too many letters to follow the cursor: the same again with every text its box.
-            if (words != null && words.Paths > LetterPathsLimit)
-            {
-                paths.RemoveRange(made, paths.Count - made);
-                colours.RemoveRange(made, colours.Count - made);
-                fills.RemoveRange(made, fills.Count - made);
-                rays.RemoveRange(madeRays, rays.Count - madeRays);
-                viewports.RemoveRange(madeViewports, viewports.Count - madeViewports);
-                GatherOnce(document, list, handles, tolerance, paths, colours, fills, rays, viewports, null);
-            }
-        }
-
-        private static void GatherOnce(
-            CadDocument document,
-            DisplayList2 list,
-            IReadOnlyList<string> handles,
-            double tolerance,
-            List<double[]> paths,
-            List<int> colours,
-            List<bool> fills,
-            List<DisplayRay2> rays,
-            List<KeyValuePair<DisplayViewport2, GeoPoint2>> viewports,
-            Lettering words
-        )
-        {
             if (handles.Count == 0)
             {
                 return;
             }
 
             var wanted = new HashSet<string>(handles, StringComparer.OrdinalIgnoreCase);
+            var taken = new List<DisplayItem2>();
 
             foreach (DisplayItem2 item in list.Items)
             {
@@ -420,6 +392,14 @@ namespace OpenCAD2D.Wpf
                     );
                 }
 
+                taken.Add(item);
+            }
+
+            // The letters go to the biggest texts first, until the budget is spent.
+            words?.Plan(taken);
+
+            foreach (DisplayItem2 item in taken)
+            {
                 Outline(item, tolerance, paths, colours, fills, rays, words);
             }
         }
@@ -438,9 +418,24 @@ namespace OpenCAD2D.Wpf
         /// <see cref="Paths(CadDocument, CadSpace, double)"/> gives those of objects: kept while the block's items stay and the
         /// tolerance changes little.
         /// </summary>
-        public IReadOnlyList<double[]> Paths(CadBlockDrag drag, double tolerance)
+        public IReadOnlyList<double[]> Paths(CadBlockDrag drag, double tolerance) => Paths(drag, tolerance, 1.0);
+
+        /// <summary>
+        /// Gets the outlines of the block an INSERT drags as <see cref="Paths(CadBlockDrag, double)"/> does, for a block placed
+        /// at a scale: the tolerance is that of the screen, so in the block's own units it is the tolerance over the scale, and
+        /// a text 2.5 high in a block inserted at 100, where a pixel is a millimetre, is 250 pixels high and drawn as letters.
+        /// </summary>
+        /// <param name="drag">The block dragged.</param>
+        /// <param name="tolerance">The tolerance of the screen, in drawing units.</param>
+        /// <param name="scale">The factor the drag's transformation scales by; a factor of nought or less counts as 1.</param>
+        public IReadOnlyList<double[]> Paths(CadBlockDrag drag, double tolerance, double scale)
         {
             IReadOnlyList<DisplayItem2> items = drag.Items;
+
+            if (scale > 1E-9)
+            {
+                tolerance /= scale;
+            }
 
             if (
                 ReferenceEquals(items, _dragItems)
@@ -460,24 +455,11 @@ namespace OpenCAD2D.Wpf
             _dragStamp++;
 
             Lettering words = Words(tolerance);
+            words.Plan(items);
 
             foreach (DisplayItem2 item in items)
             {
                 Outline(item, tolerance, _dragPaths, _dragColours, _dragFills, _dragRays, words);
-            }
-
-            // Too many letters to follow the cursor: the same again with every text its box.
-            if (words.Paths > LetterPathsLimit)
-            {
-                _dragPaths.Clear();
-                _dragColours.Clear();
-                _dragFills.Clear();
-                _dragRays.Clear();
-
-                foreach (DisplayItem2 item in items)
-                {
-                    Outline(item, tolerance, _dragPaths, _dragColours, _dragFills, _dragRays, null);
-                }
             }
 
             return _dragPaths;
@@ -530,12 +512,17 @@ namespace OpenCAD2D.Wpf
                     return;
                 }
 
-                if (
-                    text.Height >= words.LeastHeight
-                    && words.Paths <= LetterPathsLimit
-                    && Lettered(text, paths, colours, fills, words)
-                )
+                if (words.Taken.TryGetValue(text, out LetterRuns runs))
                 {
+                    int rgb = text.Style?.Rgb ?? 0xFFFFFF;
+
+                    foreach (double[] run in runs.Xy)
+                    {
+                        paths.Add(run);
+                        colours.Add(rgb);
+                        fills.Add(runs.IsRing);
+                    }
+
                     return;
                 }
             }
@@ -550,48 +537,17 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>
-        /// Adds the letters of a text to the paths: the strokes the display list holds for a SHX font, or the rings the ghost's
-        /// <see cref="Letters"/> outlines for a TrueType one. False where there are none to add and the text is more than spaces.
-        /// </summary>
-        private static bool Lettered(
-            DisplayText2 text,
-            List<double[]> paths,
-            List<int> colours,
-            List<bool> fills,
-            Lettering words
-        )
+        /// <summary>The outlines of the letters of one text: the strokes of a SHX font, or the rings of a TrueType one.</summary>
+        private sealed class LetterRuns
         {
-            int rgb = text.Style?.Rgb ?? 0xFFFFFF;
-            IReadOnlyList<double[]> runs = text.Strokes;
-            bool ring = false;
+            /// <summary>The runs of X and Y.</summary>
+            public List<double[]> Xy { get; } = new List<double[]>();
 
-            if (runs == null)
-            {
-                runs = words.Letters?.Invoke(text);
-                ring = true;
-            }
-
-            if (runs == null || (runs.Count == 0 && !string.IsNullOrWhiteSpace(text.Text)))
-            {
-                return false;
-            }
-
-            foreach (double[] run in runs)
-            {
-                if (run.Length >= 4)
-                {
-                    words.Paths++;
-                    paths.Add(run);
-                    colours.Add(rgb);
-                    fills.Add(ring);
-                }
-            }
-
-            return true;
+            /// <summary>Whether they are rings to fill.</summary>
+            public bool IsRing { get; set; }
         }
 
-        /// <summary>How a ghost draws the texts it drags: their letters, from this size up.</summary>
+        /// <summary>How a ghost draws the texts it drags: their letters, from this size up, until a budget is spent.</summary>
         private sealed class Lettering
         {
             /// <summary>The text height, in drawing units, from which the letters are drawn; a smaller text is its box.</summary>
@@ -600,16 +556,95 @@ namespace OpenCAD2D.Wpf
             /// <summary>The outlines of the letters of a text in a TrueType font, or null for none.</summary>
             public Func<DisplayText2, IReadOnlyList<double[]>> Letters { get; set; }
 
-            /// <summary>The outlines of letters taken so far.</summary>
-            public int Paths { get; set; }
+            /// <summary>The outlines of letters given so far.</summary>
+            public int Paths { get; private set; }
+
+            /// <summary>The letters of each text that has them; any other text is its box.</summary>
+            public Dictionary<DisplayText2, LetterRuns> Taken { get; } = new Dictionary<DisplayText2, LetterRuns>();
+
+            /// <summary>
+            /// Gives letters to the texts among some items (an MTEXT by its runs) from the biggest down, a tie going to the one
+            /// met first, until the next would take the outlines past <see cref="LetterPathsLimit"/>; that one and every smaller
+            /// stay boxes. A text too small to read, shown as its box, or in a font with no letters to give has none.
+            /// </summary>
+            public void Plan(IReadOnlyList<DisplayItem2> items)
+            {
+                var texts = new List<KeyValuePair<int, DisplayText2>>();
+                Collect(items, texts);
+                texts.Sort(
+                    (x, y) =>
+                    {
+                        int byHeight = y.Value.Height.CompareTo(x.Value.Height);
+                        return byHeight != 0 ? byHeight : x.Key.CompareTo(y.Key);
+                    }
+                );
+
+                foreach (KeyValuePair<int, DisplayText2> entry in texts)
+                {
+                    DisplayText2 text = entry.Value;
+
+                    if (!(text.Height >= LeastHeight))
+                    {
+                        continue;
+                    }
+
+                    var runs = new LetterRuns();
+                    IReadOnlyList<double[]> found = text.Strokes;
+
+                    if (found == null)
+                    {
+                        found = Letters?.Invoke(text);
+                        runs.IsRing = true;
+                    }
+
+                    if (found == null || (found.Count == 0 && !string.IsNullOrWhiteSpace(text.Text)))
+                    {
+                        continue;
+                    }
+
+                    foreach (double[] run in found)
+                    {
+                        if (run.Length >= 4)
+                        {
+                            runs.Xy.Add(run);
+                        }
+                    }
+
+                    if (Paths + runs.Xy.Count > LetterPathsLimit)
+                    {
+                        break;
+                    }
+
+                    Paths += runs.Xy.Count;
+                    Taken[text] = runs;
+                }
+            }
+
+            private static void Collect(IEnumerable<DisplayItem2> items, List<KeyValuePair<int, DisplayText2>> texts)
+            {
+                foreach (DisplayItem2 item in items)
+                {
+                    if (item is DisplayText2 text && !text.IsQuick)
+                    {
+                        if (text.Parts != null)
+                        {
+                            Collect(text.Parts, texts);
+                        }
+                        else
+                        {
+                            texts.Add(new KeyValuePair<int, DisplayText2>(texts.Count, text));
+                        }
+                    }
+                }
+            }
         }
 
         /// <summary>
         /// The most outlines of letters a ghost draws at every move of the cursor: 1 500, the words of about 90 texts of a dozen
         /// letters. A move of the cursor draws them in about 12 microseconds each in WPF's software renderer, whatever their
         /// points (100 texts in Arial of 113 000 points cost a little less than 100 in a SHX font of 21 000), so that more would
-        /// no longer follow the cursor in a frame of 18 milliseconds; a selection with more than that drags its texts as their
-        /// boxes.
+        /// no longer follow the cursor in a frame of 18 milliseconds. The biggest texts get letters until they are spent, the
+        /// rest are drawn as their boxes.
         /// </summary>
         internal const int LetterPathsLimit = 1500;
 
@@ -783,6 +818,7 @@ namespace OpenCAD2D.Wpf
             _handles.Clear();
             _paths.Clear();
             _pathColours.Clear();
+            _pathFills.Clear();
             _rays.Clear();
             _viewports.Clear();
             _built = false;

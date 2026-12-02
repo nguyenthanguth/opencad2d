@@ -130,6 +130,10 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Assert.DoesNotContain(paths, IsBox);
                     Assert.All(fresh.FilledOf(paths), filled => Assert.True(filled));
                     AssertInside(paths, text.Bounds, 0.25 * text.Height);
+
+                    // Reset with the command, the fills go with the paths.
+                    fresh.Follow(null);
+                    Assert.Empty(fresh.FilledOf(paths));
                 }
             }
         }
@@ -209,39 +213,54 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void ASelectionWithMoreLettersThanADragCanFollow_DragsItsTextsAsBoxes()
+        public void ASelectionWithMoreLettersThanADragCanFollow_GivesThemToTheBiggestTexts_AndTheRestStayBoxes()
         {
             using (var folder = new TestFolder())
             {
                 DxfDatabase db = Room();
                 var handles = new List<string>();
 
-                for (int i = 0; i < 300; i++)
+                // 200 texts 100 to 299 high, the biggest of them last.
+                for (int i = 0; i < 200; i++)
                 {
-                    DxfDBText words = Words("WWWWWWWWMMMMMMMM", (i % 20) * 190.0, (i / 20) * 190.0, 100);
+                    DxfDBText words = Words("WWWWWWWWMMMMMMMM", (i % 20) * 190.0, (i / 20) * 190.0, 100 + i);
                     db.ModelSpace.AppendEntity(words);
                     handles.Add(words.Handle);
                 }
 
                 MainViewModel model = Open(folder, db);
                 CadGhost ghost = Dragging(model, handles.ToArray());
-
                 IReadOnlyList<double[]> paths = ghost.Paths(model.Document, model.Space, 0.5);
 
-                Assert.Equal(300, paths.Count);
-                Assert.All(paths, p => Assert.True(IsBox(p)));
+                bool[] boxed = BoxedTexts(model, handles, paths);
+                int letters = boxed.Count(b => !b);
 
-                // Twenty of them are letters.
-                ghost.Follow(null);
-                model.Escape();
-                CadGhost few = Dragging(model, handles.Take(20).ToArray());
-                IReadOnlyList<double[]> some = few.Paths(model.Document, model.Space, 0.5);
+                // More than a few, fewer than all, within the budget, and every lettered text bigger than every boxed one.
+                Assert.InRange(letters, 10, 190);
+                Assert.True(paths.Count - boxed.Count(b => b) <= CadGhost.LetterPathsLimit);
+                Assert.All(Enumerable.Range(0, 200), i => Assert.Equal(i < 200 - letters, boxed[i]));
 
-                Assert.True(some.Count > 20);
-                Assert.DoesNotContain(some, IsBox);
-                Assert.InRange(some.Count, 1, CadGhost.LetterPathsLimit);
+                // The same again, from a ghost of its own: the same texts have the letters.
+                var again = new CadGhost();
+                model.Session.PromptChanged += (s, e) => again.Follow(model.Session);
+                again.Follow(model.Session);
+                bool[] second = BoxedTexts(model, handles, again.Paths(model.Document, model.Space, 0.5));
+
+                Assert.Equal(boxed, second);
             }
         }
+
+        /// <summary>Whether each text of the handles is a box among the paths: a path that is the box of its bounds.</summary>
+        private static bool[] BoxedTexts(MainViewModel model, List<string> handles, IReadOnlyList<double[]> paths) =>
+            handles
+                .Select(h =>
+                {
+                    DisplayBox box = TextOf(model, h).Bounds;
+                    return paths.Any(p =>
+                        IsBox(p) && p[0] == box.MinX && p[1] == box.MinY && p[4] == box.MaxX && p[5] == box.MaxY
+                    );
+                })
+                .ToArray();
 
         [Fact]
         public void TheTextOfABlockBeingInserted_IsDraggedAsItsStrokes_InTheBlocksOwnCoordinates()
@@ -481,6 +500,135 @@ namespace OpenCAD2D.Wpf.UnitTest
                 }
 
                 Assert.InRange(red, 1, 3);
+            });
+        }
+
+        [Fact]
+        public void TwoTrueTypeTextsAtOnePlace_StayFilledWhileDragged()
+        {
+            DxfDatabase db = Room();
+            DxfDBText one = Words("Hello World", 500, 500, 100, "ARIAL");
+            DxfDBText two = Words("Hello World", 500, 500, 100, "ARIAL");
+            db.ModelSpace.AppendEntity(one);
+            db.ModelSpace.AppendEntity(two);
+
+            OnCanvas(db, (model, canvas) =>
+            {
+                model.Document.Selection.Set(new[] { one.Handle, two.Handle });
+                model.Execute("MOVE");
+                model.Execute("0,0");
+                DisplayBox box = TextOf(model, one.Handle).Bounds;
+
+                canvas.MoveCursorTo(1500, 1000);
+                int ink = GreenInside(canvas, Pixels(canvas), Moved(box, Affine2.Translation(1500, 1000)));
+
+                // Filled by the even-odd rule the two cancel, and the words are gone.
+                Assert.True(ink > 60, "ink " + ink);
+            });
+        }
+
+        /// <summary>The room with a block TAG of a line and the word Hello, 2.5 high unless given, for the drags of an INSERT.</summary>
+        private static DxfDatabase WithTag(double height = 2.5)
+        {
+            DxfDatabase db = Room();
+            var tag = new DxfBlockTableRecord { Name = "TAG" };
+            db.BlockTable.Add(tag);
+            tag.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(40, 0, 0)));
+            tag.AppendEntity(Words("Hello", 0, 1, height));
+            return db;
+        }
+
+        /// <summary>The ink of the text of the block TAG dragged by -INSERT with the cursor at a point, in the box it fills.</summary>
+        private static int TagInk(MainViewModel model, CadCanvas canvas, GeoPoint2 cursor)
+        {
+            CadBlockDrag drag = model.Session.Prompt.Drag;
+            Assert.NotNull(drag);
+            DisplayBox box = drag.Items.OfType<DisplayText2>().Single().Bounds;
+            canvas.MoveCursorTo(cursor.X, cursor.Y);
+            return GreenInside(canvas, Pixels(canvas), Moved(box, drag.Transform(cursor)));
+        }
+
+        /// <summary>
+        /// The ink of the word of the block TAG, 10 high, dragged by -INSERT at a scale of 25 at a pixel to the millimetre, the
+        /// view's left edge at a millimetre of X: the word is 250 pixels high, the cursor 50 millimetres in and 100 up.
+        /// </summary>
+        private static int TagInkWithTheViewAt(double x)
+        {
+            int ink = 0;
+            DxfDatabase db = WithTag(10);
+            db.TextStyleTable["Standard"].FileName = "arial.ttf";
+            db.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(x, 0, 0), new GeoPoint3(x + 4000, 3000, 0)));
+            OnCanvas(db, (model, canvas) =>
+            {
+                model.Snap.Modes = CadSnapModes.None;
+                canvas.View.ZoomTo(new DisplayBox(x, 0, x + 800, 600));
+                canvas.RenderNow();
+                model.Execute("-I");
+                model.Execute("TAG");
+                model.Execute("S");
+                model.Execute("25");
+                ink = TagInk(model, canvas, new GeoPoint2(x + 50, 100));
+            });
+            return ink;
+        }
+
+        [Fact]
+        public void ABlockInsertedFarFromTheOrigin_IsDraggedAsAtTheOrigin_NotCollapsed()
+        {
+            int near = TagInkWithTheViewAt(0);
+            int far = TagInkWithTheViewAt(1E9);
+
+            Assert.True(near > 200, "ink near the origin " + near);
+
+            // WPF takes a transformation in single precision: geometry made in the block's units at a billion pixels from
+            // the origin has 64 pixels to a step there, and the letters collapse (in a window the same shows from 10 million).
+            Assert.True(far > 0.8 * near, "ink far " + far + ", near " + near);
+        }
+
+        [Fact]
+        public void ATextOfABlockInsertedLarge_IsDraggedAsLetters_ByItsSizeOnTheScreen()
+        {
+            DxfDatabase db = WithTag();
+
+            OnCanvas(db, (model, canvas) =>
+            {
+                model.Snap.Modes = CadSnapModes.None;
+                canvas.View.ZoomTo(new DisplayBox(0, 0, 800, 600));
+                canvas.RenderNow();
+                model.Execute("-I");
+                model.Execute("TAG");
+                model.Execute("S");
+                model.Execute("100");
+
+                // 2.5 high in the block, 250 millimetres at 100, 250 pixels: letters, where 2.5 pixels would be a box.
+                int ink = TagInk(model, canvas, new GeoPoint2(50, 100));
+
+                Assert.True(ink > 60, "ink " + ink);
+            });
+        }
+
+        [Fact]
+        public void TheGeometryOfADrag_IsReleased_WhenTheCommandEnds()
+        {
+            DxfDatabase db = Room();
+            DxfDBText words = Words("Hello World", 500, 500, 100);
+            db.ModelSpace.AppendEntity(words);
+
+            OnCanvas(db, (model, canvas) =>
+            {
+                model.Document.Selection.Set(new[] { words.Handle });
+                model.Execute("MOVE");
+                model.Execute("0,0");
+                canvas.MoveCursorTo(1500, 1000);
+                Pixels(canvas);
+
+                Assert.True(canvas.HoldsDragGeometry);
+
+                model.Escape();
+                canvas.RenderNow();
+                Pixels(canvas);
+
+                Assert.False(canvas.HoldsDragGeometry);
             });
         }
     }

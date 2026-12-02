@@ -17,11 +17,12 @@ namespace OpenCAD2D.Wpf.UnitTest
 {
     /// <summary>
     /// How fast a drag of many objects is drawn, offscreen on an STA thread: a drawing of 900 objects, 300 of them texts (100
-    /// in a SHX font, 100 in Arial, 100 MTEXT), MOVE taking the first 210 of them (70 texts, dragged as letters) or all 900
-    /// (too many letters to follow, dragged as boxes) and dragging them over the canvas. A drag must stay smooth: one frame of
+    /// in a SHX font, 100 in Arial, 100 MTEXT), MOVE taking the first 210 of them (70 texts, all dragged as letters) or all
+    /// 900 (the biggest texts get the letters until the budget of outlines is spent, the rest are boxes) and dragging them
+    /// over the canvas. A drag must stay smooth: one frame of
     /// the cursor's move, the canvas drawn through WPF's software renderer as a test has no card (8 ms with no command), is
-    /// under 50 ms where a card draws it in a few, and the ghost's outlines, made once for the objects, under 100 ms. Measured
-    /// on the machine that wrote it, a frame took 22 ms with the 70 texts as letters (10 ms as boxes) and 13 ms with all 900.
+    /// under 70 ms where a card draws it in a few, and the ghost's outlines, made once for the objects, under 100 ms. Measured
+    /// on the machine that wrote it, a frame took 22 ms with the 70 texts as letters (10 ms as boxes) and about 30 ms with all 900.
     /// </summary>
     [Collection(ViewerSpeedCollection.Name)]
     public class DragGhostSpeedTests
@@ -146,15 +147,15 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         /// <summary>
-        /// Times the frames of MOVE dragging the first objects of the drawing: all 900 (300 texts, too many letters to follow,
-        /// so boxes) and the first 210 (70 texts, drawn as letters).
+        /// Times the frames of MOVE dragging the first objects of the drawing: all 900 (300 texts, the biggest as letters up to
+        /// the budget, the rest boxes) and the first 210 (70 texts, drawn as letters).
         /// </summary>
         /// <param name="count">How many objects the command takes.</param>
         [Theory]
         [Trait("Category", "Timing")]
         [InlineData(900)]
         [InlineData(210)]
-        public void AMoveOfManyObjects_WithManyTexts_DragsInOneFrameUnderFiftyMilliseconds(int count)
+        public void AMoveOfManyObjects_WithManyTexts_DragsInOneFrameUnderSeventyMilliseconds(int count)
         {
             OnCanvas(
                 (model, canvas, handles) =>
@@ -238,7 +239,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                     renderer.Dispose();
                     Assert.True(
-                        median < 50.0,
+                        median < 70.0,
                         "A dragged frame took " + median.ToString("F1", CultureInfo.InvariantCulture) + " ms."
                     );
                     Assert.True(

@@ -7,9 +7,11 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 - **FIXED.** MOVE, COPY, ROTATE, SCALE, MIRROR, ALIGN, ARRAY, the Move, Rotate, Scale and Mirror modes of a grip and the
   block INSERT drag texts as their words, as AutoCAD 2021 does: a TEXT or an attribute in a SHX font as its strokes, one
   in a TrueType font as its filled letters, an MTEXT with each run in its own colour, and the words of a dimension or a
-  table the same. They dragged a text as the rectangle of its box. A text under 5 pixels high, or among more than 1 500
-  outlines of letters (about 90 texts of a dozen letters), is still dragged as its box so that the drag keeps up with the
-  cursor. The copies are now made into geometry once and each move of the cursor draws that under the move, a line still
+  table the same. They dragged a text as the rectangle of its box. A text under 5 pixels high on the screen (a text 2.5
+  high in a block inserted at 100 is 250 high) is still dragged as its box, and so are the smaller texts of objects that
+  hold more than 1 500 outlines of letters (about 90 texts of a dozen letters): the biggest get the letters first, so
+  that the drag keeps up with the cursor. Texts laid over one another stay filled, and a block far from the origin is no
+  longer collapsed. The copies are now made into geometry once and each move of the cursor draws that under the move, a line still
   one pixel wide however far it is scaled.
 
 ## 2.3.0 (2026-12-02)
