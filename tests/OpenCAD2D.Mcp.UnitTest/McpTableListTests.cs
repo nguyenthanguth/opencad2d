@@ -75,7 +75,7 @@ namespace OpenCAD2D.Mcp.UnitTest
             Assert.Contains("DASHED", ltNames);
             Assert.True(linetypes.AsArray().Single(r => (string)r["name"] == "DASHED")["dashes"].AsArray().Count >= 2);
 
-            JsonNode blocks = await bench.Call("list_blocks");
+            JsonNode blocks = (await bench.Call("list_blocks"))["blocks"];
             Assert.Equal(new[] { "bolt", "Nut" }, blocks.AsArray().Select(r => (string)r["name"]).ToArray());
             Assert.Equal(1, (int)blocks.AsArray().Single(r => (string)r["name"] == "bolt")["entities"]);
             Assert.Equal(1, (int)blocks.AsArray().Single(r => (string)r["name"] == "Nut")["entities"]);
@@ -139,7 +139,7 @@ namespace OpenCAD2D.Mcp.UnitTest
                 Assert.Equal(fromFile.ToJsonString(), fromApp.ToJsonString());
             }
 
-            JsonNode blocks = await attached.CallAsync("list_blocks");
+            JsonNode blocks = (await attached.CallAsync("list_blocks"))["blocks"];
             Assert.Equal(new[] { "bolt", "Nut" }, blocks.AsArray().Select(r => (string)r["name"]).ToArray());
         }
     }

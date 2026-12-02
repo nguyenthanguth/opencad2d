@@ -296,7 +296,9 @@ namespace OpenCAD2D.Mcp.UnitTest
             Assert.Contains("objects are on it", await bench.Fail("delete_layer", ("name", "Plate")));
             await bench.Call("delete_layer", ("name", "Plate"), ("move_to", "Spare"));
             Assert.Equal("Spare", (string)(await bench.Entities("LINE")).Single()["layer"]);
-            Assert.DoesNotContain((await bench.Call("list_layers")).AsArray(), l => (string)l["name"] == "Plate");
+            Assert.DoesNotContain((await bench.Call("list_layers"))["layers"].AsArray(), l =>
+                (string)l["name"] == "Plate"
+            );
             JsonNode current = await bench.Call("set_current_layer", ("name", "Spare"));
             Assert.Equal("Spare", (string)(await bench.Call("info"))["currentLayer"]);
             Assert.Contains("no layer", await bench.Fail("set_current_layer", ("name", "Nope")));
@@ -399,7 +401,7 @@ namespace OpenCAD2D.Mcp.UnitTest
             Assert.Equal(3, (int)defined["entities"]);
             Assert.Null(defined["insert"]);
             Assert.Equal(0, await bench.Count());
-            Assert.Contains(((JsonArray)await bench.Call("list_blocks")), b => (string)b["name"] == "TB");
+            Assert.Contains((await bench.Call("list_blocks"))["blocks"].AsArray(), b => (string)b["name"] == "TB");
             string first = await bench.Add(
                 "insert_block_with_attributes",
                 ("name", "TB"),

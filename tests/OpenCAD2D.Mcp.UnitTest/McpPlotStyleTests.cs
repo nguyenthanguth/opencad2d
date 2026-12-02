@@ -135,7 +135,7 @@ namespace OpenCAD2D.Mcp.UnitTest
 
             // The writer sets a colour once for the strokes that follow it, so two black lines are one setting.
             Assert.All(mono, c => Assert.Equal((0, 0, 0), c));
-            JsonNode layers = await bench.Call("list_layers");
+            JsonNode layers = (await bench.Call("list_layers"))["layers"];
             Assert.Equal(1, (int)layers.AsArray().Single(l => (string)l["name"] == "Red")["color"]);
         }
 

@@ -142,6 +142,18 @@ namespace OpenCAD2D.Mcp
         public int Pages { get; set; }
     }
 
+    /// <summary>What <c>list_layers</c> answers.</summary>
+    internal sealed class LayersResult : PagedResult
+    {
+        public IReadOnlyList<LayerInfo> Layers { get; set; }
+    }
+
+    /// <summary>What <c>list_blocks</c> answers.</summary>
+    internal sealed class BlocksResult : PagedResult
+    {
+        public IReadOnlyList<BlockInfo> Blocks { get; set; }
+    }
+
     /// <summary>What <c>query_entities</c> answers.</summary>
     internal sealed class EntitiesResult : PagedResult
     {
