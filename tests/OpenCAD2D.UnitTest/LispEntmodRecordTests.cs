@@ -122,6 +122,145 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Theory]
+        [InlineData("Defpoints")]
+        [InlineData("DEFPOINTS")]
+        public void DefpointsGivenPlotFlagOn_ReturnsNilAndStaysUnplotted(string layerName)
+        {
+            CadDocument document = Blank();
+            document.Database.LayerTable.Add(new DxfLayerTableRecord { Name = layerName, ColorIndex = 7 });
+            CadCommandSession session = Session(document);
+            string before = document.Database.ToText();
+
+            V(session, "(setq e (tblobjname \"LAYER\" \"" + layerName + "\"))");
+
+            Assert.Equal("nil", V(session, "(entmod (subst '(290 . 1) (assoc 290 (entget e)) (entget e)))"));
+            Assert.Equal("nil", ModLayer(session, "(cons 290 1)", layerName));
+            Assert.Equal(
+                "nil",
+                V(session, "(entmod (append (vl-remove (assoc 290 (entget e)) (entget e)) '((290 . 1))))")
+            );
+            Assert.False(document.Database.LayerTable[layerName].IsPlottable);
+            Assert.Equal("0", V(session, "(cdr (assoc 290 (entget e)))"));
+            Assert.Equal(before, document.Database.ToText());
+        }
+
+        [Fact]
+        public void DefpointsGivenPlotFlagOnWithAnotherChange_ReturnsNilAndChangesNothing()
+        {
+            CadDocument document = Blank();
+            document.Database.LayerTable.Add(new DxfLayerTableRecord { Name = "Defpoints", ColorIndex = 7 });
+            CadCommandSession session = Session(document);
+            string before = document.Database.ToText();
+
+            V(session, "(setq e (tblobjname \"LAYER\" \"Defpoints\"))");
+
+            Assert.Equal("nil", V(session, "(entmod (append (entget e) (list (cons 62 3) (cons 290 1))))"));
+            Assert.Equal(7, document.Database.LayerTable["Defpoints"].ColorIndex);
+            Assert.False(document.Database.LayerTable["Defpoints"].IsPlottable);
+            Assert.Equal(before, document.Database.ToText());
+        }
+
+        [Theory]
+        [InlineData("Defpoints")]
+        [InlineData("DEFPOINTS")]
+        public void DefpointsGivenPlotFlagOff_Succeeds_AndOtherLayerGivenPlotFlagOn_TurnsPlottingOn(string layerName)
+        {
+            CadCommandSession session = WithLayers();
+            session.Document.Database.LayerTable.Add(new DxfLayerTableRecord { Name = layerName, ColorIndex = 7 });
+
+            Assert.NotEqual("nil", ModLayer(session, "(cons 290 0)", layerName));
+            Assert.False(session.Document.Database.LayerTable[layerName].IsPlottable);
+
+            Assert.NotEqual("nil", ModLayer(session, "(cons 290 0)", "GHA"));
+            Assert.False(session.Document.Database.LayerTable["GHA"].IsPlottable);
+
+            Assert.NotEqual("nil", ModLayer(session, "(cons 290 1)", "GHA"));
+            Assert.True(session.Document.Database.LayerTable["GHA"].IsPlottable);
+            Assert.Equal("1", V(session, "(cdr (assoc 290 (entget (tblobjname \"LAYER\" \"GHA\"))))"));
+        }
+
+        [Fact]
+        public void APlottedLayerRenamedToDefpoints_IsNilUnlessPlotFlagIsAlsoTurnedOff()
+        {
+            // AutoCAD 2021 (accoreconsole, probe-a / probe-a2 on blank.dxf without Defpoints):
+            // renaming plotted A to Defpoints with (290 . 1) or with 290 removed gives nil and leaves A plotted;
+            // renaming A to Defpoints with (290 . 0) succeeds and leaves Defpoints unplotted.
+            CadDocument document = Blank();
+            document.Database.LayerTable.Add(new DxfLayerTableRecord { Name = "A", ColorIndex = 7 });
+            CadCommandSession session = Session(document);
+            string before = document.Database.ToText();
+
+            V(session, "(setq e (entget (tblobjname \"LAYER\" \"A\")))");
+
+            Assert.Equal("nil", V(session, "(entmod (subst '(2 . \"Defpoints\") (assoc 2 e) e))"));
+            Assert.Equal(
+                "nil",
+                V(session, "(entmod (subst '(2 . \"Defpoints\") (assoc 2 e) (vl-remove (assoc 290 e) e)))")
+            );
+            Assert.True(document.Database.LayerTable.Has("A"));
+            Assert.False(document.Database.LayerTable.Has("Defpoints"));
+            Assert.True(document.Database.LayerTable["A"].IsPlottable);
+            Assert.Equal(before, document.Database.ToText());
+
+            Assert.NotEqual(
+                "nil",
+                V(session, "(entmod (subst '(290 . 0) (assoc 290 e) (subst '(2 . \"Defpoints\") (assoc 2 e) e)))")
+            );
+            Assert.False(document.Database.LayerTable.Has("A"));
+            Assert.True(document.Database.LayerTable.Has("Defpoints"));
+            Assert.False(document.Database.LayerTable["Defpoints"].IsPlottable);
+            Assert.Equal("0", V(session, "(cdr (assoc 290 (entget (tblobjname \"LAYER\" \"Defpoints\"))))"));
+        }
+
+        [Fact]
+        public void DefpointsRenamedToAnotherLayerWithPlotFlagOn_SucceedsAndIsPlotted()
+        {
+            // AutoCAD 2021 (accoreconsole, probe-b): on Defpoints,
+            // (entmod (subst '(290 . 1) (assoc 290 e) (subst '(2 . "B") (assoc 2 e) e))) succeeds and leaves B with 290 = 1.
+            CadDocument document = Blank();
+            document.Database.LayerTable.Add(new DxfLayerTableRecord { Name = "Defpoints", ColorIndex = 7 });
+            CadCommandSession session = Session(document);
+
+            V(session, "(setq e (entget (tblobjname \"LAYER\" \"Defpoints\")))");
+
+            Assert.NotEqual(
+                "nil",
+                V(session, "(entmod (subst '(290 . 1) (assoc 290 e) (subst '(2 . \"B\") (assoc 2 e) e)))")
+            );
+            Assert.False(document.Database.LayerTable.Has("Defpoints"));
+            Assert.True(document.Database.LayerTable.Has("B"));
+            Assert.True(document.Database.LayerTable["B"].IsPlottable);
+            Assert.Equal("1", V(session, "(cdr (assoc 290 (entget (tblobjname \"LAYER\" \"B\"))))"));
+        }
+
+        [Fact]
+        public void DefpointsGivenUndefinedLinetypeAndPlotFlagOn_IsNilWithoutTheLinetypeMessage()
+        {
+            // AutoCAD 2021 (accoreconsole, probe-c / probe-c2): on Defpoints with HIDDEN not loaded,
+            // (6 . "HIDDEN") + (290 . 1) returns nil and prints no undefined-linetype error;
+            // (6 . "HIDDEN") alone returns nil and prints "Error: Undefined line type HIDDEN in LayerTableRecord Defpoints".
+            CadDocument document = Blank();
+            document.Database.LayerTable.Add(new DxfLayerTableRecord { Name = "Defpoints", ColorIndex = 7 });
+            CadCommandSession session = Session(document);
+            string before = document.Database.ToText();
+
+            V(session, "(setq e (entget (tblobjname \"LAYER\" \"Defpoints\")))");
+
+            Assert.Equal(
+                "nil",
+                V(session, "(entmod (subst '(290 . 1) (assoc 290 e) (subst '(6 . \"HIDDEN\") (assoc 6 e) e)))")
+            );
+            Assert.DoesNotContain(session.History, line => line.Contains("Undefined line type"));
+            Assert.Equal(before, document.Database.ToText());
+
+            V(session, "(setq r (entmod (subst '(6 . \"HIDDEN\") (assoc 6 e) e)))");
+            Assert.Equal("T", V(session, "(null r)"));
+            Assert.Contains(session.History, line =>
+                line.Contains("Error: Undefined line type HIDDEN in LayerTableRecord Defpoints")
+            );
+        }
+
+        [Theory]
         [InlineData("(cons 2 \"ZERO\")", "0")]
         [InlineData("(cons 2 \"GHB\")", "GHA")]
         [InlineData("(cons 2 \"A<B\")", "GHA")]

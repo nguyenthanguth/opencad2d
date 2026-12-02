@@ -9,8 +9,9 @@ namespace OpenCAD2D.Lisp
     /// application) and of an XRECORD, as AutoCAD 2021 changes them (the L8 measurements m/entmod, e1 to e4). The list must be
     /// that of a record, with both subclass markers as <c>entget</c> gives it; the groups it gives take the record's values: a
     /// layer's colour 62 (negative for off), flags 70 (1 frozen, 4 locked, the current layer too), linetype 6 (one not loaded is
-    /// nil and the line <c>Error: Undefined line type X in LayerTableRecord Y</c>), plot flag 290 and lineweight 370 (one that is
-    /// not a lineweight is left out and the list is still taken); a text style's font 3, big font 4, height 40, width factor 41,
+    /// nil and the line <c>Error: Undefined line type X in LayerTableRecord Y</c>), plot flag 290 (plotted on a layer named or
+    /// renamed Defpoints is nil) and lineweight 370 (one that is not a lineweight is left out and the list is still taken); a
+    /// text style's font 3, big font 4, height 40, width factor 41,
     /// slant 50 in radians, generation 71 (a 70 with the shape-file bit is nil); a linetype's description, length and dashes; any
     /// other group of a dimension style, UCS, view or viewport as it is given. Group 2 renames where AutoCAD renames: not layer 0,
     /// Standard, Continuous or an application, not a name another record has, not one the table cannot hold. A refusal is nil and
@@ -215,12 +216,6 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
-            if (linetype != null && !database.LinetypeTable.Has(linetype))
-            {
-                lisp.Write("Error: Undefined line type " + linetype + " in LayerTableRecord " + name);
-                return null;
-            }
-
             if (
                 !TryRename(changes, name, n => database.LayerTable.Has(n), out string wanted)
                 || (wanted != null && (name == "0" || database.LayerTable[name].IsDependent))
@@ -229,9 +224,30 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
+            // AutoCAD 2021 (accoreconsole): an entmod whose layer ends up named Defpoints (any case) and plotted is nil
+            // and changes nothing, checked before resolving the linetype (so an undefined linetype prints no error line).
+            bool willPlot = hasPlot ? plotted != 0 : database.LayerTable[name].IsPlottable;
+
+            if (willPlot && string.Equals(wanted ?? name, "Defpoints", StringComparison.OrdinalIgnoreCase))
+            {
+                return null;
+            }
+
+            if (linetype != null && !database.LinetypeTable.Has(linetype))
+            {
+                lisp.Write("Error: Undefined line type " + linetype + " in LayerTableRecord " + name);
+                return null;
+            }
+
             return s =>
             {
                 DxfLayerTableRecord layer = s.Database.LayerTable[name];
+
+                // Rename before setting IsPlottable so renaming Defpoints to another layer with (290 . 1) turns plotting on.
+                if (wanted != null)
+                {
+                    layer.Name = wanted;
+                }
 
                 if (hasColour)
                 {
@@ -258,11 +274,6 @@ namespace OpenCAD2D.Lisp
                 if (hasWeight)
                 {
                     layer.LineWeight = (DxfLineWeight)weight;
-                }
-
-                if (wanted != null)
-                {
-                    layer.Name = wanted;
                 }
             };
         }

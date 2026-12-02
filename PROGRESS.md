@@ -83,7 +83,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
         the app's process (the app already renders: app_screenshot 4 s); the PNG bytes or the written file's path come
         back. Check: render_png attached on the generated drawing under 10 s, no GetDatabase call (a test counts the
         Remote operations used); pictures equal the file backend's on a small drawing.
-  - [ ] (P3, P4, P6, P7, P8 merged; P12 guard: Gemini job gemini/p12-nodb-guard running) L3 No whole-drawing copy left: viewports and any handle read by handle (a Remote op that returns objects by
+  - [x] (DONE 2026-12-03: P3, P4, P6, P7, P8 merged; P12 guard merged (Gemini, two reviews): every MCP tool attached asks no database op) L3 No whole-drawing copy left: viewports and any handle read by handle (a Remote op that returns objects by
         handle, viewports included); add_hatch(handles) builds the hatch in the app from those handles. Check: a test
         that fails when any MCP tool calls GetDatabase attached (except an explicit export of the whole drawing),
         add_hatch by handle on the generated drawing under 2 s.

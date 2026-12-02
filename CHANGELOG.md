@@ -6,6 +6,13 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 - **FIXED.** `NEW`, `QNEW`, `RIBBON` and `RIBBONCLOSE` typed with AutoCAD's leading `_` (international) and `.` (built-in) prefixes (such as `_NEW`, `.QNEW`, `_.NEW`, `._NEW`, `_RIBBON` and `_RIBBONCLOSE`) now run with no drawing open instead of printing `No drawing is open: Ctrl+O opens a DXF.`, matching the other zero-document commands and AutoCAD 2021 while keeping the typed prefix in the echoed `Command:` line.
 
+- **FIXED.** AutoLISP: `entmod` of a `LAYER` record named or renamed `Defpoints` (any case) whose plot flag `290` would be on now returns
+  `nil` and changes nothing, as AutoCAD 2021; it set the flag, giving a drawing AutoCAD refuses.
+
+- **FIXED.** Layer `Defpoints` (any case) is never plotted (GeometryHelper at e4895598): `add_layer "Defpoints"`, the Layer Properties
+  Manager, `-LAYER Plot`, and a DXF or DWG saved from a drawing whose `Defpoints` had plotting on now produce a file AutoCAD 2021 opens
+  (it discarded such a DXF with `"Invalid AcDbLayerTableRecord plot flag for DEFPOINTS layer"`).
+
 - **NEW.** Remote: undo, redo and groups of undo steps without typing. `drawing.Undo(count)`, `Redo()`, `BeginUndoGroup()` and
   `EndUndoGroup()` (the requests `undo`, `redo` and `undoGroup`, announced as the features of those names) use the app's undo list as
   U, REDO and `UNDO BEgin` and `End` do and write nothing on its command line or in its history; `Undo` and `Redo` answer a
