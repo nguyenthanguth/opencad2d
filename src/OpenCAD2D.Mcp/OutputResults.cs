@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Text.Json.Serialization;
 
 namespace OpenCAD2D.Mcp
 {
@@ -47,6 +48,13 @@ namespace OpenCAD2D.Mcp
         /// <summary>Gets or sets whether the plot is fitted to the sheet.</summary>
         [Description("True to fit the plot to the sheet.")]
         public bool Fit { get; set; }
+
+        /// <summary>Gets or sets the plot style table of this sheet, as <c>monochrome.ctb</c>, or <c>none</c>; the one of the call where left out.</summary>
+        [Description(
+            "The plot style table of this sheet: monochrome.ctb, grayscale.ctb, a table of the drawing's plot style folder or none; the call's plot_style where left out."
+        )]
+        [JsonPropertyName("plot_style")]
+        public string PlotStyle { get; set; }
     }
 
     /// <summary>One page of what <c>publish_pdf</c> answers.</summary>

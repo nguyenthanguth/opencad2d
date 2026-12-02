@@ -30,6 +30,13 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         internal Func<DisplayItem2, int> IdOf { get; set; }
 
+        /// <summary>
+        /// Gets or sets the resolver of the plot style table a picture of what a plot draws goes through: every item is drawn in
+        /// the colour the table plots it in, and an item a plot leaves out (<see cref="DisplayItem2.IsNotPlotted"/>: one on a layer whose
+        /// Plot is off, an image frame shown and not plotted) is left out; null, the default, draws the picture as the canvas does.
+        /// </summary>
+        internal CadPlotStyleResolver PlotPreview { get; set; }
+
         /// <summary>Gets or sets the colour of selected entities and their grips as 0xRRGGBB.</summary>
         public int SelectionColor { get; set; } = 0x3D9BFF;
 
@@ -1133,7 +1140,7 @@ namespace OpenCAD2D.Wpf
                     }
 
                     // The frame of a clip boundary is plotted only where XCLIPFRAME is 1.
-                    if (_plot != null && item.IsNotPlotted)
+                    if ((_plot != null || options.PlotPreview != null) && item.IsNotPlotted)
                     {
                         continue;
                     }
@@ -1220,9 +1227,11 @@ namespace OpenCAD2D.Wpf
             // What an underlay draws is faded, greyed or turned for the background where it is painted.
             DisplayUnderlayLook underlay = item.Style?.Underlay;
 
-            if (_plot != null)
+            CadPlotStyleResolver table = _plot?.Resolver ?? options.PlotPreview;
+
+            if (table != null)
             {
-                int pen = _plot.Resolver.PenFor(item).Rgb;
+                int pen = table.PenFor(item).Rgb;
                 return Color(underlay == null ? pen : underlay.Apply(pen, 0xFFFFFF), 255);
             }
 
@@ -2899,9 +2908,17 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
+            CadPlotStyleResolver framed = _plot?.Resolver ?? options.PlotPreview;
+
+            // A frame on a layer whose Plot is off is not on paper.
+            if (framed != null && viewport.IsFrameNotPlotted)
+            {
+                return;
+            }
+
             stroke.Color =
                 isSelected ? Color(options.SelectionColor, 255)
-                : _plot != null ? Color(_plot.Resolver.PlottedColor(0x808080), 255)
+                : framed != null ? Color(framed.PlottedColor(0x808080), 255)
                 : Color(Visible(0x808080, paperBackground), 255);
             stroke.StrokeWidth =
                 isSelected ? 2f

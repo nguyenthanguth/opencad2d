@@ -26,10 +26,19 @@ namespace OpenCAD2D.Mcp
         private const string BackgroundText =
             "white (the default) draws on white with colour 7 black, as on paper; dark draws on the app canvas's own black with colour 7 white, as the canvas shows it, so that colours 2 (yellow) and 9 (light grey) read. Anything else is refused.";
 
+        private const string PlotStyleText =
+            "The plot style table for this output only, as PLOT's plot style table: monochrome.ctb (every colour black), grayscale.ctb (every colour as the grey of its brightness), the name of another table of the drawing's plot style folder, or none (the objects' own colours). Lineweights are kept. The page setups and the drawing are not changed and there is nothing to undo; the layers keep their colours, and an object of a direct colour is plotted by the table as one of its layer is. Where left out the page setup's own table is used, as before. A name the drawing has not is refused, listing the names there are.";
+
+        private const string PlotPreviewText =
+            "True to draw what a plot draws instead of what the canvas does: no layer whose plot is off (Defpoints, a layer with plottable false) and no viewport frame on one, the colours through the plot style table of the page setup (or plot_style), on white paper. The size, the part and the lineweights stay the canvas's. False (the default) draws every layer, as before. Not with background dark.";
+
+        private const string PreviewStyleText =
+            "With plot_preview only: the plot style table to draw through, as plot_pdf's plot_style (monochrome.ctb, grayscale.ctb, another table of the drawing's plot style folder, or none); the page setup's own table where left out. A name the drawing has not is refused, listing the names there are.";
+
         [WritesFile]
         [McpServerTool(Name = "plot_pdf", ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = false)]
         [Description(
-            "Plots a layout (or model space) to a PDF file of one page, as PLOT to the PDF plotter does (model space where layout is left out, whatever layout is shown, as in the other tools): the layout's own page setup (its sheet and scale), lines at their lineweights, text as text. A space never set up is fitted to an A3 sheet. box plots only that window of the space, as PLOT's Window plot area (in the units of the space: millimetres of the sheet for a layout), so one drawing of a model space that holds several is plotted on its own, at its scale, with none of the words of the others; the plot is centred on the sheet where the setup centres the plot (a space never set up does). paper, scale or fit change the setup for this plot only and are not written into the drawing: paper is a sheet of the plotter's list (A0 to A4, ANSI A to E) and the plot is fitted to it unless a scale is given too; scale is 1:10 or 2:1, on the sheet the layout has or the paper given; fit fills the sheet. The text of an SHX font is also written as invisible text over its strokes, so that a PDF reader's search and a program that reads the plot back find the words. An attached server plots the app's drawing as it stands, changes not saved included, in its own process; the app is not touched. Refused with --read-only."
+            "Plots a layout (or model space) to a PDF file of one page, as PLOT to the PDF plotter does (model space where layout is left out, whatever layout is shown, as in the other tools): the layout's own page setup (its sheet and scale), lines at their lineweights, text as text. A space never set up is fitted to an A3 sheet. box plots only that window of the space, as PLOT's Window plot area (in the units of the space: millimetres of the sheet for a layout), so one drawing of a model space that holds several is plotted on its own, at its scale, with none of the words of the others; the plot is centred on the sheet where the setup centres the plot (a space never set up does). paper, scale or fit change the setup for this plot only and are not written into the drawing: paper is a sheet of the plotter's list (A0 to A4, ANSI A to E) and the plot is fitted to it unless a scale is given too; scale is 1:10 or 2:1, on the sheet the layout has or the paper given; fit fills the sheet. plot_style plots with the plot style table named (monochrome.ctb for black, grayscale.ctb for greys, none for the colours of the objects) for this plot only. The text of an SHX font is also written as invisible text over its strokes, so that a PDF reader's search and a program that reads the plot back find the words. An attached server plots the app's drawing as it stands, changes not saved included, in its own process; the app is not touched. Refused with --read-only."
         )]
         public PlotResult PlotPdf(
             [Description("The PDF file to write; .pdf is added where there is no extension.")] string path,
@@ -42,15 +51,17 @@ namespace OpenCAD2D.Mcp
                 "The window to plot, [minX, minY, maxX, maxY] in the units of the layout (millimetres, as the other boxes), the corners in either order, wider and higher than 0.001; the plot area the layout's setup has where left out."
             )]
                 double[] box = null,
-            [Description(OverwriteText)] bool overwrite = false
+            [Description(OverwriteText)] bool overwrite = false,
+            [Description(PlotStyleText)] string plot_style = null
         ) => _session.Run("plot_pdf", true, drawing =>
             {
                 // What the plot needs is checked before the file's folder is made: a plot that is refused leaves no folder behind.
                 (string space, DisplayBox? window) = CheckPlot(drawing, layout, box, paper, scale, fit);
+                string style = PlotStyleOf(drawing, plot_style);
 
                 string full = McpKit.Target(path, ".pdf", overwrite, drawing.Path);
                 CadDocument document = McpKit.Snapshot(drawing);
-                CadPlotPage page = CadPlot.WritePdf(full, document, space, paper, scale, fit, window);
+                CadPlotPage page = CadPlot.WritePdf(full, document, space, paper, scale, fit, window, style);
                 return new PlotResult
                 {
                     Path = full,
@@ -124,6 +135,74 @@ namespace OpenCAD2D.Mcp
             return (space, window);
         }
 
+        /// <summary>
+        /// The plot style table a plot is asked for, as <see cref="CadPlot"/> takes it: null where none is asked for (the page setup's
+        /// own), empty for <c>none</c>, else the name of a table of the drawing's plot style folder as the folder spells it (the
+        /// built-in tables where the drawing has no folder), letters of either case the same.
+        /// </summary>
+        /// <exception cref="ArgumentException">Thrown for a name that is none of them, with the names there are.</exception>
+        private static string PlotStyleOf(IDrawingBackend drawing, string plotStyle)
+        {
+            if (plotStyle == null)
+            {
+                return null;
+            }
+
+            string wanted = plotStyle.Trim();
+
+            if (string.Equals(wanted, "none", StringComparison.OrdinalIgnoreCase))
+            {
+                return string.Empty;
+            }
+
+            string folder = (drawing as LocalBackend)?.Document.PlotStyleFolder;
+            List<string> names = CadPlotStyleFolder
+                .Names(folder, false)
+                .Concat(CadPlotStyleFolder.Names(folder, true))
+                .ToList();
+            return names.FirstOrDefault(n => string.Equals(n, wanted, StringComparison.OrdinalIgnoreCase))
+                ?? throw new ArgumentException(
+                    "The drawing has no plot style table "
+                        + plotStyle
+                        + ": give none or one of "
+                        + string.Join(", ", names)
+                        + "."
+                );
+        }
+
+        /// <summary>
+        /// Checks what a picture of what a plot draws is asked for and gives its plot style table as <see cref="PlotStyleOf"/> does:
+        /// a plot style needs the preview, and the preview is on white paper, not the canvas's dark ground.
+        /// </summary>
+        private static string PreviewStyle(
+            IDrawingBackend drawing,
+            bool plotPreview,
+            string plotStyle,
+            string background
+        )
+        {
+            if (!plotPreview)
+            {
+                if (plotStyle != null)
+                {
+                    throw new ArgumentException(
+                        "plot_style is the table of a plot_preview: give plot_preview true to draw through it."
+                    );
+                }
+
+                return null;
+            }
+
+            if (background != null && !string.Equals(background, "white", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new ArgumentException(
+                    "plot_preview draws on white paper: leave background out or give white, not " + background + "."
+                );
+            }
+
+            return PlotStyleOf(drawing, plotStyle);
+        }
+
         /// <summary>The most sheets one <c>publish_pdf</c> takes.</summary>
         private const int MostSheets = 100;
 
@@ -136,15 +215,16 @@ namespace OpenCAD2D.Mcp
             OpenWorld = false
         )]
         [Description(
-            "Plots several sheets to ONE PDF file of a page each, in the order given, as PUBLISH to a multi-sheet PDF does (1 to 100 sheets). Each sheet takes what plot_pdf takes: layout (or Model), box, paper, scale, fit, with the same meanings, and is plotted as plot_pdf plots it, a page of the size of its own sheet. Several sheets may be of one space: the frames KT-01 to KT-07 drawn side by side in one model space are seven sheets of [{\"box\": [...frame 1 with its margin...], \"scale\": \"1:100\", \"paper\": \"A3\"}, ...], each page holding only the words and lines of its own window. Every sheet is checked before any file or folder is made: a sheet that is wrong (a layout the drawing has not, a box that is no window, a scale with fit, a sheet the plotter does not list, a space with nothing to plot and no box given) refuses the whole call, in words that name the sheet by its place; a box over nothing plots a blank page, as plot_pdf does. Answers the file and, for each page, its layout, sheet size in millimetres, scale and the part of the drawing on it. An attached server plots the app's drawing as it stands, changes not saved included, in its own process; the app is not touched. Written last in a plan, as plot_pdf is. Refused with --read-only."
+            "Plots several sheets to ONE PDF file of a page each, in the order given, as PUBLISH to a multi-sheet PDF does (1 to 100 sheets). Each sheet takes what plot_pdf takes: layout (or Model), box, paper, scale, fit and plot_style, with the same meanings, and is plotted as plot_pdf plots it, a page of the size of its own sheet; the plot_style of the call is the table of every sheet that gives none of its own (monochrome.ctb for a black and white set, whatever colours the layers have). Several sheets may be of one space: the frames KT-01 to KT-07 drawn side by side in one model space are seven sheets of [{\"box\": [...frame 1 with its margin...], \"scale\": \"1:100\", \"paper\": \"A3\"}, ...], each page holding only the words and lines of its own window. Every sheet is checked before any file or folder is made: a sheet that is wrong (a layout the drawing has not, a box that is no window, a scale with fit, a sheet the plotter does not list, a space with nothing to plot and no box given) refuses the whole call, in words that name the sheet by its place; a box over nothing plots a blank page, as plot_pdf does. Answers the file and, for each page, its layout, sheet size in millimetres, scale and the part of the drawing on it. An attached server plots the app's drawing as it stands, changes not saved included, in its own process; the app is not touched. Written last in a plan, as plot_pdf is. Refused with --read-only."
         )]
         public PublishResult PublishPdf(
             [Description("The PDF file to write; .pdf is added where there is no extension.")] string path,
             [Description(
-                "The sheets, one page each, in order: {layout, box, paper, scale, fit}, each as plot_pdf takes it; {} is model space as its setup has it."
+                "The sheets, one page each, in order: {layout, box, paper, scale, fit, plot_style}, each as plot_pdf takes it; {} is model space as its setup has it."
             )]
                 PublishSheet[] sheets,
-            [Description(OverwriteText)] bool overwrite = false
+            [Description(OverwriteText)] bool overwrite = false,
+            [Description(PlotStyleText + " A sheet's own plot_style wins over this one.")] string plot_style = null
         ) => _session.Run("publish_pdf", true, drawing =>
             {
                 if (sheets == null || sheets.Length == 0)
@@ -152,7 +232,7 @@ namespace OpenCAD2D.Mcp
                     throw new ArgumentException(
                         "Give the sheets to publish: a list of 1 to "
                             + MostSheets
-                            + ", each {layout, box, paper, scale, fit}."
+                            + ", each {layout, box, paper, scale, fit, plot_style}."
                     );
                 }
 
@@ -169,6 +249,7 @@ namespace OpenCAD2D.Mcp
 
                 // Every sheet is checked before the file's folder is made: a publish that is refused leaves no file and no folder.
                 var checkedSheets = new List<(string Space, DisplayBox? Window)>();
+                var styles = new List<string>();
 
                 for (int i = 0; i < sheets.Length; i++)
                 {
@@ -179,6 +260,7 @@ namespace OpenCAD2D.Mcp
                         checkedSheets.Add(
                             CheckPlot(drawing, sheet.Layout, sheet.Box, sheet.Paper, sheet.Scale, sheet.Fit)
                         );
+                        styles.Add(PlotStyleOf(drawing, sheet.PlotStyle ?? plot_style));
                     }
                     catch (ArgumentException exception)
                     {
@@ -211,6 +293,7 @@ namespace OpenCAD2D.Mcp
                                 + "."
                         );
                     DisplayBox? window = checkedSheets[i].Window;
+                    string style = styles[i];
                     list.AddSheet(
                         document,
                         space,
@@ -219,7 +302,16 @@ namespace OpenCAD2D.Mcp
                         {
                             // The plotter first, as plot_pdf sets it: a page setup that names a raster device is put back on the PDF one before the sheet and scale are applied.
                             settings.UseDevice(CadPlotSettings.PdfDevice);
-                            CadPlot.Adjust(document, space, settings, sheet.Paper, sheet.Scale, sheet.Fit, window);
+                            CadPlot.Adjust(
+                                document,
+                                space,
+                                settings,
+                                sheet.Paper,
+                                sheet.Scale,
+                                sheet.Fit,
+                                window,
+                                style
+                            );
                         }
                     );
                 }
@@ -278,7 +370,7 @@ namespace OpenCAD2D.Mcp
         [WritesFile]
         [McpServerTool(Name = "export_svg", ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = false)]
         [Description(
-            "Draws a layout (or a part of it) to an SVG file, as the app's canvas draws it on a white ground (colour 7 black, as on paper) or, with background dark, on the canvas's own black ground with colour 7 white: vectors, text as text, at the canvas's level of detail (a text under 5 pixels high is a solid bar). Size and box as render_png; where no box is given, the view zoom_window or zoom_object set is drawn. An attached server draws the app's drawing as it stands, in its own process. Refused with --read-only."
+            "Draws a layout (or a part of it) to an SVG file, as the app's canvas draws it on a white ground (colour 7 black, as on paper) or, with background dark, on the canvas's own black ground with colour 7 white: vectors, text as text, at the canvas's level of detail (a text under 5 pixels high is a solid bar). Size, box, plot_preview and plot_style as render_png; where no box is given, the view zoom_window or zoom_object set is drawn. An attached server draws the app's drawing as it stands, in its own process. Refused with --read-only."
         )]
         public FileResult ExportSvg(
             [Description("The SVG file to write; .svg is added where there is no extension.")] string path,
@@ -295,12 +387,15 @@ namespace OpenCAD2D.Mcp
                 double dpi = 0.0,
             [Description(OverwriteText)] bool overwrite = false,
             [Description(BackgroundText)] string background = null,
-            [Description(TextText)] string text = null
+            [Description(TextText)] string text = null,
+            [Description(PlotPreviewText)] bool plot_preview = false,
+            [Description(PreviewStyleText)] string plot_style = null
         ) => _session.Run("export_svg", true, drawing =>
             {
                 double[] part = Normalised("box", box);
                 RenderOptions.Ground(background);
                 RenderOptions.EveryText(text);
+                string style = PreviewStyle(drawing, plot_preview, plot_style, background);
 
                 if (width < 0 || height < 0 || dpi < 0.0 || double.IsNaN(dpi))
                 {
@@ -319,6 +414,8 @@ namespace OpenCAD2D.Mcp
                     Dpi = dpi,
                     Background = background,
                     Text = text,
+                    PlotPreview = plot_preview,
+                    PlotStyle = style,
                 };
                 CadRender.WriteSvg(full, document, RenderOptions.Of(request));
                 return new FileResult

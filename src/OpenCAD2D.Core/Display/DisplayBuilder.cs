@@ -480,6 +480,7 @@ namespace OpenCAD2D
             Frame inner = root.Child(Affine2.Translation(at.X, at.Y).Then(root.Matrix));
             inner.RootHandle = table.Handle;
             inner.BlockLayer = layerName;
+            inner.NotPlotted |= !Plots(layerName);
             inner.BlockRgb = style.Rgb;
             inner.BlockColorIndex = style.ColorIndex;
             inner.BlockLineWeight = style.LineWeight;
@@ -1487,6 +1488,7 @@ namespace OpenCAD2D
                 LineWeight = weight >= 0 ? weight / 100.0 : defaultWeight;
                 Linetype = record.LinetypeName ?? "Continuous";
                 Record = record;
+                Plottable = record.IsPlottable && !IsDefpoints(record.Name);
                 Overrides = record.IsDependent ? CadXrefLayers.Overrides(record) : null;
             }
 
@@ -1503,6 +1505,7 @@ namespace OpenCAD2D
                 ColorIndex = (overrides & CadXrefLayers.Color) != 0 ? shown.ColorIndex : own.ColorIndex;
                 LineWeight = (overrides & CadXrefLayers.LineWeight) != 0 ? shown.LineWeight : own.LineWeight;
                 Linetype = (overrides & CadXrefLayers.Linetype) != 0 ? shown.Linetype : own.Linetype;
+                Plottable = (overrides & CadXrefLayers.Plot) != 0 ? shown.Plottable : own.Plottable;
                 Record = shown.Record;
             }
 
@@ -1518,6 +1521,12 @@ namespace OpenCAD2D
             }
 
             public bool Visible { get; }
+
+            /// <summary>
+            /// Whether an entity on this layer is plotted: its Plot is on. Defpoints never is, as AutoCAD 2021 has it: it refuses a
+            /// drawing that gives Defpoints a Plot of on ("Invalid AcDbLayerTableRecord plot flag for DEFPOINTS layer").
+            /// </summary>
+            public bool Plottable { get; }
 
             public int Rgb { get; }
 
@@ -1536,6 +1545,7 @@ namespace OpenCAD2D
             /// <summary>Whether an entity on this layer is drawn as on another: both shown or both hidden, of one colour, lineweight and linetype.</summary>
             public bool DrawsAs(LayerState other) =>
                 Visible == other.Visible
+                && Plottable == other.Plottable
                 && Rgb == other.Rgb
                 && ColorIndex == other.ColorIndex
                 && LineWeight.Equals(other.LineWeight)
@@ -1557,6 +1567,9 @@ namespace OpenCAD2D
             public string RootHandle { get; set; }
 
             public string BlockLayer { get; set; }
+
+            /// <summary>Whether the block this frame draws is on a layer whose Plot is off, or stands in one that is: all it draws is left out of a plot, as AutoCAD leaves it, whatever layer its entities are on.</summary>
+            public bool NotPlotted { get; set; }
 
             public int BlockRgb { get; set; }
 
@@ -1580,6 +1593,7 @@ namespace OpenCAD2D
                 {
                     RootHandle = RootHandle,
                     BlockLayer = BlockLayer,
+                    NotPlotted = NotPlotted,
                     BlockRgb = BlockRgb,
                     BlockColorIndex = BlockColorIndex,
                     BlockLineWeight = BlockLineWeight,
@@ -1942,8 +1956,62 @@ namespace OpenCAD2D
             public double WidthFactor { get; }
         }
 
-        /// <summary>Draws an entity under a frame; <paramref name="shown"/> where its block has found it shown already, so that it is not read again.</summary>
+        /// <summary>Whether a layer's name is Defpoints, or that of a reference's (<c>GRID|Defpoints</c>).</summary>
+        private static bool IsDefpoints(string name) =>
+            name != null
+            && (
+                string.Equals(name, "Defpoints", StringComparison.OrdinalIgnoreCase)
+                || name.EndsWith("|Defpoints", StringComparison.OrdinalIgnoreCase)
+            );
+
+        /// <summary>Whether what is on a layer is plotted: its Plot is on; a layer with no record is, but for Defpoints, which a dimension's points are on before the drawing has a record of it.</summary>
+        private bool Plots(string layerName)
+        {
+            LayerState state = LayerNamed(layerName);
+            return state == null ? !IsDefpoints(layerName) : state.Plottable;
+        }
+
+        /// <summary>
+        /// Draws an entity under a frame, and marks what it drew as left out of a plot (<see cref="DisplayItem2.IsNotPlotted"/>)
+        /// where it is on a layer whose Plot is off, or in a block inserted on one: an INSERT on such a layer plots nothing of
+        /// its block, as AutoCAD 2021 plots it, whatever layers the block's entities are on. The frame of a viewport on one is
+        /// left out (<see cref="DisplayViewport2.IsFrameNotPlotted"/>) and the viewport still shows its model space.
+        /// </summary>
         private void Draw(DxfEntity entity, Frame frame, DisplayList2 list, string forcedHandle, bool shown = false)
+        {
+            int from = list.Items.Count;
+            DrawEntity(entity, frame, list, forcedHandle, shown);
+
+            if (list.Items.Count == from)
+            {
+                return;
+            }
+
+            if (!frame.NotPlotted)
+            {
+                LayerSlot slot = LayerSlotOf(entity, frame);
+
+                if (slot.State == null ? !IsDefpoints(slot.Shared) : slot.State.Plottable)
+                {
+                    return;
+                }
+            }
+
+            for (int k = from; k < list.Items.Count; k++)
+            {
+                if (list.Items[k] is DisplayViewport2 viewport)
+                {
+                    viewport.IsFrameNotPlotted = true;
+                }
+                else
+                {
+                    list.Items[k].IsNotPlotted = true;
+                }
+            }
+        }
+
+        /// <summary>Draws an entity under a frame; <paramref name="shown"/> where its block has found it shown already, so that it is not read again.</summary>
+        private void DrawEntity(DxfEntity entity, Frame frame, DisplayList2 list, string forcedHandle, bool shown)
         {
             if (entity == null || frame.Depth > MaxDepth)
             {
@@ -2650,6 +2718,7 @@ namespace OpenCAD2D
                 Frame inner = frame.Child(placed.Then(frame.Matrix));
                 inner.RootHandle = handle;
                 inner.BlockLayer = layerName;
+                inner.NotPlotted |= !Plots(layerName);
                 inner.BlockRgb = style.Rgb;
                 inner.BlockColorIndex = style.ColorIndex;
                 inner.BlockLineWeight = style.LineWeight;
@@ -2955,6 +3024,7 @@ namespace OpenCAD2D
             Frame inner = frame.Child(frame.Matrix);
             inner.RootHandle = handle;
             inner.BlockLayer = layerName;
+            inner.NotPlotted |= !Plots(layerName);
             inner.BlockRgb = style.Rgb;
             inner.BlockColorIndex = style.ColorIndex;
             inner.BlockLineWeight = style.LineWeight;
@@ -3024,6 +3094,7 @@ namespace OpenCAD2D
             inner.Slabs = slabs;
             inner.RootHandle = handle;
             inner.BlockLayer = layerName;
+            inner.NotPlotted |= !Plots(layerName);
             inner.BlockRgb = style.Rgb;
             inner.BlockColorIndex = style.ColorIndex;
             inner.BlockLineWeight = style.LineWeight;

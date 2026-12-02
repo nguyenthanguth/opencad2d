@@ -90,13 +90,36 @@ namespace OpenCAD2D.Wpf
         {
             if (_isToolPalettesShown && CloseToolPalettes != null)
             {
-                CloseToolPalettes();
+                if (_current != null && _current.Session.CanRunTransparent)
+                {
+                    RunTransparently("TOOLPALETTESCLOSE");
+                }
+                else
+                {
+                    CloseToolPalettes();
+                }
+
                 return true;
             }
 
             if (ShowToolPalettes == null || _current == null)
             {
                 return false;
+            }
+
+            if (_current.Session.IsRunning)
+            {
+                if (_current.Session.CanRunTransparent)
+                {
+                    NoteCommandUsed("TOOLPALETTES");
+                    RunTransparently("TOOLPALETTES");
+                }
+                else
+                {
+                    ShowToolPalettes(new ToolPalettesViewModel(this));
+                }
+
+                return true;
             }
 
             StartCommand("TOOLPALETTES");
