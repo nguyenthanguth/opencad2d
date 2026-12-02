@@ -17,9 +17,27 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         private void OnNewSheetSetRequested(CadUiRequestEventArgs e)
         {
+            if (ShowNewSheetSetWizard())
+            {
+                e.Handled = true;
+            }
+        }
+
+        /// <summary>NEWSHEETSET with no drawing open: runs the Create Sheet Set wizard directly, or says so with no window.</summary>
+        private void NewSheetSetWithoutDocument()
+        {
+            if (!ShowNewSheetSetWizard())
+            {
+                Say("The Create Sheet Set wizard is shown by the window.");
+            }
+        }
+
+        /// <summary>Shows the Create Sheet Set wizard and brings forward the Sheet Set Manager when a set was created; false with no wizard host.</summary>
+        private bool ShowNewSheetSetWizard()
+        {
             if (ShowNewSheetSet == null)
             {
-                return;
+                return false;
             }
 
             using (var wizard = new NewSheetSetViewModel(this))
@@ -32,7 +50,7 @@ namespace OpenCAD2D.Wpf
                 }
             }
 
-            e.Handled = true;
+            return true;
         }
 
         /// <summary>The folder the wizard offers for the .dst: the shared option StoreFolder of the Sheet Set Manager's variables, which the settings keep.</summary>

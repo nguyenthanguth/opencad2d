@@ -24,6 +24,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   agent that read the list itself reads `layers` or `blocks`, and a plan that named `$ll[0].name` names `$ll.layers[0].name`. On a
   drawing of 40 670 blocks `list_blocks` was a 3.5 MB reply; a page of 50 is about 4 KB, with `total` giving the 40 670.
 
+- **FIXED.** `RECOVER`, `DRAWINGRECOVERY`, `NEWSHEETSET` and `OPENSHEETSET` now work with no drawing open, both typed on the command line and from the application menu (Drawing Utilities › Recover and Open the Drawing Recovery Manager, New › Sheet Set, Open › Sheet Set, and Manage › Cleanup › Recover), matching AutoCAD 2021: `RECOVER` opens Select File and opens the recovered drawing as the first document, `DRAWINGRECOVERY` shows the Drawing Recovery Manager palette, `NEWSHEETSET` runs the Create Sheet Set wizard, and `OPENSHEETSET` opens the chosen `.dst` in the Sheet Set Manager. With a drawing open, a drawing `RECOVER` opens is now handed to plugins (`CadWorkspaceExtension.DocumentOpened`) and noted at the top of Recent Documents, as one opened with OPEN is.
+
 - **NEW.** Remote: entities are found, counted, grouped and paged in the app. `drawing.Find(request)` (the request `find`, announced as
   the feature `find`) takes a `CadRemoteFindRequest`: the filters of the MCP query tools (`Kinds`, `Layers`, `Colors`, `Linetypes`, a `Box`,
   `Handles`, `Like` with `Match`), `Rows` as `entities`, `texts` or `dimensions` (with `Styles`, `Contains`, `Types`), `GroupBy` kind,

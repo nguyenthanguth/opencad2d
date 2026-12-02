@@ -63,7 +63,7 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         private bool RunWindowCommandWithoutDocument(string word)
         {
-            switch (word.ToUpperInvariant())
+            switch (word.TrimStart('_', '.').ToUpperInvariant())
             {
                 case "QUIT":
                 case "EXIT":

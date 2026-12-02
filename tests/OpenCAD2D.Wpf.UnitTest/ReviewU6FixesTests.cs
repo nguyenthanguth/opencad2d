@@ -234,14 +234,19 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void DrawingUtilities_IsGreyWithNoDrawing()
+        public void DrawingUtilities_WithNoDrawing_LeavesRecoverAndDrawingRecoveryEnabledAndOthersGrey()
         {
             AppMenuViewModel start = new MainViewModel().CreateAppMenu();
 
             AppMenuItemViewModel utilities = start.Items.Single(i => i.Key == "utilities");
 
-            Assert.False(utilities.IsEnabled);
-            Assert.All(utilities.Items, i => Assert.False(i.IsEnabled));
+            Assert.True(utilities.IsEnabled);
+            Assert.True(utilities.Items.Single(i => i.Name == "Recover").IsEnabled);
+            Assert.True(utilities.Items.Single(i => i.Name == "Open the Drawing Recovery Manager").IsEnabled);
+            foreach (string grey in new[] { "Drawing Properties", "Units", "Audit", "Status", "Purge" })
+            {
+                Assert.False(utilities.Items.Single(i => i.Name == grey).IsEnabled);
+            }
         }
 
         [Fact]
