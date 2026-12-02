@@ -527,7 +527,16 @@ A point typed at "Select objects:" picks as a click does, written after the prom
 While MOVE, COPY, ROTATE, SCALE or MIRROR waits for its second point, a copy of the objects follows the cursor, each in
 its own colour, as AutoCAD 2021 drags them, with a rubber band dashed amber from the base point, and no square marks the
 base point, as none of AutoCAD's prompts marks one; an XLINE or a RAY among
-them is drawn across the view as the canvas draws it, moved, turned, scaled or mirrored with the rest. ROTATE and SCALE
+them is drawn across the view as the canvas draws it, moved, turned, scaled or mirrored with the rest. A text is dragged
+as its words and not its box: a TEXT or an attribute in a SHX font as its strokes, one in a TrueType font as its filled
+letters, and an MTEXT, a dimension's words and the text of a table cell the same, each run in its own colour (an MTEXT of
+`AB{\C1;CD}` drags AB in its own colour and CD in red). The strokes are those of the display list and the letters are laid
+out once for the objects, not at each move of the cursor. A text under 5 pixels high, and one a QTEXTMODE of 1 shows as its
+box, stays its box, and so do the smaller texts of objects that hold more than 1 500 outlines of letters (about 90 texts
+of a dozen letters): the biggest on the screen are given letters first, a tie going to the one met first, until the
+budget is spent, so that the drag keeps up with the cursor (70 such texts among 210 objects drew a frame in 22 ms in
+WPF's software renderer, boxes in 10). The size is judged on the screen, so a text 2.5 high in a block inserted at 100 is
+250 high and dragged as letters (one placed with unequal X and Y scales is sized by their geometric mean). ROTATE and SCALE
 move it by a Reference too, and an array shows every copy while its options are offered. Where the objects are to leave
 their place, at MOVE's second point and at ROTATE's and SCALE's angle and factor without Copy, they are drawn faded where
 they stand, a fifth of their colour, rather than highlighted: a white line on black shows a grey of 51 while SCALE asks

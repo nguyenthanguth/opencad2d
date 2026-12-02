@@ -456,6 +456,7 @@ namespace OpenCAD2D.Wpf
             FocusVisualStyle = null;
             ClipToBounds = true;
             Cursor = IdleCursor;
+            _ghost.Letters = text => _renderer.LetterRings(text, Options);
 
             // The pictures of images are decoded off the window's thread; the canvas draws again as each is ready.
             _renderer.LazyImages = true;
@@ -1762,7 +1763,14 @@ namespace OpenCAD2D.Wpf
                 DrawTableDrag(drawingContext, work, scale);
                 DrawMark(drawingContext, work, scale);
                 _viewportDrawn = false;
+                _copiesDrawn = false;
                 DrawPrompt(drawingContext, work, scale);
+
+                // The geometry of a drag is kept only while a drag is drawn.
+                if (!_copiesDrawn)
+                {
+                    _copiesKept = null;
+                }
 
                 if (!_viewportDrawn && _viewportFigures.Count > 0)
                 {
@@ -3311,7 +3319,7 @@ namespace OpenCAD2D.Wpf
             if (drag != null)
             {
                 // Outlined in the block's own units, as SCALE's ghost is outlined before it is scaled.
-                paths = _ghost.Paths(drag, tolerance);
+                paths = _ghost.Paths(drag, tolerance, m.Scale);
                 rays = _ghost.DragRays(m, grown);
             }
             else
@@ -3341,8 +3349,10 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// The copies of objects a command drags, as AutoCAD 2021 drags them: each outline in its object's colour as the drawing
-        /// shows it, one pixel wide, under each transformation given, with the XLINEs and RAYs the transformation places; a red
-        /// line moved by MOVE is drawn red at the cursor.
+        /// shows it, one pixel wide, the letters of a text filled as the canvas fills them, under each transformation given,
+        /// with the XLINEs and RAYs the transformation places; a red line moved by MOVE is drawn red at the cursor. The outlines
+        /// are made into geometry once, at the screen as it stands, and each move of the cursor draws that under the
+        /// transformation: a drag of 300 texts costs the drawing of their letters, not the making of them.
         /// </summary>
         private void DrawCopies(
             DrawingContext dc,
@@ -3354,51 +3364,203 @@ namespace OpenCAD2D.Wpf
         )
         {
             int background = Options.BackgroundOf(WorkSpace);
-            IReadOnlyList<int> colours = _ghost.ColoursOf(paths);
+            Affine2 screen = ScreenOf(view, scale);
+            int stamp = _ghost.StampOf(paths);
+            _copiesDrawn = true;
 
-            // One figure for each colour, drawn in the order the colours first come.
-            var order = new List<int>();
-            var figures = new Dictionary<int, StreamGeometry>();
-            var contexts = new Dictionary<int, StreamGeometryContext>();
-
-            StreamGeometryContext ContextOf(int rgb)
+            foreach (Affine2 m in moves)
             {
-                int shown = PreviewColor(rgb, background);
-
-                if (!contexts.TryGetValue(shown, out StreamGeometryContext context))
+                if (!(m.Scale > 1E-9))
                 {
-                    order.Add(shown);
-                    figures[shown] = new StreamGeometry();
-                    context = figures[shown].Open();
-                    contexts[shown] = context;
+                    // A move that flattens the objects (a scale of nought) leaves nothing to draw.
+                    continue;
                 }
 
-                return context;
+                CopiesKept kept = _copiesKept;
+
+                // The geometry is made at the screen under the first move, so that it lies where the copy does (a block placed
+                // at 10 million millimetres from the origin is not drawn in WPF's single-precision transformation from the
+                // block's own units), and kept while the objects, the zoom and the background stay and each move carries
+                // it, turned, scaled and panned, by a factor of 4 at most and a million pixels at most.
+                if (
+                    kept == null
+                    || !ReferenceEquals(kept.Paths, paths)
+                    || kept.Stamp != stamp
+                    || kept.Background != background
+                    || !Alike(kept.Screen.A, screen.A)
+                    || !Alike(kept.Screen.B, screen.B)
+                    || !Alike(kept.Screen.C, screen.C)
+                    || !Alike(kept.Screen.D, screen.D)
+                    || !Carries(Inverse(kept.Screen).Then(Inverse(kept.Base)).Then(m).Then(screen))
+                )
+                {
+                    kept = new CopiesKept
+                    {
+                        Paths = paths,
+                        Stamp = stamp,
+                        Background = background,
+                        Screen = screen,
+                        Base = m,
+                        Figures = CopyFigures(
+                            view,
+                            scale,
+                            paths,
+                            _ghost.ColoursOf(paths),
+                            _ghost.FilledOf(paths),
+                            m,
+                            background
+                        ),
+                    };
+                    _copiesKept = kept;
+                }
+
+                // The geometry kept is drawn under the move from where it was made, carried from the screen it was made at to
+                // the screen now (so that a pan carries it too, however far from the origin the view is); the pen takes back
+                // the scale it is drawn under, so that a line stays a pixel wide.
+                Affine2 carried = Inverse(kept.Screen).Then(Inverse(kept.Base)).Then(m).Then(screen);
+                dc.PushTransform(new MatrixTransform(carried.A, carried.B, carried.C, carried.D, carried.E, carried.F));
+                DrawFigures(dc, kept.Figures, 1.0 / carried.Scale);
+                dc.Pop();
             }
 
             foreach (Affine2 m in moves)
             {
-                for (int k = 0; k < paths.Count; k++)
-                {
-                    Trace(ContextOf(k < colours.Count ? colours[k] : 0xFFFFFF), view, scale, paths[k], m, false);
-                }
-
                 var rayColours = new List<int>();
                 IReadOnlyList<double[]> parts = rays(m, rayColours);
 
-                for (int k = 0; k < parts.Count; k++)
+                if (parts.Count > 0)
                 {
-                    Trace(ContextOf(rayColours[k]), view, scale, parts[k], Affine2.Identity, false);
+                    DrawFigures(
+                        dc,
+                        CopyFigures(view, scale, parts, rayColours, Array.Empty<bool>(), Affine2.Identity, background),
+                        1.0
+                    );
                 }
             }
+        }
 
-            foreach (int rgb in order)
+        /// <summary>Whether geometry made at one place on the screen can be drawn at another under a transformation: it scales by a factor of 4 or less either way and moves a million pixels at most.</summary>
+        private static bool Carries(Affine2 carried) =>
+            carried.Scale >= 0.25 && carried.Scale <= 4.0 && Math.Abs(carried.E) <= 1E6 && Math.Abs(carried.F) <= 1E6;
+
+        private bool _copiesDrawn;
+
+        /// <summary>The geometry of the copies a drag draws, as it was made, and what it was made from and for.</summary>
+        private sealed class CopiesKept
+        {
+            /// <summary>The list of outlines it was made from.</summary>
+            public IReadOnlyList<double[]> Paths { get; set; }
+
+            /// <summary>The ghost's stamp of that list when it was made.</summary>
+            public int Stamp { get; set; }
+
+            /// <summary>The background the colours were shown against.</summary>
+            public int Background { get; set; }
+
+            /// <summary>The transformation of the drawing to the canvas it was made for.</summary>
+            public Affine2 Screen { get; set; }
+
+            /// <summary>The move the geometry was made under.</summary>
+            public Affine2 Base { get; set; }
+
+            /// <summary>The geometry of each colour.</summary>
+            public List<CopyFigure> Figures { get; set; }
+        }
+
+        /// <summary>The lines and the filled letters of one colour of the copies a drag draws.</summary>
+        private sealed class CopyFigure
+        {
+            /// <summary>The colour, as 0xRRGGBB.</summary>
+            public int Rgb { get; set; }
+
+            /// <summary>The lines, a pixel wide.</summary>
+            public StreamGeometry Lines { get; set; }
+
+            /// <summary>The rings filled, by the non-zero rule: letters laid over one another, as two texts at one place, stay filled.</summary>
+            public StreamGeometry Rings { get; set; }
+
+            /// <summary>Whether <see cref="Lines"/> hold a line.</summary>
+            public bool HasLines { get; set; }
+
+            /// <summary>Whether <see cref="Rings"/> hold a ring.</summary>
+            public bool HasRings { get; set; }
+        }
+
+        private CopiesKept _copiesKept;
+
+        /// <summary>Gets whether the canvas holds the geometry or the outlines of a drag it drew, which a test reads.</summary>
+        internal bool HoldsDragGeometry => _copiesKept != null || _ghost.HoldsOutlines;
+
+        /// <summary>
+        /// The outlines made into one geometry of lines and one of filled rings for each colour, in the order the colours first
+        /// come, under a transformation; the colours shown as a preview shows them against the background.
+        /// </summary>
+        private List<CopyFigure> CopyFigures(
+            CadView view,
+            double scale,
+            IReadOnlyList<double[]> paths,
+            IReadOnlyList<int> colours,
+            IReadOnlyList<bool> rings,
+            Affine2 m,
+            int background
+        )
+        {
+            var figures = new List<CopyFigure>();
+            var lineContexts = new Dictionary<int, StreamGeometryContext>();
+            var ringContexts = new Dictionary<int, StreamGeometryContext>();
+            var made = new Dictionary<int, CopyFigure>();
+
+            for (int k = 0; k < paths.Count; k++)
             {
-                contexts[rgb].Close();
-                figures[rgb].Freeze();
-                var pen = new Pen(Solid(rgb), 1.0);
-                pen.Freeze();
-                dc.DrawGeometry(null, pen, figures[rgb]);
+                int shown = PreviewColor(k < colours.Count ? colours[k] : 0xFFFFFF, background);
+
+                if (!made.TryGetValue(shown, out CopyFigure figure))
+                {
+                    figure = new CopyFigure
+                    {
+                        Rgb = shown,
+                        Lines = new StreamGeometry(),
+                        Rings = new StreamGeometry { FillRule = FillRule.Nonzero },
+                    };
+                    made[shown] = figure;
+                    figures.Add(figure);
+                    lineContexts[shown] = figure.Lines.Open();
+                    ringContexts[shown] = figure.Rings.Open();
+                }
+
+                bool ring = k < rings.Count && rings[k];
+                figure.HasRings |= ring;
+                figure.HasLines |= !ring;
+                Trace(ring ? ringContexts[shown] : lineContexts[shown], view, scale, paths[k], m, ring);
+            }
+
+            foreach (CopyFigure figure in figures)
+            {
+                lineContexts[figure.Rgb].Close();
+                ringContexts[figure.Rgb].Close();
+                figure.Lines.Freeze();
+                figure.Rings.Freeze();
+            }
+
+            return figures;
+        }
+
+        /// <summary>Draws the geometry of copies: each colour's rings filled, then its lines in a pen of the width given.</summary>
+        private static void DrawFigures(DrawingContext dc, IReadOnlyList<CopyFigure> figures, double thickness)
+        {
+            foreach (CopyFigure figure in figures)
+            {
+                if (figure.HasRings)
+                {
+                    dc.DrawGeometry(Solid(figure.Rgb), null, figure.Rings);
+                }
+
+                if (figure.HasLines)
+                {
+                    var pen = new Pen(Solid(figure.Rgb), thickness);
+                    pen.Freeze();
+                    dc.DrawGeometry(null, pen, figure.Lines);
+                }
             }
         }
 
@@ -3710,6 +3872,11 @@ namespace OpenCAD2D.Wpf
                 var fills = new Dictionary<int, StreamGeometry>();
                 var contexts = new Dictionary<int, StreamGeometryContext>();
                 var fillContexts = new Dictionary<int, StreamGeometryContext>();
+
+                // The letters of texts, filled by the non-zero rule so that texts laid over one another stay filled; the areas
+                // of fills by the even-odd rule, which their islands need.
+                var letters = new Dictionary<int, StreamGeometry>();
+                var letterContexts = new Dictionary<int, StreamGeometryContext>();
                 var viewports = new List<DisplayViewport2>();
 
                 foreach (DisplayItem2 item in WithRuns(items))
@@ -3723,6 +3890,8 @@ namespace OpenCAD2D.Wpf
                         contexts[rgb] = lines[rgb].Open();
                         fills[rgb] = new StreamGeometry { FillRule = FillRule.EvenOdd };
                         fillContexts[rgb] = fills[rgb].Open();
+                        letters[rgb] = new StreamGeometry { FillRule = FillRule.Nonzero };
+                        letterContexts[rgb] = letters[rgb].Open();
                     }
 
                     StreamGeometryContext context = contexts[rgb];
@@ -3794,7 +3963,7 @@ namespace OpenCAD2D.Wpf
                             // A text in a TrueType font: its letters filled, as the finished text is drawn.
                             foreach (double[] ring in _renderer.LetterRings(text, Options))
                             {
-                                Trace(fillContexts[rgb], view, scale, ring, Affine2.Identity, true);
+                                Trace(letterContexts[rgb], view, scale, ring, Affine2.Identity, true);
                             }
 
                             break;
@@ -3843,8 +4012,10 @@ namespace OpenCAD2D.Wpf
                 {
                     contexts[rgb].Close();
                     fillContexts[rgb].Close();
+                    letterContexts[rgb].Close();
                     lines[rgb].Freeze();
                     fills[rgb].Freeze();
+                    letters[rgb].Freeze();
                     int shade = rgb;
 
                     if (preview.Fades)
@@ -3865,6 +4036,7 @@ namespace OpenCAD2D.Wpf
                     );
                     brush.Freeze();
                     dc.DrawGeometry(brush, null, fills[rgb]);
+                    dc.DrawGeometry(brush, null, letters[rgb]);
                     var pen = new Pen(brush, 1.0);
                     pen.Freeze();
                     dc.DrawGeometry(null, pen, lines[rgb]);

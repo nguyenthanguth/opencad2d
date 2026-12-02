@@ -55,7 +55,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
         white; default false keeps today's picture. Check: a viewport frame on Defpoints is in the picture without it
         and not with it; a monochrome preview has no coloured pixel.
   - [x] (GeometryHelper e4895598 merged after review (Gemini), Lib updated. FOLLOW-UP (Gemini job gemini/lisp-defpoints-entmod): LispDrawing.RecordMod.cs ~253 `(entmod ... (290 . 1))` on Defpoints returns the list though nothing changes; AutoCAD returns nil) (found by N, GeometryHelper writer) add_layer "Defpoints" with plot on writes no group 290 = 0; AutoCAD 2021 discards such a DXF ("Invalid AcDbLayerTableRecord plot flag for DEFPOINTS"): the writer (and the layer table) must keep Defpoints' plot flag off.
-  - [ ] Flaky under load: DisplaySpeed20Tests.ARegenOfLinesOnThreeLayersInTurn_TakesAboutAsLongAsOfLinesOnOne fails on main too at ~70 % CPU (limit 0.08-0.10 s against 0.09-0.12 s runs); make it compare ratios or move it into the Timing trait.
+  - [x] (DONE 2026-12-03, Gemini, two reviews: 16 interleaved pairs, median <= 1.16x, up to 3 batches; 10/10 under load, a 1.19x slowdown fails 5/5) Flaky under load: DisplaySpeed20Tests.ARegenOfLinesOnThreeLayersInTurn_TakesAboutAsLongAsOfLinesOnOne fails on main too at ~70 % CPU (limit 0.08-0.10 s against 0.09-0.12 s runs); make it compare ratios or move it into the Timing trait.
   - Not taken: the block library (the maintainer: later); a .ctb editor.
 - PLAN L + E (the maintainer, 2026-12-02: .reports/opencad2d-mcp-feedback-v2.3-large-dwg.md and -editing-ux.md; a user's
   55 MB DWG, 10 699 model entities, 367 layers, 40 670 blocks holding 961 305 entities, MCP --attach). Root cause found
@@ -126,7 +126,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
   - [x] (MERGED: Gemini 2241880a + lead coder round 2 90982c72..218c59a0, full check green) gemini/esc-audit: MLINE/MLSTYLE make Standard before the first prompt; audit of the draw commands for steps left on Esc/Cancel.
 - PLAN P + B (the maintainer, 2026-12-02: .reports/command-preview, .reports/save-format-file). Queued: started when a
   coder slot of Plan H + N frees (cap 3 working agents).
-  - [ ] (ui/P1 review fixes 6cc84b65 + merge of main 13ca28de done; second review running, then full check and merge) P1 Command previews as AutoCAD 2021 (branch ui/P1, coder). Cause found: the drag ghost (src/OpenCAD2D.Wpf/
+  - [x] (MERGED 2026-12-03 after two reviews: real text in drag ghosts, far-from-origin and pan exact, outlines released) P1 Command previews as AutoCAD 2021 (branch ui/P1, coder). Cause found: the drag ghost (src/OpenCAD2D.Wpf/
         Controls/CadGhost.cs ~442) draws a TEXT/MTEXT as its bounding box, so MOVE and COPY drag magenta boxes where
         AutoCAD drags the words (app.png vs cad.png). Audit every preview against AutoCAD 2021 (accoreconsole cannot
         show drags: AutoCAD's help for DRAGMODE / COMMANDPREVIEW / DRAGP1, the GUI with our PID only if needed):

@@ -177,6 +177,17 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 - **FIXED.** AutoLISP `entmod` of a `DIMENSION` that shares its `*D` picture block with another dimension no longer leaves an empty orphan `*D` block in the block table when the edit is refused, and gives the edited dimension a populated `*D` block of its own without overwriting the shared picture when the edit succeeds.
 
+- **FIXED.** MOVE, COPY, ROTATE, SCALE, MIRROR, ALIGN, ARRAY, the Move, Rotate, Scale and Mirror modes of a grip and
+  the block INSERT drag texts as their words, as AutoCAD 2021 does: a TEXT or an attribute in a SHX font as its
+  strokes, one in a TrueType font as its filled letters, an MTEXT with each run in its own colour, and the words of a
+  dimension or a table the same. They dragged a text as the rectangle of its box. A text under 5 pixels high on the
+  screen (a text 2.5 high in a block inserted at 100 is 250 high) is still dragged as its box, and so are the smaller
+  texts of objects that hold more than 1 500 outlines of letters (about 90 texts of a dozen letters): the biggest get
+  the letters first, so that the drag keeps up with the cursor. Texts laid over one another stay filled, and a block
+  far from the origin is no longer collapsed, nor does a drag drift off the cursor when the view is panned. The copies
+  are now made into geometry once and each move of the cursor draws that under the move, a line still one pixel wide
+  however far it is scaled.
+
 - **NEW.** HELP and F1, as AutoCAD 2021's: HELP opens the guide in the browser, at the index of
   `https://nguyenthanguth.github.io/opencad2d/guides/presenter/`, and F1 does the same. While a command runs, F1 and the
   transparent `'HELP` open the page that tells about that command, and the command goes on with its prompt as it was: with
