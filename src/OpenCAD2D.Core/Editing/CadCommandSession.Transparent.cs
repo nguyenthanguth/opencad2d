@@ -7,7 +7,7 @@ namespace OpenCAD2D
 {
     /// <summary>
     /// PAN, ZOOM, CAL, SETVAR, the settings ORTHO, POLAR, OSNAP, GRID and SNAP, DIST, ID, LAYER, COLOR, LINETYPE, LWEIGHT,
-    /// UNITS, QUICKCALC, DSETTINGS, TEXTSCR, SCRIPT and the name of any system variable run inside another command, as AutoCAD 2021
+    /// UNITS, QUICKCALC, DSETTINGS, TEXTSCR, SCRIPT, HELP and the name of any system variable run inside another command, as AutoCAD 2021
     /// runs 'PAN and 'ZOOM: typed with an apostrophe at any prompt
     /// but one for text, they ask their own prompts after "&gt;&gt;", and once they end the command they interrupted writes
     /// "Resuming LINE command." and asks its prompt again, the objects "Select objects:" gathered still gathered. One nests
@@ -19,7 +19,7 @@ namespace OpenCAD2D
     {
         // The commands that run inside another, as AutoCAD's transparent PAN, ZOOM, CAL, SETVAR and the settings ORTHO, POLAR,
         // OSNAP, GRID and SNAP, the inquiries DIST and ID, the settings LAYER, COLOR, LINETYPE, LWEIGHT and UNITS, QUICKCALC,
-        // DSETTINGS, TEXTSCR and SCRIPT, whose lines go to the prompt of the command it ran inside; a system variable's name is
+        // DSETTINGS, TEXTSCR, SCRIPT and HELP, whose lines go to the prompt of the command it ran inside; a system variable's name is
         // transparent too (see TryTransparent).
         private static readonly string[] Transparents =
         {
@@ -48,6 +48,7 @@ namespace OpenCAD2D
             "DSETTINGS",
             "TEXTSCR",
             "SCRIPT",
+            "HELP",
         };
 
         // What a transparent command that shows a dialog runs instead: its prompts on the command line, which is what the
@@ -69,6 +70,9 @@ namespace OpenCAD2D
 
         /// <summary>Gets whether the command running was started inside another, as 'ZOOM typed at LINE's next point.</summary>
         public bool IsTransparent => _suspended.Count > 0;
+
+        /// <summary>Gets the command a transparent one interrupted last, null when none is.</summary>
+        internal CadCommand Interrupted => _suspended.Count > 0 ? _suspended.Peek().Command : null;
 
         /// <summary>
         /// Gets whether a transparent command typed now (<c>'PAN</c>) would run inside the command waiting: a command waits at a
@@ -314,6 +318,9 @@ namespace OpenCAD2D
             private readonly List<GeoPoint2> _trackPoints;
             private readonly double? _angleOverride;
             private readonly GeoPoint2 _lastPoint;
+
+            /// <summary>Gets the command that was running.</summary>
+            internal CadCommand Command => _command;
 
             internal Suspended(CadCommandSession session)
             {

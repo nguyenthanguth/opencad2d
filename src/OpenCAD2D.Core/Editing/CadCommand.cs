@@ -345,6 +345,7 @@ namespace OpenCAD2D
                 },
                 new Dictionary<string, string>
                 {
+                    ["F1"] = "HELP",
                     ["F2"] = "TEXTSCR",
                     ["F3"] = "OSNAP",
                     ["F7"] = "GRID",

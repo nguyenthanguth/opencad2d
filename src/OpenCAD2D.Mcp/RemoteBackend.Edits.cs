@@ -187,11 +187,23 @@ namespace OpenCAD2D.Mcp
 
         public IReadOnlyList<EntityRef> Objects(IReadOnlyList<string> handles)
         {
-            List<EntityRef> found = Document
-                .ObjectsOf(handles)
-                .Select(e => new EntityRef(Document.HandleOf(e), e))
-                .Where(e => e.Handle != null)
-                .ToList();
+            // An app that reads objects by handle with their blocks left out gives a viewport too, in the order asked.
+            if (Shallow)
+            {
+                return Document
+                    .GetObjectsByHandle(handles)
+                    .Select(e => new EntityRef(Document.HandleOf(e), e))
+                    .Where(e => e.Handle != null)
+                    .ToList();
+            }
+
+            List<EntityRef> found = OldApp(() =>
+                Document
+                    .ObjectsOf(handles)
+                    .Select(e => new EntityRef(Document.HandleOf(e), e))
+                    .Where(e => e.Handle != null)
+                    .ToList()
+            );
 
             // The app does not hand out a viewport: one that is asked for is read from a copy of its database.
             List<string> missing = handles

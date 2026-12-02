@@ -59,12 +59,11 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> Mline(CadCommandContext c)
         {
-            EnsureStandardMlineStyle(c);
             var points = new List<GeoPoint2>();
 
             while (true)
             {
-                DxfMlineStyle current = CurrentMlineStyle(c.Database);
+                DxfMlineStyle current = CurrentOrApartMlineStyle(c.Database);
 
                 if (current == null)
                 {
@@ -150,11 +149,11 @@ namespace OpenCAD2D
                             continue;
                         }
 
-                        DxfMlineStyle found = FindMlineStyle(c.Database, typed);
+                        DxfMlineStyle found = FindOrApartMlineStyle(c.Database, typed);
 
                         if (found != null)
                         {
-                            SetMlineStyle(c, found);
+                            SetMlineStyleByName(c, found.Name);
                             break;
                         }
                     }
@@ -171,7 +170,7 @@ namespace OpenCAD2D
                 break;
             }
 
-            DxfMlineStyle style = CurrentMlineStyle(c.Database);
+            DxfMlineStyle style = CurrentOrApartMlineStyle(c.Database);
             var just = (DxfMlineJustification)c.Database.Cmljust;
             double scale = c.Database.Cmlscale;
 
@@ -250,10 +249,16 @@ namespace OpenCAD2D
             double scale,
             IReadOnlyList<GeoPoint2> points,
             bool closed
-        ) =>
-            c.Apply(null, s =>
-                s.Append(c.Space, Current(c, MlineBuilder(style, justification, scale, points, closed).Build()))
-            );
+        )
+        {
+            string styleName = style.Name;
+            c.Apply(WithStandardMlineStyleRecord(c.Database), s =>
+            {
+                EnsureStandardMlineStyle(s.Database);
+                DxfMlineStyle inDrawing = FindMlineStyle(s.Database, styleName) ?? style;
+                s.Append(c.Space, Current(c, MlineBuilder(inDrawing, justification, scale, points, closed).Build()));
+            });
+        }
 
         /// <summary>The multiline the points so far and the cursor make, as the lines and arcs it breaks into, for the preview.</summary>
         private static IEnumerable<DxfEntity> MlinePreview(
@@ -281,20 +286,89 @@ namespace OpenCAD2D
             return builder.Explode(Current(c, builder.Build()));
         }
 
-        /// <summary>Gives a drawing with no style STANDARD the one AutoCAD starts every drawing with, as one undo step with the command.</summary>
-        private static void EnsureStandardMlineStyle(CadCommandContext c)
+        /// <summary>A scratch drawing holding the default STANDARD multiline style, for previews and queries before a drawing has one.</summary>
+        private static DxfDatabase StandardMlineStyleApartDatabase()
         {
-            DxfDBDictionary styles = c.Database.MLStyleDictionary;
+            var database = new DxfDatabase("AC1027");
+            database.AddMlineStyle("Standard", new DxfMlineStyleSettings());
+            return database;
+        }
 
-            if (styles != null && styles.Contains("Standard"))
+        /// <summary>The default STANDARD multiline style made apart from the drawing, so reading or previewing it writes nothing.</summary>
+        private static DxfMlineStyle StandardMlineStyleApart() =>
+            StandardMlineStyleApartDatabase().MLStyleDictionary.GetAt("Standard") as DxfMlineStyle;
+
+        private static bool HasStandardMlineStyle(DxfDatabase database) =>
+            database.MLStyleDictionary != null && database.MLStyleDictionary.Contains("Standard");
+
+        private static void EnsureStandardMlineStyle(DxfDatabase database)
+        {
+            if (!HasStandardMlineStyle(database))
             {
-                return;
+                database.AddMlineStyle("Standard", new DxfMlineStyleSettings());
+            }
+        }
+
+        private static IReadOnlyList<CadEditRecord> WithStandardMlineStyleRecord(
+            DxfDatabase database,
+            params CadEditRecord[] records
+        )
+        {
+            if (HasStandardMlineStyle(database))
+            {
+                return records;
             }
 
-            c.Apply(
-                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Multiline styles", null, "STANDARD") },
-                s => s.Database.AddMlineStyle("Standard", new DxfMlineStyleSettings())
-            );
+            var planned = new List<CadEditRecord>(1 + (records?.Length ?? 0))
+            {
+                new CadEditRecord(CadEditRecordKind.TableChanged, null, "Multiline styles", null, "STANDARD"),
+            };
+
+            if (records != null)
+            {
+                planned.AddRange(records);
+            }
+
+            return planned;
+        }
+
+        private static string HeaderMlineStyleName(DxfDatabase database)
+        {
+            IReadOnlyList<DxfTypedValue> header = database.File.HeaderOf("$CMLSTYLE");
+            string named = header != null && header.Count > 0 ? header[0].Value?.Trim() : null;
+            return string.IsNullOrEmpty(named) ? "Standard" : named;
+        }
+
+        private static DxfMlineStyle CurrentOrApartMlineStyle(DxfDatabase database)
+        {
+            DxfMlineStyle current = CurrentMlineStyle(database);
+
+            if (current != null)
+            {
+                return current;
+            }
+
+            return
+                database.NamedObjectsDictionary != null
+                && string.Equals(HeaderMlineStyleName(database), "Standard", StringComparison.OrdinalIgnoreCase)
+                ? StandardMlineStyleApart()
+                : null;
+        }
+
+        private static DxfMlineStyle FindOrApartMlineStyle(DxfDatabase database, string name)
+        {
+            DxfMlineStyle found = FindMlineStyle(database, name);
+
+            if (found != null)
+            {
+                return found;
+            }
+
+            return
+                database.NamedObjectsDictionary != null
+                && string.Equals(name, "Standard", StringComparison.OrdinalIgnoreCase)
+                ? StandardMlineStyleApart()
+                : null;
         }
 
         /// <summary>The style new multilines take, the one the header names; null where the drawing has none of that name.</summary>
@@ -330,6 +404,43 @@ namespace OpenCAD2D
             string now = MlineStyleKey(c.Database, style);
 
             SetMlineSetting(c, "$CMLSTYLE", old, now, d => d.CmlstyleID = style);
+        }
+
+        /// <summary>Makes a named style the one new multilines take, adding STANDARD first if needed; no edit where it is current already.</summary>
+        private static void SetMlineStyleByName(CadCommandContext c, string name)
+        {
+            DxfMlineStyle before = CurrentMlineStyle(c.Database);
+            string old =
+                before != null ? MlineStyleKey(c.Database, before)
+                : c.Database.NamedObjectsDictionary != null
+                && string.Equals(HeaderMlineStyleName(c.Database), "Standard", StringComparison.OrdinalIgnoreCase)
+                    ? "Standard"
+                : string.Empty;
+            DxfMlineStyle existing = FindMlineStyle(c.Database, name);
+            string now = existing != null ? MlineStyleKey(c.Database, existing) : "Standard";
+
+            if (string.Equals(old, now, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            string target = name;
+            c.Apply(
+                WithStandardMlineStyleRecord(
+                    c.Database,
+                    new CadEditRecord(CadEditRecordKind.SettingChanged, null, "$CMLSTYLE", old, now)
+                ),
+                s =>
+                {
+                    EnsureStandardMlineStyle(s.Database);
+                    DxfMlineStyle chosen = FindMlineStyle(s.Database, target);
+
+                    if (chosen != null)
+                    {
+                        s.Database.CmlstyleID = chosen;
+                    }
+                }
+            );
         }
 
         /// <summary>Sets a header variable of multilines as a step of undo, as every setting is.</summary>
@@ -395,6 +506,11 @@ namespace OpenCAD2D
                         styles.Add(style);
                     }
                 }
+            }
+
+            if (database.NamedObjectsDictionary != null && !HasStandardMlineStyle(database))
+            {
+                styles.Add(StandardMlineStyleApart());
             }
 
             return styles

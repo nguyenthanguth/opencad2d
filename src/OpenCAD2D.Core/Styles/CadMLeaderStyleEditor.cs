@@ -738,13 +738,7 @@ namespace OpenCAD2D
             );
         }
 
-        /// <summary>
-        /// Makes the multileader style Standard and makes it current, for MLEADER in a drawing with no style to draw in, as
-        /// AutoCAD 2021's drawing always has one: the presenter's metric Standard in a metric drawing (MEASUREMENT 1), and in
-        /// an imperial one AutoCAD's own, text and arrows 0.18, landing 0.36, gap 0.09 and break 0.125, as AutoCAD 2021 gives a
-        /// drawing read with no style.
-        /// </summary>
-        internal static void MakeStandard(DxfDatabase database)
+        private static CadMLeaderStyleSettings StandardSettings(DxfDatabase database)
         {
             var settings = new CadMLeaderStyleSettings();
 
@@ -757,10 +751,35 @@ namespace OpenCAD2D
                 settings.LandingGap = 0.09;
             }
 
+            return settings;
+        }
+
+        /// <summary>
+        /// Makes the multileader style Standard and makes it current, for MLEADER in a drawing with no style to draw in, as
+        /// AutoCAD 2021's drawing always has one: the presenter's metric Standard in a metric drawing (MEASUREMENT 1), and in
+        /// an imperial one AutoCAD's own, text and arrows 0.18, landing 0.36, gap 0.09 and break 0.125, as AutoCAD 2021 gives a
+        /// drawing read with no style.
+        /// </summary>
+        internal static void MakeStandard(DxfDatabase database)
+        {
             var style = new DxfMLeaderStyle();
             Dictionary(database).SetAt("Standard", style);
-            Write(database, style, settings);
+            Write(database, style, StandardSettings(database));
             database.MLeaderstyle = "Standard";
+        }
+
+        /// <summary>The Standard <see cref="MakeStandard"/> adds, made apart from the drawing, as a preview lays out a multileader in it.</summary>
+        internal static DxfMLeaderStyle StandardApart(DxfDatabase database)
+        {
+            CadMLeaderStyleSettings settings = StandardSettings(database);
+            return new DxfMLeaderStyle
+            {
+                ArrowSize = settings.ArrowSize,
+                BreakSize = settings.BreakSize,
+                DoglegLength = settings.LandingDistance,
+                TextHeight = settings.TextHeight,
+                LandingGap = settings.LandingGap,
+            };
         }
 
         /// <summary>

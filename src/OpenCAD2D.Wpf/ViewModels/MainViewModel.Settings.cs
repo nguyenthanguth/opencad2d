@@ -433,7 +433,7 @@ namespace OpenCAD2D.Wpf
         /// command line; nothing for a key given nothing, but Ctrl+9, which shows or hides the command line as in AutoCAD,
         /// Ctrl+Shift+H, which hides Properties, the Drawings list and the command line and, pressed again, shows them as they
         /// were (HIDEPALETTES, SHOWPALETTES), Ctrl+R, which works through the next viewport of the layout shown while one is worked through, and F5 and Ctrl+E,
-        /// which turn to the next isometric plane (SNAPISOPAIR), a command running going on, and Ctrl+0, which hides the ribbon, Properties and the Drawings list and, pressed again, shows them as they were (CLEANSCREENON, CLEANSCREENOFF).
+        /// which turn to the next isometric plane (SNAPISOPAIR), a command running going on, F1, which opens the guide at the page of the command running (HELP) and does not end it, and Ctrl+0, which hides the ribbon, Properties and the Drawings list and, pressed again, shows them as they were (CLEANSCREENON, CLEANSCREENOFF).
         /// </summary>
         /// <param name="gesture">The key, as the shortcuts write it: Ctrl+1, F3, Ctrl+Shift+P.</param>
         /// <returns>Whether the key was given something, and it ran.</returns>
@@ -556,6 +556,20 @@ namespace OpenCAD2D.Wpf
             if (target == "TEXTSCR" && OpenTextWindow())
             {
                 return true;
+            }
+
+            // A key given HELP (F1) opens the guide at the page of the command running, which it does not end, as AutoCAD's F1;
+            // with none running, or no drawing open, at the index of the guide. It is no command typed, as F2 is none: nothing is
+            // written, and Enter does not repeat it.
+            if (target == "HELP")
+            {
+                if (Session != null && Session.IsRunning)
+                {
+                    return Session.ShowHelp();
+                }
+
+                OpenGuide?.Invoke(CadHelp.Index);
+                return OpenGuide != null;
             }
 
             StatusToggleViewModel toggle = FindToggle(target);

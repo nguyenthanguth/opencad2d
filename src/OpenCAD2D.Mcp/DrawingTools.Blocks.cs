@@ -91,9 +91,7 @@ namespace OpenCAD2D.Mcp
         /// <summary>The attribute definitions of a block that an INSERT gives its words, in the order of the block.</summary>
         private static List<DxfAttributeDefinition> AskedFor(IDrawingBackend drawing, string block)
         {
-            DxfBlockTableRecord record = drawing
-                .Blocks()
-                .FirstOrDefault(b => string.Equals(b.Name, block, StringComparison.OrdinalIgnoreCase));
+            BlockSlice record = drawing.BlockPage(block, 0, 0);
 
             if (record == null)
             {
@@ -102,7 +100,7 @@ namespace OpenCAD2D.Mcp
                 );
             }
 
-            return record.OfType<DxfAttributeDefinition>().Where(d => !d.Constant && !d.IsErased).ToList();
+            return record.Definitions.Where(d => !d.Constant).ToList();
         }
 
         /// <summary>
@@ -275,7 +273,7 @@ namespace OpenCAD2D.Mcp
                     throw new ArgumentException("source is keep, convert or delete.");
                 }
 
-                if (drawing.Blocks().Any(x => string.Equals(x.Name, label, StringComparison.OrdinalIgnoreCase)))
+                if (drawing.BlockPage(label, 0, 0) != null)
                 {
                     throw new ArgumentException("Block \"" + label + "\" already exists.");
                 }

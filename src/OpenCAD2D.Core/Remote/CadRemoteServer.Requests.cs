@@ -192,7 +192,8 @@ namespace OpenCAD2D
             new JsonObject()
                 .Set("protocol", (long)RemoteOps.Version)
                 .Set("processId", (long)System.Diagnostics.Process.GetCurrentProcess().Id)
-                .Set("title", _host.Title ?? string.Empty);
+                .Set("title", _host.Title ?? string.Empty)
+                .Set("features", new JsonArray(RemoteFeatures.All));
 
         private JsonObject Execute(string op, JsonObject request)
         {
@@ -308,6 +309,10 @@ namespace OpenCAD2D
                     return ListOf(Find(request), request);
                 case RemoteOps.Sheets:
                     return Sheets(Find(request), request);
+                case RemoteOps.ObjectsShallow:
+                    return ObjectsShallow(Find(request), request.GetArray("handles"));
+                case RemoteOps.Block:
+                    return BlockPage(Find(request), request);
                 default:
                     return OtherRequest(op, request);
             }

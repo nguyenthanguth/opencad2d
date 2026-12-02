@@ -582,6 +582,10 @@ namespace OpenCAD2D.Wpf
 
         internal void RaiseClosed() => Closed?.Invoke(this, EventArgs.Empty);
 
+        /// <summary>Tells the user on the command line, which stays visible under the canvas while editing.</summary>
+        /// <param name="message">The line to write.</param>
+        internal void Tell(string message) => _model?.Say(message);
+
         /// <summary>Gets whether the last change can be taken back.</summary>
         public bool CanUndo => Editor.CanUndo;
 

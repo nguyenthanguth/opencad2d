@@ -79,9 +79,15 @@ namespace OpenCAD2D
         /// <summary>
         /// Puts the objects into a small drawing, each with the layers, styles and blocks it needs: the DXF text, and for each
         /// object that could be put in, its handle in the drawing and its handle in the small drawing, which the client reads
-        /// the object by. An object that cannot be copied (a record that follows another, as an ATTRIB) is left out.
+        /// the object by. An object that cannot be copied (a record that follows another, as an ATTRIB) is left out. With
+        /// <paramref name="shallow"/> the named blocks the INSERTs place come as a block of the same name holding only its attribute
+        /// definitions (their names are in <c>stubs</c>), so the answer does not grow with those blocks; a viewport, which only a layout
+        /// holds, is put into the paper space of the small drawing. Still carried whole: an anonymous block an INSERT places (the *U of
+        /// an associative array or of a dynamic block, a dimension's *D), a dynamic block's definition, which keeps its INSERT dynamic,
+        /// and what other objects bring (the blocks of a multileader or a table, a dimension's arrowheads); the named blocks the first
+        /// two insert are stubbed in turn, and more than 100 000 objects in those two refuse the request. See <see cref="CarryStubs"/>.
         /// </summary>
-        private static JsonObject Pack(CadDocument document, IReadOnlyList<DxfEntity> entities)
+        private static JsonObject Pack(CadDocument document, IReadOnlyList<DxfEntity> entities, bool shallow = false)
         {
             var handles = new JsonArray();
             var references = new JsonArray();
@@ -92,11 +98,75 @@ namespace OpenCAD2D
             }
 
             var fragment = new DxfDatabase(RemoteFragment.Version);
+            var copies = new DxfEntity[entities.Count];
+
+            List<string> stubs = null;
+
+            if (shallow)
+            {
+                stubs = CarryStubs(fragment, document.Database, entities);
+            }
+
+            // A viewport goes into the paper space of the small drawing, every other object into its model space.
+            foreach (DxfBlockTableRecord owner in new[] { fragment.ModelSpace, fragment.PaperSpace })
+            {
+                var indexes = new List<int>();
+
+                for (int i = 0; i < entities.Count; i++)
+                {
+                    if (
+                        ReferenceEquals(
+                            shallow && entities[i] is DxfViewport ? fragment.PaperSpace : fragment.ModelSpace,
+                            owner
+                        )
+                    )
+                    {
+                        indexes.Add(i);
+                    }
+                }
+
+                if (indexes.Count > 0)
+                {
+                    CloneAll(document.Database, indexes.Select(i => entities[i]).ToList(), owner, (k, copy) =>
+                    {
+                        copies[indexes[k]] = copy;
+                        NameStyle(document.Database, entities[indexes[k]], copy, fragment);
+                    });
+                }
+            }
+
+            for (int i = 0; i < entities.Count; i++)
+            {
+                if (copies[i] != null)
+                {
+                    Note(entities[i], copies[i], handles, references);
+                }
+            }
+
+            JsonObject answer = new JsonObject()
+                .Set("fragment", fragment.ToText())
+                .Set("handles", handles)
+                .Set("refs", references);
+            return stubs == null ? answer : answer.Set("stubs", new JsonArray(stubs.Cast<object>()));
+        }
+
+        /// <summary>
+        /// Copies entities of the drawing into a block of the small drawing together; where the library refuses the set, one by one,
+        /// leaving out the ones it refuses. <paramref name="made"/> is told each copy, with the index of its entity among those
+        /// given, as soon as it is made.
+        /// </summary>
+        private static void CloneAll(
+            DxfDatabase source,
+            IReadOnlyList<DxfEntity> entities,
+            DxfBlockTableRecord owner,
+            Action<int, DxfEntity> made
+        )
+        {
             IReadOnlyList<DxfEntity> copies = null;
 
             try
             {
-                copies = document.Database.WblockCloneObjects(entities, fragment.ModelSpace);
+                copies = source.WblockCloneObjects(entities, owner);
             }
             catch (ArgumentException ex)
             {
@@ -107,30 +177,24 @@ namespace OpenCAD2D
             {
                 for (int i = 0; i < entities.Count; i++)
                 {
-                    NameStyle(document.Database, entities[i], copies[i], fragment);
-                    Note(entities[i], copies[i], handles, references);
+                    made(i, copies[i]);
                 }
             }
             else
             {
-                foreach (DxfEntity entity in entities)
+                for (int i = 0; i < entities.Count; i++)
                 {
                     try
                     {
-                        DxfEntity single = document.Database.WblockCloneObjects(new[] { entity }, fragment.ModelSpace)[
-                            0
-                        ];
-                        NameStyle(document.Database, entity, single, fragment);
-                        Note(entity, single, handles, references);
+                        DxfEntity single = source.WblockCloneObjects(new[] { entities[i] }, owner)[0];
+                        made(i, single);
                     }
                     catch (ArgumentException ex)
                     {
-                        GeometryHelperLog.Debug("CadRemoteServer: " + entity + " was left out: " + ex.Message);
+                        GeometryHelperLog.Debug("CadRemoteServer: " + entities[i] + " was left out: " + ex.Message);
                     }
                 }
             }
-
-            return new JsonObject().Set("fragment", fragment.ToText()).Set("handles", handles).Set("refs", references);
         }
 
         /// <summary>

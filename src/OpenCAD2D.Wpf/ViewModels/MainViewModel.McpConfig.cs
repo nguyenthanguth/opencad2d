@@ -22,7 +22,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>
         /// MCPCONFIG: copies the settings of <see cref="McpConfigText"/> to the clipboard with <see cref="WriteClipboardText"/> and
         /// says so on the command line. Where <c>OpenCAD2D.Mcp.exe</c> is not beside <c>OpenCAD2D.exe</c>, or the window has no
-        /// clipboard, it says that in words and copies nothing.
+        /// clipboard, it says that in words and copies nothing; so it does where another program keeps the clipboard in use.
         /// </summary>
         private void CopyMcpConfig()
         {
@@ -45,8 +45,10 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            WriteClipboardText(McpConfigText(server));
-            Say("MCP config copied: paste it into your MCP client's settings (mcpServers).");
+            if (CopyToClipboard(McpConfigText(server)))
+            {
+                Say("MCP config copied: paste it into your MCP client's settings (mcpServers).");
+            }
         }
 
         /// <summary>

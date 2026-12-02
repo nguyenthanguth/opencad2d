@@ -106,8 +106,11 @@ namespace OpenCAD2D.Wpf
             SetFont(first);
         }
 
-        /// <summary>Gets or sets how the text reaches the clipboard: the Windows clipboard until set; a test sets its own.</summary>
-        public Action<string> SetClipboardText { get; set; } = WindowsClipboardText;
+        /// <summary>
+        /// Gets or sets how the text reaches the clipboard: the Windows clipboard until set; a test sets its own. It throws a
+        /// COMException where another program holds the clipboard, and Copy tries again, then says so in <see cref="Message"/>.
+        /// </summary>
+        public Action<string> SetClipboardText { get; set; } = CadWindowsClipboard.SetText;
 
         /// <summary>Gets the fonts the box offers: the one the map opened with first, then the families of the machine.</summary>
         public IReadOnlyList<string> Fonts { get; }
@@ -214,18 +217,9 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            try
+            if (CadWindowsClipboard.Write(SetClipboardText, _toCopy, said => Message = said))
             {
-                SetClipboardText(_toCopy);
                 Message = "Copied. Paste it into the words with Ctrl+V.";
-            }
-            catch (System.Runtime.InteropServices.COMException exception)
-            {
-                GeometryHelperLog.Warn(
-                    "CharacterMapViewModel: the clipboard was busy; the characters were not copied.",
-                    exception
-                );
-                Message = "The clipboard is busy; try again.";
             }
         }
 
@@ -259,8 +253,6 @@ namespace OpenCAD2D.Wpf
 
             return new HashSet<int>(glyphs.CharacterToGlyphMap.Keys);
         }
-
-        private static void WindowsClipboardText(string text) => CadWindowsClipboard.TrySetText(text);
     }
 
     /// <summary>

@@ -118,6 +118,13 @@ namespace OpenCAD2D.Mcp
         public IReadOnlyList<DxfBlockTableRecord> Blocks() =>
             Document.Database.BlockTable.Where(b => !b.IsLayout && !b.IsAnonymous && !b.Name.StartsWith("*")).ToList();
 
+        public BlockSlice BlockPage(string name, int skip, int take)
+        {
+            DxfBlockTableRecord block = Blocks()
+                .FirstOrDefault(b => string.Equals(b.Name, name, StringComparison.OrdinalIgnoreCase));
+            return block == null ? null : BlockSlice.Of(block, skip, take);
+        }
+
         public IReadOnlyList<string> Linetypes() => Document.Database.LinetypeTable.Select(l => l.Name).ToList();
 
         public object Variable(string name) => Session.Editor.GetVariable(name);

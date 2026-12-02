@@ -19,27 +19,32 @@ namespace OpenCAD2D.Mcp
             [Description("The entities of a page, 1 to 500.")] int page_size = DefaultPageSize
         ) => _session.Run("get_block", false, drawing =>
             {
-                DxfBlockTableRecord block = BlockNamed(drawing, name);
-                List<DxfEntity> parts = block.Where(e => !e.IsErased).ToList();
+                string wanted = BlockName(name);
+                CheckPage(page, page_size);
+                BlockSlice slice = drawing.BlockPage(
+                    wanted,
+                    (int)Math.Min((long)(page - 1) * page_size, int.MaxValue),
+                    page_size
+                ) ?? throw NoBlock(wanted);
+                DxfBlockTableRecord block = slice.Block;
                 var result = new BlockDetail
                 {
                     Name = block.Name,
                     BasePoint = new[] { EntityDescriber.R(block.Origin.X), EntityDescriber.R(block.Origin.Y) },
                     Units = block.Units.ToString(),
                     Explodable = block.Explodable,
-                    AttributeDefinitions = parts.OfType<DxfAttributeDefinition>().Select(DefinitionRow).ToList(),
+                    AttributeDefinitions = slice.Definitions.Select(DefinitionRow).ToList(),
+                    Total = slice.Total,
+                    Page = page,
+                    PageSize = page_size,
+                    Pages = (slice.Total + page_size - 1) / page_size,
+                    Entities = slice.Entities.Select(e => EntityDescriber.Describe(new EntityRef(null, e))).ToList(),
                 };
-                List<DxfEntity> shown = Page(
-                    parts.Where(e => !(e is DxfAttributeDefinition)).ToList(),
-                    page,
-                    page_size,
-                    result
-                );
-                result.Entities = shown.Select(e => EntityDescriber.Describe(new EntityRef(null, e))).ToList();
                 return result;
             });
 
-        private static DxfBlockTableRecord BlockNamed(IDrawingBackend drawing, string name)
+        /// <summary>The name of a block as given: trimmed, and not empty.</summary>
+        private static string BlockName(string name)
         {
             string wanted = name?.Trim();
 
@@ -48,13 +53,11 @@ namespace OpenCAD2D.Mcp
                 throw new ArgumentException("Give the name of a block: list_blocks shows the ones the drawing has.");
             }
 
-            return drawing
-                .Blocks()
-                .FirstOrDefault(b => string.Equals(b.Name, wanted, StringComparison.OrdinalIgnoreCase))
-                ?? throw new ArgumentException(
-                    "The drawing has no block " + wanted + ": list_blocks shows the ones it has."
-                );
+            return wanted;
         }
+
+        private static ArgumentException NoBlock(string wanted) =>
+            new ArgumentException("The drawing has no block " + wanted + ": list_blocks shows the ones it has.");
 
         private static AttributeRow DefinitionRow(DxfAttributeDefinition definition) =>
             new AttributeRow
@@ -102,17 +105,13 @@ namespace OpenCAD2D.Mcp
                         Height = EntityDescriber.R(a.Height),
                     })
                     .ToList();
-                DxfBlockTableRecord block = drawing
-                    .Blocks()
-                    .FirstOrDefault(b => string.Equals(b.Name, insert.Name, StringComparison.OrdinalIgnoreCase));
+                IReadOnlyList<DxfAttributeDefinition> definitions = drawing.BlockPage(insert.Name, 0, 0)?.Definitions;
                 List<string> missing =
-                    block == null
+                    definitions == null
                         ? new List<string>()
-                        : block
-                            .OfType<DxfAttributeDefinition>()
+                        : definitions
                             .Where(d =>
-                                !d.IsErased
-                                && !d.Constant
+                                !d.Constant
                                 && !rows.Any(r => string.Equals(r.Tag, d.Tag, StringComparison.OrdinalIgnoreCase))
                             )
                             .Select(d => d.Tag)
@@ -120,9 +119,9 @@ namespace OpenCAD2D.Mcp
 
                 foreach (AttributeRow row in rows)
                 {
-                    DxfAttributeDefinition definition = block
-                        ?.OfType<DxfAttributeDefinition>()
-                        .FirstOrDefault(d => string.Equals(d.Tag, row.Tag, StringComparison.OrdinalIgnoreCase));
+                    DxfAttributeDefinition definition = definitions?.FirstOrDefault(d =>
+                        string.Equals(d.Tag, row.Tag, StringComparison.OrdinalIgnoreCase)
+                    );
                     row.Prompt = definition?.Prompt;
                 }
 

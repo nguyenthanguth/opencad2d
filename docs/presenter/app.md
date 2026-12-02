@@ -466,6 +466,7 @@ tab that shows only while a plugin has added a panel to it (see [Command plugins
 | Ctrl+Shift+N | starts a new drawing from a template: Select Template opened in the `DrawingTemplates` folder (see [Drawing templates](#drawing-templates)), with or without a drawing open |
 | Ctrl+Z, Ctrl+Y | undo, redo; Redo with no step to redo leaves a command running alone (a LINE that has drawn a segment since an undo has made a step that forgets the steps undone, so Redo is grey then too), and the Redo button of the quick access bar is grey until a step has been undone |
 | Delete | erases the selection |
+| F1 | the guide (HELP): opens the page of the command running, or the index of the guide, in the browser; the command goes on (see [HELP and F1](editing.md#help-and-f1)) |
 | F2 | the text window (TEXTSCR): the command history as read-only text in a resizable window, with Copy; F2 or Esc inside it closes it |
 | F3, F7, F8, F9, F10, F11, F12 | OSNAP, GRID, ORTHO, SNAP, POLAR, OTRACK, DYN; each writes AutoCAD's line on the command line, `<Grid on>`, `<Ortho off>`, `<Object Snap Tracking on>`, `<Dynamic Input off>`, and ORTHO turned on turns POLAR off and POLAR turned on turns ORTHO off, as Ctrl+O and Ctrl+U do (AUTOSNAP 63 to 55 with ORTHOMODE 1); the status bar buttons do the same, and the ORTHO command turns POLAR off too, while a typed ORTHOMODE or AUTOSNAP leaves the other on, as AutoCAD 2021 does; the buttons' tooltips name the setting, its variable and its key ("Display grid (GRIDMODE, F7)") |
 | F5, Ctrl+E | the next isometric plane, Left, Top, Right (SNAPISOPAIR), written "<Isoplane Top>"; a command running goes on |
@@ -506,7 +507,7 @@ nests in it, each resumed in turn; 'ZOOM at ZOOM's own prompt gets ZOOM's "Requi
 keyword."; 'SETVAR asks ">>Enter variable name or [?]:" and its value, and 'ORTHO, 'POLAR, 'GRID and 'SNAP do what they do at the Command prompt, while 'OSNAP opens Drafting Settings on the Object Snap tab and the command resumes (it does not toggle the object snaps: F3 and the status bar do); 'CAL is the third: its prompts read ">>>> Expression:", it writes no value, and once the command resumes the value is
 typed at the prompt that was waiting (a point as 11,21,0, a distance as 7); another command typed with an apostrophe gets
 "** That command may not be invoked transparently **", the text then going to the prompt; Esc ends the command interrupted
-too. 'ZOOM at the Command prompt is ZOOM. DIST, ID, LAYER, COLOR, LINETYPE, LWEIGHT, UNITS, QUICKCALC, DSETTINGS, TEXTSCR and SCRIPT
+too. 'ZOOM at the Command prompt is ZOOM. DIST, ID, LAYER, COLOR, LINETYPE, LWEIGHT, UNITS, QUICKCALC, DSETTINGS, TEXTSCR, SCRIPT and HELP
 run inside a command the same way (`'DIST` asks `>>Specify first point:`, `'ID` `>>Specify point:`; a transparent ID, like
 a transparent DIST, leaves the point the command is drawn from where it was), and the name of any system variable with an
 apostrophe asks its value as SETVAR does: `'PDMODE` asks `>>Enter new value for PDMODE <0>:`. A command that shows a dialog

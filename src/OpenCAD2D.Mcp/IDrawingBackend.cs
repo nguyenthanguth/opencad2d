@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using GeometryHelper.Dxf;
 
 namespace OpenCAD2D.Mcp
@@ -18,6 +19,55 @@ namespace OpenCAD2D.Mcp
 
         /// <summary>Gets the entity; read it, never change it.</summary>
         public DxfEntity Entity { get; }
+    }
+
+    /// <summary>
+    /// A block of the drawing with one page of its entities, as the tools that read a block take it: the block's own facts, its
+    /// attribute definitions, and a page of the entities that are not attribute definitions. A drawing in the app gives the page
+    /// without sending the rest of the block.
+    /// </summary>
+    internal sealed class BlockSlice
+    {
+        public BlockSlice(
+            DxfBlockTableRecord block,
+            IReadOnlyList<DxfAttributeDefinition> definitions,
+            IReadOnlyList<DxfEntity> entities,
+            int total
+        )
+        {
+            Block = block;
+            Definitions = definitions;
+            Entities = entities;
+            Total = total;
+        }
+
+        /// <summary>Gets the block: its name, base point, units and whether it can be exploded. Read its facts, not its entities, which may be only the page.</summary>
+        public DxfBlockTableRecord Block { get; }
+
+        /// <summary>Gets all the attribute definitions of the block that are not erased, in the order the block holds them.</summary>
+        public IReadOnlyList<DxfAttributeDefinition> Definitions { get; }
+
+        /// <summary>Gets the entities of the page, none of them an attribute definition, in the order the block holds them.</summary>
+        public IReadOnlyList<DxfEntity> Entities { get; }
+
+        /// <summary>Gets how many entities the block holds that are not attribute definitions, erased ones not counted.</summary>
+        public int Total { get; }
+
+        /// <summary>Cuts a page out of a block that holds all its entities.</summary>
+        /// <param name="block">The block.</param>
+        /// <param name="skip">How many of the entities that are not attribute definitions to skip.</param>
+        /// <param name="take">How many to take.</param>
+        public static BlockSlice Of(DxfBlockTableRecord block, int skip, int take)
+        {
+            List<DxfEntity> parts = block.Where(e => !e.IsErased).ToList();
+            List<DxfEntity> others = parts.Where(e => !(e is DxfAttributeDefinition)).ToList();
+            return new BlockSlice(
+                block,
+                parts.OfType<DxfAttributeDefinition>().ToList(),
+                others.Skip(skip).Take(take).ToList(),
+                others.Count
+            );
+        }
     }
 
     /// <summary>A layer of the drawing as the tools list it.</summary>
@@ -181,6 +231,13 @@ namespace OpenCAD2D.Mcp
         IReadOnlyList<DxfDimStyleTableRecord> DimensionStyles();
 
         IReadOnlyList<DxfBlockTableRecord> Blocks();
+
+        /// <summary>
+        /// A block of the drawing by name, either case, with one page of its entities: from <paramref name="skip"/>, at most
+        /// <paramref name="take"/> of those that are not attribute definitions (0 gives the attribute definitions alone). A drawing in the
+        /// app does not send the rest of the block. Null where the drawing has no such block.
+        /// </summary>
+        BlockSlice BlockPage(string name, int skip, int take);
 
         /// <summary>The names of the linetypes of the drawing.</summary>
         IReadOnlyList<string> Linetypes();
