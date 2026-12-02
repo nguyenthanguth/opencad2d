@@ -5,6 +5,8 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using Xunit;
@@ -47,6 +49,36 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                 Copied.Add(text);
             }
+
+            public string Read(string text)
+            {
+                Calls++;
+
+                if (Calls <= _heldFor)
+                {
+                    throw new COMException("OpenClipboard Failed", ClipboardCantOpen);
+                }
+
+                return text;
+            }
+        }
+
+        private static CadMTextEditBox OpenMText(string contents, out MainViewModel model)
+        {
+            var database = new DxfDatabase("AC1027");
+            var mtext = new DxfMText
+            {
+                Location = new GeoPoint3(0, 0, 0),
+                TextHeight = 2.5,
+                Width = 50.0,
+                Contents = contents,
+            };
+            database.ModelSpace.AppendEntity(mtext);
+            CadDocument document = CadDocument.From(database, "notes.dxf");
+            model = new MainViewModel();
+            model.OpenDocument(document, "notes.dxf");
+            Assert.True(model.EditTextAt(mtext.Handle));
+            return new CadMTextEditBox { Document = document, Model = model.TextEditor };
         }
 
         private string AppWithServer()
@@ -224,6 +256,140 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             Assert.Equal(3, held.Calls);
             Assert.Single(held.Copied);
+        }
+
+        [Fact]
+        public void MTextEditor_CtrlCAndCtrlX_WithTheClipboardAlwaysHeld_KeepTheTextAndSaySo()
+        {
+            var heldCopy = new HeldClipboard(int.MaxValue);
+            var heldCut = new HeldClipboard(int.MaxValue);
+            MainViewModel model = null;
+            string afterCopy = null;
+            string afterCut = null;
+
+            TextWindowTextBoxTests.OnSta(() =>
+            {
+                CadMTextEditBox box = OpenMText("Hello World", out model);
+                box.WriteClipboardText = heldCopy.Write;
+                model.TextEditor.Editor.Select(0, 5);
+
+                Assert.True(box.HandleKey(Key.C, ModifierKeys.Control));
+                afterCopy = model.TextEditor.Editor.Text;
+
+                box.WriteClipboardText = heldCut.Write;
+                Assert.True(box.HandleKey(Key.X, ModifierKeys.Control));
+                afterCut = model.TextEditor.Editor.Text;
+            });
+
+            Assert.Equal(5, heldCopy.Calls);
+            Assert.Equal(5, heldCut.Calls);
+            Assert.Empty(heldCopy.Copied);
+            Assert.Empty(heldCut.Copied);
+            Assert.Equal("Hello World", afterCopy);
+            Assert.Equal("Hello World", afterCut);
+            Assert.Equal(2, model.History.Count(line => line == Busy));
+        }
+
+        [Fact]
+        public void MTextEditor_CtrlCAndCtrlX_WithTheClipboardHeldTwice_TryAgainCopyAndCutWithNothingSaid()
+        {
+            var heldCopy = new HeldClipboard(2);
+            var heldCut = new HeldClipboard(2);
+            MainViewModel model = null;
+            string afterCut = null;
+
+            TextWindowTextBoxTests.OnSta(() =>
+            {
+                CadMTextEditBox box = OpenMText("Hello World", out model);
+                box.WriteClipboardText = heldCopy.Write;
+                model.TextEditor.Editor.Select(0, 5);
+
+                Assert.True(box.HandleKey(Key.C, ModifierKeys.Control));
+
+                box.WriteClipboardText = heldCut.Write;
+                Assert.True(box.HandleKey(Key.X, ModifierKeys.Control));
+                afterCut = model.TextEditor.Editor.Text;
+            });
+
+            Assert.Equal(3, heldCopy.Calls);
+            Assert.Equal(3, heldCut.Calls);
+            Assert.Equal("Hello", Assert.Single(heldCopy.Copied));
+            Assert.Equal("Hello", Assert.Single(heldCut.Copied));
+            Assert.Equal(" World", afterCut);
+            Assert.DoesNotContain(Busy, model.History.ToArray());
+        }
+
+        [Fact]
+        public void MTextEditor_CtrlV_WithTheClipboardAlwaysHeld_PastesNothingAndSaysSo_AndHeldTwicePastes()
+        {
+            var stuck = new HeldClipboard(int.MaxValue);
+            var held = new HeldClipboard(2);
+            MainViewModel model = null;
+            string afterStuck = null;
+            string afterHeld = null;
+
+            TextWindowTextBoxTests.OnSta(() =>
+            {
+                CadMTextEditBox box = OpenMText("Hello", out model);
+                model.TextEditor.Editor.MoveTo(5, false);
+                box.ReadClipboardText = () => stuck.Read(" World");
+
+                Assert.True(box.HandleKey(Key.V, ModifierKeys.Control));
+                afterStuck = model.TextEditor.Editor.Text;
+
+                box.ReadClipboardText = () => held.Read(" World");
+                Assert.True(box.HandleKey(Key.V, ModifierKeys.Control));
+                afterHeld = model.TextEditor.Editor.Text;
+            });
+
+            Assert.Equal(5, stuck.Calls);
+            Assert.Equal(3, held.Calls);
+            Assert.Equal("Hello", afterStuck);
+            Assert.Equal("Hello World", afterHeld);
+            Assert.Equal(1, model.History.Count(line => line == Busy));
+        }
+
+        [Fact]
+        public void SystemVariables_CtrlC_WithTheClipboardAlwaysHeld_TellsTheStatusLine_AndHeldTwiceCopies()
+        {
+            var model = new MainViewModel();
+            Assert.True(model.Open(_folder.Write("room.dxf", TestFiles.Room(out _, out _))));
+            var stuck = new HeldClipboard(int.MaxValue);
+            var held = new HeldClipboard(2);
+            string statusWhenStuck = null;
+            string statusLineText = null;
+            string statusAfterSuccess = null;
+
+            TextWindowTextBoxTests.OnSta(() =>
+            {
+                using (var dialog = new SystemVariablesViewModel(model))
+                {
+                    dialog.Selected = dialog.Rows.Single(r => r.Name == "LTSCALE");
+                    var window = new SystemVariablesWindow(dialog) { WriteClipboardText = stuck.Write };
+                    FrameworkElement root = window.Body;
+                    window.Content = null;
+                    root.DataContext = dialog;
+                    root.Measure(new Size(900, 560));
+                    root.Arrange(new Rect(0, 0, 900, 560));
+                    root.UpdateLayout();
+
+                    Assert.False(window.CopySelected());
+                    statusWhenStuck = dialog.StatusText;
+                    statusLineText = ((TextBlock)window.FindName("StatusLine")).Text;
+
+                    window.WriteClipboardText = held.Write;
+                    Assert.True(window.CopySelected());
+                    statusAfterSuccess = dialog.StatusText;
+                }
+            });
+
+            Assert.Equal(5, stuck.Calls);
+            Assert.Empty(stuck.Copied);
+            Assert.Equal(Busy, statusWhenStuck);
+            Assert.Equal(Busy, statusLineText);
+            Assert.Equal(3, held.Calls);
+            Assert.Equal("LTSCALE = 1.0000", Assert.Single(held.Copied));
+            Assert.DoesNotContain(Busy, statusAfterSuccess);
         }
     }
 }
