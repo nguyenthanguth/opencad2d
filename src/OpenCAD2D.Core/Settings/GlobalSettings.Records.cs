@@ -585,6 +585,11 @@ namespace OpenCAD2D
             copy._recentCommands = new List<string>(_recentCommands);
             copy._recentSheetSets = new List<string>(_recentSheetSets);
             copy._pixelSizes = new List<CadPaper>(_pixelSizes);
+
+            if (copy._notRead == null && _notRead != null)
+            {
+                copy._notRead = _notRead;
+            }
         }
 
         private int IndexOfRecent(string path)

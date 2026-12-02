@@ -1407,6 +1407,11 @@ namespace OpenCAD2D.Wpf
             try
             {
                 _working.Save(_model.SettingsPath);
+
+                if (_working.LastSaveSkipped)
+                {
+                    _model.NoteSettingsSaveSkipped(_model.SettingsPath);
+                }
             }
             catch (Exception ex)
                 when (ex is IOException

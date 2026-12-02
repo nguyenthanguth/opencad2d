@@ -42,7 +42,7 @@ namespace OpenCAD2D.Wpf
             model.AskSheetSetPublishFile = path =>
                 SheetSetPublishOptionsWindow.AskPdfFile(Window.GetWindow(this), path);
             model.RunSheetSetPublish = (list, printers) =>
-                SheetSetPublishProgressWindow.Run(Window.GetWindow(this), list, printers);
+                SheetSetPublishProgressWindow.Run(Window.GetWindow(this), list, printers, model);
             model.ShowTransmittal = dialog => TransmittalWindow.Show(Window.GetWindow(this), dialog);
         }
 

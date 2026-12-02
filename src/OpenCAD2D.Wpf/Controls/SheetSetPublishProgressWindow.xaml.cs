@@ -40,16 +40,31 @@ namespace OpenCAD2D.Wpf
         /// <param name="printers">The printers of Windows this computer has; null for none.</param>
         /// <returns>What was done; a cancel is told in its messages.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the list is null.</exception>
-        public static CadPublishResult Run(Window owner, CadPublishList list, IEnumerable<IPlotPrinter> printers)
+        public static CadPublishResult Run(Window owner, CadPublishList list, IEnumerable<IPlotPrinter> printers) =>
+            Run(owner, list, printers, null);
+
+        /// <summary>
+        /// Publishes a sheet list to PDF as <see cref="Run(Window, CadPublishList, IEnumerable{IPlotPrinter})"/> does and
+        /// registers its cancel and wait handles on <paramref name="host"/> so closing the window or a drawing being published
+        /// can wait for or cancel the job cleanly.
+        /// </summary>
+        internal static CadPublishResult Run(
+            Window owner,
+            CadPublishList list,
+            IEnumerable<IPlotPrinter> printers,
+            MainViewModel host
+        )
         {
             if (list == null)
             {
                 throw new ArgumentNullException(nameof(list));
             }
 
+            string multiFile = list.Options.MultiSheet ? list.MultiSheetFile() : null;
+            bool existedBefore = multiFile != null && System.IO.File.Exists(multiFile);
             var model = new SheetSetPublishProgressViewModel(
                 list.SheetSetName ?? "Sheets",
-                list.Options.MultiSheet ? list.MultiSheetFile() : list.OutputFolder()
+                multiFile ?? list.OutputFolder()
             );
             var window = new SheetSetPublishProgressWindow(model) { Owner = owner };
             var progress = new Progress<CadPublishProgress>(model.Report);
@@ -76,9 +91,40 @@ namespace OpenCAD2D.Wpf
             // from their files): the model
             // is told a publish runs (MainViewModel.IsPublishing), so that the Remote channel's work and autosave wait for it.
             using (list.UsingMinimizedCopies())
+            using (
+                host?.TrackPublishJob(
+                    () => model.Cancel(),
+                    () =>
+                    {
+                        if (run != null)
+                        {
+                            run.GetAwaiter().GetResult();
+                        }
+
+                        if (!window._finished && window.IsLoaded)
+                        {
+                            window._finished = true;
+                            window.Close();
+                        }
+                    },
+                    () => run != null && run.IsCompleted,
+                    () =>
+                    {
+                        if (multiFile != null && !existedBefore && System.IO.File.Exists(multiFile))
+                        {
+                            try
+                            {
+                                System.IO.File.Delete(multiFile);
+                            }
+                            catch (Exception ex) when (ex is System.IO.IOException || ex is UnauthorizedAccessException)
+                            { }
+                        }
+                    }
+                )
+            )
             {
                 window.ShowDialog();
-                return run.GetAwaiter().GetResult();
+                return run == null ? new CadPublishResult() : run.GetAwaiter().GetResult();
             }
         }
 

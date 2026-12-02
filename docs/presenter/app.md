@@ -23,7 +23,7 @@ settings.Save(GlobalSettings.DefaultPath);                                   // 
 
 `Load` never throws: no file gives the defaults; a file that does not read gives the defaults, said once in the log; a file that
 cannot be opened (another program holds it, a share is away; it is read again up to four times, 150 ms apart) gives them too, and `Save` leaves that file alone while it is there
-(a warning in the log) instead of writing the defaults over what the user had; and a
+(a warning in the log, and the app tells the user once per session on the command line that settings were not saved) instead of writing the defaults over what the user had; and a
 value that is missing keeps its default while one that is not valid falls back to its default with a Warn naming it. A file
 of `"autosaveMinutes": 999` gives 10, the range being 0 to 600 (SAVETIME's). A setter refuses a value out of its range, so the dialog can
 say why: a wheel zoom of 0.5 would zoom out on the wheel turned in, and `WheelZoomFactor = 0.5` throws "The value has to be
@@ -430,7 +430,9 @@ document while it runs, so CLOSE raises `CloseRequested` and the window closes t
 - Closing the window asks once, for all the drawings not saved. Where it goes on, each drawing is let go as CLOSE lets it go:
   the routines' `vlr-beginClose` reactors are raised, the files a routine left open are closed, the extensions are told the
   drawing is closed, and the drawing's autosave copy is removed. The window does not close while a drawing is being saved; QUIT,
-  CLOSE and a drawing handed over by a second start wait for the save to end.
+  CLOSE and a drawing handed over by a second start wait for the save to end. Closing the window (or Windows ending the session) or
+  closing a drawing being published (`CLOSE` / `CLOSEALL`) while a sheet set publish to PDF runs asks whether to wait for the publish
+  to finish, cancel it and discard any unfinished PDF, or keep open.
 
 CLOSEALL closes every drawing the window has open, as Close All Drawings of the file list does: the commands running are ended, and
 where drawings have changes not saved the window asks once for all of them (one asked alone gets its own question). Save
