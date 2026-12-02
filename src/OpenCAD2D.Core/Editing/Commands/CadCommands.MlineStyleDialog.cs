@@ -19,7 +19,6 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> MlineStyleDialog(CadCommandContext c)
         {
-            EnsureStandardMlineStyle(c);
             var request = new CadMlineStyleRequest(c);
 
             if (!c.Session.Request("MLSTYLE", c.Document, request))
@@ -32,13 +31,11 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            DxfMlineStyle chosen = request.IsAccepted
-                ? FindMlineStyle(c.Database, request.Current ?? string.Empty)
-                : null;
+            DxfMlineStyle chosen = request.IsAccepted ? MlineStyleFound(c.Database, request.Current) : null;
 
             if (chosen != null)
             {
-                SetMlineStyle(c, chosen);
+                SetMlineStyleByName(c, chosen.Name);
             }
         }
 
@@ -48,7 +45,7 @@ namespace OpenCAD2D
             MlineStyles(database).Select(s => s.Name).ToList();
 
         internal static DxfMlineStyle MlineStyleFound(DxfDatabase database, string name) =>
-            string.IsNullOrWhiteSpace(name) ? null : FindMlineStyle(database, name.Trim());
+            string.IsNullOrWhiteSpace(name) ? null : FindOrApartMlineStyle(database, name.Trim());
 
         internal static bool MlineStyleLocked(DxfDatabase database, string name)
         {
@@ -94,11 +91,15 @@ namespace OpenCAD2D
             string trimmed = name.Trim();
             return Refusal(
                 c.Apply(
-                    new[]
+                    WithStandardMlineStyleRecord(
+                        c.Database,
+                        new CadEditRecord(CadEditRecordKind.TableChanged, null, "Multiline styles", null, trimmed)
+                    ),
+                    s =>
                     {
-                        new CadEditRecord(CadEditRecordKind.TableChanged, null, "Multiline styles", null, trimmed),
-                    },
-                    s => s.Database.AddMlineStyle(trimmed, settings)
+                        EnsureStandardMlineStyle(s.Database);
+                        s.Database.AddMlineStyle(trimmed, settings);
+                    }
                 )
             );
         }
@@ -120,13 +121,18 @@ namespace OpenCAD2D
                 taken.Description = settings.Description ?? string.Empty;
             }
 
+            string target = style.Name;
             return Refusal(
                 c.Apply(
-                    new[]
+                    WithStandardMlineStyleRecord(
+                        c.Database,
+                        new CadEditRecord(CadEditRecordKind.TableChanged, null, "Multiline styles", null, target)
+                    ),
+                    s =>
                     {
-                        new CadEditRecord(CadEditRecordKind.TableChanged, null, "Multiline styles", null, style.Name),
-                    },
-                    s => style.Apply(taken)
+                        EnsureStandardMlineStyle(s.Database);
+                        FindMlineStyle(s.Database, target)?.Apply(taken);
+                    }
                 )
             );
         }
@@ -158,8 +164,15 @@ namespace OpenCAD2D
             string old = c.Database.MLStyleDictionary.NameAt(style);
             return Refusal(
                 c.Apply(
-                    new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Multiline styles", old, name) },
-                    s => s.Database.RenameMlineStyle(old, name)
+                    WithStandardMlineStyleRecord(
+                        c.Database,
+                        new CadEditRecord(CadEditRecordKind.TableChanged, null, "Multiline styles", old, name)
+                    ),
+                    s =>
+                    {
+                        EnsureStandardMlineStyle(s.Database);
+                        s.Database.RenameMlineStyle(old, name);
+                    }
                 )
             );
         }
@@ -176,8 +189,15 @@ namespace OpenCAD2D
             string key = c.Database.MLStyleDictionary.NameAt(MlineStyleFound(c.Database, name));
             return Refusal(
                 c.Apply(
-                    new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Multiline styles", key, null) },
-                    s => s.Database.MLStyleDictionary.Remove(key)
+                    WithStandardMlineStyleRecord(
+                        c.Database,
+                        new CadEditRecord(CadEditRecordKind.TableChanged, null, "Multiline styles", key, null)
+                    ),
+                    s =>
+                    {
+                        EnsureStandardMlineStyle(s.Database);
+                        s.Database.MLStyleDictionary.Remove(key);
+                    }
                 )
             );
         }
@@ -224,8 +244,15 @@ namespace OpenCAD2D
 
             return Refusal(
                 c.Apply(
-                    new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Multiline styles", null, name) },
-                    s => s.Database.LoadMlineStyleFile(name, found)
+                    WithStandardMlineStyleRecord(
+                        c.Database,
+                        new CadEditRecord(CadEditRecordKind.TableChanged, null, "Multiline styles", null, name)
+                    ),
+                    s =>
+                    {
+                        EnsureStandardMlineStyle(s.Database);
+                        s.Database.LoadMlineStyleFile(name, found);
+                    }
                 )
             );
         }
@@ -250,7 +277,9 @@ namespace OpenCAD2D
 
             try
             {
-                c.Database.SaveMlineStyleFile(style.Name, file);
+                DxfDatabase source =
+                    FindMlineStyle(c.Database, style.Name) != null ? c.Database : StandardMlineStyleApartDatabase();
+                source.SaveMlineStyleFile(style.Name, file);
                 c.Write("Multiline style " + style.Name + " saved to " + Path.GetFileName(file) + ".");
                 return null;
             }

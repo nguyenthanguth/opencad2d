@@ -126,6 +126,41 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void Mlstyle_CancelledOrAcceptedWithNoChanges_LeavesNoStyleAndNoUndoStep()
+        {
+            CadDocument document = Blank();
+            string start = document.Database.ToText();
+            CadCommandSession session = Start(document);
+            Answer<CadMlineStyleRequest>(session, "MLSTYLE", r =>
+            {
+                Assert.Equal(new[] { "STANDARD" }, r.Names);
+                Assert.Equal(0.5, r.SettingsOf("STANDARD").Elements[0].Offset);
+                r.IsAccepted = false;
+            });
+
+            Ask(session, "MLSTYLE");
+
+            Assert.Null(document.Database.MLStyleDictionary);
+            Assert.False(document.CanUndo);
+            Assert.Null(document.NextUndo);
+            Assert.Equal(start, document.Database.ToText());
+
+            CadDocument accepted = Blank();
+            CadCommandSession second = Start(accepted);
+            Answer<CadMlineStyleRequest>(second, "MLSTYLE", r =>
+            {
+                r.Current = "STANDARD";
+                r.IsAccepted = true;
+            });
+
+            Ask(second, "MLSTYLE");
+
+            Assert.Null(accepted.Database.MLStyleDictionary);
+            Assert.False(accepted.CanUndo);
+            Assert.Equal(start, accepted.Database.ToText());
+        }
+
+        [Fact]
         public void Mlstyle_ModifyOfAStyleAMultilineIsDrawnBy_TakesOnlyTheDescription()
         {
             CadDocument document = Blank();
