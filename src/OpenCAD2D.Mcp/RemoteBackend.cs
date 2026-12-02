@@ -307,8 +307,9 @@ namespace OpenCAD2D.Mcp
         public void Move(IReadOnlyList<string> handles, double dx, double dy) =>
             Document.Move(Found(handles), new GeoVector2(dx, dy));
 
+        // From the handles alone: nothing is read first, so a viewport, which the app does not hand out, is copied too.
         public IReadOnlyList<string> Copy(IReadOnlyList<string> handles, IReadOnlyList<GeoVector2> displacements) =>
-            Document.Copy(Found(handles), displacements).Select(Document.HandleOf).ToList();
+            Document.CopyHandles(handles, displacements);
 
         public void Rotate(IReadOnlyList<string> handles, double x, double y, double radians) =>
             Document.Rotate(Found(handles), new GeoPoint2(x, y), radians);

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -200,6 +201,50 @@ namespace OpenCAD2D.Remote
                     .Set("x", side.X)
                     .Set("y", side.Y)
             );
+        }
+
+        /// <summary>
+        /// Copies the objects of the handles once for each displacement, as <see cref="Copy{T}(IEnumerable{T}, IEnumerable{GeoVector2})"/>
+        /// does, but from the handles alone: no object is read first, so an object <see cref="GetObject"/> does not give (a viewport)
+        /// is copied too. Sends the queued changes with it.
+        /// </summary>
+        /// <param name="handles">The handles of objects of the drawing, in any layout.</param>
+        /// <param name="displacements">The displacements, in the world; none sends nothing.</param>
+        /// <returns>The handles of the copies, those of the first displacement first, in the order of the handles given.</returns>
+        /// <exception cref="ArgumentOutOfRangeException">Thrown when a number is not finite.</exception>
+        /// <exception cref="CadRemoteException">Thrown when the app refuses: an object is gone, inside a block or on a locked layer. Nothing is applied.</exception>
+        internal IReadOnlyList<string> CopyHandles(
+            IReadOnlyList<string> handles,
+            IReadOnlyList<GeoVector2> displacements
+        )
+        {
+            var made = new List<string>();
+
+            if (handles.Count == 0 || displacements.Count == 0)
+            {
+                return made;
+            }
+
+            var named = new JsonArray(handles.Cast<object>());
+            var edits = new List<JsonObject>();
+
+            foreach (GeoVector2 displacement in displacements)
+            {
+                Finite(nameof(displacements), displacement.X, displacement.Y);
+                edits.Add(Transform("copy", named).Set("dx", displacement.X).Set("dy", displacement.Y));
+            }
+
+            JsonObject answer = Send(edits, new List<string>());
+
+            foreach (object list in answer.GetArray("edited"))
+            {
+                foreach (object handle in (JsonArray)list)
+                {
+                    made.Add((string)handle);
+                }
+            }
+
+            return made;
         }
 
         private static JsonObject Transform(string how, JsonArray handles) =>

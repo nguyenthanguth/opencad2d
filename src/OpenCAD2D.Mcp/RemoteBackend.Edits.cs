@@ -27,16 +27,52 @@ namespace OpenCAD2D.Mcp
             }
         }
 
+        /// <summary>The commands of the app as the core registers them, to ask which of them take the selection made before them.</summary>
+        private static readonly Lazy<CadCommandRegistry> Commands = new Lazy<CadCommandRegistry>(
+            CadCommandRegistry.CreateDefault
+        );
+
+        /// <summary>
+        /// Whether a command the script starts takes the objects selected before it (PICKFIRST): STRETCH, MIRROR, ERASE, TRIM and
+        /// EXTEND do, OFFSET, FILLET, CHAMFER, BREAK and LENGTHEN do not. A command starts with the first word of the script and with
+        /// the first word after an edit of the core.
+        /// </summary>
+        /// <param name="script">What a tool types.</param>
+        /// <returns>True where one of the commands takes the user's selection.</returns>
+        internal static bool TakesUserSelection(CommandScript script)
+        {
+            bool starts = true;
+
+            foreach (ScriptStep step in script.Steps)
+            {
+                if (step.Kind == "make")
+                {
+                    starts = true;
+                    continue;
+                }
+
+                if (starts && step.Kind == "word" && Commands.Value.Find(step.Text)?.UsesSelection == true)
+                {
+                    return true;
+                }
+
+                starts = false;
+            }
+
+            return false;
+        }
+
         public string Run(CommandScript script)
         {
             RefuseWhileRunning();
 
-            // A command typed takes the objects the user has selected as its own before it asks for any: a script that picks by
-            // handle asks the app to start it with none implied, and an app that cannot is not typed to while the user has a selection.
-            bool picks = script.Steps.Any(s => s.Kind == "pick");
-            bool ignoreSelection = picks && HasFeature("ignoreSelection");
+            // A command typed that works on a selection takes the objects the user has selected as its own before it asks for any:
+            // every command a tool starts asks the app to start it with none implied, and an app that cannot is not typed to, for a
+            // command that takes the selection, while the user has one. (The check reads the selection with its blocks, the only way
+            // an app of an older version tells it: it is made only for those commands, and only for an older app.)
+            bool ignoreSelection = HasFeature("ignoreSelection");
 
-            if (picks && !ignoreSelection && Document.GetSelectedObjects().Count > 0)
+            if (!ignoreSelection && TakesUserSelection(script) && Document.GetSelectedObjects().Count > 0)
             {
                 throw new InvalidOperationException(
                     "Deselect the objects selected in the app (Esc), or update the app. Nothing was typed."

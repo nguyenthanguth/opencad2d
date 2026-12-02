@@ -165,12 +165,17 @@ tools that type a command on the objects (`mirror`, `offset`, `fillet`, `chamfer
 `set_current_layout` changes (in an app, what the user sees); `copy`, `move`, `rotate`, `scale`, `erase`, `set_properties` and the `edit_*`
 tools act on handles wherever they are.
 
-**The objects the user has selected in the app.** A command typed on the app's command line takes the objects the user has selected (PICKFIRST)
-as its own before it asks for any, so a tool that types a command and then answers "Select objects:" with handles would have been given the
-user's selection instead of its handles. Attached to an app that announces the feature `ignoreSelection` (this version's), every such tool
-starts its command with no selection implied: it asks for the handles it was given, and the user's selection, and the grips on it, are
-left as they were. Attached to an older app the tool cannot ask that, so it refuses while something is selected in the app (`Deselect
-the objects selected in the app (Esc), or update the app. Nothing was typed.`) and types as before when nothing is.
+**The objects the user has selected in the app.** A command typed on the app's command line that works on objects (MIRROR, ERASE,
+EXPLODE, JOIN, STRETCH, -ARRAY, DRAWORDER, and TRIM and EXTEND in Standard mode) takes the objects the user has selected (PICKFIRST) as its
+own before it asks for any, so a tool that types such a command and then answers "Select objects:" with handles would have been given the
+user's selection instead of its handles (STRETCH would move it whole and never ask its window). Attached to an app that announces the feature
+`ignoreSelection` (this version's), every command a tool types starts with no selection implied: it asks for what the tool gives it, and the
+user's selection, and the grips on it, are left as they were. Attached to an older app the tool cannot ask that, so for a command that takes
+the selection it refuses while something is selected in the app (`Deselect the objects selected in the app (Esc), or update the app.
+Nothing was typed.`) and types as before when nothing is; OFFSET, FILLET, CHAMFER, BREAK and LENGTHEN never took it and are typed whatever is
+selected. Reading the selection is the one way an older app tells whether something is selected, and it sends the selected objects with the
+blocks they insert, so on an older app and a large selection of block references the refusal check itself is slow; an app of this version is
+not asked.
 
 | Tool | What it does |
 |---|---|
@@ -242,7 +247,7 @@ lines the command line wrote; a command that changed nothing is refused with tho
 
 | Tool | What it does |
 |---|---|
-| `copy(handles, displacements)` | copies the objects once for each displacement `[dx, dy]` and gives the handles of the copies, those of the first displacement first, in the order of `handles`: three lines and two displacements give six handles. It is made by the drawing's own edit (the call [`Copy` of Remote](remote.md#edits-in-one-call)), not by typing COPY: **`COPYMODE` does not apply** (the copies are made at every displacement whatever it says), nothing is written on the command line, the objects the user has selected in the app stay selected, and the objects may be in any layout. One undo step |
+| `copy(handles, displacements)` | copies the objects once for each displacement `[dx, dy]` and gives the handles of the copies, those of the first displacement first, in the order of `handles`: three lines and two displacements give six handles. It is made by the drawing's own edit (the call [`Copy` of Remote](remote.md#edits-in-one-call)), not by typing COPY: **`COPYMODE` does not apply** (the copies are made at every displacement whatever it says), nothing is written on the command line, the objects the user has selected in the app stay selected, and the objects may be in any layout, a viewport included. One undo step |
 | `mirror(handles, line_start, line_end, keep_source=)`, `offset(handle, side, distance=, erase_source=)` | MIRROR and OFFSET (by a distance, or through the point `side`); OFFSET remembers its Erase option, which the tool types, and puts back the setting the user had, so that the user's next OFFSET offers what it did before (read from what OFFSET says on the command line, `Current settings: Erase source=...`; a call that fails part way may leave its own) |
 | `array_rectangular(handles, rows, columns, row_distance, column_distance)`, `array_polar(handles, center, count, angle=, rotate_items=)` | -ARRAY Rectangular and Polar |
 | `explode(handles)`, `join(handles)`, `break_at(handle, point, second_point=)` | EXPLODE, JOIN and BREAK |

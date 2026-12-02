@@ -180,5 +180,34 @@ namespace OpenCAD2D.Remote.UnitTest
         {
             Assert.Contains("ignoreSelection", RemoteFeatures.All);
         }
+
+        [Fact]
+        public void CopyOfHandles_GivesTheHandlesOfTheCopiesInOrder_WithNoObjectRead_AsOneUndoStep()
+        {
+            using (var scene = new Scene())
+            {
+                IReadOnlyList<string> made = scene.Remote.CopyHandles(
+                    new[] { scene.Handles[0], scene.Handles[1] },
+                    Two
+                );
+
+                Assert.Equal(4, made.Count);
+                Assert.Equal(4, made.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+                Assert.Equal(
+                    new[] { 100.0, 110.0, 200.0, 210.0 },
+                    made.Select(h =>
+                        Math.Round(
+                            scene.Host.OnAppThread(() => ((DxfLine)scene.Document.FindEntity(h)).StartPoint.Y),
+                            6
+                        )
+                    )
+                );
+                Assert.Equal(7, scene.Lines);
+                Assert.True(scene.Host.OnAppThread(() => scene.Document.Undo()));
+                Assert.Equal(3, scene.Lines);
+                Assert.Empty(scene.Remote.CopyHandles(new[] { scene.Handles[0] }, new GeoVector2[0]));
+                Assert.Throws<CadRemoteException>(() => scene.Remote.CopyHandles(new[] { "FFFF" }, Two));
+            }
+        }
     }
 }

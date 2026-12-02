@@ -235,7 +235,7 @@ namespace OpenCAD2D.Mcp
             "Copies objects, as COPY with displacements typed: one copy for each displacement [dx, dy] given, in millimetres from the objects. Gives the handles of the copies, those of the first displacement first. One undo step. Made by the drawing itself, not by the COPY command: COPYMODE does not apply, nothing is written on the command line, and the objects the user has selected stay selected."
         )]
         public ModifiedResult Copy(
-            [Description(TargetsText)] string[] handles,
+            [Description(HandlesText)] string[] handles,
             [Description("The displacements as [[dx, dy], ...], at least one; each makes a copy.")]
                 double[][] displacements
         ) => _session.Run("copy", true, drawing =>

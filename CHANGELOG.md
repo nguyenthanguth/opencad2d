@@ -26,10 +26,13 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   also ended before its last Enter. `copy` no longer types COPY: it makes the copies with the drawing's own edit, one undo step for
   all the displacements, writes nothing on the command line, leaves the user's selection selected, and gives the handles of the
   copies (those of the first displacement first). `COPYMODE` does not apply to it; the tool says so. It is the same on a file.
-  The other tools that type a command and pick objects (`mirror`, `offset`, `explode`, `join`, `break_at`, `trim`, `extend`,
-  `fillet`, `chamfer`, `stretch`, `lengthen`, the arrays, `set_draw_order`) had the same fault with something selected in the app,
-  and now start their command with no selection implied and leave the selection as it was; with an app of an older version they
-  refuse while something is selected (`Deselect the objects selected in the app (Esc), or update the app.`).
+  The tools whose command takes the objects selected before it (`mirror`, `explode`, `join`, `stretch`, `trim` and `extend` in
+  Standard mode, the arrays, `set_draw_order`) had the same fault with something selected in the app: `stretch` moved the user's
+  object whole and ended before its window, `trim` and `extend` took it as the cutting or boundary edges. Every command a tool types
+  now starts with no selection implied and leaves the selection as it was. With an app of an older version, which cannot be asked
+  that, those tools refuse while something is selected (`Deselect the objects selected in the app (Esc), or update the app.`);
+  `offset`, `fillet`, `chamfer`, `break_at` and `lengthen` never took the selection and are typed as before. `copy` also works
+  on a viewport and on an object of a layout that is not the one shown.
 - **NEW.** Remote: `drawing.Copy(objects, displacements)` copies objects once for each displacement in one commit (one undo step,
   `REMOTE`) and gives the copies, those of the first displacement first. The `command` request takes `ignoreSelection: true`, which
   starts the command typed with none of the user's selection implied and leaves that selection as it was; the app announces it as
