@@ -56485,7 +56485,9 @@
             Saves the drawing to a path, replacing whatever is there: the bytes read where nothing was changed, and each record
             not changed, added or erased with its own bytes where something was; a face of a polyface mesh read with AcDbVertex
             before its AcDbFaceRecord, as GeometryHelper 13.0.0 and 13.1.0 wrote one and AutoCAD 2021 refuses, is written with its
-            own marker alone. <see cref="P:GeometryHelper.Dxf.DxfDatabase.Filename"/> is the path from then on, as AutoCAD's <c>SaveAs</c> makes it.
+            own marker alone, and a <c>Defpoints</c> layer read from R2000 on with group 290 missing or non-zero is written with
+            group 290 = 0, as AutoCAD 2021 refuses a plotted Defpoints. <see cref="P:GeometryHelper.Dxf.DxfDatabase.Filename"/> is the path from then on, as
+            AutoCAD's <c>SaveAs</c> makes it.
             </summary>
             <param name="path">The path of the file.</param>
             <exception cref="T:System.ArgumentNullException">Thrown when the path is null.</exception>
@@ -63407,7 +63409,8 @@
             </para>
             <para>
             A layer made in code is in the colour 7, with the linetype Continuous, its lineweight the default, on, thawed,
-            unlocked and plotted until it is given others, and is written when it is added to a <see cref="T:GeometryHelper.Dxf.DxfLayerTable"/>.
+            unlocked and plotted (not plotted where named Defpoints) until it is given others, and is written when it is added to a
+            <see cref="T:GeometryHelper.Dxf.DxfLayerTable"/>.
             </para>
             <para>
             A layer of a file is renamed by its <see cref="P:GeometryHelper.Dxf.DxfSymbolTableRecord.Name"/>, every reference to it with it, and erased
@@ -63479,7 +63482,16 @@
             <summary>Gets or sets whether the layer is locked (flag 4 of group 70): its entities are drawn and cannot be changed in AutoCAD.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfLayerTableRecord.IsPlottable">
-            <summary>Gets or sets whether the layer is plotted (group 290); true where the record does not say.</summary>
+            <summary>
+            Gets or sets whether the layer is plotted (group 290); true where the record does not say, except for
+            <c>Defpoints</c> (letters of either case the same), which AutoCAD 2021 never plots and whose plot flag cannot be
+            turned on.
+            </summary>
+            <value>
+            Set on <c>Defpoints</c>, <see langword="true"/> is ignored so the layer stays unplotted (group 290 written as 0 from
+            R2000 on), matching AutoCAD 2021 and avoiding the "Invalid AcDbLayerTableRecord plot flag for DEFPOINTS layer" error
+            on open.
+            </value>
             <exception cref="T:System.InvalidOperationException">Thrown when set false in a file older than R2000 (AC1015), which plots every layer.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfLayerTableRecord.ViewportVisibilityDefault">
@@ -63623,6 +63635,9 @@
             Whether a viewport of a file before R2000 freezes the layer by its name, in its extended data MVIEW: a file from R2000
             on names it by handle, which <see cref="M:GeometryHelper.Dxf.DxfFile.PointedAt(System.String)"/> finds.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfLayerTableRecord.IsDefpoints(System.String)">
+            <summary>Whether a layer name is AutoCAD's Defpoints, letters of either case the same.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfLayerTableRecord.IsKept(System.String)">
             <summary>Whether a layer is one AutoCAD keeps whatever is on it: layer 0, Defpoints and the current layer.</summary>
@@ -71327,6 +71342,13 @@
             last given.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.FixDefpointsPlotFlag">
+            <summary>
+            Ensures any <c>Defpoints</c> LAYER record in an R2000 (AC1015) or later file carries group 290 = 0, as AutoCAD 2021
+            refuses a DXF whose Defpoints is plotted ("Invalid AcDbLayerTableRecord plot flag for DEFPOINTS layer") and discards
+            the drawing. Records that already carry 290 = 0, other layers, and files older than R2000 are untouched.
+            </summary>
+        </member>
         <member name="T:GeometryHelper.Dxf.DxfFile.Drawing">
             <summary>The entities of model space and of paper space.</summary>
         </member>
@@ -72630,8 +72652,9 @@
         <member name="M:GeometryHelper.Dxf.DxfFile.AddLayer(System.String,System.Int32,System.Nullable{System.Int32},System.String,System.Int32,System.Int32,System.Boolean)">
             <summary>
             Adds a LAYER record of a layer made in code: its name, flags, colour (below nought where it is off), true colour,
-            linetype, plotting, lineweight and the plot style of layer 0, each where the file's version has it; null where the
-            file has no layer table.
+            linetype, plotting (always 290 = 0 for Defpoints from R2000 on, as AutoCAD 2021 refuses a plotted Defpoints),
+            lineweight and the plot style of layer 0, each where the file's version has it; null where the file has no layer
+            table.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.AddLinetype(System.String,System.Int32,System.String,System.Double,System.Int32,System.Collections.Generic.IList{System.Collections.Generic.KeyValuePair{System.Int32,System.String}})">

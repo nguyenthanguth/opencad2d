@@ -54,7 +54,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
         (Defpoints), no non-plotting objects, the plot style (the page setup's, or `plot_style` as in N1), paper
         white; default false keeps today's picture. Check: a viewport frame on Defpoints is in the picture without it
         and not with it; a monochrome preview has no coloured pixel.
-  - [ ] (Gemini job gemini/defpoints-plot in GeometryHelper running) (found by N, GeometryHelper writer) add_layer "Defpoints" with plot on writes no group 290 = 0; AutoCAD 2021 discards such a DXF ("Invalid AcDbLayerTableRecord plot flag for DEFPOINTS"): the writer (and the layer table) must keep Defpoints' plot flag off.
+  - [x] (GeometryHelper e4895598 merged after review (Gemini), Lib updated. FOLLOW-UP (Gemini job gemini/lisp-defpoints-entmod): LispDrawing.RecordMod.cs ~253 `(entmod ... (290 . 1))` on Defpoints returns the list though nothing changes; AutoCAD returns nil) (found by N, GeometryHelper writer) add_layer "Defpoints" with plot on writes no group 290 = 0; AutoCAD 2021 discards such a DXF ("Invalid AcDbLayerTableRecord plot flag for DEFPOINTS"): the writer (and the layer table) must keep Defpoints' plot flag off.
   - [ ] Flaky under load: DisplaySpeed20Tests.ARegenOfLinesOnThreeLayersInTurn_TakesAboutAsLongAsOfLinesOnOne fails on main too at ~70 % CPU (limit 0.08-0.10 s against 0.09-0.12 s runs); make it compare ratios or move it into the Timing trait.
   - Not taken: the block library (the maintainer: later); a .ctb editor.
 - PLAN L + E (the maintainer, 2026-12-02: .reports/opencad2d-mcp-feedback-v2.3-large-dwg.md and -editing-ux.md; a user's
