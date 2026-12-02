@@ -161,6 +161,125 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void Mlstyle_DialogAddInABlankDrawing_AddsStandardAndTheStyleInOneUndoStep()
+        {
+            CadDocument document = Blank();
+            string start = document.Database.ToText();
+            CadCommandSession session = Start(document);
+            Answer<CadMlineStyleRequest>(session, "MLSTYLE", r => Assert.Null(r.Add("WALL", Wall(100, "Wall 200"))));
+
+            Ask(session, "MLSTYLE");
+
+            AssertStandardAndTheEditInOneStep(document, start, "WALL");
+        }
+
+        [Fact]
+        public void Mlstyle_DialogLoadInABlankDrawing_AddsStandardAndTheStyleInOneUndoStep()
+        {
+            string file = Path.Combine(Folder, "load-" + Guid.NewGuid().ToString("N") + ".mln");
+            CadDocument source = Blank();
+            CadCommandSession first = Start(source);
+            Answer<CadMlineStyleRequest>(first, "MLSTYLE", r =>
+            {
+                Assert.Null(r.Add("WALL", Wall(100, "Wall 200")));
+                Assert.Null(r.Save("WALL", file));
+            });
+            Ask(first, "MLSTYLE");
+
+            CadDocument document = Blank();
+            string start = document.Database.ToText();
+            CadCommandSession session = Start(document);
+            Answer<CadMlineStyleRequest>(session, "MLSTYLE", r => Assert.Null(r.Load(file, "WALL")));
+
+            Ask(session, "MLSTYLE");
+
+            AssertStandardAndTheEditInOneStep(document, start, "WALL");
+            Assert.Equal("Wall 200", ((DxfMlineStyle)document.Database.MLStyleDictionary.GetAt("WALL")).Description);
+        }
+
+        [Fact]
+        public void Mlstyle_DialogModifyOfStandardInABlankDrawing_AddsStandardWithItsDescriptionInOneUndoStep()
+        {
+            CadDocument document = Blank();
+            string start = document.Database.ToText();
+            CadCommandSession session = Start(document);
+            Answer<CadMlineStyleRequest>(session, "MLSTYLE", r => Assert.Null(r.Modify("STANDARD", Wall(300, "Plain"))));
+
+            Ask(session, "MLSTYLE");
+
+            AssertStandardAndTheEditInOneStep(document, start, null);
+            Assert.Equal(
+                "Plain",
+                ((DxfMlineStyle)document.Database.MLStyleDictionary.GetAt("STANDARD")).Description
+            );
+            Assert.Equal(0.5, ((DxfMlineStyle)document.Database.MLStyleDictionary.GetAt("STANDARD")).Elements[0].Offset);
+        }
+
+        /// <summary>One Undo takes STANDARD and the edit back to the drawing as it was, one Redo brings both.</summary>
+        private static void AssertStandardAndTheEditInOneStep(CadDocument document, string start, string added)
+        {
+            Assert.True(document.Database.MLStyleDictionary.Contains("STANDARD"));
+            Assert.True(added == null || document.Database.MLStyleDictionary.Contains(added));
+            Assert.Equal("MLSTYLE", document.NextUndo.Name);
+
+            Assert.True(document.Undo());
+            Assert.False(document.CanUndo);
+            Assert.Null(document.Database.MLStyleDictionary);
+            Assert.Equal(start, document.Database.ToText());
+
+            Assert.True(document.Redo());
+            Assert.True(document.Database.MLStyleDictionary.Contains("STANDARD"));
+            Assert.True(added == null || document.Database.MLStyleDictionary.Contains(added));
+        }
+
+        [Fact]
+        public void Mlstyle_SaveOfStandardWhereTheDrawingHasNone_WritesTheFileAndLeavesTheDrawingAsItWas()
+        {
+            string file = Path.Combine(Folder, "std-" + Guid.NewGuid().ToString("N") + ".mln");
+            CadDocument document = Blank();
+            string start = document.Database.ToText();
+            CadCommandSession session = Start(document);
+            Answer<CadMlineStyleRequest>(session, "MLSTYLE", r => Assert.Null(r.Save("STANDARD", file)));
+
+            Ask(session, "MLSTYLE");
+
+            Assert.True(File.Exists(file));
+            Assert.Null(document.Database.MLStyleDictionary);
+            Assert.False(document.CanUndo);
+            Assert.Equal(start, document.Database.ToText());
+            AssertFileHoldsStandard(file);
+        }
+
+        [Fact]
+        public void Mlstyle_TypedSaveOfStandardWhereTheDrawingHasNone_WritesTheFileAndLeavesTheDrawingAsItWas()
+        {
+            string file = Path.Combine(Folder, "typed-" + Guid.NewGuid().ToString("N") + ".mln");
+            CadDocument document = Blank();
+            string start = document.Database.ToText();
+            CadCommandSession session = Start(document);
+
+            Run(session, "MLSTYLE", "S", "STANDARD", file, Esc);
+
+            Assert.True(File.Exists(file));
+            Assert.Null(document.Database.MLStyleDictionary);
+            Assert.False(document.CanUndo);
+            Assert.Equal(start, document.Database.ToText());
+            AssertFileHoldsStandard(file);
+        }
+
+        private void AssertFileHoldsStandard(string file)
+        {
+            CadDocument target = Blank();
+            CadCommandSession session = Start(target);
+            Answer<CadMlineStyleRequest>(session, "MLSTYLE", r =>
+            {
+                Assert.Equal(new[] { "STANDARD" }, r.NamesInFile(file, out string refusal));
+                Assert.Null(refusal);
+            });
+            Ask(session, "MLSTYLE");
+        }
+
+        [Fact]
         public void Mlstyle_ModifyOfAStyleAMultilineIsDrawnBy_TakesOnlyTheDescription()
         {
             CadDocument document = Blank();
