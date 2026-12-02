@@ -79,23 +79,26 @@ decides: where it is over the limit no redo is read ahead and only the drawing t
 with a large one to undo to reads both, as before). The readings run at below-normal priority, so a settled `U` still takes
 0.01 s, and a redo reads its drawing when it is asked, 1.2 to 4 s on that drawing. The state kept for each step is packed one at
 a time in the whole process, on a quarter of the processors (one at least) at below-normal priority, and saved into the buffer an
-earlier state was packed from where the drawing still fits it, not a new one of 801 MB (which cuts a plain edit's allocation by
-0.8 GB). Ten `add_line` in a row on that drawing ran 86 threads and 33.7 CPU-seconds and settled after 18 s where they now run
-28 threads and 13.1 CPU-seconds and settle after 9 s; the queued states hold their 801 MB arrays until their turn, so the working
-set still reaches the 14 GB cap of the bench in a burst. A drawing below 256 MB does as before. (`CadSnapshot` readings ahead
-for a reset run at low priority too.)
+earlier state was packed from where the drawing still fits it (and is not more than twice as long as it, plus 64 KB), not a new
+one of 801 MB; the array is let go of 30 s after the last state was packed, so an idle document does not hold it. A plain `add_line`
+on the drawing allocated 1.9 to 3.7 GB in the benchmark runs before these changes and allocates 2.9 GB in the runs after them; the
+reused buffer is 0.8 GB of that, measured in a run with no undo read-ahead, where an edit allocated 1.0 GB with a new buffer and
+0.22 GB with the one reused. Ten `add_line` in a row on the drawing, on the same build with and without the one-at-a-time rule,
+ran 86 threads and 33.7 CPU-seconds and settled after 18 s, and run 28 threads and 13.1 CPU-seconds and settle after 9 s; the
+queued states hold their 801 MB arrays until their turn, so the working set still reaches the 14 GB cap of the bench in a burst.
+A drawing below 256 MB does as before. (`CadSnapshot` readings ahead for a reset run at low priority too.)
 
 ### How long the undo list is
 
-The undo list holds no more than 1 GB of packed drawings, however many steps that is: about ten edits of the drawing above
-(each step packs to about 100 MB), a thousand edits of one that packs to 1 MB. Past it the oldest steps are let go of, as UNDO
-Control One lets go of all but the last: `U` takes back the steps that are left, then says "Everything has been undone", and
-"Nothing to undo" after that, as at the beginning of the list. The step just made is always left to undo, a group (UNDO
-BEgin and End, or steps that join) is let go of whole or not at all, and the steps undone and waiting for a redo are never let
-go of. A drawing is counted once it is packed, so a step goes at the edit after the one that packed it. While the Block Editor
-or a reference edit is open nothing is let go of. The UNDO Mark and Back marks set below the place the list now begins are
-forgotten (UNDO Back then takes back what is left and says "Everything has been undone"), and a snapshot whose point was let
-go of is reset to from its own bytes, the slower reset, with the undo list starting afresh.
+The undo list holds no more than 1 GB of drawings, each counted as an eighth of its text (what packing makes of the 801 MB text
+above: about 100 MB), whether it is packed yet or not, so that where the list is cut is the same whatever the packing workers
+have done: about ten edits of the drawing above, about eight hundred of one of 10 MB as text. Past it the oldest steps are let go
+of, as UNDO Control One lets go of all but the last: `U` takes back the steps that are left, then says "Everything has been
+undone", and "Nothing to undo" after that, as at the beginning of the list. The step just made is always left to undo, a group
+(UNDO BEgin and End, or steps that join) is let go of whole or not at all, and the steps undone and waiting for a redo are never
+let go of. While the Block Editor or a reference edit is open nothing is let go of. The UNDO Mark and Back marks set below the
+place the list now begins are forgotten (UNDO Back then takes back what is left and says "Everything has been undone"), and a
+snapshot whose point was let go of is reset to from its own bytes, the slower reset, with the undo list starting afresh.
 
 After an undo or a redo `Database` is a [`DxfDatabase`](xref:GeometryHelper.Dxf.DxfDatabase) read from those bytes: a new
 one, or the one an undo or a redo left where it goes back to it unchanged. The circle that `FindEntity(handle)` gave before

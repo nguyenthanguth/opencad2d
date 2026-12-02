@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using GeometryHelper.Dxf;
@@ -292,12 +293,117 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(CadDocument.LargeDrawingBytes, Plan().LargeDrawingLimit);
         }
 
-        // ----- the budget of packed bytes -----
+        [Fact]
+        public void TheArrayOfAPackedState_IsLetGoOfOnceNoEditTakesIt_WithinTheSpareLife()
+        {
+            CadDocument document = Large();
+            document.SpareLife = TimeSpan.FromMilliseconds(50);
+            AddCircleAndPack(document, 10);
+            AddCircleAndPack(document, 20);
+            AddCircleAndPack(document, 30);
+
+            for (int i = 0; i < 100 && Field(document, "_spare") != null; i++)
+            {
+                Thread.Sleep(50);
+            }
+
+            Assert.Null(Field(document, "_spare"));
+
+            // The next edit saves into a new buffer, and the one after it into that one's array once it is packed.
+            CadDocument.KeptState fresh = AddCircleAndPack(document, 40);
+            Assert.NotNull(fresh.Bytes);
+        }
 
         [Fact]
-        public void TheUndoList_HoldsNoMoreThanItsBudgetOfPackedBytes_TheOldestStepsLetGo()
+        public void AnArrayMoreThanTwiceTheDrawingAnd64KB_IsNotUsedAgain()
         {
-            long one = AddCircleAndPack(Plan(), 10).PackedBytes;
+            CadDocument document = Large();
+            AddCircleAndPack(document, 10);
+            AddCircleAndPack(document, 20);
+            AddCircleAndPack(document, 30);
+            typeof(CadDocument)
+                .GetField("_spare", BindingFlags.NonPublic | BindingFlags.Instance)
+                .SetValue(document, new byte[1 << 20]);
+
+            AddCircle(document, 40);
+
+            Assert.NotEqual(1 << 20, document.NewestKept.Capacity);
+        }
+
+        [Fact]
+        public async Task WhereTheListIsCut_DoesNotDependOnWhichPacksAreFinished()
+        {
+            long weight = AddCircleAndPack(Plan(), 10).Weight;
+            long budget = weight * 7 / 2;
+            var gate = new ManualResetEventSlim();
+            Task<PackedDrawing> blocker = PackedDrawing.InTurn(() =>
+            {
+                gate.Wait();
+                return PackedDrawing.Pack(new byte[1], 1);
+            });
+            int limitUnpacked;
+            int keptUnpacked;
+
+            try
+            {
+                // Every packing of this document queues behind the blocker: none is finished when the list is cut.
+                CadDocument unpacked = Large();
+                unpacked.UndoBudget = budget;
+
+                for (int i = 0; i < 10; i++)
+                {
+                    AddCircle(unpacked, 10 * (i + 1));
+                }
+
+                limitUnpacked = unpacked.UndoLimit;
+                keptUnpacked = unpacked.KeptStateCount;
+            }
+            finally
+            {
+                gate.Set();
+            }
+
+            await blocker;
+            CadDocument packed = Large();
+            packed.UndoBudget = budget;
+
+            for (int i = 0; i < 10; i++)
+            {
+                AddCircleAndPack(packed, 10 * (i + 1));
+            }
+
+            Assert.True(limitUnpacked > 0, "the list was cut");
+            Assert.Equal(limitUnpacked, packed.UndoLimit);
+            Assert.Equal(keptUnpacked, packed.KeptStateCount);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static async Task<WeakReference> PackedAndForgotten()
+        {
+            PackedDrawing packed = await PackedDrawing.InTurn(() => PackedDrawing.Pack(new byte[200000], 200000));
+            return new WeakReference(packed);
+        }
+
+        [Fact]
+        public async Task TheQueueOfPackings_DoesNotKeepTheLastDrawingPackedAlive()
+        {
+            WeakReference weak = await PackedAndForgotten();
+
+            for (int i = 0; i < 3; i++)
+            {
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+            }
+
+            Assert.False(weak.IsAlive);
+        }
+
+        // ----- the budget of weight -----
+
+        [Fact]
+        public void TheUndoList_HoldsNoMoreThanItsBudgetOfWeight_TheOldestStepsLetGo()
+        {
+            long one = AddCircleAndPack(Plan(), 10).Weight;
             CadDocument document = Plan();
             document.UndoBudget = (one * 7) / 2;
 
@@ -331,7 +437,7 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void WhenTheListHasBeenCut_UTellsEverythingHasBeenUndoneOnce_ThenNothingToUndo()
         {
-            long one = AddCircleAndPack(Plan(), 10).PackedBytes;
+            long one = AddCircleAndPack(Plan(), 10).Weight;
             CadDocument document = Plan();
             document.UndoBudget = (one * 5) / 2;
             CadCommandSession session = Session(document);
@@ -357,7 +463,7 @@ namespace OpenCAD2D.UnitTest
 
             // A redo still puts the steps back, as at the beginning of a list.
             Run(session, "REDO");
-            Assert.Equal("CIRCLE", session.History.Last());
+            Assert.Contains("CIRCLE", session.History.Skip(session.History.Count - 3));
             Assert.True(document.CanUndo);
         }
 

@@ -25,7 +25,8 @@ namespace OpenCAD2D
     {
         private CadUndoControl _undoControl;
 
-        // The steps up to this position cannot be undone: where UNDO Control None or One was set, and, in One, the step before the last.
+        // The steps up to this position cannot be undone: where UNDO Control None or One was set, and, in One, the step before the last;
+        // under All, where the budget of the list let go of the oldest steps or a reference edit was closed.
         private int _undoLimit;
         private int _undoGroup;
         private int _undoGroupCount;
@@ -33,7 +34,7 @@ namespace OpenCAD2D
         /// <summary>Gets what UNDO Control keeps of the undo list.</summary>
         internal CadUndoControl UndoControl => _undoControl;
 
-        /// <summary>Gets the number of steps UNDO Control None or One dropped from the undo list: those no undo reaches; nought while All has been on throughout.</summary>
+        /// <summary>Gets the number of steps dropped from the undo list: those no undo reaches, by UNDO Control None or One, by a reference edit closed, or, under All, by the budget of the list (<see cref="UndoBudgetBytes"/>); nought where none was.</summary>
         internal int UndoLimit => _undoLimit;
 
         /// <summary>
@@ -146,14 +147,14 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Lets go of the oldest steps of the undo list while the drawings it keeps, packed, weigh more than
-        /// <see cref="UndoBudget"/>: a step of the maintainer's 801 MB drawing keeps about 100 MB, and a long session kept every
-        /// one (100 edits, 10 GB). The step just made is always left to undo, whatever its drawing weighs, a group (UNDO BEgin
+        /// Lets go of the oldest steps of the undo list while the drawings it keeps weigh more than <see cref="UndoBudget"/>, a
+        /// drawing counting as an eighth of its text (<see cref="KeptState.Weight"/>) whether it is packed yet or not, so that the
+        /// place of the cut is the same whatever the packing workers have done: a step of the maintainer's 801 MB drawing weighs
+        /// 100 MB, and a long session kept every one (100 edits, 10 GB). The step just made is always left to undo, whatever its drawing weighs, a group (UNDO BEgin
         /// and End, or steps that join) is let go of whole or not at all, and the steps undone and put again are never touched.
         /// The steps let go of are as those UNDO Control One drops (<see cref="UndoLimit"/> is raised past them), so that U says
-        /// "Everything has been undone" where the list now begins and "Nothing to undo" after. A drawing still being packed weighs
-        /// nothing until it is packed, so a step is let go of at the edit after the one that packed it. Nothing is let go of while
-        /// the Block Editor or a reference edit is open, whose discard reads the state it began at.
+        /// "Everything has been undone" where the list now begins and "Nothing to undo" after. Nothing is let go of while the Block
+        /// Editor or a reference edit is open, whose discard reads the state it began at.
         /// </summary>
         private void TrimUndoStates()
         {
@@ -169,7 +170,7 @@ namespace OpenCAD2D
             for (int i = _states.Count - 1; i >= _position; i--)
             {
                 KeptState state = _states[i];
-                held += state == null || ReferenceEquals(state, above) ? 0 : state.PackedBytes;
+                held += state == null || ReferenceEquals(state, above) ? 0 : state.Weight;
                 above = state;
             }
 
@@ -179,7 +180,7 @@ namespace OpenCAD2D
             for (int i = _position - 1; i >= _undoLimit; i--)
             {
                 KeptState state = _states[i];
-                long weight = state == null || ReferenceEquals(state, above) ? 0 : state.PackedBytes;
+                long weight = state == null || ReferenceEquals(state, above) ? 0 : state.Weight;
 
                 if (i < _position - 1 && held + weight > UndoBudget)
                 {

@@ -40,14 +40,14 @@ namespace OpenCAD2D
     /// those same bytes, and walks their entities once, so that an undo finds its drawing read and only the entities its step
     /// touched are drawn again. An undo asked before its drawing is read waits for it. An edit stops the readings still
     /// running, so that it does not share the processor with them, and the drawings wanted after it are read then. A drawing
-    /// of more than <see cref="LargeDrawingBytes"/> as text is too large to read twice: only the drawing the next undo goes
-    /// to is read ahead, a redo reads its drawing when it is asked (2 s for the 801 MB text of a 58 MB DWG), and what is
-    /// packed or read ahead is done at low priority, the packing one state at a time on a quarter of the processors.
+    /// of more than 256 MB as text is too large to read twice: only the drawing the next undo goes to is read ahead, a redo
+    /// reads its drawing when it is asked (1.2 to 4 s for the 801 MB text of a 58 MB DWG), and what is packed or read ahead is
+    /// done at low priority, the packing one state at a time on a quarter of the processors.
     /// </para>
     /// <para>
-    /// The undo list holds no more than <see cref="UndoBudgetBytes"/> of packed drawings: past it the oldest steps are let go of
-    /// (see <see cref="TrimUndoStates"/>), as UNDO Control One lets go of all but the last, and U says "Everything has been
-    /// undone" where the list now begins.
+    /// The undo list holds no more than 1 GB of drawings, each counted as an eighth of its text (what packing makes of the
+    /// 801 MB text above: about 100 MB): past it the oldest steps are let go of, as UNDO Control One lets go of all but the
+    /// last, and U says "Everything has been undone" where the list now begins.
     /// </para>
     /// <para>
     /// A step that moves the view of a space, or changes a setting kept in the drawing (the snap and grid of a viewport,
@@ -1735,7 +1735,11 @@ namespace OpenCAD2D
             byte[] spare = _savedLength > LargeDrawingLimit ? Interlocked.Exchange(ref _spare, null) : null;
             MemoryStream raw = null;
 
-            if (spare != null && spare.Length >= _savedLength + (long)(_savedLength >> 6))
+            if (
+                spare != null
+                && spare.Length >= _savedLength + (long)(_savedLength >> 6)
+                && spare.Length <= 2L * _savedLength + 65536
+            )
             {
                 raw = new MemoryStream(spare, 0, spare.Length, true, true);
                 raw.SetLength(0);
@@ -1771,8 +1775,25 @@ namespace OpenCAD2D
         // The array the last state of a large drawing was saved into, packed now, for the next save; null for none.
         private byte[] _spare;
 
-        /// <summary>Keeps the array of a state that is packed, for the next state to be saved into.</summary>
-        private void Reuse(byte[] array) => Volatile.Write(ref _spare, array);
+        /// <summary>
+        /// Keeps the array of a state that is packed, for the next state to be saved into, and lets go of it once
+        /// <see cref="SpareLife"/> has passed without another state taking it, so that an idle document does not hold 801 MB for
+        /// nothing.
+        /// </summary>
+        private void Reuse(byte[] array)
+        {
+            Volatile.Write(ref _spare, array);
+            Task.Delay(SpareLife)
+                .ContinueWith(
+                    _ => Interlocked.CompareExchange(ref _spare, null, array),
+                    CancellationToken.None,
+                    TaskContinuationOptions.None,
+                    TaskScheduler.Default
+                );
+        }
+
+        /// <summary>Gets or sets how long the array of a state packed waits for the next state to be saved into it: 30 s, longer than the pause between two edits of a person; a test shortens it.</summary>
+        internal TimeSpan SpareLife { get; set; } = TimeSpan.FromSeconds(30);
 
         // The bytes of the drawing the last save for undo wrote: the next is about as long.
         private int _savedLength;
@@ -1807,13 +1828,16 @@ namespace OpenCAD2D
         /// </summary>
         internal const int LargeDrawingBytes = 256 << 20;
 
-        /// <summary>The bytes of packed drawings the undo list may hold: the oldest steps are let go of past it (see <see cref="TrimUndoStates"/>); 1 GB is some ten steps of the 801 MB drawing, which packs to about 100 MB.</summary>
+        /// <summary>The weight of drawings the undo list may hold, each counted as <see cref="TextPerWeight"/> to one (see <see cref="KeptState.Weight"/>): the oldest steps are let go of past it (see <see cref="TrimUndoStates"/>); 1 GB is some ten steps of the 801 MB drawing, an eighth of which is 100 MB.</summary>
         internal const long UndoBudgetBytes = 1L << 30;
+
+        /// <summary>How many bytes of a drawing's text count as one of weight in the undo list: 8, what packing makes of the 801 MB text of the maintainer's DWG (about 100 MB), so that where the list is cut does not depend on which states are packed yet.</summary>
+        internal const int TextPerWeight = 8;
 
         /// <summary>Gets or sets the size above which a drawing is large (see <see cref="LargeDrawingBytes"/>); a test lowers it.</summary>
         internal int LargeDrawingLimit { get; set; } = LargeDrawingBytes;
 
-        /// <summary>Gets or sets the bytes of packed drawings the undo list may hold (see <see cref="UndoBudgetBytes"/>); a test lowers it.</summary>
+        /// <summary>Gets or sets the weight of drawings the undo list may hold (see <see cref="UndoBudgetBytes"/>); a test lowers it.</summary>
         internal long UndoBudget { get; set; } = UndoBudgetBytes;
 
         /// <summary>The state kept for the newest step of the undo list; null where there is none.</summary>
@@ -1853,8 +1877,8 @@ namespace OpenCAD2D
 
             public PackedDrawing Bytes => _packing.GetAwaiter().GetResult();
 
-            /// <summary>Gets the bytes the drawing takes packed; nought while it is being packed.</summary>
-            public long PackedBytes => _packing.Status == TaskStatus.RanToCompletion ? _packing.Result.PackedLength : 0;
+            /// <summary>Gets what the state counts in the budget of the undo list: an eighth of its text, packed or not yet.</summary>
+            public long Weight => Length / TextPerWeight;
         }
 
         /// <summary>
@@ -2736,7 +2760,14 @@ namespace OpenCAD2D
                     TaskContinuationOptions.None,
                     TaskScheduler.Default
                 );
-                _turn = task;
+
+                // The tail holds no result: a packed drawing of a document closed is not kept alive by the queue.
+                _turn = task.ContinueWith(
+                    _ => { },
+                    CancellationToken.None,
+                    TaskContinuationOptions.None,
+                    TaskScheduler.Default
+                );
                 return task;
             }
         }
