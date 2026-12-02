@@ -290,12 +290,12 @@ The wizard is `NewSheetSetViewModel` (the logic) and `NewSheetSetWindow` in `Ope
 
 ## Opening and making sets from the command line
 
-- **OPENSHEETSET** shows the palette's Open Sheet Set dialog. With FILEDIA 0, or where there is no window, it asks "Enter name of
+- **OPENSHEETSET** shows the palette's Open Sheet Set dialog, with or without a drawing open (from the command line or Application menu › Open › Sheet Set). With a drawing open and FILEDIA 0, or where there is no window, it asks "Enter name of
   sheet set to open:" (**-OPENSHEETSET** asks it whatever FILEDIA is, as AutoCAD 2021's own does): a `.dst` typed with its path, or with
   none one in the folder of the drawing; the extension is added where there is none. A file that is not there is answered "File can not
   be opened." and one that is not a sheet set data file "Sheet Set file is not valid." (AutoCAD's own words, read from its resources).
   The set is opened in the Sheet Set Manager and made current, and the palette is shown.
-- **NEWSHEETSET** shows the Create Sheet Set wizard. AutoCAD 2021 has no typed form of it (its console does not know the command), so
+- **NEWSHEETSET** shows the Create Sheet Set wizard, with or without a drawing open (from the command line, Application menu › New › Sheet Set, or the Sheet Set Manager's New Sheet Set… item). AutoCAD 2021 has no typed form of it (its console does not know the command), so
   with FILEDIA 0, or where there is no window, the questions are ours, in the words of the wizard's pages: "Create a sheet set using
   [Example/Drawings] <Example>:". For an example it lists the example sets (see below) and asks "Select a sheet set to use as an
   example" (a number of the list, a name in it or the path of a `.dst`); for drawings it asks the drawings, separated by commas, whose

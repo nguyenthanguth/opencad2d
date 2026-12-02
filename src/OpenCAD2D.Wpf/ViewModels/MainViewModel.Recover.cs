@@ -88,6 +88,72 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        /// <summary>
+        /// RECOVER with no drawing open: asks the window's Select File dialog (<see cref="AskGetFile"/>), repairs and opens the
+        /// chosen drawing as the first document, and writes the repair report on the command line.
+        /// </summary>
+        private void RecoverWithoutDocument()
+        {
+            if (AskGetFile == null)
+            {
+                Say("RECOVER is shown by the window.");
+                return;
+            }
+
+            string chosen = AskGetFile(new CadGetFileRequest("Select File", string.Empty, "dwg;dxf", 4));
+
+            if (string.IsNullOrWhiteSpace(chosen))
+            {
+                return;
+            }
+
+            string name = chosen.Trim().Trim('"');
+            CadDocument recovered;
+            DxfRepairReport report;
+
+            try
+            {
+                recovered = CadRecovery.Open(name, out report);
+            }
+            catch (Exception exception)
+                when (exception is IOException
+                    || exception is UnauthorizedAccessException
+                    || exception is ArgumentException
+                    || exception is NotSupportedException
+                    || exception is FormatException
+                )
+            {
+                Say("Cannot recover \"" + name + "\": " + exception.Message);
+                return;
+            }
+
+            if (CadRecovery.NothingRecovered(report))
+            {
+                foreach (string line in CadRecovery.Lines(report))
+                {
+                    Say(line);
+                }
+
+                Say("Nothing could be recovered of \"" + name + "\".");
+                return;
+            }
+
+            NameFreely(recovered);
+
+            foreach (CadWorkspaceExtension extension in _extensions)
+            {
+                extension.DocumentOpened(recovered);
+            }
+
+            OpenDocument(recovered);
+            NoteRecentFile(Path.GetFullPath(name));
+
+            foreach (string line in CadRecovery.Lines(report))
+            {
+                Say(line);
+            }
+        }
+
         /// <summary>Shows the drawing RECOVER opened, as a document of its own in the list.</summary>
         private void ShowRecovered(CadUiRequestEventArgs e)
         {

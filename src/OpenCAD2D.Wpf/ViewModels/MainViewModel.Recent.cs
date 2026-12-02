@@ -334,8 +334,7 @@ namespace OpenCAD2D.Wpf
                             "Sheet Set",
                             IconBatch,
                             "Open a sheet set in the Sheet Set Manager (OPENSHEETSET)",
-                            Start("OPENSHEETSET"),
-                            open
+                            Start("OPENSHEETSET")
                         ),
                     }
                 ),
@@ -517,7 +516,7 @@ namespace OpenCAD2D.Wpf
                     IconSetup,
                     null,
                     null,
-                    open,
+                    true,
                     new[]
                     {
                         Entry(
@@ -559,15 +558,13 @@ namespace OpenCAD2D.Wpf
                             "Recover",
                             IconSetup,
                             "Open a drawing that is damaged, mending what can be mended (RECOVER)",
-                            Start("RECOVER"),
-                            open
+                            Start("RECOVER")
                         ),
                         Entry(
                             "Open the Drawing Recovery Manager",
                             IconSetup,
                             "List and open the copies autosave keeps (DRAWINGRECOVERY)",
-                            Start("DRAWINGRECOVERY"),
-                            open
+                            Start("DRAWINGRECOVERY")
                         ),
                     }
                 ),
@@ -742,12 +739,8 @@ namespace OpenCAD2D.Wpf
                     "A new drawing from a template chosen in Select Template, or with none (NEW)",
                     () => model.NewDrawingChoosingTemplate()
                 ),
-                Entry(
-                    "Sheet Set",
-                    IconBatch,
-                    "Make a sheet set from an example or from drawings (NEWSHEETSET)",
-                    () => model.StartCommand("NEWSHEETSET"),
-                    model.HasDocument
+                Entry("Sheet Set", IconBatch, "Make a sheet set from an example or from drawings (NEWSHEETSET)", () =>
+                    model.StartCommand("NEWSHEETSET")
                 ),
             };
 

@@ -89,26 +89,11 @@ namespace OpenCAD2D.Wpf
 
             if (request.Path == null)
             {
-                if (ShowSheetSetManager == null)
+                if (OpenSheetSetWithDialog())
                 {
-                    return;
+                    e.Handled = true;
                 }
 
-                ShowSheetSetManager(SheetSetManager);
-
-                if (SheetSetManager.AskOpenFile == null)
-                {
-                    return;
-                }
-
-                string chosen = SheetSetManager.AskOpenFile();
-
-                if (chosen != null)
-                {
-                    SheetSetManager.OpenSet(chosen);
-                }
-
-                e.Handled = true;
                 return;
             }
 
@@ -118,6 +103,40 @@ namespace OpenCAD2D.Wpf
             {
                 ShowSheetSetManager?.Invoke(SheetSetManager);
             }
+        }
+
+        /// <summary>OPENSHEETSET with no drawing open: shows the Sheet Set Manager and its Open Sheet Set dialog, or says so with no window.</summary>
+        private void OpenSheetSetWithoutDocument()
+        {
+            if (!OpenSheetSetWithDialog())
+            {
+                Say("The Sheet Set Manager is shown by the window.");
+            }
+        }
+
+        /// <summary>Shows the Sheet Set Manager palette and opens the sheet set chosen from its Open dialog; false with no palette or picker.</summary>
+        private bool OpenSheetSetWithDialog()
+        {
+            if (ShowSheetSetManager == null)
+            {
+                return false;
+            }
+
+            ShowSheetSetManager(SheetSetManager);
+
+            if (SheetSetManager.AskOpenFile == null)
+            {
+                return false;
+            }
+
+            string chosen = SheetSetManager.AskOpenFile();
+
+            if (chosen != null)
+            {
+                SheetSetManager.OpenSet(chosen);
+            }
+
+            return true;
         }
 
         /// <summary>Finds the sheet set of a drawing just opened and has the Sheet Set Manager open it (SSLOCATE).</summary>

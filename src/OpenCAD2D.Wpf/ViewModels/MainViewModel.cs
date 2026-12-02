@@ -1397,7 +1397,7 @@ namespace OpenCAD2D.Wpf
                     }
                     else if (RunPgpR32CommandWithoutDocument(line.Trim()))
                     {
-                        // So are OPEN, DRAWINGRECOVERY and the quick views.
+                        // So are OPEN, RECOVER, DRAWINGRECOVERY, NEWSHEETSET, OPENSHEETSET and the quick views.
                     }
                     else if (!_extensions.Any(e => e.TryRunWithoutDocument(line.Trim())))
                     {
@@ -1472,7 +1472,24 @@ namespace OpenCAD2D.Wpf
         /// <param name="name">The name: LINE, MOVE, DIMLINEAR.</param>
         public void StartCommand(string name)
         {
-            if (_current == null || string.IsNullOrWhiteSpace(name) || RefusedWhileOpening(name))
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                return;
+            }
+
+            if (_current == null)
+            {
+                string trimmed = name.Trim();
+
+                if (CanRunWithoutDocument(trimmed))
+                {
+                    Execute(trimmed);
+                }
+
+                return;
+            }
+
+            if (RefusedWhileOpening(name))
             {
                 return;
             }
@@ -1518,10 +1535,11 @@ namespace OpenCAD2D.Wpf
         {
             string trimmed = name?.Trim();
 
-            // The Copy MCP Config button needs no drawing: with none open it is typed at the command line as NEW is.
-            if (_current == null && string.Equals(trimmed, McpConfigName, StringComparison.OrdinalIgnoreCase))
+            // Commands that work with no drawing open (MCPCONFIG, RECOVER, DRAWINGRECOVERY, NEWSHEETSET, OPENSHEETSET)
+            // go through the command line as NEW does.
+            if (_current == null && CanRunWithoutDocument(trimmed))
             {
-                Execute(McpConfigName);
+                Execute(trimmed);
                 return;
             }
 
