@@ -794,6 +794,7 @@ namespace OpenCAD2D.Wpf
             ["HATCHSETBOUNDARY"] = "Make a hatch of new boundary objects",
             ["HATCHSETORIGIN"] = "Set the origin a hatch pattern starts from",
             ["HATCHTOBACK"] = "Send all hatches to the back",
+            ["HELP"] = "Open the guide at the page of the command running",
             ["HIDEOBJECTS"] = "Hide the objects selected",
             ["HIDEPALETTES"] = "Hide the palettes",
             ["ID"] = "Coordinates of a point",

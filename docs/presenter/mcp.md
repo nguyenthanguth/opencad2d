@@ -82,6 +82,16 @@ With neither `--file` nor `--attach` the server starts with no drawing open, and
 A command line that is not understood stops the exe with a reason on standard error (exit code 2); a file that cannot be
 opened stops it with exit code 1. `OpenCAD2D.Mcp.exe --help` lists the options and `--version` the version.
 
+**The guide inside the server.** This page is built into `OpenCAD2D.Mcp.exe` when it is built, so an agent reads the guide of
+the version installed, with no network. The tool `help` gives it a topic at a time: `help` with no topic lists the topics, one
+for each `##` heading of this page in order (its id is the heading in lower case with the words joined by `-`, as the anchor
+of the heading on the web page: `Registering it` is `registering-it`, `Plans: many steps in one call` is
+`plans-many-steps-in-one-call`), with `overview` for the text before the first heading; `help(topic="safety")` gives that
+section and no other. The same text is offered as MCP resources: `opencad2d://guide` for the whole guide and
+`opencad2d://guide/<id>` for each topic, all `text/markdown`, listed by `resources/list` and read by `resources/read`. The
+server's instructions end with a sentence that points at both. Beside the exe the setup also puts `MCP_README.md`, a page of
+under 80 lines for people: what the server is, the five arguments, two `mcpServers` blocks and where this guide is.
+
 ## Two ways to get a drawing
 
 | | `--file <path>` or none | `--attach` |
@@ -177,6 +187,7 @@ tools act on handles wherever they are.
 | `select(mode, points=, kinds=, layers=, colors=, linetypes=, layout=)`, `select_similar(handle, match=)` | handles by `window`, `crossing`, `fence`, `polygon`, `crossing_polygon`, `all` or `previous` (what is selected in the drawing now: the user's selection in the app), not held to the app's view and never changing the user's selection; the entities like one by kind, layer, colour, linetype, text style or block |
 | `snapshot`, `reset(snapshot)`, `release_snapshot(snapshot)` | keeps the drawing as it stands under an id (`s1`), puts it back to that (the steps since are forgotten, not made one more undo step; a writer, refused when read-only) and lets go of it; the drawing's snapshots go when it is closed or replaced |
 | `server_status`, `describe_kinds` | how the server stands (mode, flags in force, version, the drawing, the snapshots held; works with no drawing open) and the kinds of entity it reads and writes, with the fields and the tool that makes each |
+| `help(topic=)` | the guide you are reading, from inside the server: with no `topic`, the list of topics (one line each, `id — heading`); with a topic id (`registering-it`, `safety`, `the-tools`), that section as Markdown. Needs no drawing, and a `--read-only` server runs it. An unknown topic is refused, with the ids |
 | `render_png(box=, layout=, width=, height=, dpi=, background=, text=)` | the layout, or a part of it, as a picture the agent sees (an MCP image). `background` is `white` (the default: colour 7 drawn black, as on paper) or `dark` (the app canvas's own black ground, colour 7 drawn white, as the canvas shows it), so that colours 2 (yellow) and 9 (light grey) read; `text` is `canvas` (the default) or `full` (see below); any other word is refused in words |
 | `measure_text(text, at, height, rotation=, text_style=, justify=)`, `measure_mtext(text, at, height, width=, rotation=, text_style=, justify=)` | the box a text would take and the frame of its words, found by the code that draws it in the drawing's own text style and fonts, **before it is added**: nothing is added, no undo step is made |
 | `measure_dimension(kind, points, dim_style=, text=, angle=)`, `measure_leader(arrow, landing, text, style=, scale=)` | the same for a dimension (`linear`, `aligned`, `radial`, `diameter`, `angular`) and for the multileader MLEADER would make |

@@ -13,6 +13,28 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   that the drag keeps up with the cursor. Texts laid over one another stay filled, and a block far from the origin is no
   longer collapsed. The copies are now made into geometry once and each move of the cursor draws that under the move, a line still
   one pixel wide however far it is scaled.
+- **NEW.** HELP and F1, as AutoCAD 2021's: HELP opens the guide in the browser, at the index of
+  `https://nguyenthanguth.github.io/opencad2d/guides/presenter/`, and F1 does the same. While a command runs, F1 and the
+  transparent `'HELP` open the page that tells about that command, and the command goes on with its prompt as it was: with
+  MATCHPROP running F1 opens `editing.html#matchprop`, with LINE waiting at `Specify next point or [Undo]:` it opens the
+  table of the commands and the prompt is the same after. F1 works at a prompt for text too. A command the guides have no page
+  for opens the index. The page of each command comes from the guides, not from a list kept by hand: the first heading of
+  `editing.md`, `plot.md`, `sheet-sets.md` or `sheet-sets-dialogs.md` that names the command (40 of the 397 commands have a
+  heading of their own, 326 open the table of the commands and 31, HELP among them, the index), and a test fails when a
+  heading is renamed. HELP is the 397th command, and F1 the 26th default key; a settings file
+  that lists the default keys it has seen gets F1 once, if no key of its own is bound to HELP.
+- **NEW.** MCP: an agent reads the guide through the server itself, with no network. The guide (`docs/presenter/mcp.md`) is
+  built into `OpenCAD2D.Mcp.exe`, so it is the guide of the version installed. The tool `help` with no topic lists the topics
+  (`overview` and one for each of the 10 `##` headings: 11 topics), `help(topic="registering-it")` gives that section and no other, and an
+  unknown topic is refused with the list of ids. It needs no drawing and a `--read-only` server runs it. The same text is the
+  resource `opencad2d://guide` and one `opencad2d://guide/<id>` for each topic, and the server's instructions point at both.
+- **NEW.** `MCP_README.md` beside `OpenCAD2D.Mcp.exe`, in the setup and in the build output of the server: what the server is,
+  its five arguments, two `mcpServers` blocks (`--attach` for the running app, `--file` for a drawing), the Copy MCP Config
+  button, the `help` tool and the link to the guide on the web. `check-mcp-publish.py` fails a publish folder without it.
+- **FIXED.** Explorer could show two `plan.bak` rows and no `plan.dwg` after a second save, until it was refreshed with F5; the
+  files on the disk were right. A save still puts the new file in place in one step and keeps the old one as the .bak, and
+  now tells the Windows shell that the folder changed, so an Explorer window beside the drawing shows `plan.dwg` and
+  `plan.bak` at once. A machine where the shell cannot be told saves as before.
 
 ## 2.3.0 (2026-12-02)
 

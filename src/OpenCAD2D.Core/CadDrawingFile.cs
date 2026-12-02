@@ -275,7 +275,9 @@ namespace OpenCAD2D
         /// that is read-only is cleared first); where a backup cannot be made (a .bak another program holds) the save is made
         /// without one and the log says so. A write that fails leaves the old file untouched and the temporary file deleted. If
         /// the old file is gone and the new one could not be put in its place (the replace failed half way, which a share can
-        /// do), the finished temporary file is kept and named in the exception: it is the only copy.
+        /// do), the finished temporary file is kept and named in the exception: it is the only copy. Once the file is in place
+        /// the shell is told that its folder changed (see <see cref="ShellNotice"/>), so that an Explorer window beside the
+        /// drawing shows the new .dwg and the .bak at once and not after F5.
         /// </summary>
         /// <param name="path">The path of the file.</param>
         /// <param name="write">Writes the whole file to the path it is given, replacing what is there.</param>
@@ -299,6 +301,9 @@ namespace OpenCAD2D
 
                 finished = true;
                 PutInPlace(temporary, target, keepBackup);
+
+                // Explorer can miss the notices of the replace and show the old names until it is refreshed.
+                ShellNotice.FolderChanged(Path.GetDirectoryName(target));
             }
             catch (Exception exception)
                 when ((exception is IOException || exception is UnauthorizedAccessException)

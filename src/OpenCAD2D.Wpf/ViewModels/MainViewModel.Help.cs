@@ -1,0 +1,25 @@
+using System;
+
+namespace OpenCAD2D.Wpf
+{
+    /// <summary>HELP and F1: the guide opened in the browser, as AutoCAD 2021's help is.</summary>
+    public sealed partial class MainViewModel
+    {
+        /// <summary>
+        /// Gets or sets how the window opens an address of the guide, for HELP and F1. The window leaves the one that starts the
+        /// browser (the Help button of the plot dialogs opens its page the same way); a test sets its own, so that no browser
+        /// opens. Null leaves HELP to write the address on the command line.
+        /// </summary>
+        public Action<string> OpenGuide { get; set; } = PlotHelp.Open;
+
+        /// <summary>HELP asks for the guide at the page of the command running: the browser opens it.</summary>
+        private void OnHelpRequested(CadUiRequestEventArgs e)
+        {
+            if (OpenGuide != null && e.Payload is string address)
+            {
+                OpenGuide(address);
+                e.Handled = true;
+            }
+        }
+    }
+}

@@ -335,7 +335,7 @@ command is typed; the console does not clear it between lines as long as the lin
 
 ### The commands
 
-[`CadCommandRegistry.CreateDefault()`](xref:OpenCAD2D.CadCommandRegistry) makes the registry of 396 commands, named as AutoCAD names them, and of the system variables SETVAR sets:
+[`CadCommandRegistry.CreateDefault()`](xref:OpenCAD2D.CadCommandRegistry) makes the registry of 397 commands, named as AutoCAD names them, and of the system variables SETVAR sets:
 
 | Group | Commands |
 |---|---|
@@ -346,7 +346,7 @@ command is typed; the console does not clear it between lines as long as the lin
 | multilines | MLINE (Justification, Scale, STyle; Close, Undo), MLEDIT (CC, OC, MC, CT, OT, MT, CJ, AV, DV, CS, CA, WA; Undo), MLSTYLE (?, Current, New, Modify, Rename, Delete, Load, Save), and the variables CMLJUST, CMLSCALE and CMLSTYLE (see [Multilines](#multilines)) |
 | inquiry | DIST, AREA (Add area, Subtract area), ID, LIST, MEASUREGEOM (Distance, Radius, Angle, ARea, Quick, Mode), MASSPROP (regions), STATUS, TIME (Display, ON, OFF, Reset), LIMITS (ON, OFF) |, Mode) |
 | layers | -LAYER (Make, Set, New, Rename, ON, OFF, Color, Ltype, LWeight, TRansparency, Plot, PStyle, Freeze, Thaw, LOck, Unlock, Description, stAte: ?, Save, Restore, Edit, Name, Delete, Import, EXport), LAYERSTATE, LAYOFF, LAYON, LAYFRZ, LAYTHW, LAYLCK, LAYULK, LAYISO, LAYUNISO, LAYERP, LAYERPMODE, LAYWALK, LAYTRANS, LAYMRG and -LAYMRG (Name, Undo), LAYDEL and -LAYDEL (Name, Undo), LAYCUR, COPYTOLAYER and -COPYTOLAYER (?, =, Displacement, eXit), VPLAYER (?, Freeze, Thaw, Reset, Newfrz, Vpvisdflt), LAYVPI |
-| utilities | SELECTALL, SELECTSIMILAR (SEttings), ADDSELECTED, ADCENTER (ADC, DC, DCENTER), ADCCLOSE, SHEETSET, SHEETSETHIDE (see [Sheet sets](sheet-sets.md)), TOOLPALETTES (TP), TOOLPALETTESCLOSE, TEXTSCR, UNITS, -UNITS, SCRIPT, SAVE, SETVAR (?), SYSVDLG, COLOR, -COLOR (Truecolor, COlorbook), LWEIGHT, -LWEIGHT (?), QUICKCALC, CAL, QUICKPROPERTIES |
+| utilities | SELECTALL, SELECTSIMILAR (SEttings), ADDSELECTED, ADCENTER (ADC, DC, DCENTER), ADCCLOSE, SHEETSET, SHEETSETHIDE (see [Sheet sets](sheet-sets.md)), TOOLPALETTES (TP), TOOLPALETTESCLOSE, TEXTSCR, HELP (F1, 'HELP: the guide, see [HELP and F1](#help-and-f1)), UNITS, -UNITS, SCRIPT, SAVE, SETVAR (?), SYSVDLG, COLOR, -COLOR (Truecolor, COlorbook), LWEIGHT, -LWEIGHT (?), QUICKCALC, CAL, QUICKPROPERTIES |
 | modify | TRIM, EXTEND, BREAK, BREAKATPOINT, JOIN, LENGTHEN, PEDIT (Close, Open, Join, Width, Edit vertex, Fit, Spline, Decurve, Ltype gen, Reverse, Undo; Multiple; a 3D polyline's Spline curve too; a spline made a polyline within a precision), REVCLOUDPROPERTIES (Arc length), OFFSET, FILLET, CHAMFER, STRETCH, ARRAY, ARRAYRECT, ARRAYPATH, ARRAYPOLAR, ARRAYEDIT, -ARRAY, OVERKILL, -OVERKILL, ALIGN, CHANGE (Properties: Color, Elev, LAyer, LType, ltScale, LWeight, Thickness, TRansparency, Material, Annotative), CHPROP (the same less Elev), SETBYLAYER (Settings), REVERSE, CHSPACE, BURST, TXTEXP, and the variable SETBYLAYERMODE |
 | blocks | BLOCK, -BLOCK, INSERT, -INSERT, MINSERT, WBLOCK, -WBLOCK, ATTDEF, -ATTDEF, EATTEDIT, ATTEDIT, -ATTEDIT, ATTSYNC (?, Name, Select; a name typed may be a wildcard and every attributed block it matches is synced; what is picked that is no block, or a block with no attribute definitions, refused and another asked for, in the words of AutoCAD's own table of strings; an INSERT of a dynamic block naming the dynamic block, not its anonymous *U block; a dynamic block synced bringing in line the INSERTs of its *U blocks too, against its own definitions, each keeping its dynamic properties and the places they give its attributes; an attribute made anew for a tag out of order keeps its extended data and extension dictionary, as one synced in place does), BATTMAN, ATTEXT, -ATTEXT (Cdf, Sdf, Dxf, Objects), BASE, BEDIT, -BEDIT (?), BSAVE, BSAVEAS, BCLOSE (Save, Discard, Cancel), ATTREDEF, BAUTHORPALETTE, BAUTHORPALETTECLOSE, BPARAMETER (Alignment, Base, pOint, Linear, Polar, Xy, Rotation, Flip, Visibility; Name, Label, Chain, Description, Palette, Value set), BACTION (Array, Flip, Move, Rotate, Scale, sTretch, Polar stretch; Multiplier, Offset), BVSTATE, -BVSTATE (New, Set, Delete), BVHIDE, BVSHOW (Current, All), BTESTBLOCK, RESETBLOCK, REFEDIT, -REFEDIT (Ok, Next; All, Nested), REFSET (Add, Remove), REFCLOSE (Save, Discard), and the variables REFEDITNAME and XFADECTL |
 | text and clipboard | TEXTEDIT, MTEDIT, COPYCLIP, CUTCLIP, COPYBASE, PASTECLIP, PASTEBLOCK, PASTEORIG, PASTESPEC |
@@ -3298,6 +3298,28 @@ is selected with the mouse or Shift and the arrow keys (Ctrl+A takes all of it),
 selected, or every line where nothing is. The window opens at the end of the history, and F2 pressed again while it is open
 brings it forward and back to the end; a line written is added at the end and followed while you are at the end, and left
 where it is if you have scrolled up to read. F2 or Esc inside it closes it. With no window TEXTSCR says `The text window is shown by the window.`
+
+### HELP and F1
+
+HELP opens the guide in the browser, at `https://nguyenthanguth.github.io/opencad2d/guides/presenter/index.html`, and F1 does
+the same, as AutoCAD 2021's do. While a command runs, F1 and the transparent `'HELP` open the page that tells about that
+command, and the command goes on: with LINE waiting at `Specify next point or [Undo]:`, F1 opens `editing.html#the-commands`
+(LINE has no heading of its own) and the prompt is the same after it; with MATCHPROP running, F1 opens
+`editing.html#matchprop`. F1 writes nothing on the command line; `'HELP` echoes itself and ends with `Resuming LINE
+command.`, as any transparent command does. F1 works at a prompt for text too (TEXT's `Enter text:`), where `'HELP` cannot be
+typed. HELP typed at the Command prompt, F1 there, and a command the guides have no page for (a plugin's, for one) open the index; F1 at
+the Command prompt writes nothing and is not a command run, so Enter after it does not repeat HELP.
+
+The page of each command is not written by hand. The file `help-pages.txt`, built into OpenCAD2D.Core, has a line for each
+command with the page and heading of the guides that tell about it (`PUBLISH plot.html#publish-and--publish`): the first
+heading of editing.md, plot.md, sheet-sets.md or sheet-sets-dialogs.md that names the command, else the table of
+[the commands](#the-commands) above. Of the 397 commands, 40 have a heading of their own, 326 open the table of the commands and
+31 (HELP and 30 more) open the index. The anchor is the one docfx gives the heading: lower case, spaces as hyphens, any mark but
+`-` and `_` dropped (a dot too: `The .NET names` is `the-net-names`). A test, `HelpPagesTests`, runs the same
+rules over these guides and fails with the text the file should have when a heading is renamed or a command moves, and when an
+anchor of the file is no heading. The window opens the address through `MainViewModel.OpenGuide`, which starts the browser
+as the Help buttons of the plot dialogs do; with none, HELP writes `The guide is at <address>.` on the command line.
+
 ### Associative arrays and ARRAYEDIT
 
 These were checked against AutoCAD 2021 itself: its console ran the commands over a circle, a line and paths and the DXF it
@@ -4147,7 +4169,7 @@ the picture of the scale of the space, and a multileader by the context data of 
 
 [`CadShortcuts`](xref:OpenCAD2D.CadShortcuts) holds the aliases and the keys as data. The defaults are
 AutoCAD's: the 250 aliases of AutoCAD 2021's acad.pgp for the commands the presenter has (DXFOUT is a command of its own) and the four digits of the maintainer's (`1` LAYISO, `2` LAYERP, `22` LAYON, `3` LAYOFF), 254 in all, old names as `DDMODIFY` PROPERTIES among them (`DTEXT` is a command of its own that runs TEXT without writing its name, as AutoCAD 2021's does) (`M` MOVE, `CO` COPY, `E` ERASE, `L` LINE, `PL` PLINE, `C` CIRCLE, `Z` ZOOM, `LA` LAYER, `DLI`
-DIMLINEAR, `MV` MVIEW, `MS` MSPACE, `PS` PSPACE, `BE` BEDIT, `BS` BSAVE, `BC` BCLOSE, and the rest) and 25 keys (F2 TEXTSCR, F3 OSNAP, F7 GRID, F8 ORTHO, F9 SNAP, F10 POLAR, F11 OTRACK, F12 DYN, Delete ERASE,
+DIMLINEAR, `MV` MVIEW, `MS` MSPACE, `PS` PSPACE, `BE` BEDIT, `BS` BSAVE, `BC` BCLOSE, and the rest) and 26 keys (F1 HELP, F2 TEXTSCR, F3 OSNAP, F7 GRID, F8 ORTHO, F9 SNAP, F10 POLAR, F11 OTRACK, F12 DYN, Delete ERASE,
 Ctrl+Z U, Ctrl+Y REDO, Ctrl+S QSAVE, Ctrl+1 PROPERTIES (shows or hides Properties), Ctrl+2 DRAWINGS (shows or hides the Drawings list), Ctrl+3 RIBBON (shows or hides the ribbon), Ctrl+A SELECTALL, Ctrl+C COPYCLIP, Ctrl+X CUTCLIP, Ctrl+V PASTECLIP, Ctrl+Shift+C COPYBASE, Ctrl+Shift+V PASTEBLOCK, Ctrl+P PLOT, Ctrl+Shift+A PICKSTYLE, Ctrl+W SELECTIONCYCLING, Ctrl+Shift+P QPMODE (switches the Quick Properties panel)). A registry's `Shortcuts` is replaced, from
 [global settings](app.md#global-settings), by another set; letters of either case are the same, and a name wins over an
 alias of the same letters. A settings file written before an alias joined the defaults gets it once: the file lists the
