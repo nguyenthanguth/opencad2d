@@ -201,6 +201,26 @@ namespace OpenCAD2D.Remote
             return new CadRemoteErrors(answer.GetString("crashLog"), entries, requests);
         }
 
+        /// <summary>Gets how many requests the server has answered for each op name, optionally clearing the counts afterwards.</summary>
+        internal IReadOnlyDictionary<string, long> GetOpCounts(bool reset = false)
+        {
+            JsonObject answer = _connection.Request(
+                new JsonObject().Set("op", RemoteDebugOps.OpCounts).Set("reset", reset)
+            );
+            JsonObject entries = answer.GetObject("counts");
+            var counts = new Dictionary<string, long>(StringComparer.Ordinal);
+
+            if (entries != null)
+            {
+                foreach (KeyValuePair<string, object> pair in entries.Members)
+                {
+                    counts[pair.Key] = entries.GetLong(pair.Key);
+                }
+            }
+
+            return counts;
+        }
+
         private static List<string> Texts(JsonArray items)
         {
             var texts = new List<string>();

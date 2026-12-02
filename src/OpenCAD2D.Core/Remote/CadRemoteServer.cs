@@ -404,6 +404,7 @@ namespace OpenCAD2D
                     }
 
                     JsonObject answer = Answer(request, token);
+                    NoteOp(request.GetString("op"));
 
                     try
                     {
