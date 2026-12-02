@@ -506,15 +506,43 @@ namespace OpenCAD2D
         /// <exception cref="ArgumentException">Thrown when the curve is not one OFFSET takes, or the point is not finite or lies on the curve.</exception>
         /// <exception cref="ArgumentOutOfRangeException">Thrown when the distance is not a finite number above <c>EqualPoint</c>.</exception>
         /// <exception cref="InvalidOperationException">Thrown when the offset makes no curve.</exception>
-        public static CadEditPlan OffsetBy(CadCommandSession session, DxfCurve curve, double distance, GeoPoint2 side)
+        public static CadEditPlan OffsetBy(
+            CadCommandSession session,
+            DxfCurve curve,
+            double distance,
+            GeoPoint2 side
+        ) => OffsetBy(session, curve, distance, side, false);
+
+        /// <summary>
+        /// Plans one pick of OFFSET of a curve of the drawing as <see cref="OffsetBy(CadCommandSession, DxfCurve, double, GeoPoint2)"/>
+        /// does, with OFFSET's Through and Erase options: with no distance the copy goes through the point, a line from (0, 0) to
+        /// (100, 0) offset through (50, 30) gives a line from (0, 30) to (100, 30); with <paramref name="eraseSource"/> the curve is
+        /// erased in the same step.
+        /// </summary>
+        /// <param name="session">The session whose tolerance and drawing it is.</param>
+        /// <param name="curve">The drawing's curve.</param>
+        /// <param name="distance">The distance, above the session's <c>EqualPoint</c>; null for through the point.</param>
+        /// <param name="side">The point on the side to offset to, or the point to go through, in the world, not on the curve.</param>
+        /// <param name="eraseSource">Whether the curve is erased.</param>
+        /// <returns>The plan.</returns>
+        /// <exception cref="ArgumentException">Thrown when the curve is not one OFFSET takes, or the point is not finite or lies on the curve.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">Thrown when the distance is not a finite number above <c>EqualPoint</c>.</exception>
+        /// <exception cref="InvalidOperationException">Thrown when the offset makes no curve.</exception>
+        public static CadEditPlan OffsetBy(
+            CadCommandSession session,
+            DxfCurve curve,
+            double? distance,
+            GeoPoint2 side,
+            bool eraseSource
+        )
         {
             Guard.Argument(IsFinite(side), nameof(side), "The side point is not a finite point.");
 
-            if (!(Guard.IsFinite(distance) && distance > session.Tolerance.EqualPoint))
+            if (distance.HasValue && !(Guard.IsFinite(distance.Value) && distance.Value > session.Tolerance.EqualPoint))
             {
                 throw new ArgumentOutOfRangeException(
                     nameof(distance),
-                    distance,
+                    distance.Value,
                     "An offset distance is a finite number above the tolerance."
                 );
             }
@@ -525,7 +553,9 @@ namespace OpenCAD2D
                 nameof(side),
                 "The side point lies on the curve, so it names no side."
             );
-            return Offset(session, curve.Handle, side, distance, false, null)
+
+            // A distance below nought is OFFSET's Through.
+            return Offset(session, curve.Handle, side, distance ?? -1.0, eraseSource, null)
                 ?? throw new InvalidOperationException(CannotOffset);
         }
 

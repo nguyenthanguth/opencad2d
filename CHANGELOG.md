@@ -4,6 +4,29 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **NEW.** Remote: undo, redo and groups of undo steps without typing. `drawing.Undo(count)`, `Redo()`, `BeginUndoGroup()` and
+  `EndUndoGroup()` (the requests `undo`, `redo` and `undoGroup`, announced as the features of those names) use the app's undo list as
+  U, REDO and `UNDO BEgin` and `End` do and write nothing on its command line or in its history; `Undo` and `Redo` answer a
+  `CadRemoteUndoResult` (`Done`, and the `Name` of the steps) from the drawing's own answer, so a redo with nothing taken back says
+  `Done` is false. While the user has a command running they are refused, naming it (`The app is busy with a command of the user: LINE. ...`),
+  and nothing is cancelled or typed; `EndUndoGroup` is never refused, so a group is always closed. `drawing.Offset(curve, through,
+  eraseSource)` is OFFSET with its Through and Erase options (the `offset` operation of `commit` takes `through` and `eraseSource`,
+  announced as `offsetThrough`), made without typing: the user's remembered OFFSET settings are not touched.
+- **FIXED.** MCP, attached to an app: `undo`, `redo`, `run_plan` (and every tool that groups its steps, as `create_layout` does) and
+  `offset` no longer type `U`, `REDO`, `UNDO BEgin`, `UNDO End` and `OFFSET` on the user's command line. They filled the history
+  (14 to 20 lines for one `offset`, 6 for a three-step plan, 2 for each undo, 3 for each redo), and their words could land in a
+  command of the user's. On a 58 MB drawing with a million entities (headless app, 12 GB heap) the first `offset` took 12.2 s and now
+  takes 0.95 s, the second 1.6 s and now 1.8 s, with 0 lines written; undo and redo take 1.3 to 2.5 s as before. Where the user has a
+  command running, these tools and every tool that still types are refused in one sentence that names the command.
+  Against an app of an older version they type as before.
+- **FIXED.** MCP, attached: `redo` could say `The step was done again.` when nothing was done (and `undo` that a step was taken back
+  when U said `Nothing to undo`). The tool read the command line's words for the answer, and an app short of memory writes `*Error*
+  Exception of type 'System.OutOfMemoryException' was thrown.` there, which counted as a step done: on the 58 MB drawing under an
+  8 GB heap cap the app's undo and redo of a three-circle plan left the circles as they were and said they were done. An app of this
+  version is asked by its own operation, whose answer is whether the step was done, and an out-of-memory failure is the tool's error;
+  for an older app the error line is told as the error, and `Nothing to undo` is no step.
+- **FIXED.** MCP: `trim` and `extend` work with `TRIMEXTENDMODE` 0 (Standard), where the command asks its edges first and the tool's first
+  pick point was taken as an edge: they answer that prompt with the edges given, or with Enter (every object), as AutoCAD 2021 does.
 - **NEW.** Remote: entities are found, counted, grouped and paged in the app. `drawing.Find(request)` (the request `find`, announced as
   the feature `find`) takes a `CadRemoteFindRequest`: the filters of the MCP query tools (`Kinds`, `Layers`, `Colors`, `Linetypes`, a `Box`,
   `Handles`, `Like` with `Match`), `Rows` as `entities`, `texts` or `dimensions` (with `Styles`, `Contains`, `Types`), `GroupBy` kind,

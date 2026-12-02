@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
 
 namespace OpenCAD2D.Mcp
 {
@@ -158,6 +159,25 @@ namespace OpenCAD2D.Mcp
 
         /// <summary>Takes the last undone step forward again; false when there was none.</summary>
         bool Redo();
+
+        /// <summary>
+        /// Offsets a curve by the drawing's own edit, with no command typed, as OFFSET does with its Through and Erase options: to the
+        /// side of the point by the distance, or through the point where there is none; the curve erased where asked. False, with
+        /// nothing done, where the drawing cannot (a drawing file, an app of an older version): the tool then types OFFSET.
+        /// </summary>
+        /// <param name="handle">The handle of the curve.</param>
+        /// <param name="point">The point on the side to offset to, or to go through.</param>
+        /// <param name="distance">The distance above nought; null for through the point.</param>
+        /// <param name="eraseSource">Whether the curve is erased.</param>
+        /// <param name="made">The handles of the curves added, where the offset was made.</param>
+        /// <returns>True where the offset was made.</returns>
+        bool TryOffset(
+            string handle,
+            GeoPoint2 point,
+            double? distance,
+            bool eraseSource,
+            out IReadOnlyList<string> made
+        );
 
         /// <summary>Adds a layout on a sheet of the plotter's list (ISO A3 where null), as the core does (<see cref="CadLayouts.Add"/>), with no command typed.</summary>
         void AddLayout(string name, string paper, bool landscape);

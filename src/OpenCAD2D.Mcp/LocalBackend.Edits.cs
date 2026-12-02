@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
 
 namespace OpenCAD2D.Mcp
 {
@@ -373,5 +374,17 @@ namespace OpenCAD2D.Mcp
         ) => CadLayouts.AddViewport(Document, layout, frame.ToArray(), scale, center?.ToArray(), frozenLayers);
 
         public bool Redo() => Document.Redo();
+
+        public bool TryOffset(
+            string handle,
+            GeoPoint2 point,
+            double? distance,
+            bool eraseSource,
+            out IReadOnlyList<string> made
+        )
+        {
+            made = null;
+            return false;
+        }
     }
 }

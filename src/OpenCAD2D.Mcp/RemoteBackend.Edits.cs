@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
 using OpenCAD2D.Remote;
 
 namespace OpenCAD2D.Mcp
@@ -15,16 +16,38 @@ namespace OpenCAD2D.Mcp
 
         /// <summary>
         /// Refuses before a tool types anything where a command already waits for the user's answer: what the tool typed would be
-        /// answers to the user's command (a U at the next point of LINE takes the user's last segment back).
+        /// answers to the user's command (a U at the next point of LINE takes the user's last segment back). The sentence names the
+        /// command, as the app's own refusals do.
         /// </summary>
-        private void RefuseWhileRunning()
+        /// <param name="nothing">What did not happen, as <c>Nothing was typed.</c>.</param>
+        internal void RefuseWhileRunning(string nothing = "Nothing was typed.")
         {
             if (Document.GetHistory(1).IsRunning)
             {
-                throw new InvalidOperationException(
-                    "A command is running in the app: end it (answer it or press Esc) before this tool types its own."
+                throw new InvalidOperationException(BusyWords(Document, nothing));
+            }
+        }
+
+        /// <summary>The sentence a tool is refused with while a command of the user runs in the drawing: the one the app's own operations answer in.</summary>
+        /// <param name="document">The drawing of the app.</param>
+        /// <param name="nothing">What did not happen, as <c>Nothing was typed.</c>.</param>
+        internal static string BusyWords(CadRemoteDocument document, string nothing)
+        {
+            string name;
+
+            try
+            {
+                name = Convert.ToString(
+                    document.GetVariable("CMDNAMES"),
+                    System.Globalization.CultureInfo.InvariantCulture
                 );
             }
+            catch (CadRemoteException)
+            {
+                name = null;
+            }
+
+            return CadRemoteServer.BusyWords(name, nothing);
         }
 
         /// <summary>The commands of the app as the core registers them, to ask which of them take the selection made before them.</summary>
@@ -215,8 +238,15 @@ namespace OpenCAD2D.Mcp
                 return;
             }
 
-            RefuseWhileRunning();
-            Undoing("BE");
+            if (GroupsInApp)
+            {
+                Document.BeginUndoGroup();
+            }
+            else
+            {
+                RefuseWhileRunning();
+                Undoing("BE");
+            }
 
             bool failed = true;
 
@@ -229,9 +259,16 @@ namespace OpenCAD2D.Mcp
             {
                 try
                 {
-                    Undoing("E");
+                    if (GroupsInApp)
+                    {
+                        Document.EndUndoGroup();
+                    }
+                    else
+                    {
+                        Undoing("E");
+                    }
                 }
-                catch (InvalidOperationException) when (failed)
+                catch (Exception ex) when (failed && (ex is InvalidOperationException || ex is CadRemoteException))
                 {
                     // The work's own failure is what the tool says.
                 }
@@ -349,9 +386,41 @@ namespace OpenCAD2D.Mcp
 
         public bool Redo()
         {
-            RefuseWhileRunning();
+            if (RedoesInApp)
+            {
+                return Document.Redo().Done;
+            }
+
+            RefuseWhileRunning("Nothing was redone.");
             CadRemoteTyped sent = Document.TypeScript("REDO\n", false);
+            ThrowIfFailed(sent.Output, "redo");
             return sent.Completed && TookBack(sent.Output, "Nothing to redo");
+        }
+
+        /// <summary>
+        /// Offsets a curve by the app's own edit, with nothing typed on its command line: the earlier OFFSET's distance and Erase
+        /// settings the user has stay as they are, and the objects selected stay selected. False, with nothing done, where the app is
+        /// of a version that cannot (the tool then types OFFSET).
+        /// </summary>
+        public bool TryOffset(
+            string handle,
+            GeoPoint2 point,
+            double? distance,
+            bool eraseSource,
+            out IReadOnlyList<string> made
+        )
+        {
+            made = null;
+
+            if (!OffsetsInApp)
+            {
+                return false;
+            }
+
+            // The commit refuses a busy drawing in words of its own: the tools are refused in one sentence.
+            RefuseWhileRunning("Nothing was changed.");
+            made = Document.OffsetHandle(handle, distance, point, eraseSource);
+            return true;
         }
     }
 }
