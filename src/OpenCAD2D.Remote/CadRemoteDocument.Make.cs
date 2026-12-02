@@ -81,13 +81,21 @@ namespace OpenCAD2D.Remote
         /// Types the lines of a script on the command line without waiting, as <see cref="SendCommand(string)"/> does, but types none
         /// once the command has ended, and says how many it left: the first line starts the command unless the script goes on with
         /// one already running. A script that starts a command is refused by the app, which types nothing, where a command is running
-        /// by the time it looks again, in the request that types.
+        /// by the time it looks again, in the request that types. With <paramref name="ignoreSelection"/> the command that starts
+        /// takes no selection of the user's as its objects, as the app's <c>ignoreSelection</c> feature has it; an app that has no
+        /// such feature takes it and types as before.
         /// </summary>
-        internal CadRemoteTyped TypeScript(string text, bool continuing)
+        internal CadRemoteTyped TypeScript(string text, bool continuing, bool ignoreSelection = false)
         {
             JsonObject answer = Ask(RemoteOps.Command, request =>
-                request.Set("text", text).Set("timeout", 0L).Set("strict", true).Set("continuing", continuing)
-            );
+            {
+                request.Set("text", text).Set("timeout", 0L).Set("strict", true).Set("continuing", continuing);
+
+                if (ignoreSelection)
+                {
+                    request.Set("ignoreSelection", true);
+                }
+            });
             return new CadRemoteTyped(
                 answer.GetBool("completed"),
                 answer.GetArray("output").Select(o => o as string ?? string.Empty).ToList(),

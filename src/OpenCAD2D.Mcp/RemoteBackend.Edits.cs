@@ -30,6 +30,19 @@ namespace OpenCAD2D.Mcp
         public string Run(CommandScript script)
         {
             RefuseWhileRunning();
+
+            // A command typed takes the objects the user has selected as its own before it asks for any: a script that picks by
+            // handle asks the app to start it with none implied, and an app that cannot is not typed to while the user has a selection.
+            bool picks = script.Steps.Any(s => s.Kind == "pick");
+            bool ignoreSelection = picks && HasFeature("ignoreSelection");
+
+            if (picks && !ignoreSelection && Document.GetSelectedObjects().Count > 0)
+            {
+                throw new InvalidOperationException(
+                    "Deselect the objects selected in the app (Esc), or update the app. Nothing was typed."
+                );
+            }
+
             var output = new List<string>();
             var lines = new List<string>();
             bool completed = true;
@@ -47,7 +60,11 @@ namespace OpenCAD2D.Mcp
                     return;
                 }
 
-                CadRemoteTyped sent = Document.TypeScript(string.Join("\n", lines) + "\n", !startsCommand);
+                CadRemoteTyped sent = Document.TypeScript(
+                    string.Join("\n", lines) + "\n",
+                    !startsCommand,
+                    ignoreSelection
+                );
                 lines.Clear();
                 output.AddRange(sent.Output);
                 completed = sent.Completed;

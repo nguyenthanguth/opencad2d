@@ -257,6 +257,12 @@ answers the object prompt of the command running in the drawing with objects giv
 never has to find them by a point. A line holding only the Esc character sent as part of a `command` request ends the command
 running, as Esc does in the window.
 
+A command started by typing takes the objects the user has selected (PICKFIRST) as its own before it asks for any: `COPY` with a line
+selected writes `1 found` and waits at the base point. A `command` request with `ignoreSelection: true` starts the command with no
+selection implied, as with PICKFIRST 0, so that it asks `Select objects:` and a program answers it with `feedSelection`; the user's
+selection and its grips are left as they were, also when the command ends. An app that announces the feature `ignoreSelection`
+(see [What the app can do](#what-the-app-can-do)) takes the flag; an older app ignores it.
+
 ## Layers and layouts
 
 `drawing.Layers` lists the layers in the order of the table, each a [`CadRemoteLayer`](xref:OpenCAD2D.Remote.CadRemoteLayer)
@@ -354,6 +360,7 @@ A program can move, copy, turn, scale, mirror and offset objects as the app's ow
 DxfLine line = (DxfLine)drawing.GetObject("2F");
 IReadOnlyList<DxfLine> moved = drawing.Move(new[] { line }, new GeoVector2(10, 5));        // MOVE: (10, 5) to (110, 5)
 IReadOnlyList<DxfLine> copies = drawing.Copy(new[] { line }, new GeoVector2(0, 50));       // COPY: new objects, new handles
+IReadOnlyList<DxfLine> rows = drawing.Copy(new[] { line }, new[] { new GeoVector2(0, 50), new GeoVector2(0, 100) }); // two copies, one step
 drawing.Rotate(copies, new GeoPoint2(0, 0), Math.PI / 2.0);                                // ROTATE, radians
 drawing.Scale(copies, new GeoPoint2(0, 0), 2.0);                                           // SCALE
 IReadOnlyList<DxfLine> mirrored = drawing.Mirror(copies, new GeoPoint2(0, 0), new GeoPoint2(0, 10)); // MIRROR, sources kept
@@ -368,7 +375,10 @@ IReadOnlyList<DxfCurve> offsets = drawing.Offset(line, 5.0, new GeoPoint2(50, 10
   of another drawing or one still queued by `Insert` is an `ArgumentException`), and the return is fresh copies as the app has
   them after the edit: the same handles for `Move`, `Rotate`, `Scale` and `Mirror(..., eraseSource: true)`, new handles for
   `Copy`, `Mirror` with the sources kept and `Offset`, each of its own type (`DxfLine`, not `DxfEntity`). An empty list is no
-  request.
+  request. `Copy` with a list of displacements makes the copies of the first displacement, in the order of the objects given, then
+  those of the second, and so on: three lines and two displacements give six copies, in one commit and one undo step, with one
+  `transform` operation of `how: "copy"` for each displacement. It writes nothing on the command line and does not touch what the
+  user has selected, which a typed COPY would take (see `ignoreSelection` below). No displacements make no copy and send nothing.
 - **The same meaning as in the app.** The numbers and the refusals are those of [`CadEditor`](plugins.md#the-editor-edits): an
   object erased since it was read, inside a block, on a locked layer (`The object 2F is on the locked layer Steel.`) or
   whose owner allows only moving (`This line belongs to the model and can only be moved.`) is refused with these words in
@@ -565,7 +575,7 @@ every older operation works as it always did. A new app answers an old client's 
 keeps the list for the app it is attached to, so that a tool can use a newer request where the app has it and the earlier ones where
 it has not; where the earlier request cannot do what a large drawing asks, the tool says that the app is older than the server and
 that updating OpenCAD2D lets the tool work on that drawing. The words themselves are named here as each ability is documented;
-the first app to announce one is the one that has the operation.
+the first app to announce one is the one that has the operation. So far: `ignoreSelection`, the flag of a `command` request above.
 
 ## Errors
 

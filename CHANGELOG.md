@@ -18,8 +18,22 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   the first words of the protocol, and `CadApplication.Features` gives them as a read-only list of words, empty for an app of an
   older version that sends none. A program or the MCP server that wants a newer operation looks for its word and uses the older
   requests where it is not there; the protocol stays at version 1, so an old client and a new app, or a new client and an old app,
-  go on working for what they share. The list is empty in this version (no ability is added by it); the operations that follow add
-  their words. The MCP server keeps the list on its session.
+  go on working for what they share. The first word is `ignoreSelection` (the flag of the `command` request below); the operations that follow add
+  theirs. The MCP server keeps the list on its session.
+- **FIXED.** MCP: `copy` works on a drawing attached to the app, where it failed with `The command did not take the objects.
+  The command line said: Command: COPY | 1 found | ...` whether it was given one handle or three. The typed COPY took the object the
+  user had selected in the app (PICKFIRST) as its objects, waited at the base point and refused the handles; with `COPYMODE` 1 it
+  also ended before its last Enter. `copy` no longer types COPY: it makes the copies with the drawing's own edit, one undo step for
+  all the displacements, writes nothing on the command line, leaves the user's selection selected, and gives the handles of the
+  copies (those of the first displacement first). `COPYMODE` does not apply to it; the tool says so. It is the same on a file.
+  The other tools that type a command and pick objects (`mirror`, `offset`, `explode`, `join`, `break_at`, `trim`, `extend`,
+  `fillet`, `chamfer`, `stretch`, `lengthen`, the arrays, `set_draw_order`) had the same fault with something selected in the app,
+  and now start their command with no selection implied and leave the selection as it was; with an app of an older version they
+  refuse while something is selected (`Deselect the objects selected in the app (Esc), or update the app.`).
+- **NEW.** Remote: `drawing.Copy(objects, displacements)` copies objects once for each displacement in one commit (one undo step,
+  `REMOTE`) and gives the copies, those of the first displacement first. The `command` request takes `ignoreSelection: true`, which
+  starts the command typed with none of the user's selection implied and leaves that selection as it was; the app announces it as
+  the feature `ignoreSelection`.
 - **FIXED.** A copy while another program holds the Windows clipboard says so, where it used to be given up without a word
   (CUTCLIP even erased the objects). Copy in the text window (F2), Copy and Copy History of the command line menu, Copy Full File Path and Copy Hyperlink of the shortcut menus, Copy
   MCP Config (MCPCONFIG) and Copy of the character map try again 5 times, 20 ms apart (under a quarter of a second), and where the

@@ -25,6 +25,9 @@ namespace OpenCAD2D.Mcp
         /// <summary>Gets the drawing of the app.</summary>
         public CadRemoteDocument Document { get; }
 
+        /// <summary>Gets or sets whether the app announced a feature (<see cref="McpSession.HasFeature"/>); an app none is known of announces none.</summary>
+        public Func<string, bool> HasFeature { get; set; } = feature => false;
+
         public string Mode => "app";
 
         public string Name => Document.Name;
@@ -303,6 +306,9 @@ namespace OpenCAD2D.Mcp
 
         public void Move(IReadOnlyList<string> handles, double dx, double dy) =>
             Document.Move(Found(handles), new GeoVector2(dx, dy));
+
+        public IReadOnlyList<string> Copy(IReadOnlyList<string> handles, IReadOnlyList<GeoVector2> displacements) =>
+            Document.Copy(Found(handles), displacements).Select(Document.HandleOf).ToList();
 
         public void Rotate(IReadOnlyList<string> handles, double x, double y, double radians) =>
             Document.Rotate(Found(handles), new GeoPoint2(x, y), radians);

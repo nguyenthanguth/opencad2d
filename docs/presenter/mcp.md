@@ -160,10 +160,17 @@ A `null` for an argument that has a default leaves it out, in a call and in a pl
 
 **Which space a tool works in.** One rule: every tool that takes a `layout` works in **model space where it is left out**,
 whatever layout is shown: the `add_*` tools, the reading, measuring and placing tools, `render_png`, `export_svg` and `plot_pdf`. The
-tools that type a command on the objects (`copy`, `mirror`, `offset`, `fillet`, `chamfer`, `trim`, `extend`, `stretch`, the arrays,
+tools that type a command on the objects (`mirror`, `offset`, `fillet`, `chamfer`, `trim`, `extend`, `stretch`, the arrays,
 `explode`, `join`, `break_at`, `lengthen`, `set_draw_order`) and `run_command` work in the layout **shown**, which
-`set_current_layout` changes (in an app, what the user sees); `move`, `rotate`, `scale`, `erase`, `set_properties` and the `edit_*`
+`set_current_layout` changes (in an app, what the user sees); `copy`, `move`, `rotate`, `scale`, `erase`, `set_properties` and the `edit_*`
 tools act on handles wherever they are.
+
+**The objects the user has selected in the app.** A command typed on the app's command line takes the objects the user has selected (PICKFIRST)
+as its own before it asks for any, so a tool that types a command and then answers "Select objects:" with handles would have been given the
+user's selection instead of its handles. Attached to an app that announces the feature `ignoreSelection` (this version's), every such tool
+starts its command with no selection implied: it asks for the handles it was given, and the user's selection, and the grips on it, are
+left as they were. Attached to an older app the tool cannot ask that, so it refuses while something is selected in the app (`Deselect
+the objects selected in the app (Esc), or update the app. Nothing was typed.`) and types as before when nothing is.
 
 | Tool | What it does |
 |---|---|
@@ -235,7 +242,8 @@ lines the command line wrote; a command that changed nothing is refused with tho
 
 | Tool | What it does |
 |---|---|
-| `copy(handles, displacements)`, `mirror(handles, line_start, line_end, keep_source=)`, `offset(handle, side, distance=, erase_source=)` | COPY, MIRROR and OFFSET (by a distance, or through the point `side`); OFFSET remembers its Erase option, which the tool types, and puts back the setting the user had, so that the user's next OFFSET offers what it did before (read from what OFFSET says on the command line, `Current settings: Erase source=...`; a call that fails part way may leave its own) |
+| `copy(handles, displacements)` | copies the objects once for each displacement `[dx, dy]` and gives the handles of the copies, those of the first displacement first, in the order of `handles`: three lines and two displacements give six handles. It is made by the drawing's own edit (the call [`Copy` of Remote](remote.md#edits-in-one-call)), not by typing COPY: **`COPYMODE` does not apply** (the copies are made at every displacement whatever it says), nothing is written on the command line, the objects the user has selected in the app stay selected, and the objects may be in any layout. One undo step |
+| `mirror(handles, line_start, line_end, keep_source=)`, `offset(handle, side, distance=, erase_source=)` | MIRROR and OFFSET (by a distance, or through the point `side`); OFFSET remembers its Erase option, which the tool types, and puts back the setting the user had, so that the user's next OFFSET offers what it did before (read from what OFFSET says on the command line, `Current settings: Erase source=...`; a call that fails part way may leave its own) |
 | `array_rectangular(handles, rows, columns, row_distance, column_distance)`, `array_polar(handles, center, count, angle=, rotate_items=)` | -ARRAY Rectangular and Polar |
 | `explode(handles)`, `join(handles)`, `break_at(handle, point, second_point=)` | EXPLODE, JOIN and BREAK |
 | `trim(pick_points, edges=)`, `extend(pick_points, boundaries=)` | TRIM and EXTEND: each pick point is on the object, with the cutting edges or boundaries given (every object where left out) |

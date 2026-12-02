@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
 
 namespace OpenCAD2D.Mcp
 {
@@ -238,6 +239,13 @@ namespace OpenCAD2D.Mcp
         void AddLayer(LayerRow layer);
 
         void Move(IReadOnlyList<string> handles, double dx, double dy);
+
+        /// <summary>
+        /// Copies objects once for each displacement, as one undo step, with no command typed: the copies are made whatever COPYMODE
+        /// says and whatever the user has selected. Gives the handles of the copies: those of the first displacement in the order of
+        /// the handles given, then those of the second, and so on.
+        /// </summary>
+        IReadOnlyList<string> Copy(IReadOnlyList<string> handles, IReadOnlyList<GeoVector2> displacements);
 
         void Rotate(IReadOnlyList<string> handles, double x, double y, double radians);
 

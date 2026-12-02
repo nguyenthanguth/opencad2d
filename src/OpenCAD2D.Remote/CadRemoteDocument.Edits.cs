@@ -57,6 +57,40 @@ namespace OpenCAD2D.Remote
         }
 
         /// <summary>
+        /// Copies objects once for each displacement, as COPY does with several displacements typed: two lines copied by (0, 50)
+        /// and (0, 100) add four lines, the first two 50 above them and the last two 100 above. All the copies and the queued
+        /// changes are one commit, one undo step, <c>REMOTE</c>, and the command line of the app and the selection of its user are
+        /// not touched. Sends the queued changes with it.
+        /// </summary>
+        /// <typeparam name="T">The type of the objects given.</typeparam>
+        /// <param name="objects">Objects read from this drawing.</param>
+        /// <param name="displacements">The displacement of each set of copies, in the world; none makes no copy and sends nothing.</param>
+        /// <returns>Copies of the new objects, each of the type of its source, each with a handle of its own (<see cref="HandleOf"/>): the copies of the first displacement in the order of the objects given, then those of the second, and so on.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when the objects or the displacements are null.</exception>
+        /// <exception cref="ArgumentException">Thrown when an object was not read from this drawing.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">Thrown when a number is not finite.</exception>
+        /// <exception cref="CadRemoteException">Thrown when the app refuses, as <see cref="Move{T}"/> says. Nothing is applied.</exception>
+        public IReadOnlyList<T> Copy<T>(IEnumerable<T> objects, IEnumerable<GeoVector2> displacements)
+            where T : DxfEntity
+        {
+            if (displacements == null)
+            {
+                throw new ArgumentNullException(nameof(displacements));
+            }
+
+            var moves = new List<GeoVector2>(displacements);
+
+            foreach (GeoVector2 displacement in moves)
+            {
+                Finite(nameof(displacements), displacement.X, displacement.Y);
+            }
+
+            return Edit(objects, handles =>
+                moves.ConvertAll(d => Transform("copy", handles).Set("dx", d.X).Set("dy", d.Y))
+            );
+        }
+
+        /// <summary>
         /// Turns objects about a base point, as ROTATE does: counter-clockwise, in radians, the angle taken from nought up to a
         /// whole turn as ROTATE takes it. Sends the queued changes with it.
         /// </summary>
@@ -199,6 +233,15 @@ namespace OpenCAD2D.Remote
         /// <param name="objects">The objects, which this drawing gave.</param>
         /// <param name="operation">Makes the operation of the edit from the handles of the objects.</param>
         private IReadOnlyList<T> Edit<T>(IEnumerable<T> objects, Func<JsonArray, JsonObject> operation)
+            where T : DxfEntity => Edit(objects, handles => new[] { operation(handles) });
+
+        /// <summary>
+        /// Sends the queue and several edit operations as one commit and reads the objects they gave back, those of the first
+        /// operation first. None given is no commit, and the queue stays.
+        /// </summary>
+        /// <param name="objects">The objects, which this drawing gave.</param>
+        /// <param name="operations">Makes the operations of the edit from the handles of the objects.</param>
+        private IReadOnlyList<T> Edit<T>(IEnumerable<T> objects, Func<JsonArray, IReadOnlyList<JsonObject>> operations)
             where T : DxfEntity
         {
             if (objects == null)
@@ -230,7 +273,14 @@ namespace OpenCAD2D.Remote
                 return results;
             }
 
-            JsonObject answer = Send(operation(handles), new List<string>());
+            IReadOnlyList<JsonObject> edits = operations(handles);
+
+            if (edits.Count == 0)
+            {
+                return results;
+            }
+
+            JsonObject answer = Send(edits, new List<string>());
 
             foreach (DxfEntity made in Objects(answer.GetObject("objects") ?? new JsonObject()))
             {

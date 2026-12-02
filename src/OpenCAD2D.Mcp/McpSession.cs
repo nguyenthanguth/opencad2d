@@ -225,6 +225,7 @@ namespace OpenCAD2D.Mcp
                 )
                 {
                     InPlan = PlanOpen,
+                    HasFeature = HasFeature,
                 };
             }
         }
