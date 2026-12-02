@@ -4,6 +4,12 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **NEW.** Remote: the app lists what it can do. The `hello` answer carries `features`, one word for each ability added since
+  the first words of the protocol, and `CadApplication.Features` gives them as a read-only list of words, empty for an app of an
+  older version that sends none. A program or the MCP server that wants a newer operation looks for its word and uses the older
+  requests where it is not there; the protocol stays at version 1, so an old client and a new app, or a new client and an old app,
+  go on working for what they share. The list is empty in this version (no ability is added by it); the operations that follow add
+  their words. The MCP server keeps the list on its session.
 - **NEW.** MCP: an agent reads the guide through the server itself, with no network. The guide (`docs/presenter/mcp.md`) is
   built into `OpenCAD2D.Mcp.exe`, so it is the guide of the version installed. The tool `help` with no topic lists the topics
   (`overview` and one for each of the 10 `##` headings: 11 topics), `help(topic="registering-it")` gives that section and no other, and an

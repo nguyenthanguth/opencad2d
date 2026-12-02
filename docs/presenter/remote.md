@@ -536,6 +536,37 @@ A host that is not the app's window tells the server what it has by implementing
 `CrashLogPath`) beside `ICadRemoteHost`; the server asks only when the host does, so a plugin's or a test's host is not broken by it, and an
 app of an older version answers the three requests "does not know the request". The protocol stays at version 1.
 
+## What the app can do
+
+The protocol is at version 1 and stays there: an app and a client of another version refuse each other, so a new operation is
+never announced by raising the number. The app's hello answer carries `features`, a list of words, one for each ability added
+since the first words of the protocol, and [`CadApplication.Features`](xref:OpenCAD2D.Remote.CadApplication.Features) gives
+the list as it was when the connection was made. A program that wants a newer operation looks for its word first, and falls
+back to the older requests when it is not there, rather than sending the request and reading an error:
+
+```csharp
+using System.Linq;
+
+using (var app = new CadApplication())
+{
+    if (app.Features.Contains("find"))
+    {
+        // the newer request
+    }
+    else
+    {
+        // what every version can do
+    }
+}
+```
+
+An app of an older version sends no `features`, and the list is empty: a client then reads it as "none of the newer abilities", and
+every older operation works as it always did. A new app answers an old client's requests as before. The MCP server (`OpenCAD2D.Mcp.exe`)
+keeps the list for the app it is attached to, so that a tool can use a newer request where the app has it and the earlier ones where
+it has not; where the earlier request cannot do what a large drawing asks, the tool says that the app is older than the server and
+that updating OpenCAD2D lets the tool work on that drawing. The words themselves are named here as each ability is documented;
+the first app to announce one is the one that has the operation.
+
 ## Errors
 
 Everything the app or the channel refuses is a `CadRemoteException` with the reason in the words the app's own command line
