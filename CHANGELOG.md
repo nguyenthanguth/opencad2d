@@ -63,6 +63,26 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   to 0.14 s on the UI thread where it took 0.17 to 0.32 s, `add_rectangle` 0.21 s where it took 0.31 to 0.41 s. The bytes kept
   are the same.
 
+- **FIXED.** The work an edit leaves behind on a large drawing (more than 256 MB as DXF text; the 58 MB DWG of 10 699 model entities
+  and 50 951 blocks is 801 MB) is bounded: the state kept for undo is packed one at a time in the whole process, on a quarter
+  of the processors at below-normal priority, and the drawing read ahead for the next undo is read at below-normal priority; no
+  redo is read ahead; and each state is saved into the buffer an earlier state was packed from (let go of 30 s after the last
+  state was packed, and not used for a drawing that shrank to less than half of it). Ten `add_line` in a row on that drawing,
+  on the same build with and without the one-at-a-time rule, ran 86 threads (66 above idle), 33.7 CPU-seconds and settled
+  after 18 s, and run 28 threads (5 above idle), 13.1 CPU-seconds and settle after 9 s. A plain `add_line` allocated 1.9 to 3.7
+  GB in the runs before this change and allocates 2.9 GB in the runs after it; the buffer reused is 0.8 GB of that, measured in
+  a run with no undo read-ahead, where an edit allocated 1.0 GB with a new buffer and 0.22 GB with the one reused. The undo after an edit still
+  takes 0.01 s once its drawing is read; a redo reads its drawing when asked, 1.2 to 4 s on that drawing (it was 0.00 s once the
+  readings were done, and 1 to 3.6 s straight after an undo). A drawing of 1 000 000 entities (77 MB as text) is below the size
+  and is as before.
+
+- **CHANGED.** The undo list holds at most 1 GB of drawings, each counted as an eighth of its text (what packing makes of the 801 MB
+  text above: about 100 MB), so that where the list is cut does not depend on which states are packed yet: past it the oldest steps are
+  let go of, about ten edits of that drawing, about eight hundred of one of 10 MB as text, the step just made and a group of
+  steps never cut in two. `U` then says "Everything has been undone" at the beginning of what is left, and "Nothing to undo"
+  after it, as UNDO Control One does; UNDO Mark and Back marks below the cut are forgotten. A long session no longer keeps every
+  step: before, 100 edits of that drawing held 10 GB of undo states.
+
 - **FIXED.** The boxes of the entities of a space (MCP `bounds`, `CadSpatial.Bounds`) are made from the display list without
   the leaves and the R-tree, which only the overlap and free-space queries read and which are made when one asks: the
   `bounds` after an edit of the drawing above takes 0.10 to 0.17 s where it took 0.30 to 0.67 s (the R-tree was 60 percent

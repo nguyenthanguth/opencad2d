@@ -104,7 +104,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
         the user has a command running, a tool that would type refuses with "The app is busy with a command of the
         user: ..." instead of cancelling it (check what RunFixed does today). Check: command_history after a run_plan,
         undo, redo, offset holds none of those lines; a tool call during the user's LINE leaves LINE running.
-  - [ ] (P11 perf/E4-undo 9d3eac80 done: per plain edit CPU 4-7 s -> 1.5-2 s, alloc 3-5 GB -> 0.2 GB, working set after 5 edits 12-14 GB -> 6 GB; price: undo/redo of a large drawing 1.5-2 s (no read-ahead); review running) E4 Memory: 17-21 GB working set for the 55 MB DWG. Measure on the generated drawing (40k blocks, 1M block
+  - [x] (P11 MERGED e7168425 after two reviews: GC pause per edit 0.4-2.5 s -> 0.55-0.72 s, add_line 0.11-0.24 -> 0.10 s, burst threads +66 -> +12, spare buffer let go after 30 s, undo budget 1 GB of text/8 (deterministic); undo kept read ahead (0.00-0.02 s), redo of a large drawing 1.2-4 s. LEFT: a burst still reaches the heap cap (queued raw arrays); move of an INSERT 5-7.5 s; few-core machines pack on one thread (ProcessorCount/4)) E4 Memory: 17-21 GB working set for the 55 MB DWG. Measure on the generated drawing (40k blocks, 1M block
         entities) what holds the memory (display lists of every block definition built up front, tessellation,
         undo copies, the DXF text of GetDatabase); build block display lists lazily (only blocks inserted or shown).
         Check: working set before/after on the generated drawing, open time, regen time, pictures unchanged.
