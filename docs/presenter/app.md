@@ -736,7 +736,7 @@ linetype says; at 50 it is fifty times longer, which suits a plot at 1:50.*), th
 takes (`A whole number from 0 to 32767.`, `A real number above 0.`, `0 or 1.`, `0 or 1, or ON / OFF.`, `A point: x,y.`), and a
 note on whether a set is an undo step. For a real number, an angle or a point, the box holds the value at full round-trip precision where the list shows it rounded, as SETVAR
 shows it (DIMALTF is listed `0.0394` and held as `0.03937007874015748`, INSBASE `1.2346,2.5000,0.0000` is held as
-`1.23456789,2.5,0`, and an angle keeps full precision in the drawing's angle units), so that editing one digit, coordinate or part
+`1.23456789,2.5,0`, and an angle keeps full precision in the drawing's angle units, to within a unit in its last digit), so that editing one digit, coordinate or part
 keeps the rest exact. Set with the box left as it was filled changes nothing and makes no undo step. Enter in the box, or Set, gives the text to the variable's own SETVAR prompt as if it were
 typed there, so the rules and the words are SETVAR's: OSMODE 40000 is refused with `Requires an integer between 0 and 32767.`,
 shown in red under the box with `OSMODE stays 4133.`, the text left selected and the row unchanged, and Esc puts the value back.
@@ -751,7 +751,8 @@ still be selected and copied; while a command runs Set is off and an amber note 
 the command line, to set a value here.`
 
 The values are read again when the prompt of the command line changes and when a setting of the drawing is changed with no
-prompt (a variable set over Remote or MCP, or by a tool), after an undo or a redo, when the drawing shown changes (the title,
+prompt (a variable set over Remote or MCP, or by a tool, IMAGEFRAME, XCLIPFRAME, WIPEOUTFRAME, FRAME and PDFFRAME
+included), after an undo or a redo, when the drawing shown changes (the title,
 `System Variables · plan.dxf`, and the list follow it), when a switch of the status bar or a setting changes, and when the
 window is activated. A read for a prompt or a setting waits until the app is idle and is made once however many of them came
 before it, so that a routine of a thousand commands is read once and runs as fast with the window open as with it closed; the

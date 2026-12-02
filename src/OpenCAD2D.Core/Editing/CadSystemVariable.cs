@@ -150,7 +150,7 @@ namespace OpenCAD2D
         /// <summary>
         /// Gets the value as the System Variables window's box holds it for editing: what <see cref="GetValue"/> gives, a text
         /// without its quotes, except that real numbers, angles and points are given with as many digits as they need to be read
-        /// back as the very same value (DIMALTF 0.03937007874015748 is shown 0.0394 and edited as 0.03937007874015748), so that
+        /// back as the very same value, an angle to within a unit in its last place (DIMALTF 0.03937007874015748 is shown 0.0394 and edited as 0.03937007874015748), so that
         /// Set on a value left alone changes nothing and editing one coordinate or angle part leaves the rest exact.
         /// </summary>
         /// <param name="session">The command line of the document whose value it is.</param>
