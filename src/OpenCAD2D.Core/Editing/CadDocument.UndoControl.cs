@@ -146,6 +146,77 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Lets go of the oldest steps of the undo list while the drawings it keeps, packed, weigh more than
+        /// <see cref="UndoBudget"/>: a step of the maintainer's 801 MB drawing keeps about 100 MB, and a long session kept every
+        /// one (100 edits, 10 GB). The step just made is always left to undo, whatever its drawing weighs, a group (UNDO BEgin
+        /// and End, or steps that join) is let go of whole or not at all, and the steps undone and put again are never touched.
+        /// The steps let go of are as those UNDO Control One drops (<see cref="UndoLimit"/> is raised past them), so that U says
+        /// "Everything has been undone" where the list now begins and "Nothing to undo" after. A drawing still being packed weighs
+        /// nothing until it is packed, so a step is let go of at the edit after the one that packed it. Nothing is let go of while
+        /// the Block Editor or a reference edit is open, whose discard reads the state it began at.
+        /// </summary>
+        private void TrimUndoStates()
+        {
+            if (_undoControl != CadUndoControl.All || _blockEditor != null || _refEdit != null || _position < 1)
+            {
+                return;
+            }
+
+            // The drawing shown and the drawings a redo goes to stay.
+            long held = 0;
+            KeptState above = null;
+
+            for (int i = _states.Count - 1; i >= _position; i--)
+            {
+                KeptState state = _states[i];
+                held += state == null || ReferenceEquals(state, above) ? 0 : state.PackedBytes;
+                above = state;
+            }
+
+            // The oldest place kept: down from the step just made, whose drawing is kept whatever it weighs, while the budget holds.
+            int oldest = _position;
+
+            for (int i = _position - 1; i >= _undoLimit; i--)
+            {
+                KeptState state = _states[i];
+                long weight = state == null || ReferenceEquals(state, above) ? 0 : state.PackedBytes;
+
+                if (i < _position - 1 && held + weight > UndoBudget)
+                {
+                    break;
+                }
+
+                held += weight;
+                above = state;
+                oldest = i;
+            }
+
+            // A cut falls between two groups, not inside one.
+            while (oldest > _undoLimit && !StartsAGroup(oldest))
+            {
+                oldest--;
+            }
+
+            if (oldest <= _undoLimit)
+            {
+                return;
+            }
+
+            for (int i = _undoLimit; i < oldest; i++)
+            {
+                _states[i] = null;
+            }
+
+            _undoLimit = oldest;
+            _undoMarks.RemoveAll(mark => mark < oldest);
+        }
+
+        /// <summary>Whether the step at a place of the list does not go with the one before it: it is not joined to it (<see cref="CadUndoStep.JoinsPrevious"/>) and not of the same group.</summary>
+        private bool StartsAGroup(int place) =>
+            !_steps[place].JoinsPrevious
+            && !(_steps[place].GroupId != 0 && _steps[place].GroupId == _steps[place - 1].GroupId);
+
+        /// <summary>
         /// Setting None or One forgets the steps undone before it (AutoCAD 2021: "Nothing to redo" after UNDO Control One), with the
         /// drawings they kept; steps undone under One afterwards are kept, one at most.
         /// </summary>

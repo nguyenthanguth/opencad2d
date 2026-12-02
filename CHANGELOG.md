@@ -18,6 +18,18 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   it grew by doubling and copied the 800 MB text of the drawing above at each doubling: `add_line` on that drawing takes 0.10
   to 0.14 s on the UI thread where it took 0.17 to 0.32 s, `add_rectangle` 0.21 s where it took 0.31 to 0.41 s. The bytes kept
   are the same.
+- **FIXED.** An edit of a large drawing (more than 64 MB as DXF text; the 58 MB DWG of 10 699 model entities and 50 951 blocks is
+  801 MB) no longer leaves its CPU and memory behind it: nothing is read ahead for undo and redo, the state kept is packed on a
+  quarter of the processors at below-normal priority, and it is saved into the buffer an earlier state was packed from. An
+  `add_line` on that drawing leaves 1.6 to 2.1 CPU-seconds on the workers where it left 3.9 to 7.0, allocates 0.22 GB where it
+  allocated 1.9 to 3.7, pauses the garbage collector for 1 to 10 ms where it paused 0.4 to 2.5 s, and the working set after five
+  edits is 6.2 GB where it was 12 to 13.8 GB. The price: an undo or a redo reads its drawing when asked, 1.5 to 2.1 s on that
+  drawing (4 to 5 s with a full collection or a state still being packed), where an undo after the readings were done took 0.01 s (a redo straight after an edit took 1 to 3.6 s already).
+  Drawings below 64 MB are as before.
+- **NEW.** The undo list holds at most 1 GB of packed drawings: past it the oldest steps are let go of (about ten edits of the
+  drawing above, whose steps pack to 100 MB; a thousand of one that packs to 1 MB), the step just made and a group of steps
+  never cut in two, and `U` then says "Everything has been undone" at the beginning of what is left, and "Nothing to undo"
+  after it, as UNDO Control One does. Before, a session of 100 edits of that drawing held 10 GB of undo states.
 - **FIXED.** The boxes of the entities of a space (MCP `bounds`, `CadSpatial.Bounds`) are made from the display list without
   the leaves and the R-tree, which only the overlap and free-space queries read and which are made when one asks: the
   `bounds` after an edit of the drawing above takes 0.10 to 0.17 s where it took 0.30 to 0.67 s (the R-tree was 60 percent

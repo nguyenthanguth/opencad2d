@@ -1,0 +1,389 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Threading;
+using System.Threading.Tasks;
+using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
+using Xunit;
+using static OpenCAD2D.UnitTest.EditingDrawings;
+
+namespace OpenCAD2D.UnitTest
+{
+    /// <summary>
+    /// What undo costs a drawing too large to read twice (Plan L + E, P11): above a size no redo is read ahead and what is
+    /// packed and read ahead is done on a few threads of low priority; the buffer a state was saved into is used again; and
+    /// the undo list holds no more than a budget of packed bytes, the oldest steps let go of, whole groups at a time. A drawing
+    /// below the size does as it did. The size and the budget are lowered on the document so that a small drawing is large.
+    /// </summary>
+    public class UndoLargeDrawingTests
+    {
+        /// <summary>A document made large, as a drawing of 64 MB is: any size is over one byte.</summary>
+        private static CadDocument Large()
+        {
+            CadDocument document = Plan();
+            document.LargeDrawingLimit = 1;
+            return document;
+        }
+
+        private static void AddCircle(CadDocument document, double x)
+        {
+            Assert.True(
+                document
+                    .ApplyEdit("CIRCLE", null, s =>
+                        s.Append(
+                            s.Document.ModelSpace,
+                            new DxfCircle(new GeoPoint3(x, 0, 0), new GeoVector3(0, 0, 1), 5)
+                        )
+                    )
+                    .Succeeded
+            );
+        }
+
+        /// <summary>Adds a circle and waits until the state it kept is packed, as a user's pause between two edits does.</summary>
+        private static CadDocument.KeptState AddCircleAndPack(CadDocument document, double x)
+        {
+            AddCircle(document, x);
+            CadDocument.KeptState kept = document.NewestKept;
+            Assert.NotNull(kept.Bytes);
+            return kept;
+        }
+
+        private static byte[] Saved(CadDocument document)
+        {
+            var stream = new MemoryStream();
+            document.Database.Save(stream);
+            return stream.ToArray();
+        }
+
+        private static object Field(CadDocument document, string name) =>
+            typeof(CadDocument).GetField(name, BindingFlags.NonPublic | BindingFlags.Instance).GetValue(document);
+
+        private static void WaitForReadAhead(CadDocument document) => ((Task)Field(document, "_reading")).Wait();
+
+        // ----- a drawing over the size: no redo read ahead -----
+
+        [Fact]
+        public void ADrawingOverTheSize_ReadsNeitherTheUndoNorTheRedoAhead()
+        {
+            CadDocument document = Large();
+            AddCircle(document, 10);
+            AddCircle(document, 20);
+            AddCircle(document, 30);
+            Assert.True(document.Undo());
+            WaitForReadAhead(document);
+
+            Assert.Null(Field(document, "_readUndo"));
+            Assert.Null(Field(document, "_readRedo"));
+        }
+
+        [Fact]
+        public void ADrawingUnderTheSize_ReadsBothAhead_AsItAlwaysDid()
+        {
+            CadDocument document = Plan();
+            AddCircle(document, 10);
+            AddCircle(document, 20);
+            AddCircle(document, 30);
+            Assert.True(document.Undo());
+            WaitForReadAhead(document);
+
+            Assert.NotNull(Field(document, "_readUndo"));
+            Assert.NotNull(Field(document, "_readRedo"));
+        }
+
+        [Fact]
+        public void ALargeDrawingUndoneAndRedone_IsGivenBackByteForByte_WhichOfTheTwoWasReadAhead()
+        {
+            CadDocument document = Large();
+            var saved = new List<byte[]> { Saved(document) };
+
+            for (int i = 0; i < 4; i++)
+            {
+                AddCircle(document, 10 * (i + 1));
+                saved.Add(Saved(document));
+            }
+
+            for (int step = 3; step >= 0; step--)
+            {
+                Assert.True(document.Undo());
+                Assert.True(saved[step].SequenceEqual(Saved(document)), "undo to step " + step);
+            }
+
+            for (int step = 1; step <= 4; step++)
+            {
+                Assert.True(document.Redo());
+                Assert.True(saved[step].SequenceEqual(Saved(document)), "redo to step " + step);
+            }
+        }
+
+        [Fact]
+        public void ALargeDrawingReset_ToASnapshot_IsGivenBackByteForByte_ItsReadAheadOnLowPriorityThreads()
+        {
+            CadDocument document = Large();
+            AddCircle(document, 10);
+            CadSnapshot snapshot = document.TakeSnapshot();
+            byte[] expected = Saved(document);
+
+            for (int i = 0; i < 3; i++)
+            {
+                AddCircle(document, 100 + i);
+                document.Reset(snapshot);
+                WaitForReadAhead(document);
+                Assert.True(expected.SequenceEqual(Saved(document)), "reset " + i);
+            }
+        }
+
+        // ----- the buffer of the state before is used again -----
+
+        [Fact]
+        public void TheBufferAStateWasSavedInto_IsUsedAgainByTheNextOnceThatStateIsPacked()
+        {
+            CadDocument document = Large();
+            AddCircleAndPack(document, 10);
+            AddCircleAndPack(document, 20);
+            CadDocument.KeptState third = AddCircleAndPack(document, 30);
+            CadDocument.KeptState fourth = AddCircleAndPack(document, 40);
+
+            // Each state is a few hundred bytes longer than the one before: a buffer made new for it has the length of the last
+            // save and a thirty-second, so its capacity differs, and one used again has that of the state it was taken from.
+            Assert.True(fourth.Length > third.Length);
+            Assert.Equal(third.Capacity, fourth.Capacity);
+        }
+
+        [Fact]
+        public void ADrawingThatGrewPastTheBufferUsedAgain_IsSavedAllTheSame_AndGivenBack()
+        {
+            CadDocument document = Large();
+            AddCircleAndPack(document, 10);
+            AddCircleAndPack(document, 20);
+            AddCircleAndPack(document, 30);
+            byte[] before = Saved(document);
+
+            Assert.True(
+                document
+                    .ApplyEdit("LINES", null, s =>
+                    {
+                        for (int i = 0; i < 400; i++)
+                        {
+                            s.Append(
+                                s.Document.ModelSpace,
+                                new DxfLine(new GeoPoint3(0, i, 0), new GeoPoint3(100 + i, i, 0))
+                            );
+                        }
+                    })
+                    .Succeeded
+            );
+            byte[] after = Saved(document);
+            Assert.True(after.Length > before.Length + 20000);
+            Assert.True(after.SequenceEqual(document.NewestKept.Bytes.Unpack()));
+
+            Assert.True(document.Undo());
+            Assert.True(before.SequenceEqual(Saved(document)));
+        }
+
+        // ----- a few threads of low priority -----
+
+        [Fact]
+        public void PiecesPackedInTheBackground_RunOnAtMostAQuarterOfTheProcessorsAtBelowNormalPriority()
+        {
+            var threads = new HashSet<int>();
+            var priorities = new HashSet<ThreadPriority>();
+            var seen = new int[200];
+
+            PackedDrawing.ForEachPiece(seen.Length, true, i =>
+            {
+                lock (threads)
+                {
+                    threads.Add(Thread.CurrentThread.ManagedThreadId);
+                    priorities.Add(Thread.CurrentThread.Priority);
+                }
+
+                Interlocked.Increment(ref seen[i]);
+                Thread.Sleep(1);
+            });
+
+            Assert.True(seen.All(n => n == 1), "every piece is run once");
+            Assert.True(
+                threads.Count <= Math.Max(1, Environment.ProcessorCount / 4),
+                threads.Count + " threads on " + Environment.ProcessorCount + " processors"
+            );
+            Assert.Equal(new[] { ThreadPriority.BelowNormal }, priorities.ToArray());
+        }
+
+        [Fact]
+        public void APieceThatFailsInTheBackground_IsThrownToTheCaller_AsItIs()
+        {
+            Assert.Throws<InvalidDataException>(() => PackedDrawing.ForEachPiece(8, true, i =>
+                {
+                    if (i == 5)
+                    {
+                        throw new InvalidDataException("piece 5");
+                    }
+                }));
+        }
+
+        [Fact]
+        public void ADrawingPackedAndUnpackedInTheBackground_IsTheBytesPacked()
+        {
+            // Nine megabytes: three pieces of four, the last short; a pattern that packs, not a run of one byte.
+            var raw = new byte[9 * 1024 * 1024 + 123];
+
+            for (int i = 0; i < raw.Length; i++)
+            {
+                raw[i] = (byte)((i * 31) ^ (i >> 7));
+            }
+
+            PackedDrawing packed = PackedDrawing.Pack(raw, raw.Length, true);
+
+            Assert.True(packed.PackedLength > 0);
+            Assert.True(raw.SequenceEqual(packed.Unpack(true)));
+            Assert.True(raw.SequenceEqual(packed.Unpack()));
+            Assert.True(raw.SequenceEqual(PackedDrawing.Pack(raw, raw.Length).Unpack(true)));
+        }
+
+        // ----- the budget of packed bytes -----
+
+        [Fact]
+        public void TheUndoList_HoldsNoMoreThanItsBudgetOfPackedBytes_TheOldestStepsLetGo()
+        {
+            long one = AddCircleAndPack(Plan(), 10).PackedBytes;
+            CadDocument document = Plan();
+            document.UndoBudget = (one * 7) / 2;
+
+            for (int i = 0; i < 12; i++)
+            {
+                AddCircleAndPack(document, 10 * (i + 1));
+            }
+
+            int kept = document.KeptStateCount;
+            Assert.InRange(kept, 2, 5);
+            Assert.True(document.UndoLimit > 0);
+
+            int undone = 0;
+
+            while (document.Undo())
+            {
+                undone++;
+            }
+
+            Assert.Equal(kept - 1, undone);
+            Assert.False(document.CanUndo);
+
+            // What is left is the drawing as it stood at the oldest step kept, with its circles.
+            int circles = document.ModelSpace.Block.Cast<DxfEntity>().Count(e => e is DxfCircle && !e.IsErased);
+            Assert.Equal(12 - undone, circles - PlanCircles());
+        }
+
+        private static int PlanCircles() =>
+            Plan().ModelSpace.Block.Cast<DxfEntity>().Count(e => e is DxfCircle && !e.IsErased);
+
+        [Fact]
+        public void WhenTheListHasBeenCut_UTellsEverythingHasBeenUndoneOnce_ThenNothingToUndo()
+        {
+            long one = AddCircleAndPack(Plan(), 10).PackedBytes;
+            CadDocument document = Plan();
+            document.UndoBudget = (one * 5) / 2;
+            CadCommandSession session = Session(document);
+
+            for (int i = 0; i < 10; i++)
+            {
+                AddCircleAndPack(document, 10 * (i + 1));
+            }
+
+            int steps = document.KeptStateCount - 1;
+            Assert.InRange(steps, 1, 4);
+
+            for (int i = 0; i < steps; i++)
+            {
+                Run(session, "U");
+                Assert.Equal("CIRCLE", session.History.Last());
+            }
+
+            Run(session, "U");
+            Assert.Equal("Everything has been undone", session.History.Last());
+            Run(session, "U");
+            Assert.Equal("Nothing to undo", session.History.Last());
+
+            // A redo still puts the steps back, as at the beginning of a list.
+            Run(session, "REDO");
+            Assert.Equal("CIRCLE", session.History.Last());
+            Assert.True(document.CanUndo);
+        }
+
+        [Fact]
+        public void ABudgetOfNothing_LeavesTheLastStepToUndo()
+        {
+            CadDocument document = Plan();
+            document.UndoBudget = 0;
+
+            for (int i = 0; i < 5; i++)
+            {
+                AddCircleAndPack(document, 10 * (i + 1));
+            }
+
+            Assert.Equal(2, document.KeptStateCount);
+            Assert.True(document.CanUndo);
+            Assert.True(document.Undo());
+            Assert.False(document.CanUndo);
+            Assert.True(document.Redo());
+        }
+
+        [Fact]
+        public void TheGroupJustMade_IsKeptWhole_WhateverTheBudget_AndTheStepBeforeItLetGo()
+        {
+            CadDocument document = Plan();
+            document.UndoBudget = 0;
+            AddCircleAndPack(document, 10);
+            int before = Circles(document);
+
+            document.BeginUndoGroup();
+            AddCircleAndPack(document, 20);
+            AddCircleAndPack(document, 30);
+            AddCircleAndPack(document, 40);
+            document.EndUndoGroup();
+
+            // Made last, the group of three is the step kept; the circle before it is let go of, and the list begins at the group.
+            Assert.Equal(1, document.UndoLimit);
+            Assert.True(document.Undo());
+            Assert.Equal(before, Circles(document));
+            Assert.False(document.CanUndo);
+        }
+
+        private static int Circles(CadDocument document) =>
+            document.ModelSpace.Block.Cast<DxfEntity>().Count(e => e is DxfCircle && !e.IsErased);
+
+        [Fact]
+        public void TheBudget_IsNotAppliedWhileTheBlockEditorIsOpen_WhoseDiscardReadsTheStateItBeganAt()
+        {
+            CadDocument document = CadDocument.From(DxfDatabase.Parse(BigDrawing.Text(2000)), "budget-editor.dxf");
+            AddCircleAndPack(document, 10);
+            Assert.True(document.OpenBlockEditor("B20").Succeeded);
+            document.UndoBudget = 0;
+
+            for (int i = 0; i < 4; i++)
+            {
+                AddCircleInBlockEditor(document, i);
+            }
+
+            Assert.Equal(0, document.UndoLimit);
+            Assert.True(document.CloseBlockEditor(false).Succeeded);
+        }
+
+        private static void AddCircleInBlockEditor(CadDocument document, int i)
+        {
+            Assert.True(
+                document
+                    .ApplyEdit("CIRCLE", null, s =>
+                        s.Append(
+                            document.BlockEditor.Space,
+                            new DxfCircle(new GeoPoint3(i, 0, 0), new GeoVector3(0, 0, 1), 1)
+                        )
+                    )
+                    .Succeeded
+            );
+            Assert.NotNull(document.NewestKept.Bytes);
+        }
+    }
+}

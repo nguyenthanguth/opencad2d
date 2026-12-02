@@ -73,6 +73,28 @@ after an undo takes about 185 ms under .NET 10 where it took 220 (110 once the r
 Block and its changes discarded on closing read ahead the drawing the next undo goes to, as any step does; the first undo
 after them, with finding an entity, takes about 1 ms where it read the drawing then and took 300.
 
+A drawing of more than 64 MB as text is too large for any of that: the 58 MB DWG of 10 699 model entities and 50 951 blocks is
+801 MB as DXF text, and an edit of it left 4 to 7 CPU-seconds on 24 cores and 2 to 4 GB of allocation behind it (packing the
+state, and reading the undo and redo drawings ahead), with the garbage collector pausing the window for 0.4 to 2.5 s. Above
+that size the document reads nothing ahead for undo and redo, so an undo or a redo reads its drawing when it is asked (1.5 to
+2.1 s on that drawing, 4 to 5 s when it meets a full collection or a state still being packed, where an undo straight
+after the readings were done took 0.01 s); it packs the state on a quarter of
+the processors (one at least) at below-normal priority; and it saves each state into the buffer an earlier state was packed
+from, where the drawing still fits it, not into a new one of 801 MB. An `add_line` of that drawing then leaves 1.6 to 2.1
+CPU-seconds, 0.22 GB of allocation and no pause behind it, and the working set after five edits is 6.2 GB where it was 12 to
+13.8 GB. A drawing below 64 MB does as before. (`CadSnapshot` readings ahead for a reset still run, on the same few threads
+at low priority.)
+
+### How long the undo list is
+
+The undo list holds no more than 1 GB of packed drawings, however many steps that is: about ten edits of the drawing above
+(each step packs to about 100 MB), a thousand edits of one that packs to 1 MB. Past it the oldest steps are let go of, as UNDO
+Control One lets go of all but the last: `U` takes back the steps that are left, then says "Everything has been undone", and
+"Nothing to undo" after that, as at the beginning of the list. The step just made is always left to undo, a group (UNDO
+BEgin and End, or steps that join) is let go of whole or not at all, and the steps undone and waiting for a redo are never let
+go of. A drawing is counted once it is packed, so a step goes at the edit after the one that packed it. While the Block Editor
+or a reference edit is open nothing is let go of.
+
 After an undo or a redo `Database` is a [`DxfDatabase`](xref:GeometryHelper.Dxf.DxfDatabase) read from those bytes: a new
 one, or the one an undo or a redo left where it goes back to it unchanged. The circle that `FindEntity(handle)` gave before
 the undo is not the object it gives after, so keep handles, not entities, across a step. The

@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Runtime.ExceptionServices;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -38,7 +39,15 @@ namespace OpenCAD2D
     /// After every step, undo and redo, a worker thread reads ahead the drawings the next undo and the next redo go to, from
     /// those same bytes, and walks their entities once, so that an undo finds its drawing read and only the entities its step
     /// touched are drawn again. An undo asked before its drawing is read waits for it. An edit stops the readings still
-    /// running, so that it does not share the processor with them, and the drawings wanted after it are read then.
+    /// running, so that it does not share the processor with them, and the drawings wanted after it are read then. A drawing
+    /// of more than <see cref="LargeDrawingBytes"/> as text is too large for that: none is read ahead, an undo or a redo reads
+    /// its drawing when it is asked (2 s for the 801 MB text of a 58 MB DWG), and what is packed, and what a snapshot reads ahead
+    /// for its reset, is done on a quarter of the processors at low priority.
+    /// </para>
+    /// <para>
+    /// The undo list holds no more than <see cref="UndoBudgetBytes"/> of packed drawings: past it the oldest steps are let go of
+    /// (see <see cref="TrimUndoStates"/>), as UNDO Control One lets go of all but the last, and U says "Everything has been
+    /// undone" where the list now begins.
     /// </para>
     /// <para>
     /// A step that moves the view of a space, or changes a setting kept in the drawing (the snap and grid of a viewport,
@@ -1538,6 +1547,7 @@ namespace OpenCAD2D
             _position++;
             KeepDialogStep(step);
             LimitUndo();
+            TrimUndoStates();
             _realTimeStep = _realTime ? step : null;
             _realTimeViewStep = null;
             ReadAround();
@@ -1719,11 +1729,50 @@ namespace OpenCAD2D
         /// <summary>The drawing as it stands, saved now and compressed on a worker thread, for a step of the undo list.</summary>
         private KeptState Keep()
         {
-            MemoryStream raw = SaveBuffer();
-            Database.Save(raw);
+            // A large drawing is saved into the buffer an earlier state was packed from, once that is done with it, where the last
+            // save and a sixty-fourth fit: 801 MB allocated, and collected, at every edit of the maintainer's DWG is 0.8 GB of the
+            // 1.0 GB an edit allocates with nothing read ahead (0.22 GB with this).
+            byte[] spare = _savedLength > LargeDrawingLimit ? Interlocked.Exchange(ref _spare, null) : null;
+            MemoryStream raw = null;
+
+            if (spare != null && spare.Length >= _savedLength + (long)(_savedLength >> 6))
+            {
+                raw = new MemoryStream(spare, 0, spare.Length, true, true);
+                raw.SetLength(0);
+
+                try
+                {
+                    Database.Save(raw);
+                }
+                catch (NotSupportedException)
+                {
+                    // The drawing grew past the buffer, which cannot grow: saved again into one that can.
+                    raw = null;
+                }
+            }
+
+            if (raw == null)
+            {
+                raw = SaveBuffer();
+                Database.Save(raw);
+            }
+
             _savedLength = (int)raw.Length;
-            return new KeptState(raw.GetBuffer(), _savedLength, raw.Capacity);
+            bool large = _savedLength > LargeDrawingLimit;
+
+            if (!large)
+            {
+                Volatile.Write(ref _spare, null);
+            }
+
+            return new KeptState(raw.GetBuffer(), _savedLength, raw.Capacity, large, large ? Reuse : null);
         }
+
+        // The array the last state of a large drawing was saved into, packed now, for the next save; null for none.
+        private byte[] _spare;
+
+        /// <summary>Keeps the array of a state that is packed, for the next state to be saved into.</summary>
+        private void Reuse(byte[] array) => Volatile.Write(ref _spare, array);
 
         // The bytes of the drawing the last save for undo wrote: the next is about as long.
         private int _savedLength;
@@ -1749,6 +1798,23 @@ namespace OpenCAD2D
         // The longest array a stream can hold.
         private const int MaxSaveBuffer = 0x7FFFFFC7;
 
+        /// <summary>
+        /// The bytes of a drawing saved as text above which an edit costs less of the machine: no undo or redo is read ahead, what
+        /// is packed (and what a snapshot reads ahead) is done on a few threads of low priority (see <see cref="PackedDrawing"/>),
+        /// and the buffer a state was saved into is used again for the next. 64 MB is about 900 000 plain entities; the
+        /// maintainer's DWG of 10 699 model entities and 50 951 blocks is 801 MB as text.
+        /// </summary>
+        internal const int LargeDrawingBytes = 64 << 20;
+
+        /// <summary>The bytes of packed drawings the undo list may hold: the oldest steps are let go of past it (see <see cref="TrimUndoStates"/>); 1 GB is some ten steps of the 801 MB drawing, which packs to about 100 MB.</summary>
+        internal const long UndoBudgetBytes = 1L << 30;
+
+        /// <summary>Gets or sets the size above which a drawing is large (see <see cref="LargeDrawingBytes"/>); a test lowers it.</summary>
+        internal int LargeDrawingLimit { get; set; } = LargeDrawingBytes;
+
+        /// <summary>Gets or sets the bytes of packed drawings the undo list may hold (see <see cref="UndoBudgetBytes"/>); a test lowers it.</summary>
+        internal long UndoBudget { get; set; } = UndoBudgetBytes;
+
         /// <summary>The state kept for the newest step of the undo list; null where there is none.</summary>
         internal KeptState NewestKept => _states.Count == 0 ? null : _states[_states.Count - 1];
 
@@ -1760,11 +1826,21 @@ namespace OpenCAD2D
         {
             private readonly Task<PackedDrawing> _packing;
 
-            public KeptState(byte[] raw, int length, int capacity)
+            /// <param name="raw">The drawing saved.</param>
+            /// <param name="length">How many bytes of it are the drawing.</param>
+            /// <param name="capacity">How long the array is.</param>
+            /// <param name="background">Whether it is packed on a few threads of low priority, as a large drawing is.</param>
+            /// <param name="packed">Told the array once the drawing is packed from it, for another to be saved into it; null for none.</param>
+            public KeptState(byte[] raw, int length, int capacity, bool background, Action<byte[]> packed)
             {
                 Length = length;
                 Capacity = capacity;
-                _packing = Task.Run(() => PackedDrawing.Pack(raw, length));
+                _packing = Task.Run(() =>
+                {
+                    PackedDrawing drawing = PackedDrawing.Pack(raw, length, background);
+                    packed?.Invoke(raw);
+                    return drawing;
+                });
             }
 
             /// <summary>Gets how many bytes the drawing saved was.</summary>
@@ -1774,6 +1850,9 @@ namespace OpenCAD2D
             public int Capacity { get; }
 
             public PackedDrawing Bytes => _packing.GetAwaiter().GetResult();
+
+            /// <summary>Gets the bytes the drawing takes packed; nought while it is being packed.</summary>
+            public long PackedBytes => _packing.Status == TaskStatus.RanToCompletion ? _packing.Result.PackedLength : 0;
         }
 
         /// <summary>
@@ -1863,6 +1942,14 @@ namespace OpenCAD2D
             {
                 redo = null;
             }
+
+            // A drawing too large to read twice at every step is read at none: an undo or a redo reads its drawing when it is asked for.
+            if (shown != null && shown.Length > LargeDrawingLimit)
+            {
+                undo = null;
+                redo = null;
+            }
+
             ReadAhead[] older = { _readUndo, _readRedo };
             _readUndo = Matching(older, undo)
                 ?? (undo == null ? null : StartReading(undo, undo == leftState ? left : null));
@@ -1920,7 +2007,7 @@ namespace OpenCAD2D
 
         private ReadAhead StartReading(KeptState state, DxfDatabase left)
         {
-            var read = new ReadAhead(state, _byHandle?.Count ?? 0, left);
+            var read = new ReadAhead(state, _byHandle?.Count ?? 0, left, state.Length > LargeDrawingLimit);
             _reading = _reading.ContinueWith(
                 _ => read.Run(),
                 CancellationToken.None,
@@ -1944,11 +2031,15 @@ namespace OpenCAD2D
             // The drawing an undo or a redo left, read from these bytes and written to by nothing since; null for none.
             private DxfDatabase _left;
 
-            public ReadAhead(KeptState state, int size, DxfDatabase left)
+            // Whether the drawing is large: read on a thread of low priority, its bytes unpacked on a few threads of low priority.
+            private readonly bool _background;
+
+            public ReadAhead(KeptState state, int size, DxfDatabase left, bool background)
             {
                 State = state;
                 _size = size;
                 _left = left;
+                _background = background;
             }
 
             public KeptState State { get; }
@@ -1971,8 +2062,16 @@ namespace OpenCAD2D
             /// </summary>
             public void Run()
             {
+                Thread worker = Thread.CurrentThread;
+                ThreadPriority priority = worker.Priority;
+
                 try
                 {
+                    if (_background)
+                    {
+                        worker.Priority = ThreadPriority.BelowNormal;
+                    }
+
                     if (_dropped)
                     {
                         return;
@@ -1981,7 +2080,7 @@ namespace OpenCAD2D
                     _begun = true;
                     DxfDatabase left = _left;
                     _left = null;
-                    byte[] bytes = State.Bytes.Unpack();
+                    byte[] bytes = State.Bytes.Unpack(_background);
 
                     if (_dropped)
                     {
@@ -2034,6 +2133,11 @@ namespace OpenCAD2D
                 }
                 finally
                 {
+                    if (_background)
+                    {
+                        worker.Priority = priority;
+                    }
+
                     _done.SetResult(true);
                 }
             }
@@ -2602,14 +2706,77 @@ namespace OpenCAD2D
         {
             _pieces = pieces;
             _length = length;
+
+            foreach (byte[] piece in pieces)
+            {
+                PackedLength += piece.Length;
+            }
         }
 
-        /// <summary>Packs the first <paramref name="length"/> bytes of a buffer.</summary>
-        internal static PackedDrawing Pack(byte[] raw, int length)
+        /// <summary>Gets how many bytes the drawing takes packed.</summary>
+        internal long PackedLength { get; }
+
+        /// <summary>Runs <paramref name="body"/> for each piece of 0 to <paramref name="count"/> - 1.</summary>
+        /// <remarks>
+        /// In the background it is done by a quarter of the processors (one at least) on threads of below normal priority, so that
+        /// the 4 to 7 CPU-seconds the packing of the maintainer's 801 MB drawing took on 24 cores at every edit leave the window its
+        /// cores; the exception of a piece is thrown to the caller as it is.
+        /// </remarks>
+        internal static void ForEachPiece(int count, bool background, Action<int> body)
+        {
+            if (!background)
+            {
+                Parallel.For(0, count, body);
+                return;
+            }
+
+            int next = -1;
+            Exception failure = null;
+            var workers = new Thread[Math.Max(1, Math.Min(count, Environment.ProcessorCount / 4))];
+
+            for (int w = 0; w < workers.Length; w++)
+            {
+                workers[w] = new Thread(() =>
+                {
+                    try
+                    {
+                        int i;
+
+                        while (Volatile.Read(ref failure) == null && (i = Interlocked.Increment(ref next)) < count)
+                        {
+                            body(i);
+                        }
+                    }
+                    catch (Exception exception)
+                    {
+                        Interlocked.CompareExchange(ref failure, exception, null);
+                    }
+                })
+                {
+                    IsBackground = true,
+                    Priority = ThreadPriority.BelowNormal,
+                    Name = "OpenCAD2D undo",
+                };
+                workers[w].Start();
+            }
+
+            foreach (Thread worker in workers)
+            {
+                worker.Join();
+            }
+
+            if (failure != null)
+            {
+                ExceptionDispatchInfo.Capture(failure).Throw();
+            }
+        }
+
+        /// <summary>Packs the first <paramref name="length"/> bytes of a buffer, on a few threads of low priority where <paramref name="background"/>.</summary>
+        internal static PackedDrawing Pack(byte[] raw, int length, bool background = false)
         {
             var pieces = new byte[(length + Piece - 1) / Piece][];
 
-            Parallel.For(0, pieces.Length, i =>
+            ForEachPiece(pieces.Length, background, i =>
             {
                 int start = i * Piece;
                 var packed = new MemoryStream();
@@ -2625,12 +2792,12 @@ namespace OpenCAD2D
             return new PackedDrawing(pieces, length);
         }
 
-        /// <summary>The bytes packed, in an array of their length, which the drawing read from them holds as its own.</summary>
-        internal byte[] Unpack()
+        /// <summary>The bytes packed, in an array of their length, which the drawing read from them holds as its own; on a few threads of low priority where <paramref name="background"/>.</summary>
+        internal byte[] Unpack(bool background = false)
         {
             var raw = new byte[_length];
 
-            Parallel.For(0, _pieces.Length, i =>
+            ForEachPiece(_pieces.Length, background, i =>
             {
                 int at = i * Piece;
                 int end = Math.Min(at + Piece, _length);
