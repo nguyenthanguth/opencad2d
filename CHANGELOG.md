@@ -4,6 +4,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `MLINE` cancelled before making a multiline (Esc at the start or next-point prompt, or Enter after one point) in a drawing with no multiline style leaves the drawing unchanged and adds no undo step, and a finished `MLINE` adds `STANDARD` and the multiline in one undo step; it added `STANDARD` at the start of the command.
+- **FIXED.** `MLSTYLE` cancelled or closed with no change (Cancel or unchanged OK in the Multiline Style dialog, or Esc or `<exit>` in typed `MLSTYLE`) in a drawing with no multiline style leaves the drawing unchanged and adds no undo step; it added `STANDARD` before showing the dialog or prompt.
 - **NEW.** HELP and F1, as AutoCAD 2021's: HELP opens the guide in the browser, at the index of
   `https://nguyenthanguth.github.io/opencad2d/guides/presenter/`, and F1 does the same. While a command runs, F1 and the
   transparent `'HELP` open the page that tells about that command, and the command goes on with its prompt as it was: with
@@ -18,8 +20,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   the first words of the protocol, and `CadApplication.Features` gives them as a read-only list of words, empty for an app of an
   older version that sends none. A program or the MCP server that wants a newer operation looks for its word and uses the older
   requests where it is not there; the protocol stays at version 1, so an old client and a new app, or a new client and an old app,
-  go on working for what they share. The operations that follow add their
-  words. The MCP server keeps the list on its session.
+  go on working for what they share. The operations that follow add their words. The MCP server keeps the list on its
+  session.
 - **NEW.** Remote: objects and blocks are read without the blocks they place. `drawing.GetObjectsByHandle(handles)` (the request
   `objectsShallow`, 500 handles to a request, the call asks as many as the handles need) reads objects by handle with an INSERT's
   block held to its attribute definitions, and reads a viewport as any other object; the answer for one INSERT is 6 724 bytes
@@ -35,6 +37,13 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   500 from the app, and `get_attributes`, `insert_block_with_attributes` and `define_block` read the one block they name, no longer
   every block of the drawing with its objects. Against an app of an older version the tools read as before, and where that fails
   for the size of the answer they say that the app is older than the server and to update OpenCAD2D.
+- **FIXED.** A copy while another program holds the Windows clipboard says so, where it used to be given up without a word
+  (CUTCLIP even erased the objects). Copy in the text window (F2), Copy and Copy History of the command line menu, Copy Full File Path and Copy Hyperlink of the shortcut menus, Copy
+  MCP Config (MCPCONFIG) and Copy of the character map try again 5 times, 20 ms apart (under a quarter of a second), and where the
+  clipboard stays in use write "The clipboard is in use by another program: try again." on the command line (the character map
+  in its own message line) and copy nothing; MCPCONFIG no longer says "MCP config copied" then, and the character map no longer
+  says "Copied". CUTCLIP and COPYCLIP, which went on to erase the objects after a copy the clipboard had refused, now stop with
+  "The objects could not be copied to the Clipboard: The clipboard is in use by another program: try again." and keep them.
 - **NEW.** MCP: an agent reads the guide through the server itself, with no network. The guide (`docs/presenter/mcp.md`) is
   built into `OpenCAD2D.Mcp.exe`, so it is the guide of the version installed. The tool `help` with no topic lists the topics
   (`overview` and one for each of the 10 `##` headings: 11 topics), `help(topic="registering-it")` gives that section and no other, and an
