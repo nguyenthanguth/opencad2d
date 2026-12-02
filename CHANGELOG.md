@@ -17,6 +17,13 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   server into the core, so the hatch is the one the server makes from a file. A hatch that also has corners or a circle reads only the
   objects of the handles and asks the app which are in the layout, a page of 500 at a time; an app of an older version is worked as
   before.
+
+- **CHANGED.** MCP: `list_layers` and `list_blocks` answer a page, not a bare list: `{total, page, pageSize, pages, layers: [...]}` and
+  `{..., blocks: [...]}`, 500 rows a page unless `page_size` (1 to 500) says fewer, and take `page`, `filter` (an AutoCAD wild-card
+  pattern on the name, either case: `1F*`) and `sort` (`name`, or `entities` for blocks: the most first, equal counts by name). An
+  agent that read the list itself reads `layers` or `blocks`, and a plan that named `$ll[0].name` names `$ll.layers[0].name`. On a
+  drawing of 40 670 blocks `list_blocks` was a 3.5 MB reply; a page of 50 is about 4 KB, with `total` giving the 40 670.
+
 - **NEW.** Remote: entities are found, counted, grouped and paged in the app. `drawing.Find(request)` (the request `find`, announced as
   the feature `find`) takes a `CadRemoteFindRequest`: the filters of the MCP query tools (`Kinds`, `Layers`, `Colors`, `Linetypes`, a `Box`,
   `Handles`, `Like` with `Match`), `Rows` as `entities`, `texts` or `dimensions` (with `Styles`, `Contains`, `Types`), `GroupBy` kind,
@@ -25,6 +32,7 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   the page and the extents of the layout. The answer is as long for a drawing of 4 000 blocks as for one of 2 000. The rules are in the
   new `CadEntityQuery`, which the MCP server's file backend runs too. `drawing.GetBounds(layout, skip, take)` reads one page of the
   boxes of a layout, with `CadRemoteBounds.Total`; an older app that sends every row has the page cut by the call.
+
 - **FIXED.** MCP, attached to an app: `info`, `count_entities`, `aggregate`, `query_entities`, `get_texts`, `get_dimensions`, `select`,
   `select_similar`, the counts of `snapshot`, `reset` and `timings` and the `bounds` page no longer ask the app for every entity of the
   layout with every block they insert. On a drawing with about 10 000 entities in model space and nearly a million in its blocks they
@@ -32,6 +40,7 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   a reply of 834 to 3 258 bytes for a page of 5, once the app has drawn the layout (the first call that needs the boxes builds the
   display list: 12 seconds on a headless app, done already by the app's window), and the app's window is not held while they do.
   Against an app of an older version they work as before, by the same rules.
+
 - **FIXED.** Text Style (`STYLE`, Home › Annotation slide-out and Annotate › Text launcher), Dimension Style (`DIMSTYLE`, Home › Annotation slide-out and Annotate › Dimensions launcher), Point Style (`PTYPE`, Home › Utilities slide-out), Set Base Point (`BASE`, Home › Block and Insert › Block Definition slide-outs) and Match Properties (`MATCHPROP`, Home › Properties) now run transparently while a command waits at a non-text prompt (resuming the running command with its prompt and gathered selection intact), and start their command normally when idle, matching AutoCAD 2021's macros.
 
 - **FIXED.** `'UNITS` typed during a running command and Application menu › Drawing Utilities › Units now open the Drawing Units dialog over the running command when a window is attached and resume the command afterwards, while scripts, AutoLISP, program calls (Remote, MCP, tools) and hosts with no Units dialog keep `-UNITS`'s typed prompts.
@@ -46,14 +55,17 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   5.7 GB of allocation, and takes 0.02 s. An entity put on the new layer in the same commit is drawn as the layer says
   (colour, off); where a list was drawn from an entity that already named a layer of that name, which the table had no record
   of, every space is drawn again as before. A layer's colour, on/off, freeze and plot changes still draw what they change.
+
 - **FIXED.** An edit keeps the drawing for undo into a buffer made as long as the last one was and a thirty-second more, where
   it grew by doubling and copied the 800 MB text of the drawing above at each doubling: `add_line` on that drawing takes 0.10
   to 0.14 s on the UI thread where it took 0.17 to 0.32 s, `add_rectangle` 0.21 s where it took 0.31 to 0.41 s. The bytes kept
   are the same.
+
 - **FIXED.** The boxes of the entities of a space (MCP `bounds`, `CadSpatial.Bounds`) are made from the display list without
   the leaves and the R-tree, which only the overlap and free-space queries read and which are made when one asks: the
   `bounds` after an edit of the drawing above takes 0.10 to 0.17 s where it took 0.30 to 0.67 s (the R-tree was 60 percent
   of the index). The answers are the same, byte for byte.
+
 - **FIXED.** The picture of an OLE frame is read out of the frame once, where it was read again for every INSERT of a block that
   holds the frame and by every display builder: the first display of the drawing above takes 9.1 to 10.1 s where it took 11.3
   to 13.1 s, and a whole redraw after a layer's colour changed no longer reads them again.
@@ -63,6 +75,7 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   `plot_style`: `monochrome.ctb`, `grayscale.ctb`, another table, `none`) and white paper. A sheet whose viewport frames are on
   Defpoints shows the frames by default and not with `plot_preview`, and a preview with `monochrome.ctb` has no coloured pixel.
   New public members: `CadRenderOptions.PlotPreview` and `CadRenderOptions.PlotStyle`.
+
 - **FIXED.** A plot leaves out what a layer's Plot flag leaves out, as AutoCAD 2021's does (probed with accoreconsole and -PLOT to a
   PDF): PLOT, EXPORTPDF, PUBLISH and the MCP `plot_pdf` drew the line of a layer set to plot nothing, and a grey frame round every
   viewport placed on such a layer. An INSERT on a layer whose Plot is off plots nothing of its block, the entities of the block on
@@ -70,6 +83,7 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   PL, not the one on NP); Defpoints never plots, whatever its flag (AutoCAD refuses a drawing that gives it one of on); a layer of
   an external reference is read from the reference's own drawing where the drawing showing it has no record of it. A viewport on
   such a layer still shows its model space, only its frame is left out (new public member `DisplayViewport2.IsFrameNotPlotted`).
+
 - **NEW.** MCP `edit_viewport(handle, frame=, center=, scale=, freeze_layers=, thaw_layers=, locked=, layout=)` changes a viewport
   of a layout in place, in one undo step, where the only way was to erase the viewport and add it again. A `frame` stretches it as
   the grips and AutoCAD's STRETCH do: the scale kept and the model standing still on the sheet, so that trimming the right edge
@@ -77,6 +91,7 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   `scale` given in the same call win. A locked viewport keeps its view (`center` and `scale` are refused unless `locked` is false
   in the same call) while its frame and layers may change, as AutoCAD 2021 lets a locked viewport be stretched with its scale kept
   (the app's own grips refuse a locked viewport). Refused with `--read-only`.
+
 - **NEW.** MCP `plot_pdf` and `publish_pdf` take `plot_style`: `monochrome.ctb`, `grayscale.ctb`, another table of the drawing's
   plot style folder, or `none`, for that output only (the page setups and the drawing are not changed, nothing to undo,
   lineweights kept). A drawing with a red layer (colour 1) and a line of a direct colour 3 plotted with `monochrome.ctb` has
@@ -84,16 +99,23 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   every layer and still missed the direct colours. `publish_pdf` takes it for the whole call and for a sheet of its own; a
   name the drawing has not is refused with the names there are. New public member: the overload of `CadPlot.WritePdf` with
   `plotStyle`.
+
 - **FIXED.** Ribbon buttons that AutoCAD 2021 runs transparently no longer cancel the running command: View › Navigate (Extents, Window, Previous, Pan, Zoom In, Zoom Out) now run transparently inside the active command (or answer ZOOM's own prompt; Window, Previous, Zoom In and Zoom Out still end a text prompt such as TEXT's "Enter text:"), Quick Calculator, Tool Palettes and Design Center run transparently (`'QUICKCALC`, `'TOOLPALETTES`, `'ADCENTER`) while a command waits (toggling directly at a text prompt and running their normal command when idle), and View › Palettes › External References toggles without cancelling outside the Block Editor (refused inside the Block Editor).
+
 - **FIXED.** `IMAGEFRAME`, `XCLIPFRAME` and `WIPEOUTFRAME` now update live in the System Variables window when set with no prompt (through `Editor.SetVariable`, as Remote, MCP and plugins set them); the window kept the old value until another refresh, as their edits record a table change. Typed, by command and by undo they already updated.
+
 - **FIXED.** Angle and point system variables (`ANGBASE`, `SNAPANG`, `INSBASE`, `LIMMIN`, `LIMMAX`, `SNAPBASE`, `SNAPUNIT`, `GRIDUNIT`, and others) now fill the System Variables value box with full round-trip precision while keeping SETVAR's rounded text in the list column, so editing one coordinate or angle part no longer rounds the untouched parts.
 
 - **FIXED.** Ctrl+C, Ctrl+X and Ctrl+V in the MTEXT editor and Ctrl+C in the System Variables window now tell the user "The clipboard is in use by another program: try again." (on the command line and in the System Variables status line, respectively) when another program keeps the Windows clipboard, and a failed Ctrl+X in the MTEXT editor keeps the selected text instead of deleting it.
 
 - **FIXED.** `MLINE` cancelled before making a multiline (Esc at the start or next-point prompt, or Enter after one point) in a drawing with no multiline style leaves the drawing unchanged and adds no undo step, and a finished `MLINE` adds `STANDARD` and the multiline in one undo step; it added `STANDARD` at the start of the command.
+
 - **FIXED.** `MLSTYLE` cancelled or closed with no change (Cancel or unchanged OK in the Multiline Style dialog, or Esc or `<exit>` in typed `MLSTYLE`) in a drawing with no multiline style leaves the drawing unchanged and adds no undo step; it added `STANDARD` before showing the dialog or prompt.
+
 - **FIXED.** AutoLISP `entmod` of a linear, aligned, radius, diameter or jogged radius `DIMENSION` to a zero measurement (`14` equal to `13`, or chord point `15` on the centre `10`) returns the list, writes `0.0` to group `42` and draws the dimension reading `0` (`R0`, `%%c0`), as AutoCAD 2021 does; it gave `nil` and restored the old groups. An associative radius or diameter dimension put on its centre is let go of its circle so that it keeps reading 0 (AutoCAD 2021 keeps it tied); a SCALE of such a dimension alone, or an `entmod` to another radius, leaves it tied and fitted back to its circle, as before.
+
 - **FIXED.** AutoLISP `entmod` of a `DIMENSION` that shares its `*D` picture block with another dimension no longer leaves an empty orphan `*D` block in the block table when the edit is refused, and gives the edited dimension a populated `*D` block of its own without overwriting the shared picture when the edit succeeds.
+
 - **NEW.** HELP and F1, as AutoCAD 2021's: HELP opens the guide in the browser, at the index of
   `https://nguyenthanguth.github.io/opencad2d/guides/presenter/`, and F1 does the same. While a command runs, F1 and the
   transparent `'HELP` open the page that tells about that command, and the command goes on with its prompt as it was: with
@@ -104,12 +126,14 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   heading of their own, 326 open the table of the commands and 31, HELP among them, the index), and a test fails when a
   heading is renamed. HELP is the 397th command, and F1 the 26th default key; a settings file
   that lists the default keys it has seen gets F1 once, if no key of its own is bound to HELP.
+
 - **NEW.** Remote: the app lists what it can do. The `hello` answer carries `features`, one word for each ability added since
   the first words of the protocol, and `CadApplication.Features` gives them as a read-only list of words, empty for an app of an
   older version that sends none. A program or the MCP server that wants a newer operation looks for its word and uses the older
   requests where it is not there; the protocol stays at version 1, so an old client and a new app, or a new client and an old app,
   go on working for what they share. The words so far are `objectsShallow` and `block` (below) and `ignoreSelection` (the flag of
   the `command` request below); the operations that follow add theirs. The MCP server keeps the list on its session.
+
 - **NEW.** Remote: objects and blocks are read without the blocks they place. `drawing.GetObjectsByHandle(handles)` (the request
   `objectsShallow`, 500 handles to a request, the call asks as many as the handles need) reads objects by handle with each named
   block an INSERT places held to its attribute definitions, and reads a viewport as any other object; the answer for one INSERT is
@@ -124,6 +148,7 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   `CadRemoteBlockPage.Total`. The edit request `commit` takes a `shallow` member that leaves the blocks out of the objects it
   answers with, which the MCP server sets, and `stubs`, the blocks the client read as attribute definitions alone. The app announces
   the words `objectsShallow` and `block` in `Features`.
+
 - **FIXED.** MCP, attached to an app: `get_entity`, `list_properties`, `get_attributes`, `move`, `rotate`, `scale` and
   `set_properties` of an INSERT, and the answer of an edit, no longer carry the whole definition of its block and of the blocks it
   inserts, so a drawing whose INSERTs place large nested blocks no longer fails with an out-of-memory answer or one over the
@@ -131,6 +156,7 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   500 from the app, and `get_attributes`, `insert_block_with_attributes` and `define_block` read the one block they name, no longer
   every block of the drawing with its objects. Against an app of an older version the tools read as before, and where that fails
   for the size of the answer they say that the app is older than the server and to update OpenCAD2D.
+
 - **NEW.** Remote: the app draws, plots and copies its own drawing for a program outside it, so the drawing no longer has to
   cross the pipe for it. `CadRemoteDocument` gains `RenderPng`, `ExportSvg`, `PlotPdf`, `PublishPdf`, `SaveCopy`, `Audit`,
   `Timings` and `ExportToFile`, announced as the features `renderPng`, `exportSvg`, `plotPdf`, `publishPdf`, `saveCopy`, `audit`,
@@ -141,12 +167,15 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   for a drawing file too, so the app's picture of a 200 by 100 mm plate and the file's are the same pixels. `export` with a `path` writes the text to a
   `.json` file in the app, and the answer is the path and the bytes. A request that writes a file refuses the file of the drawing, in any
   spelling of its name (a short 8.3 name too), and the file of another drawing open in the app.
+
 - **CHANGED.** Remote: an `export` with no `path` answers a text of 64 MiB or less, counted in UTF-8 bytes; over that it is refused in
   words that name `path` (and `export_to_file` for the MCP server), where it was sent whatever its size up to the 512 MiB of the pipe.
   A reply with a picture is held to 64 MiB too.
+
 - **FIXED.** `audit` of a drawing no longer erases an entity: `DxfDatabase.Audit(false)` of GeometryHelper erased an entity with a
   coordinate that is not a number (`NaN`) from the drawing it audited, with no undo step, though it fixes nothing. It does so only with
   fix true now (GeometryHelper `0642bbec`), so the MCP `audit` and the Remote `Audit()`, which check the app's own drawing, leave it as it is.
+
 - **NEW.** MCP: `render_png`, `plot_pdf`, `publish_pdf`, `export_svg`, `save_as`, `dump_drawing`, `compare_drawings`, `audit`,
   `export_to_file` and the `render` and `regen` of `timings` work on the app's own drawing and send no copy of it, where they asked the
   app for the whole drawing before (the `database` request, 765 to 892 MB on the 55 MB DWG of the large-drawing report, over what the
@@ -156,6 +185,7 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   version, or a host that cannot draw, is asked for the copy as before, and a copy too large for the pipe now ends with "This app is
   older than the MCP server: update OpenCAD2D to use this tool on a large drawing." The app's window does not answer for as long as the
   app takes to draw. `timings` in an app times `regen` and `render` in the app, the request and the picture not in the time.
+
 - **FIXED.** MCP: `copy` works on a drawing attached to the app, where it failed with `The command did not take the objects.
   The command line said: Command: COPY | 1 found | ...` whether it was given one handle or three. The typed COPY took the object the
   user had selected in the app (PICKFIRST) as its objects, waited at the base point and refused the handles; with `COPYMODE` 1 it
@@ -169,10 +199,12 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   that, those tools refuse while something is selected (`Deselect the objects selected in the app (Esc), or update the app.`);
   `offset`, `fillet`, `chamfer`, `break_at` and `lengthen` never took the selection and are typed as before. `copy` also works
   on a viewport and on an object of a layout that is not the one shown.
+
 - **NEW.** Remote: `drawing.Copy(objects, displacements)` copies objects once for each displacement in one commit (one undo step,
   `REMOTE`) and gives the copies, those of the first displacement first. The `command` request takes `ignoreSelection: true`, which
   starts the command typed with none of the user's selection implied and leaves that selection as it was; the app announces it as
   the feature `ignoreSelection`.
+
 - **FIXED.** A copy while another program holds the Windows clipboard says so, where it used to be given up without a word
   (CUTCLIP even erased the objects). Copy in the text window (F2), Copy and Copy History of the command line menu, Copy Full File Path and Copy Hyperlink of the shortcut menus, Copy
   MCP Config (MCPCONFIG) and Copy of the character map try again 5 times, 20 ms apart (under a quarter of a second), and where the
@@ -180,18 +212,22 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   in its own message line) and copy nothing; MCPCONFIG no longer says "MCP config copied" then, and the character map no longer
   says "Copied". CUTCLIP and COPYCLIP, which went on to erase the objects after a copy the clipboard had refused, now stop with
   "The objects could not be copied to the Clipboard: The clipboard is in use by another program: try again." and keep them.
+
 - **NEW.** MCP: an agent reads the guide through the server itself, with no network. The guide (`docs/presenter/mcp.md`) is
   built into `OpenCAD2D.Mcp.exe`, so it is the guide of the version installed. The tool `help` with no topic lists the topics
   (`overview` and one for each of the 10 `##` headings: 11 topics), `help(topic="registering-it")` gives that section and no other, and an
   unknown topic is refused with the list of ids. It needs no drawing and a `--read-only` server runs it. The same text is the
   resource `opencad2d://guide` and one `opencad2d://guide/<id>` for each topic, and the server's instructions point at both.
+
 - **NEW.** `MCP_README.md` beside `OpenCAD2D.Mcp.exe`, in the setup and in the build output of the server: what the server is,
   its five arguments, two `mcpServers` blocks (`--attach` for the running app, `--file` for a drawing), the Copy MCP Config
   button, the `help` tool and the link to the guide on the web. `check-mcp-publish.py` fails a publish folder without it.
+
 - **FIXED.** Explorer could show two `plan.bak` rows and no `plan.dwg` after a second save, until it was refreshed with F5; the
   files on the disk were right. A save still puts the new file in place in one step and keeps the old one as the .bak, and
   now tells the Windows shell that the folder changed, so an Explorer window beside the drawing shows `plan.dwg` and
   `plan.bak` at once. A machine where the shell cannot be told saves as before.
+
 - **FIXED.** Esc during MLEADER in a drawing with no multileader style no longer adds Standard or leaves an undo step.
 
 ## 2.3.0 (2026-12-02)

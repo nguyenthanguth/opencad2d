@@ -214,7 +214,7 @@ namespace OpenCAD2D.Mcp.UnitTest
 
             JsonNode overlaps = await bench.Call("overlaps");
             Assert.True((int)overlaps["total"] == 0, overlaps.ToJsonString());
-            Assert.Contains((JsonArray)await bench.Call("list_blocks"), b => (string)b["name"] == "TAG");
+            Assert.Contains((await bench.Call("list_blocks"))["blocks"].AsArray(), b => (string)b["name"] == "TAG");
 
             // The sheet: A3 in millimetres, a title block with its words, two viewports at 1:10 and 1:5.
             await bench.Call("create_layout", ("name", "Sheet1"), ("paper", "ISO A3"));

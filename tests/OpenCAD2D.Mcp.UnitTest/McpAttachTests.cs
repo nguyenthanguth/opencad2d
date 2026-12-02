@@ -275,7 +275,7 @@ namespace OpenCAD2D.Mcp.UnitTest
             );
 
             Assert.Equal("Steel", (string)made["name"]);
-            JsonNode layers = await harness.CallAsync("list_layers");
+            JsonNode layers = (await harness.CallAsync("list_layers"))["layers"];
             JsonNode steel = layers.AsArray().Single(l => (string)l["name"] == "Steel");
             Assert.Equal(3, (int)steel["color"]);
             Assert.Equal(50, (int)steel["lineWeight"]);
@@ -283,7 +283,7 @@ namespace OpenCAD2D.Mcp.UnitTest
             Assert.Contains("already exists", await harness.FailAsync("add_layer", ("name", "STEEL")));
 
             await harness.CallAsync("undo");
-            JsonNode after = await harness.CallAsync("list_layers");
+            JsonNode after = (await harness.CallAsync("list_layers"))["layers"];
             Assert.DoesNotContain(after.AsArray(), l => (string)l["name"] == "Steel");
         }
 

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
+using System.Text.RegularExpressions;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -150,27 +151,48 @@ namespace OpenCAD2D.Mcp
             OpenWorld = false
         )]
         [Description(
-            "The layers of the drawing, by name: colour index, linetype, lineweight and the on, frozen, locked and plot switches."
+            "The layers of the drawing, by name: colour index, linetype, lineweight and the on, frozen, locked and plot switches. Paged: a page is 500 layers unless page_size says less; total is the number of layers that match, whatever the page."
         )]
-        public IReadOnlyList<LayerInfo> ListLayers() =>
-            _session.Run("list_layers", false, drawing => (IReadOnlyList<LayerInfo>)
-                    drawing
-                        .Layers()
-                        .OrderBy(l => l.Name, StringComparer.OrdinalIgnoreCase)
-                        .ThenBy(l => l.Name, StringComparer.Ordinal)
-                        .Select(l => new LayerInfo
-                        {
-                            Name = l.Name,
-                            Color = l.Color,
-                            Linetype = l.Linetype,
-                            LineWeight = l.LineWeight,
-                            On = l.IsOn,
-                            Frozen = l.IsFrozen,
-                            Locked = l.IsLocked,
-                            Plottable = l.IsPlottable,
-                            Description = l.Description,
-                        })
-                        .ToList());
+        public LayersResult ListLayers(
+            [Description("The page, numbered from 1.")] int page = 1,
+            [Description("The rows of a page, 1 to 500.")] int page_size = MostPageSize,
+            [Description(
+                "Keep the layers whose name matches this pattern, either case: * is any run of characters, ? one character, # a digit, a comma between patterns any of them, as AutoCAD's wild cards (WALL*,DOOR?). Every layer where left out."
+            )]
+                string filter = null,
+            [Description("The order: \"name\" (without regard to case; the only one layers have).")] string sort = null
+        ) => _session.Run("list_layers", false, drawing =>
+            {
+                CheckPage(page, page_size);
+                SortOf(sort, false);
+                Regex wanted = NameFilter(filter);
+                var result = new LayersResult();
+                result.Layers = Page(
+                        drawing
+                            .Layers()
+                            .Where(l => Passes(wanted, l.Name))
+                            .OrderBy(l => l.Name, StringComparer.OrdinalIgnoreCase)
+                            .ThenBy(l => l.Name, StringComparer.Ordinal)
+                            .ToList(),
+                        page,
+                        page_size,
+                        result
+                    )
+                    .Select(l => new LayerInfo
+                    {
+                        Name = l.Name,
+                        Color = l.Color,
+                        Linetype = l.Linetype,
+                        LineWeight = l.LineWeight,
+                        On = l.IsOn,
+                        Frozen = l.IsFrozen,
+                        Locked = l.IsLocked,
+                        Plottable = l.IsPlottable,
+                        Description = l.Description,
+                    })
+                    .ToList();
+                return result;
+            });
 
         [McpServerTool(
             Name = "list_text_styles",
@@ -241,10 +263,37 @@ namespace OpenCAD2D.Mcp
             OpenWorld = false
         )]
         [Description(
-            "The blocks of the drawing that add_insert can place, by name, with the number of entities in each (anonymous blocks, layouts, dimension pictures, external references and xref|block records are left out)."
+            "The blocks of the drawing that add_insert can place, by name, with the number of entities in each (anonymous blocks, layouts, dimension pictures, external references and xref|block records are left out). Paged: a page is 500 blocks unless page_size says less; total is the number of blocks that match, whatever the page."
         )]
-        public IReadOnlyList<BlockInfo> ListBlocks() =>
-            _session.Run("list_blocks", false, drawing => Q(drawing).BlockInfos());
+        public BlocksResult ListBlocks(
+            [Description("The page, numbered from 1.")] int page = 1,
+            [Description("The rows of a page, 1 to 500.")] int page_size = MostPageSize,
+            [Description(
+                "Keep the blocks whose name matches this pattern, either case: * is any run of characters, ? one character, # a digit, a comma between patterns any of them, as AutoCAD's wild cards (1F*,WALL?). Every block where left out."
+            )]
+                string filter = null,
+            [Description(
+                "The order: \"name\" (without regard to case, the default) or \"entities\" (the most entities first, equal counts by name)."
+            )]
+                string sort = null
+        ) => _session.Run("list_blocks", false, drawing =>
+            {
+                CheckPage(page, page_size);
+                bool byEntities = SortOf(sort, true);
+                Regex wanted = NameFilter(filter);
+                IEnumerable<BlockInfo> rows = Q(drawing).BlockInfos().Where(b => Passes(wanted, b.Name));
+                IOrderedEnumerable<BlockInfo> ordered = byEntities
+                    ? rows.OrderByDescending(b => b.Entities).ThenBy(b => b.Name, StringComparer.OrdinalIgnoreCase)
+                    : rows.OrderBy(b => b.Name, StringComparer.OrdinalIgnoreCase);
+                var result = new BlocksResult();
+                result.Blocks = Page(
+                    ordered.ThenBy(b => b.Name, StringComparer.Ordinal).ToList(),
+                    page,
+                    page_size,
+                    result
+                );
+                return result;
+            });
 
         [McpServerTool(
             Name = "query_entities",
@@ -473,6 +522,56 @@ namespace OpenCAD2D.Mcp
                 EntityDescriber.R(boxes[4 * row + 3]),
             };
 
+        /// <summary>
+        /// Reads the <c>sort</c> of a list tool: "name" (or nothing) is false, "entities" is true where the list has a count to
+        /// sort by; any other word is refused with the words that are allowed.
+        /// </summary>
+        private static bool SortOf(string sort, bool hasEntities)
+        {
+            string word = string.IsNullOrWhiteSpace(sort) ? "name" : sort.Trim();
+
+            if (string.Equals(word, "name", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            if (hasEntities && string.Equals(word, "entities", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            throw new ArgumentException(
+                hasEntities ? "sort is \"name\" or \"entities\"." : "sort is \"name\": layers have no other order."
+            );
+        }
+
+        /// <summary>The wild-card pattern of a <c>filter</c> argument as AutoCAD matches names, either case; null for none.</summary>
+        private static Regex NameFilter(string filter)
+        {
+            if (string.IsNullOrEmpty(filter))
+            {
+                return null;
+            }
+
+            Regex pattern = CadWildcard.ToRegex(filter, true, true);
+            return new Regex(pattern.ToString(), pattern.Options, TimeSpan.FromSeconds(1));
+        }
+
+        /// <summary>Whether a name passes the <c>filter</c> pattern; a pattern that takes over a second on one name is refused.</summary>
+        private static bool Passes(Regex wanted, string name)
+        {
+            try
+            {
+                return wanted == null || wanted.IsMatch(name ?? string.Empty);
+            }
+            catch (RegexMatchTimeoutException)
+            {
+                throw new ArgumentException(
+                    "The filter takes too long to match: use fewer * in each comma-separated pattern."
+                );
+            }
+        }
+
         /// <summary>Takes a page of a list and fills the numbers of the page into the answer.</summary>
         private static List<T> Page<T>(IReadOnlyList<T> all, int page, int pageSize, PagedResult result)
         {
@@ -481,7 +580,7 @@ namespace OpenCAD2D.Mcp
             result.Page = page;
             result.PageSize = pageSize;
             result.Pages = (all.Count + pageSize - 1) / pageSize;
-            return all.Skip((page - 1) * pageSize).Take(pageSize).ToList();
+            return all.Skip((int)Math.Min((long)(page - 1) * pageSize, int.MaxValue)).Take(pageSize).ToList();
         }
 
         /// <summary>Refuses a page that is not numbered from 1 or a page size that is not from 1 to the most.</summary>

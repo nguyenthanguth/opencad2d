@@ -87,7 +87,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
         handle, viewports included); add_hatch(handles) builds the hatch in the app from those handles. Check: a test
         that fails when any MCP tool calls GetDatabase attached (except an explicit export of the whole drawing),
         add_hatch by handle on the generated drawing under 2 s.
-  - [ ] (running, mcp/L4-lists = spec package P8) L4 list_blocks and list_layers take page, page_size, filter (wildcard on the name), sort ("name" | "entities"),
+  - [x] (MERGED, P8: 3.5 MB list -> pages; a slow filter refused after 1 s) L4 list_blocks and list_layers take page, page_size, filter (wildcard on the name), sort ("name" | "entities"),
         and say the total. Check: 40 670 blocks listed 50 at a time; filter "1F*"; sort stable with a full tie-break.
   - [x] (MERGED f5ac0aff: fix/E1-copy, copy 12.0 s -> 0.96 s on the real DWG; stretch/trim/extend ignore the user's selection) E1 copy attached fails ("The command did not take the objects... Copy mode = Multiple", "1 found" for 3
         handles): fix the tool (prefer the Remote edit API, as move/rotate/scale, over typing COPY). Check: copy of 1
