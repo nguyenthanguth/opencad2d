@@ -1369,37 +1369,40 @@ namespace OpenCAD2D.Wpf
 
             if (_current == null)
             {
-                if (line.Trim().Length > 0)
+                string trimmed = line.Trim();
+
+                if (trimmed.Length > 0)
                 {
-                    Say("Command: " + line.Trim().ToUpperInvariant());
+                    Say("Command: " + trimmed.ToUpperInvariant());
+                    string command = WithoutCommandPrefixes(trimmed);
 
                     // NEW and QNEW need no drawing open: they make one, NEW from the template chosen in Select Template.
-                    if (string.Equals(line.Trim(), "NEW", StringComparison.OrdinalIgnoreCase))
+                    if (command == "NEW")
                     {
                         NewDrawingChoosingTemplate();
                     }
-                    else if (string.Equals(line.Trim(), "QNEW", StringComparison.OrdinalIgnoreCase))
+                    else if (command == "QNEW")
                     {
                         NewDrawing();
                     }
-                    else if (string.Equals(line.Trim(), "RIBBON", StringComparison.OrdinalIgnoreCase))
+                    else if (command == "RIBBON")
                     {
                         // RIBBON and RIBBONCLOSE need no drawing either: the ribbon is the window's.
                         IsRibbonShown = true;
                     }
-                    else if (string.Equals(line.Trim(), "RIBBONCLOSE", StringComparison.OrdinalIgnoreCase))
+                    else if (command == "RIBBONCLOSE")
                     {
                         IsRibbonShown = false;
                     }
-                    else if (RunWindowCommandWithoutDocument(line.Trim()))
+                    else if (RunWindowCommandWithoutDocument(trimmed))
                     {
                         // QUIT, COMMANDLINE, HIDEPALETTES and the like are the window's too, and need no drawing.
                     }
-                    else if (RunPgpR32CommandWithoutDocument(line.Trim()))
+                    else if (RunPgpR32CommandWithoutDocument(trimmed))
                     {
                         // So are OPEN, RECOVER, DRAWINGRECOVERY, NEWSHEETSET, OPENSHEETSET and the quick views.
                     }
-                    else if (!_extensions.Any(e => e.TryRunWithoutDocument(line.Trim())))
+                    else if (!_extensions.Any(e => e.TryRunWithoutDocument(trimmed)))
                     {
                         Say("No drawing is open: Ctrl+O opens a DXF.");
                     }
