@@ -78,11 +78,24 @@ namespace OpenCAD2D.Mcp
                 request,
                 Layout(layout),
                 entities.Select(e => new CadQueryItem(e.Handle, e.Entity)).ToList(),
-                () => Layers().ToDictionary(l => l.Name, l => l.Color, StringComparer.OrdinalIgnoreCase),
+                () => LayerColors(),
                 () => Table(Bounds(layout)),
                 handles => Table(BoundsOf(handles)),
                 like
             );
+        }
+
+        /// <summary>The colour index of each layer by name; where two layers have one name the last wins, as the file's reading has it.</summary>
+        private Dictionary<string, int> LayerColors()
+        {
+            var colors = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (LayerRow layer in Layers())
+            {
+                colors[layer.Name] = layer.Color;
+            }
+
+            return colors;
         }
 
         private static CadBoundsTable Table(BoxRows rows) => new CadBoundsTable(rows.Handles, rows.Boxes);

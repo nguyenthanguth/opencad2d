@@ -232,6 +232,53 @@ namespace OpenCAD2D.Mcp.UnitTest
         }
 
         [Fact]
+        public async Task An_older_app_that_sends_every_bounds_row_has_its_page_cut_by_the_client()
+        {
+            using TestApp app = TestApp.Start();
+            string path = Save(TestFolder.Make("find-old-bounds"), BigDrawingSpec.Small);
+            await app.OpenAsync(path);
+            using AppProxy proxy = AppProxy.Start(app, false, true);
+            await using McpHarness attached = await Attach(proxy.Folder);
+            await using McpHarness file = await McpHarness.StartAsync(new McpOptions { File = path });
+
+            foreach ((int page, int size) in new[] { (1, 5), (2, 17), (3, 40), (500, 50) })
+            {
+                JsonNode fromFile = await file.CallAsync("bounds", ("page", page), ("page_size", size));
+                JsonNode fromApp = await attached.CallAsync("bounds", ("page", page), ("page_size", size));
+
+                Assert.Equal(fromFile.ToJsonString(), fromApp.ToJsonString());
+            }
+
+            Assert.Equal(4, proxy.Count("bounds"));
+        }
+
+        [Fact]
+        public async Task A_file_with_more_than_10000_layers_pages_its_groups_and_the_app_refuses_that_many()
+        {
+            BigDrawingSpec spec = BigDrawingSpec.Small;
+            spec.ModelEntities = 10001;
+            spec.Layers = 10001;
+            string path = Save(TestFolder.Make("find-groups"), spec);
+            await using McpHarness file = await McpHarness.StartAsync(new McpOptions { File = path });
+
+            JsonNode second = await file.CallAsync(
+                "count_entities",
+                ("group_by", "layer"),
+                ("page", 2),
+                ("page_size", 500)
+            );
+
+            Assert.True((int)second["total"] > 10000);
+            Assert.Equal(500, second["groups"].AsArray().Count);
+
+            using TestApp app = TestApp.Start();
+            await app.OpenAsync(path);
+            await using McpHarness attached = await Attach(app.Folder);
+
+            Assert.Contains("10 000 groups", await attached.FailAsync("count_entities", ("group_by", "layer")));
+        }
+
+        [Fact]
         public async Task An_older_app_that_cannot_send_a_layout_the_pipe_takes_is_told_to_update()
         {
             using TestApp app = TestApp.Start();

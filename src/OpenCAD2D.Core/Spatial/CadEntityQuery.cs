@@ -141,9 +141,14 @@ namespace OpenCAD2D
         /// <summary>Runs a request on the layout of a document.</summary>
         /// <param name="document">The drawing.</param>
         /// <param name="request">What to find.</param>
+        /// <param name="mostGroups">The most groups the answer may hold, more refused; no limit where left out (the app's <c>find</c> sets <see cref="MostGroups"/>).</param>
         /// <returns>The count, the groups and the page, with the objects the document holds.</returns>
         /// <exception cref="ArgumentException">Thrown for a request that cannot be answered, or a layout or an entity the drawing has not.</exception>
-        public static CadRemoteFindResult Find(CadDocument document, CadRemoteFindRequest request)
+        public static CadRemoteFindResult Find(
+            CadDocument document,
+            CadRemoteFindRequest request,
+            int mostGroups = int.MaxValue
+        )
         {
             Check(request);
             DxfEntity like = null;
@@ -186,7 +191,8 @@ namespace OpenCAD2D
                 () => LayerColors(document.Database),
                 () => CadSpatial.Bounds(document, space),
                 handles => CadSpatial.Bounds(document, handles),
-                like
+                like,
+                mostGroups
             );
         }
 
@@ -201,6 +207,7 @@ namespace OpenCAD2D
         /// <param name="spaceBoxes">The boxes of everything the layout draws.</param>
         /// <param name="boxesOf">The boxes of some handles.</param>
         /// <param name="like">The entity the rows must be like, where the request has <see cref="CadRemoteFindRequest.Like"/>.</param>
+        /// <param name="mostGroups">The most groups the answer may hold, more refused; no limit where left out.</param>
         public static CadRemoteFindResult Run(
             CadRemoteFindRequest request,
             string layout,
@@ -208,7 +215,8 @@ namespace OpenCAD2D
             Func<IReadOnlyDictionary<string, int>> layerColors,
             Func<CadBoundsTable> spaceBoxes,
             Func<IReadOnlyList<string>, CadBoundsTable> boxesOf,
-            DxfEntity like
+            DxfEntity like,
+            int mostGroups = int.MaxValue
         )
         {
             Check(request);
@@ -296,7 +304,7 @@ namespace OpenCAD2D
                     {
                         if (!groups.TryGetValue(key, out Tally tally))
                         {
-                            if (groups.Count >= MostGroups)
+                            if (groups.Count >= mostGroups)
                             {
                                 throw new ArgumentException(
                                     "The rows fall into more than 10 000 groups: narrow them with a filter, or group by something else."
@@ -544,7 +552,8 @@ namespace OpenCAD2D
 
             if (aNumber && bNumber)
             {
-                return x.CompareTo(y);
+                int byValue = x.CompareTo(y);
+                return byValue != 0 ? byValue : string.CompareOrdinal(a, b);
             }
 
             if (aNumber != bNumber)

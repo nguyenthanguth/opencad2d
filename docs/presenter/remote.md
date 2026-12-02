@@ -342,7 +342,7 @@ millimetre), each left null to let everything through, and `Handles` to look at 
 and `Measure` (`length` or `area`) adds up the groups' lengths or areas: each group gives its count, how many rows had no such
 measure, and the sum, least and greatest. `Like` (the handle of an entity) with `Match` keeps the rows that are the same as it in
 kind, layer, colour, linetype, text style or block, in the layout the entity is in; `Selectable` leaves out a layout's own viewport
-as selecting everything does; `WithExtents` adds the box everything of the layout takes as drawn. At most 10 000 groups come back,
+as selecting everything does; `WithExtents` adds the box everything of the layout takes as drawn. The app answers at most 10 000 groups,
 and a request for more is refused in words that say to narrow it.
 
 The answer is as long for a drawing of 2 000 blocks as for one of 4 000, and no longer for one of 10 000 entities in model space and
@@ -354,7 +354,7 @@ builds it first, which on a headless app and a drawing of 2.3 million display it
 
 `drawing.GetBounds(layout, skip, take)` gives one page of the rows `GetBounds(layout)` gives, in the same order, with
 `CadRemoteBounds.Total` the number of rows the layout has; the app cuts the page, so a page of five rows is a few hundred bytes whatever the layout holds.
-Against an app that does not announce `find` the call asks for every row and cuts the page itself.
+An older app ignores `skip` and `take` and answers every row, with no `total`: the call sees that and cuts the page itself, so the result is the same.
 
 The word is `find` in `app.Features`; an older app refuses the request, and the MCP server's tools then read the layout the way
 they did and run the same rules on it, adding to a failure for the size of the answer that the app is older than the server.

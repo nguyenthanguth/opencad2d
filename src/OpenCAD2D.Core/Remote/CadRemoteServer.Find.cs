@@ -23,7 +23,7 @@ namespace OpenCAD2D
 
             try
             {
-                result = CadEntityQuery.Find(document, find);
+                result = CadEntityQuery.Find(document, find, CadEntityQuery.MostGroups);
             }
             catch (ArgumentException ex)
             {

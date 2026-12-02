@@ -319,7 +319,11 @@ namespace OpenCAD2D.Mcp
 
                 // The layout's rows are asked a page at a time: the app sends the page, not every box.
                 CheckPage(page, page_size);
-                BoxRows paged = drawing.BoundsPage(Layout(drawing, layout), (page - 1) * page_size, page_size);
+                BoxRows paged = drawing.BoundsPage(
+                    Layout(drawing, layout),
+                    (int)Math.Min((long)(page - 1) * page_size, int.MaxValue),
+                    page_size
+                );
                 Paged(result, paged.Total, page, page_size);
                 result.Rows = Enumerable
                     .Range(0, paged.Handles.Length)
@@ -399,11 +403,6 @@ namespace OpenCAD2D.Mcp
                 );
         }
 
-        private static HashSet<string> Set(string[] names) =>
-            names == null || names.Length == 0
-                ? null
-                : new HashSet<string>(names.Select(n => n.Trim()), StringComparer.OrdinalIgnoreCase);
-
         private static List<string> Upper(string[] kinds) => kinds.Select(k => k.Trim().ToUpperInvariant()).ToList();
 
         private static List<string> Handles(string[] handles)
@@ -473,29 +472,6 @@ namespace OpenCAD2D.Mcp
                 EntityDescriber.R(boxes[4 * row + 2]),
                 EntityDescriber.R(boxes[4 * row + 3]),
             };
-
-        private static double[] Extents(BoxRows rows)
-        {
-            if (rows.Handles.Length == 0)
-            {
-                return null;
-            }
-
-            DisplayBox all = Row(rows.Boxes, 0);
-
-            for (int i = 1; i < rows.Handles.Length; i++)
-            {
-                all = all.Union(Row(rows.Boxes, i));
-            }
-
-            return new[]
-            {
-                EntityDescriber.R(all.MinX),
-                EntityDescriber.R(all.MinY),
-                EntityDescriber.R(all.MaxX),
-                EntityDescriber.R(all.MaxY),
-            };
-        }
 
         /// <summary>Takes a page of a list and fills the numbers of the page into the answer.</summary>
         private static List<T> Page<T>(IReadOnlyList<T> all, int page, int pageSize, PagedResult result)
