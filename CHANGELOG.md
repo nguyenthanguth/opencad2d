@@ -29,8 +29,15 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   not saved included, and nothing in it changes: no undo step, not modified, the file never written. A host with a window (the app, the
   test server) draws through the new `ICadRemoteOutput`, and a host that leaves it out refuses a picture, an SVG or a plot with
   "This OpenCAD2D cannot draw from outside". The pictures are made by one new class, `CadOutputJobs`, which the MCP server uses
-  for a drawing file too, so the app's picture of a 200 by 100 mm plate and the file's are the same pixels. An answer holds at most
-  64 MiB: a picture or an `export` text that large is refused in words, and `export` with a `path` writes the text to a file in the app.
+  for a drawing file too, so the app's picture of a 200 by 100 mm plate and the file's are the same pixels. `export` with a `path` writes the text to a
+  `.json` file in the app, and the answer is the path and the bytes. A request that writes a file refuses the file of the drawing, in any
+  spelling of its name (a short 8.3 name too), and the file of another drawing open in the app.
+- **CHANGED.** Remote: an `export` with no `path` answers a text of 64 MiB or less, counted in UTF-8 bytes; over that it is refused in
+  words that name `path` (and `export_to_file` for the MCP server), where it was sent whatever its size up to the 512 MiB of the pipe.
+  A reply with a picture is held to 64 MiB too.
+- **FIXED.** `audit` of a drawing no longer erases an entity: `DxfDatabase.Audit(false)` of GeometryHelper erased an entity with a
+  coordinate that is not a number (`NaN`) from the drawing it audited, with no undo step, though it fixes nothing. It does so only with
+  fix true now (GeometryHelper `0642bbec`), so the MCP `audit` and the Remote `Audit()`, which check the app's own drawing, leave it as it is.
 - **NEW.** MCP: `render_png`, `plot_pdf`, `publish_pdf`, `export_svg`, `save_as`, `dump_drawing`, `compare_drawings`, `audit`,
   `export_to_file` and the `render` and `regen` of `timings` work on the app's own drawing and send no copy of it, where they asked the
   app for the whole drawing before (the `database` request, 765 to 892 MB on the 55 MB DWG of the large-drawing report, over what the

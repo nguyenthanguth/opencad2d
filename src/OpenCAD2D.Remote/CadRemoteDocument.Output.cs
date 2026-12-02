@@ -7,7 +7,7 @@ namespace OpenCAD2D.Remote
     /// <summary>
     /// Pictures, plots and copies the app makes of the drawing as it stands and writes to a file or sends back as a picture, so that
     /// the drawing itself never crosses the pipe. Each needs the feature of its name in <see cref="CadApplication.Features"/>
-    /// (<c>renderPng</c>, <c>plotPdf</c>, <c>publishPdf</c>, <c>exportSvg</c>, <c>saveCopy</c>, <c>audit</c>, <c>timings</c>); an
+    /// (<c>renderPng</c>, <c>plotPdf</c>, <c>publishPdf</c>, <c>exportSvg</c>, <c>saveCopy</c>, <c>audit</c>, <c>timings</c>, and <c>exportPath</c> for <see cref="ExportToFile"/>); an
     /// older app refuses the request, and so does a host that has no drawing of its own.
     /// </summary>
     public sealed partial class CadRemoteDocument
@@ -190,15 +190,37 @@ namespace OpenCAD2D.Remote
             bool overwrite
         )
         {
+            if (what == null)
+            {
+                throw new ArgumentNullException(nameof(what));
+            }
+
+            if (path == null)
+            {
+                throw new ArgumentNullException(nameof(path));
+            }
+
+            // An app that does not know the member would build the whole text and send it: it is not asked.
+            if (!_app.Features.Contains("exportPath"))
+            {
+                throw new CadRemoteException(
+                    "This app is of a version that does not write an export to a file: update OpenCAD2D, or read the text with ExportJson or ExportGraph."
+                );
+            }
+
             JsonObject answer = Ask(RemoteOps.Export, request =>
                 request
-                    .Set("what", what ?? throw new ArgumentNullException(nameof(what)))
+                    .Set("what", what)
                     .Set("layout", layout)
                     .Set("tolerance", tolerance)
-                    .Set("path", path ?? throw new ArgumentNullException(nameof(path)))
+                    .Set("path", path)
                     .Set("overwrite", overwrite)
             );
-            return new CadRemoteFileResult(answer.GetString("path"), answer.GetLong("bytes"));
+            string written = answer.GetString("path");
+
+            return written == null
+                ? throw new CadRemoteException("The app did not write the file: its answer has no path.")
+                : new CadRemoteFileResult(written, answer.GetLong("bytes"));
         }
 
         private static JsonObject SetRender(JsonObject request, CadRemoteRenderRequest render) =>

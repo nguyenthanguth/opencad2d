@@ -4,6 +4,8 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
 using GeometryHelper.Dxf;
 using OpenCAD2D.Remote;
 
@@ -56,8 +58,15 @@ namespace OpenCAD2D
 
         private JsonObject ExportSvg(CadDocument document, JsonObject request)
         {
-            ICadRemoteOutput output = OutputOf();
             CadRemoteRenderRequest render = RenderOf(request);
+
+            if (!string.IsNullOrEmpty(render.Layout))
+            {
+                SpaceNamed(document, render.Layout);
+            }
+
+            ICadRemoteOutput output = OutputOf();
+
             string full = OutputTarget(document, request, ".svg", true);
             Output(document, () =>
             {
@@ -69,8 +78,8 @@ namespace OpenCAD2D
 
         private JsonObject PlotPdf(CadDocument document, JsonObject request)
         {
-            ICadRemoteOutput output = OutputOf();
             CadRemotePlotRequest plot = PlotOf(document, request, null);
+            ICadRemoteOutput output = OutputOf();
             string full = OutputTarget(document, request, ".pdf", true);
             CadPlotPage page = Output(document, () => output.PlotPdf(document, full, plot));
             return PlottedAnswer(full, new[] { plot }, new[] { page });
@@ -78,8 +87,6 @@ namespace OpenCAD2D
 
         private JsonObject PublishPdf(CadDocument document, JsonObject request)
         {
-            ICadRemoteOutput output = OutputOf();
-
             if (!(request.Get("sheets") is JsonArray given) || given.Count == 0 || given.Count > MostPublishedSheets)
             {
                 throw new Refusal(
@@ -101,6 +108,8 @@ namespace OpenCAD2D
                     )
                 );
             }
+
+            ICadRemoteOutput output = OutputOf();
 
             // The folder is made by the job once every sheet is planned: a publish that is refused leaves none.
             string full = OutputTarget(document, request, ".pdf", false);
@@ -196,8 +205,9 @@ namespace OpenCAD2D
 
             if (what == "regen")
             {
+                // REGEN is the window's own work, not output: the layouts a viewport maximized are left as they are.
                 CadEditor editor = EditorOf(document, false);
-                once = () => editor.Regen();
+                once = editor.Regen;
             }
             else
             {
@@ -215,11 +225,20 @@ namespace OpenCAD2D
             for (long run = 0; run < runs; run++)
             {
                 var watch = Stopwatch.StartNew();
-                Output(document, () =>
+
+                if (what == "regen")
                 {
                     once();
-                    return 0;
-                });
+                }
+                else
+                {
+                    Output(document, () =>
+                    {
+                        once();
+                        return 0;
+                    });
+                }
+
                 watch.Stop();
                 times.Add(Math.Round(watch.Elapsed.TotalMilliseconds, 2));
             }
@@ -256,7 +275,7 @@ namespace OpenCAD2D
         /// drawing's own file and not a file that is there unless <c>overwrite</c> says so. The folder is made where it is not there
         /// and <paramref name="makeFolder"/>.
         /// </summary>
-        private static string OutputTarget(CadDocument document, JsonObject request, string extension, bool makeFolder)
+        private string OutputTarget(CadDocument document, JsonObject request, string extension, bool makeFolder)
         {
             string path = TextMember(request, "path");
 
@@ -279,9 +298,15 @@ namespace OpenCAD2D
                 throw new Refusal("The file is " + extension + ", not " + Path.GetExtension(full) + ": " + full + ".");
             }
 
+            string wanted = LongPath(full);
+
             if (
                 document.HasFile
-                && string.Equals(Path.GetFullPath(document.FileName), full, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(
+                    LongPath(Path.GetFullPath(document.FileName)),
+                    wanted,
+                    StringComparison.OrdinalIgnoreCase
+                )
             )
             {
                 throw new Refusal(
@@ -289,6 +314,29 @@ namespace OpenCAD2D
                         + full
                         + ": no request but save writes it. Give another path."
                 );
+            }
+
+            // The file of another drawing open in the app is no more to be overwritten than this one's: the app would hold a drawing its file no longer is.
+            foreach (CadDocument other in _host.Documents)
+            {
+                if (
+                    !ReferenceEquals(other, document)
+                    && other.HasFile
+                    && string.Equals(
+                        LongPath(Path.GetFullPath(other.FileName)),
+                        wanted,
+                        StringComparison.OrdinalIgnoreCase
+                    )
+                )
+                {
+                    throw new Refusal(
+                        "That is the file of the drawing "
+                            + other.Title
+                            + ", open in the app, "
+                            + full
+                            + ": give another path."
+                    );
+                }
             }
 
             if (File.Exists(full) && !request.GetBool("overwrite"))
@@ -304,6 +352,38 @@ namespace OpenCAD2D
             }
 
             return full;
+        }
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, EntryPoint = "GetLongPathNameW", SetLastError = true)]
+        private static extern uint GetLongPathName(string shortPath, StringBuilder longPath, uint size);
+
+        /// <summary>
+        /// A full path with the short (8.3) names of the part that exists written out, so that two names of one file compare
+        /// equal; what does not exist yet is kept as it is.
+        /// </summary>
+        private static string LongPath(string full)
+        {
+            string rest = string.Empty;
+            string head = full;
+
+            while (head != null && !File.Exists(head) && !Directory.Exists(head))
+            {
+                string name = Path.GetFileName(head);
+                rest = rest.Length == 0 ? name : name + Path.DirectorySeparatorChar + rest;
+                head = Path.GetDirectoryName(head);
+            }
+
+            if (head == null)
+            {
+                return full;
+            }
+
+            var longHead = new StringBuilder(1024);
+            string expanded =
+                GetLongPathName(head, longHead, (uint)longHead.Capacity) is uint n && n > 0 && n < longHead.Capacity
+                    ? longHead.ToString()
+                    : head;
+            return rest.Length == 0 ? expanded : Path.Combine(expanded, rest);
         }
 
         /// <summary>A picture's request: the layout, the part, the size, the ground and the level of detail of small text.</summary>
@@ -344,7 +424,7 @@ namespace OpenCAD2D
                     );
             }
 
-            return new CadRemotePlotRequest
+            var plot = new CadRemotePlotRequest
             {
                 Layout = layout,
                 Box = BoxMember(request),
@@ -352,6 +432,33 @@ namespace OpenCAD2D
                 Scale = TextMember(request, "scale"),
                 Fit = request.GetBool("fit"),
             };
+
+            // What the plotter would refuse is refused here, naming the sheet, before the host or a file is asked.
+            try
+            {
+                if (plot.Scale != null && plot.Fit)
+                {
+                    throw new ArgumentException(
+                        "Give a scale or fit, not both: a scale is how big the drawing is plotted."
+                    );
+                }
+
+                if (plot.Paper != null)
+                {
+                    CadLayouts.Paper(plot.Paper);
+                }
+
+                if (plot.Scale != null)
+                {
+                    CadLayouts.ParseScale(plot.Scale, out _, out _);
+                }
+            }
+            catch (ArgumentException exception)
+            {
+                throw new Refusal((place ?? string.Empty) + exception.Message.Split('\n')[0].TrimEnd('\r'));
+            }
+
+            return plot;
         }
 
         /// <summary>The part of a space a request names, <c>box</c> as four numbers; null where it has none.</summary>

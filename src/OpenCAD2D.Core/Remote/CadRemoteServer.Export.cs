@@ -13,7 +13,7 @@ namespace OpenCAD2D
         /// With a <c>path</c> the app writes the text to that .json file as UTF-8 and answers its <c>path</c> and <c>bytes</c> instead, so that a
         /// text of any size never crosses the pipe; with none, a text over 64 MiB is refused with the sentence that says so.
         /// </summary>
-        private static JsonObject Export(CadDocument document, JsonObject request)
+        private JsonObject Export(CadDocument document, JsonObject request)
         {
             string what = TextMember(request, "what");
             string layout = TextMember(request, "layout");
@@ -25,7 +25,7 @@ namespace OpenCAD2D
 
             double tolerance = NumberMember(request, "tolerance", 0.001);
             double cap = NumberMember(request, "maxEdges", int.MaxValue);
-            string file = TextMember(request, "path") == null ? null : OutputTarget(document, request, ".json", true);
+            string file = TextMember(request, "path") == null ? null : OutputTarget(document, request, ".json", false);
 
             try
             {
@@ -46,21 +46,27 @@ namespace OpenCAD2D
 
                 if (file != null)
                 {
+                    // The folder is made once the text is built: an export that is refused leaves none.
+                    Directory.CreateDirectory(Path.GetDirectoryName(file));
                     var encoding = new UTF8Encoding(false);
                     File.WriteAllText(file, text, encoding);
                     return new JsonObject().Set("path", file).Set("bytes", (long)encoding.GetByteCount(text));
                 }
 
-                if (text.Length > MostReplyBytes)
+                // UTF-8 bytes, which is what crosses the pipe (before the JSON quotes it): a text of 64 MiB or less in characters
+                // may be over it in bytes, so it is the bytes that are counted.
+                long size = text.Length > MostReplyBytes / 3 ? Encoding.UTF8.GetByteCount(text) : text.Length;
+
+                if (size > MostReplyBytes)
                 {
                     throw new Refusal(
                         "The export is "
-                            + (text.Length / (1024 * 1024)).ToString(System.Globalization.CultureInfo.InvariantCulture)
-                            + " MiB, over the "
+                            + (size / (1024 * 1024)).ToString(System.Globalization.CultureInfo.InvariantCulture)
+                            + " MiB of UTF-8 text, over the "
                             + (MostReplyBytes / (1024 * 1024)).ToString(
                                 System.Globalization.CultureInfo.InvariantCulture
                             )
-                            + " MiB a reply holds: give a path and the app writes the file."
+                            + " MiB a reply holds: give a path, and the app writes the file (the MCP tool for it is export_to_file)."
                     );
                 }
 
