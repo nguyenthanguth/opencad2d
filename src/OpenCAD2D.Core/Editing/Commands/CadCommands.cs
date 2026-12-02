@@ -29,6 +29,7 @@ namespace OpenCAD2D
             AddCopyModesTo(registry);
             AddSelectSimilarTo(registry);
             AddTextWindowTo(registry);
+            AddHelpTo(registry);
             registry.Add(new CadCommand("ERASE", Erase, true));
             registry.Add(new CadCommand("SELECT", SelectObjectsOnly, true));
             registry.Add(new CadCommand("OOPS", Oops));

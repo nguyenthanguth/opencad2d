@@ -19,7 +19,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
   help). N: .reports/opencad2d-mcp-feedback-v2.3.md (2.3.0 tested in Antigravity, --attach). Agents: coder H1 + H5,
   coder H2 + H3, coder N1-N3; each a worktree, a reviewer pass, full check, merge. Every public change updates its
   guide and CHANGELOG (## Unreleased).
-  - [ ] (ui/H1 bb644588; review: M1 M2 L1-L5 being fixed) H1 HELP command and F1, as AutoCAD 2021: HELP (also 'HELP transparent, and F1) opens the guide in the browser
+  - [x] (MERGED ui/H1, review fixed 564ee69b, full check green but one keyboard-state test that passed alone) H1 HELP command and F1, as AutoCAD 2021: HELP (also 'HELP transparent, and F1) opens the guide in the browser
         (https://nguyenthanguth.github.io/opencad2d/guides/presenter/index.html); F1 or 'HELP while a command runs
         opens the guide page that documents that command when one is known (a map command -> page#anchor built from
         docs/presenter/*.md headings, else the index). No new button (a "?" button is new UI: design first, later).
@@ -102,12 +102,18 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
         entities) what holds the memory (display lists of every block definition built up front, tessellation,
         undo copies, the DXF text of GetDatabase); build block display lists lazily (only blocks inserted or shown).
         Check: working set before/after on the generated drawing, open time, regen time, pictures unchanged.
-  - [ ] C1 TextWindow.CopyLines: COMException 0x800401D0 OpenClipboard Failed reached crash.log when another program
+  - [ ] (running, fix/C1-clipboard) C1 TextWindow.CopyLines: COMException 0x800401D0 OpenClipboard Failed reached crash.log when another program
         held the clipboard: retry briefly, then tell the user, never crash (find every Clipboard call in Wpf and treat
         them the same). Check: a test with a clipboard seam that throws COMException. (Candidate for 2.4.0.)
+- GEMINI tasks (the maintainer, 2026-12-02: Gemini in Antigravity works beside the lead). Protocol: the lead makes a
+  worktree .claude/worktrees/gemini-<task> on branch gemini/<task> and a prompt .reports/gemini/<task>/PROMPT.md that the
+  maintainer pastes into Antigravity; Gemini commits on its branch only and writes .reports/gemini/<task>/HANDBACK.md
+  last; the lead watches for it, reviews, merges main in, runs the full check and merges (fixes asked in REVIEW.md).
+  - [ ] (Gemini done 4adc44cb, lead review OK, full check running) gemini/mleader-esc: MLEADER Esc at the landing prompt leaves a style-only undo step (U1 leftover).
+  - [ ] (running, Gemini) gemini/esc-audit: MLINE/MLSTYLE make Standard before the first prompt; audit of the draw commands for steps left on Esc/Cancel.
 - PLAN P + B (the maintainer, 2026-12-02: .reports/command-preview, .reports/save-format-file). Queued: started when a
   coder slot of Plan H + N frees (cap 3 working agents).
-  - [ ] (running, ui/P1) P1 Command previews as AutoCAD 2021 (branch ui/P1, coder). Cause found: the drag ghost (src/OpenCAD2D.Wpf/
+  - [ ] (ui/P1 17b88c8e; review: HIGH far-from-origin INSERT ghost + 6 more being fixed) P1 Command previews as AutoCAD 2021 (branch ui/P1, coder). Cause found: the drag ghost (src/OpenCAD2D.Wpf/
         Controls/CadGhost.cs ~442) draws a TEXT/MTEXT as its bounding box, so MOVE and COPY drag magenta boxes where
         AutoCAD drags the words (app.png vs cad.png). Audit every preview against AutoCAD 2021 (accoreconsole cannot
         show drags: AutoCAD's help for DRAGMODE / COMMANDPREVIEW / DRAGP1, the GUI with our PID only if needed):

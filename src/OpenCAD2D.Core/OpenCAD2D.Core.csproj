@@ -18,6 +18,7 @@
         <EmbeddedResource Include="Text\english-words.txt.gz" LogicalName="OpenCAD2D.english-words.txt.gz" />
         <EmbeddedResource Include="Fonts\opencad2d.glyphs.txt" LogicalName="OpenCAD2D.opencad2d.glyphs.txt" />
         <None Remove="Fonts\opencad2d.glyphs.txt" />
+        <EmbeddedResource Include="Editing\help-pages.txt" LogicalName="OpenCAD2D.help-pages.txt" />
         <EmbeddedResource
             Include="..\..\docs\schemas\opencad2d-drawing-v1.schema.json"
             LogicalName="OpenCAD2D.opencad2d-drawing-v1.schema.json"

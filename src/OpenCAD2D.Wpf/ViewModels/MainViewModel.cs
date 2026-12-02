@@ -2653,6 +2653,9 @@ namespace OpenCAD2D.Wpf
                 case "TEXTSCR":
                     OnTextWindowRequested(e);
                     break;
+                case "HELP":
+                    OnHelpRequested(e);
+                    break;
                 case "GRAPHSCR":
                     OnGraphScreenRequested(e);
                     break;
