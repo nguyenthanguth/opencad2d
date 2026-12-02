@@ -40,9 +40,9 @@ namespace OpenCAD2D
     /// those same bytes, and walks their entities once, so that an undo finds its drawing read and only the entities its step
     /// touched are drawn again. An undo asked before its drawing is read waits for it. An edit stops the readings still
     /// running, so that it does not share the processor with them, and the drawings wanted after it are read then. A drawing
-    /// of more than <see cref="LargeDrawingBytes"/> as text is too large for that: none is read ahead, an undo or a redo reads
-    /// its drawing when it is asked (2 s for the 801 MB text of a 58 MB DWG), and what is packed, and what a snapshot reads ahead
-    /// for its reset, is done on a quarter of the processors at low priority.
+    /// of more than <see cref="LargeDrawingBytes"/> as text is too large to read twice: only the drawing the next undo goes
+    /// to is read ahead, a redo reads its drawing when it is asked (2 s for the 801 MB text of a 58 MB DWG), and what is
+    /// packed or read ahead is done at low priority, the packing one state at a time on a quarter of the processors.
     /// </para>
     /// <para>
     /// The undo list holds no more than <see cref="UndoBudgetBytes"/> of packed drawings: past it the oldest steps are let go of
@@ -1799,12 +1799,13 @@ namespace OpenCAD2D
         private const int MaxSaveBuffer = 0x7FFFFFC7;
 
         /// <summary>
-        /// The bytes of a drawing saved as text above which an edit costs less of the machine: no undo or redo is read ahead, what
-        /// is packed (and what a snapshot reads ahead) is done on a few threads of low priority (see <see cref="PackedDrawing"/>),
-        /// and the buffer a state was saved into is used again for the next. 64 MB is about 900 000 plain entities; the
-        /// maintainer's DWG of 10 699 model entities and 50 951 blocks is 801 MB as text.
+        /// The bytes of a drawing saved as text above which an edit costs less of the machine: no redo is read ahead, what is
+        /// packed or read ahead is done at low priority, the packing one state at a time on a few threads (see
+        /// <see cref="PackedDrawing"/>), and the buffer a state was saved into is used again for the next. 256 MB is some three
+        /// million plain entities (a drawing of 1 000 000 is 77 MB, and does as it always did); the maintainer's DWG of 10 699
+        /// model entities and 50 951 blocks is 801 MB as text.
         /// </summary>
-        internal const int LargeDrawingBytes = 64 << 20;
+        internal const int LargeDrawingBytes = 256 << 20;
 
         /// <summary>The bytes of packed drawings the undo list may hold: the oldest steps are let go of past it (see <see cref="TrimUndoStates"/>); 1 GB is some ten steps of the 801 MB drawing, which packs to about 100 MB.</summary>
         internal const long UndoBudgetBytes = 1L << 30;
@@ -1835,12 +1836,13 @@ namespace OpenCAD2D
             {
                 Length = length;
                 Capacity = capacity;
-                _packing = Task.Run(() =>
+                Func<PackedDrawing> pack = () =>
                 {
                     PackedDrawing drawing = PackedDrawing.Pack(raw, length, background);
                     packed?.Invoke(raw);
                     return drawing;
-                });
+                };
+                _packing = background ? PackedDrawing.InTurn(pack) : Task.Run(pack);
             }
 
             /// <summary>Gets how many bytes the drawing saved was.</summary>
@@ -1943,10 +1945,10 @@ namespace OpenCAD2D
                 redo = null;
             }
 
-            // A drawing too large to read twice at every step is read at none: an undo or a redo reads its drawing when it is asked for.
+            // A drawing too large to read twice at every step: the undo side alone, which is asked for far more than a redo. The
+            // size of the drawing shown decides, so a small drawing shown with a large one to undo to still reads both.
             if (shown != null && shown.Length > LargeDrawingLimit)
             {
-                undo = null;
                 redo = null;
             }
 
@@ -2715,6 +2717,29 @@ namespace OpenCAD2D
 
         /// <summary>Gets how many bytes the drawing takes packed.</summary>
         internal long PackedLength { get; }
+
+        private static readonly object TurnLock = new object();
+        private static Task _turn = Task.FromResult(0);
+
+        /// <summary>
+        /// Runs the packing of a large drawing after the packings of large drawings asked before it, one at a time in the whole
+        /// process, so that ten edits in a row on the maintainer's DWG queue ten packings of 801 MB where they ran at once on
+        /// 66 more threads and 14 GB. A drawing queued holds its array until its turn, as it held it while it was packed.
+        /// </summary>
+        internal static Task<PackedDrawing> InTurn(Func<PackedDrawing> pack)
+        {
+            lock (TurnLock)
+            {
+                Task<PackedDrawing> task = _turn.ContinueWith(
+                    _ => pack(),
+                    CancellationToken.None,
+                    TaskContinuationOptions.None,
+                    TaskScheduler.Default
+                );
+                _turn = task;
+                return task;
+            }
+        }
 
         /// <summary>Runs <paramref name="body"/> for each piece of 0 to <paramref name="count"/> - 1.</summary>
         /// <remarks>

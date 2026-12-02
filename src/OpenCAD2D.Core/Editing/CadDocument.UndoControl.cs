@@ -202,7 +202,9 @@ namespace OpenCAD2D
                 return;
             }
 
-            for (int i = _undoLimit; i < oldest; i++)
+            // Every drawing below the cut goes, those below an older limit a reference edit set too (they are kept under All as
+            // they always were, and DropKeptStates stops at the first place let go of): the places let go of are always a run from 0.
+            for (int i = oldest - 1; i >= 0 && _states[i] != null; i--)
             {
                 _states[i] = null;
             }

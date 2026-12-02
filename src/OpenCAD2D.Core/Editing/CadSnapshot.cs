@@ -5,6 +5,9 @@ namespace OpenCAD2D
     /// with <see cref="CadDocument.Reset"/>: for a program that runs an episode of edits on a drawing, many times over, from the
     /// same start (training a model, trying layouts) and cannot afford to read the file again. A snapshot holds the drawing
     /// compressed (a drawing of 10 000 entities, about 0.2 MB) while it is kept, and may be reset to as often as wanted.
+    /// Where the undo list no longer holds the point of the snapshot, because the steps made since went past the budget of the
+    /// list (<see cref="CadDocument.UndoBudgetBytes"/>, 1 GB of packed drawings) and the oldest were let go of, a reset reads
+    /// the drawing back from the snapshot's own bytes, the slower reset, and the undo list starts afresh.
     /// </summary>
     public sealed class CadSnapshot
     {

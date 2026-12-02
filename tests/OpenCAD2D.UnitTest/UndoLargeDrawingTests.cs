@@ -66,7 +66,7 @@ namespace OpenCAD2D.UnitTest
         // ----- a drawing over the size: no redo read ahead -----
 
         [Fact]
-        public void ADrawingOverTheSize_ReadsNeitherTheUndoNorTheRedoAhead()
+        public void ADrawingOverTheSize_ReadsTheUndoAhead_AndNoRedo()
         {
             CadDocument document = Large();
             AddCircle(document, 10);
@@ -75,7 +75,7 @@ namespace OpenCAD2D.UnitTest
             Assert.True(document.Undo());
             WaitForReadAhead(document);
 
-            Assert.Null(Field(document, "_readUndo"));
+            Assert.NotNull(Field(document, "_readUndo"));
             Assert.Null(Field(document, "_readRedo"));
         }
 
@@ -158,14 +158,14 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = Large();
             AddCircleAndPack(document, 10);
             AddCircleAndPack(document, 20);
-            AddCircleAndPack(document, 30);
+            CadDocument.KeptState third = AddCircleAndPack(document, 30);
             byte[] before = Saved(document);
 
             Assert.True(
                 document
                     .ApplyEdit("LINES", null, s =>
                     {
-                        for (int i = 0; i < 400; i++)
+                        for (int i = 0; i < 1500; i++)
                         {
                             s.Append(
                                 s.Document.ModelSpace,
@@ -176,7 +176,11 @@ namespace OpenCAD2D.UnitTest
                     .Succeeded
             );
             byte[] after = Saved(document);
-            Assert.True(after.Length > before.Length + 20000);
+
+            // The array used again holds the length of the last save and 64 KB: 1 500 lines are more, so the save began in it, ran
+            // out, and was made again into a buffer that grows, which is not that array.
+            Assert.True(after.Length > third.Capacity, after.Length + " bytes against a buffer of " + third.Capacity);
+            Assert.NotEqual(third.Capacity, document.NewestKept.Capacity);
             Assert.True(after.SequenceEqual(document.NewestKept.Bytes.Unpack()));
 
             Assert.True(document.Undo());
@@ -241,6 +245,51 @@ namespace OpenCAD2D.UnitTest
             Assert.True(raw.SequenceEqual(packed.Unpack(true)));
             Assert.True(raw.SequenceEqual(packed.Unpack()));
             Assert.True(raw.SequenceEqual(PackedDrawing.Pack(raw, raw.Length).Unpack(true)));
+        }
+
+        [Fact]
+        public void LargePackingsOfAProcess_RunOneAtATime_InTheOrderAsked()
+        {
+            int running = 0;
+            int most = 0;
+            var order = new List<int>();
+            var tasks = new List<Task<PackedDrawing>>();
+
+            for (int i = 0; i < 8; i++)
+            {
+                int number = i;
+                tasks.Add(
+                    PackedDrawing.InTurn(() =>
+                    {
+                        int now = Interlocked.Increment(ref running);
+                        most = Math.Max(most, now);
+                        Thread.Sleep(20);
+                        order.Add(number);
+                        Interlocked.Decrement(ref running);
+
+                        if (number == 3)
+                        {
+                            throw new InvalidDataException("a packing that fails");
+                        }
+
+                        return PackedDrawing.Pack(new byte[10], 10);
+                    })
+                );
+            }
+
+            Assert.Throws<AggregateException>(() => Task.WaitAll(tasks.ToArray()));
+            Assert.Equal(1, most);
+            Assert.Equal(Enumerable.Range(0, 8), order);
+            Assert.True(tasks[3].IsFaulted);
+            Assert.True(tasks[4].Result.PackedLength > 0, "the packing after the one that failed still runs");
+        }
+
+        [Fact]
+        public void TheSizeOfALargeDrawing_IsOverTheMillionEntitiesOfTheSpeedTests()
+        {
+            // 1 000 000 entities are 77 MB as text and keep the readings ahead and the numbers the guide gives for them.
+            Assert.True(CadDocument.LargeDrawingBytes > 100 << 20);
+            Assert.Equal(CadDocument.LargeDrawingBytes, Plan().LargeDrawingLimit);
         }
 
         // ----- the budget of packed bytes -----
@@ -310,6 +359,56 @@ namespace OpenCAD2D.UnitTest
             Run(session, "REDO");
             Assert.Equal("CIRCLE", session.History.Last());
             Assert.True(document.CanUndo);
+        }
+
+        [Fact]
+        public void ASnapshotWhosePointTheBudgetLetGo_IsResetToFromItsOwnBytes_TheUndoListStartingAfresh()
+        {
+            CadDocument document = Plan();
+            document.UndoBudget = 0;
+            AddCircleAndPack(document, 10);
+            CadSnapshot snapshot = document.TakeSnapshot();
+            byte[] expected = Saved(document);
+
+            for (int i = 0; i < 3; i++)
+            {
+                AddCircleAndPack(document, 100 + i);
+            }
+
+            Assert.Equal(3, document.UndoLimit);
+            document.Reset(snapshot);
+
+            Assert.True(expected.SequenceEqual(Saved(document)));
+            Assert.Equal(0, document.UndoLimit);
+            Assert.False(document.CanUndo);
+
+            // Where the list holds the point, as it does with no budget, the steps before it stay to undo.
+            CadDocument kept = Plan();
+            AddCircleAndPack(kept, 10);
+            CadSnapshot point = kept.TakeSnapshot();
+            AddCircleAndPack(kept, 100);
+            kept.Reset(point);
+            Assert.True(kept.CanUndo);
+        }
+
+        [Fact]
+        public void TheDrawingsBelowALimitAReferenceEditSet_AreLetGoOfWithTheRestWhenTheBudgetCuts()
+        {
+            CadDocument document = Plan();
+
+            for (int i = 0; i < 6; i++)
+            {
+                AddCircleAndPack(document, 10 * (i + 1));
+            }
+
+            // What REFCLOSE leaves under UNDO Control All: a limit with the drawings below it still kept.
+            typeof(CadDocument)
+                .GetField("_undoLimit", BindingFlags.NonPublic | BindingFlags.Instance)
+                .SetValue(document, 2);
+            document.UndoBudget = 0;
+            AddCircleAndPack(document, 70);
+
+            Assert.Equal(2, document.KeptStateCount);
         }
 
         [Fact]
