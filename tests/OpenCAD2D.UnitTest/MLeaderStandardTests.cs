@@ -215,5 +215,92 @@ namespace OpenCAD2D.UnitTest
             );
             AssertReopens(document);
         }
+
+        [Fact]
+        public void EscAtTheLandingPrompt_LeavesNoStyleAndNoUndoStep()
+        {
+            CadDocument document = Blank();
+            string start = document.Database.ToText();
+            CadCommandSession session = Session(document);
+
+            Run(session, "MLEADER", P(0, 0));
+            Assert.StartsWith("Specify leader landing location", session.PromptText);
+            Assert.NotEmpty(session.Prompt.Preview.Items(P(30, 20)));
+            Run(session, Esc);
+
+            Assert.False(session.IsRunning);
+            Assert.Empty(CadMLeaderStyleEditor.Styles(document.Database));
+            Assert.Empty(All<DxfEntity>(document.ModelSpace));
+            Assert.False(document.CanUndo);
+            Assert.Null(document.NextUndo);
+            Assert.Equal(start, document.Database.ToText());
+
+            CadDocument styled = BlankWithMLeaderStyle();
+            Assert.True(CadMLeaderStyleEditor.Add(styled, "Notes", "Standard").Succeeded);
+            CadUndoStep before = styled.NextUndo;
+            CadMLeaderStyleSettings standardBefore = CadMLeaderStyleSettings.Of(
+                CadMLeaderStyleEditor.Find(styled.Database, "Standard")
+            );
+            CadMLeaderStyleSettings notesBefore = CadMLeaderStyleSettings.Of(
+                CadMLeaderStyleEditor.Find(styled.Database, "Notes")
+            );
+
+            Run(Session(styled), "MLEADER", P(0, 0), Esc);
+
+            Assert.Equal(new[] { "Notes", "Standard" }, CadMLeaderStyleEditor.Styles(styled.Database));
+            Assert.True(
+                standardBefore.SameAs(
+                    CadMLeaderStyleSettings.Of(CadMLeaderStyleEditor.Find(styled.Database, "Standard"))
+                )
+            );
+            Assert.True(
+                notesBefore.SameAs(CadMLeaderStyleSettings.Of(CadMLeaderStyleEditor.Find(styled.Database, "Notes")))
+            );
+            Assert.Empty(All<DxfEntity>(styled.ModelSpace));
+            Assert.Same(before, styled.NextUndo);
+        }
+
+        [Fact]
+        public void EscAtTheTextPrompt_LeavesNoStyleAndNoUndoStep()
+        {
+            CadDocument document = Blank();
+            string start = document.Database.ToText();
+            CadCommandSession session = Session(document);
+
+            Run(session, "MLEADER", P(0, 0), P(30, 20));
+            Assert.Equal("Enter text:", session.PromptText);
+            Run(session, Esc);
+
+            Assert.False(session.IsRunning);
+            Assert.Empty(CadMLeaderStyleEditor.Styles(document.Database));
+            Assert.Empty(All<DxfEntity>(document.ModelSpace));
+            Assert.False(document.CanUndo);
+            Assert.Null(document.NextUndo);
+            Assert.Equal(start, document.Database.ToText());
+        }
+
+        [Fact]
+        public void AFinishedMLeader_MakesOneUndoStep()
+        {
+            CadDocument blank = Blank();
+            string blankStart = blank.Database.ToText();
+            Run(Session(blank), "MLEADER", P(0, 0), P(30, 20), "B-12");
+
+            Assert.Single(All<DxfMLeader>(blank.ModelSpace));
+            Assert.Equal("MLEADER", blank.NextUndo.Name);
+            Assert.True(blank.Undo());
+            Assert.False(blank.CanUndo);
+            Assert.Equal(blankStart, blank.Database.ToText());
+
+            CadDocument styled = BlankWithMLeaderStyle();
+            string styledStart = styled.Database.ToText();
+            Run(Session(styled), "MLEADER", P(0, 0), P(30, 20), "B-12");
+
+            Assert.Single(All<DxfMLeader>(styled.ModelSpace));
+            Assert.Equal("MLEADER", styled.NextUndo.Name);
+            Assert.True(styled.Undo());
+            Assert.False(styled.CanUndo);
+            Assert.Equal(styledStart, styled.Database.ToText());
+        }
     }
 }

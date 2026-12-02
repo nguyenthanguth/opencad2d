@@ -6,6 +6,16 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 - **FIXED.** `MLINE` cancelled before making a multiline (Esc at the start or next-point prompt, or Enter after one point) in a drawing with no multiline style leaves the drawing unchanged and adds no undo step, and a finished `MLINE` adds `STANDARD` and the multiline in one undo step; it added `STANDARD` at the start of the command.
 - **FIXED.** `MLSTYLE` cancelled or closed with no change (Cancel or unchanged OK in the Multiline Style dialog, or Esc or `<exit>` in typed `MLSTYLE`) in a drawing with no multiline style leaves the drawing unchanged and adds no undo step; it added `STANDARD` before showing the dialog or prompt.
+- **NEW.** HELP and F1, as AutoCAD 2021's: HELP opens the guide in the browser, at the index of
+  `https://nguyenthanguth.github.io/opencad2d/guides/presenter/`, and F1 does the same. While a command runs, F1 and the
+  transparent `'HELP` open the page that tells about that command, and the command goes on with its prompt as it was: with
+  MATCHPROP running F1 opens `editing.html#matchprop`, with LINE waiting at `Specify next point or [Undo]:` it opens the
+  table of the commands and the prompt is the same after. F1 works at a prompt for text too. A command the guides have no page
+  for opens the index. The page of each command comes from the guides, not from a list kept by hand: the first heading of
+  `editing.md`, `plot.md`, `sheet-sets.md` or `sheet-sets-dialogs.md` that names the command (40 of the 397 commands have a
+  heading of their own, 326 open the table of the commands and 31, HELP among them, the index), and a test fails when a
+  heading is renamed. HELP is the 397th command, and F1 the 26th default key; a settings file
+  that lists the default keys it has seen gets F1 once, if no key of its own is bound to HELP.
 - **NEW.** MCP: an agent reads the guide through the server itself, with no network. The guide (`docs/presenter/mcp.md`) is
   built into `OpenCAD2D.Mcp.exe`, so it is the guide of the version installed. The tool `help` with no topic lists the topics
   (`overview` and one for each of the 10 `##` headings: 11 topics), `help(topic="registering-it")` gives that section and no other, and an
@@ -18,6 +28,7 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   files on the disk were right. A save still puts the new file in place in one step and keeps the old one as the .bak, and
   now tells the Windows shell that the folder changed, so an Explorer window beside the drawing shows `plan.dwg` and
   `plan.bak` at once. A machine where the shell cannot be told saves as before.
+- **FIXED.** Esc during MLEADER in a drawing with no multileader style no longer adds Standard or leaves an undo step.
 
 ## 2.3.0 (2026-12-02)
 
