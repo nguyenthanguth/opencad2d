@@ -1,13 +1,19 @@
 using System;
+using System.IO;
+using System.Text;
 using OpenCAD2D.Remote;
 
 namespace OpenCAD2D
 {
-    /// <summary>The drawing as JSON and as a graph, answered to a program that reads drawings.</summary>
+    /// <summary>The drawing as JSON and as a graph, answered to a program that reads drawings, or written to a file by the app.</summary>
     public sealed partial class CadRemoteServer
     {
-        /// <summary>Answers an <c>export</c>: the text of <see cref="CadDrawingJson"/> or of <see cref="CadDrawingGraph"/> (with the request's <c>maxEdges</c> as its cap, if it has one).</summary>
-        private static JsonObject Export(CadDocument document, JsonObject request)
+        /// <summary>
+        /// Answers an <c>export</c>: the text of <see cref="CadDrawingJson"/> or of <see cref="CadDrawingGraph"/> (with the request's <c>maxEdges</c> as its cap, if it has one).
+        /// With a <c>path</c> the app writes the text to that .json file as UTF-8 and answers its <c>path</c> and <c>bytes</c> instead, so that a
+        /// text of any size never crosses the pipe; with none, a text over 64 MiB is refused with the sentence that says so.
+        /// </summary>
+        private JsonObject Export(CadDocument document, JsonObject request)
         {
             string what = TextMember(request, "what");
             string layout = TextMember(request, "layout");
@@ -19,6 +25,7 @@ namespace OpenCAD2D
 
             double tolerance = NumberMember(request, "tolerance", 0.001);
             double cap = NumberMember(request, "maxEdges", int.MaxValue);
+            string file = TextMember(request, "path") == null ? null : OutputTarget(document, request, ".json", false);
 
             try
             {
@@ -36,6 +43,33 @@ namespace OpenCAD2D
                             )
                             .ToJson()
                         : CadDrawingJson.Write(document, layout);
+
+                if (file != null)
+                {
+                    // The folder is made once the text is built: an export that is refused leaves none.
+                    Directory.CreateDirectory(Path.GetDirectoryName(file));
+                    var encoding = new UTF8Encoding(false);
+                    File.WriteAllText(file, text, encoding);
+                    return new JsonObject().Set("path", file).Set("bytes", (long)encoding.GetByteCount(text));
+                }
+
+                // UTF-8 bytes, which is what crosses the pipe (before the JSON quotes it): a text of 64 MiB or less in characters
+                // may be over it in bytes, so it is the bytes that are counted.
+                long size = text.Length > MostReplyBytes / 3 ? Encoding.UTF8.GetByteCount(text) : text.Length;
+
+                if (size > MostReplyBytes)
+                {
+                    throw new Refusal(
+                        "The export is "
+                            + (size / (1024 * 1024)).ToString(System.Globalization.CultureInfo.InvariantCulture)
+                            + " MiB of UTF-8 text, over the "
+                            + (MostReplyBytes / (1024 * 1024)).ToString(
+                                System.Globalization.CultureInfo.InvariantCulture
+                            )
+                            + " MiB a reply holds: give a path, and the app writes the file (the MCP tool for it is export_to_file)."
+                    );
+                }
+
                 return new JsonObject().Set("text", text);
             }
             catch (ArgumentException exception)

@@ -8,6 +8,7 @@ using System.Text.Json;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using ModelContextProtocol.Server;
+using OpenCAD2D.Remote;
 
 namespace OpenCAD2D.Mcp
 {
@@ -591,6 +592,20 @@ namespace OpenCAD2D.Mcp
                 }
 
                 string full = McpKit.Target(path, ".json", overwrite, drawing.Path);
+
+                // An app that writes the file does, and the text never crosses the pipe.
+                CadRemoteFileResult written = McpOutput.ExportToFile(drawing, kind, space, tolerance, full, overwrite);
+
+                if (written != null)
+                {
+                    return new ExportedResult
+                    {
+                        Path = written.Path,
+                        What = kind,
+                        Bytes = written.Bytes,
+                    };
+                }
+
                 string text = kind == "graph" ? drawing.ExportGraph(space, tolerance) : drawing.ExportJson(space);
 
                 var encoding = new UTF8Encoding(false);

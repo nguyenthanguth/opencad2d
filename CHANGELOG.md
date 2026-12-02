@@ -8,6 +8,28 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 - **FIXED.** `'UNITS` typed during a running command and Application menu › Drawing Utilities › Units now open the Drawing Units dialog over the running command when a window is attached and resume the command afterwards, while scripts, AutoLISP, program calls (Remote, MCP, tools) and hosts with no Units dialog keep `-UNITS`'s typed prompts.
 
+- **FIXED.** If Windows ends the session (logoff, shutdown or restart) — or the app or a drawing being published is closed programmatically — while a sheet set publish to PDF is running, OpenCAD2D now asks (after any "Save changes?" prompt) whether to wait for the publish to finish, cancel it, or keep open, instead of closing mid-publish. New public members: `CadPublishExitChoice`, `CadPublishInProgress`, `MainViewModel.AskPublishInProgress`, `CadQuestionWindow.AskPublishInProgress` and `CadQuestionWindow.ForPublishInProgress`.
+
+- **FIXED.** When `settings.json` could not be opened at startup (for example held by another program) and `GlobalSettings.Save` leaves the file alone so defaults do not overwrite it, the app now tells the user once per session on the command line that the settings were not saved instead of skipping silently. New public members: `GlobalSettings.UnreadPath`, `GlobalSettings.LastSaveSkipped` and `GlobalSettings.SaveSkipped`.
+
+- **FIXED.** A layer added draws nothing again: the Layer manager's New, the MCP `add_layer` and a `commit` that adds a layer keep
+  every display list, the display builder and the handle index, where each dropped them and the next redraw read model space
+  whole. On a 58 MB drawing of 10 699 model entities and 50 951 blocks the redraw after `add_layer` took 7.8 to 10.2 s and
+  5.7 GB of allocation, and takes 0.02 s. An entity put on the new layer in the same commit is drawn as the layer says
+  (colour, off); where a list was drawn from an entity that already named a layer of that name, which the table had no record
+  of, every space is drawn again as before. A layer's colour, on/off, freeze and plot changes still draw what they change.
+- **FIXED.** An edit keeps the drawing for undo into a buffer made as long as the last one was and a thirty-second more, where
+  it grew by doubling and copied the 800 MB text of the drawing above at each doubling: `add_line` on that drawing takes 0.10
+  to 0.14 s on the UI thread where it took 0.17 to 0.32 s, `add_rectangle` 0.21 s where it took 0.31 to 0.41 s. The bytes kept
+  are the same.
+- **FIXED.** The boxes of the entities of a space (MCP `bounds`, `CadSpatial.Bounds`) are made from the display list without
+  the leaves and the R-tree, which only the overlap and free-space queries read and which are made when one asks: the
+  `bounds` after an edit of the drawing above takes 0.10 to 0.17 s where it took 0.30 to 0.67 s (the R-tree was 60 percent
+  of the index). The answers are the same, byte for byte.
+- **FIXED.** The picture of an OLE frame is read out of the frame once, where it was read again for every INSERT of a block that
+  holds the frame and by every display builder: the first display of the drawing above takes 9.1 to 10.1 s where it took 11.3
+  to 13.1 s, and a whole redraw after a layer's colour changed no longer reads them again.
+
 - **NEW.** MCP `render_png` and `export_svg` take `plot_preview` (default false, the picture as before) and `plot_style`: the picture
   of what a plot draws, with no layer whose plot is off and no viewport frame on one, the plot style table of the page setup (or
   `plot_style`: `monochrome.ctb`, `grayscale.ctb`, another table, `none`) and white paper. A sheet whose viewport frames are on
@@ -81,6 +103,31 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   500 from the app, and `get_attributes`, `insert_block_with_attributes` and `define_block` read the one block they name, no longer
   every block of the drawing with its objects. Against an app of an older version the tools read as before, and where that fails
   for the size of the answer they say that the app is older than the server and to update OpenCAD2D.
+- **NEW.** Remote: the app draws, plots and copies its own drawing for a program outside it, so the drawing no longer has to
+  cross the pipe for it. `CadRemoteDocument` gains `RenderPng`, `ExportSvg`, `PlotPdf`, `PublishPdf`, `SaveCopy`, `Audit`,
+  `Timings` and `ExportToFile`, announced as the features `renderPng`, `exportSvg`, `plotPdf`, `publishPdf`, `saveCopy`, `audit`,
+  `timings` and `exportPath` (the requests of the same names, and `path` on `export`). `PlotStyle` on the plot requests and `PlotPreview` and `PlotStyle` on the picture request carry the MCP `plot_style` and `plot_preview` to the app (the feature `plotStyle`), which finds a table name in its own plot style folder and refuses one it has not. The drawing is read as it stands, the changes
+  not saved included, and nothing in it changes: no undo step, not modified, the file never written. A host with a window (the app, the
+  test server) draws through the new `ICadRemoteOutput`, and a host that leaves it out refuses a picture, an SVG or a plot with
+  "This OpenCAD2D cannot draw from outside". The pictures are made by one new class, `CadOutputJobs`, which the MCP server uses
+  for a drawing file too, so the app's picture of a 200 by 100 mm plate and the file's are the same pixels. `export` with a `path` writes the text to a
+  `.json` file in the app, and the answer is the path and the bytes. A request that writes a file refuses the file of the drawing, in any
+  spelling of its name (a short 8.3 name too), and the file of another drawing open in the app.
+- **CHANGED.** Remote: an `export` with no `path` answers a text of 64 MiB or less, counted in UTF-8 bytes; over that it is refused in
+  words that name `path` (and `export_to_file` for the MCP server), where it was sent whatever its size up to the 512 MiB of the pipe.
+  A reply with a picture is held to 64 MiB too.
+- **FIXED.** `audit` of a drawing no longer erases an entity: `DxfDatabase.Audit(false)` of GeometryHelper erased an entity with a
+  coordinate that is not a number (`NaN`) from the drawing it audited, with no undo step, though it fixes nothing. It does so only with
+  fix true now (GeometryHelper `0642bbec`), so the MCP `audit` and the Remote `Audit()`, which check the app's own drawing, leave it as it is.
+- **NEW.** MCP: `render_png`, `plot_pdf`, `publish_pdf`, `export_svg`, `save_as`, `dump_drawing`, `compare_drawings`, `audit`,
+  `export_to_file` and the `render` and `regen` of `timings` work on the app's own drawing and send no copy of it, where they asked the
+  app for the whole drawing before (the `database` request, 765 to 892 MB on the 55 MB DWG of the large-drawing report, over what the
+  pipe takes). On that drawing, attached to an app with no window, `render_png` at 800 pixels answers in 9.9 s the first time
+  (the model's display is built then; the file backend takes 10.1 s) and in 0.3 s after, `export_svg` in 4.2 s, `audit` in 3.3 s,
+  `dump_drawing` of an 801 MB DXF in 1.7 s; `render_png` failed with an out-of-memory error at an 8 GB cap before. An app of an older
+  version, or a host that cannot draw, is asked for the copy as before, and a copy too large for the pipe now ends with "This app is
+  older than the MCP server: update OpenCAD2D to use this tool on a large drawing." The app's window does not answer for as long as the
+  app takes to draw. `timings` in an app times `regen` and `render` in the app, the request and the picture not in the time.
 - **FIXED.** A copy while another program holds the Windows clipboard says so, where it used to be given up without a word
   (CUTCLIP even erased the objects). Copy in the text window (F2), Copy and Copy History of the command line menu, Copy Full File Path and Copy Hyperlink of the shortcut menus, Copy
   MCP Config (MCPCONFIG) and Copy of the character map try again 5 times, 20 ms apart (under a quarter of a second), and where the

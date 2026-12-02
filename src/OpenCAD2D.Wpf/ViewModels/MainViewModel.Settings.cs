@@ -52,6 +52,7 @@ namespace OpenCAD2D.Wpf
         private EventHandler<string> _settingsRequested;
         private IReadOnlyList<CadSourceInfo> _sources = Array.Empty<CadSourceInfo>();
         private bool _settingsApplied;
+        private bool _notifiedSettingsSaveSkipped;
 
         /// <summary>Raised when settings are applied: the window gives the canvas their colours, font, zoom factor, pickbox and aperture.</summary>
         public event EventHandler SettingsApplied;
@@ -175,7 +176,14 @@ namespace OpenCAD2D.Wpf
         public void ApplySettings(GlobalSettings settings)
         {
             bool openOnly = _settings.DrawingsShowOpenOnly;
+
+            if (_settings != null)
+            {
+                _settings.SaveSkipped -= OnSettingsSaveSkipped;
+            }
+
             _settings = (settings ?? throw new ArgumentNullException(nameof(settings))).Clone();
+            _settings.SaveSkipped += OnSettingsSaveSkipped;
             ApplySheetSetOptions();
             UseLoadSecuritySettings();
             UseLispEnvironmentSettings();
@@ -648,6 +656,28 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Asks the window for Global settings on a category.</summary>
         internal void RequestSettings(string category) => _settingsRequested?.Invoke(this, category);
+
+        /// <summary>
+        /// Tells the user once per session when a settings save is skipped because the settings file could not be opened when
+        /// OpenCAD2D started.
+        /// </summary>
+        /// <param name="path">The path of the settings file that was left alone.</param>
+        internal void NoteSettingsSaveSkipped(string path)
+        {
+            if (_notifiedSettingsSaveSkipped)
+            {
+                return;
+            }
+
+            _notifiedSettingsSaveSkipped = true;
+            Say(
+                "The settings were not saved: "
+                    + path
+                    + " could not be read when OpenCAD2D started (another program may hold it). Close the other program and restart OpenCAD2D."
+            );
+        }
+
+        private void OnSettingsSaveSkipped(object sender, string path) => NoteSettingsSaveSkipped(path);
 
         /// <summary>
         /// Gives a command line the settings' aliases and keys: those the settings hold win, and those a plugin or an extension
