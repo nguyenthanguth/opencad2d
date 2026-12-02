@@ -31,7 +31,7 @@ The running app (it must allow other programs to connect, in its settings):
 {
   "mcpServers": {
     "opencad2d": {
-      "command": "C:\Users\you\AppData\Local\Programs\OpenCAD2D\OpenCAD2D.Mcp.exe",
+      "command": "C:\\Users\\you\\AppData\\Local\\Programs\\OpenCAD2D\\OpenCAD2D.Mcp.exe",
       "args": ["--attach"]
     }
   }
@@ -44,8 +44,8 @@ A drawing file, with no app:
 {
   "mcpServers": {
     "opencad2d": {
-      "command": "C:\Users\you\AppData\Local\Programs\OpenCAD2D\OpenCAD2D.Mcp.exe",
-      "args": ["--file", "C:\plans\plate.dxf"]
+      "command": "C:\\Users\\you\\AppData\\Local\\Programs\\OpenCAD2D\\OpenCAD2D.Mcp.exe",
+      "args": ["--file", "C:\\plans\\plate.dxf"]
     }
   }
 }

@@ -66,7 +66,8 @@ namespace OpenCAD2D.Mcp
             var used = new HashSet<string>(StringComparer.Ordinal);
             var current = new List<string>();
             string heading = null;
-            bool fenced = false;
+            char fence = ' ';
+            int fenceLength = 0;
 
             void Close()
             {
@@ -96,7 +97,7 @@ namespace OpenCAD2D.Mcp
                     string slug = Slug(heading);
                     string id = slug;
 
-                    for (int n = 2; !used.Add(id); n++)
+                    for (int n = 1; !used.Add(id); n++)
                     {
                         id = slug + "-" + n;
                     }
@@ -116,14 +117,26 @@ namespace OpenCAD2D.Mcp
 
             foreach (string line in lines)
             {
-                if (
-                    line.StartsWith("```", StringComparison.Ordinal) || line.StartsWith("~~~", StringComparison.Ordinal)
-                )
+                // A fence is three or more ` or ~ after at most three spaces; only the same character, as many or more, closes it.
+                string indented = line.TrimStart(' ');
+                char mark = indented.Length > 0 ? indented[0] : ' ';
+
+                if (line.Length - indented.Length <= 3 && (mark == '`' || mark == '~'))
                 {
-                    fenced = !fenced;
+                    int run = indented.TakeWhile(c => c == mark).Count();
+
+                    if (fence == ' ' && run >= 3)
+                    {
+                        fence = mark;
+                        fenceLength = run;
+                    }
+                    else if (fence == mark && run >= fenceLength && indented.Substring(run).Trim().Length == 0)
+                    {
+                        fence = ' ';
+                    }
                 }
 
-                if (!fenced && line.StartsWith("## ", StringComparison.Ordinal))
+                if (fence == ' ' && line.StartsWith("## ", StringComparison.Ordinal))
                 {
                     Close();
                     heading = line.Substring(3).Trim();

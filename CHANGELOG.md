@@ -6,7 +6,7 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 - **NEW.** MCP: an agent reads the guide through the server itself, with no network. The guide (`docs/presenter/mcp.md`) is
   built into `OpenCAD2D.Mcp.exe`, so it is the guide of the version installed. The tool `help` with no topic lists the topics
-  (`overview` and one for each `##` heading: 10 in all), `help(topic="registering-it")` gives that section and no other, and an
+  (`overview` and one for each of the 10 `##` headings: 11 topics), `help(topic="registering-it")` gives that section and no other, and an
   unknown topic is refused with the list of ids. It needs no drawing and a `--read-only` server runs it. The same text is the
   resource `opencad2d://guide` and one `opencad2d://guide/<id>` for each topic, and the server's instructions point at both.
 - **NEW.** `MCP_README.md` beside `OpenCAD2D.Mcp.exe`, in the setup and in the build output of the server: what the server is,

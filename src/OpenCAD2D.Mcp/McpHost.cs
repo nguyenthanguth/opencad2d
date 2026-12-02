@@ -144,7 +144,7 @@ namespace OpenCAD2D.Mcp
             }
             else
             {
-                throw new McpProtocolException("Unknown resource: " + uri, McpErrorCode.InvalidParams);
+                throw new McpProtocolException("Unknown resource: " + uri, McpErrorCode.ResourceNotFound);
             }
 
             var result = new ReadResourceResult();

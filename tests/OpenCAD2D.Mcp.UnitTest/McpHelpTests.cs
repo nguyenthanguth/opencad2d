@@ -2,7 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
+using System.Text.Json;
 using System.Threading.Tasks;
+using ModelContextProtocol;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using Xunit;
@@ -50,6 +53,32 @@ namespace OpenCAD2D.Mcp.UnitTest
             }
 
             return headings;
+        }
+
+        /// <summary>The text of every fenced json block of a Markdown page.</summary>
+        private static List<string> JsonBlocks(string markdown)
+        {
+            var blocks = new List<string>();
+            StringBuilder current = null;
+
+            foreach (string line in markdown.Split('\n'))
+            {
+                if (current == null && line.StartsWith("```json", StringComparison.Ordinal))
+                {
+                    current = new StringBuilder();
+                }
+                else if (current != null && line.StartsWith("```", StringComparison.Ordinal))
+                {
+                    blocks.Add(current.ToString());
+                    current = null;
+                }
+                else
+                {
+                    current?.Append(line).Append('\n');
+                }
+            }
+
+            return blocks;
         }
 
         private static async Task<string> HelpAsync(McpHarness harness, string topic = null)
@@ -211,14 +240,77 @@ namespace OpenCAD2D.Mcp.UnitTest
         }
 
         [Fact]
-        public async Task Reading_an_unknown_resource_is_refused()
+        public async Task Reading_an_unknown_resource_is_refused_as_not_found_and_names_the_uri()
         {
             await using McpHarness harness = await McpHarness.StartAsync(new McpOptions());
 
-            await Assert.ThrowsAnyAsync<Exception>(() =>
+            McpProtocolException refused = await Assert.ThrowsAsync<McpProtocolException>(() =>
                 harness.Client.ReadResourceAsync("opencad2d://guide/no-such-topic").AsTask()
             );
+
+            Assert.Equal(McpErrorCode.ResourceNotFound, refused.ErrorCode);
+            Assert.Contains("opencad2d://guide/no-such-topic", refused.Message);
         }
+
+        [Fact]
+        public void Two_headings_that_are_equal_get_ids_that_end_in_1_and_2_as_the_web_page_anchors_do()
+        {
+            IReadOnlyList<GuideTopic> topics = McpGuide.Split(
+                Lines(
+                    "# Title",
+                    "",
+                    "intro",
+                    "",
+                    "## Same",
+                    "",
+                    "one",
+                    "",
+                    "## Other",
+                    "",
+                    "two",
+                    "",
+                    "## Same",
+                    "",
+                    "three",
+                    "",
+                    "## Same",
+                    "",
+                    "four"
+                )
+            );
+
+            Assert.Equal(new[] { "overview", "same", "other", "same-1", "same-2" }, topics.Select(t => t.Id).ToArray());
+            Assert.Equal(Lines("## Same", "", "three"), topics[3].Markdown);
+        }
+
+        [Fact]
+        public void A_heading_line_inside_a_fenced_block_is_no_heading_and_only_the_same_fence_closes_it()
+        {
+            IReadOnlyList<GuideTopic> topics = McpGuide.Split(
+                Lines(
+                    "# Title",
+                    "",
+                    "## One",
+                    "",
+                    "  ```",
+                    "## not a heading",
+                    "  ```",
+                    "",
+                    "~~~",
+                    "```",
+                    "## still inside",
+                    "~~~",
+                    "",
+                    "## Two"
+                )
+            );
+
+            Assert.Equal(new[] { "overview", "one", "two" }, topics.Select(t => t.Id).ToArray());
+            Assert.Contains("## still inside", topics[1].Markdown);
+            Assert.Contains("## not a heading", topics[1].Markdown);
+        }
+
+        private static string Lines(params string[] lines) => string.Join("\n", lines);
 
         [Fact]
         public void The_readme_beside_the_exe_names_the_five_arguments_the_help_tool_and_the_guide_link()
@@ -230,6 +322,15 @@ namespace OpenCAD2D.Mcp.UnitTest
             string readme = File.ReadAllText(source).Replace("\r\n", "\n");
 
             Assert.Equal(readme, File.ReadAllText(beside).Replace("\r\n", "\n"));
+            List<string> blocks = JsonBlocks(readme);
+            Assert.Equal(2, blocks.Count);
+            foreach (string block in blocks)
+            {
+                using JsonDocument document = JsonDocument.Parse(block);
+                JsonElement server = document.RootElement.GetProperty("mcpServers").GetProperty("opencad2d");
+                Assert.EndsWith("OpenCAD2D.Mcp.exe", server.GetProperty("command").GetString());
+                Assert.StartsWith("--", server.GetProperty("args")[0].GetString());
+            }
             foreach (string argument in new[] { "--file", "--attach", "--pid", "--allow-scripts", "--read-only" })
             {
                 Assert.Contains("`" + argument, readme);
