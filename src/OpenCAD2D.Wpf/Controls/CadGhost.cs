@@ -13,17 +13,22 @@ namespace OpenCAD2D.Wpf
     /// prompts to know the objects the command took (those selected before it started, or those "Select objects:" gathered),
     /// and keeps their outlines in drawing units so that a move of the mouse only transforms them. The block INSERT drags while
     /// it asks where and how to place it (<see cref="CadPrompt.Drag"/>) is outlined the same way, in the block's coordinates.
+    /// A text is outlined as its words, as AutoCAD 2021 drags them: the strokes of a SHX font, the filled letters of a
+    /// TrueType one (<see cref="Letters"/>), each run of an MTEXT in its own colour; "Hello" 100 high in a SHX font is 7 strokes
+    /// of 78 points in all, not a box of 5 points.
     /// </summary>
     internal sealed class CadGhost
     {
         private readonly List<string> _handles = new List<string>();
         private readonly List<double[]> _paths = new List<double[]>();
         private readonly List<int> _pathColours = new List<int>();
+        private readonly List<bool> _pathFills = new List<bool>();
         private readonly List<DisplayRay2> _rays = new List<DisplayRay2>();
         private readonly List<KeyValuePair<DisplayViewport2, GeoPoint2>> _viewports =
             new List<KeyValuePair<DisplayViewport2, GeoPoint2>>();
         private readonly List<double[]> _dragPaths = new List<double[]>();
         private readonly List<int> _dragColours = new List<int>();
+        private readonly List<bool> _dragFills = new List<bool>();
         private readonly List<DisplayRay2> _dragRays = new List<DisplayRay2>();
         private IReadOnlyList<DisplayItem2> _dragItems;
         private double _dragTolerance;
@@ -33,15 +38,26 @@ namespace OpenCAD2D.Wpf
         private bool _built;
         private readonly List<double[]> _movedPaths = new List<double[]>();
         private readonly List<int> _movedColours = new List<int>();
+        private readonly List<bool> _movedFills = new List<bool>();
         private readonly List<DisplayRay2> _movedRays = new List<DisplayRay2>();
         private readonly List<KeyValuePair<DisplayViewport2, GeoPoint2>> _movedViewports =
             new List<KeyValuePair<DisplayViewport2, GeoPoint2>>();
+        private int _pathsStamp;
+        private int _movedStamp;
+        private int _dragStamp;
         private IReadOnlyList<string> _movedHandles;
         private DisplayList2 _movedList;
         private double _movedTolerance;
 
         /// <summary>Gets the objects the command running took, in ordinal order.</summary>
         public IReadOnlyList<string> Handles => _handles;
+
+        /// <summary>
+        /// Gets or sets how the letters of a text in a TrueType font are outlined, as the closed rings the canvas fills (the
+        /// canvas's renderer lays them out); null leaves such a text as its box. A text in a SHX font needs none: its strokes are
+        /// in the display list.
+        /// </summary>
+        public Func<DisplayText2, IReadOnlyList<double[]>> Letters { get; set; }
 
         /// <summary>Follows the session after its prompt changed: a new command starts afresh; "Select objects:" gathers.</summary>
         public void Follow(CadCommandSession session)
@@ -161,7 +177,9 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Gets the outlines of the objects in drawing units, each a run of X and Y: lines, polylines, arcs flattened to the
-        /// tolerance, the rings of fills, and a text's box. Kept until the objects, the display list or the zoom much change. An
+        /// tolerance, the rings of fills, and a text's letters (its box where it is under 5 pixels high, shown as its box, in a font
+        /// <see cref="Letters"/> does not outline, or among more than <see cref="LetterPathsLimit"/> outlines of letters). Kept
+        /// until the objects, the display list or the zoom much change. An
         /// XLINE or a RAY has no outline here: <see cref="Rays"/> gives the part of it the view shows once it is transformed.
         /// </summary>
         public IReadOnlyList<double[]> Paths(CadDocument document, CadSpace space, double tolerance)
@@ -180,18 +198,31 @@ namespace OpenCAD2D.Wpf
 
             _paths.Clear();
             _pathColours.Clear();
+            _pathFills.Clear();
             _rays.Clear();
             _viewports.Clear();
             _list = list;
             _tolerance = tolerance;
             _built = true;
+            _pathsStamp++;
 
             if (_handles.Count == 0)
             {
                 return _paths;
             }
 
-            Gather(document, list, _handles, tolerance, _paths, _pathColours, _rays, _viewports);
+            Gather(
+                document,
+                list,
+                _handles,
+                tolerance,
+                _paths,
+                _pathColours,
+                _pathFills,
+                _rays,
+                _viewports,
+                Words(tolerance)
+            );
             return _paths;
         }
 
@@ -221,12 +252,25 @@ namespace OpenCAD2D.Wpf
 
             _movedPaths.Clear();
             _movedColours.Clear();
+            _movedFills.Clear();
             _movedRays.Clear();
             _movedViewports.Clear();
             _movedHandles = handles;
             _movedList = list;
             _movedTolerance = tolerance;
-            Gather(document, list, handles, tolerance, _movedPaths, _movedColours, _movedRays, _movedViewports);
+            _movedStamp++;
+            Gather(
+                document,
+                list,
+                handles,
+                tolerance,
+                _movedPaths,
+                _movedColours,
+                _movedFills,
+                _movedRays,
+                _movedViewports,
+                Words(tolerance)
+            );
             return _movedPaths;
         }
 
@@ -278,6 +322,27 @@ namespace OpenCAD2D.Wpf
             : (IReadOnlyList<int>)Array.Empty<int>();
 
         /// <summary>
+        /// Gets a number that changes each time one of the <c>Paths</c> methods makes its list anew, so that what is drawn from a
+        /// list is kept while the number stays. Nought for a list this ghost did not give.
+        /// </summary>
+        public int StampOf(IReadOnlyList<double[]> paths) =>
+            ReferenceEquals(paths, _paths) ? _pathsStamp
+            : ReferenceEquals(paths, _movedPaths) ? _movedStamp
+            : ReferenceEquals(paths, _dragPaths) ? _dragStamp
+            : 0;
+
+        /// <summary>
+        /// Gets whether each outline one of the <c>Paths</c> methods gave is a ring to fill, one for each: the letters of a text
+        /// in a TrueType font are filled as the canvas fills them, every other outline is a line. Empty for a list this ghost did
+        /// not give.
+        /// </summary>
+        public IReadOnlyList<bool> FilledOf(IReadOnlyList<double[]> paths) =>
+            ReferenceEquals(paths, _paths) ? _pathFills
+            : ReferenceEquals(paths, _movedPaths) ? _movedFills
+            : ReferenceEquals(paths, _dragPaths) ? _dragFills
+            : (IReadOnlyList<bool>)Array.Empty<bool>();
+
+        /// <summary>
         /// The outlines of the items of some objects of a display list, added to the paths with their colours, and the rays; the
         /// viewports that follow the edit (a clipped one only with its boundary, as the edit takes them) added to the viewports.
         /// A viewport's outline is its frame, or the outline it is clipped to.
@@ -289,8 +354,40 @@ namespace OpenCAD2D.Wpf
             double tolerance,
             List<double[]> paths,
             List<int> colours,
+            List<bool> fills,
             List<DisplayRay2> rays,
-            List<KeyValuePair<DisplayViewport2, GeoPoint2>> viewports
+            List<KeyValuePair<DisplayViewport2, GeoPoint2>> viewports,
+            Lettering words
+        )
+        {
+            int made = paths.Count;
+            int madeRays = rays.Count;
+            int madeViewports = viewports.Count;
+            GatherOnce(document, list, handles, tolerance, paths, colours, fills, rays, viewports, words);
+
+            // Too many letters to follow the cursor: the same again with every text its box.
+            if (words != null && words.Paths > LetterPathsLimit)
+            {
+                paths.RemoveRange(made, paths.Count - made);
+                colours.RemoveRange(made, colours.Count - made);
+                fills.RemoveRange(made, fills.Count - made);
+                rays.RemoveRange(madeRays, rays.Count - madeRays);
+                viewports.RemoveRange(madeViewports, viewports.Count - madeViewports);
+                GatherOnce(document, list, handles, tolerance, paths, colours, fills, rays, viewports, null);
+            }
+        }
+
+        private static void GatherOnce(
+            CadDocument document,
+            DisplayList2 list,
+            IReadOnlyList<string> handles,
+            double tolerance,
+            List<double[]> paths,
+            List<int> colours,
+            List<bool> fills,
+            List<DisplayRay2> rays,
+            List<KeyValuePair<DisplayViewport2, GeoPoint2>> viewports,
+            Lettering words
         )
         {
             if (handles.Count == 0)
@@ -323,7 +420,7 @@ namespace OpenCAD2D.Wpf
                     );
                 }
 
-                Outline(item, tolerance, paths, colours, rays);
+                Outline(item, tolerance, paths, colours, fills, rays, words);
             }
         }
 
@@ -356,13 +453,31 @@ namespace OpenCAD2D.Wpf
 
             _dragPaths.Clear();
             _dragColours.Clear();
+            _dragFills.Clear();
             _dragRays.Clear();
             _dragItems = items;
             _dragTolerance = tolerance;
+            _dragStamp++;
+
+            Lettering words = Words(tolerance);
 
             foreach (DisplayItem2 item in items)
             {
-                Outline(item, tolerance, _dragPaths, _dragColours, _dragRays);
+                Outline(item, tolerance, _dragPaths, _dragColours, _dragFills, _dragRays, words);
+            }
+
+            // Too many letters to follow the cursor: the same again with every text its box.
+            if (words.Paths > LetterPathsLimit)
+            {
+                _dragPaths.Clear();
+                _dragColours.Clear();
+                _dragFills.Clear();
+                _dragRays.Clear();
+
+                foreach (DisplayItem2 item in items)
+                {
+                    Outline(item, tolerance, _dragPaths, _dragColours, _dragFills, _dragRays, null);
+                }
             }
 
             return _dragPaths;
@@ -374,7 +489,7 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// The outline of one display item, each a run of X and Y, added to the paths with the item's colour for each; an XLINE
-        /// or a RAY added to the rays.
+        /// or a RAY added to the rays. A text is its box.
         /// </summary>
         internal static void Outline(
             DisplayItem2 item,
@@ -384,14 +499,130 @@ namespace OpenCAD2D.Wpf
             List<DisplayRay2> rays
         )
         {
+            Outline(item, tolerance, paths, colours, null, rays, null);
+        }
+
+        /// <summary>
+        /// The outline of one display item as the ghost of objects dragged draws it: as <see cref="Outline(DisplayItem2, double, List{double[]}, List{int}, List{DisplayRay2})"/>,
+        /// but a text is its letters, as the canvas draws them (the strokes of a SHX font, the filled rings of a TrueType one,
+        /// each run of an MTEXT in its own colour), and each outline added says in <paramref name="fills"/> whether it is a ring to fill. A
+        /// text too small to read stays its box, as does one in a font the ghost has no letters of.
+        /// </summary>
+        private static void Outline(
+            DisplayItem2 item,
+            double tolerance,
+            List<double[]> paths,
+            List<int> colours,
+            List<bool> fills,
+            List<DisplayRay2> rays,
+            Lettering words
+        )
+        {
+            if (words != null && item is DisplayText2 text && !text.IsQuick)
+            {
+                if (text.Parts != null)
+                {
+                    foreach (DisplayItem2 part in text.Parts)
+                    {
+                        Outline(part, tolerance, paths, colours, fills, rays, words);
+                    }
+
+                    return;
+                }
+
+                if (
+                    text.Height >= words.LeastHeight
+                    && words.Paths <= LetterPathsLimit
+                    && Lettered(text, paths, colours, fills, words)
+                )
+                {
+                    return;
+                }
+            }
+
             int count = paths.Count;
             Shape(item, tolerance, paths, rays);
 
             for (int i = count; i < paths.Count; i++)
             {
                 colours.Add(item.Style?.Rgb ?? 0xFFFFFF);
+                fills?.Add(false);
             }
         }
+
+        /// <summary>
+        /// Adds the letters of a text to the paths: the strokes the display list holds for a SHX font, or the rings the ghost's
+        /// <see cref="Letters"/> outlines for a TrueType one. False where there are none to add and the text is more than spaces.
+        /// </summary>
+        private static bool Lettered(
+            DisplayText2 text,
+            List<double[]> paths,
+            List<int> colours,
+            List<bool> fills,
+            Lettering words
+        )
+        {
+            int rgb = text.Style?.Rgb ?? 0xFFFFFF;
+            IReadOnlyList<double[]> runs = text.Strokes;
+            bool ring = false;
+
+            if (runs == null)
+            {
+                runs = words.Letters?.Invoke(text);
+                ring = true;
+            }
+
+            if (runs == null || (runs.Count == 0 && !string.IsNullOrWhiteSpace(text.Text)))
+            {
+                return false;
+            }
+
+            foreach (double[] run in runs)
+            {
+                if (run.Length >= 4)
+                {
+                    words.Paths++;
+                    paths.Add(run);
+                    colours.Add(rgb);
+                    fills.Add(ring);
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>How a ghost draws the texts it drags: their letters, from this size up.</summary>
+        private sealed class Lettering
+        {
+            /// <summary>The text height, in drawing units, from which the letters are drawn; a smaller text is its box.</summary>
+            public double LeastHeight { get; set; }
+
+            /// <summary>The outlines of the letters of a text in a TrueType font, or null for none.</summary>
+            public Func<DisplayText2, IReadOnlyList<double[]>> Letters { get; set; }
+
+            /// <summary>The outlines of letters taken so far.</summary>
+            public int Paths { get; set; }
+        }
+
+        /// <summary>
+        /// The most outlines of letters a ghost draws at every move of the cursor: 1 500, the words of about 90 texts of a dozen
+        /// letters. A move of the cursor draws them in about 12 microseconds each in WPF's software renderer, whatever their
+        /// points (100 texts in Arial of 113 000 points cost a little less than 100 in a SHX font of 21 000), so that more would
+        /// no longer follow the cursor in a frame of 18 milliseconds; a selection with more than that drags its texts as their
+        /// boxes.
+        /// </summary>
+        internal const int LetterPathsLimit = 1500;
+
+        // A text under this many pixels high is a bar to the canvas, as it is a box here.
+        private const double ReadablePixels = 5.0;
+
+        private Lettering Words(double tolerance) =>
+            new Lettering
+            {
+                // A tolerance is half a pixel in drawing units.
+                LeastHeight = ReadablePixels * 2.0 * tolerance,
+                Letters = Letters,
+            };
 
         /// <summary>The runs of X and Y of one display item added to the paths; an XLINE or a RAY added to the rays.</summary>
         private static void Shape(DisplayItem2 item, double tolerance, List<double[]> paths, List<DisplayRay2> rays)

@@ -456,6 +456,7 @@ namespace OpenCAD2D.Wpf
             FocusVisualStyle = null;
             ClipToBounds = true;
             Cursor = IdleCursor;
+            _ghost.Letters = text => _renderer.LetterRings(text, Options);
 
             // The pictures of images are decoded off the window's thread; the canvas draws again as each is ready.
             _renderer.LazyImages = true;
@@ -3341,8 +3342,10 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// The copies of objects a command drags, as AutoCAD 2021 drags them: each outline in its object's colour as the drawing
-        /// shows it, one pixel wide, under each transformation given, with the XLINEs and RAYs the transformation places; a red
-        /// line moved by MOVE is drawn red at the cursor.
+        /// shows it, one pixel wide, the letters of a text filled as the canvas fills them, under each transformation given,
+        /// with the XLINEs and RAYs the transformation places; a red line moved by MOVE is drawn red at the cursor. The outlines
+        /// are made into geometry once, at the screen as it stands, and each move of the cursor draws that under the
+        /// transformation: a drag of 300 texts costs the drawing of their letters, not the making of them.
         /// </summary>
         private void DrawCopies(
             DrawingContext dc,
@@ -3354,51 +3357,191 @@ namespace OpenCAD2D.Wpf
         )
         {
             int background = Options.BackgroundOf(WorkSpace);
-            IReadOnlyList<int> colours = _ghost.ColoursOf(paths);
+            Affine2 screen = ScreenOf(view, scale);
+            int stamp = _ghost.StampOf(paths);
+            CopiesKept kept = _copiesKept;
 
-            // One figure for each colour, drawn in the order the colours first come.
-            var order = new List<int>();
-            var figures = new Dictionary<int, StreamGeometry>();
-            var contexts = new Dictionary<int, StreamGeometryContext>();
-
-            StreamGeometryContext ContextOf(int rgb)
+            if (
+                kept == null
+                || !ReferenceEquals(kept.Paths, paths)
+                || kept.Stamp != stamp
+                || kept.Background != background
+                || !Alike(kept.Screen.A, screen.A)
+                || !Alike(kept.Screen.B, screen.B)
+                || !Alike(kept.Screen.C, screen.C)
+                || !Alike(kept.Screen.D, screen.D)
+                || !Alike(kept.Screen.E, screen.E)
+                || !Alike(kept.Screen.F, screen.F)
+            )
             {
-                int shown = PreviewColor(rgb, background);
-
-                if (!contexts.TryGetValue(shown, out StreamGeometryContext context))
+                kept = new CopiesKept
                 {
-                    order.Add(shown);
-                    figures[shown] = new StreamGeometry();
-                    context = figures[shown].Open();
-                    contexts[shown] = context;
-                }
-
-                return context;
+                    Paths = paths,
+                    Stamp = stamp,
+                    Background = background,
+                    Screen = screen,
+                    Figures = CopyFigures(
+                        view,
+                        scale,
+                        paths,
+                        _ghost.ColoursOf(paths),
+                        _ghost.FilledOf(paths),
+                        Affine2.Identity,
+                        background
+                    ),
+                };
+                _copiesKept = kept;
             }
+
+            Affine2 toSheet = Inverse(screen);
 
             foreach (Affine2 m in moves)
             {
-                for (int k = 0; k < paths.Count; k++)
+                // The geometry kept is drawn under the move carried through the screen; a line stays a pixel wide, the pen
+                // taking back the scale it is drawn under. What is not a similarity (it has none to carry) is made anew.
+                Affine2 carried = toSheet.Then(m).Then(screen);
+
+                if (carried.IsSimilarity && carried.Scale > 1E-9)
                 {
-                    Trace(ContextOf(k < colours.Count ? colours[k] : 0xFFFFFF), view, scale, paths[k], m, false);
+                    dc.PushTransform(
+                        new MatrixTransform(carried.A, carried.B, carried.C, carried.D, carried.E, carried.F)
+                    );
+                    DrawFigures(dc, kept.Figures, 1.0 / carried.Scale);
+                    dc.Pop();
+                }
+                else
+                {
+                    DrawFigures(
+                        dc,
+                        CopyFigures(view, scale, paths, _ghost.ColoursOf(paths), _ghost.FilledOf(paths), m, background),
+                        1.0
+                    );
                 }
 
                 var rayColours = new List<int>();
                 IReadOnlyList<double[]> parts = rays(m, rayColours);
 
-                for (int k = 0; k < parts.Count; k++)
+                if (parts.Count > 0)
                 {
-                    Trace(ContextOf(rayColours[k]), view, scale, parts[k], Affine2.Identity, false);
+                    DrawFigures(
+                        dc,
+                        CopyFigures(view, scale, parts, rayColours, Array.Empty<bool>(), Affine2.Identity, background),
+                        1.0
+                    );
                 }
             }
+        }
 
-            foreach (int rgb in order)
+        /// <summary>The geometry of the copies a drag draws, as it was made, and what it was made from and for.</summary>
+        private sealed class CopiesKept
+        {
+            /// <summary>The list of outlines it was made from.</summary>
+            public IReadOnlyList<double[]> Paths { get; set; }
+
+            /// <summary>The ghost's stamp of that list when it was made.</summary>
+            public int Stamp { get; set; }
+
+            /// <summary>The background the colours were shown against.</summary>
+            public int Background { get; set; }
+
+            /// <summary>The transformation of the drawing to the canvas it was made for.</summary>
+            public Affine2 Screen { get; set; }
+
+            /// <summary>The geometry of each colour.</summary>
+            public List<CopyFigure> Figures { get; set; }
+        }
+
+        /// <summary>The lines and the filled letters of one colour of the copies a drag draws.</summary>
+        private sealed class CopyFigure
+        {
+            /// <summary>The colour, as 0xRRGGBB.</summary>
+            public int Rgb { get; set; }
+
+            /// <summary>The lines, a pixel wide.</summary>
+            public StreamGeometry Lines { get; set; }
+
+            /// <summary>The rings filled, by the even-odd rule.</summary>
+            public StreamGeometry Rings { get; set; }
+
+            /// <summary>Whether <see cref="Lines"/> hold a line.</summary>
+            public bool HasLines { get; set; }
+
+            /// <summary>Whether <see cref="Rings"/> hold a ring.</summary>
+            public bool HasRings { get; set; }
+        }
+
+        private CopiesKept _copiesKept;
+
+        /// <summary>
+        /// The outlines made into one geometry of lines and one of filled rings for each colour, in the order the colours first
+        /// come, under a transformation; the colours shown as a preview shows them against the background.
+        /// </summary>
+        private List<CopyFigure> CopyFigures(
+            CadView view,
+            double scale,
+            IReadOnlyList<double[]> paths,
+            IReadOnlyList<int> colours,
+            IReadOnlyList<bool> rings,
+            Affine2 m,
+            int background
+        )
+        {
+            var figures = new List<CopyFigure>();
+            var lineContexts = new Dictionary<int, StreamGeometryContext>();
+            var ringContexts = new Dictionary<int, StreamGeometryContext>();
+            var made = new Dictionary<int, CopyFigure>();
+
+            for (int k = 0; k < paths.Count; k++)
             {
-                contexts[rgb].Close();
-                figures[rgb].Freeze();
-                var pen = new Pen(Solid(rgb), 1.0);
-                pen.Freeze();
-                dc.DrawGeometry(null, pen, figures[rgb]);
+                int shown = PreviewColor(k < colours.Count ? colours[k] : 0xFFFFFF, background);
+
+                if (!made.TryGetValue(shown, out CopyFigure figure))
+                {
+                    figure = new CopyFigure
+                    {
+                        Rgb = shown,
+                        Lines = new StreamGeometry(),
+                        Rings = new StreamGeometry { FillRule = FillRule.EvenOdd },
+                    };
+                    made[shown] = figure;
+                    figures.Add(figure);
+                    lineContexts[shown] = figure.Lines.Open();
+                    ringContexts[shown] = figure.Rings.Open();
+                }
+
+                bool ring = k < rings.Count && rings[k];
+                figure.HasRings |= ring;
+                figure.HasLines |= !ring;
+                Trace(ring ? ringContexts[shown] : lineContexts[shown], view, scale, paths[k], m, ring);
+            }
+
+            foreach (CopyFigure figure in figures)
+            {
+                lineContexts[figure.Rgb].Close();
+                ringContexts[figure.Rgb].Close();
+                figure.Lines.Freeze();
+                figure.Rings.Freeze();
+            }
+
+            return figures;
+        }
+
+        /// <summary>Draws the geometry of copies: each colour's rings filled, then its lines in a pen of the width given.</summary>
+        private static void DrawFigures(DrawingContext dc, IReadOnlyList<CopyFigure> figures, double thickness)
+        {
+            foreach (CopyFigure figure in figures)
+            {
+                if (figure.HasRings)
+                {
+                    dc.DrawGeometry(Solid(figure.Rgb), null, figure.Rings);
+                }
+
+                if (figure.HasLines)
+                {
+                    var pen = new Pen(Solid(figure.Rgb), thickness);
+                    pen.Freeze();
+                    dc.DrawGeometry(null, pen, figure.Lines);
+                }
             }
         }
 
