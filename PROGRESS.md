@@ -91,7 +91,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
         handles): fix the tool (prefer the Remote edit API, as move/rotate/scale, over typing COPY). Check: copy of 1
         and 3 handles attached and on a file, with COPYMODE 0 and 1; one undo step. (Candidate for 2.4.0.)
   - [ ] (found by P2, for P5) the trim and extend tools cannot work in TRIMEXTENDMODE 0 (Standard): the command asks its edges first and the tool's first point is taken as an edge ("changed nothing"); type mOde Quick or an Enter for edges.
-  - [ ] (P9 DONE: .claude/tmp/plan-L/P9-report.md; P10 perf/E2-fixes 3cc7f11e done (add_layer redraw 7.8-10.2 s -> 0.02 s, redraw after an edit 0.3-0.8 -> 0.1 s), review running; GeometryHelper placer fix running (perf/placer-keep + perf/gh-placer); P11 D4(a) + undo cap after P10 merges) E2 Edit speed attached on a large drawing: add_layer 11 s, add_rectangle 13 s, erase of 5 objects 35 s,
+  - [ ] (P9 DONE: .claude/tmp/plan-L/P9-report.md; P10 MERGED perf/E2-fixes 3cc7f11e+14fdd354 (add_layer redraw 7.8-10.2 s -> 0.02 s, redraw after an edit 0.3-0.8 -> 0.1 s, bounds 0.3-0.67 -> 0.1-0.17 s); GeometryHelper placer fix running (perf/placer-keep + perf/gh-placer); P11 D4(a) + undo cap after P10 merges) E2 Edit speed attached on a large drawing: add_layer 11 s, add_rectangle 13 s, erase of 5 objects 35 s,
         undo/redo 5 s, 248 s of CPU for 15 small edits; the UI thread blocked 1-3 s at a time. Profile on the generated
         drawing (dotnet-trace or Stopwatch probes, in a test host, no window) where the time goes (display list
         rebuild, extents, spatial index, undo snapshot, the pipe); make an edit of a few objects update only what

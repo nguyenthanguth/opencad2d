@@ -201,7 +201,12 @@ namespace OpenCAD2D
                 WriteLook(layer, look);
                 document.Database.LayerTable.Add(layer);
                 layer.Description = look.GetString("description") ?? string.Empty;
-                scope.Record(new CadEditRecord(CadEditRecordKind.TableChanged, null, "New layer", null, name));
+                scope.Record(
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "New layer", null, name)
+                    {
+                        AddsLayer = true,
+                    }
+                );
                 return;
             }
 
