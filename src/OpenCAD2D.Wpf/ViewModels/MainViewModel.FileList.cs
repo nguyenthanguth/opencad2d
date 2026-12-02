@@ -170,7 +170,7 @@ namespace OpenCAD2D.Wpf
             menu.Add(
                 new CadMenuItemViewModel(
                     "Copy Full File Path",
-                    () => WriteClipboardText(path),
+                    () => CopyToClipboard(path),
                     hasPath && WriteClipboardText != null
                 )
             );

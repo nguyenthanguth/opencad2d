@@ -25,7 +25,7 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            _textWindow = _textWindow ?? new TextWindowViewModel(History);
+            _textWindow = _textWindow ?? new TextWindowViewModel(History) { Tell = Say };
             ShowTextWindow(_textWindow);
             return true;
         }

@@ -71,6 +71,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
         test drawing generator. Check: the spec lists every McpKit.Snapshot / GetDatabase / GetObjects(layout) caller
         with its replacement; numbers on a generated 10k + 40k-block drawing before any code.
   - [x] (MERGED: spec package P1, remote/L-features: hello features, CadApplication.Features, McpSession.HasFeature, tests/Shared/BigDrawing.cs) L-P1 groundwork.
+  - [ ] (running, remote/L3-objects) L-P3 objectsShallow, commit.shallow, paged block op (spec 3.3).
   - [ ] L1 Queries in the app: info, count_entities, query_entities, get_texts, get_dimensions, bounds filter, count and
         page in OpenCAD2D.exe; only the page crosses the pipe; bounds computes only the page (or uses the display
         list's boxes). Check: on the generated drawing attached, each answers in under 2 s with page_size 5 and the
@@ -103,7 +104,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
         entities) what holds the memory (display lists of every block definition built up front, tessellation,
         undo copies, the DXF text of GetDatabase); build block display lists lazily (only blocks inserted or shown).
         Check: working set before/after on the generated drawing, open time, regen time, pictures unchanged.
-  - [ ] (running, fix/C1-clipboard) C1 TextWindow.CopyLines: COMException 0x800401D0 OpenClipboard Failed reached crash.log when another program
+  - [x] (MERGED fix/C1-clipboard 4ef7a93d: the crash was already fixed in Nov 2025; now a held clipboard is told, CUTCLIP no longer erases after a refused copy) C1 TextWindow.CopyLines: COMException 0x800401D0 OpenClipboard Failed reached crash.log when another program
         held the clipboard: retry briefly, then tell the user, never crash (find every Clipboard call in Wpf and treat
         them the same). Check: a test with a clipboard seam that throws COMException. (Candidate for 2.4.0.)
 - GEMINI tasks (the maintainer, 2026-12-02: Gemini in Antigravity works beside the lead). Protocol: the lead makes a
