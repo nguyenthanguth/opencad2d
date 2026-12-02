@@ -734,9 +734,10 @@ The pane on the right, 292 wide, is for the variable picked: its name, where it 
 OpenCAD2D's own words with lengths in drawing units (LTSCALE: *Scales every linetype in the drawing. At 1 a dash is as long as the
 linetype says; at 50 it is fifty times longer, which suits a plot at 1:50.*), the value box with **Set**, the rule the variable
 takes (`A whole number from 0 to 32767.`, `A real number above 0.`, `0 or 1.`, `0 or 1, or ON / OFF.`, `A point: x,y.`), and a
-note on whether a set is an undo step. For a real number the box holds the value whole where the list shows it rounded, as SETVAR
-shows it (DIMALTF is listed `0.0394` and held as `0.03937007874015748`), so that one digit edited keeps the rest; an angle or a
-point is held as the list shows it. Set with the box left as it was filled changes nothing and makes no undo step. Enter in the box, or Set, gives the text to the variable's own SETVAR prompt as if it were
+note on whether a set is an undo step. For a real number, an angle or a point, the box holds the value at full round-trip precision where the list shows it rounded, as SETVAR
+shows it (DIMALTF is listed `0.0394` and held as `0.03937007874015748`, INSBASE `1.2346,2.5000,0.0000` is held as
+`1.23456789,2.5,0`, and an angle keeps full precision in the drawing's angle units), so that editing one digit, coordinate or part
+keeps the rest exact. Set with the box left as it was filled changes nothing and makes no undo step. Enter in the box, or Set, gives the text to the variable's own SETVAR prompt as if it were
 typed there, so the rules and the words are SETVAR's: OSMODE 40000 is refused with `Requires an integer between 0 and 32767.`,
 shown in red under the box with `OSMODE stays 4133.`, the text left selected and the row unchanged, and Esc puts the value back.
 The change is the one SETVAR makes: the reactors of AutoLISP hear it, a variable of the drawing is one undo step named SETVAR

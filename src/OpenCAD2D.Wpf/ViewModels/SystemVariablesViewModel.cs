@@ -69,8 +69,9 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// Gets or sets the value as the value box holds it: a text without its quotes, a real number whole (DIMALTF is listed as
-        /// 0.0394 and held as 0.03937007874015748), so that what is set from the box is the value it was filled with.
+        /// Gets or sets the value as the value box holds it: a text without its quotes, and a real number, angle or point with
+        /// full round-trip precision (DIMALTF is listed as 0.0394 and held as 0.03937007874015748), so that what is set from
+        /// the box keeps every untouched part at full precision.
         /// </summary>
         internal string EditText { get; set; }
 
@@ -725,7 +726,8 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        private static bool IsSetting(CadEditRecord record) => record.Kind == CadEditRecordKind.SettingChanged;
+        private static bool IsSetting(CadEditRecord record) =>
+            record.Kind == CadEditRecordKind.SettingChanged || record.Kind == CadEditRecordKind.TableChanged;
 
         /// <summary>
         /// Reads the values again when the app is idle, once for any number of calls before it, or at once where nothing puts it

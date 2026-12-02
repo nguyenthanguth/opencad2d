@@ -366,20 +366,28 @@ namespace OpenCAD2D.Wpf.UnitTest
                 {
                     dialog.Selected = dialog.Rows.Single(r => r.Name == "LTSCALE");
                     var window = new SystemVariablesWindow(dialog) { WriteClipboardText = stuck.Write };
-                    FrameworkElement root = window.Body;
-                    window.Content = null;
-                    root.DataContext = dialog;
-                    root.Measure(new Size(900, 560));
-                    root.Arrange(new Rect(0, 0, 900, 560));
-                    root.UpdateLayout();
 
-                    Assert.False(window.CopySelected());
-                    statusWhenStuck = dialog.StatusText;
-                    statusLineText = ((TextBlock)window.FindName("StatusLine")).Text;
+                    try
+                    {
+                        FrameworkElement root = window.Body;
+                        window.Content = null;
+                        root.DataContext = dialog;
+                        root.Measure(new Size(900, 560));
+                        root.Arrange(new Rect(0, 0, 900, 560));
+                        root.UpdateLayout();
 
-                    window.WriteClipboardText = held.Write;
-                    Assert.True(window.CopySelected());
-                    statusAfterSuccess = dialog.StatusText;
+                        Assert.False(window.CopySelected());
+                        statusWhenStuck = dialog.StatusText;
+                        statusLineText = ((TextBlock)window.FindName("StatusLine")).Text;
+
+                        window.WriteClipboardText = held.Write;
+                        Assert.True(window.CopySelected());
+                        statusAfterSuccess = dialog.StatusText;
+                    }
+                    finally
+                    {
+                        window.Close();
+                    }
                 }
             });
 

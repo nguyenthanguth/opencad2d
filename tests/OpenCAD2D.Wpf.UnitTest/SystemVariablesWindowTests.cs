@@ -629,17 +629,25 @@ namespace OpenCAD2D.Wpf.UnitTest
             OnSta(() =>
             {
                 var window = new SystemVariablesWindow(dialog) { WriteClipboardText = copied.Add };
-                FrameworkElement root = window.Body;
-                window.Content = null;
-                root.DataContext = dialog;
-                root.Measure(new Size(900, 560));
-                root.Arrange(new Rect(0, 0, 900, 560));
-                root.UpdateLayout();
-                ListBox list = Descendants(root).OfType<ListBox>().Single();
-                Row(dialog, "LTSCALE");
 
-                plainHandled = Press(list, Key.C, false);
-                ctrlHandled = Press(list, Key.C, true);
+                try
+                {
+                    FrameworkElement root = window.Body;
+                    window.Content = null;
+                    root.DataContext = dialog;
+                    root.Measure(new Size(900, 560));
+                    root.Arrange(new Rect(0, 0, 900, 560));
+                    root.UpdateLayout();
+                    ListBox list = Descendants(root).OfType<ListBox>().Single();
+                    Row(dialog, "LTSCALE");
+
+                    plainHandled = Press(list, Key.C, false);
+                    ctrlHandled = Press(list, Key.C, true);
+                }
+                finally
+                {
+                    window.Close();
+                }
             });
 
             Assert.False(plainHandled);
@@ -657,36 +665,44 @@ namespace OpenCAD2D.Wpf.UnitTest
             OnSta(() =>
             {
                 var window = new SystemVariablesWindow(dialog);
-                FrameworkElement root = window.Body;
-                window.Content = null;
-                root.DataContext = dialog;
-                root.Measure(new Size(900, 560));
-                root.Arrange(new Rect(0, 0, 900, 560));
-                root.UpdateLayout();
-                ListBox list = Descendants(root).OfType<ListBox>().Single();
-                Row(dialog, "LTSCALE");
-                dialog.TypedText = "typed";
 
-                dialog.SearchText = "ltscale";
-                root.UpdateLayout();
-                string byName = (list.SelectedItem as SystemVariableRow)?.Name;
-                dialog.ChooseChip("Drawing");
-                root.UpdateLayout();
-                string byChip = (list.SelectedItem as SystemVariableRow)?.Name;
-                dialog.SearchText = string.Empty;
-                dialog.ChooseChip("App");
-                root.UpdateLayout();
-                string gone = (list.SelectedItem as SystemVariableRow)?.Name;
-                dialog.ChooseChip("All");
-                root.UpdateLayout();
-                picks = new[]
+                try
                 {
-                    byName,
-                    byChip,
-                    gone,
-                    (list.SelectedItem as SystemVariableRow)?.Name,
-                    dialog.Selected?.Name,
-                };
+                    FrameworkElement root = window.Body;
+                    window.Content = null;
+                    root.DataContext = dialog;
+                    root.Measure(new Size(900, 560));
+                    root.Arrange(new Rect(0, 0, 900, 560));
+                    root.UpdateLayout();
+                    ListBox list = Descendants(root).OfType<ListBox>().Single();
+                    Row(dialog, "LTSCALE");
+                    dialog.TypedText = "typed";
+
+                    dialog.SearchText = "ltscale";
+                    root.UpdateLayout();
+                    string byName = (list.SelectedItem as SystemVariableRow)?.Name;
+                    dialog.ChooseChip("Drawing");
+                    root.UpdateLayout();
+                    string byChip = (list.SelectedItem as SystemVariableRow)?.Name;
+                    dialog.SearchText = string.Empty;
+                    dialog.ChooseChip("App");
+                    root.UpdateLayout();
+                    string gone = (list.SelectedItem as SystemVariableRow)?.Name;
+                    dialog.ChooseChip("All");
+                    root.UpdateLayout();
+                    picks = new[]
+                    {
+                        byName,
+                        byChip,
+                        gone,
+                        (list.SelectedItem as SystemVariableRow)?.Name,
+                        dialog.Selected?.Name,
+                    };
+                }
+                finally
+                {
+                    window.Close();
+                }
             });
 
             Assert.Equal("LTSCALE", picks[0]);
@@ -761,15 +777,23 @@ namespace OpenCAD2D.Wpf.UnitTest
                 scale = VisualTreeHelper.GetDpi(new Window()).DpiScaleX;
                 first.KeepPlacement(new CadWindowPlacement(120, 140, 720, 460, false, scale));
                 SystemVariablesWindow opened = SystemVariablesWindow.Open(null, first, w => { });
-                SystemVariablesWindow again = SystemVariablesWindow.Open(null, second, w => { });
-                same = ReferenceEquals(opened, again);
-                stillFollowing = second.HasDrawing;
-                width = opened.Width;
-                height = opened.Height;
-                minWidth = opened.MinWidth;
-                minHeight = opened.MinHeight;
-                where = opened.WindowStartupLocation;
-                opened.Close();
+
+                try
+                {
+                    SystemVariablesWindow again = SystemVariablesWindow.Open(null, second, w => { });
+                    same = ReferenceEquals(opened, again);
+                    stillFollowing = second.HasDrawing;
+                    width = opened.Width;
+                    height = opened.Height;
+                    minWidth = opened.MinWidth;
+                    minHeight = opened.MinHeight;
+                    where = opened.WindowStartupLocation;
+                }
+                finally
+                {
+                    opened.Close();
+                }
+
                 openAfterClose = SystemVariablesWindow.IsOpen;
             });
 
@@ -858,24 +882,31 @@ namespace OpenCAD2D.Wpf.UnitTest
             OnSta(() =>
             {
                 var window = new SystemVariablesWindow(dialog);
-                title = window.Title;
-                FrameworkElement root = window.Body;
-                window.Content = null;
-                root.DataContext = dialog;
-                root.Measure(new Size(900, 560));
-                root.Arrange(new Rect(0, 0, 900, 560));
-                root.UpdateLayout();
-                width = root.ActualWidth;
-                height = root.ActualHeight;
-                List<DependencyObject> all = Descendants(root).ToList();
-                texts = all.OfType<TextBlock>()
-                    .Select(t => t.Text)
-                    .Concat(all.OfType<Button>().Select(b => b.Content as string))
-                    .Concat(all.OfType<RadioButton>().Select(b => b.Content as string))
-                    .ToArray();
-                rows = all.OfType<ListBoxItem>().Count();
-                flashPath = all.OfType<ListBox>().Single().ItemContainerStyle != null;
-                window.Close();
+
+                try
+                {
+                    title = window.Title;
+                    FrameworkElement root = window.Body;
+                    window.Content = null;
+                    root.DataContext = dialog;
+                    root.Measure(new Size(900, 560));
+                    root.Arrange(new Rect(0, 0, 900, 560));
+                    root.UpdateLayout();
+                    width = root.ActualWidth;
+                    height = root.ActualHeight;
+                    List<DependencyObject> all = Descendants(root).ToList();
+                    texts = all.OfType<TextBlock>()
+                        .Select(t => t.Text)
+                        .Concat(all.OfType<Button>().Select(b => b.Content as string))
+                        .Concat(all.OfType<RadioButton>().Select(b => b.Content as string))
+                        .ToArray();
+                    rows = all.OfType<ListBoxItem>().Count();
+                    flashPath = all.OfType<ListBox>().Single().ItemContainerStyle != null;
+                }
+                finally
+                {
+                    window.Close();
+                }
             });
 
             Assert.Equal("System Variables · " + model.Document.Title, title);
@@ -910,23 +941,41 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             OnSta(() =>
             {
-                Action<string> camera = Camera(new SystemVariablesWindow(dialog));
-                camera(accepted);
+                var window = new SystemVariablesWindow(dialog);
 
-                dialog.ChooseChip("App");
-                SetTo(dialog, "OSMODE", "40000");
-                camera(refused);
+                try
+                {
+                    Action<string> camera = Camera(window);
+                    camera(accepted);
 
-                // The first look of a change from outside while a command runs: ORTHO switched, LINE started.
-                Row(dialog, "PICKBOX");
-                model.Toggles.First(t => t.Name == "ORTHO").IsOn = true;
-                model.StartCommand("LINE");
-                camera(flashing);
-                model.Session.Escape();
+                    dialog.ChooseChip("App");
+                    SetTo(dialog, "OSMODE", "40000");
+                    camera(refused);
+
+                    // The first look of a change from outside while a command runs: ORTHO switched, LINE started.
+                    Row(dialog, "PICKBOX");
+                    model.Toggles.First(t => t.Name == "ORTHO").IsOn = true;
+                    model.StartCommand("LINE");
+                    camera(flashing);
+                    model.Session.Escape();
+                }
+                finally
+                {
+                    window.Close();
+                }
 
                 var empty = new SystemVariablesViewModel(new MainViewModel());
                 _disposables.Add(empty);
-                Camera(new SystemVariablesWindow(empty))(none);
+                var emptyWindow = new SystemVariablesWindow(empty);
+
+                try
+                {
+                    Camera(emptyWindow)(none);
+                }
+                finally
+                {
+                    emptyWindow.Close();
+                }
             });
 
             foreach (string file in new[] { accepted, refused, none, flashing })

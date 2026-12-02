@@ -149,9 +149,9 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Gets the value as the System Variables window's box holds it for editing: what <see cref="GetValue"/> gives, a text
-        /// without its quotes, except that a real number is given whole, as many digits as it needs to be read back as the
-        /// very same number (DIMALTF 0.03937007874015748 is shown 0.0394 and edited as 0.03937007874015748), so that Set on
-        /// a value left alone changes nothing and one digit edited leaves the rest as it was.
+        /// without its quotes, except that real numbers, angles and points are given with as many digits as they need to be read
+        /// back as the very same value (DIMALTF 0.03937007874015748 is shown 0.0394 and edited as 0.03937007874015748), so that
+        /// Set on a value left alone changes nothing and editing one coordinate or angle part leaves the rest exact.
         /// </summary>
         /// <param name="session">The command line of the document whose value it is.</param>
         /// <param name="shown">What <see cref="GetValue"/> gave a moment ago, which is not read again.</param>
@@ -275,6 +275,7 @@ namespace OpenCAD2D
             Func<GeoPoint2> read = get ?? throw new ArgumentNullException(nameof(get));
             Func<GeoPoint2, bool> write = take ?? throw new ArgumentNullException(nameof(take));
             var variable = new CadSystemVariable(name, CadVariableKind.Point, false, s => Show(P3(read()), false));
+            variable._edit = s => EditPoint(P3(read()), false);
             variable._ask = c => AskPointTaken(c, variable, read, write);
             variable._numbers = s => new[] { read().X, read().Y, 0.0 };
             variable._planar = true;
@@ -439,6 +440,7 @@ namespace OpenCAD2D
         )
         {
             var variable = new CadSystemVariable(name, CadVariableKind.Real, inDrawing, s => ShowAngle(s, get(s)));
+            variable._edit = s => EditAngle(s, get(s));
             variable._ask = c => AskAngle(c, variable, get, set, record, plain);
             variable._numbers = s => new[] { get(s) };
             variable._setFromLisp = (c, v) => SetAngle(c, variable, get, set, record, v);
@@ -503,6 +505,7 @@ namespace OpenCAD2D
         )
         {
             var variable = new CadSystemVariable(name, CadVariableKind.Point, inDrawing, s => Show(get(s), withZ));
+            variable._edit = s => EditPoint(get(s), withZ);
             variable._ask = c => AskPoint(c, variable, withZ, get, set, record);
             variable._numbers = s =>
             {
@@ -892,6 +895,7 @@ namespace OpenCAD2D
         /// </summary>
         private static string RoundTrip(double value)
         {
+            value += 0.0;
             string text = null;
 
             for (int digits = 15; digits <= 17; digits++)
@@ -908,6 +912,209 @@ namespace OpenCAD2D
             }
 
             return text;
+        }
+
+        private static string EditPoint(GeoPoint3 point, bool withZ) =>
+            RoundTrip(point.X) + "," + RoundTrip(point.Y) + (withZ ? "," + RoundTrip(point.Z) : string.Empty);
+
+        /// <summary>
+        /// An angle in the drawing's angle units with full round-trip precision so editing one part (such as degrees in
+        /// degrees/minutes/seconds) preserves the exact remaining parts.
+        /// </summary>
+        private static string EditAngle(CadCommandSession session, double radians)
+        {
+            int aunits = session.Document.Database.Aunits;
+            double degrees = radians * 180.0 / Math.PI;
+
+            switch (aunits)
+            {
+                case 1:
+                    return (degrees < 0.0 ? "-" : string.Empty)
+                        + EditSexagesimal(Math.Abs(degrees), d => (degrees < 0.0 ? -d : d) * Math.PI / 180.0, radians);
+                case 2:
+                    return RoundTripAngle(radians * 200.0 / Math.PI, g => g * Math.PI / 200.0, radians) + "g";
+                case 3:
+                    return RoundTrip(radians) + "r";
+                case 4:
+                    double turned = degrees % 360.0;
+                    turned = turned < 0.0 ? turned + 360.0 : turned;
+
+                    if (turned == 0.0 || turned == 90.0 || turned == 180.0 || turned == 270.0)
+                    {
+                        return turned == 0.0 ? "E"
+                            : turned == 90.0 ? "N"
+                            : turned == 180.0 ? "W"
+                            : "S";
+                    }
+
+                    string ns = turned < 180.0 ? "N" : "S";
+                    string ew = turned < 90.0 || turned > 270.0 ? "E" : "W";
+                    double bearing = ns == "N" ? Math.Abs(90.0 - turned) : Math.Abs(270.0 - turned);
+                    double turn = 2.0 * Math.PI;
+                    double target = radians % turn;
+                    target = target < 0.0 ? target + turn : target;
+                    target = target >= turn ? 0.0 : target;
+                    return ns
+                        + " "
+                        + EditSexagesimal(
+                            bearing,
+                            off =>
+                            {
+                                double d =
+                                    ns == "N"
+                                        ? (ew == "E" ? 90.0 - off : 90.0 + off)
+                                        : (ew == "E" ? 270.0 + off : 270.0 - off);
+                                return d * Math.PI / 180.0;
+                            },
+                            target
+                        )
+                        + " "
+                        + ew;
+                default:
+                    return RoundTripAngle(degrees, d => d * Math.PI / 180.0, radians);
+            }
+        }
+
+        private static string RoundTripAngle(double displayed, Func<double, double> toRadians, double targetRadians)
+        {
+            displayed += 0.0;
+            string text = null;
+
+            for (int digits = 15; digits <= 17; digits++)
+            {
+                text = displayed.ToString(
+                    "G" + digits.ToString(CultureInfo.InvariantCulture),
+                    CultureInfo.InvariantCulture
+                );
+                double parsed = double.Parse(text, CultureInfo.InvariantCulture);
+
+                if (parsed == displayed || toRadians(parsed) == targetRadians)
+                {
+                    break;
+                }
+            }
+
+            return text;
+        }
+
+        private static string EditSexagesimal(double absDegrees, Func<double, double> toRadians, double targetRadians)
+        {
+            double whole = Math.Floor(absDegrees);
+            double remainingMinutes = (absDegrees - whole) * 60.0;
+            double minutes = Math.Floor(remainingMinutes);
+            double seconds = (remainingMinutes - minutes) * 60.0;
+
+            if (seconds >= 60.0)
+            {
+                seconds = 0.0;
+                minutes += 1.0;
+            }
+
+            if (minutes >= 60.0)
+            {
+                minutes = 0.0;
+                whole += 1.0;
+            }
+
+            string prefix =
+                whole.ToString("0", CultureInfo.InvariantCulture)
+                + "d"
+                + minutes.ToString("0", CultureInfo.InvariantCulture)
+                + "'";
+
+            // Prefer the fewest decimal places of seconds (0 to 13) that read back to the exact same radians so values like
+            // 12d34'56.789" stay clean while round-tripping without loss.
+            for (int decimals = 0; decimals <= 13; decimals++)
+            {
+                string candidate = TrimDecimal(
+                    seconds.ToString(
+                        "F" + decimals.ToString(CultureInfo.InvariantCulture),
+                        CultureInfo.InvariantCulture
+                    )
+                );
+                double parsedSeconds = double.Parse(candidate, CultureInfo.InvariantCulture);
+
+                if (parsedSeconds >= 60.0)
+                {
+                    double carriedMinutes = minutes + 1.0;
+                    double carriedWhole = whole;
+
+                    if (carriedMinutes >= 60.0)
+                    {
+                        carriedMinutes = 0.0;
+                        carriedWhole += 1.0;
+                    }
+
+                    if (toRadians(carriedWhole + carriedMinutes / 60.0) == targetRadians)
+                    {
+                        return carriedWhole.ToString("0", CultureInfo.InvariantCulture)
+                            + "d"
+                            + carriedMinutes.ToString("0", CultureInfo.InvariantCulture)
+                            + "'0\"";
+                    }
+
+                    continue;
+                }
+
+                if (toRadians(whole + minutes / 60.0 + parsedSeconds / 3600.0) == targetRadians)
+                {
+                    return prefix + candidate + "\"";
+                }
+            }
+
+            // Expand any scientific notation into plain decimal digits because CadUnits.TryAngle's DMS reader takes plain decimals.
+            return prefix + RoundTripPlain(seconds) + "\"";
+        }
+
+        private static string RoundTripPlain(double value)
+        {
+            string text = RoundTrip(value);
+            int exp = text.IndexOfAny(new[] { 'E', 'e' });
+
+            if (exp < 0)
+            {
+                return text;
+            }
+
+            string mantissa = text.Substring(0, exp);
+            int power = int.Parse(text.Substring(exp + 1), CultureInfo.InvariantCulture);
+            bool negative = mantissa.StartsWith("-", StringComparison.Ordinal);
+
+            if (negative)
+            {
+                mantissa = mantissa.Substring(1);
+            }
+
+            int dot = mantissa.IndexOf('.');
+            string digits = dot >= 0 ? mantissa.Remove(dot, 1) : mantissa;
+            int point = (dot >= 0 ? dot : digits.Length) + power;
+            string plain;
+
+            if (point <= 0)
+            {
+                plain = "0." + new string('0', -point) + digits;
+            }
+            else if (point >= digits.Length)
+            {
+                plain = digits + new string('0', point - digits.Length);
+            }
+            else
+            {
+                plain = digits.Substring(0, point) + "." + digits.Substring(point);
+            }
+
+            return negative ? "-" + plain : plain;
+        }
+
+        private static string TrimDecimal(string text)
+        {
+            if (text.IndexOf('.') < 0)
+            {
+                return text;
+            }
+
+            string trimmed = text.TrimEnd('0').TrimEnd('.');
+            return trimmed.Length == 0 || trimmed == "-" ? "0" : trimmed;
         }
 
         internal static string Show(double value, bool plain) =>
