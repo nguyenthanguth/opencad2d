@@ -628,14 +628,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             OnSta(() =>
             {
-                var window = new SystemVariablesWindow(dialog)
-                {
-                    WriteClipboardText = text =>
-                    {
-                        copied.Add(text);
-                        return true;
-                    },
-                };
+                var window = new SystemVariablesWindow(dialog) { WriteClipboardText = copied.Add };
                 FrameworkElement root = window.Body;
                 window.Content = null;
                 root.DataContext = dialog;
