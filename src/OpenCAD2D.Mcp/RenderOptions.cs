@@ -45,6 +45,8 @@ namespace OpenCAD2D.Mcp
                 Dpi = request.Dpi,
                 Background = request.Background,
                 Text = request.Text,
+                PlotPreview = request.PlotPreview,
+                PlotStyle = request.PlotStyle,
             };
         }
     }

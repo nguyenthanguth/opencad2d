@@ -228,6 +228,20 @@ namespace OpenCAD2D.Remote
         public const string Sheets = "sheets";
 
         /// <summary>
+        /// Reads objects by handle with the blocks they place left out (<c>handles</c>, at most 500): an INSERT comes with a block of its
+        /// name that holds only the attribute definitions, a viewport comes too, and the handles there is no object for are in
+        /// <c>missing</c>. Announced as the feature <c>objectsShallow</c>, which a <c>commit</c> with <c>shallow</c> set also needs.
+        /// </summary>
+        public const string ObjectsShallow = "objectsShallow";
+
+        /// <summary>
+        /// Reads a block of the drawing a page at a time (<c>name</c>, <c>skip</c>, <c>take</c> up to 500): the block with its attribute
+        /// definitions and the entities of the page, <c>total</c> the entities that are not attribute definitions; <c>found</c> is false
+        /// where the drawing has no such block. Announced as the feature <c>block</c>.
+        /// </summary>
+        public const string Block = "block";
+
+        /// <summary>
         /// Draws a layout of the drawing as it stands in the app to a PNG, from the display list the app has (<c>layout</c>, <c>box</c>,
         /// <c>width</c>, <c>height</c>, <c>dpi</c>, <c>background</c> as white or dark, <c>text</c> as canvas or full): <c>png</c> as base64,
         /// <c>width</c> and <c>height</c>. Announced as the feature <c>renderPng</c>; a host with no drawing of its own refuses it.

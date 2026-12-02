@@ -312,6 +312,147 @@ namespace OpenCAD2D.Mcp.UnitTest
         }
 
         [Fact]
+        public async Task A_picture_of_what_a_plot_draws_is_made_by_the_app_through_its_own_plot_style_folder_as_the_file_makes_it()
+        {
+            using TestApp app = TestApp.Start();
+            string path = Drawings.Plate(TestFolder.Make("appstyle"));
+            string folder = TestFolder.Make("appstyleout");
+            await app.OpenAsync(path);
+            using AppProxy proxy = AppProxy.Start(app);
+            await using McpHarness attached = await Attach(proxy);
+            await using McpHarness file = await OnFile(path);
+
+            foreach (McpHarness harness in new[] { attached, file })
+            {
+                await harness.CallAsync("add_layer", ("name", "Hid"), ("color", 1), ("plot", false));
+                await harness.CallAsync(
+                    "add_line",
+                    ("start", new[] { 0.0, 20.0 }),
+                    ("end", new[] { 200.0, 20.0 }),
+                    ("layer", "Hid")
+                );
+                await harness.CallAsync(
+                    "add_line",
+                    ("start", new[] { 0.0, 80.0 }),
+                    ("end", new[] { 200.0, 80.0 }),
+                    ("color", 1)
+                );
+            }
+
+            foreach (
+                (string, object)[] arguments in new[]
+                {
+                    new (string, object)[] { ("width", 400), ("plot_preview", true) },
+                    new (string, object)[] { ("width", 400), ("plot_preview", true), ("plot_style", "monochrome.ctb") },
+                    new (string, object)[] { ("width", 400), ("plot_preview", true), ("plot_style", "GrayScale.ctb") },
+                    new (string, object)[] { ("width", 400), ("plot_preview", true), ("plot_style", "none") },
+                }
+            )
+            {
+                using (SKBitmap inApp = Decode(await attached.CallRawAsync("render_png", arguments)))
+                using (SKBitmap onFile = Decode(await file.CallRawAsync("render_png", arguments)))
+                {
+                    SamePixels(inApp, onFile);
+                }
+            }
+
+            // The preview is not the canvas's picture: the layer that is off the plot is left out.
+            using (SKBitmap canvas = Decode(await attached.CallRawAsync("render_png", ("width", 400))))
+            using (
+                SKBitmap preview = Decode(
+                    await attached.CallRawAsync("render_png", ("width", 400), ("plot_preview", true))
+                )
+            )
+            {
+                Assert.NotEqual(canvas.Bytes, preview.Bytes);
+            }
+
+            JsonNode plotInApp = await attached.CallAsync(
+                "plot_pdf",
+                ("path", Path.Combine(folder, "app.pdf")),
+                ("plot_style", "monochrome.ctb")
+            );
+            JsonNode plotOnFile = await file.CallAsync(
+                "plot_pdf",
+                ("path", Path.Combine(folder, "file.pdf")),
+                ("plot_style", "monochrome.ctb")
+            );
+            Assert.Equal(plotOnFile["sheet"].ToJsonString(), plotInApp["sheet"].ToJsonString());
+            Assert.Equal((string)plotOnFile["scale"], (string)plotInApp["scale"]);
+            JsonNode published = await attached.CallAsync(
+                "publish_pdf",
+                ("path", Path.Combine(folder, "published.pdf")),
+                ("sheets", new object[] { new { plot_style = "grayscale.ctb" }, new { } }),
+                ("plot_style", "monochrome.ctb")
+            );
+            Assert.Equal(2, published["pages"].AsArray().Count);
+
+            string refused = await attached.FailAsync(
+                "render_png",
+                ("plot_preview", true),
+                ("plot_style", "nosuch.ctb")
+            );
+            Assert.Contains("no plot style table nosuch.ctb", refused);
+            Assert.Contains("monochrome.ctb", refused);
+            Assert.Contains(
+                "no plot style table nosuch.ctb",
+                await attached.FailAsync(
+                    "plot_pdf",
+                    ("path", Path.Combine(folder, "x.pdf")),
+                    ("plot_style", "nosuch.ctb")
+                )
+            );
+            Assert.Equal(0, proxy.Count("database"));
+            Assert.Equal(7, proxy.Count("renderPng"));
+            Assert.Equal(1, proxy.Count("publishPdf"));
+        }
+
+        [Fact]
+        public async Task An_app_without_the_plotStyle_feature_is_asked_for_a_copy_to_draw_a_preview_from()
+        {
+            using TestApp app = TestApp.Start();
+            string path = Drawings.Plate(TestFolder.Make("appstyleold"));
+            string folder = TestFolder.Make("appstyleoldout");
+            await app.OpenAsync(path);
+            using AppProxy proxy = AppProxy.Start(app, stripFeatures: true);
+            await using McpHarness attached = await Attach(proxy);
+            await using McpHarness file = await OnFile(path);
+
+            using (
+                SKBitmap inApp = Decode(
+                    await attached.CallRawAsync(
+                        "render_png",
+                        ("width", 300),
+                        ("plot_preview", true),
+                        ("plot_style", "monochrome.ctb")
+                    )
+                )
+            )
+            using (
+                SKBitmap onFile = Decode(
+                    await file.CallRawAsync(
+                        "render_png",
+                        ("width", 300),
+                        ("plot_preview", true),
+                        ("plot_style", "monochrome.ctb")
+                    )
+                )
+            )
+            {
+                SamePixels(inApp, onFile);
+            }
+
+            await attached.CallAsync(
+                "plot_pdf",
+                ("path", Path.Combine(folder, "old.pdf")),
+                ("plot_style", "monochrome.ctb")
+            );
+            Assert.Equal(0, proxy.Count("renderPng"));
+            Assert.Equal(0, proxy.Count("plotPdf"));
+            Assert.True(proxy.Count("database") >= 2);
+        }
+
+        [Fact]
         public async Task Export_svg_is_written_by_the_app_and_equals_the_file_of_the_same_drawing()
         {
             using TestApp app = TestApp.Start();

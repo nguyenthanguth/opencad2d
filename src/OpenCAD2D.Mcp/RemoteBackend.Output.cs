@@ -23,11 +23,15 @@ namespace OpenCAD2D.Mcp
         /// <param name="feature">The word the job needs, as <c>plotPdf</c>.</param>
         /// <param name="ask">The request.</param>
         /// <param name="answer">What the app answered; the default where it did not.</param>
-        public bool TryInApp<T>(string feature, Func<CadRemoteDocument, T> ask, out T answer)
+        public bool TryInApp<T>(string feature, Func<CadRemoteDocument, T> ask, out T answer) =>
+            TryInApp(new[] { feature }, ask, out answer);
+
+        /// <summary>As the one-word <c>TryInApp</c>, for a job that needs every one of several features.</summary>
+        public bool TryInApp<T>(string[] features, Func<CadRemoteDocument, T> ask, out T answer)
         {
             answer = default(T);
 
-            if (!AppHas(feature))
+            if (!features.All(AppHas))
             {
                 return false;
             }

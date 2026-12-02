@@ -104,6 +104,8 @@ namespace OpenCAD2D
                 Dpi = request.Dpi > 0.0 ? request.Dpi : 96.0,
                 Background = Ground(request.Background),
                 EveryTextInLetters = EveryText(request.Text),
+                PlotPreview = request.PlotPreview,
+                PlotStyle = request.PlotStyle,
             };
 
             if (request.Width == 0 && request.Height == 0 && request.Dpi <= 0.0)
@@ -162,7 +164,8 @@ namespace OpenCAD2D
                 request.Paper,
                 request.Scale,
                 request.Fit,
-                WindowOf(request.Box)
+                WindowOf(request.Box),
+                request.PlotStyle
             );
         }
 
@@ -225,7 +228,16 @@ namespace OpenCAD2D
                 {
                     // The plotter first, as plot_pdf sets it: a page setup that names a raster device is put back on the PDF one before the sheet and scale are applied.
                     settings.UseDevice(CadPlotSettings.PdfDevice);
-                    CadPlot.Adjust(document, space, settings, sheet.Paper, sheet.Scale, sheet.Fit, window);
+                    CadPlot.Adjust(
+                        document,
+                        space,
+                        settings,
+                        sheet.Paper,
+                        sheet.Scale,
+                        sheet.Fit,
+                        window,
+                        sheet.PlotStyle
+                    );
                 });
             }
 

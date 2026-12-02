@@ -392,7 +392,23 @@ namespace OpenCAD2D
             GetSize(options, space, box, out int width, out int height);
             view = new CadView(width, height);
             view.ZoomTo(box, given ? 0.0 : ExtentsMargin);
-            canvas = CanvasOf(document, options.Background, options.EveryTextInLetters);
+            canvas = CanvasOf(
+                document,
+                options.PlotPreview ? 0xFFFFFF : options.Background,
+                options.EveryTextInLetters
+            );
+
+            if (options.PlotPreview)
+            {
+                // What a plot draws, on white paper: its table (the page setup's unless one is given) and without the layers a plot leaves out.
+                CadPlotSettings plot = CadPlotSettings.Read(document, space);
+                canvas.Paper = 0xFFFFFF;
+                canvas.PlotPreview = CadPlotStyleResolver.Create(
+                    document,
+                    options.PlotStyle ?? plot.EffectiveStyleSheet
+                );
+            }
+
             return space;
         }
 

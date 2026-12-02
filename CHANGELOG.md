@@ -4,6 +4,32 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **NEW.** MCP `render_png` and `export_svg` take `plot_preview` (default false, the picture as before) and `plot_style`: the picture
+  of what a plot draws, with no layer whose plot is off and no viewport frame on one, the plot style table of the page setup (or
+  `plot_style`: `monochrome.ctb`, `grayscale.ctb`, another table, `none`) and white paper. A sheet whose viewport frames are on
+  Defpoints shows the frames by default and not with `plot_preview`, and a preview with `monochrome.ctb` has no coloured pixel.
+  New public members: `CadRenderOptions.PlotPreview` and `CadRenderOptions.PlotStyle`.
+- **FIXED.** A plot leaves out what a layer's Plot flag leaves out, as AutoCAD 2021's does (probed with accoreconsole and -PLOT to a
+  PDF): PLOT, EXPORTPDF, PUBLISH and the MCP `plot_pdf` drew the line of a layer set to plot nothing, and a grey frame round every
+  viewport placed on such a layer. An INSERT on a layer whose Plot is off plots nothing of its block, the entities of the block on
+  a plottable layer too (a block of three lines on layers 0, PL and NP inserted on NP: none plotted; inserted on PL: those on 0 and
+  PL, not the one on NP); Defpoints never plots, whatever its flag (AutoCAD refuses a drawing that gives it one of on); a layer of
+  an external reference is read from the reference's own drawing where the drawing showing it has no record of it. A viewport on
+  such a layer still shows its model space, only its frame is left out (new public member `DisplayViewport2.IsFrameNotPlotted`).
+- **NEW.** MCP `edit_viewport(handle, frame=, center=, scale=, freeze_layers=, thaw_layers=, locked=, layout=)` changes a viewport
+  of a layout in place, in one undo step, where the only way was to erase the viewport and add it again. A `frame` stretches it as
+  the grips and AutoCAD's STRETCH do: the scale kept and the model standing still on the sheet, so that trimming the right edge
+  of a viewport 200 wide at 1:10 from 210 to 190 leaves model x 500 at sheet x 110 and stops the neighbour showing; `center` and
+  `scale` given in the same call win. A locked viewport keeps its view (`center` and `scale` are refused unless `locked` is false
+  in the same call) while its frame and layers may change, as AutoCAD 2021 lets a locked viewport be stretched with its scale kept
+  (the app's own grips refuse a locked viewport). Refused with `--read-only`.
+- **NEW.** MCP `plot_pdf` and `publish_pdf` take `plot_style`: `monochrome.ctb`, `grayscale.ctb`, another table of the drawing's
+  plot style folder, or `none`, for that output only (the page setups and the drawing are not changed, nothing to undo,
+  lineweights kept). A drawing with a red layer (colour 1) and a line of a direct colour 3 plotted with `monochrome.ctb` has
+  every stroke black, with `grayscale.ctb` greys of 76 and 150 out of 255, where a black and white set took `set_layer` to
+  every layer and still missed the direct colours. `publish_pdf` takes it for the whole call and for a sheet of its own; a
+  name the drawing has not is refused with the names there are. New public member: the overload of `CadPlot.WritePdf` with
+  `plotStyle`.
 - **FIXED.** Ctrl+C, Ctrl+X and Ctrl+V in the MTEXT editor and Ctrl+C in the System Variables window now tell the user "The clipboard is in use by another program: try again." (on the command line and in the System Variables status line, respectively) when another program keeps the Windows clipboard, and a failed Ctrl+X in the MTEXT editor keeps the selected text instead of deleting it.
 
 - **FIXED.** `MLINE` cancelled before making a multiline (Esc at the start or next-point prompt, or Enter after one point) in a drawing with no multiline style leaves the drawing unchanged and adds no undo step, and a finished `MLINE` adds `STANDARD` and the multiline in one undo step; it added `STANDARD` at the start of the command.
@@ -24,12 +50,33 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   the first words of the protocol, and `CadApplication.Features` gives them as a read-only list of words, empty for an app of an
   older version that sends none. A program or the MCP server that wants a newer operation looks for its word and uses the older
   requests where it is not there; the protocol stays at version 1, so an old client and a new app, or a new client and an old app,
-  go on working for what they share. The list is empty in this version (no ability is added by it); the operations that follow add
-  their words. The MCP server keeps the list on its session.
+  go on working for what they share. The operations that follow add their words. The MCP server keeps the list on its
+  session.
+- **NEW.** Remote: objects and blocks are read without the blocks they place. `drawing.GetObjectsByHandle(handles)` (the request
+  `objectsShallow`, 500 handles to a request, the call asks as many as the handles need) reads objects by handle with each named
+  block an INSERT places held to its attribute definitions, and reads a viewport as any other object; the answer for one INSERT is
+  6 724 bytes whether its block holds 20 lines, 2 000 or 20 000, where `GetObject` answered 9 085, 254 467 and 2 540 635. Still
+  carried whole: an anonymous block an INSERT places (the `*U` of an associative array or a dynamic block) and a dynamic block's
+  definition, so that a dynamic INSERT written back stays dynamic, with the named blocks they insert held to their attribute
+  definitions in turn (an array of an INSERT of a block of 2 000 lines is as long as one of 20), and more than 100 000 objects in them
+  refuse the read; what other objects bring (a multileader's or a table's blocks, a dimension's arrowheads) comes as always. An INSERT read
+  this way goes back only into a drawing that has its block: a commit that puts it into one that has not is refused in words, with
+  nothing applied (read it with `GetObject`, which brings the whole block). `drawing.GetBlock(name, skip, take)` (the request
+  `block`) reads a block a page of up to 500 entities at a time, with all its attribute definitions and the number of the others in
+  `CadRemoteBlockPage.Total`. The edit request `commit` takes a `shallow` member that leaves the blocks out of the objects it
+  answers with, which the MCP server sets, and `stubs`, the blocks the client read as attribute definitions alone. The app announces
+  the words `objectsShallow` and `block` in `Features`.
+- **FIXED.** MCP, attached to an app: `get_entity`, `list_properties`, `get_attributes`, `move`, `rotate`, `scale` and
+  `set_properties` of an INSERT, and the answer of an edit, no longer carry the whole definition of its block and of the blocks it
+  inserts, so a drawing whose INSERTs place large nested blocks no longer fails with an out-of-memory answer or one over the
+  channel's 512 MiB; a viewport is read by its handle and no longer by a copy of the whole database; `get_block` reads one page of
+  500 from the app, and `get_attributes`, `insert_block_with_attributes` and `define_block` read the one block they name, no longer
+  every block of the drawing with its objects. Against an app of an older version the tools read as before, and where that fails
+  for the size of the answer they say that the app is older than the server and to update OpenCAD2D.
 - **NEW.** Remote: the app draws, plots and copies its own drawing for a program outside it, so the drawing no longer has to
   cross the pipe for it. `CadRemoteDocument` gains `RenderPng`, `ExportSvg`, `PlotPdf`, `PublishPdf`, `SaveCopy`, `Audit`,
   `Timings` and `ExportToFile`, announced as the features `renderPng`, `exportSvg`, `plotPdf`, `publishPdf`, `saveCopy`, `audit`,
-  `timings` and `exportPath` (the requests of the same names, and `path` on `export`). The drawing is read as it stands, the changes
+  `timings` and `exportPath` (the requests of the same names, and `path` on `export`). `PlotStyle` on the plot requests and `PlotPreview` and `PlotStyle` on the picture request carry the MCP `plot_style` and `plot_preview` to the app (the feature `plotStyle`), which finds a table name in its own plot style folder and refuses one it has not. The drawing is read as it stands, the changes
   not saved included, and nothing in it changes: no undo step, not modified, the file never written. A host with a window (the app, the
   test server) draws through the new `ICadRemoteOutput`, and a host that leaves it out refuses a picture, an SVG or a plot with
   "This OpenCAD2D cannot draw from outside". The pictures are made by one new class, `CadOutputJobs`, which the MCP server uses

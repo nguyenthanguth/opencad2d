@@ -30,6 +30,19 @@ namespace OpenCAD2D.Remote
 
         /// <summary>Gets or sets the level of detail of small text: <c>canvas</c> (a text under 5 pixels high is a bar) or <c>full</c>; null for canvas.</summary>
         public string Text { get; set; }
+
+        /// <summary>
+        /// Gets or sets whether the picture is of what a plot draws: no layer whose plot is off and no viewport frame on one, the colours through
+        /// the plot style table, on white paper; the size, the part and the lineweights stay the canvas's. Needs the feature <c>plotStyle</c>.
+        /// </summary>
+        public bool PlotPreview { get; set; }
+
+        /// <summary>
+        /// Gets or sets the plot style table of a <see cref="PlotPreview"/>, as <c>monochrome.ctb</c> or a table of the drawing's plot style
+        /// folder, or <c>none</c> for the colours of the objects; null for the table the page setup has. The app finds the name in its own
+        /// folder and refuses one it has not. Needs the feature <c>plotStyle</c>.
+        /// </summary>
+        public string PlotStyle { get; set; }
     }
 
     /// <summary>One sheet of a plot, as <see cref="CadRemoteDocument.PlotPdf"/> and <see cref="CadRemoteDocument.PublishPdf"/> take it.</summary>
@@ -49,6 +62,13 @@ namespace OpenCAD2D.Remote
 
         /// <summary>Gets or sets whether the plot is fitted to the sheet. Not with <see cref="Scale"/>.</summary>
         public bool Fit { get; set; }
+
+        /// <summary>
+        /// Gets or sets the plot style table for this plot alone, as <c>monochrome.ctb</c>, <c>grayscale.ctb</c> or a table of the drawing's
+        /// plot style folder, or <c>none</c> for the colours of the objects; null for the layout's own. The app finds the name in its own
+        /// folder and refuses one it has not. Needs the feature <c>plotStyle</c>.
+        /// </summary>
+        public string PlotStyle { get; set; }
     }
 
     /// <summary>One page of a PDF the app plotted: the layout, the sheet, the scale and the part of the drawing on it.</summary>

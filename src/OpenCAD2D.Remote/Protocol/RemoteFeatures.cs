@@ -14,6 +14,8 @@ namespace OpenCAD2D.Remote
         /// <summary>The words this app announces, in the order they were added.</summary>
         public static readonly string[] All =
         {
+            "objectsShallow",
+            "block",
             "renderPng",
             "plotPdf",
             "publishPdf",
@@ -22,6 +24,7 @@ namespace OpenCAD2D.Remote
             "audit",
             "timings",
             "exportPath",
+            "plotStyle",
         };
     }
 }

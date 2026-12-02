@@ -37,7 +37,7 @@ namespace OpenCAD2D.Mcp
             + "match_properties, edit_text, edit_dimension. Layers and styles: add_layer, set_layer, set_current_layer, "
             + "add_text_style, add_dimension_style, load_linetype, add_multileader_style, set_multileader_style, "
             + "set_current_multileader_style, add_table_style, set_table_style, set_current_table_style. Layouts: create_layout, rename_layout, delete_layout, "
-            + "set_current_layout, add_viewport, set_viewport_scale, lock_viewport, list_layouts. Blocks: define_block, "
+            + "set_current_layout, add_viewport, edit_viewport, set_viewport_scale, lock_viewport, list_layouts. Blocks: define_block, "
             + "add_attribute_definition, insert_block_with_attributes, set_attribute, get_block, list_blocks. Output: render_png "
             + "(a picture), plot_pdf (and publish_pdf, many sheets to one PDF), export_svg, export_json and export_graph (a page at a time), export_to_file, save_as, save. "
             + "Plans: run_plan runs many calls in one, which are one undo step. Try and go back: snapshot, reset, release_snapshot, "

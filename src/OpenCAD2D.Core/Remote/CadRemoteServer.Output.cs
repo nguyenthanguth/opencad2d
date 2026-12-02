@@ -35,8 +35,8 @@ namespace OpenCAD2D
 
         private JsonObject RenderPng(CadDocument document, JsonObject request)
         {
+            CadRemoteRenderRequest render = RenderOf(document, request);
             ICadRemoteOutput output = OutputOf();
-            CadRemoteRenderRequest render = RenderOf(request);
             CadRemotePicture picture = Output(document, () => output.RenderPng(document, render));
 
             if (picture.Png.Length > MostReplyBytes)
@@ -58,7 +58,7 @@ namespace OpenCAD2D
 
         private JsonObject ExportSvg(CadDocument document, JsonObject request)
         {
-            CadRemoteRenderRequest render = RenderOf(request);
+            CadRemoteRenderRequest render = RenderOf(document, request);
 
             if (!string.IsNullOrEmpty(render.Layout))
             {
@@ -387,7 +387,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>A picture's request: the layout, the part, the size, the ground and the level of detail of small text.</summary>
-        private static CadRemoteRenderRequest RenderOf(JsonObject request) =>
+        private static CadRemoteRenderRequest RenderOf(CadDocument document, JsonObject request) =>
             new CadRemoteRenderRequest
             {
                 Layout = TextMember(request, "layout"),
@@ -397,6 +397,8 @@ namespace OpenCAD2D
                 Dpi = NumberMember(request, "dpi", 0.0),
                 Background = TextMember(request, "background"),
                 Text = TextMember(request, "text"),
+                PlotPreview = request.GetBool("plotPreview"),
+                PlotStyle = StyleOf(document, TextMember(request, "plotStyle"), null),
             };
 
         /// <summary>A plot's request, with the layout named as the drawing has it; a refusal begins with <paramref name="place"/> where there is one.</summary>
@@ -431,6 +433,7 @@ namespace OpenCAD2D
                 Paper = TextMember(request, "paper"),
                 Scale = TextMember(request, "scale"),
                 Fit = request.GetBool("fit"),
+                PlotStyle = StyleOf(document, TextMember(request, "plotStyle"), place),
             };
 
             // What the plotter would refuse is refused here, naming the sheet, before the host or a file is asked.
@@ -459,6 +462,39 @@ namespace OpenCAD2D
             }
 
             return plot;
+        }
+
+        /// <summary>
+        /// The plot style table a request asks for, as the plot takes it: null where none is asked for (the page setup's own), empty for
+        /// <c>none</c>, else the name of a table of the drawing's plot style folder as the folder spells it, letters of either case the same.
+        /// </summary>
+        private static string StyleOf(CadDocument document, string plotStyle, string place)
+        {
+            if (plotStyle == null)
+            {
+                return null;
+            }
+
+            string wanted = plotStyle.Trim();
+
+            if (wanted.Length == 0 || string.Equals(wanted, "none", StringComparison.OrdinalIgnoreCase))
+            {
+                return string.Empty;
+            }
+
+            List<string> names = CadPlotStyleFolder
+                .Names(document.PlotStyleFolder, false)
+                .Concat(CadPlotStyleFolder.Names(document.PlotStyleFolder, true))
+                .ToList();
+            return names.FirstOrDefault(n => string.Equals(n, wanted, StringComparison.OrdinalIgnoreCase))
+                ?? throw new Refusal(
+                    (place ?? string.Empty)
+                        + "The drawing has no plot style table "
+                        + plotStyle
+                        + ": give none or one of "
+                        + string.Join(", ", names)
+                        + "."
+                );
         }
 
         /// <summary>The part of a space a request names, <c>box</c> as four numbers; null where it has none.</summary>

@@ -231,7 +231,9 @@ namespace OpenCAD2D.Remote
                 .Set("height", (long)render.Height)
                 .Set("dpi", render.Dpi)
                 .Set("background", render.Background)
-                .Set("text", render.Text);
+                .Set("text", render.Text)
+                .Set("plotPreview", render.PlotPreview)
+                .Set("plotStyle", render.PlotStyle);
 
         private static JsonObject SetPlot(JsonObject request, CadRemotePlotRequest plot) =>
             request
@@ -239,7 +241,8 @@ namespace OpenCAD2D.Remote
                 .Set("box", plot.Box == null ? null : new JsonArray(plot.Box.Cast<object>()))
                 .Set("paper", plot.Paper)
                 .Set("scale", plot.Scale)
-                .Set("fit", plot.Fit);
+                .Set("fit", plot.Fit)
+                .Set("plotStyle", plot.PlotStyle);
 
         private static CadRemotePlotResult PlotResultOf(JsonObject answer)
         {

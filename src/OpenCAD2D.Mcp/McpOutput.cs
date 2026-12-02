@@ -35,7 +35,11 @@ namespace OpenCAD2D.Mcp
     /// </summary>
     internal static class McpOutput
     {
-        /// <summary>Plots a layout to a one-page PDF; the folder of the file is there.</summary>
+        /// <summary>The feature words a job needs: its own, and <c>plotStyle</c> where a plot style table is asked for.</summary>
+        private static string[] Needs(string feature, bool style) =>
+            style ? new[] { feature, "plotStyle" } : new[] { feature };
+
+        /// <summary>Plots a layout to a one-page PDF; the folder of the file is made once the plot is asked for, and not by a request the plot refuses.</summary>
         public static CadRemotePlottedPage Plot(
             IDrawingBackend drawing,
             string full,
@@ -46,7 +50,7 @@ namespace OpenCAD2D.Mcp
             if (
                 drawing is RemoteBackend app
                 && app.TryInApp(
-                    RemoteOps.PlotPdf,
+                    Needs(RemoteOps.PlotPdf, request.PlotStyle != null),
                     d => d.PlotPdf(full, overwrite, request),
                     out CadRemotePlotResult done
                 )
@@ -56,6 +60,7 @@ namespace OpenCAD2D.Mcp
             }
 
             CadDocument document = McpKit.Snapshot(drawing);
+            Directory.CreateDirectory(Path.GetDirectoryName(full));
             return PageOf(request.Layout, CadOutputJobs.PlotPdf(full, document, request));
         }
 
@@ -73,7 +78,7 @@ namespace OpenCAD2D.Mcp
             if (
                 drawing is RemoteBackend app
                 && app.TryInApp(
-                    RemoteOps.PublishPdf,
+                    Needs(RemoteOps.PublishPdf, sheets.Any(sheet => sheet.PlotStyle != null)),
                     d => d.PublishPdf(full, overwrite, sheets),
                     out CadRemotePlotResult done
                 )
@@ -93,7 +98,7 @@ namespace OpenCAD2D.Mcp
             if (
                 drawing is RemoteBackend app
                 && app.TryInApp(
-                    RemoteOps.ExportSvg,
+                    Needs(RemoteOps.ExportSvg, request.PlotPreview || request.PlotStyle != null),
                     d => d.ExportSvg(full, overwrite, RenderOptions.Remote(request)),
                     out CadRemoteFileResult _
                 )
@@ -103,6 +108,7 @@ namespace OpenCAD2D.Mcp
             }
 
             CadDocument document = McpKit.Snapshot(drawing);
+            Directory.CreateDirectory(Path.GetDirectoryName(full));
             request.Box = request.Box ?? (McpKit.IsApp(drawing) ? null : McpViews.Get(document, request.Layout));
             CadOutputJobs.WriteSvg(full, document, RenderOptions.Remote(request));
         }
