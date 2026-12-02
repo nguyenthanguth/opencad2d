@@ -79,7 +79,7 @@ namespace OpenCAD2D.Mcp.UnitTest
                 await harness.CallAsync("reset", ("snapshot", id));
 
                 Assert.Equal(new[] { "PLATE" }, await Texts(harness));
-                Assert.DoesNotContain((await harness.CallAsync("list_layers")).AsArray(), l =>
+                Assert.DoesNotContain((await harness.CallAsync("list_layers"))["layers"].AsArray(), l =>
                     ((string)l["name"]).StartsWith("Try", System.StringComparison.Ordinal)
                 );
             }

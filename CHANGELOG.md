@@ -4,6 +4,11 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **CHANGED.** MCP: `list_layers` and `list_blocks` answer a page, not a bare list: `{total, page, pageSize, pages, layers: [...]}` and
+  `{..., blocks: [...]}`, 500 rows a page unless `page_size` (1 to 500) says fewer, and take `page`, `filter` (an AutoCAD wild-card
+  pattern on the name, either case: `1F*`) and `sort` (`name`, or `entities` for blocks: the most first, equal counts by name). An
+  agent that read the list itself reads `layers` or `blocks`, and a plan that named `$ll[0].name` names `$ll.layers[0].name`. On a
+  drawing of 40 670 blocks `list_blocks` was a 3.5 MB reply; a page of 50 is about 4 KB, with `total` giving the 40 670.
 - **NEW.** Remote: entities are found, counted, grouped and paged in the app. `drawing.Find(request)` (the request `find`, announced as
   the feature `find`) takes a `CadRemoteFindRequest`: the filters of the MCP query tools (`Kinds`, `Layers`, `Colors`, `Linetypes`, a `Box`,
   `Handles`, `Like` with `Match`), `Rows` as `entities`, `texts` or `dimensions` (with `Styles`, `Contains`, `Types`), `GroupBy` kind,
