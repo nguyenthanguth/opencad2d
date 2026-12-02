@@ -170,7 +170,7 @@ namespace OpenCAD2D.Mcp
                 result.Layers = Page(
                         drawing
                             .Layers()
-                            .Where(l => wanted == null || wanted.IsMatch(l.Name ?? string.Empty))
+                            .Where(l => Passes(wanted, l.Name))
                             .OrderBy(l => l.Name, StringComparer.OrdinalIgnoreCase)
                             .ThenBy(l => l.Name, StringComparer.Ordinal)
                             .ToList(),
@@ -281,9 +281,7 @@ namespace OpenCAD2D.Mcp
                 CheckPage(page, page_size);
                 bool byEntities = SortOf(sort, true);
                 Regex wanted = NameFilter(filter);
-                IEnumerable<BlockInfo> rows = Q(drawing)
-                    .BlockInfos()
-                    .Where(b => wanted == null || wanted.IsMatch(b.Name ?? string.Empty));
+                IEnumerable<BlockInfo> rows = Q(drawing).BlockInfos().Where(b => Passes(wanted, b.Name));
                 IOrderedEnumerable<BlockInfo> ordered = byEntities
                     ? rows.OrderByDescending(b => b.Entities).ThenBy(b => b.Name, StringComparer.OrdinalIgnoreCase)
                     : rows.OrderBy(b => b.Name, StringComparer.OrdinalIgnoreCase);
@@ -548,8 +546,31 @@ namespace OpenCAD2D.Mcp
         }
 
         /// <summary>The wild-card pattern of a <c>filter</c> argument as AutoCAD matches names, either case; null for none.</summary>
-        private static Regex NameFilter(string filter) =>
-            string.IsNullOrEmpty(filter) ? null : CadWildcard.ToRegex(filter, true, true);
+        private static Regex NameFilter(string filter)
+        {
+            if (string.IsNullOrEmpty(filter))
+            {
+                return null;
+            }
+
+            Regex pattern = CadWildcard.ToRegex(filter, true, true);
+            return new Regex(pattern.ToString(), pattern.Options, TimeSpan.FromSeconds(1));
+        }
+
+        /// <summary>Whether a name passes the <c>filter</c> pattern; a pattern that takes over a second on one name is refused.</summary>
+        private static bool Passes(Regex wanted, string name)
+        {
+            try
+            {
+                return wanted == null || wanted.IsMatch(name ?? string.Empty);
+            }
+            catch (RegexMatchTimeoutException)
+            {
+                throw new ArgumentException(
+                    "The filter takes too long to match: use fewer * in each comma-separated pattern."
+                );
+            }
+        }
 
         /// <summary>Takes a page of a list and fills the numbers of the page into the answer.</summary>
         private static List<T> Page<T>(IReadOnlyList<T> all, int page, int pageSize, PagedResult result)

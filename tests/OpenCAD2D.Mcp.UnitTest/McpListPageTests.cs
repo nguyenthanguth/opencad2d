@@ -225,6 +225,21 @@ namespace OpenCAD2D.Mcp.UnitTest
         }
 
         [Fact]
+        public async Task A_filter_that_would_take_minutes_to_match_is_refused_with_a_sentence()
+        {
+            string folder = TestFolder.Make("list-filter-slow");
+            var db = new DxfDatabase("AC1027");
+            db.BlockTable.Add(new DxfBlockTableRecord { Name = new string('a', 60) });
+            string path = System.IO.Path.Combine(folder, "slow.dxf");
+            CadDocument.From(db).SaveAs(path);
+            await using McpHarness file = await McpHarness.StartAsync(new McpOptions { File = path });
+
+            string error = await file.FailAsync("list_blocks", ("filter", "*a*a*a*a*a*a*a*a*b"));
+
+            Assert.Contains("filter takes too long", error);
+        }
+
+        [Fact]
         public async Task A_page_that_is_not_possible_is_refused_with_a_sentence()
         {
             await using McpHarness file = await McpHarness.StartAsync(new McpOptions { File = _lists.Path });
@@ -232,8 +247,11 @@ namespace OpenCAD2D.Mcp.UnitTest
             Assert.Contains("numbered from 1", await file.FailAsync("list_blocks", ("page", 0)));
             Assert.Contains("1 to 500", await file.FailAsync("list_blocks", ("page_size", 501)));
             Assert.Contains("1 to 500", await file.FailAsync("list_layers", ("page_size", 0)));
-            Assert.Contains("sort", await file.FailAsync("list_blocks", ("sort", "size")));
-            Assert.Contains("sort", await file.FailAsync("list_layers", ("sort", "entities")));
+            Assert.Contains("sort is \"name\" or \"entities\".", await file.FailAsync("list_blocks", ("sort", "size")));
+            Assert.Contains(
+                "sort is \"name\": layers have no other order.",
+                await file.FailAsync("list_layers", ("sort", "entities"))
+            );
 
             JsonNode huge = await file.CallAsync("list_blocks", ("page", int.MaxValue), ("page_size", 500));
 
