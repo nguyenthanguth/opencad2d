@@ -63,12 +63,6 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            if (ShowExternalReferences != null && _current != null)
-            {
-                ShowExternalReferences(new ExternalReferencesViewModel(this));
-                return;
-            }
-
             StartCommand("EXTERNALREFERENCES");
         }
 

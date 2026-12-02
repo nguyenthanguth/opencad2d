@@ -263,21 +263,6 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// Shows or hides the QuickCalc palette without touching the running command, as AutoCAD 2021's Quick Calculator button
-        /// does: closes it where open, else shows it. False where the workspace shows none.
-        /// </summary>
-        internal bool ToggleQuickCalc()
-        {
-            if (IsQuickCalcShown && CloseQuickCalc != null)
-            {
-                CloseQuickCalc();
-                return true;
-            }
-
-            return OpenQuickCalc();
-        }
-
-        /// <summary>
         /// QuickCalc's point buttons: CAL run with the expression of <c>cur</c> points, its value given back when the points
         /// are picked; refused while a command runs, in the calculator's words.
         /// </summary>

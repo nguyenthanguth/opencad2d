@@ -324,31 +324,13 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Gets the command of the launcher of Home › Properties, as AutoCAD's macro: PROPERTIES where the palette is hidden,
-        /// PROPERTIESCLOSE where it is shown; while another command runs, toggles the panel directly without cancelling it.
+        /// PROPERTIESCLOSE where it is shown.
         /// </summary>
         public ICommand PropertiesLauncherCommand =>
             _propertiesLauncherCommand
             ?? (
                 _propertiesLauncherCommand = new DelegateCommand(
-                    _ =>
-                    {
-                        if (IsCommandRunning)
-                        {
-                            if (IsPropertiesPanelShown)
-                            {
-                                IsPropertiesPanelShown = false;
-                            }
-                            else
-                            {
-                                IsPropertiesPanelShown = true;
-                                PropertiesRequested?.Invoke(this, EventArgs.Empty);
-                            }
-
-                            return;
-                        }
-
-                        StartCommand(IsPropertiesPanelShown ? "PROPERTIESCLOSE" : "PROPERTIES");
-                    },
+                    _ => StartCommand(IsPropertiesPanelShown ? "PROPERTIESCLOSE" : "PROPERTIES"),
                     _ => HasDocument
                 )
             );

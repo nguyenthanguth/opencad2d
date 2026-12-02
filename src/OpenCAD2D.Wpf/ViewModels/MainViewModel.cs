@@ -1492,17 +1492,26 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// The commands AutoCAD 2021's buttons run transparent (<c>'_pan</c>, <c>'_id</c>, <c>'_script</c>, and the QuickCalc
-        /// palette, which stays open while commands run): <see cref="StartButtonCommand"/> gives them to the command waiting instead of ending it.
+        /// The commands AutoCAD 2021's buttons run transparent (<c>'_pan</c>, <c>'_id</c>, <c>'_script</c>, <c>'_quickcalc</c>,
+        /// <c>'_ToolPalettes</c>, <c>'_adcenter</c>): <see cref="StartButtonCommand"/> gives them to the command waiting instead of ending it.
         /// </summary>
-        private static readonly string[] ButtonTransparents = { "PAN", "ID", "QUICKCALC", "SCRIPT" };
+        private static readonly string[] ButtonTransparents =
+        {
+            "PAN",
+            "ID",
+            "QUICKCALC",
+            "SCRIPT",
+            "TOOLPALETTES",
+            "ADCENTER",
+        };
 
         /// <summary>
-        /// Starts the command of a ribbon button. Modeless palette buttons (QUICKCALC, TOOLPALETTES, ADCENTER,
-        /// EXTERNALREFERENCES, SYSVDLG) show or toggle their palette without touching the running command; PAN, ID and SCRIPT
-        /// run inside the command waiting where AutoCAD's buttons do (<see cref="CadCommandSession.CanRunTransparent"/>): the
-        /// command waits, the transparent one runs, and "Resuming LINE command." follows. Every other button, and transparent
-        /// commands at the Command prompt or at a prompt for text, is <see cref="StartCommand"/>.
+        /// Starts the command of a ribbon button. When idle, every button runs its command through <see cref="StartCommand"/>
+        /// (except closing an already-open modeless palette). While a command waits, PAN, ID, SCRIPT, QUICKCALC, TOOLPALETTES
+        /// and ADCENTER run transparently (<see cref="CadCommandSession.CanRunTransparent"/>), and modeless palette toggles
+        /// (Quick Calculator, Tool Palettes, Design Center, View › Palettes › External References outside the Block Editor) do
+        /// not cancel the running command. Every other button, and transparent commands at a prompt for text, is
+        /// <see cref="StartCommand"/>.
         /// </summary>
         /// <param name="name">The name: LINE, PAN, ID.</param>
         private void StartButtonCommand(string name)
@@ -1540,22 +1549,29 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// Runs a ribbon button for a modeless palette (QuickCalc, Tool Palettes, Design Center, External References or System
-        /// Variables) directly without touching the command running; false where no window handler is attached and the button
-        /// should fall back to the command path.
+        /// Handles ribbon buttons for modeless palettes (Quick Calculator, Tool Palettes, Design Center and View › Palettes ›
+        /// External References). When idle and closed, returns false so <see cref="StartButtonCommand"/> runs the command through
+        /// <see cref="StartCommand"/> (history, Enter repeat, Recent Commands, LISP reactors and Block Editor refusals). While a
+        /// command runs, opens or closes transparently (or directly at a text prompt) without cancelling the command, refusing
+        /// External References inside the Block Editor.
         /// </summary>
         private bool TryRunPaletteButton(string name)
         {
             if (string.Equals(name, "QUICKCALC", StringComparison.OrdinalIgnoreCase))
             {
-                if (ToggleQuickCalc())
+                if (IsQuickCalcShown && CloseQuickCalc != null)
                 {
+                    CloseQuickCalc();
                     return true;
                 }
 
                 if (_current.Session.IsRunning && !_current.Session.CanRunTransparent)
                 {
-                    Say("QuickCalc is shown by the window.");
+                    if (!OpenQuickCalc())
+                    {
+                        Say("QuickCalc is shown by the window.");
+                    }
+
                     return true;
                 }
 
@@ -1574,25 +1590,30 @@ namespace OpenCAD2D.Wpf
 
             if (string.Equals(name, "EXTERNALREFERENCES", StringComparison.OrdinalIgnoreCase))
             {
+                if (IsBlockEditing)
+                {
+                    if (_current.Session.IsRunning)
+                    {
+                        Say(CadBlockEditor.NotAllowed);
+                        return true;
+                    }
+
+                    return false;
+                }
+
                 if (IsExternalReferencesShown && CloseExternalReferences != null)
                 {
                     CloseExternalReferences();
                     return true;
                 }
 
-                if (ShowExternalReferences != null)
+                if (_current.Session.IsRunning && ShowExternalReferences != null)
                 {
                     ShowExternalReferences(new ExternalReferencesViewModel(this));
                     return true;
                 }
 
                 return false;
-            }
-
-            if (string.Equals(name, "SYSVDLG", StringComparison.OrdinalIgnoreCase) && ShowSystemVariables != null)
-            {
-                ShowSystemVariables(new SystemVariablesViewModel(this));
-                return true;
             }
 
             return false;
