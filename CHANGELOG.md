@@ -14,7 +14,6 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   heading of their own, 326 open the table of the commands and 31, HELP among them, the index), and a test fails when a
   heading is renamed. HELP is the 397th command, and F1 the 26th default key; a settings file
   that lists the default keys it has seen gets F1 once, if no key of its own is bound to HELP.
-
 - **NEW.** MCP: an agent reads the guide through the server itself, with no network. The guide (`docs/presenter/mcp.md`) is
   built into `OpenCAD2D.Mcp.exe`, so it is the guide of the version installed. The tool `help` with no topic lists the topics
   (`overview` and one for each of the 10 `##` headings: 11 topics), `help(topic="registering-it")` gives that section and no other, and an
