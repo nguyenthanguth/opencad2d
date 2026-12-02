@@ -87,6 +87,12 @@ namespace OpenCAD2D
         }
 
         /// <summary>The picture of each OLE frame, found once while the frame is: reading it out of the frame's binary (1.8 s for the frames of a drawing of 10 000 entities) and naming it by a hash took 2.9 of the 11 s a whole drawing took to draw again, once for each INSERT of a block that holds a frame, and again by each builder a table change made.</summary>
+        /// <remarks>
+        /// The picture is kept for the frame object and not looked for again: an entmod that rewrites the 310 groups of an OLE2FRAME
+        /// in place keeps the old picture on the screen until the drawing is opened again (undo and redo read the drawing again, and
+        /// so make new frames). The app has no edit that does so, and a corner, a layer or a colour changed is not a change of the
+        /// picture. Reading the binary to see whether it changed would cost what the cache saves.
+        /// </remarks>
         private static readonly ConditionalWeakTable<DxfOle2Frame, OlePicture> Pictures =
             new ConditionalWeakTable<DxfOle2Frame, OlePicture>();
 

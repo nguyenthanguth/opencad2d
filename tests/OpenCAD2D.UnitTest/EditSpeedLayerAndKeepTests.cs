@@ -313,6 +313,23 @@ namespace OpenCAD2D.UnitTest
             );
         }
 
+        [Theory]
+        [InlineData(0, 0)]
+        [InlineData(1000, 1000 + 31 + 65536)]
+        [InlineData(800000000, 800000000 + 25000000 + 65536)]
+        [InlineData(2147000000, 0x7FFFFFC7)]
+        [InlineData(2147483647, 0x7FFFFFC7)]
+        public void TheBufferForTheNextSave_IsTheLastLengthAndAThirtySecond_AndNeverNegativeOrLongerThanAnArray(
+            int last,
+            int expected
+        )
+        {
+            int room = CadDocument.SaveBufferFor(last);
+
+            Assert.True(room >= 0, "capacity " + room);
+            Assert.Equal(expected, room);
+        }
+
         [Fact]
         public void TheStateKeptForUndo_HoldsExactlyTheBytesTheDrawingSavesAs()
         {

@@ -295,10 +295,25 @@ namespace OpenCAD2D
                 }
             }
 
+            ForgetLayerSlots();
+        }
+
+        /// <summary>
+        /// Forgets the layers last found, here and in the builders of the external references: a reference's entities on layer 0
+        /// take the layer its INSERT is on, found through this builder, and a layer with no record then (a null state) must be
+        /// found again once the layer has one.
+        /// </summary>
+        private void ForgetLayerSlots()
+        {
             _lastNamed = null;
             _lastState = null;
             Array.Clear(_layerSlots, 0, _layerSlots.Length);
             _layerSlotNext = 0;
+
+            foreach (DisplayBuilder referenced in _referenced.Values)
+            {
+                referenced.ForgetLayerSlots();
+            }
         }
 
         internal bool IsLayerVisible(string name)

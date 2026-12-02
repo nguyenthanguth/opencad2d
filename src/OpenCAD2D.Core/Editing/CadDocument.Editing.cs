@@ -1736,8 +1736,14 @@ namespace OpenCAD2D
         /// </summary>
         private MemoryStream SaveBuffer()
         {
-            long room = _savedLength == 0 ? 0 : _savedLength + (_savedLength >> 5) + 65536L;
-            return new MemoryStream((int)Math.Min(room, MaxSaveBuffer));
+            return new MemoryStream(SaveBufferFor(_savedLength));
+        }
+
+        /// <summary>The capacity of the stream for a save after one of <paramref name="lastLength"/> bytes: that and a thirty-second and 64 KB, in a long so that a save of 2 GB does not wrap, no more than an array holds; nought where there was none.</summary>
+        internal static int SaveBufferFor(int lastLength)
+        {
+            long room = lastLength <= 0 ? 0 : (long)lastLength + (lastLength >> 5) + 65536L;
+            return (int)Math.Min(room, MaxSaveBuffer);
         }
 
         // The longest array a stream can hold.
