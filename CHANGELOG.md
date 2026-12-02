@@ -4,6 +4,11 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Explorer could show two `plan.bak` rows and no `plan.dwg` after a second save, until it was refreshed with F5; the
+  files on the disk were right. A save still puts the new file in place in one step and keeps the old one as the .bak, and
+  now tells the Windows shell that the folder changed, so an Explorer window beside the drawing shows `plan.dwg` and
+  `plan.bak` at once. A machine where the shell cannot be told saves as before.
+
 ## 2.3.0 (2026-12-02)
 
 - **FIXED.** View > Model Viewports > Restore runs `-VPORTS Toggle`, as AutoCAD 2021's `^C^C_-vports _T` does, and asks for no
