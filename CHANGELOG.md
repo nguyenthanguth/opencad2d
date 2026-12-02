@@ -4,6 +4,10 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Text Style (`STYLE`, Home › Annotation slide-out and Annotate › Text launcher), Dimension Style (`DIMSTYLE`, Home › Annotation slide-out and Annotate › Dimensions launcher), Point Style (`PTYPE`, Home › Utilities slide-out), Set Base Point (`BASE`, Home › Block and Insert › Block Definition slide-outs) and Match Properties (`MATCHPROP`, Home › Properties) now run transparently while a command waits at a non-text prompt (resuming the running command with its prompt and gathered selection intact), and start their command normally when idle, matching AutoCAD 2021's macros.
+
+- **FIXED.** `'UNITS` typed during a running command and Application menu › Drawing Utilities › Units now open the Drawing Units dialog over the running command when a window is attached and resume the command afterwards, while scripts, AutoLISP and hosts with no Units dialog keep `-UNITS`'s typed prompts.
+
 - **NEW.** MCP `render_png` and `export_svg` take `plot_preview` (default false, the picture as before) and `plot_style`: the picture
   of what a plot draws, with no layer whose plot is off and no viewport frame on one, the plot style table of the page setup (or
   `plot_style`: `monochrome.ctb`, `grayscale.ctb`, another table, `none`) and white paper. A sheet whose viewport frames are on

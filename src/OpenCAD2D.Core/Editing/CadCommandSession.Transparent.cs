@@ -7,7 +7,8 @@ namespace OpenCAD2D
 {
     /// <summary>
     /// PAN, ZOOM, CAL, SETVAR, the settings ORTHO, POLAR, OSNAP, GRID and SNAP, DIST, ID, LAYER, COLOR, LINETYPE, LWEIGHT,
-    /// UNITS, QUICKCALC, TOOLPALETTES, ADCENTER, DSETTINGS, TEXTSCR, SCRIPT, HELP and the name of any system variable run inside another command, as AutoCAD 2021
+    /// UNITS, STYLE, DIMSTYLE, PTYPE, BASE, MATCHPROP, QUICKCALC, TOOLPALETTES, ADCENTER, DSETTINGS, TEXTSCR, SCRIPT, HELP
+    /// and the name of any system variable run inside another command, as AutoCAD 2021
     /// runs 'PAN and 'ZOOM: typed with an apostrophe at any prompt
     /// but one for text, they ask their own prompts after "&gt;&gt;", and once they end the command they interrupted writes
     /// "Resuming LINE command." and asks its prompt again, the objects "Select objects:" gathered still gathered. One nests
@@ -18,9 +19,9 @@ namespace OpenCAD2D
     public sealed partial class CadCommandSession
     {
         // The commands that run inside another, as AutoCAD's transparent PAN, ZOOM, CAL, SETVAR and the settings ORTHO, POLAR,
-        // OSNAP, GRID and SNAP, the inquiries DIST and ID, the settings LAYER, COLOR, LINETYPE, LWEIGHT and UNITS, QUICKCALC,
-        // DSETTINGS, TEXTSCR, SCRIPT and HELP, whose lines go to the prompt of the command it ran inside; a system variable's name is
-        // transparent too (see TryTransparent).
+        // OSNAP, GRID and SNAP, the inquiries DIST and ID, the settings LAYER, COLOR, LINETYPE, LWEIGHT, UNITS, STYLE, DIMSTYLE,
+        // PTYPE, BASE, MATCHPROP, QUICKCALC, DSETTINGS, TEXTSCR, SCRIPT and HELP, whose lines go to the prompt of the command
+        // it ran inside; a system variable's name is transparent too (see TryTransparent).
         private static readonly string[] Transparents =
         {
             "PAN",
@@ -44,6 +45,12 @@ namespace OpenCAD2D
             "-LWEIGHT",
             "UNITS",
             "-UNITS",
+            "STYLE",
+            "-STYLE",
+            "DIMSTYLE",
+            "PTYPE",
+            "BASE",
+            "MATCHPROP",
             "QUICKCALC",
             "TOOLPALETTES",
             "TOOLPALETTESCLOSE",
@@ -55,8 +62,9 @@ namespace OpenCAD2D
             "HELP",
         };
 
-        // What a transparent command that shows a dialog runs instead: its prompts on the command line, which is what the
-        // dialog's name asks for in AutoCAD's console, so that 'LAYER asks "Enter an option [?/Make/Set/...]:".
+        // What a transparent command that shows a dialog runs instead when typed without a UI host (or inside a script or
+        // AutoLISP for UNITS): its prompts on the command line, which is what the dialog's name asks for in AutoCAD's console,
+        // so that 'LAYER asks "Enter an option [?/Make/Set/...]:".
         private static readonly Dictionary<string, string> TransparentForms = new Dictionary<string, string>
         {
             ["LAYER"] = "-LAYER",
@@ -139,7 +147,10 @@ namespace OpenCAD2D
                 return false;
             }
 
-            if (TransparentForms.TryGetValue(command.Name, out string form))
+            if (
+                TransparentForms.TryGetValue(command.Name, out string form)
+                && (command.Name != "UNITS" || UiRequested == null || _scriptFeeding || _lispFeeding)
+            )
             {
                 command = Registry.Find(form) ?? command;
             }
@@ -154,8 +165,15 @@ namespace OpenCAD2D
             }
 
             Write(echo);
-            _suspended.Push(new Suspended(this));
+            bool saveGathering = command.Name == "MATCHPROP";
+            _suspended.Push(new Suspended(this, saveGathering));
             Clear();
+
+            if (saveGathering)
+            {
+                ClearGathering();
+                _steps.Clear();
+            }
             Current = command;
             _context = new CadCommandContext(this, command, Array.Empty<string>());
             RaiseCommandStarts(command);
@@ -322,11 +340,20 @@ namespace OpenCAD2D
             private readonly List<GeoPoint2> _trackPoints;
             private readonly double? _angleOverride;
             private readonly GeoPoint2 _lastPoint;
+            private readonly bool _saveGathering;
+            private readonly List<string> _gathered;
+            private readonly List<string> _pickOrder;
+            private readonly List<KeyValuePair<string, GeoPoint2>> _clicks;
+            private readonly List<string> _whole;
+            private readonly List<Tuple<string, DisplayBox, bool>> _windows;
+            private readonly List<string> _unwindowed;
+            private readonly bool _lockedSeen;
+            private readonly List<KeyValuePair<List<string>, List<string>>> _steps;
 
             /// <summary>Gets the command that was running.</summary>
             internal CadCommand Command => _command;
 
-            internal Suspended(CadCommandSession session)
+            internal Suspended(CadCommandSession session, bool saveGathering = false)
             {
                 _command = session.Current;
                 _body = session._body;
@@ -350,6 +377,19 @@ namespace OpenCAD2D
                 _angleOverride = session.AngleOverride;
                 _lastPoint = session.LastPoint;
                 Grouped = session._grouped;
+                _saveGathering = saveGathering;
+
+                if (saveGathering)
+                {
+                    _gathered = new List<string>(session._gathered);
+                    _pickOrder = new List<string>(session._pickOrder);
+                    _clicks = new List<KeyValuePair<string, GeoPoint2>>(session._clicks);
+                    _whole = new List<string>(session._whole);
+                    _windows = new List<Tuple<string, DisplayBox, bool>>(session._windows);
+                    _unwindowed = new List<string>(session._unwindowed);
+                    _lockedSeen = session._lockedSeen;
+                    _steps = new List<KeyValuePair<List<string>, List<string>>>(session._steps);
+                }
             }
 
             /// <summary>Gets whether the command had opened its undo step, which the transparent one then shares.</summary>
@@ -395,6 +435,20 @@ namespace OpenCAD2D
                 session.AngleOverride = _angleOverride;
                 session.LastPoint = _lastPoint;
                 session._grouped = Grouped;
+
+                if (_saveGathering)
+                {
+                    session.ClearGathering();
+                    session._gathered.UnionWith(_gathered);
+                    session._pickOrder.AddRange(_pickOrder);
+                    session._clicks.AddRange(_clicks);
+                    session._whole.UnionWith(_whole);
+                    session._windows.AddRange(_windows);
+                    session._unwindowed.UnionWith(_unwindowed);
+                    session._lockedSeen = _lockedSeen;
+                    session._steps.Clear();
+                    session._steps.AddRange(_steps);
+                }
             }
         }
     }
