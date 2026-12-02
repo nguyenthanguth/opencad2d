@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using GeometryHelper.Dxf;
 
 namespace OpenCAD2D.Mcp
@@ -127,5 +128,25 @@ namespace OpenCAD2D.Mcp
 
         /// <summary>A number to 0.0001: a tenth of a micrometre, below any tolerance of a drawing in millimetres.</summary>
         public static double R(double value) => Math.Round(value, 4);
+
+        /// <summary>The colour as <c>get_entity</c> writes it: <c>BYLAYER</c>, <c>BYBLOCK</c>, an index or red, green and blue.</summary>
+        public static string ColorAsSet(DxfEntity entity)
+        {
+            if (entity.TrueColor.HasValue)
+            {
+                int rgb = entity.TrueColor.Value;
+                return string.Join(
+                    ",",
+                    ((rgb >> 16) & 255).ToString(CultureInfo.InvariantCulture),
+                    ((rgb >> 8) & 255).ToString(CultureInfo.InvariantCulture),
+                    (rgb & 255).ToString(CultureInfo.InvariantCulture)
+                );
+            }
+
+            int index = entity.ColorIndex;
+            return index == 256 ? "BYLAYER"
+                : index == 0 ? "BYBLOCK"
+                : index.ToString(CultureInfo.InvariantCulture);
+        }
     }
 }

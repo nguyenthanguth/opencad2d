@@ -1,10 +1,10 @@
 using System;
 using GeometryHelper.Dxf;
 
-namespace OpenCAD2D.Mcp
+namespace OpenCAD2D
 {
     /// <summary>The length and the area of an entity, in millimetres and square millimetres, as the Properties palette gives them.</summary>
-    internal static class EntityMeasure
+    internal static class CadEntityMeasure
     {
         /// <summary>
         /// The length of a curve: a line, the arc length of an arc, the circumference of a circle, a polyline's with its bulges,

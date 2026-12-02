@@ -20,6 +20,53 @@ namespace OpenCAD2D.Remote
             BoundsOf(Ask(RemoteOps.Bounds, request => request.Set("layout", layout)));
 
         /// <summary>
+        /// Gets the boxes of one page of the rows <see cref="GetBounds(string)"/> gives, in the same order, with the number of rows
+        /// there are in <see cref="CadRemoteBounds.Total"/>. An app that announces <c>find</c> in <see cref="CadApplication.Features"/>
+        /// answers the page alone; an older one answers every row, and the page is cut from them here, so the result is the same.
+        /// </summary>
+        /// <param name="layout">The name of a layout, or null or empty for model space.</param>
+        /// <param name="skip">How many rows to skip: nought or more.</param>
+        /// <param name="take">How many rows to give: nought or more, and at most 500.</param>
+        /// <returns>The page of boxes.</returns>
+        /// <exception cref="ArgumentOutOfRangeException">Thrown when the skip is negative or the take is not from 0 to 500.</exception>
+        /// <exception cref="CadRemoteException">Thrown when the drawing is closed or has no layout of that name.</exception>
+        public CadRemoteBounds GetBounds(string layout, int skip, int take)
+        {
+            if (skip < 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(skip), skip, "The skip is nought or more.");
+            }
+
+            if (take < 0 || take > CadRemoteFindRequest.MostRows)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(take),
+                    take,
+                    "The take is from 0 to " + CadRemoteFindRequest.MostRows + "."
+                );
+            }
+
+            JsonObject answer = Ask(RemoteOps.Bounds, request =>
+                request.Set("layout", layout).Set("skip", (long)skip).Set("take", (long)take)
+            );
+            CadRemoteBounds rows = BoundsOf(answer);
+
+            // An app of an earlier version ignores skip and take and answers every row.
+            if (answer.Get("total") == null)
+            {
+                int first = Math.Min(skip, rows.Count);
+                int count = Math.Min(take, rows.Count - first);
+                var handles = new string[count];
+                var boxes = new double[4 * count];
+                Array.Copy(rows.Handles, first, handles, 0, count);
+                Array.Copy(rows.Boxes, 4 * first, boxes, 0, 4 * count);
+                return new CadRemoteBounds(handles, boxes, rows.Count);
+            }
+
+            return new CadRemoteBounds(rows.Handles, rows.Boxes, (int)answer.GetLong("total"));
+        }
+
+        /// <summary>
         /// Gets the boxes of the entities of some handles as the app draws them, in the order given, each in the space that holds it.
         /// A handle the drawing has no entity of, or one that draws nothing, has no row.
         /// </summary>
