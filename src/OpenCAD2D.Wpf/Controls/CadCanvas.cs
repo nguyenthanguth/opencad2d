@@ -3365,7 +3365,6 @@ namespace OpenCAD2D.Wpf
         {
             int background = Options.BackgroundOf(WorkSpace);
             Affine2 screen = ScreenOf(view, scale);
-            Affine2 toSheet = Inverse(screen);
             int stamp = _ghost.StampOf(paths);
             _copiesDrawn = true;
 
@@ -3382,7 +3381,7 @@ namespace OpenCAD2D.Wpf
                 // The geometry is made at the screen under the first move, so that it lies where the copy does (a block placed
                 // at 10 million millimetres from the origin is not drawn in WPF's single-precision transformation from the
                 // block's own units), and kept while the objects, the zoom and the background stay and each move carries
-                // it, turned and scaled, by a factor of 4 at most and a million pixels at most.
+                // it, turned, scaled and panned, by a factor of 4 at most and a million pixels at most.
                 if (
                     kept == null
                     || !ReferenceEquals(kept.Paths, paths)
@@ -3392,9 +3391,7 @@ namespace OpenCAD2D.Wpf
                     || !Alike(kept.Screen.B, screen.B)
                     || !Alike(kept.Screen.C, screen.C)
                     || !Alike(kept.Screen.D, screen.D)
-                    || !Alike(kept.Screen.E, screen.E)
-                    || !Alike(kept.Screen.F, screen.F)
-                    || !Carries(toSheet.Then(Inverse(kept.Base)).Then(m).Then(screen))
+                    || !Carries(Inverse(kept.Screen).Then(Inverse(kept.Base)).Then(m).Then(screen))
                 )
                 {
                     kept = new CopiesKept
@@ -3417,9 +3414,10 @@ namespace OpenCAD2D.Wpf
                     _copiesKept = kept;
                 }
 
-                // The geometry kept is drawn under the move from where it was made, carried through the screen; the pen takes
-                // back the scale it is drawn under, so that a line stays a pixel wide.
-                Affine2 carried = toSheet.Then(Inverse(kept.Base)).Then(m).Then(screen);
+                // The geometry kept is drawn under the move from where it was made, carried from the screen it was made at to
+                // the screen now (so that a pan carries it too, however far from the origin the view is); the pen takes back
+                // the scale it is drawn under, so that a line stays a pixel wide.
+                Affine2 carried = Inverse(kept.Screen).Then(Inverse(kept.Base)).Then(m).Then(screen);
                 dc.PushTransform(new MatrixTransform(carried.A, carried.B, carried.C, carried.D, carried.E, carried.F));
                 DrawFigures(dc, kept.Figures, 1.0 / carried.Scale);
                 dc.Pop();
@@ -3490,8 +3488,8 @@ namespace OpenCAD2D.Wpf
 
         private CopiesKept _copiesKept;
 
-        /// <summary>Gets whether the canvas holds the geometry of a drag it drew, which a test reads.</summary>
-        internal bool HoldsDragGeometry => _copiesKept != null;
+        /// <summary>Gets whether the canvas holds the geometry or the outlines of a drag it drew, which a test reads.</summary>
+        internal bool HoldsDragGeometry => _copiesKept != null || _ghost.HoldsOutlines;
 
         /// <summary>
         /// The outlines made into one geometry of lines and one of filled rings for each colour, in the order the colours first

@@ -631,5 +631,135 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.False(canvas.HoldsDragGeometry);
             });
         }
+
+        [Fact]
+        public void TheOutlinesOfAPreviewedDrag_AreReleased_WhenTheCommandEnds()
+        {
+            DxfDatabase db = Room();
+            DxfDBText words = Words("Hello World", 500, 500, 100);
+            db.ModelSpace.AppendEntity(words);
+
+            OnCanvas(db, (model, canvas) =>
+            {
+                // ALIGN's destination is drawn from a preview of its own: the moved outlines, not the ghost's.
+                model.Document.Selection.Set(new[] { words.Handle });
+                model.Execute("ALIGN");
+                model.Execute("0,0");
+                canvas.MoveCursorTo(1500, 1000);
+                Pixels(canvas);
+
+                Assert.True(canvas.HoldsDragGeometry);
+
+                model.Escape();
+                canvas.RenderNow();
+                Pixels(canvas);
+
+                Assert.False(canvas.HoldsDragGeometry);
+            });
+        }
+
+        /// <summary>The count of pixels of a row and the rows beside it, between two columns, that are green.</summary>
+        private static int GreenOnRow(int[] pixels, int row, int from, int to)
+        {
+            int count = 0;
+
+            for (int y = row - 1; y <= row + 1; y++)
+            {
+                for (int x = from; x <= to; x++)
+                {
+                    int rgb = pixels[y * Width + x];
+
+                    if (((rgb >> 8) & 0xFF) >= 120 && ((rgb >> 16) & 0xFF) <= 90 && (rgb & 0xFF) <= 90)
+                    {
+                        count++;
+                    }
+                }
+            }
+
+            return count;
+        }
+
+        [Fact]
+        public void AGhostFarFromTheOrigin_StaysUnderTheCursor_WhenTheViewIsPanned()
+        {
+            const double Y = 1.2E9;
+            DxfDatabase db = Room();
+            var line = new DxfLine(new GeoPoint3(1000, Y, 0), new GeoPoint3(1040, Y, 0)) { ColorIndex = 3 };
+            db.ModelSpace.AppendEntity(line);
+
+            OnCanvas(db, (model, canvas) =>
+            {
+                model.Snap.Modes = CadSnapModes.None;
+                canvas.View.ZoomTo(new DisplayBox(980, Y - 30, 1100, Y + 30));
+                canvas.RenderNow();
+                model.Document.Selection.Set(new[] { line.Handle });
+                model.Execute("MOVE");
+                model.Execute("1000,1200000000");
+                canvas.MoveCursorTo(1030, Y + 10);
+                Pixels(canvas);
+
+                // 10 pixels along the screen, as the wheel or the middle button would move the view while the command waits.
+                canvas.View.Pan(0, 10);
+                int[] pixels = Pixels(canvas);
+
+                // The line moved by (30, 10) is 40 millimetres long, 260 pixels: its middle stays on its row.
+                canvas.View.DrawingToPixel(1040, Y + 10, out double px, out double py);
+
+                Assert.True(GreenOnRow(pixels, (int)Math.Round(py), (int)px - 30, (int)px + 30) > 30);
+            });
+        }
+
+        /// <summary>
+        /// How wide in pixels the red line of the circle the column of the room becomes is on its row near a pixel: the redness
+        /// of the pixels added up over the redness of the reddest, a line a pixel wide being about 1 whatever it falls across,
+        /// and one 3.9 wide about 3.9.
+        /// </summary>
+        private static double RedWidth(int[] pixels, double px, double py)
+        {
+            int row = (int)Math.Round(py);
+            double sum = 0.0;
+            double peak = 0.0;
+
+            for (int x = (int)px - 12; x <= (int)px + 12; x++)
+            {
+                int rgb = pixels[row * Width + x];
+                double red = Math.Max(0, ((rgb >> 16) & 0xFF) - Math.Max((rgb >> 8) & 0xFF, rgb & 0xFF));
+                sum += red;
+                peak = Math.Max(peak, red);
+            }
+
+            return peak > 0.0 ? sum / peak : 0.0;
+        }
+
+        [Fact]
+        public void ScaleKeepsALineOnePixelWide_WhenTheFactorGrowsOnTheGeometryMadeAtTheFirst_AndAfterARebuild()
+        {
+            OnCanvas(Room(), (model, canvas) =>
+            {
+                // The column of radius 100 about (2 000, 1 500), scaled about (1 900, 1 500): the right edge of the circle is at
+                // 1 900 + 200 f, on the row of 1 500.
+                string column = model.Document.ModelSpace.Block.OfType<DxfCircle>().Single().Handle;
+                model.Document.Selection.Set(new[] { column });
+                model.Execute("SCALE");
+                model.Snap.Modes = CadSnapModes.None;
+                model.Execute("1900,1500");
+
+                // The geometry is made at the factor 1, then carried by 3.9, then made again at 9: a pen left at one pixel
+                // under a carry of 3.9 is 3.9 pixels wide.
+                canvas.MoveCursorTo(1901, 1500);
+                Pixels(canvas);
+                canvas.MoveCursorTo(1903.9, 1500);
+                int[] carried = Pixels(canvas);
+                canvas.View.DrawingToPixel(1900 + 200 * 3.9, 1500, out double cx, out double cy);
+
+                Assert.InRange(RedWidth(carried, cx, cy), 0.5, 2.0);
+
+                canvas.MoveCursorTo(1909, 1500);
+                int[] rebuilt = Pixels(canvas);
+                canvas.View.DrawingToPixel(1900 + 200 * 9, 1500, out double rx, out double ry);
+
+                Assert.InRange(RedWidth(rebuilt, rx, ry), 0.5, 2.0);
+            });
+        }
     }
 }

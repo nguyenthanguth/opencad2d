@@ -49,6 +49,9 @@ namespace OpenCAD2D.Wpf
         private DisplayList2 _movedList;
         private double _movedTolerance;
 
+        /// <summary>Gets whether the ghost holds the outlines of any objects or of a block, which the end of a command lets go.</summary>
+        internal bool HoldsOutlines => _paths.Count > 0 || _movedPaths.Count > 0 || _dragPaths.Count > 0;
+
         /// <summary>Gets the objects the command running took, in ordinal order.</summary>
         public IReadOnlyList<string> Handles => _handles;
 
@@ -822,6 +825,21 @@ namespace OpenCAD2D.Wpf
             _rays.Clear();
             _viewports.Clear();
             _built = false;
+
+            // What a prompt's preview moved and the block an INSERT dragged are let go with the command, with the letters
+            // they hold.
+            _movedPaths.Clear();
+            _movedColours.Clear();
+            _movedFills.Clear();
+            _movedRays.Clear();
+            _movedViewports.Clear();
+            _movedHandles = null;
+            _movedList = null;
+            _dragPaths.Clear();
+            _dragColours.Clear();
+            _dragFills.Clear();
+            _dragRays.Clear();
+            _dragItems = null;
         }
     }
 }

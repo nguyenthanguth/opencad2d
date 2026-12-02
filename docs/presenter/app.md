@@ -531,7 +531,7 @@ box, stays its box, and so do the smaller texts of objects that hold more than 1
 of a dozen letters): the biggest on the screen are given letters first, a tie going to the one met first, until the
 budget is spent, so that the drag keeps up with the cursor (70 such texts among 210 objects drew a frame in 22 ms in
 WPF's software renderer, boxes in 10). The size is judged on the screen, so a text 2.5 high in a block inserted at 100 is
-250 high and dragged as letters. ROTATE and SCALE
+250 high and dragged as letters (one placed with unequal X and Y scales is sized by their geometric mean). ROTATE and SCALE
 move it by a Reference too, and an array shows every copy while its options are offered. Where the objects are to leave
 their place, at MOVE's second point and at ROTATE's and SCALE's angle and factor without Copy, they are drawn faded where
 they stand, a fifth of their colour, rather than highlighted: a white line on black shows a grey of 51 while SCALE asks
