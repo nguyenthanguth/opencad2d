@@ -130,6 +130,18 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the ruler's logic, for a test to press and drag it as the mouse does; null without a model.</summary>
         internal MTextRuler Ruler => _ruler;
 
+        /// <summary>
+        /// Gets or sets how Ctrl+C and Ctrl+X put plain text on the clipboard: the Windows clipboard until set; a test sets its own.
+        /// It throws a COMException where another program holds the clipboard, and <see cref="HandleKey"/> tries again, then says so.
+        /// </summary>
+        internal Action<string> WriteClipboardText { get; set; } = CadWindowsClipboard.SetText;
+
+        /// <summary>
+        /// Gets or sets how Ctrl+V reads plain text from the clipboard: the Windows clipboard until set; a test sets its own.
+        /// It throws a COMException where another program holds the clipboard, and <see cref="HandleKey"/> tries again, then says so.
+        /// </summary>
+        internal Func<string> ReadClipboardText { get; set; } = CadWindowsClipboard.GetText;
+
         /// <summary>The height of the words where the box defines none, for the height grip.</summary>
         private double NaturalHeight => _layout == null ? 0.0 : _layout.Box[3] - _layout.Box[1];
 
@@ -736,9 +748,7 @@ namespace OpenCAD2D.Wpf
                 case System.Windows.Input.Key.X:
                     if (editor.SelectionLength > 0)
                     {
-                        TrySetClipboard(editor.SelectedText.Replace("\n", "\r\n"));
-
-                        if (key == System.Windows.Input.Key.X)
+                        if (TrySetClipboard(editor.SelectedText.Replace("\n", "\r\n")) && key == System.Windows.Input.Key.X)
                         {
                             editor.Delete();
                         }
@@ -746,9 +756,7 @@ namespace OpenCAD2D.Wpf
 
                     return true;
                 case System.Windows.Input.Key.V:
-                    string text = TryGetClipboard();
-
-                    if (!string.IsNullOrEmpty(text))
+                    if (TryGetClipboard(out string text) && !string.IsNullOrEmpty(text))
                     {
                         editor.Type(text);
                     }
@@ -1421,9 +1429,19 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        private static void TrySetClipboard(string text) => CadWindowsClipboard.TrySetText(text);
+        private bool TrySetClipboard(string text) =>
+            WriteClipboardText != null && CadWindowsClipboard.Write(WriteClipboardText, text, _model.Tell);
 
-        private static string TryGetClipboard() => CadWindowsClipboard.TryGetText();
+        private bool TryGetClipboard(out string text)
+        {
+            if (ReadClipboardText == null)
+            {
+                text = null;
+                return false;
+            }
+
+            return CadWindowsClipboard.Read(ReadClipboardText, _model.Tell, out text);
+        }
 
         private static Brush Freeze(Brush brush)
         {

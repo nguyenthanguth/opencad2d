@@ -196,11 +196,38 @@ namespace OpenCAD2D.Wpf
             return false;
         }
 
+        /// <summary>The text on the clipboard in one try; a COMException where another app holds the clipboard, null where there is none.</summary>
+        internal static string GetText() => Clipboard.ContainsText() ? Clipboard.GetText() : null;
+
+        /// <summary>
+        /// Reads text through the way a window reads the clipboard, trying again while another app holds it (5 tries, under a
+        /// quarter of a second in all), and where it stays held tells the user in words and reads nothing: a paste that cannot be
+        /// made is never an error box.
+        /// </summary>
+        /// <param name="read">How the text is read from the clipboard; it throws a COMException while another app holds it.</param>
+        /// <param name="tell">Where the user is told (the command line); null for nowhere.</param>
+        /// <param name="text">The text read, or null where the clipboard held none or stayed busy.</param>
+        /// <returns>True where the clipboard was read (even if it held no text); false, with <see cref="BusyMessage"/> told, where it stayed busy.</returns>
+        internal static bool Read(Func<string> read, Action<string> tell, out string text)
+        {
+            string held = null;
+
+            if (Retry(() => held = read()))
+            {
+                text = held;
+                return true;
+            }
+
+            text = null;
+            tell?.Invoke(BusyMessage);
+            return false;
+        }
+
         /// <summary>The text on the clipboard, trying again while another app holds it; null where there is none or it stayed busy.</summary>
         internal static string TryGetText()
         {
             string text = null;
-            Retry(() => text = Clipboard.ContainsText() ? Clipboard.GetText() : null);
+            Retry(() => text = GetText());
             return text;
         }
 
@@ -211,13 +238,25 @@ namespace OpenCAD2D.Wpf
         /// it asks this thread for the text, so a flush that only slept never got in, where one that answers does at the
         /// second try, about 100 ms later.
         /// </summary>
-        private static void SetAndFlush(DataObject data)
+        private static void SetAndFlush(DataObject data) =>
+            SetAndFlush(data, d => Clipboard.SetDataObject(d, false), OleFlushClipboard, Wait);
+
+        /// <summary>
+        /// <see cref="SetAndFlush(DataObject)"/> over the clipboard set, flush and message-pumping waits, which a test replaces
+        /// so it never touches the real Windows clipboard.
+        /// </summary>
+        internal static void SetAndFlush(
+            DataObject data,
+            Action<DataObject> setDataObject,
+            Func<int> flush,
+            Action<int> wait
+        )
         {
-            Clipboard.SetDataObject(data, false);
+            setDataObject(data);
 
             for (int i = 1; ; i++)
             {
-                int result = OleFlushClipboard();
+                int result = flush();
 
                 if (result >= 0)
                 {
@@ -229,7 +268,7 @@ namespace OpenCAD2D.Wpf
                     Marshal.ThrowExceptionForHR(result);
                 }
 
-                Wait(FlushWait);
+                wait(FlushWait);
             }
         }
 

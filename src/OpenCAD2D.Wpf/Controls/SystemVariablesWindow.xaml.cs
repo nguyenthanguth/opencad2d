@@ -61,8 +61,11 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the view model.</summary>
         public SystemVariablesViewModel Model { get; }
 
-        /// <summary>Gets or sets how Ctrl+C puts "NAME = value" on the clipboard; the Windows clipboard, tried again while another program holds it, unless a test puts its own.</summary>
-        internal Func<string, bool> WriteClipboardText { get; set; } = CadWindowsClipboard.TrySetText;
+        /// <summary>
+        /// Gets or sets how Ctrl+C puts "NAME = value" on the clipboard: the Windows clipboard until set; a test sets its own.
+        /// It throws a COMException where another program holds the clipboard, and <see cref="CopySelected"/> tries again, then says so.
+        /// </summary>
+        internal Action<string> WriteClipboardText { get; set; } = CadWindowsClipboard.SetText;
 
         /// <summary>Gets the window's content, so that a screenshot can draw it with no window shown.</summary>
         public FrameworkElement Body => Root;
@@ -210,10 +213,27 @@ namespace OpenCAD2D.Wpf
             }
             else if (e.Key == Key.C && Keyboard.Modifiers == ModifierKeys.Control && Model.CopyText != null)
             {
-                // Another program holding the clipboard is waited for, then the copy is left undone, as in any list.
-                WriteClipboardText(Model.CopyText);
+                CopySelected();
                 e.Handled = true;
             }
+        }
+
+        /// <summary>Copies the picked row ("NAME = value") through <see cref="WriteClipboardText"/>, telling the window's status line where another program keeps the clipboard.</summary>
+        /// <returns>Whether the text was copied.</returns>
+        internal bool CopySelected()
+        {
+            if (Model.CopyText == null || WriteClipboardText == null)
+            {
+                return false;
+            }
+
+            if (CadWindowsClipboard.Write(WriteClipboardText, Model.CopyText, Model.SetClipboardMessage))
+            {
+                Model.SetClipboardMessage(null);
+                return true;
+            }
+
+            return false;
         }
 
         /// <summary>A letter typed in the list goes to the search box.</summary>
