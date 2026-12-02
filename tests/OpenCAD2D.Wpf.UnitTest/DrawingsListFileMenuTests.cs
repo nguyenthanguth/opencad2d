@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
-using System.Threading;
+using System.Windows;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using Xunit;
@@ -160,21 +160,28 @@ namespace OpenCAD2D.Wpf.UnitTest
         [Fact]
         public void CopyFullFilePath_ThroughTheWindowsClipboard_LeavesThePathOnIt()
         {
+            const int clipboardCantOpen = unchecked((int)0x800401D0);
             MainViewModel model = ThreeFiles(out string a, out string b, out _);
-            model.WriteClipboardText = text => CadWindowsClipboard.TrySetText(text);
+            DataObject held = null;
+            int flushCalls = 0;
+            int waitCalls = 0;
+            model.WriteClipboardText = text =>
+                CadWindowsClipboard.SetAndFlush(
+                    new DataObject(DataFormats.UnicodeText, text ?? string.Empty),
+                    data => held = data,
+                    () => ++flushCalls < 3 ? clipboardCantOpen : 0,
+                    _ => waitCalls++
+                );
             Assert.True(model.Open(a));
             Assert.True(model.Open(b));
-            string read = null;
 
-            Sta(() =>
-                RealClipboard.Preserving(() =>
-                {
-                    Run(model, Row(model, "b.dxf"), "Copy Full File Path");
-                    read = CadWindowsClipboard.TryGetText();
-                })
-            );
+            Run(model, Row(model, "b.dxf"), "Copy Full File Path");
 
-            Assert.Equal(b, read);
+            Assert.Equal(3, flushCalls);
+            Assert.Equal(2, waitCalls);
+            Assert.NotNull(held);
+            Assert.Equal(b, held.GetData(DataFormats.UnicodeText) as string);
+            Assert.DoesNotContain(CadWindowsClipboard.BusyMessage, model.History);
         }
 
         [Fact]
@@ -438,30 +445,6 @@ namespace OpenCAD2D.Wpf.UnitTest
                     )
                     .Succeeded
             );
-        }
-
-        private static void Sta(Action action)
-        {
-            Exception failure = null;
-            var thread = new Thread(() =>
-            {
-                try
-                {
-                    action();
-                }
-                catch (Exception exception)
-                {
-                    failure = exception;
-                }
-            });
-            thread.SetApartmentState(ApartmentState.STA);
-            thread.Start();
-            thread.Join();
-
-            if (failure != null)
-            {
-                throw new Xunit.Sdk.XunitException(failure.ToString());
-            }
         }
     }
 }
