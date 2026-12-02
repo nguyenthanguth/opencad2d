@@ -39,7 +39,6 @@ namespace OpenCAD2D.Wpf
             internal Action Cancel { get; set; }
             internal Action Wait { get; set; }
             internal Func<bool> IsFinished { get; set; }
-            internal Action DeletePartial { get; set; }
             internal bool Resolved { get; set; }
         }
 
@@ -56,7 +55,6 @@ namespace OpenCAD2D.Wpf
                     _active.Cancel = null;
                     _active.Wait = null;
                     _active.IsFinished = null;
-                    _active.DeletePartial = null;
                 }
             }
         }
@@ -72,12 +70,7 @@ namespace OpenCAD2D.Wpf
         /// Registers how the active publish running inside <see cref="RunSheetSetPublish"/> can be cancelled or waited on when
         /// the user closes the window or the drawing being published.
         /// </summary>
-        internal IDisposable TrackPublishJob(
-            Action cancel,
-            Action wait,
-            Func<bool> isFinished = null,
-            Action deletePartial = null
-        )
+        internal IDisposable TrackPublishJob(Action cancel, Action wait, Func<bool> isFinished = null)
         {
             ActivePublish active = _activePublish;
 
@@ -86,7 +79,6 @@ namespace OpenCAD2D.Wpf
                 active.Cancel = cancel;
                 active.Wait = wait;
                 active.IsFinished = isFinished;
-                active.DeletePartial = deletePartial;
             }
 
             return new PublishTracker(active);
@@ -134,7 +126,7 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Asks the user what to do about an active publish before closing the app or a drawing being published: keep open, wait
-        /// for the publish to finish, or cancel it and discard any unfinished PDF.
+        /// for the publish to finish, or cancel it.
         /// </summary>
         private bool ResolvePublishBeforeClose(bool closingApp, string drawingTitle)
         {
@@ -157,7 +149,6 @@ namespace OpenCAD2D.Wpf
             {
                 active.Cancel?.Invoke();
                 active.Wait?.Invoke();
-                active.DeletePartial?.Invoke();
                 active.Resolved = true;
                 return true;
             }

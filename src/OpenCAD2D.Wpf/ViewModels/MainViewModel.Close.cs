@@ -25,7 +25,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>Keep the window or drawing open so the publish can finish undisturbed.</summary>
         KeepOpen,
 
-        /// <summary>Cancel the publish (discarding any unfinished PDF) and go on closing.</summary>
+        /// <summary>Cancel the publish (checked before each page) and go on closing.</summary>
         CancelPublish,
 
         /// <summary>Wait for the publish to finish writing its PDF and then go on closing.</summary>
@@ -119,29 +119,30 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            if (IsDocumentBeingPublished(file.Document) && !ResolvePublishBeforeClose(false, file.Document.Title))
-            {
-                return false;
-            }
-
             KnownFile shown = _current;
             EndCommands(file.Session);
+            CadSaveChoice choice = CadSaveChoice.DontSave;
 
             if (file.Document.IsModified)
             {
-                CadSaveChoice choice = AskSaveChanges?.Invoke(file.Document) ?? CadSaveChoice.Cancel;
+                choice = AskSaveChanges?.Invoke(file.Document) ?? CadSaveChoice.Cancel;
 
                 if (choice == CadSaveChoice.Cancel)
                 {
                     return false;
                 }
+            }
 
-                // Saving shows the drawing, as Ctrl+S does; the drawing shown before comes back, whether or not it was saved.
-                if (choice == CadSaveChoice.Save && !SaveFile(file))
-                {
-                    ShowAgain(shown, file);
-                    return false;
-                }
+            if (IsDocumentBeingPublished(file.Document) && !ResolvePublishBeforeClose(false, file.Document.Title))
+            {
+                return false;
+            }
+
+            // Saving shows the drawing, as Ctrl+S does; the drawing shown before comes back, whether or not it was saved.
+            if (choice == CadSaveChoice.Save && !SaveFile(file))
+            {
+                ShowAgain(shown, file);
+                return false;
             }
 
             ShowAgain(shown, file);
@@ -238,32 +239,33 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            if (HasActivePublish && !ResolvePublishBeforeClose(true, null))
-            {
-                return false;
-            }
-
             IReadOnlyList<CadDocument> unsaved = UnsavedDocuments;
+            CadSaveChoice choice = CadSaveChoice.DontSave;
 
             if (unsaved.Count > 0)
             {
-                CadSaveChoice choice = AskSaveAll?.Invoke(unsaved) ?? CadSaveChoice.Cancel;
+                choice = AskSaveAll?.Invoke(unsaved) ?? CadSaveChoice.Cancel;
 
                 if (choice == CadSaveChoice.Cancel)
                 {
                     return false;
                 }
+            }
 
-                if (choice == CadSaveChoice.Save)
+            if (HasActivePublish && !ResolvePublishBeforeClose(true, null))
+            {
+                return false;
+            }
+
+            if (choice == CadSaveChoice.Save)
+            {
+                foreach (CadDocument document in unsaved)
                 {
-                    foreach (CadDocument document in unsaved)
-                    {
-                        KnownFile file = _files.Values.FirstOrDefault(f => f.Document == document);
+                    KnownFile file = _files.Values.FirstOrDefault(f => f.Document == document);
 
-                        if (file != null && !SaveFile(file))
-                        {
-                            return false;
-                        }
+                    if (file != null && !SaveFile(file))
+                    {
+                        return false;
                     }
                 }
             }
@@ -291,13 +293,6 @@ namespace OpenCAD2D.Wpf
                 return open.Count == 1 && CloseDocument(open[0].Document);
             }
 
-            KnownFile published = open.FirstOrDefault(f => IsDocumentBeingPublished(f.Document));
-
-            if (published != null && !ResolvePublishBeforeClose(false, published.Document.Title))
-            {
-                return false;
-            }
-
             KnownFile shown = _current;
 
             foreach (KnownFile file in open)
@@ -312,6 +307,13 @@ namespace OpenCAD2D.Wpf
                 : AskSaveAll?.Invoke(unsaved.Select(f => f.Document).ToList()) ?? CadSaveChoice.Cancel;
 
             if (choice == CadSaveChoice.Cancel)
+            {
+                return false;
+            }
+
+            KnownFile published = open.FirstOrDefault(f => IsDocumentBeingPublished(f.Document));
+
+            if (published != null && !ResolvePublishBeforeClose(false, published.Document.Title))
             {
                 return false;
             }

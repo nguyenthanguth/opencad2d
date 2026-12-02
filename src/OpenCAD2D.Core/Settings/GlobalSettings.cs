@@ -70,6 +70,15 @@ namespace OpenCAD2D
         /// </summary>
         public string UnreadPath => _notRead;
 
+        /// <summary>Preserves the unread-file path from <paramref name="other"/> when resetting settings to defaults.</summary>
+        internal void KeepUnreadFrom(GlobalSettings other)
+        {
+            if (_notRead == null && other?._notRead != null)
+            {
+                _notRead = other._notRead;
+            }
+        }
+
         /// <summary>
         /// Gets whether the last call to <see cref="Save"/> was skipped because the file could not be opened when
         /// <see cref="Load"/> read it.

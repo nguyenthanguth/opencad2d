@@ -188,54 +188,167 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void ConfirmExit_WhilePublishing_CancelPublishStopsTheJobDeletesPartialPdfAndCloses()
+        public void ConfirmExit_WhilePublishing_CancelPublishCancelsBeforeWritingPdfAndReportsCanceled()
         {
             MainViewModel model = Opened(out string drawingPath);
             SheetSetManagerViewModel palette = TowerPalette(model, drawingPath);
             string targetPdf = null;
-            bool workerSawCancel = false;
             bool exitAllowed = false;
 
             model.AskPublishInProgress = info => CadPublishExitChoice.CancelPublish;
             model.RunSheetSetPublish = (list, printers) =>
             {
                 targetPdf = list.MultiSheetFile();
-                File.WriteAllText(targetPdf, "%PDF-partial");
                 var cts = new CancellationTokenSource();
-                Task worker = Task.Run(() =>
+                var cancelReady = new ManualResetEventSlim(false);
+                Task<CadPublishResult> worker = Task.Run(() =>
                 {
-                    cts.Token.WaitHandle.WaitOne();
-                    workerSawCancel = cts.IsCancellationRequested;
+                    // Wait until ConfirmExit asks and cancels the token, then run the real CadPublisher with the cancelled token.
+                    cancelReady.Wait();
+                    return CadPublisher.Publish(list, printers, null, cts.Token);
                 });
 
                 using (
                     model.TrackPublishJob(
-                        () => cts.Cancel(),
-                        () => worker.GetAwaiter().GetResult(),
-                        () => worker.IsCompleted,
                         () =>
                         {
-                            if (File.Exists(targetPdf))
-                            {
-                                File.Delete(targetPdf);
-                            }
-                        }
+                            cts.Cancel();
+                            cancelReady.Set();
+                        },
+                        () => worker.GetAwaiter().GetResult(),
+                        () => worker.IsCompleted
                     )
                 )
                 {
                     exitAllowed = model.ConfirmExit();
                 }
 
+                CadPublishResult result = worker.GetAwaiter().GetResult();
                 cts.Dispose();
-                return new CadPublishResult();
+                cancelReady.Dispose();
+                return result;
             };
 
             model.PublishSheetSet(palette.Current, null, CadPublishTo.Pdf, null);
 
             Assert.True(exitAllowed);
-            Assert.True(workerSawCancel);
             Assert.False(model.HasDocument);
             Assert.False(File.Exists(targetPdf));
+            Assert.Contains(model.History, line => line.Contains("The publishing operation was canceled."));
+            Assert.DoesNotContain(model.History, line => line.StartsWith("Published ", StringComparison.Ordinal));
+        }
+
+        [Fact]
+        public void ConfirmExit_WhilePublishing_CancelPublishKeepsFinishedPdfWhenWorkerAlreadyCompleted()
+        {
+            MainViewModel model = Opened(out string drawingPath);
+            SheetSetManagerViewModel palette = TowerPalette(model, drawingPath);
+            string targetPdf = null;
+            bool exitAllowed = false;
+
+            model.AskPublishInProgress = info => CadPublishExitChoice.CancelPublish;
+            model.RunSheetSetPublish = (list, printers) =>
+            {
+                targetPdf = list.MultiSheetFile();
+                var allowFinish = new ManualResetEventSlim(false);
+                Task<CadPublishResult> worker = Task.Run(() =>
+                {
+                    allowFinish.Wait();
+                    return CadPublisher.Publish(list, printers, null, CancellationToken.None);
+                });
+
+                using (
+                    model.TrackPublishJob(
+                        () => allowFinish.Set(),
+                        () => worker.GetAwaiter().GetResult(),
+                        () => worker.IsCompleted
+                    )
+                )
+                {
+                    exitAllowed = model.ConfirmExit();
+                }
+
+                CadPublishResult result = worker.GetAwaiter().GetResult();
+                allowFinish.Dispose();
+                return result;
+            };
+
+            model.PublishSheetSet(palette.Current, null, CadPublishTo.Pdf, null);
+
+            Assert.True(exitAllowed);
+            Assert.False(model.HasDocument);
+            Assert.True(File.Exists(targetPdf));
+            Assert.Contains(model.History, line => line.StartsWith("Published ", StringComparison.Ordinal));
+        }
+
+        [Fact]
+        public void AskSaveBeforeExit_CloseDocument_AndCloseFiles_AskSaveBeforePublish_SoCancelDoesNotCancelPublish()
+        {
+            MainViewModel model = Opened(out string publishedPath);
+            string otherPath = _folder.Write("other.dxf", TestFiles.Room(out _, out _));
+            Assert.True(model.Open(otherPath));
+            Assert.True(model.Open(publishedPath));
+            // Make the published drawing modified so Save changes? is asked.
+            Assert.True(
+                model
+                    .Document.ApplyEdit("LINE", null, scope =>
+                        scope.Append(
+                            model.Document.ModelSpace,
+                            new DxfLine(
+                                new GeometryHelper.Geometry.GeoPoint3(0, 0, 0),
+                                new GeometryHelper.Geometry.GeoPoint3(5, 5, 0)
+                            )
+                        )
+                    )
+                    .Succeeded
+            );
+
+            SheetSetManagerViewModel palette = TowerPalette(model, publishedPath);
+            int publishAsked = 0;
+            bool publishCanceled = false;
+            var callOrder = new List<string>();
+            bool exitCanceled = true;
+            bool closeOneCanceled = true;
+            bool closeAllCanceled = true;
+
+            model.AskSaveAll = docs =>
+            {
+                callOrder.Add("save-all");
+                return CadSaveChoice.Cancel;
+            };
+            model.AskSaveChanges = doc =>
+            {
+                callOrder.Add("save-one");
+                return CadSaveChoice.Cancel;
+            };
+            model.AskPublishInProgress = info =>
+            {
+                publishAsked++;
+                callOrder.Add("publish");
+                return CadPublishExitChoice.CancelPublish;
+            };
+
+            model.RunSheetSetPublish = (list, printers) =>
+            {
+                using (model.TrackPublishJob(() => publishCanceled = true, () => { }))
+                {
+                    exitCanceled = model.AskSaveBeforeExit();
+                    closeOneCanceled = model.CloseDocument();
+                    closeAllCanceled = model.CloseAllDocuments();
+                }
+
+                return new CadPublishResult();
+            };
+
+            model.PublishSheetSet(palette.Current, null, CadPublishTo.Pdf, null);
+
+            Assert.False(exitCanceled);
+            Assert.False(closeOneCanceled);
+            Assert.False(closeAllCanceled);
+            Assert.Equal(0, publishAsked);
+            Assert.False(publishCanceled);
+            Assert.Equal(new[] { "save-all", "save-one", "save-one" }, callOrder);
+            Assert.Equal(2, model.OpenDocuments.Count);
         }
 
         [Fact]

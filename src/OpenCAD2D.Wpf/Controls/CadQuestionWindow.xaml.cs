@@ -94,7 +94,7 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Asks what to do when the user closes the app or a drawing while a sheet set publish is running: wait for the publish
-        /// to finish, cancel it (discarding any unfinished PDF), or keep open.
+        /// to finish, cancel it, or keep open.
         /// </summary>
         /// <param name="owner">The window it is shown over; null for none.</param>
         /// <param name="publish">Details of the active publish.</param>
@@ -117,10 +117,10 @@ namespace OpenCAD2D.Wpf
             string drawing = string.IsNullOrEmpty(publish?.DrawingTitle) ? "this drawing" : publish.DrawingTitle;
             string title = closingApp ? "Publish job in progress" : "Close " + drawing + " while publishing?";
             string text = closingApp
-                ? "A publish job is still writing its PDF. Wait for it to finish, cancel it and discard any unfinished PDF, or keep OpenCAD2D open?"
+                ? "A publish job is still writing its PDF. Wait for it to finish, cancel it, or keep OpenCAD2D open?"
                 : "A publish job is still reading "
                     + drawing
-                    + ". Wait for it to finish, cancel it and discard any unfinished PDF, or keep the drawing open?";
+                    + ". Wait for it to finish, cancel it, or keep the drawing open?";
             string detail = publish == null ? string.Empty : publish.Target;
             CadQuestionWindow question = ForChoice(title, text, detail, "Wait", "Cancel publish", "Keep open");
 

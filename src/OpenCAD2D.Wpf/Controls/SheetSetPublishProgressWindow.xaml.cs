@@ -61,7 +61,6 @@ namespace OpenCAD2D.Wpf
             }
 
             string multiFile = list.Options.MultiSheet ? list.MultiSheetFile() : null;
-            bool existedBefore = multiFile != null && System.IO.File.Exists(multiFile);
             var model = new SheetSetPublishProgressViewModel(
                 list.SheetSetName ?? "Sheets",
                 multiFile ?? list.OutputFolder()
@@ -107,19 +106,7 @@ namespace OpenCAD2D.Wpf
                             window.Close();
                         }
                     },
-                    () => run != null && run.IsCompleted,
-                    () =>
-                    {
-                        if (multiFile != null && !existedBefore && System.IO.File.Exists(multiFile))
-                        {
-                            try
-                            {
-                                System.IO.File.Delete(multiFile);
-                            }
-                            catch (Exception ex) when (ex is System.IO.IOException || ex is UnauthorizedAccessException)
-                            { }
-                        }
-                    }
+                    () => run != null && run.IsCompleted
                 )
             )
             {

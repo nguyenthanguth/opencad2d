@@ -430,9 +430,10 @@ document while it runs, so CLOSE raises `CloseRequested` and the window closes t
 - Closing the window asks once, for all the drawings not saved. Where it goes on, each drawing is let go as CLOSE lets it go:
   the routines' `vlr-beginClose` reactors are raised, the files a routine left open are closed, the extensions are told the
   drawing is closed, and the drawing's autosave copy is removed. The window does not close while a drawing is being saved; QUIT,
-  CLOSE and a drawing handed over by a second start wait for the save to end. Closing the window (or Windows ending the session) or
-  closing a drawing being published (`CLOSE` / `CLOSEALL`) while a sheet set publish to PDF runs asks whether to wait for the publish
-  to finish, cancel it and discard any unfinished PDF, or keep open.
+  CLOSE and a drawing handed over by a second start wait for the save to end. While a sheet set publish to PDF runs, its progress
+  window is modal over the main window (so the main window's x, file tabs, command line and ribbon are inactive, and Remote and MCP
+  already wait for it); if Windows ends the session (logoff, shutdown or restart) meanwhile, OpenCAD2D asks whether to wait for the
+  publish to finish, cancel it, or keep open.
 
 CLOSEALL closes every drawing the window has open, as Close All Drawings of the file list does: the commands running are ended, and
 where drawings have changes not saved the window asks once for all of them (one asked alone gets its own question). Save

@@ -1437,6 +1437,7 @@ namespace OpenCAD2D.Wpf
         {
             var defaults = new GlobalSettings();
             defaults.CopyRecordsFrom(_working);
+            defaults.KeepUnreadFrom(_working);
             // The files answered Always Load are the user's answers, as the records are: Forget is the way to take them back.
             defaults.AlwaysLoadedFiles = _working.AlwaysLoadedFiles;
             Load(defaults);
