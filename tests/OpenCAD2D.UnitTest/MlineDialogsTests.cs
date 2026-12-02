@@ -203,16 +203,18 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = Blank();
             string start = document.Database.ToText();
             CadCommandSession session = Start(document);
-            Answer<CadMlineStyleRequest>(session, "MLSTYLE", r => Assert.Null(r.Modify("STANDARD", Wall(300, "Plain"))));
+            Answer<CadMlineStyleRequest>(session, "MLSTYLE", r =>
+                Assert.Null(r.Modify("STANDARD", Wall(300, "Plain")))
+            );
 
             Ask(session, "MLSTYLE");
 
             AssertStandardAndTheEditInOneStep(document, start, null);
+            Assert.Equal("Plain", ((DxfMlineStyle)document.Database.MLStyleDictionary.GetAt("STANDARD")).Description);
             Assert.Equal(
-                "Plain",
-                ((DxfMlineStyle)document.Database.MLStyleDictionary.GetAt("STANDARD")).Description
+                0.5,
+                ((DxfMlineStyle)document.Database.MLStyleDictionary.GetAt("STANDARD")).Elements[0].Offset
             );
-            Assert.Equal(0.5, ((DxfMlineStyle)document.Database.MLStyleDictionary.GetAt("STANDARD")).Elements[0].Offset);
         }
 
         /// <summary>One Undo takes STANDARD and the edit back to the drawing as it was, one Redo brings both.</summary>
