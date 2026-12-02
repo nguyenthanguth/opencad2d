@@ -4,6 +4,10 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Moving, recolouring or otherwise editing an INSERT of a large drawing no longer re-reads the whole BLOCKS section: after the
+  first INSERT edit of a session the save for undo takes under a second where it took 3 to 7 s on a drawing of 50 000 blocks
+  (GeometryHelper at 04b967a2). The first INSERT edit after opening, undo or redo, and an edit of a layer, still read the blocks once.
+
 - **NEW.** Remote: entities are found, counted, grouped and paged in the app. `drawing.Find(request)` (the request `find`, announced as
   the feature `find`) takes a `CadRemoteFindRequest`: the filters of the MCP query tools (`Kinds`, `Layers`, `Colors`, `Linetypes`, a `Box`,
   `Handles`, `Like` with `Match`), `Rows` as `entities`, `texts` or `dimensions` (with `Styles`, `Contains`, `Types`), `GroupBy` kind,
