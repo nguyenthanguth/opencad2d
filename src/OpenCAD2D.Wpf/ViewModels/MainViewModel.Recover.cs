@@ -51,15 +51,7 @@ namespace OpenCAD2D.Wpf
             }
 
             // A second drawing recovered from the same name is "room.dxf (recovered 2)" to the extensions and the list alike.
-            NameFreely(document);
-
-            foreach (CadWorkspaceExtension extension in _extensions)
-            {
-                extension.DocumentOpened(document);
-            }
-
-            OpenDocument(document);
-            NoteRecentFile(full);
+            PresentRecovered(document, full);
             Say("Cannot open " + name + " as it is: " + why.Message);
             Say(
                 "The file could not be read as it is; opening what could be recovered: "
@@ -115,13 +107,7 @@ namespace OpenCAD2D.Wpf
             {
                 recovered = CadRecovery.Open(name, out report);
             }
-            catch (Exception exception)
-                when (exception is IOException
-                    || exception is UnauthorizedAccessException
-                    || exception is ArgumentException
-                    || exception is NotSupportedException
-                    || exception is FormatException
-                )
+            catch (Exception exception) when (!(exception is OutOfMemoryException))
             {
                 Say("Cannot recover \"" + name + "\": " + exception.Message);
                 return;
@@ -138,15 +124,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            NameFreely(recovered);
-
-            foreach (CadWorkspaceExtension extension in _extensions)
-            {
-                extension.DocumentOpened(recovered);
-            }
-
-            OpenDocument(recovered);
-            NoteRecentFile(Path.GetFullPath(name));
+            PresentRecovered(recovered, Path.GetFullPath(name));
 
             foreach (string line in CadRecovery.Lines(report))
             {
@@ -159,9 +137,29 @@ namespace OpenCAD2D.Wpf
         {
             if (e.Document != null)
             {
-                NameFreely(e.Document);
-                OpenDocument(e.Document);
+                PresentRecovered(e.Document, e.Payload as string);
                 e.Handled = true;
+            }
+        }
+
+        /// <summary>
+        /// Opens a recovered document under a free title, notifies extensions, shows it and records its source file in Recent
+        /// Documents when known.
+        /// </summary>
+        private void PresentRecovered(CadDocument document, string sourcePath)
+        {
+            NameFreely(document);
+
+            foreach (CadWorkspaceExtension extension in _extensions)
+            {
+                extension.DocumentOpened(document);
+            }
+
+            OpenDocument(document);
+
+            if (!string.IsNullOrEmpty(sourcePath))
+            {
+                NoteRecentFile(sourcePath);
             }
         }
     }

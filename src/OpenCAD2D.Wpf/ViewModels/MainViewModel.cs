@@ -178,7 +178,7 @@ namespace OpenCAD2D.Wpf
             SelectSpaceCommand = new DelegateCommand(p => SelectSpace((p as SpaceTabViewModel)?.Space));
             StartCommandCommand = new DelegateCommand(
                 p => StartButtonCommand(p as string),
-                p => HasDocument || string.Equals(p as string, McpConfigName, StringComparison.OrdinalIgnoreCase)
+                p => HasDocument || CanRunWithoutDocument(p as string)
             );
             UndoCommand = new DelegateCommand(_ => Undo());
             RedoCommand = new DelegateCommand(_ => Redo(), _ => _current?.Document.HasStepsToRedo == true);

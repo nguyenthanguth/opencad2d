@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using OpenCAD2D.SheetSets;
@@ -240,6 +241,80 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.True(model.IsCommandRunning);
             Assert.StartsWith("Enter file name to recover", model.Prompt, StringComparison.Ordinal);
             model.Escape();
+        }
+
+        [Fact]
+        public void StartCommandCommand_WithNoDrawingOpen_CanExecuteRecoverAndRunsIt()
+        {
+            string damaged = DamagedRoom("manage.dxf");
+            MainViewModel model = EmptyModel();
+            model.AskGetFile = _ => damaged;
+
+            Assert.True(model.StartCommandCommand.CanExecute("RECOVER"));
+            model.StartCommandCommand.Execute("RECOVER");
+
+            Assert.True(model.HasDocument);
+            Assert.Equal("manage.dxf (recovered)", model.Document.Title);
+            Assert.Contains("Command: RECOVER", model.History);
+        }
+
+        [Fact]
+        public void Recover_BothWithAndWithoutDrawingOpen_NotifyExtensionsAndRecordRecentFile()
+        {
+            string damagedA = DamagedRoom("first.dxf");
+            string damagedB = DamagedRoom("second.dxf");
+            var extension = new RecordingExtension();
+
+            // 1. Without a drawing open.
+            MainViewModel model = EmptyModel();
+            model.AddExtension(extension);
+            model.AskGetFile = _ => damagedA;
+            model.Execute("RECOVER");
+
+            Assert.Single(extension.Opened, d => d.Title == "first.dxf (recovered)");
+            Assert.Contains(model.RecentDocuments, r =>
+                string.Equals(r.Path, Path.GetFullPath(damagedA), StringComparison.OrdinalIgnoreCase)
+            );
+
+            // 2. With a drawing open (core RECOVER -> ShowRecovered).
+            model.Execute("RECOVER");
+            model.Execute(damagedB);
+
+            Assert.Single(extension.Opened, d => d.Title == "second.dxf (recovered)");
+            Assert.Contains(model.RecentDocuments, r =>
+                string.Equals(r.Path, Path.GetFullPath(damagedB), StringComparison.OrdinalIgnoreCase)
+            );
+        }
+
+        [Fact]
+        public void UnderscorePrefixedRecoverAndMcpConfig_WithNoDrawingOpen_RunNormally()
+        {
+            string app = Path.Combine(_folder.FullPath, "app");
+            Directory.CreateDirectory(app);
+            File.WriteAllText(Path.Combine(app, "OpenCAD2D.Mcp.exe"), string.Empty);
+            string damaged = DamagedRoom("prefixed.dxf");
+
+            var clipboard = new List<string>();
+            MainViewModel model = EmptyModel();
+            model.AppFolder = app;
+            model.WriteClipboardText = clipboard.Add;
+            model.AskGetFile = _ => damaged;
+
+            model.Execute("_MCPCONFIG");
+            Assert.Single(clipboard);
+            Assert.DoesNotContain(model.History, l => l.Contains("No drawing is open"));
+
+            model.Execute("_RECOVER");
+            Assert.True(model.HasDocument);
+            Assert.Equal("prefixed.dxf (recovered)", model.Document.Title);
+            Assert.DoesNotContain(model.History, l => l.Contains("No drawing is open"));
+        }
+
+        private sealed class RecordingExtension : CadWorkspaceExtension
+        {
+            public List<CadDocument> Opened { get; } = new List<CadDocument>();
+
+            public override void DocumentOpened(CadDocument document) => Opened.Add(document);
         }
     }
 }
