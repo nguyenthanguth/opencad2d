@@ -25,6 +25,7 @@ namespace OpenCAD2D.Remote
             "timings",
             "exportPath",
             "plotStyle",
+            "ignoreSelection",
             "find",
         };
     }

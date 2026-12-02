@@ -13,8 +13,9 @@ namespace OpenCAD2D.Mcp
     /// <summary>
     /// The tools that change what is drawn the way the modify commands do: copy, mirror, offset, arrays, explode, join, break, trim,
     /// extend, fillet, chamfer, stretch, lengthen, draw order, and the edits of a text, a dimension and the look of objects. Each
-    /// types the command on the drawing's own command line with the inputs the tool builds from numbers, handles and names it has
-    /// checked (never free text), so what comes of it is what the command makes; each call is one undo step.
+    /// but copy types the command on the drawing's own command line with the inputs the tool builds from numbers, handles and names
+    /// it has checked (never free text), so what comes of it is what the command makes; copy asks the drawing for its copies, as move
+    /// does for its moves, and types nothing. Each call is one undo step.
     /// </summary>
     internal sealed partial class DrawingTools
     {
@@ -228,28 +229,36 @@ namespace OpenCAD2D.Mcp
 
         [McpServerTool(Name = "copy", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
         [Description(
-            "Copies objects, as COPY with displacements typed: one copy for each displacement [dx, dy] given, in millimetres from the objects. Gives the handles of the copies. One undo step."
+            "Copies objects, as COPY with displacements typed: one copy for each displacement [dx, dy] given, in millimetres from the objects. Gives the handles of the copies, those of the first displacement first. One undo step. Made by the drawing itself, not by the COPY command: COPYMODE does not apply, nothing is written on the command line, and the objects the user has selected stay selected."
         )]
         public ModifiedResult Copy(
-            [Description(TargetsText)] string[] handles,
+            [Description(HandlesText)] string[] handles,
             [Description("The displacements as [[dx, dy], ...], at least one; each makes a copy.")]
                 double[][] displacements
-        ) => Modify("copy", handles, true, (drawing, list) =>
+        ) => _session.Run("copy", true, drawing =>
             {
+                List<string> list = Handles(handles);
+
                 if (displacements == null || displacements.Length == 0)
                 {
                     throw new ArgumentException("Give at least one displacement [dx, dy].");
                 }
 
-                CommandScript script = new CommandScript().Word("COPY").Pick(list).Enter().Point(0.0, 0.0);
+                var moves = new List<GeoVector2>();
 
                 foreach (double[] d in displacements)
                 {
                     GeoPoint3 p = Point("a displacement", d);
-                    script.Point(p.X, p.Y);
+                    moves.Add(new GeoVector2(p.X, p.Y));
                 }
 
-                return script.Enter();
+                return new ModifiedResult
+                {
+                    Created = drawing.Copy(list, moves),
+                    Erased = new List<string>(),
+                    Changed = new List<string>(),
+                    Output = string.Empty,
+                };
             });
 
         [McpServerTool(Name = "mirror", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]

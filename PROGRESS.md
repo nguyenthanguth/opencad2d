@@ -81,13 +81,13 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
         the app's process (the app already renders: app_screenshot 4 s); the PNG bytes or the written file's path come
         back. Check: render_png attached on the generated drawing under 10 s, no GetDatabase call (a test counts the
         Remote operations used); pictures equal the file backend's on a small drawing.
-  - [ ] L3 No whole-drawing copy left: viewports and any handle read by handle (a Remote op that returns objects by
+  - [ ] (P3 merged; P7 add_hatch(handles) running on remote/L3-hatch; P12 guard last) L3 No whole-drawing copy left: viewports and any handle read by handle (a Remote op that returns objects by
         handle, viewports included); add_hatch(handles) builds the hatch in the app from those handles. Check: a test
         that fails when any MCP tool calls GetDatabase attached (except an explicit export of the whole drawing),
         add_hatch by handle on the generated drawing under 2 s.
-  - [ ] L4 list_blocks and list_layers take page, page_size, filter (wildcard on the name), sort ("name" | "entities"),
+  - [ ] (running, mcp/L4-lists = spec package P8) L4 list_blocks and list_layers take page, page_size, filter (wildcard on the name), sort ("name" | "entities"),
         and say the total. Check: 40 670 blocks listed 50 at a time; filter "1F*"; sort stable with a full tie-break.
-  - [ ] (fix/E1-copy 1a0ff68b done, full check green; copy 12.0 s -> 0.96 s on the real DWG; review fixed 705b3eb7 (stretch/trim/extend ignore the user's selection, viewport copy, old-app refusal by usesSelection); waits for P3 to merge, then one feature mechanism + full check) E1 copy attached fails ("The command did not take the objects... Copy mode = Multiple", "1 found" for 3
+  - [x] (MERGED f5ac0aff: fix/E1-copy, copy 12.0 s -> 0.96 s on the real DWG; stretch/trim/extend ignore the user's selection) E1 copy attached fails ("The command did not take the objects... Copy mode = Multiple", "1 found" for 3
         handles): fix the tool (prefer the Remote edit API, as move/rotate/scale, over typing COPY). Check: copy of 1
         and 3 handles attached and on a file, with COPYMODE 0 and 1; one undo step. (Candidate for 2.4.0.)
   - [ ] (found by P2, for P5) the trim and extend tools cannot work in TRIMEXTENDMODE 0 (Standard): the command asks its edges first and the tool's first point is taken as an edge ("changed nothing"); type mOde Quick or an Enter for edges.
@@ -114,7 +114,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
   maintainer pastes into Antigravity; Gemini commits on its branch only and writes .reports/gemini/<task>/HANDBACK.md
   last; the lead watches for it, reviews, merges main in, runs the full check and merges (fixes asked in REVIEW.md).
   - [x] (MERGED, Gemini 4adc44cb, lead review, full check green; one timing test green alone) gemini/mleader-esc: MLEADER Esc at the landing prompt leaves a style-only undo step (U1 leftover).
-  - [ ] (Gemini 4ba86020; review: ribbon Recover still grey (CanExecute), catch-all, notify parity; sent back in REVIEW.md) gemini/no-drawing-commands: RECOVER, DRAWINGRECOVERY, NEWSHEETSET, OPENSHEETSET with no drawing open (U6 follow-up).
+  - [ ] (Gemini 4ba86020; review: ribbon Recover still grey (CanExecute), catch-all, notify parity; sent back in REVIEW.md; round 2 7a3e0875 done, full check running) gemini/no-drawing-commands: RECOVER, DRAWINGRECOVERY, NEWSHEETSET, OPENSHEETSET with no drawing open (U6 follow-up).
   - [ ] (Gemini c986008f; review: core sound, but 2 doc lines deleted by mistake, 'UNITS over Remote opens a modal dialog; sent back in REVIEW.md; round 2 fad9e8bf done (also TEXT/DIM follow a style renamed transparently), full check running) gemini/transparent-settings: STYLE, DIMSTYLE, PTYPE, BASE, MATCHPROP buttons transparent as AutoCAD's macros (U1 L4); 'UNITS shows the Units dialog over the running command.
   - [x] (Gemini bb4fb9de; review: PyStubs count, Cancel deletes a finished PDF, docs claim unreachable paths; sent back in REVIEW.md; round 2 1b9d77c6, full check green; MERGED) gemini/exit-publish: closing the app during a background PUBLISH (V12); a skipped settings save told to the user (V8).
   - [x] (Gemini 2ed2bb7e; review: fit to merge; lead narrowed the refresh + wording; full check green but 2 timing tests under load (DisplaySpeed20 passes and fails alone at 69% CPU, branch touches no regen code); MERGED) gemini/sysvdlg-leftovers: V7/V10 leftovers: IMAGEFRAME/XCLIPFRAME/WIPEOUTFRAME not live in SYSVDLG; angle/point box rounded; old STA window tests not closed.

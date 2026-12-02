@@ -160,7 +160,7 @@ namespace OpenCAD2D.Remote
         /// <summary>
         /// Gets the handle in the app's drawing of the object a ticket stands for, from what the commit that made it answered:
         /// no request is sent, where <see cref="GetObject"/> of the ticket and <see cref="HandleOf"/> ask the app once. After an
-        /// edit call (<see cref="Move{T}"/>, <see cref="Copy{T}"/>, <see cref="Offset"/>...) it has the handles of the objects
+        /// edit call (<see cref="Move{T}"/>, <see cref="Copy{T}(IEnumerable{T}, GeometryHelper.Geometry.GeoVector2)"/>, <see cref="Offset"/>...) it has the handles of the objects
         /// inserted in the same commit.
         /// </summary>
         /// <param name="ticket">The ticket <see cref="Insert"/> returned, once the commit that sent it is done; a handle stands for itself.</param>
@@ -409,18 +409,18 @@ namespace OpenCAD2D.Remote
             }
 
             var handles = new List<string>();
-            Send(null, handles);
+            Send(Array.Empty<JsonObject>(), handles);
             return handles;
         }
 
         /// <summary>
-        /// Sends what is queued, and an edit operation after it where one is given, as one commit, and notes the tickets of the
+        /// Sends what is queued, and the edit operations after it where any are given, as one commit, and notes the tickets of the
         /// objects inserted. The queue is empty after it, whatever the app answers.
         /// </summary>
-        /// <param name="edit">The edit operation to send after the queued ones, or null.</param>
+        /// <param name="edits">The edit operations to send after the queued ones, in order; none for the queue alone.</param>
         /// <param name="handles">Gets the handles of the objects inserted.</param>
         /// <returns>What the app answered.</returns>
-        private JsonObject Send(JsonObject edit, List<string> handles)
+        private JsonObject Send(IReadOnlyList<JsonObject> edits, List<string> handles)
         {
             var operations = new JsonArray();
 
@@ -456,7 +456,7 @@ namespace OpenCAD2D.Remote
                 operations.Add(operation);
             }
 
-            if (edit != null)
+            foreach (JsonObject edit in edits)
             {
                 operations.Add(edit);
             }

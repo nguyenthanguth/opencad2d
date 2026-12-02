@@ -511,6 +511,21 @@ namespace OpenCAD2D.Mcp
         public void Move(IReadOnlyList<string> handles, double dx, double dy) =>
             Session.Editor.Move(Found(handles), new GeoVector2(dx, dy));
 
+        public IReadOnlyList<string> Copy(IReadOnlyList<string> handles, IReadOnlyList<GeoVector2> displacements)
+        {
+            var made = new List<string>();
+
+            // One undo step, however many displacements; a refusal takes the copies made before it back.
+            Group(() =>
+            {
+                foreach (GeoVector2 displacement in displacements)
+                {
+                    made.AddRange(Session.Editor.Copy(Found(handles), displacement).Select(e => e.Handle));
+                }
+            });
+            return made;
+        }
+
         public void Rotate(IReadOnlyList<string> handles, double x, double y, double radians) =>
             Session.Editor.Rotate(Found(handles), new GeoPoint2(x, y), radians);
 

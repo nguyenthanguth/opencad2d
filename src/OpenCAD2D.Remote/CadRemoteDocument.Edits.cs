@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -53,6 +54,40 @@ namespace OpenCAD2D.Remote
             Finite(nameof(displacement), displacement.X, displacement.Y);
             return Edit(objects, handles =>
                 Transform("copy", handles).Set("dx", displacement.X).Set("dy", displacement.Y)
+            );
+        }
+
+        /// <summary>
+        /// Copies objects once for each displacement, as COPY does with several displacements typed: two lines copied by (0, 50)
+        /// and (0, 100) add four lines, the first two 50 above them and the last two 100 above. All the copies and the queued
+        /// changes are one commit, one undo step, <c>REMOTE</c>, and the command line of the app and the selection of its user are
+        /// not touched. Sends the queued changes with it.
+        /// </summary>
+        /// <typeparam name="T">The type of the objects given.</typeparam>
+        /// <param name="objects">Objects read from this drawing.</param>
+        /// <param name="displacements">The displacement of each set of copies, in the world; none makes no copy and sends nothing.</param>
+        /// <returns>Copies of the new objects, each of the type of its source, each with a handle of its own (<see cref="HandleOf"/>): the copies of the first displacement in the order of the objects given, then those of the second, and so on.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when the objects or the displacements are null.</exception>
+        /// <exception cref="ArgumentException">Thrown when an object was not read from this drawing.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">Thrown when a number is not finite.</exception>
+        /// <exception cref="CadRemoteException">Thrown when the app refuses, as <see cref="Move{T}"/> says. Nothing is applied.</exception>
+        public IReadOnlyList<T> Copy<T>(IEnumerable<T> objects, IEnumerable<GeoVector2> displacements)
+            where T : DxfEntity
+        {
+            if (displacements == null)
+            {
+                throw new ArgumentNullException(nameof(displacements));
+            }
+
+            var moves = new List<GeoVector2>(displacements);
+
+            foreach (GeoVector2 displacement in moves)
+            {
+                Finite(nameof(displacements), displacement.X, displacement.Y);
+            }
+
+            return Edit(objects, handles =>
+                moves.ConvertAll(d => Transform("copy", handles).Set("dx", d.X).Set("dy", d.Y))
             );
         }
 
@@ -168,6 +203,50 @@ namespace OpenCAD2D.Remote
             );
         }
 
+        /// <summary>
+        /// Copies the objects of the handles once for each displacement, as <see cref="Copy{T}(IEnumerable{T}, IEnumerable{GeoVector2})"/>
+        /// does, but from the handles alone: no object is read first, so an object <see cref="GetObject"/> does not give (a viewport)
+        /// is copied too. Sends the queued changes with it.
+        /// </summary>
+        /// <param name="handles">The handles of objects of the drawing, in any layout.</param>
+        /// <param name="displacements">The displacements, in the world; none sends nothing.</param>
+        /// <returns>The handles of the copies, those of the first displacement first, in the order of the handles given.</returns>
+        /// <exception cref="ArgumentOutOfRangeException">Thrown when a number is not finite.</exception>
+        /// <exception cref="CadRemoteException">Thrown when the app refuses: an object is gone, inside a block or on a locked layer. Nothing is applied.</exception>
+        internal IReadOnlyList<string> CopyHandles(
+            IReadOnlyList<string> handles,
+            IReadOnlyList<GeoVector2> displacements
+        )
+        {
+            var made = new List<string>();
+
+            if (handles.Count == 0 || displacements.Count == 0)
+            {
+                return made;
+            }
+
+            var named = new JsonArray(handles.Cast<object>());
+            var edits = new List<JsonObject>();
+
+            foreach (GeoVector2 displacement in displacements)
+            {
+                Finite(nameof(displacements), displacement.X, displacement.Y);
+                edits.Add(Transform("copy", named).Set("dx", displacement.X).Set("dy", displacement.Y));
+            }
+
+            JsonObject answer = Send(edits, new List<string>());
+
+            foreach (object list in answer.GetArray("edited"))
+            {
+                foreach (object handle in (JsonArray)list)
+                {
+                    made.Add((string)handle);
+                }
+            }
+
+            return made;
+        }
+
         private static JsonObject Transform(string how, JsonArray handles) =>
             new JsonObject().Set("op", "transform").Set("how", how).Set("handles", handles);
 
@@ -199,6 +278,15 @@ namespace OpenCAD2D.Remote
         /// <param name="objects">The objects, which this drawing gave.</param>
         /// <param name="operation">Makes the operation of the edit from the handles of the objects.</param>
         private IReadOnlyList<T> Edit<T>(IEnumerable<T> objects, Func<JsonArray, JsonObject> operation)
+            where T : DxfEntity => Edit(objects, handles => new[] { operation(handles) });
+
+        /// <summary>
+        /// Sends the queue and several edit operations as one commit and reads the objects they gave back, those of the first
+        /// operation first. None given is no commit, and the queue stays.
+        /// </summary>
+        /// <param name="objects">The objects, which this drawing gave.</param>
+        /// <param name="operations">Makes the operations of the edit from the handles of the objects.</param>
+        private IReadOnlyList<T> Edit<T>(IEnumerable<T> objects, Func<JsonArray, IReadOnlyList<JsonObject>> operations)
             where T : DxfEntity
         {
             if (objects == null)
@@ -230,7 +318,14 @@ namespace OpenCAD2D.Remote
                 return results;
             }
 
-            JsonObject answer = Send(operation(handles), new List<string>());
+            IReadOnlyList<JsonObject> edits = operations(handles);
+
+            if (edits.Count == 0)
+            {
+                return results;
+            }
+
+            JsonObject answer = Send(edits, new List<string>());
 
             foreach (DxfEntity made in Objects(answer.GetObject("objects") ?? new JsonObject()))
             {
