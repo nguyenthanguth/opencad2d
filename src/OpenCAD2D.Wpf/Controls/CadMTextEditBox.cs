@@ -748,7 +748,10 @@ namespace OpenCAD2D.Wpf
                 case System.Windows.Input.Key.X:
                     if (editor.SelectionLength > 0)
                     {
-                        if (TrySetClipboard(editor.SelectedText.Replace("\n", "\r\n")) && key == System.Windows.Input.Key.X)
+                        if (
+                            TrySetClipboard(editor.SelectedText.Replace("\n", "\r\n"))
+                            && key == System.Windows.Input.Key.X
+                        )
                         {
                             editor.Delete();
                         }
