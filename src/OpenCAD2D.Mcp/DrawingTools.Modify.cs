@@ -39,6 +39,9 @@ namespace OpenCAD2D.Mcp
         )
         {
             IDrawingEditing editing = Editing(drawing);
+
+            // The tool types a command: it waits for the user's command to end, in the words every typing tool is refused with.
+            (drawing as RemoteBackend)?.RefuseWhileRunning();
             string space = drawing.CurrentLayout;
             List<string> before = HandlesOf(editing, space);
 
@@ -196,36 +199,46 @@ namespace OpenCAD2D.Mcp
             Func<IDrawingBackend, List<string>, CommandScript> build,
             Func<string, CommandScript> afterwards,
             params string[] keep
-        ) => _session.Run(tool, true, drawing =>
+        ) => _session.Run(tool, true, drawing => ModifyIn(drawing, handles, mustChange, build, afterwards, keep));
+
+        /// <summary>The work of <see cref="Modify(string, string[], bool, Func{IDrawingBackend, List{string}, CommandScript}, Func{string, CommandScript}, string[])"/> on a drawing the session has already given.</summary>
+        private ModifiedResult ModifyIn(
+            IDrawingBackend drawing,
+            string[] handles,
+            bool mustChange,
+            Func<IDrawingBackend, List<string>, CommandScript> build,
+            Func<string, CommandScript> afterwards,
+            string[] keep
+        )
+        {
+            List<string> list = Handles(handles);
+
+            if (keep.Length == 0)
             {
-                List<string> list = Handles(handles);
+                return Script(drawing, list, mustChange, () => build(drawing, list), afterwards);
+            }
 
-                if (keep.Length == 0)
+            // The command leaves the radius or the distances it was given as the ones the next command offers (the user's, in the
+            // app): they are put back, in the undo step of the command.
+            IDrawingEditing editing = Editing(drawing);
+            object[] was = keep.Select(drawing.Variable).ToArray();
+            ModifiedResult made = null;
+            editing.Group(() =>
+            {
+                try
                 {
-                    return Script(drawing, list, mustChange, () => build(drawing, list), afterwards);
+                    made = Script(drawing, list, mustChange, () => build(drawing, list), afterwards);
                 }
-
-                // The command leaves the radius or the distances it was given as the ones the next command offers (the user's, in the
-                // app): they are put back, in the undo step of the command.
-                IDrawingEditing editing = Editing(drawing);
-                object[] was = keep.Select(drawing.Variable).ToArray();
-                ModifiedResult made = null;
-                editing.Group(() =>
+                finally
                 {
-                    try
+                    for (int i = 0; i < keep.Length; i++)
                     {
-                        made = Script(drawing, list, mustChange, () => build(drawing, list), afterwards);
+                        editing.SetVariable(keep[i], was[i]);
                     }
-                    finally
-                    {
-                        for (int i = 0; i < keep.Length; i++)
-                        {
-                            editing.SetVariable(keep[i], was[i]);
-                        }
-                    }
-                });
-                return made;
+                }
             });
+            return made;
+        }
 
         [McpServerTool(Name = "copy", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
         [Description(
@@ -291,7 +304,7 @@ namespace OpenCAD2D.Mcp
 
         [McpServerTool(Name = "offset", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
         [Description(
-            "Offsets a line, arc, circle, ellipse, polyline or spline to one side, as OFFSET: by a distance, or through a point. The side is the point given. Gives the handles of the offset curves. One undo step."
+            "Offsets a line, arc, circle, ellipse, polyline or spline to one side, as OFFSET: by a distance, or through a point. The side is the point given. Gives the handles of the offset curves. One undo step. In a server attached to an app (of this version) the drawing makes the offset itself, as move does: nothing is typed on the command line, and the user's OFFSET settings and selection are left as they are."
         )]
         public ModifiedResult Offset(
             [Description("The handle of the curve.")] string handle,
@@ -302,39 +315,64 @@ namespace OpenCAD2D.Mcp
             [Description("The distance in millimetres, above 0; leave out to offset through the point given as side.")]
                 double? distance = null,
             [Description("True to erase the curve after offsetting it.")] bool erase_source = false
-        ) =>
-            Modify(
-                "offset",
-                new[] { handle },
-                true,
-                (drawing, list) =>
+        ) => _session.Run("offset", true, drawing =>
+            {
+                string[] given = Handles(new[] { handle }).ToArray();
+                GeoPoint3 p = Point("side", side);
+
+                if (distance.HasValue && (!(distance.Value > 0.0) || double.IsInfinity(distance.Value)))
                 {
-                    GeoPoint3 p = Point("side", side);
-                    CommandScript script = new CommandScript().Word("OFFSET");
+                    throw new ArgumentException("The distance is a length above nought.");
+                }
 
-                    // OFFSET remembers its Erase option from one run to the next: the option is always typed, so that an earlier
-                    // offset that erased its source does not erase this one's.
-                    script.Word("E").Word(erase_source ? "Y" : "N");
-
-                    if (distance.HasValue)
+                // An app that offsets by its own edit is asked to: nothing is typed, so no setting of the user's OFFSET is touched.
+                if (
+                    Editing(drawing)
+                        .TryOffset(
+                            given[0],
+                            new GeoPoint2(p.X, p.Y),
+                            distance,
+                            erase_source,
+                            out IReadOnlyList<string> made
+                        )
+                )
+                {
+                    return new ModifiedResult
                     {
-                        if (!(distance.Value > 0.0) || double.IsInfinity(distance.Value))
+                        Created = made.ToList(),
+                        Erased = erase_source ? new List<string> { given[0] } : new List<string>(),
+                        Changed = new List<string>(),
+                        Output = string.Empty,
+                    };
+                }
+
+                return ModifyIn(
+                    drawing,
+                    given,
+                    true,
+                    (_, list) =>
+                    {
+                        CommandScript script = new CommandScript().Word("OFFSET");
+
+                        // OFFSET remembers its Erase option from one run to the next: the option is always typed, so that an earlier
+                        // offset that erased its source does not erase this one's.
+                        script.Word("E").Word(erase_source ? "Y" : "N");
+
+                        if (distance.HasValue)
                         {
-                            throw new ArgumentException("The distance is a length above nought.");
+                            script.Number(distance.Value);
+                        }
+                        else
+                        {
+                            script.Word("T");
                         }
 
-                        script.Number(distance.Value);
-                    }
-                    else
-                    {
-                        script.Word("T");
-                    }
-
-                    return script.Pick(list).Point(p.X, p.Y).Enter();
-                },
-                output => PutBackErase(output, erase_source),
-                "OFFSETDIST"
-            );
+                        return script.Pick(list).Point(p.X, p.Y).Enter();
+                    },
+                    output => PutBackErase(output, erase_source),
+                    new[] { "OFFSETDIST" }
+                );
+            });
 
         /// <summary>
         /// The script that puts back the Erase option the user had before an offset typed its own: OFFSET writes the setting it found
@@ -509,11 +547,7 @@ namespace OpenCAD2D.Mcp
                 return Script(drawing, Everything(drawing), true, () =>
                 {
                     CommandScript script = new CommandScript().Word("TRIM");
-
-                    if (given.Count > 0)
-                    {
-                        script.Word("T").Pick(given).Enter();
-                    }
+                    EdgesFirst(script, drawing, "T", given);
 
                     foreach (GeoPoint3 p in picks)
                     {
@@ -540,11 +574,7 @@ namespace OpenCAD2D.Mcp
                 return Script(drawing, Everything(drawing), true, () =>
                 {
                     CommandScript script = new CommandScript().Word("EXTEND");
-
-                    if (given.Count > 0)
-                    {
-                        script.Word("B").Pick(given).Enter();
-                    }
+                    EdgesFirst(script, drawing, "B", given);
 
                     foreach (GeoPoint3 p in picks)
                     {
@@ -555,9 +585,43 @@ namespace OpenCAD2D.Mcp
                 });
             });
 
+        /// <summary>
+        /// Gives TRIM or EXTEND its edges, in the mode the drawing is in (TRIMEXTENDMODE). In Quick mode (1) every object is an edge
+        /// and the command asks the object to cut first, so edges given are chosen with the option (T, or B) and none given is
+        /// typed at all. In Standard mode (0) the command asks the edges first, at "Select objects or &lt;select all&gt;": the
+        /// edges given are the answer, and Enter alone takes every object.
+        /// </summary>
+        private static void EdgesFirst(
+            CommandScript script,
+            IDrawingBackend drawing,
+            string option,
+            IReadOnlyList<string> edges
+        )
+        {
+            bool standard = Convert.ToInt32(drawing.Variable("TRIMEXTENDMODE"), CultureInfo.InvariantCulture) == 0;
+
+            if (standard)
+            {
+                if (edges.Count > 0)
+                {
+                    script.Pick(edges);
+                }
+
+                script.Enter();
+            }
+            else if (edges.Count > 0)
+            {
+                script.Word(option).Pick(edges).Enter();
+            }
+        }
+
         /// <summary>The handles of every object of the current layout: the objects whose box a command may change that the tool cannot name.</summary>
-        private static List<string> Everything(IDrawingBackend drawing) =>
-            HandlesOf(Editing(drawing), drawing.CurrentLayout);
+        private static List<string> Everything(IDrawingBackend drawing)
+        {
+            // Asked for before the script is built: an app with a command of the user running is refused here, in the one sentence.
+            (drawing as RemoteBackend)?.RefuseWhileRunning();
+            return HandlesOf(Editing(drawing), drawing.CurrentLayout);
+        }
 
         private static List<GeoPoint3> Picks(double[][] points)
         {
@@ -784,7 +848,7 @@ namespace OpenCAD2D.Mcp
 
         [McpServerTool(Name = "redo", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
         [Description(
-            "Takes forward again the step the last undo took back. In a server attached to an app this types REDO into the app."
+            "Takes forward again the step the last undo took back. In a server attached to an app this puts forward again the step of the app's undo list that was taken back; for an app of this version nothing is typed on its command line, and it is refused, naming the command, while the user has a command running."
         )]
         public RedoResult Redo() => _session.Run("redo", true, drawing =>
             {

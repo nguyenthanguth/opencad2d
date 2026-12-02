@@ -316,7 +316,7 @@ namespace OpenCAD2D.Mcp
 
         [McpServerTool(Name = "undo", ReadOnly = false, Destructive = true, Idempotent = false, OpenWorld = false)]
         [Description(
-            "Takes back the last undo step: the last thing an add, move, rotate, scale, erase or set_properties call did. In a server attached to an app this types U into the app, which also takes back what the user drew last."
+            "Takes back the last undo step: the last thing an add, move, rotate, scale, erase or set_properties call did. In a server attached to an app this takes back the last step of the app's undo list, which may be what the user drew last; for an app of this version nothing is typed on its command line, and it is refused, naming the command, while the user has a command running."
         )]
         public UndoResult Undo() => _session.Run("undo", true, drawing =>
             {

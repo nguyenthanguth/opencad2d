@@ -490,6 +490,7 @@ drawing.Rotate(copies, new GeoPoint2(0, 0), Math.PI / 2.0);                     
 drawing.Scale(copies, new GeoPoint2(0, 0), 2.0);                                           // SCALE
 IReadOnlyList<DxfLine> mirrored = drawing.Mirror(copies, new GeoPoint2(0, 0), new GeoPoint2(0, 10)); // MIRROR, sources kept
 IReadOnlyList<DxfCurve> offsets = drawing.Offset(line, 5.0, new GeoPoint2(50, 10));        // OFFSET, one pick, distance typed
+IReadOnlyList<DxfCurve> through = drawing.Offset(line, new GeoPoint2(50, 30), true);       // OFFSET Through, source erased
 ```
 
 - **One commit.** What is queued (`Insert`, `Modify`, `Delete`, the layers) and the edit are one `commit` request, so one undo
@@ -512,14 +513,51 @@ IReadOnlyList<DxfCurve> offsets = drawing.Offset(line, 5.0, new GeoPoint2(50, 10
   app. The angle is in radians, counter-clockwise, and a point is of the world.
 - **The request.** Edits are two new operations of `commit`, still protocol version 1: `{op: "transform", how: "move" | "copy" |
   "rotate" | "scale" | "mirror", handles, dx, dy, x, y, angle, factor, x2, y2, eraseSource}` and `{op: "offset", handle,
-  distance, x, y}`. The answer adds `edited`, one list of handles per edit operation in order (the objects it gives back), and
+  distance, x, y, through, eraseSource}`. The answer adds `edited`, one list of handles per edit operation in order (the objects it gives back), and
   `objects`, what `get` answers for all of them. A ticket of an object not committed is refused as a handle the drawing has
   not, as `Delete` refuses it in the client.
+- **Offset through a point, and with the source erased.** `Offset(curve, through, eraseSource)` is OFFSET with its Through and Erase
+  options: a line from (0, 0) to (100, 0) offset through (50, 30) adds a line from (0, 30) to (100, 30) on the layer of the line, and
+  with `eraseSource` the line is erased in the same undo step (an undo brings the first back and takes the second away). The request is
+  the `offset` operation with `through: true` in place of `distance`, and `eraseSource: true` for the Erase. Nothing is typed in the
+  app: OFFSET's remembered settings (its Erase option, the distance `OFFSETDIST`, its layer option) are not read or changed, and the
+  copies are on the layer of the curve. An app that does not announce `offsetThrough` in `Features` does not read these two members:
+  it would take the request for an offset by no distance and refuse it.
 - **The handles of what was queued.** The answer to a `commit` carries the handles of the objects inserted in it, in the order
   of the `Insert` calls, with an edit as without one. After `Copy`, `Offset` or any edit, `drawing.HandleOfTicket(ticket)` gives
   the handle of an `Insert` sent with it, from that answer and with no request, where `GetObject(ticket)` and `HandleOf` ask
   the app once for each: a thousand inserts and a `Copy` are one request, and their thousand handles are read in under a
   millisecond (about 280 ms by `GetObject`).
+
+## Undo, redo and groups without typing
+
+`drawing.Undo()`, `drawing.Redo()`, `drawing.BeginUndoGroup()` and `drawing.EndUndoGroup()` use the app's undo list as U, REDO and
+`UNDO BEgin` and `UNDO End` do, and write **nothing on the command line and nothing in its history**: a program that typed `U` or
+`UNDO BE` left `Command: U  REMOTE` lines in the user's history, and its words could be taken as answers to a command the user had
+started.
+
+```csharp
+drawing.BeginUndoGroup();                       // the commits until the end are one step
+drawing.Insert(line1); drawing.CommitChanges();
+drawing.Insert(line2); drawing.CommitChanges();
+drawing.EndUndoGroup();
+
+CadRemoteUndoResult back = drawing.Undo();      // takes both lines away: Done is true, Name is "GROUP REMOTE REMOTE"
+CadRemoteUndoResult again = drawing.Redo();     // puts both back
+CadRemoteUndoResult none = drawing.Redo();      // Done is false: there was nothing taken back
+```
+
+- **The answer.** `CadRemoteUndoResult.Done` is true where at least one step was taken, and false where the list had none to give
+  (the first undo of a drawing just opened, a redo after nothing was undone): the app's own answer, not a reading of its command line.
+  `Name` is the step's name as U writes it (`REMOTE` for a commit of a program, `LINE`, `GROUP LINE CIRCLE` for a group). `Undo(count)`
+  takes up to 1 000 steps newest first, and a group closed by `EndUndoGroup` counts as one.
+- **A command of the user is never answered for.** While the user has a command running (the LINE they are drawing), `Undo`,
+  `Redo` and `BeginUndoGroup` are refused with a `CadRemoteException`: `The app is busy with a command of the user: LINE. A command is
+  running in the app: end it (answer it or press Esc) and try again. Nothing was undone.` Nothing is typed, cancelled or changed, and
+  the user's command and selection go on as they were. `EndUndoGroup` is never refused, so that a group a program began is always closed.
+- **The requests.** `undo` (`count`, answers `done` and `name`), `redo` and `undoGroup` (`action` `begin` or `end`), announced as the
+  features `undo`, `redo` and `undoGroup`, still protocol version 1. The MCP server's `undo`, `redo`, `run_plan` and the tools that
+  group their steps use them when the app announces the words, and type as before for an app that does not.
 
 ## Commands
 
@@ -704,8 +742,9 @@ that updating OpenCAD2D lets the tool work on that drawing. The words themselves
 the first app to announce one is the one that has the operation. The words so far are `objectsShallow` and `block`, which
 [Objects and blocks without their blocks](#objects-and-blocks-without-their-blocks) describes, and `find`, which [Finding entities in the app](#finding-entities-in-the-app) describes, and, for
 [pictures, plots and copies](#pictures-plots-and-copies-the-app-makes), `renderPng`, `plotPdf`, `publishPdf`, `exportSvg`,
-`saveCopy`, `audit`, `timings`, `exportPath` and `plotStyle`, and `ignoreSelection`, the flag of a `command` request described under
-[Edits for the MCP server](#edits-for-the-mcp-server).
+`saveCopy`, `audit`, `timings`, `exportPath` and `plotStyle`, `ignoreSelection`, the flag of a `command` request described under
+[Edits for the MCP server](#edits-for-the-mcp-server), and, for [undo, redo and groups without typing](#undo-redo-and-groups-without-typing),
+`undo`, `redo` and `undoGroup`, and `offsetThrough` for the `through` and `eraseSource` members of the `offset` edit.
 
 ## Errors
 

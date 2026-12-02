@@ -272,8 +272,9 @@ namespace OpenCAD2D
                         return CadEdits.OffsetBy(
                             session,
                             document.FindEntity(handles[0]) as DxfCurve ?? throw new Refusal(CadEdits.CannotOffset),
-                            operation.GetDouble("distance"),
-                            at
+                            operation.GetBool("through") ? (double?)null : operation.GetDouble("distance"),
+                            at,
+                            operation.GetBool("eraseSource")
                         );
                     default:
                         throw new Refusal(

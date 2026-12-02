@@ -329,6 +329,12 @@ namespace OpenCAD2D
                     return Audit(Find(request));
                 case RemoteOps.Timings:
                     return Timings(Find(request), request);
+                case RemoteOps.Undo:
+                    return UndoOrRedo(Find(request), request, false);
+                case RemoteOps.Redo:
+                    return UndoOrRedo(Find(request), request, true);
+                case RemoteOps.UndoGroup:
+                    return UndoGroupOf(Find(request), request);
                 default:
                     return OtherRequest(op, request);
             }
@@ -559,9 +565,7 @@ namespace OpenCAD2D
                     && first != EscapeLine
                 )
                 {
-                    throw new Refusal(
-                        "A command is running in the app: end it (answer it or press Esc) before typing a new one. Nothing was typed."
-                    );
+                    throw new Refusal(BusyWordsOf(session, "Nothing was typed."));
                 }
 
                 int index = 0;

@@ -204,6 +204,109 @@ namespace OpenCAD2D.Remote
         }
 
         /// <summary>
+        /// Offsets a curve through a point, as OFFSET with its Through option does, and erases the curve where asked, as its Erase
+        /// option does: a line from (0, 0) to (100, 0) offset through (50, 30) adds a line from (0, 30) to (100, 30) on the layer of
+        /// the curve. Nothing is typed in the app, so the command line of its user is left as it was, and OFFSET's remembered
+        /// settings are not changed. Needs the feature <c>offsetThrough</c> in <see cref="CadApplication.Features"/>: an older app
+        /// would take the request for an offset by a distance of nought, so the call is refused before anything is sent. Sends the queued
+        /// changes with it.
+        /// </summary>
+        /// <param name="curve">A curve read from this drawing: a line, arc, circle, ellipse, polyline, spline, xline or ray.</param>
+        /// <param name="through">The point the new curve passes through, in the world, not on the curve.</param>
+        /// <param name="eraseSource">Whether the curve is erased in the same undo step.</param>
+        /// <returns>Copies of the curves the offset added, each with a handle of its own.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when the curve is null.</exception>
+        /// <exception cref="ArgumentException">Thrown when the curve was not read from this drawing.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">Thrown when a number is not finite.</exception>
+        /// <exception cref="CadRemoteException">Thrown when the app is of a version that does not announce <c>offsetThrough</c> (the words say to update OpenCAD2D), or refuses, as <see cref="Move{T}"/> says, or the curve is not one OFFSET takes, the point is on the curve, or the offset makes no curve. Nothing is applied.</exception>
+        public IReadOnlyList<DxfCurve> Offset(DxfCurve curve, GeoPoint2 through, bool eraseSource)
+        {
+            if (curve == null)
+            {
+                throw new ArgumentNullException(nameof(curve));
+            }
+
+            Finite(nameof(through), through.X, through.Y);
+            RequireOffsetThrough();
+            return Edit(new[] { curve }, handles => OffsetOperation((string)handles[0], null, through, eraseSource));
+        }
+
+        /// <summary>
+        /// Offsets the curve of a handle as <see cref="Offset(DxfCurve, GeoPoint2, bool)"/> and <see cref="Offset(DxfCurve, double, GeoPoint2)"/>
+        /// do, from the handle alone: no object is read first.
+        /// </summary>
+        /// <param name="handle">The handle of a curve of the drawing.</param>
+        /// <param name="distance">The distance above nought, or null for through the point.</param>
+        /// <param name="point">The point on the side to offset to, or to go through.</param>
+        /// <param name="eraseSource">Whether the curve is erased in the same undo step.</param>
+        /// <returns>The handles of the curves the offset added.</returns>
+        /// <exception cref="ArgumentOutOfRangeException">Thrown when a number is not finite or the distance is not above nought.</exception>
+        /// <exception cref="CadRemoteException">Thrown when the app refuses, as <see cref="Offset(DxfCurve, GeoPoint2, bool)"/> says. Nothing is applied.</exception>
+        internal IReadOnlyList<string> OffsetHandle(string handle, double? distance, GeoPoint2 point, bool eraseSource)
+        {
+            Finite(nameof(point), point.X, point.Y);
+
+            if (!distance.HasValue || eraseSource)
+            {
+                RequireOffsetThrough();
+            }
+
+            if (distance.HasValue)
+            {
+                Positive(nameof(distance), distance.Value, "An offset distance is a finite number above nought.");
+            }
+
+            JsonObject answer = Send(
+                new List<JsonObject> { OffsetOperation(handle, distance, point, eraseSource) },
+                new List<string>()
+            );
+            var made = new List<string>();
+
+            foreach (object list in answer.GetArray("edited"))
+            {
+                foreach (object item in (JsonArray)list)
+                {
+                    made.Add((string)item);
+                }
+            }
+
+            return made;
+        }
+
+        /// <summary>Refuses, before anything is sent, an offset through a point or with the source erased on an app that does not take them.</summary>
+        /// <exception cref="CadRemoteException">Thrown when the app does not announce <c>offsetThrough</c>.</exception>
+        private void RequireOffsetThrough()
+        {
+            if (!AppAnnounces("offsetThrough"))
+            {
+                throw new CadRemoteException(
+                    "This app is of a version that cannot offset through a point or erase the source: update OpenCAD2D, or offset by a distance with the source kept."
+                );
+            }
+        }
+
+        /// <summary>The edit operation of an offset: with a distance it is as the earlier versions sent it, without one it goes through the point.</summary>
+        private static JsonObject OffsetOperation(string handle, double? distance, GeoPoint2 point, bool eraseSource)
+        {
+            JsonObject operation = new JsonObject()
+                .Set("op", "offset")
+                .Set("handle", handle)
+                .Set("x", point.X)
+                .Set("y", point.Y);
+
+            if (distance.HasValue)
+            {
+                operation.Set("distance", distance.Value);
+            }
+            else
+            {
+                operation.Set("through", true);
+            }
+
+            return eraseSource ? operation.Set("eraseSource", true) : operation;
+        }
+
+        /// <summary>
         /// Copies the objects of the handles once for each displacement, as <see cref="Copy{T}(IEnumerable{T}, IEnumerable{GeoVector2})"/>
         /// does, but from the handles alone: no object is read first, so an object <see cref="GetObject"/> does not give (a viewport)
         /// is copied too. Sends the queued changes with it.

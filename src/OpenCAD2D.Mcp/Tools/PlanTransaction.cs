@@ -6,8 +6,8 @@ namespace OpenCAD2D.Mcp
 {
     /// <summary>
     /// The writers of a plan as one undo step that can be taken back whole. On a drawing file it is a group of edits of the
-    /// engine (the tools' own groups nest inside it); on an app it is an UNDO group typed on the app's command line, with a
-    /// snapshot of the drawing taken first for the way back.
+    /// engine (the tools' own groups nest inside it); on an app it is an undo group the app makes by its own operation (an app of
+    /// an older version is typed the two lines of UNDO BEgin and End), with a snapshot of the drawing taken first for the way back.
     /// </summary>
     internal abstract class PlanTransaction
     {
@@ -24,7 +24,7 @@ namespace OpenCAD2D.Mcp
 
             if (drawing is RemoteBackend remote)
             {
-                return new AppTransaction(remote.Document);
+                return new AppTransaction(remote);
             }
 
             throw new McpException("A plan cannot work on this kind of drawing.");
@@ -66,21 +66,30 @@ namespace OpenCAD2D.Mcp
         private sealed class AppTransaction : PlanTransaction
         {
             private readonly CadRemoteDocument _document;
+            private readonly bool _grouped;
             private readonly CadRemoteSnapshot _snapshot;
 
-            public AppTransaction(CadRemoteDocument document)
+            public AppTransaction(RemoteBackend remote)
             {
-                _document = document;
-                EnsureIdle("start");
-                _snapshot = document.TakeSnapshot();
+                _document = remote.Document;
+                _grouped = remote.GroupsInApp;
+                EnsureIdle("Nothing was typed or changed: the plan was not run.");
+                _snapshot = _document.TakeSnapshot();
 
                 try
                 {
-                    Type("UNDO BE");
+                    if (_grouped)
+                    {
+                        _document.BeginUndoGroup();
+                    }
+                    else
+                    {
+                        Type("UNDO BE");
+                    }
                 }
                 catch
                 {
-                    document.Release(_snapshot);
+                    _document.Release(_snapshot);
                     throw;
                 }
             }
@@ -91,8 +100,7 @@ namespace OpenCAD2D.Mcp
             {
                 try
                 {
-                    EnsureIdle("end");
-                    Type("UNDO End");
+                    End("The plan's group of steps was not closed.");
                 }
                 finally
                 {
@@ -104,8 +112,7 @@ namespace OpenCAD2D.Mcp
             {
                 try
                 {
-                    EnsureIdle("take back");
-                    Type("UNDO End");
+                    End("The plan was not taken back.");
                     _document.Reset(_snapshot);
                 }
                 finally
@@ -115,10 +122,27 @@ namespace OpenCAD2D.Mcp
             }
 
             /// <summary>
-            /// Refuses to go on while a command runs in the app: what is typed then would be an answer to that command, not a
-            /// line of the UNDO group. CMDACTIVE is 0 when no command runs.
+            /// Closes the group of the plan. The app's own operation is never refused for a command of the user, so that the group is
+            /// always closed; an app of an older version is typed to, which waits until no command runs.
             /// </summary>
-            private void EnsureIdle(string when)
+            private void End(string nothing)
+            {
+                if (_grouped)
+                {
+                    _document.EndUndoGroup();
+                    return;
+                }
+
+                EnsureIdle(nothing);
+                Type("UNDO End");
+            }
+
+            /// <summary>
+            /// Refuses to go on while a command runs in the app: what is typed then would be an answer to that command, not a
+            /// line of the UNDO group, and a group begun then would take the command's step into it. CMDACTIVE is 0 when no command
+            /// runs.
+            /// </summary>
+            private void EnsureIdle(string nothing)
             {
                 if (
                     Convert.ToInt32(
@@ -127,15 +151,11 @@ namespace OpenCAD2D.Mcp
                     ) != 0
                 )
                 {
-                    throw new McpException(
-                        "The app is busy with a command, so the plan cannot "
-                            + when
-                            + " its group of steps: end the command in the app (Esc), then run the plan again. Nothing was typed into the command."
-                    );
+                    throw new McpException(RemoteBackend.BusyWords(_document, nothing));
                 }
             }
 
-            /// <summary>Types one of the two fixed lines of the UNDO group on the app's command line.</summary>
+            /// <summary>Types one of the two fixed lines of the UNDO group on the app's command line, for an app that has no operation of its own.</summary>
             private void Type(string line)
             {
                 // Typed strictly: the app looks again for a running command where it types, which the check before this cannot.
@@ -143,9 +163,7 @@ namespace OpenCAD2D.Mcp
 
                 if (!result.Completed)
                 {
-                    throw new McpException(
-                        "The app is busy with a command, so the plan cannot group its steps: end the command in the app, then run the plan again."
-                    );
+                    throw new McpException(RemoteBackend.BusyWords(_document, "The plan's steps were not grouped."));
                 }
             }
         }

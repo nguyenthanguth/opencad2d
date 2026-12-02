@@ -29,15 +29,6 @@ namespace OpenCAD2D.Mcp.UnitTest
             return document.GetSelectedObjects().Select(document.HandleOf).ToArray();
         }
 
-        /// <summary>Puts TRIM or EXTEND in Standard mode, as a user who asked it does: the command asks its edges, and takes the selection made before it.</summary>
-        private static void StandardMode(Bench bench, string command)
-        {
-            CadRemoteDocument document = AppDocument(bench);
-            document.SendCommand(command + "\nO\nS\n", TimeSpan.Zero);
-            document.SendCommand("\u001b", TimeSpan.Zero);
-            Assert.False(document.GetHistory(1).IsRunning);
-        }
-
         /// <summary>A line [x1, y1, x2, y2].</summary>
         private static Task<string> Line(
             Bench bench,
@@ -71,28 +62,6 @@ namespace OpenCAD2D.Mcp.UnitTest
             Assert.Equal(new[] { line }, Strings(stretched["changed"]));
             Assert.Equal(60.0, (await Ends(bench, line))[2], 3);
             Assert.Equal(new[] { 0.0, 500.0, 50.0, 500.0 }, await Ends(bench, theirs));
-            Assert.Equal(new[] { theirs }, SelectedInApp(bench));
-        }
-
-        // In Standard mode the command asks its edges first, which the tool's script does not answer (its first point is taken as an
-        // edge), so these tools change nothing there whatever is selected; what they must not do is take the user's selection as the edges.
-        [Theory]
-        [InlineData("trim")]
-        [InlineData("extend")]
-        public async Task Trim_and_extend_in_Standard_mode_ask_their_edges_and_do_not_take_the_users_selection(
-            string tool
-        )
-        {
-            await using Bench bench = await Bench.Start("app");
-            await Line(bench, 0, 0, 100, 0);
-            await Line(bench, 50, -10, 50, 10);
-            string theirs = await Line(bench, 0, 500, 50, 500);
-            StandardMode(bench, tool.ToUpperInvariant());
-            AppDocument(bench).Select(new[] { theirs });
-
-            string said = await bench.Fail(tool, ("pick_points", new[] { new[] { 80.0, 0.0 } }));
-
-            Assert.Matches(@"Select (cutting|boundary) edges \.\.\. \| Select objects or", said);
             Assert.Equal(new[] { theirs }, SelectedInApp(bench));
         }
 

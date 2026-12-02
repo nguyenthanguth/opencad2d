@@ -23,6 +23,10 @@ namespace OpenCAD2D.Mcp
             Shallow = document.AppAnnounces("objectsShallow");
             Document.ShallowAnswers = Shallow;
             IgnoresSelection = document.AppAnnounces("ignoreSelection");
+            UndoesInApp = document.AppAnnounces(RemoteOps.Undo);
+            RedoesInApp = document.AppAnnounces(RemoteOps.Redo);
+            GroupsInApp = document.AppAnnounces(RemoteOps.UndoGroup);
+            OffsetsInApp = document.AppAnnounces("offsetThrough");
         }
 
         /// <summary>Gets the drawing of the app.</summary>
@@ -34,6 +38,23 @@ namespace OpenCAD2D.Mcp
         /// while something is selected.
         /// </summary>
         private bool IgnoresSelection { get; }
+
+        /// <summary>
+        /// Gets whether the app takes steps back (<c>undo</c>), puts them forward again (<c>redo</c>), groups them (<c>undoGroup</c>)
+        /// and offsets through a point or with the source erased (<c>offsetThrough</c>) through its own operations, which write
+        /// nothing on the command line. An app of an older version has none of them, and the tools type U, REDO, UNDO BEgin and End
+        /// and OFFSET as the earlier versions did.
+        /// </summary>
+        private bool UndoesInApp { get; }
+
+        /// <summary>Gets whether the app puts steps forward again by its own operation (see <see cref="UndoesInApp"/>).</summary>
+        private bool RedoesInApp { get; }
+
+        /// <summary>Gets whether the app groups steps by its own operation (see <see cref="UndoesInApp"/>).</summary>
+        internal bool GroupsInApp { get; }
+
+        /// <summary>Gets whether the app offsets by its own operation (see <see cref="UndoesInApp"/>).</summary>
+        private bool OffsetsInApp { get; }
 
         /// <summary>
         /// Gets whether the app reads objects with the blocks they place left out (<c>objectsShallow</c>): then the answer of an INSERT
@@ -460,23 +481,48 @@ namespace OpenCAD2D.Mcp
 
         public bool Undo()
         {
-            RefuseWhileRunning();
+            // The app answers a command of the user that runs by itself, in the words of RefuseWhileRunning.
+            if (UndoesInApp)
+            {
+                return Document.Undo().Done;
+            }
+
+            RefuseWhileRunning("Nothing was undone.");
             CadRemoteTyped sent = Document.TypeScript("U\n", false);
-            return sent.Completed && TookBack(sent.Output, "Everything has been undone");
+            ThrowIfFailed(sent.Output, "undo");
+            return sent.Completed && TookBack(sent.Output, "Everything has been undone", "Nothing to undo");
+        }
+
+        /// <summary>
+        /// Refuses with the app's own words where U or REDO failed in the app: an app short of memory writes
+        /// <c>*Error* Exception of type 'System.OutOfMemoryException' was thrown.</c> on the command line, which is no step taken.
+        /// </summary>
+        /// <param name="output">What the command line wrote.</param>
+        /// <param name="what"><c>undo</c> or <c>redo</c>.</param>
+        /// <exception cref="InvalidOperationException">Thrown when a line is an error of the app.</exception>
+        internal static void ThrowIfFailed(IReadOnlyList<string> output, string what)
+        {
+            string error = output.FirstOrDefault(l => l.TrimStart().StartsWith("*Error*", StringComparison.Ordinal));
+
+            if (error != null)
+            {
+                throw new InvalidOperationException("The app could not " + what + ": " + error.Trim());
+            }
         }
 
         /// <summary>
         /// Whether what the command line wrote after U or REDO says a step was taken: a line that is not the command's echo and not
-        /// the sentence that says there was none (<paramref name="none"/>), nor the line that says the command is turned off
-        /// (UNDO Control None: "U command disabled", "REDO command disabled").
+        /// a sentence that says there was none (<paramref name="none"/>: U says "Everything has been undone" as it takes the last
+        /// step, and "Nothing to undo" when it has none left), nor the line that says the command is turned off (UNDO Control None:
+        /// "U command disabled", "REDO command disabled").
         /// </summary>
-        private static bool TookBack(IReadOnlyList<string> output, string none) =>
+        private static bool TookBack(IReadOnlyList<string> output, params string[] none) =>
             output.Any(l =>
             {
                 string line = l.Trim();
                 return line.Length > 0
                     && !line.StartsWith("Command:", StringComparison.OrdinalIgnoreCase)
-                    && line.IndexOf(none, StringComparison.OrdinalIgnoreCase) < 0
+                    && !none.Any(n => line.IndexOf(n, StringComparison.OrdinalIgnoreCase) >= 0)
                     && line.IndexOf("command disabled", StringComparison.OrdinalIgnoreCase) < 0;
             });
 
