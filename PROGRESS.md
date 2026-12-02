@@ -71,12 +71,12 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
         test drawing generator. Check: the spec lists every McpKit.Snapshot / GetDatabase / GetObjects(layout) caller
         with its replacement; numbers on a generated 10k + 40k-block drawing before any code.
   - [x] (MERGED: spec package P1, remote/L-features: hello features, CadApplication.Features, McpSession.HasFeature, tests/Shared/BigDrawing.cs) L-P1 groundwork.
-  - [ ] (remote/L3-objects 7bc5d67f done, full check green; get_entity of an INSERT 2.5 MB -> 2.4 KB, get_block pages; review: *U/dynamic INSERTs not shallow, cross-drawing stub, dynamic probe being fixed) L-P3 objectsShallow, commit.shallow, paged block op (spec 3.3).
+  - [x] (MERGED remote/L3-objects 464601b2: review fixed (anonymous/dynamic, stub commit refused, dynamic Width kept); real DWG get_entity 0.02-0.42 s, get_block 0.04-0.74 s a page) L-P3 objectsShallow, commit.shallow, paged block op (spec 3.3).
   - [ ] L1 Queries in the app: info, count_entities, query_entities, get_texts, get_dimensions, bounds filter, count and
         page in OpenCAD2D.exe; only the page crosses the pipe; bounds computes only the page (or uses the display
         list's boxes). Check: on the generated drawing attached, each answers in under 2 s with page_size 5 and the
         message stays small (a test asserts the bytes); results equal the file backend's on a small drawing.
-  - [ ] (running, remote/L2-output = spec package P6) L2 Output in the app: render_png, plot_pdf, publish_pdf, export_svg/json/graph, timings, dump_drawing run in
+  - [ ] (remote/L2-output 74f9c2c0 done, full check green; render_png real DWG OOM -> 9.9 s first, 0.3 s after; review: HIGH audit(false) erases non-finite entities live (GeometryHelper AuditObjects bug) + 5 more, being fixed; merge order L2, L3, E1, then mcp/N reconciled on L2) L2 Output in the app: render_png, plot_pdf, publish_pdf, export_svg/json/graph, timings, dump_drawing run in
         the app's process (the app already renders: app_screenshot 4 s); the PNG bytes or the written file's path come
         back. Check: render_png attached on the generated drawing under 10 s, no GetDatabase call (a test counts the
         Remote operations used); pictures equal the file backend's on a small drawing.
@@ -90,7 +90,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
         handles): fix the tool (prefer the Remote edit API, as move/rotate/scale, over typing COPY). Check: copy of 1
         and 3 handles attached and on a file, with COPYMODE 0 and 1; one undo step. (Candidate for 2.4.0.)
   - [ ] (found by P2, for P5) the trim and extend tools cannot work in TRIMEXTENDMODE 0 (Standard): the command asks its edges first and the tool's first point is taken as an edge ("changed nothing"); type mOde Quick or an Enter for edges.
-  - [ ] E2 Edit speed attached on a large drawing: add_layer 11 s, add_rectangle 13 s, erase of 5 objects 35 s,
+  - [ ] (running: spec package P9, profile on the real DWG, report .claude/tmp/plan-L/P9-report.md) E2 Edit speed attached on a large drawing: add_layer 11 s, add_rectangle 13 s, erase of 5 objects 35 s,
         undo/redo 5 s, 248 s of CPU for 15 small edits; the UI thread blocked 1-3 s at a time. Profile on the generated
         drawing (dotnet-trace or Stopwatch probes, in a test host, no window) where the time goes (display list
         rebuild, extents, spatial index, undo snapshot, the pipe); make an edit of a few objects update only what
@@ -113,7 +113,8 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
   maintainer pastes into Antigravity; Gemini commits on its branch only and writes .reports/gemini/<task>/HANDBACK.md
   last; the lead watches for it, reviews, merges main in, runs the full check and merges (fixes asked in REVIEW.md).
   - [x] (MERGED, Gemini 4adc44cb, lead review, full check green; one timing test green alone) gemini/mleader-esc: MLEADER Esc at the landing prompt leaves a style-only undo step (U1 leftover).
-  - [ ] (Gemini done ee1e33cf; review running) gemini/transparent-buttons: Pan, ID Point, Quick Calculator (and the audit of other buttons) no longer cancel the running command (U1 M1).
+  - [ ] (running, Gemini) gemini/sysvdlg-leftovers: V7/V10 leftovers: IMAGEFRAME/XCLIPFRAME/WIPEOUTFRAME not live in SYSVDLG; angle/point box rounded; old STA window tests not closed.
+  - [ ] (Gemini ee1e33cf; review: Properties launcher, Insert Reference launcher and SYSVDLG cancel in AutoCAD (acad.CUIX); idle case lost the command echo; sent back in REVIEW.md; round 2 70950ec7 done, lead re-review OK, full check running) gemini/transparent-buttons: Pan, ID Point, Quick Calculator (and the audit of other buttons) no longer cancel the running command (U1 M1).
   - [x] (MERGED: Gemini c331188d, lead review, full check green but one unformatted line fixed by the lead) gemini/clipboard-quiet: MTEXT editor and SYSVDLG tell a busy clipboard; tests off the real clipboard.
   - [x] (MERGED: Gemini 9f5c2367 + lead coder f51d0f17, AutoCAD probe: SCALE keeps the tie; entmod to the centre unties here where AutoCAD keeps it tied reading 0 (parked); full check green) gemini/entmod-dim: entmod of a DIMENSION draws a zero dimension as AutoCAD 2021; a refused entmod leaves no orphan *D block (V6 leftovers).
   - [x] (MERGED: Gemini 2241880a + lead coder round 2 90982c72..218c59a0, full check green) gemini/esc-audit: MLINE/MLSTYLE make Standard before the first prompt; audit of the draw commands for steps left on Esc/Cancel.

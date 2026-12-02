@@ -24,8 +24,29 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   the first words of the protocol, and `CadApplication.Features` gives them as a read-only list of words, empty for an app of an
   older version that sends none. A program or the MCP server that wants a newer operation looks for its word and uses the older
   requests where it is not there; the protocol stays at version 1, so an old client and a new app, or a new client and an old app,
-  go on working for what they share. The list is empty in this version (no ability is added by it); the operations that follow add
-  their words. The MCP server keeps the list on its session.
+  go on working for what they share. The operations that follow add their words. The MCP server keeps the list on its
+  session.
+- **NEW.** Remote: objects and blocks are read without the blocks they place. `drawing.GetObjectsByHandle(handles)` (the request
+  `objectsShallow`, 500 handles to a request, the call asks as many as the handles need) reads objects by handle with each named
+  block an INSERT places held to its attribute definitions, and reads a viewport as any other object; the answer for one INSERT is
+  6 724 bytes whether its block holds 20 lines, 2 000 or 20 000, where `GetObject` answered 9 085, 254 467 and 2 540 635. Still
+  carried whole: an anonymous block an INSERT places (the `*U` of an associative array or a dynamic block) and a dynamic block's
+  definition, so that a dynamic INSERT written back stays dynamic, with the named blocks they insert held to their attribute
+  definitions in turn (an array of an INSERT of a block of 2 000 lines is as long as one of 20), and more than 100 000 objects in them
+  refuse the read; what other objects bring (a multileader's or a table's blocks, a dimension's arrowheads) comes as always. An INSERT read
+  this way goes back only into a drawing that has its block: a commit that puts it into one that has not is refused in words, with
+  nothing applied (read it with `GetObject`, which brings the whole block). `drawing.GetBlock(name, skip, take)` (the request
+  `block`) reads a block a page of up to 500 entities at a time, with all its attribute definitions and the number of the others in
+  `CadRemoteBlockPage.Total`. The edit request `commit` takes a `shallow` member that leaves the blocks out of the objects it
+  answers with, which the MCP server sets, and `stubs`, the blocks the client read as attribute definitions alone. The app announces
+  the words `objectsShallow` and `block` in `Features`.
+- **FIXED.** MCP, attached to an app: `get_entity`, `list_properties`, `get_attributes`, `move`, `rotate`, `scale` and
+  `set_properties` of an INSERT, and the answer of an edit, no longer carry the whole definition of its block and of the blocks it
+  inserts, so a drawing whose INSERTs place large nested blocks no longer fails with an out-of-memory answer or one over the
+  channel's 512 MiB; a viewport is read by its handle and no longer by a copy of the whole database; `get_block` reads one page of
+  500 from the app, and `get_attributes`, `insert_block_with_attributes` and `define_block` read the one block they name, no longer
+  every block of the drawing with its objects. Against an app of an older version the tools read as before, and where that fails
+  for the size of the answer they say that the app is older than the server and to update OpenCAD2D.
 - **FIXED.** A copy while another program holds the Windows clipboard says so, where it used to be given up without a word
   (CUTCLIP even erased the objects). Copy in the text window (F2), Copy and Copy History of the command line menu, Copy Full File Path and Copy Hyperlink of the shortcut menus, Copy
   MCP Config (MCPCONFIG) and Copy of the character map try again 5 times, 20 ms apart (under a quarter of a second), and where the

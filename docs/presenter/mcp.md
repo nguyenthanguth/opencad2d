@@ -181,7 +181,7 @@ tools act on handles wherever they are.
 | `list_layouts`, `list_linetypes`, `list_multileader_styles`, `list_table_styles` | the layouts in tab order with the sheet's paper size and units and each viewport's place, view centre and scale (`1:10`); the linetypes with their dashes; the multileader and table styles with their key settings. Attached, all four (and `list_blocks`) ask the app for the summaries and settings alone, without copying the drawing (the requests `layoutDetails`, `linetypeDetails`, `blockSummaries` and `annotationStyles` of [Remote](remote.md#the-drawing-as-the-app-has-it)) |
 | `get_variables(names=)`, `set_variable(name, value)` | system variables as `getvar` and `setvar` give and take them (an angle in degrees). `get_variables` reads any variable the engine knows, or the 38 documented ones where no names are given (each comes with a line on what it means, the same line the System Variables window of the app shows); `set_variable` sets only the documented ones the drawing keeps (units, scales, the current layer and styles, point look: the list is in `get_variables`), as one undo step |
 | `get_texts(contains=, styles=, layers=, box=, layout=)`, `get_dimensions(types=, styles=, layers=, box=, layout=)` | the words of a layout (TEXT, MTEXT, multileader text and the values of block attributes) with place, height, rotation, style and drawn box; the dimensions with type, style, measured value, the words drawn, the text typed over it and the defining points |
-| `get_block(name)`, `get_attributes(handle)` | a block's definition (base point, attribute definitions, its entities); the attributes of a block reference with the tags the block defines that it has no value for |
+| `get_block(name, page=, page_size=)`, `get_attributes(handle)` | a block's definition (base point, attribute definitions, its entities, paged 500 at most to a page); the attributes of a block reference with the tags the block defines that it has no value for |
 | `measure_distance(a, b)`, `measure_area(points= or handle=)`, `measure_length(handle)` | DIST (distance, angle in the XY plane, changes in x and y), AREA (area and perimeter of points or of a closed shape) and the length of a curve |
 | `list_properties(handles)`, `id_point(point, aperture=)` | the lines AutoCAD's LIST writes; ID, with the entities that pass within the aperture of the point, the one on top first |
 | `select(mode, points=, kinds=, layers=, colors=, linetypes=, layout=)`, `select_similar(handle, match=)` | handles by `window`, `crossing`, `fence`, `polygon`, `crossing_polygon`, `all` or `previous` (what is selected in the drawing now: the user's selection in the app), not held to the app's view and never changing the user's selection; the entities like one by kind, layer, colour, linetype, text style or block |
@@ -557,8 +557,20 @@ release_snapshot snapshot "s1"
   whose sizes are those of a drawing plotted at 1:1: give a note a `scale`.
 - Not covered by the tools: the plot style of an object (`set_properties` has no `plot_style`), a closed spline of control points, an
   array along a path, a revision cloud and a wipeout (use `run_command` with `--allow-scripts`).
-- Attached, `query_entities` and `get_entity` read a viewport from a copy of the app's database (the app's own queries do not carry
-  it); another object the app cannot copy into a small drawing is still not read.
+- Attached, `query_entities` and `get_entity` read a viewport by its handle from an app of this version (the request `objectsShallow` of
+  [Remote](remote.md#objects-and-blocks-without-their-blocks), no copy of the app's database); from an app of an older version, which
+  announces no such word, they read it from a copy of the database as before. Another object the app cannot copy into a small
+  drawing is still not read.
+- Attached, an INSERT is read (`get_entity`, `get_attributes`, `list_properties`, `move`, `rotate`, `scale`, `set_properties`) with each
+  named block it places held to its attribute definitions, and what an edit of it answers is the same: the answer is 6 724 bytes
+  whether its block holds 20 lines or 20 000, where it was the size of the block and of every block that one inserts. Not cut: an
+  anonymous block (the `*U` of an associative array or of a dynamic block) and a dynamic block's definition come whole, so that a
+  dynamic INSERT stays dynamic when it is changed, with the named blocks they insert held to attribute definitions in turn; a request
+  whose objects carry more than 100 000 objects that way is refused in words. `get_block`,
+  `get_attributes`, `insert_block_with_attributes` and `define_block` ask the app for the one block they name (the request `block`), and
+  `get_block` takes a page of 500 of its entities from the app, so a block of 100 000 entities is read in 200 pages and a drawing with
+  40 000 blocks sends none of the others. Against an app of an older version the tools read the blocks as they did, and a read that fails
+  there for the size of the answer ends with "This app is older than the MCP server: update OpenCAD2D to use this tool on a large drawing."
 - Attached, a `run_command` that is still asking something after 10 seconds is left waiting in the app; the next
   `run_command` answers it, or Esc in the app ends it.
 - `export_json` and `export_graph` page the document: the whole of it is megabytes for a drawing of thousands of entities (3 MB
