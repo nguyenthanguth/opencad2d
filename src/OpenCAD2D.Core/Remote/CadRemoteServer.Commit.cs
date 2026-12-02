@@ -180,7 +180,7 @@ namespace OpenCAD2D
             }
 
             JsonObject answer = Shown(document).Set("handles", inserted);
-            return edits.Count == 0 ? answer : Edited(document, answer, edits);
+            return edits.Count == 0 ? answer : Edited(document, answer, edits, request.GetBool("shallow"));
         }
 
         /// <summary>One edit operation of a commit: the plan, and the handles it works on.</summary>
@@ -272,9 +272,10 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Adds to the answer of a commit what its edit operations gave: for each, in order, the handles of what it gives back
-        /// (<c>edited</c>), and the objects of all of them as <c>get</c> answers (<c>objects</c>).
+        /// (<c>edited</c>), and the objects of all of them as <c>get</c> answers (<c>objects</c>), or as <c>objectsShallow</c> answers
+        /// where the request says <c>shallow</c>, so that an INSERT does not bring its block back.
         /// </summary>
-        private static JsonObject Edited(CadDocument document, JsonObject answer, List<EditStep> edits)
+        private static JsonObject Edited(CadDocument document, JsonObject answer, List<EditStep> edits, bool shallow)
         {
             var lists = new JsonArray();
             var entities = new List<DxfEntity>();
@@ -297,7 +298,7 @@ namespace OpenCAD2D
                 lists.Add(list);
             }
 
-            return answer.Set("edited", lists).Set("objects", Pack(document, entities));
+            return answer.Set("edited", lists).Set("objects", Pack(document, entities, shallow));
         }
 
         private static DxfEntity Sent(Dictionary<string, DxfEntity> byReference, JsonObject operation)

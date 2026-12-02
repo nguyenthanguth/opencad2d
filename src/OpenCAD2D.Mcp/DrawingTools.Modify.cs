@@ -128,10 +128,7 @@ namespace OpenCAD2D.Mcp
                 boxes[rows.Handles[i]] = string.Join(",", Corners(rows.Boxes, i));
             }
 
-            // A few objects are read by their handles; many (the whole layout, for TRIM) in one query of the layout.
-            IEnumerable<EntityRef> items =
-                handles.Count <= 40 ? Editing(drawing).Objects(handles) : drawing.Entities(drawing.CurrentLayout);
-
+            IEnumerable<EntityRef> items = Editing(drawing).Objects(handles);
             foreach (EntityRef item in items)
             {
                 if (wanted.Contains(item.Handle))

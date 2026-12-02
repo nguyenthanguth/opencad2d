@@ -505,6 +505,17 @@ namespace OpenCAD2D.Mcp
         /// <summary>Takes a page of a list and fills the numbers of the page into the answer.</summary>
         private static List<T> Page<T>(IReadOnlyList<T> all, int page, int pageSize, PagedResult result)
         {
+            CheckPage(page, pageSize);
+            result.Total = all.Count;
+            result.Page = page;
+            result.PageSize = pageSize;
+            result.Pages = (all.Count + pageSize - 1) / pageSize;
+            return all.Skip((page - 1) * pageSize).Take(pageSize).ToList();
+        }
+
+        /// <summary>Refuses a page that is not numbered from 1 or a page size that is not from 1 to the most.</summary>
+        private static void CheckPage(int page, int pageSize)
+        {
             if (page < 1)
             {
                 throw new ArgumentException("The page is numbered from 1.");
@@ -514,12 +525,6 @@ namespace OpenCAD2D.Mcp
             {
                 throw new ArgumentException("page_size is from 1 to " + MostPageSize + ".");
             }
-
-            result.Total = all.Count;
-            result.Page = page;
-            result.PageSize = pageSize;
-            result.Pages = (all.Count + pageSize - 1) / pageSize;
-            return all.Skip((page - 1) * pageSize).Take(pageSize).ToList();
         }
 
         private static string UnitsName(object insunits)

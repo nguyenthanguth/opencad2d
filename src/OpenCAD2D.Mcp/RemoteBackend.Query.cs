@@ -15,7 +15,24 @@ namespace OpenCAD2D.Mcp
 
         public IReadOnlyList<EntityRef> FindAll(IReadOnlyList<string> handles)
         {
-            List<DxfEntity> entities = handles.Select(h => Document.GetObject(h)).ToList();
+            // An app that reads objects by handle with their blocks left out gives a viewport too, with no copy of the database.
+            if (Shallow)
+            {
+                Dictionary<string, DxfEntity> read = ReadShallow(handles);
+                var shown = new List<EntityRef>();
+
+                foreach (string handle in handles)
+                {
+                    if (read.TryGetValue(Document.HandleOfTicket(handle), out DxfEntity entity))
+                    {
+                        shown.Add(new EntityRef(handle, entity));
+                    }
+                }
+
+                return shown;
+            }
+
+            List<DxfEntity> entities = OldApp(() => handles.Select(h => Document.GetObject(h)).ToList());
             CadDocument copy = null;
 
             for (int i = 0; i < entities.Count; i++)
@@ -24,7 +41,7 @@ namespace OpenCAD2D.Mcp
                 // A multileader or a table comes with the name of its style, and needs no copy.
                 if (entities[i] == null)
                 {
-                    copy = copy ?? CadDocument.From(Document.GetDatabase(), Name);
+                    copy = copy ?? OldApp(() => CadDocument.From(Document.GetDatabase(), Name));
                     entities[i] =
                         copy.FindEntity(handles[i]) is DxfViewport viewport && !viewport.IsErased ? viewport : null;
                 }

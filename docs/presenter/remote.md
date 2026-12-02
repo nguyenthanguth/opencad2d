@@ -234,6 +234,33 @@ blocks, external references and `xref|block` records out), sorted by name withou
 copying the objects of every block (`drawing.Blocks` still reads the `DxfBlockTableRecord` copies with their objects, loaded
 external-reference blocks included).
 
+### Objects and blocks without their blocks
+
+`drawing.GetObject(handle)` and the answer of an edit bring, with each INSERT, the whole definition of its block and of every block
+that one inserts, so reading one INSERT of a block of 2 000 lines is an answer of 254 467 bytes, and of 20 000 lines 2 540 635, and a
+drawing whose INSERTs place blocks that nest can answer with most of the drawing. Two calls read without that:
+
+- `drawing.GetObjectsByHandle(handles)` (the request `objectsShallow`) reads objects by their handles, 500 to a request and as many
+  requests as the handles need, in the order asked; a handle with no object is left out. An INSERT comes with a block of its name
+  that holds only its attribute definitions (the lines of the 2 000 are not in it), so the same INSERT is an answer of 6 724 bytes
+  whether its block holds 20 lines, 2 000 or 20 000. A **viewport** comes too, as any object (`GetObject` leaves a viewport out, and
+  a program that wanted one had to copy the whole database with `GetDatabase`). Each is a copy with its handle in the app in
+  `HandleOf`. An INSERT read this way and written back with `Modify` leaves the block of the drawing as it is: the drawing's own
+  block of that name wins over the one in the commit, as it does for every INSERT.
+- `drawing.GetBlock(name, skip, take)` (the request `block`) reads a block a page at a time: the block (name, base point, units, flags)
+  with all its attribute definitions and the `take` entities from `skip`, 500 at most, as a `CadRemoteBlockPage`, which also says
+  `Total`, the entities the block holds that are not attribute definitions. A block of 100 000 lines is read in 200 pages, each of
+  under a megabyte, and the 40 000 blocks of a large drawing are not copied to read one. `take` 0 gives the attribute definitions
+  alone, which is all that inserting a block with attributes needs. An INSERT among the entities places a block of its name with its
+  attribute definitions only; read that with `GetBlock` in turn. It is null where the drawing has no block of the name, and answers
+  the blocks `drawing.Blocks` lists (so `grid|TAG` of a loaded reference, not a layout or `*D1`).
+
+The two words `objectsShallow` and `block` are in `app.Features`. Both calls need them: an older app refuses the request ("does not
+know the request"), and a program that has to work with one asks `Features` first and falls back to `GetObject` and `Blocks`. The
+MCP server does so itself (see [MCP](mcp.md)). The edit calls (`Move`, `Copy`, `Rotate`, `Scale`, `Mirror`, `Offset`) still return
+the objects with their blocks, as before; the MCP server asks the app, in its commit, to leave them out (the commit's `shallow`
+member, taken by an app that announces `objectsShallow`).
+
 ## Measuring before placing
 
 `drawing.Measure(entity)` asks the app what an object would take once added, without adding it, as a `CadRemoteMeasurement`: `Box`
@@ -565,7 +592,8 @@ every older operation works as it always did. A new app answers an old client's 
 keeps the list for the app it is attached to, so that a tool can use a newer request where the app has it and the earlier ones where
 it has not; where the earlier request cannot do what a large drawing asks, the tool says that the app is older than the server and
 that updating OpenCAD2D lets the tool work on that drawing. The words themselves are named here as each ability is documented;
-the first app to announce one is the one that has the operation.
+the first app to announce one is the one that has the operation. The words so far are `objectsShallow` and `block`, which
+[Objects and blocks without their blocks](#objects-and-blocks-without-their-blocks) describes.
 
 ## Errors
 

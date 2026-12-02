@@ -445,8 +445,14 @@ namespace OpenCAD2D.Remote
             _batch = null;
             _appHas.Clear();
             JsonObject answer = Ask(RemoteOps.Commit, request =>
-                request.Set("fragment", fragment).Set("operations", operations)
-            );
+            {
+                request.Set("fragment", fragment).Set("operations", operations);
+
+                if (ShallowAnswers)
+                {
+                    request.Set("shallow", true);
+                }
+            });
             JsonArray made = answer.GetArray("handles");
             int next = 0;
 
@@ -535,11 +541,15 @@ namespace OpenCAD2D.Remote
             DxfDatabase source = DxfDatabase.Parse(fragment);
             var byReference = new Dictionary<string, DxfEntity>(StringComparer.Ordinal);
 
-            foreach (DxfEntity entity in source.ModelSpace)
+            // A viewport is in the paper space of the small drawing, as objectsShallow and a shallow commit put it.
+            foreach (DxfBlockTableRecord space in new[] { source.ModelSpace, source.PaperSpace })
             {
-                if (entity.Handle != null)
+                foreach (DxfEntity entity in space)
                 {
-                    byReference[entity.Handle] = entity;
+                    if (entity.Handle != null)
+                    {
+                        byReference[entity.Handle] = entity;
+                    }
                 }
             }
 

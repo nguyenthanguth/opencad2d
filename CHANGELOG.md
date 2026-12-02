@@ -18,8 +18,23 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   the first words of the protocol, and `CadApplication.Features` gives them as a read-only list of words, empty for an app of an
   older version that sends none. A program or the MCP server that wants a newer operation looks for its word and uses the older
   requests where it is not there; the protocol stays at version 1, so an old client and a new app, or a new client and an old app,
-  go on working for what they share. The list is empty in this version (no ability is added by it); the operations that follow add
-  their words. The MCP server keeps the list on its session.
+  go on working for what they share. The operations that follow add their
+  words. The MCP server keeps the list on its session.
+- **NEW.** Remote: objects and blocks are read without the blocks they place. `drawing.GetObjectsByHandle(handles)` (the request
+  `objectsShallow`, 500 handles to a request, the call asks as many as the handles need) reads objects by handle with an INSERT's
+  block held to its attribute definitions, and reads a viewport as any other object; the answer for one INSERT is 6 724 bytes
+  whether its block holds 20 lines, 2 000 or 20 000, where `GetObject` answered 9 085, 254 467 and 2 540 635. `drawing.GetBlock(name,
+  skip, take)` (the request `block`) reads a block a page of up to 500 entities at a time, with all its attribute definitions and
+  the number of the others in `CadRemoteBlockPage.Total`. The edit request `commit` takes a `shallow` member that leaves the blocks
+  out of the objects it answers with, which the MCP server sets. The app announces the words `objectsShallow` and `block` in
+  `Features`.
+- **FIXED.** MCP, attached to an app: `get_entity`, `list_properties`, `get_attributes`, `move`, `rotate`, `scale` and
+  `set_properties` of an INSERT, and the answer of an edit, no longer carry the whole definition of its block and of the blocks it
+  inserts, so a drawing whose INSERTs place large nested blocks no longer fails with an out-of-memory answer or one over the
+  channel's 512 MiB; a viewport is read by its handle and no longer by a copy of the whole database; `get_block` reads one page of
+  500 from the app, and `get_attributes`, `insert_block_with_attributes` and `define_block` read the one block they name, no longer
+  every block of the drawing with its objects. Against an app of an older version the tools read as before, and where that fails
+  for the size of the answer they say that the app is older than the server and to update OpenCAD2D.
 - **NEW.** MCP: an agent reads the guide through the server itself, with no network. The guide (`docs/presenter/mcp.md`) is
   built into `OpenCAD2D.Mcp.exe`, so it is the guide of the version installed. The tool `help` with no topic lists the topics
   (`overview` and one for each of the 10 `##` headings: 11 topics), `help(topic="registering-it")` gives that section and no other, and an
