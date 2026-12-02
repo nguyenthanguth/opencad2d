@@ -4,6 +4,36 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **NEW.** MCP `render_png` and `export_svg` take `plot_preview` (default false, the picture as before) and `plot_style`: the picture
+  of what a plot draws, with no layer whose plot is off and no viewport frame on one, the plot style table of the page setup (or
+  `plot_style`: `monochrome.ctb`, `grayscale.ctb`, another table, `none`) and white paper. A sheet whose viewport frames are on
+  Defpoints shows the frames by default and not with `plot_preview`, and a preview with `monochrome.ctb` has no coloured pixel.
+  New public members: `CadRenderOptions.PlotPreview` and `CadRenderOptions.PlotStyle`.
+- **FIXED.** A plot leaves out what a layer's Plot flag leaves out, as AutoCAD 2021's does (probed with accoreconsole and -PLOT to a
+  PDF): PLOT, EXPORTPDF, PUBLISH and the MCP `plot_pdf` drew the line of a layer set to plot nothing, and a grey frame round every
+  viewport placed on such a layer. An INSERT on a layer whose Plot is off plots nothing of its block, the entities of the block on
+  a plottable layer too (a block of three lines on layers 0, PL and NP inserted on NP: none plotted; inserted on PL: those on 0 and
+  PL, not the one on NP); Defpoints never plots, whatever its flag (AutoCAD refuses a drawing that gives it one of on); a layer of
+  an external reference is read from the reference's own drawing where the drawing showing it has no record of it. A viewport on
+  such a layer still shows its model space, only its frame is left out (new public member `DisplayViewport2.IsFrameNotPlotted`).
+- **NEW.** MCP `edit_viewport(handle, frame=, center=, scale=, freeze_layers=, thaw_layers=, locked=, layout=)` changes a viewport
+  of a layout in place, in one undo step, where the only way was to erase the viewport and add it again. A `frame` stretches it as
+  the grips and AutoCAD's STRETCH do: the scale kept and the model standing still on the sheet, so that trimming the right edge
+  of a viewport 200 wide at 1:10 from 210 to 190 leaves model x 500 at sheet x 110 and stops the neighbour showing; `center` and
+  `scale` given in the same call win. A locked viewport keeps its view (`center` and `scale` are refused unless `locked` is false
+  in the same call) while its frame and layers may change, as AutoCAD 2021 lets a locked viewport be stretched with its scale kept
+  (the app's own grips refuse a locked viewport). Refused with `--read-only`.
+- **NEW.** MCP `plot_pdf` and `publish_pdf` take `plot_style`: `monochrome.ctb`, `grayscale.ctb`, another table of the drawing's
+  plot style folder, or `none`, for that output only (the page setups and the drawing are not changed, nothing to undo,
+  lineweights kept). A drawing with a red layer (colour 1) and a line of a direct colour 3 plotted with `monochrome.ctb` has
+  every stroke black, with `grayscale.ctb` greys of 76 and 150 out of 255, where a black and white set took `set_layer` to
+  every layer and still missed the direct colours. `publish_pdf` takes it for the whole call and for a sheet of its own; a
+  name the drawing has not is refused with the names there are. New public member: the overload of `CadPlot.WritePdf` with
+  `plotStyle`.
+- **FIXED.** Ribbon buttons that AutoCAD 2021 runs transparently no longer cancel the running command: View › Navigate (Extents, Window, Previous, Pan, Zoom In, Zoom Out) now run transparently inside the active command (or answer ZOOM's own prompt; Window, Previous, Zoom In and Zoom Out still end a text prompt such as TEXT's "Enter text:"), Quick Calculator, Tool Palettes and Design Center run transparently (`'QUICKCALC`, `'TOOLPALETTES`, `'ADCENTER`) while a command waits (toggling directly at a text prompt and running their normal command when idle), and View › Palettes › External References toggles without cancelling outside the Block Editor (refused inside the Block Editor).
+- **FIXED.** `IMAGEFRAME`, `XCLIPFRAME` and `WIPEOUTFRAME` now update live in the System Variables window when set with no prompt (through `Editor.SetVariable`, as Remote, MCP and plugins set them); the window kept the old value until another refresh, as their edits record a table change. Typed, by command and by undo they already updated.
+- **FIXED.** Angle and point system variables (`ANGBASE`, `SNAPANG`, `INSBASE`, `LIMMIN`, `LIMMAX`, `SNAPBASE`, `SNAPUNIT`, `GRIDUNIT`, and others) now fill the System Variables value box with full round-trip precision while keeping SETVAR's rounded text in the list column, so editing one coordinate or angle part no longer rounds the untouched parts.
+
 - **FIXED.** Ctrl+C, Ctrl+X and Ctrl+V in the MTEXT editor and Ctrl+C in the System Variables window now tell the user "The clipboard is in use by another program: try again." (on the command line and in the System Variables status line, respectively) when another program keeps the Windows clipboard, and a failed Ctrl+X in the MTEXT editor keeps the selected text instead of deleting it.
 
 - **FIXED.** `MLINE` cancelled before making a multiline (Esc at the start or next-point prompt, or Enter after one point) in a drawing with no multiline style leaves the drawing unchanged and adds no undo step, and a finished `MLINE` adds `STANDARD` and the multiline in one undo step; it added `STANDARD` at the start of the command.
@@ -47,6 +77,31 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   500 from the app, and `get_attributes`, `insert_block_with_attributes` and `define_block` read the one block they name, no longer
   every block of the drawing with its objects. Against an app of an older version the tools read as before, and where that fails
   for the size of the answer they say that the app is older than the server and to update OpenCAD2D.
+- **NEW.** Remote: the app draws, plots and copies its own drawing for a program outside it, so the drawing no longer has to
+  cross the pipe for it. `CadRemoteDocument` gains `RenderPng`, `ExportSvg`, `PlotPdf`, `PublishPdf`, `SaveCopy`, `Audit`,
+  `Timings` and `ExportToFile`, announced as the features `renderPng`, `exportSvg`, `plotPdf`, `publishPdf`, `saveCopy`, `audit`,
+  `timings` and `exportPath` (the requests of the same names, and `path` on `export`). `PlotStyle` on the plot requests and `PlotPreview` and `PlotStyle` on the picture request carry the MCP `plot_style` and `plot_preview` to the app (the feature `plotStyle`), which finds a table name in its own plot style folder and refuses one it has not. The drawing is read as it stands, the changes
+  not saved included, and nothing in it changes: no undo step, not modified, the file never written. A host with a window (the app, the
+  test server) draws through the new `ICadRemoteOutput`, and a host that leaves it out refuses a picture, an SVG or a plot with
+  "This OpenCAD2D cannot draw from outside". The pictures are made by one new class, `CadOutputJobs`, which the MCP server uses
+  for a drawing file too, so the app's picture of a 200 by 100 mm plate and the file's are the same pixels. `export` with a `path` writes the text to a
+  `.json` file in the app, and the answer is the path and the bytes. A request that writes a file refuses the file of the drawing, in any
+  spelling of its name (a short 8.3 name too), and the file of another drawing open in the app.
+- **CHANGED.** Remote: an `export` with no `path` answers a text of 64 MiB or less, counted in UTF-8 bytes; over that it is refused in
+  words that name `path` (and `export_to_file` for the MCP server), where it was sent whatever its size up to the 512 MiB of the pipe.
+  A reply with a picture is held to 64 MiB too.
+- **FIXED.** `audit` of a drawing no longer erases an entity: `DxfDatabase.Audit(false)` of GeometryHelper erased an entity with a
+  coordinate that is not a number (`NaN`) from the drawing it audited, with no undo step, though it fixes nothing. It does so only with
+  fix true now (GeometryHelper `0642bbec`), so the MCP `audit` and the Remote `Audit()`, which check the app's own drawing, leave it as it is.
+- **NEW.** MCP: `render_png`, `plot_pdf`, `publish_pdf`, `export_svg`, `save_as`, `dump_drawing`, `compare_drawings`, `audit`,
+  `export_to_file` and the `render` and `regen` of `timings` work on the app's own drawing and send no copy of it, where they asked the
+  app for the whole drawing before (the `database` request, 765 to 892 MB on the 55 MB DWG of the large-drawing report, over what the
+  pipe takes). On that drawing, attached to an app with no window, `render_png` at 800 pixels answers in 9.9 s the first time
+  (the model's display is built then; the file backend takes 10.1 s) and in 0.3 s after, `export_svg` in 4.2 s, `audit` in 3.3 s,
+  `dump_drawing` of an 801 MB DXF in 1.7 s; `render_png` failed with an out-of-memory error at an 8 GB cap before. An app of an older
+  version, or a host that cannot draw, is asked for the copy as before, and a copy too large for the pipe now ends with "This app is
+  older than the MCP server: update OpenCAD2D to use this tool on a large drawing." The app's window does not answer for as long as the
+  app takes to draw. `timings` in an app times `regen` and `render` in the app, the request and the picture not in the time.
 - **FIXED.** MCP: `copy` works on a drawing attached to the app, where it failed with `The command did not take the objects.
   The command line said: Command: COPY | 1 found | ...` whether it was given one handle or three. The typed COPY took the object the
   user had selected in the app (PICKFIRST) as its objects, waited at the base point and refused the handles; with `COPYMODE` 1 it

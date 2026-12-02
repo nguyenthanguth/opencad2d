@@ -1,15 +1,13 @@
 using System;
+using OpenCAD2D.Remote;
 
 namespace OpenCAD2D.Mcp
 {
-    /// <summary>The <see cref="CadRenderOptions"/> a <see cref="RenderRequest"/> stands for.</summary>
+    /// <summary>The <see cref="CadRenderOptions"/> a <see cref="RenderRequest"/> stands for, made by the same rules the app uses for a picture it draws itself (<see cref="CadOutputJobs"/>).</summary>
     internal static class RenderOptions
     {
         /// <summary>The pixels along the width of a picture where the request gives no size: a size a model reads well.</summary>
-        public const int DefaultWidth = 1024;
-
-        /// <summary>The colour of a white ground, as 0xRRGGBB.</summary>
-        private const int White = 0xFFFFFF;
+        public const int DefaultWidth = CadOutputJobs.DefaultWidth;
 
         /// <summary>
         /// The ground a request's <c>background</c> asks for, as 0xRRGGBB: <c>white</c> (or none given) is white, on which the
@@ -17,27 +15,7 @@ namespace OpenCAD2D.Mcp
         /// white, as the canvas shows it. Letters of either case count the same.
         /// </summary>
         /// <exception cref="ArgumentException">Thrown for any other word.</exception>
-        public static int Ground(string background)
-        {
-            if (
-                string.IsNullOrEmpty(background)
-                || string.Equals(background, "white", StringComparison.OrdinalIgnoreCase)
-            )
-            {
-                return White;
-            }
-
-            if (string.Equals(background, "dark", StringComparison.OrdinalIgnoreCase))
-            {
-                return new GlobalSettings().CanvasBackground;
-            }
-
-            throw new ArgumentException(
-                "The background is white or dark, not "
-                    + background
-                    + ": white draws as on paper, dark as the app's canvas does."
-            );
-        }
+        public static int Ground(string background) => CadOutputJobs.Ground(background);
 
         /// <summary>
         /// Whether a request's <c>text</c> asks for every text in its letters: <c>canvas</c> (or none given) is the canvas's level of
@@ -45,54 +23,31 @@ namespace OpenCAD2D.Mcp
         /// Letters of either case count the same.
         /// </summary>
         /// <exception cref="ArgumentException">Thrown for any other word.</exception>
-        public static bool EveryText(string text)
-        {
-            if (string.IsNullOrEmpty(text) || string.Equals(text, "canvas", StringComparison.OrdinalIgnoreCase))
-            {
-                return false;
-            }
-
-            if (string.Equals(text, "full", StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-
-            throw new ArgumentException(
-                "The text is canvas or full, not "
-                    + text
-                    + ": canvas draws a text under 5 pixels high as a bar, as the app's canvas does, full draws every text in its letters."
-            );
-        }
+        public static bool EveryText(string text) => CadOutputJobs.EveryText(text);
 
         /// <summary>Makes the options: the ground asked for (white by default, so that colour 7 is drawn black, as on paper), the layout and the part asked for.</summary>
-        public static CadRenderOptions Of(RenderRequest request)
+        public static CadRenderOptions Of(RenderRequest request) => CadOutputJobs.OptionsOf(Remote(request));
+
+        /// <summary>The request as the app is sent it, for a picture it draws itself.</summary>
+        public static CadRemoteRenderRequest Remote(RenderRequest request)
         {
             if (request == null)
             {
                 throw new ArgumentNullException(nameof(request));
             }
 
-            var options = new CadRenderOptions
+            return new CadRemoteRenderRequest
             {
-                Layout = string.IsNullOrEmpty(request.Layout) ? "Model" : request.Layout,
+                Layout = request.Layout,
+                Box = request.Box,
                 Width = request.Width,
                 Height = request.Height,
-                Dpi = request.Dpi > 0.0 ? request.Dpi : 96.0,
-                Background = Ground(request.Background),
-                EveryTextInLetters = EveryText(request.Text),
+                Dpi = request.Dpi,
+                Background = request.Background,
+                Text = request.Text,
+                PlotPreview = request.PlotPreview,
+                PlotStyle = request.PlotStyle,
             };
-
-            if (request.Width == 0 && request.Height == 0 && request.Dpi <= 0.0)
-            {
-                options.Width = DefaultWidth;
-            }
-
-            if (request.Box != null)
-            {
-                options.Box = new DisplayBox(request.Box[0], request.Box[1], request.Box[2], request.Box[3]);
-            }
-
-            return options;
         }
     }
 }

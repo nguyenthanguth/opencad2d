@@ -84,9 +84,10 @@ namespace OpenCAD2D.Mcp.UnitTest
             Assert.Equal("Ten", (string)noteEntity["details"]["style"]);
             Assert.Equal("PLAN-TABLE", (string)tableEntity["details"]["style"]);
 
-            // The relay sees a copy where a tool does make one: audit checks a copy of the whole drawing.
+            // The app checks its own drawing, so audit asks for no copy either.
             await harness.CallAsync("audit");
-            Assert.Equal(copies + 1, relay.Count("database"));
+            Assert.Equal(copies, relay.Count("database"));
+            Assert.Equal(1, relay.Count("audit"));
         }
 
         /// <summary>

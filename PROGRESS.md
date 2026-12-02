@@ -40,19 +40,20 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
   - [x] (MERGED website 5ed1244, pushed) H5 opencad2d.com/llms.txt (the website repo): what OpenCAD2D is, links to the guides as Markdown sources
         (GitHub raw docs/*.md), the MCP guide first. Check: website vitest for /llms.txt (200, text/plain), layout
         test unaffected.
-  - [ ] (mcp/N done; review: 7 findings being fixed, frame keeps the model still) N1 plot_pdf and publish_pdf take `plot_style`: "monochrome.ctb", "grayscale.ctb", the name of a table in the
+  - [x] (MERGED mcp/N: review fixed, frame keeps the model still, AutoCAD probe: Defpoints never plots, a no-plot insert hides its whole block) N1 plot_pdf and publish_pdf take `plot_style`: "monochrome.ctb", "grayscale.ctb", the name of a table in the
         drawing's plot style folder, or "none"; for this output only (the page setups and the drawing are not
         changed, nothing to undo); lineweights kept. Uses the core's CadPlotStyles (as PLOT's plot style table).
         Check: a red layer and an object with a direct colour both come out black in the PDF with monochrome.ctb,
         grey levels with grayscale.ctb; layer colours unchanged after; an unknown name is refused with the list.
-  - [ ] (mcp/N done; review running) N2 edit_viewport(handle, frame?, center?, scale?, freeze_layers?, thaw_layers?, locked?): changes a viewport
+  - [x] (MERGED mcp/N) N2 edit_viewport(handle, frame?, center?, scale?, freeze_layers?, thaw_layers?, locked?): changes a viewport
         of a layout in place, one undo step, as Properties / grips do in AutoCAD; set_viewport_scale kept as it is.
         Check: frame moved and resized with the view centre kept (unless center given), scale kept; VP freeze and thaw;
         a locked viewport's view refused unless locked:false given; refused under --read-only; works attached.
-  - [ ] (mcp/N done; also fixes PLOT leaving out Plot-off layers; review running) N3 render_png `plot_preview: true` (a layout or model): draws what a plot draws: no layer with Plot off
+  - [x] (MERGED mcp/N; PLOT, EXPORTPDF, PUBLISH now leave out Plot-off layers as AutoCAD) N3 render_png `plot_preview: true` (a layout or model): draws what a plot draws: no layer with Plot off
         (Defpoints), no non-plotting objects, the plot style (the page setup's, or `plot_style` as in N1), paper
         white; default false keeps today's picture. Check: a viewport frame on Defpoints is in the picture without it
         and not with it; a monochrome preview has no coloured pixel.
+  - [ ] (found by N, GeometryHelper writer) add_layer "Defpoints" with plot on writes no group 290 = 0; AutoCAD 2021 discards such a DXF ("Invalid AcDbLayerTableRecord plot flag for DEFPOINTS"): the writer (and the layer table) must keep Defpoints' plot flag off.
   - Not taken: the block library (the maintainer: later); a .ctb editor.
 - PLAN L + E (the maintainer, 2026-12-02: .reports/opencad2d-mcp-feedback-v2.3-large-dwg.md and -editing-ux.md; a user's
   55 MB DWG, 10 699 model entities, 367 layers, 40 670 blocks holding 961 305 entities, MCP --attach). Root cause found
@@ -72,11 +73,11 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
         with its replacement; numbers on a generated 10k + 40k-block drawing before any code.
   - [x] (MERGED: spec package P1, remote/L-features: hello features, CadApplication.Features, McpSession.HasFeature, tests/Shared/BigDrawing.cs) L-P1 groundwork.
   - [x] (MERGED remote/L3-objects 464601b2: review fixed (anonymous/dynamic, stub commit refused, dynamic Width kept); real DWG get_entity 0.02-0.42 s, get_block 0.04-0.74 s a page) L-P3 objectsShallow, commit.shallow, paged block op (spec 3.3).
-  - [ ] L1 Queries in the app: info, count_entities, query_entities, get_texts, get_dimensions, bounds filter, count and
+  - [ ] (running, remote/L1-find = spec package P4) L1 Queries in the app: info, count_entities, query_entities, get_texts, get_dimensions, bounds filter, count and
         page in OpenCAD2D.exe; only the page crosses the pipe; bounds computes only the page (or uses the display
         list's boxes). Check: on the generated drawing attached, each answers in under 2 s with page_size 5 and the
         message stays small (a test asserts the bytes); results equal the file backend's on a small drawing.
-  - [ ] (remote/L2-output 74f9c2c0 done, full check green; render_png real DWG OOM -> 9.9 s first, 0.3 s after; review: HIGH audit(false) erases non-finite entities live (GeometryHelper AuditObjects bug) + 5 more, being fixed; merge order L2, L3, E1, then mcp/N reconciled on L2) L2 Output in the app: render_png, plot_pdf, publish_pdf, export_svg/json/graph, timings, dump_drawing run in
+  - [x] (MERGED remote/L2-output d2a1165a: review fixed incl. GeometryHelper 0642bbec (Audit(false) no longer erases), plot_style/plot_preview threaded to the app; render_png real DWG 9.9 s first, 0.3 s after) L2 Output in the app: render_png, plot_pdf, publish_pdf, export_svg/json/graph, timings, dump_drawing run in
         the app's process (the app already renders: app_screenshot 4 s); the PNG bytes or the written file's path come
         back. Check: render_png attached on the generated drawing under 10 s, no GetDatabase call (a test counts the
         Remote operations used); pictures equal the file backend's on a small drawing.
@@ -90,7 +91,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
         handles): fix the tool (prefer the Remote edit API, as move/rotate/scale, over typing COPY). Check: copy of 1
         and 3 handles attached and on a file, with COPYMODE 0 and 1; one undo step. (Candidate for 2.4.0.)
   - [ ] (found by P2, for P5) the trim and extend tools cannot work in TRIMEXTENDMODE 0 (Standard): the command asks its edges first and the tool's first point is taken as an edge ("changed nothing"); type mOde Quick or an Enter for edges.
-  - [ ] (running: spec package P9, profile on the real DWG, report .claude/tmp/plan-L/P9-report.md) E2 Edit speed attached on a large drawing: add_layer 11 s, add_rectangle 13 s, erase of 5 objects 35 s,
+  - [ ] (P9 DONE: .claude/tmp/plan-L/P9-report.md; P10 running on perf/E2-fixes: R6 add_layer redraw 11.6 s, Keep() buffer, spatial index patch; queued: GeometryHelper placer reset per entity edit (INSERT edit 5.6-7 s), P11 D4(a) + undo cap) E2 Edit speed attached on a large drawing: add_layer 11 s, add_rectangle 13 s, erase of 5 objects 35 s,
         undo/redo 5 s, 248 s of CPU for 15 small edits; the UI thread blocked 1-3 s at a time. Profile on the generated
         drawing (dotnet-trace or Stopwatch probes, in a test host, no window) where the time goes (display list
         rebuild, extents, spatial index, undo snapshot, the pipe); make an edit of a few objects update only what
@@ -113,8 +114,10 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
   maintainer pastes into Antigravity; Gemini commits on its branch only and writes .reports/gemini/<task>/HANDBACK.md
   last; the lead watches for it, reviews, merges main in, runs the full check and merges (fixes asked in REVIEW.md).
   - [x] (MERGED, Gemini 4adc44cb, lead review, full check green; one timing test green alone) gemini/mleader-esc: MLEADER Esc at the landing prompt leaves a style-only undo step (U1 leftover).
-  - [ ] (running, Gemini) gemini/sysvdlg-leftovers: V7/V10 leftovers: IMAGEFRAME/XCLIPFRAME/WIPEOUTFRAME not live in SYSVDLG; angle/point box rounded; old STA window tests not closed.
-  - [ ] (Gemini ee1e33cf; review: Properties launcher, Insert Reference launcher and SYSVDLG cancel in AutoCAD (acad.CUIX); idle case lost the command echo; sent back in REVIEW.md; round 2 70950ec7 done, lead re-review OK, full check running) gemini/transparent-buttons: Pan, ID Point, Quick Calculator (and the audit of other buttons) no longer cancel the running command (U1 M1).
+  - [ ] (running, Gemini) gemini/transparent-settings: STYLE, DIMSTYLE, PTYPE, BASE, MATCHPROP buttons transparent as AutoCAD's macros (U1 L4); 'UNITS shows the Units dialog over the running command.
+  - [ ] (Gemini bb4fb9de; review: PyStubs count, Cancel deletes a finished PDF, docs claim unreachable paths; sent back in REVIEW.md; round 2 1b9d77c6 all items done, lead check OK, full check running) gemini/exit-publish: closing the app during a background PUBLISH (V12); a skipped settings save told to the user (V8).
+  - [x] (Gemini 2ed2bb7e; review: fit to merge; lead narrowed the refresh + wording; full check green but 2 timing tests under load (DisplaySpeed20 passes and fails alone at 69% CPU, branch touches no regen code); MERGED) gemini/sysvdlg-leftovers: V7/V10 leftovers: IMAGEFRAME/XCLIPFRAME/WIPEOUTFRAME not live in SYSVDLG; angle/point box rounded; old STA window tests not closed.
+  - [x] (Gemini ee1e33cf; review: Properties launcher, Insert Reference launcher and SYSVDLG cancel in AutoCAD (acad.CUIX); idle case lost the command echo; sent back in REVIEW.md; round 2 70950ec7, full check green; MERGED) gemini/transparent-buttons: Pan, ID Point, Quick Calculator (and the audit of other buttons) no longer cancel the running command (U1 M1).
   - [x] (MERGED: Gemini c331188d, lead review, full check green but one unformatted line fixed by the lead) gemini/clipboard-quiet: MTEXT editor and SYSVDLG tell a busy clipboard; tests off the real clipboard.
   - [x] (MERGED: Gemini 9f5c2367 + lead coder f51d0f17, AutoCAD probe: SCALE keeps the tie; entmod to the centre unties here where AutoCAD keeps it tied reading 0 (parked); full check green) gemini/entmod-dim: entmod of a DIMENSION draws a zero dimension as AutoCAD 2021; a refused entmod leaves no orphan *D block (V6 leftovers).
   - [x] (MERGED: Gemini 2241880a + lead coder round 2 90982c72..218c59a0, full check green) gemini/esc-audit: MLINE/MLSTYLE make Standard before the first prompt; audit of the draw commands for steps left on Esc/Cancel.
