@@ -63,6 +63,36 @@ namespace OpenCAD2D
             string scale,
             bool fit,
             DisplayBox? window
+        ) => WritePdf(path, document, layout, paper, scale, fit, window, null);
+
+        /// <summary>
+        /// Plots a space to a PDF file as <see cref="WritePdf(string, CadDocument, string, string, string, bool, DisplayBox?)"/>
+        /// does, with a plot style table for this plot alone: the page setup is not changed and nothing is written into the
+        /// drawing. A drawing with a red layer and an object of a direct colour plotted with <c>monochrome.ctb</c> has every
+        /// stroke black, with <c>grayscale.ctb</c> every stroke the grey of its brightness (pure red #4C4C4C), the lineweights
+        /// kept either way.
+        /// </summary>
+        /// <param name="path">The file.</param>
+        /// <param name="document">The drawing.</param>
+        /// <param name="layout">The layout, or <c>Model</c>; the space the drawing was left in where null.</param>
+        /// <param name="paper">A sheet of the plotter's list (<see cref="CadLayouts.Paper"/>) for this plot; null for the layout's own.</param>
+        /// <param name="scale">A scale for this plot, <c>1:10</c>, <c>2:1</c> or paper millimetres to the unit as <c>0.1</c>; null for the layout's own.</param>
+        /// <param name="fit">True to fit the plot to the sheet; not with a scale.</param>
+        /// <param name="window">The part of the space to plot, in the units of the space (millimetres of the sheet for a layout); null for the plot area the layout's setup has.</param>
+        /// <param name="plotStyle">The file name of the plot style table (<c>monochrome.ctb</c>, read from the document's <see cref="CadDocument.PlotStyleFolder"/>); empty to plot with no table, in the colours of the objects; null for the table the layout's page setup has.</param>
+        /// <returns>The plot as it was laid on its sheet.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when the path or the document is null.</exception>
+        /// <exception cref="ArgumentException">Thrown when the layout is not in the drawing, the sheet is not one the plotter lists, the scale is not above nought, or a scale and fit are both given.</exception>
+        /// <exception cref="InvalidOperationException">Thrown when the plot area is empty: there is nothing to plot.</exception>
+        public static CadPlotPage WritePdf(
+            string path,
+            CadDocument document,
+            string layout,
+            string paper,
+            string scale,
+            bool fit,
+            DisplayBox? window,
+            string plotStyle
         )
         {
             if (path == null)
@@ -101,13 +131,13 @@ namespace OpenCAD2D
             // The text of an SHX font is written as text no eye can see over its strokes, so that a reader's search (and a program
             // that reads the plot back) finds the words: PDFSHX. The picture is the same.
             settings.PdfShx = true;
-            Adjust(document, space, settings, paper, scale, fit, window);
+            Adjust(document, space, settings, paper, scale, fit, window, plotStyle);
             return CadPdfWriter.Write(path, document, space, settings, DisplayBox.Empty);
         }
 
         /// <summary>
         /// Changes the settings of a plot as <see cref="WritePdf(string, CadDocument, string, string, string, bool, DisplayBox?)"/> is
-        /// asked to: the window, the sheet, the scale or the fit, for this plot alone. A multi-sheet PDF (the MCP tool
+        /// asked to: the window, the sheet, the scale, the fit or the plot style table, for this plot alone. A multi-sheet PDF (the MCP tool
         /// <c>publish_pdf</c>) changes the settings of each of its sheets with it, so that a sheet plots as a single plot does.
         /// </summary>
         internal static void Adjust(
@@ -117,9 +147,21 @@ namespace OpenCAD2D
             string paper,
             string scale,
             bool fit,
-            DisplayBox? window
+            DisplayBox? window,
+            string plotStyle
         )
         {
+            if (plotStyle != null)
+            {
+                // The table of this plot: none where empty, else the named one; the layout's setup keeps its own.
+                settings.PlotWithPlotStyles = plotStyle.Length > 0;
+
+                if (plotStyle.Length > 0)
+                {
+                    settings.StyleSheet = plotStyle;
+                }
+            }
+
             if (window.HasValue)
             {
                 settings.Area = CadPlotArea.Window;
