@@ -275,51 +275,7 @@ namespace OpenCAD2D.Mcp
             string pattern,
             double scale,
             double angle
-        )
-        {
-            if (loops.Count == 0)
-            {
-                throw new ArgumentException("A hatch needs a boundary.");
-            }
-
-            Positive("The scale of a hatch", scale);
-            Finite("The angle of a hatch", angle);
-            string name = string.IsNullOrWhiteSpace(pattern) ? "ANSI31" : pattern.Trim().ToUpperInvariant();
-            CadHatchPattern found = name == "SOLID" ? null : CadPatternFile.FindBuiltIn(name);
-
-            if (name != "SOLID" && found == null)
-            {
-                throw new ArgumentException(
-                    "The pattern " + pattern + " is not in the built-in set " + CadPatternFile.BuiltInName + "."
-                );
-            }
-
-            var made = new DxfHatch();
-            made.SetHatchPattern(DxfHatchPatternType.PreDefined, name);
-
-            if (found != null)
-            {
-                made.PatternAngle = angle;
-                made.PatternScale = scale;
-                made.SetPatternDefinitions(found.Place(angle * 180.0 / Math.PI, scale, 0.0, 0.0));
-            }
-
-            for (int i = 0; i < loops.Count; i++)
-            {
-                DxfHatchLoopTypes type = i == 0 ? DxfHatchLoopTypes.External : DxfHatchLoopTypes.Default;
-
-                if (loops[i].Edges != null)
-                {
-                    made.AppendLoop(new DxfHatchLoop(type, loops[i].Edges));
-                }
-                else
-                {
-                    made.AppendLoop(type, loops[i].Points, loops[i].Bulges);
-                }
-            }
-
-            return made;
-        }
+        ) => CadHatchOutlines.Hatch(loops, pattern, scale, angle);
 
         /// <summary>An INSERT of a block by name, scaled and turned (radians). The block is the drawing's; the backend refuses a name it has not.</summary>
         public static DxfBlockReference Insert(string name, GeoPoint3 insert, double scale, double rotation)

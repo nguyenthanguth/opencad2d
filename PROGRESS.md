@@ -14,6 +14,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
 
 ## Open
 
+- HOLD (the maintainer, 2026-12-02 ~23:00): finish what is running (review, full check, merge), start NO new work until he has set up several Gemini accounts for parallel Gemini CLI runs (agy; agy-switcher on Windows needs a separate credential store per profile: Credential Manager entry gemini:antigravity is shared). Then resume: P7, P8, P5, P11, GeometryHelper placer, P1 preview finish; P12 guard last; release 2.4.0 after all.
 - PLAN H + N (the maintainer, 2026-12-02; reviewed against this list). H: help for people and for AI agents, instead of
   a .chm (decided: no .chm; AI clients cannot read it, Windows blocks a downloaded one, AutoCAD 2021 itself uses HTML
   help). N: .reports/opencad2d-mcp-feedback-v2.3.md (2.3.0 tested in Antigravity, --attach). Agents: coder H1 + H5,
@@ -82,7 +83,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
         the app's process (the app already renders: app_screenshot 4 s); the PNG bytes or the written file's path come
         back. Check: render_png attached on the generated drawing under 10 s, no GetDatabase call (a test counts the
         Remote operations used); pictures equal the file backend's on a small drawing.
-  - [ ] (P3 merged; P7 add_hatch(handles) running on remote/L3-hatch; P12 guard last) L3 No whole-drawing copy left: viewports and any handle read by handle (a Remote op that returns objects by
+  - [ ] (P3 merged; P7 MERGED (add_hatch by handle 53 s + failure -> 0.28-0.88 s); P12 guard last) L3 No whole-drawing copy left: viewports and any handle read by handle (a Remote op that returns objects by
         handle, viewports included); add_hatch(handles) builds the hatch in the app from those handles. Check: a test
         that fails when any MCP tool calls GetDatabase attached (except an explicit export of the whole drawing),
         add_hatch by handle on the generated drawing under 2 s.
@@ -103,7 +104,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
         the user has a command running, a tool that would type refuses with "The app is busy with a command of the
         user: ..." instead of cancelling it (check what RunFixed does today). Check: command_history after a run_plan,
         undo, redo, offset holds none of those lines; a tool call during the user's LINE leaves LINE running.
-  - [ ] E4 Memory: 17-21 GB working set for the 55 MB DWG. Measure on the generated drawing (40k blocks, 1M block
+  - [ ] (P11 perf/E4-undo 9d3eac80 done: per plain edit CPU 4-7 s -> 1.5-2 s, alloc 3-5 GB -> 0.2 GB, working set after 5 edits 12-14 GB -> 6 GB; price: undo/redo of a large drawing 1.5-2 s (no read-ahead); review running) E4 Memory: 17-21 GB working set for the 55 MB DWG. Measure on the generated drawing (40k blocks, 1M block
         entities) what holds the memory (display lists of every block definition built up front, tessellation,
         undo copies, the DXF text of GetDatabase); build block display lists lazily (only blocks inserted or shown).
         Check: working set before/after on the generated drawing, open time, regen time, pictures unchanged.

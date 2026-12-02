@@ -377,7 +377,7 @@ answers of [`CadMeasure` and `CadSpatial`](display.md#measuring-before-placing) 
 The [MCP server](mcp.md) attached to the app uses two more requests, which the library keeps to itself. `make` asks the app to
 make one edit of the core in one call, as `CadMake` does (the Properties palette's rows set on objects, the words of a text changed, the
 cells of a table filled, a layout's sheet, a layer renamed or deleted, a viewport's scale and frozen layers, an attribute set, a
-layer's or a style's being current, the handles of a layout): one undo step, or part of the one `UNDO Begin` opened. `feedSelection`
+layer's or a style's being current, the handles of a layout, a hatch of the objects of some handles): one undo step, or part of the one `UNDO Begin` opened. The kind `hatchFromHandles` (announced as the feature `hatchFromHandles`) takes `handles` of closed polylines, circles, whole ellipses, or lines, arcs, open polylines and elliptic arcs that join end to end into a closed outline, and `layout`, `pattern`, `scale`, `angle` (degrees), `layer`, `color` and `linetype`; it reads those objects in the app and nothing else of the drawing, and answers the handle of the hatch, which the MCP server's `add_hatch` gives the same from a file. An app that does not announce it is not asked: the server reads the objects itself. `feedSelection`
 answers the object prompt of the command running in the drawing with objects given by handle, as a pick does, so that a tool
 never has to find them by a point. A line holding only the Esc character sent as part of a `command` request ends the command
 running, as Esc does in the window.
