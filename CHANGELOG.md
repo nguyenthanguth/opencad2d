@@ -4,6 +4,13 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **NEW.** MCP `render_png` and `export_svg` take `plot_preview` (default false, the picture as before) and `plot_style`: the picture
+  of what a plot draws, with no layer whose plot is off and no viewport frame on one, the plot style table of the page setup (or
+  `plot_style`: `monochrome.ctb`, `grayscale.ctb`, another table, `none`) and white paper. A sheet whose viewport frames are on
+  Defpoints shows the frames by default and not with `plot_preview`, and a preview with `monochrome.ctb` has no coloured pixel.
+- **FIXED.** A plot leaves out the layers whose Plot is off, as AutoCAD's does: PLOT, EXPORTPDF, PUBLISH and the MCP `plot_pdf` drew
+  the line of a layer set to plot nothing, and a grey frame round every viewport placed on such a layer (Defpoints is the usual
+  one, to keep the frames off paper). A viewport on such a layer still shows its model space.
 - **NEW.** MCP `edit_viewport(handle, frame=, center=, scale=, freeze_layers=, thaw_layers=, locked=, layout=)` changes a viewport
   of a layout in place, in one undo step, as the Properties palette and the grips do: a frame `[20, 30, 120, 100]` given to a
   viewport 200 by 140 at 1:10 makes it 100 by 70 at 1:10 with the same view centre, where the only way was to erase the

@@ -53,5 +53,23 @@ namespace OpenCAD2D
         /// zoomed in on. Text of the same size draws more slowly, so a picture of a drawing of very many small texts takes longer.
         /// </summary>
         public bool EveryTextInLetters { get; set; }
+
+        /// <summary>
+        /// Gets or sets whether the picture shows what a plot draws: the layers whose Plot is off left out (Defpoints, and the
+        /// frame of a viewport on one, though the viewport still shows its model space), every colour through the plot style table
+        /// (<see cref="PlotStyle"/>), on white paper whatever <see cref="Background"/> is. False, the default, is the canvas's
+        /// picture, which draws every layer. A layout whose viewport frame is on Defpoints has the frame in the default picture
+        /// and not in the preview; a layer set to plot nothing is drawn by one and not by the other. The size, the part and the
+        /// level of detail are the canvas's either way (lines are the canvas's pixels, not the plotter's millimetres).
+        /// </summary>
+        public bool PlotPreview { get; set; }
+
+        /// <summary>
+        /// Gets or sets the plot style table a <see cref="PlotPreview"/> draws through, by its file name as
+        /// <c>monochrome.ctb</c> (read from the document's <see cref="CadDocument.PlotStyleFolder"/>); empty for none, the colours
+        /// of the objects; null, the default, for the table the page setup of the space has. It has no effect without
+        /// <see cref="PlotPreview"/>.
+        /// </summary>
+        public string PlotStyle { get; set; }
     }
 }

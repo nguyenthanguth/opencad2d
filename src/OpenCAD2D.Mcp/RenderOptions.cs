@@ -80,6 +80,8 @@ namespace OpenCAD2D.Mcp
                 Dpi = request.Dpi > 0.0 ? request.Dpi : 96.0,
                 Background = Ground(request.Background),
                 EveryTextInLetters = EveryText(request.Text),
+                PlotPreview = request.PlotPreview,
+                PlotStyle = request.PlotStyle,
             };
 
             if (request.Width == 0 && request.Height == 0 && request.Dpi <= 0.0)

@@ -29,6 +29,12 @@ namespace OpenCAD2D.Mcp
         private const string PlotStyleText =
             "The plot style table for this output only, as PLOT's plot style table: monochrome.ctb (every colour black), grayscale.ctb (every colour as the grey of its brightness), the name of another table of the drawing's plot style folder, or none (the objects' own colours). Lineweights are kept. The page setups and the drawing are not changed and there is nothing to undo; the layers keep their colours, and an object of a direct colour is plotted by the table as one of its layer is. Where left out the page setup's own table is used, as before. A name the drawing has not is refused, listing the names there are.";
 
+        private const string PlotPreviewText =
+            "True to draw what a plot draws instead of what the canvas does: no layer whose plot is off (Defpoints, a layer with plottable false) and no viewport frame on one, the colours through the plot style table of the page setup (or plot_style), on white paper. The size, the part and the lineweights stay the canvas's. False (the default) draws every layer, as before. Not with background dark.";
+
+        private const string PreviewStyleText =
+            "With plot_preview only: the plot style table to draw through, as plot_pdf's plot_style (monochrome.ctb, grayscale.ctb, another table of the drawing's plot style folder, or none); the page setup's own table where left out. A name the drawing has not is refused, listing the names there are.";
+
         [WritesFile]
         [McpServerTool(Name = "plot_pdf", ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = false)]
         [Description(
@@ -162,6 +168,39 @@ namespace OpenCAD2D.Mcp
                         + string.Join(", ", names)
                         + "."
                 );
+        }
+
+        /// <summary>
+        /// Checks what a picture of what a plot draws is asked for and gives its plot style table as <see cref="PlotStyleOf"/> does:
+        /// a plot style needs the preview, and the preview is on white paper, not the canvas's dark ground.
+        /// </summary>
+        private static string PreviewStyle(
+            IDrawingBackend drawing,
+            bool plotPreview,
+            string plotStyle,
+            string background
+        )
+        {
+            if (!plotPreview)
+            {
+                if (plotStyle != null)
+                {
+                    throw new ArgumentException(
+                        "plot_style is the table of a plot_preview: give plot_preview true to draw through it."
+                    );
+                }
+
+                return null;
+            }
+
+            if (background != null && !string.Equals(background, "white", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new ArgumentException(
+                    "plot_preview draws on white paper: leave background out or give white, not " + background + "."
+                );
+            }
+
+            return PlotStyleOf(drawing, plotStyle);
         }
 
         /// <summary>The most sheets one <c>publish_pdf</c> takes.</summary>
@@ -331,7 +370,7 @@ namespace OpenCAD2D.Mcp
         [WritesFile]
         [McpServerTool(Name = "export_svg", ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = false)]
         [Description(
-            "Draws a layout (or a part of it) to an SVG file, as the app's canvas draws it on a white ground (colour 7 black, as on paper) or, with background dark, on the canvas's own black ground with colour 7 white: vectors, text as text, at the canvas's level of detail (a text under 5 pixels high is a solid bar). Size and box as render_png; where no box is given, the view zoom_window or zoom_object set is drawn. An attached server draws the app's drawing as it stands, in its own process. Refused with --read-only."
+            "Draws a layout (or a part of it) to an SVG file, as the app's canvas draws it on a white ground (colour 7 black, as on paper) or, with background dark, on the canvas's own black ground with colour 7 white: vectors, text as text, at the canvas's level of detail (a text under 5 pixels high is a solid bar). Size, box, plot_preview and plot_style as render_png; where no box is given, the view zoom_window or zoom_object set is drawn. An attached server draws the app's drawing as it stands, in its own process. Refused with --read-only."
         )]
         public FileResult ExportSvg(
             [Description("The SVG file to write; .svg is added where there is no extension.")] string path,
@@ -348,12 +387,15 @@ namespace OpenCAD2D.Mcp
                 double dpi = 0.0,
             [Description(OverwriteText)] bool overwrite = false,
             [Description(BackgroundText)] string background = null,
-            [Description(TextText)] string text = null
+            [Description(TextText)] string text = null,
+            [Description(PlotPreviewText)] bool plot_preview = false,
+            [Description(PreviewStyleText)] string plot_style = null
         ) => _session.Run("export_svg", true, drawing =>
             {
                 double[] part = Normalised("box", box);
                 RenderOptions.Ground(background);
                 RenderOptions.EveryText(text);
+                string style = PreviewStyle(drawing, plot_preview, plot_style, background);
 
                 if (width < 0 || height < 0 || dpi < 0.0 || double.IsNaN(dpi))
                 {
@@ -372,6 +414,8 @@ namespace OpenCAD2D.Mcp
                     Dpi = dpi,
                     Background = background,
                     Text = text,
+                    PlotPreview = plot_preview,
+                    PlotStyle = style,
                 };
                 CadRender.WriteSvg(full, document, RenderOptions.Of(request));
                 return new FileResult

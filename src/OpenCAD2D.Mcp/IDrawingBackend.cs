@@ -139,6 +139,12 @@ namespace OpenCAD2D.Mcp
 
         /// <summary>Gets or sets the level of detail of small text, <c>canvas</c> or <c>full</c> (see <see cref="RenderOptions.EveryText"/>); null for canvas.</summary>
         public string Text { get; set; }
+
+        /// <summary>Gets or sets whether the picture is of what a plot draws (see <see cref="CadRenderOptions.PlotPreview"/>).</summary>
+        public bool PlotPreview { get; set; }
+
+        /// <summary>Gets or sets the plot style table of a preview, as the tools check it (<c>monochrome.ctb</c>, empty for none); null for the page setup's own.</summary>
+        public string PlotStyle { get; set; }
     }
 
     /// <summary>
