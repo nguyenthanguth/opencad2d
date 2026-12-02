@@ -462,7 +462,7 @@ namespace OpenCAD2D.Mcp
                     Layout = kind == "open" ? null : space,
                     Ms = times,
                     MedianMs = Math.Round(median, 2),
-                    Entities = kind == "open" ? 0 : drawing.Entities(space).Count,
+                    Entities = kind == "open" ? 0 : CountOf(drawing, space),
                     Note = note,
                 };
             });

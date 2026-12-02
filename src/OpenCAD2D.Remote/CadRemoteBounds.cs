@@ -3,20 +3,24 @@ using System;
 namespace OpenCAD2D.Remote
 {
     /// <summary>
-    /// The boxes of the entities of a drawing as the app draws them (<see cref="CadRemoteDocument.GetBounds"/>): a handle and four
+    /// The boxes of the entities of a drawing as the app draws them (<see cref="CadRemoteDocument.GetBounds(string)"/>): a handle and four
     /// numbers a row, kept as two arrays so that a drawing of 100 000 entities is two arrays and no 100 000 objects. A row is the
     /// box of one entity in the order the space is drawn; an entity that draws nothing has none.
     /// </summary>
     public sealed class CadRemoteBounds
     {
-        internal CadRemoteBounds(string[] handles, double[] boxes)
+        internal CadRemoteBounds(string[] handles, double[] boxes, int total = -1)
         {
             Handles = handles;
             Boxes = boxes;
+            Total = total < 0 ? handles.Length : total;
         }
 
         /// <summary>Gets the number of rows.</summary>
         public int Count => Handles.Length;
+
+        /// <summary>Gets the number of rows the whole space has, of which these are a page where <see cref="CadRemoteDocument.GetBounds(string, int, int)"/> asked for one; the same as <see cref="Count"/> otherwise.</summary>
+        public int Total { get; }
 
         /// <summary>Gets the handle of each row.</summary>
         public string[] Handles { get; }

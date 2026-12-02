@@ -135,6 +135,18 @@ namespace OpenCAD2D.Mcp
             return new BoxRows(table.Handles, table.Boxes);
         }
 
+        public BoxRows BoundsPage(string layout, int skip, int take)
+        {
+            CadBoundsTable table = CadSpatial.Bounds(Document, SpaceNamed(layout));
+            int first = Math.Min(skip, table.Count);
+            int count = Math.Min(take, table.Count - first);
+            return new BoxRows(
+                table.Handles.Skip(first).Take(count).ToArray(),
+                table.Boxes.Skip(4 * first).Take(4 * count).ToArray(),
+                table.Count
+            );
+        }
+
         public BoxRows BoundsOf(IReadOnlyList<string> handles)
         {
             CadBoundsTable table = CadSpatial.Bounds(Document, handles);
@@ -498,6 +510,21 @@ namespace OpenCAD2D.Mcp
 
         public void Move(IReadOnlyList<string> handles, double dx, double dy) =>
             Session.Editor.Move(Found(handles), new GeoVector2(dx, dy));
+
+        public IReadOnlyList<string> Copy(IReadOnlyList<string> handles, IReadOnlyList<GeoVector2> displacements)
+        {
+            var made = new List<string>();
+
+            // One undo step, however many displacements; a refusal takes the copies made before it back.
+            Group(() =>
+            {
+                foreach (GeoVector2 displacement in displacements)
+                {
+                    made.AddRange(Session.Editor.Copy(Found(handles), displacement).Select(e => e.Handle));
+                }
+            });
+            return made;
+        }
 
         public void Rotate(IReadOnlyList<string> handles, double x, double y, double radians) =>
             Session.Editor.Rotate(Found(handles), new GeoPoint2(x, y), radians);

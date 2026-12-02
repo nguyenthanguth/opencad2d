@@ -98,7 +98,7 @@ namespace OpenCAD2D.Mcp
                 }
 
                 EntityRef item = Found(drawing, handle);
-                double? area = EntityMeasure.Area(item.Entity);
+                double? area = CadEntityMeasure.Area(item.Entity);
 
                 if (!area.HasValue)
                 {
@@ -118,7 +118,7 @@ namespace OpenCAD2D.Mcp
                 return new AreaResult
                 {
                     Area = EntityDescriber.R(area.Value),
-                    Perimeter = EntityMeasure.Length(item.Entity) is double length ? EntityDescriber.R(length) : 0.0,
+                    Perimeter = CadEntityMeasure.Length(item.Entity) is double length ? EntityDescriber.R(length) : 0.0,
                     Of = item.Entity.DxfName,
                 };
             });
@@ -137,7 +137,7 @@ namespace OpenCAD2D.Mcp
             _session.Run("measure_length", false, drawing =>
             {
                 EntityRef item = Found(drawing, handle);
-                double? length = EntityMeasure.Length(item.Entity);
+                double? length = CadEntityMeasure.Length(item.Entity);
 
                 if (!length.HasValue)
                 {

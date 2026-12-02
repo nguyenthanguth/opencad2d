@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using GeometryHelper.Geometry;
+using OpenCAD2D.Remote;
 
 namespace OpenCAD2D.Mcp
 {
@@ -45,6 +46,12 @@ namespace OpenCAD2D.Mcp
 
         /// <summary>The objects of the handles the drawing has, in the order given; a handle it has not is left out.</summary>
         IReadOnlyList<EntityRef> FindAll(IReadOnlyList<string> handles);
+
+        /// <summary>
+        /// Finds the entities of a layout that pass the filters of the request, counted, grouped and one page of them: the app does it
+        /// in the app, a drawing file in this process, both by <see cref="CadEntityQuery"/>, so the answers are the same.
+        /// </summary>
+        CadRemoteFindResult Find(CadRemoteFindRequest request);
 
         /// <summary>What the Properties palette shows for the entities of the handles, as if they were selected.</summary>
         PaletteView Properties(IReadOnlyList<string> handles);

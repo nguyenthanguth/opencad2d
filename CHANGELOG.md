@@ -4,6 +4,29 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Moving, recolouring or otherwise editing an INSERT of a large drawing no longer re-reads the whole BLOCKS section: after the
+  first INSERT edit of a session the save for undo takes under a second where it took 3 to 7 s on a drawing of 50 000 blocks
+  (GeometryHelper at 04b967a2). The first INSERT edit after opening, undo or redo, and an edit of a layer, still read the blocks once.
+
+- **NEW.** Remote: entities are found, counted, grouped and paged in the app. `drawing.Find(request)` (the request `find`, announced as
+  the feature `find`) takes a `CadRemoteFindRequest`: the filters of the MCP query tools (`Kinds`, `Layers`, `Colors`, `Linetypes`, a `Box`,
+  `Handles`, `Like` with `Match`), `Rows` as `entities`, `texts` or `dimensions` (with `Styles`, `Contains`, `Types`), `GroupBy` kind,
+  layer, block or color, `Measure` length or area, and a page (`Skip`, `Take` up to 500) with the page's objects (the blocks of an
+  INSERT left out) and boxes if asked; it answers a `CadRemoteFindResult` with the number of rows that passed, the groups in order of key,
+  the page and the extents of the layout. The answer is as long for a drawing of 4 000 blocks as for one of 2 000. The rules are in the
+  new `CadEntityQuery`, which the MCP server's file backend runs too. `drawing.GetBounds(layout, skip, take)` reads one page of the
+  boxes of a layout, with `CadRemoteBounds.Total`; an older app that sends every row has the page cut by the call.
+- **FIXED.** MCP, attached to an app: `info`, `count_entities`, `aggregate`, `query_entities`, `get_texts`, `get_dimensions`, `select`,
+  `select_similar`, the counts of `snapshot`, `reset` and `timings` and the `bounds` page no longer ask the app for every entity of the
+  layout with every block they insert. On a drawing with about 10 000 entities in model space and nearly a million in its blocks they
+  failed after a minute with an out-of-memory answer (`bounds` page 5 took 15 seconds); they now answer in 10 to 190 milliseconds with
+  a reply of 834 to 3 258 bytes for a page of 5, once the app has drawn the layout (the first call that needs the boxes builds the
+  display list: 12 seconds on a headless app, done already by the app's window), and the app's window is not held while they do.
+  Against an app of an older version they work as before, by the same rules.
+- **FIXED.** Text Style (`STYLE`, Home › Annotation slide-out and Annotate › Text launcher), Dimension Style (`DIMSTYLE`, Home › Annotation slide-out and Annotate › Dimensions launcher), Point Style (`PTYPE`, Home › Utilities slide-out), Set Base Point (`BASE`, Home › Block and Insert › Block Definition slide-outs) and Match Properties (`MATCHPROP`, Home › Properties) now run transparently while a command waits at a non-text prompt (resuming the running command with its prompt and gathered selection intact), and start their command normally when idle, matching AutoCAD 2021's macros.
+
+- **FIXED.** `'UNITS` typed during a running command and Application menu › Drawing Utilities › Units now open the Drawing Units dialog over the running command when a window is attached and resume the command afterwards, while scripts, AutoLISP, program calls (Remote, MCP, tools) and hosts with no Units dialog keep `-UNITS`'s typed prompts.
+
 - **FIXED.** If Windows ends the session (logoff, shutdown or restart) — or the app or a drawing being published is closed programmatically — while a sheet set publish to PDF is running, OpenCAD2D now asks (after any "Save changes?" prompt) whether to wait for the publish to finish, cancel it, or keep open, instead of closing mid-publish. New public members: `CadPublishExitChoice`, `CadPublishInProgress`, `MainViewModel.AskPublishInProgress`, `CadQuestionWindow.AskPublishInProgress` and `CadQuestionWindow.ForPublishInProgress`.
 
 - **FIXED.** When `settings.json` could not be opened at startup (for example held by another program) and `GlobalSettings.Save` leaves the file alone so defaults do not overwrite it, the app now tells the user once per session on the command line that the settings were not saved instead of skipping silently. New public members: `GlobalSettings.UnreadPath`, `GlobalSettings.LastSaveSkipped` and `GlobalSettings.SaveSkipped`.
@@ -38,6 +61,7 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 - **FIXED.** The picture of an OLE frame is read out of the frame once, where it was read again for every INSERT of a block that
   holds the frame and by every display builder: the first display of the drawing above takes 9.1 to 10.1 s where it took 11.3
   to 13.1 s, and a whole redraw after a layer's colour changed no longer reads them again.
+
 - **NEW.** MCP `render_png` and `export_svg` take `plot_preview` (default false, the picture as before) and `plot_style`: the picture
   of what a plot draws, with no layer whose plot is off and no viewport frame on one, the plot style table of the page setup (or
   `plot_style`: `monochrome.ctb`, `grayscale.ctb`, another table, `none`) and white paper. A sheet whose viewport frames are on
@@ -88,8 +112,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   the first words of the protocol, and `CadApplication.Features` gives them as a read-only list of words, empty for an app of an
   older version that sends none. A program or the MCP server that wants a newer operation looks for its word and uses the older
   requests where it is not there; the protocol stays at version 1, so an old client and a new app, or a new client and an old app,
-  go on working for what they share. The operations that follow add their words. The MCP server keeps the list on its
-  session.
+  go on working for what they share. The words so far are `objectsShallow` and `block` (below) and `ignoreSelection` (the flag of
+  the `command` request below); the operations that follow add theirs. The MCP server keeps the list on its session.
 - **NEW.** Remote: objects and blocks are read without the blocks they place. `drawing.GetObjectsByHandle(handles)` (the request
   `objectsShallow`, 500 handles to a request, the call asks as many as the handles need) reads objects by handle with each named
   block an INSERT places held to its attribute definitions, and reads a viewport as any other object; the answer for one INSERT is
@@ -136,6 +160,23 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   version, or a host that cannot draw, is asked for the copy as before, and a copy too large for the pipe now ends with "This app is
   older than the MCP server: update OpenCAD2D to use this tool on a large drawing." The app's window does not answer for as long as the
   app takes to draw. `timings` in an app times `regen` and `render` in the app, the request and the picture not in the time.
+- **FIXED.** MCP: `copy` works on a drawing attached to the app, where it failed with `The command did not take the objects.
+  The command line said: Command: COPY | 1 found | ...` whether it was given one handle or three. The typed COPY took the object the
+  user had selected in the app (PICKFIRST) as its objects, waited at the base point and refused the handles; with `COPYMODE` 1 it
+  also ended before its last Enter. `copy` no longer types COPY: it makes the copies with the drawing's own edit, one undo step for
+  all the displacements, writes nothing on the command line, leaves the user's selection selected, and gives the handles of the
+  copies (those of the first displacement first). `COPYMODE` does not apply to it; the tool says so. It is the same on a file.
+  The tools whose command takes the objects selected before it (`mirror`, `explode`, `join`, `stretch`, `trim` and `extend` in
+  Standard mode, the arrays, `set_draw_order`) had the same fault with something selected in the app: `stretch` moved the user's
+  object whole and ended before its window, `trim` and `extend` took it as the cutting or boundary edges. Every command a tool types
+  now starts with no selection implied and leaves the selection as it was. With an app of an older version, which cannot be asked
+  that, those tools refuse while something is selected (`Deselect the objects selected in the app (Esc), or update the app.`);
+  `offset`, `fillet`, `chamfer`, `break_at` and `lengthen` never took the selection and are typed as before. `copy` also works
+  on a viewport and on an object of a layout that is not the one shown.
+- **NEW.** Remote: `drawing.Copy(objects, displacements)` copies objects once for each displacement in one commit (one undo step,
+  `REMOTE`) and gives the copies, those of the first displacement first. The `command` request takes `ignoreSelection: true`, which
+  starts the command typed with none of the user's selection implied and leaves that selection as it was; the app announces it as
+  the feature `ignoreSelection`.
 - **FIXED.** A copy while another program holds the Windows clipboard says so, where it used to be given up without a word
   (CUTCLIP even erased the objects). Copy in the text window (F2), Copy and Copy History of the command line menu, Copy Full File Path and Copy Hyperlink of the shortcut menus, Copy
   MCP Config (MCPCONFIG) and Copy of the character map try again 5 times, 20 ms apart (under a quarter of a second), and where the

@@ -54,6 +54,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
         white; default false keeps today's picture. Check: a viewport frame on Defpoints is in the picture without it
         and not with it; a monochrome preview has no coloured pixel.
   - [ ] (found by N, GeometryHelper writer) add_layer "Defpoints" with plot on writes no group 290 = 0; AutoCAD 2021 discards such a DXF ("Invalid AcDbLayerTableRecord plot flag for DEFPOINTS"): the writer (and the layer table) must keep Defpoints' plot flag off.
+  - [ ] Flaky under load: DisplaySpeed20Tests.ARegenOfLinesOnThreeLayersInTurn_TakesAboutAsLongAsOfLinesOnOne fails on main too at ~70 % CPU (limit 0.08-0.10 s against 0.09-0.12 s runs); make it compare ratios or move it into the Timing trait.
   - Not taken: the block library (the maintainer: later); a .ctb editor.
 - PLAN L + E (the maintainer, 2026-12-02: .reports/opencad2d-mcp-feedback-v2.3-large-dwg.md and -editing-ux.md; a user's
   55 MB DWG, 10 699 model entities, 367 layers, 40 670 blocks holding 961 305 entities, MCP --attach). Root cause found
@@ -73,7 +74,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
         with its replacement; numbers on a generated 10k + 40k-block drawing before any code.
   - [x] (MERGED: spec package P1, remote/L-features: hello features, CadApplication.Features, McpSession.HasFeature, tests/Shared/BigDrawing.cs) L-P1 groundwork.
   - [x] (MERGED remote/L3-objects 464601b2: review fixed (anonymous/dynamic, stub commit refused, dynamic Width kept); real DWG get_entity 0.02-0.42 s, get_block 0.04-0.74 s a page) L-P3 objectsShallow, commit.shallow, paged block op (spec 3.3).
-  - [ ] (running, remote/L1-find = spec package P4) L1 Queries in the app: info, count_entities, query_entities, get_texts, get_dimensions, bounds filter, count and
+  - [x] (MERGED b5512a7d: remote/L1-find 403396ae done, full check green but one font test under load; real DWG info/count/query/get_texts/get_dimensions OOM -> 0.01-0.19 s warm (first call 17 s cold = display list); review fit to merge, 7 small fixes being made) L1 Queries in the app: info, count_entities, query_entities, get_texts, get_dimensions, bounds filter, count and
         page in OpenCAD2D.exe; only the page crosses the pipe; bounds computes only the page (or uses the display
         list's boxes). Check: on the generated drawing attached, each answers in under 2 s with page_size 5 and the
         message stays small (a test asserts the bytes); results equal the file backend's on a small drawing.
@@ -81,13 +82,13 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
         the app's process (the app already renders: app_screenshot 4 s); the PNG bytes or the written file's path come
         back. Check: render_png attached on the generated drawing under 10 s, no GetDatabase call (a test counts the
         Remote operations used); pictures equal the file backend's on a small drawing.
-  - [ ] L3 No whole-drawing copy left: viewports and any handle read by handle (a Remote op that returns objects by
+  - [ ] (P3 merged; P7 add_hatch(handles) running on remote/L3-hatch; P12 guard last) L3 No whole-drawing copy left: viewports and any handle read by handle (a Remote op that returns objects by
         handle, viewports included); add_hatch(handles) builds the hatch in the app from those handles. Check: a test
         that fails when any MCP tool calls GetDatabase attached (except an explicit export of the whole drawing),
         add_hatch by handle on the generated drawing under 2 s.
-  - [ ] L4 list_blocks and list_layers take page, page_size, filter (wildcard on the name), sort ("name" | "entities"),
+  - [ ] (running, mcp/L4-lists = spec package P8) L4 list_blocks and list_layers take page, page_size, filter (wildcard on the name), sort ("name" | "entities"),
         and say the total. Check: 40 670 blocks listed 50 at a time; filter "1F*"; sort stable with a full tie-break.
-  - [ ] (fix/E1-copy 1a0ff68b done, full check green; copy 12.0 s -> 0.96 s on the real DWG; review fixed 705b3eb7 (stretch/trim/extend ignore the user's selection, viewport copy, old-app refusal by usesSelection); waits for P3 to merge, then one feature mechanism + full check) E1 copy attached fails ("The command did not take the objects... Copy mode = Multiple", "1 found" for 3
+  - [x] (MERGED f5ac0aff: fix/E1-copy, copy 12.0 s -> 0.96 s on the real DWG; stretch/trim/extend ignore the user's selection) E1 copy attached fails ("The command did not take the objects... Copy mode = Multiple", "1 found" for 3
         handles): fix the tool (prefer the Remote edit API, as move/rotate/scale, over typing COPY). Check: copy of 1
         and 3 handles attached and on a file, with COPYMODE 0 and 1; one undo step. (Candidate for 2.4.0.)
   - [ ] (found by P2, for P5) the trim and extend tools cannot work in TRIMEXTENDMODE 0 (Standard): the command asks its edges first and the tool's first point is taken as an edge ("changed nothing"); type mOde Quick or an Enter for edges.
@@ -97,7 +98,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
         rebuild, extents, spatial index, undo snapshot, the pipe); make an edit of a few objects update only what
         changed. Check: timings before/after per tool on the generated drawing (target: each under 1 s), results
         unchanged, the existing speed tests green.
-  - [ ] E3 No typing on the user's command line for the tool's own steps: run_plan's group (UNDO BEgin/End), undo,
+  - [ ] (running, remote/E3-undo = spec package P5, with trim/extend Standard mode) E3 No typing on the user's command line for the tool's own steps: run_plan's group (UNDO BEgin/End), undo,
         redo, offset and copy go through Remote operations that do not echo on the command line or the history; while
         the user has a command running, a tool that would type refuses with "The app is busy with a command of the
         user: ..." instead of cancelling it (check what RunFixed does today). Check: command_history after a run_plan,
@@ -114,7 +115,8 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
   maintainer pastes into Antigravity; Gemini commits on its branch only and writes .reports/gemini/<task>/HANDBACK.md
   last; the lead watches for it, reviews, merges main in, runs the full check and merges (fixes asked in REVIEW.md).
   - [x] (MERGED, Gemini 4adc44cb, lead review, full check green; one timing test green alone) gemini/mleader-esc: MLEADER Esc at the landing prompt leaves a style-only undo step (U1 leftover).
-  - [ ] (Gemini done c986008f; review running) gemini/transparent-settings: STYLE, DIMSTYLE, PTYPE, BASE, MATCHPROP buttons transparent as AutoCAD's macros (U1 L4); 'UNITS shows the Units dialog over the running command.
+  - [ ] (Gemini 4ba86020; review: ribbon Recover still grey (CanExecute), catch-all, notify parity; sent back in REVIEW.md; round 2 7a3e0875 done, full check running) gemini/no-drawing-commands: RECOVER, DRAWINGRECOVERY, NEWSHEETSET, OPENSHEETSET with no drawing open (U6 follow-up).
+  - [x] (Gemini c986008f; review: core sound, but 2 doc lines deleted by mistake, 'UNITS over Remote opens a modal dialog; sent back in REVIEW.md; round 2 fad9e8bf, full check green but DisplaySpeed20 (flaky on main too under load); MERGED) gemini/transparent-settings: STYLE, DIMSTYLE, PTYPE, BASE, MATCHPROP buttons transparent as AutoCAD's macros (U1 L4); 'UNITS shows the Units dialog over the running command.
   - [x] (Gemini bb4fb9de; review: PyStubs count, Cancel deletes a finished PDF, docs claim unreachable paths; sent back in REVIEW.md; round 2 1b9d77c6, full check green; MERGED) gemini/exit-publish: closing the app during a background PUBLISH (V12); a skipped settings save told to the user (V8).
   - [x] (Gemini 2ed2bb7e; review: fit to merge; lead narrowed the refresh + wording; full check green but 2 timing tests under load (DisplaySpeed20 passes and fails alone at 69% CPU, branch touches no regen code); MERGED) gemini/sysvdlg-leftovers: V7/V10 leftovers: IMAGEFRAME/XCLIPFRAME/WIPEOUTFRAME not live in SYSVDLG; angle/point box rounded; old STA window tests not closed.
   - [x] (Gemini ee1e33cf; review: Properties launcher, Insert Reference launcher and SYSVDLG cancel in AutoCAD (acad.CUIX); idle case lost the command echo; sent back in REVIEW.md; round 2 70950ec7, full check green; MERGED) gemini/transparent-buttons: Pan, ID Point, Quick Calculator (and the audit of other buttons) no longer cancel the running command (U1 M1).

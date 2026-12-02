@@ -311,6 +311,54 @@ MCP server does so itself (see [MCP](mcp.md)). The edit calls (`Move`, `Copy`, `
 the objects with their blocks, as before; the MCP server asks the app, in its commit, to leave them out (the commit's `shallow`
 member, taken by an app that announces `objectsShallow`).
 
+## Finding entities in the app
+
+`drawing.GetObjects(filter)` and the MCP server's query tools used to read every entity of a layout, and with them every block the
+INSERTs place, to count or filter them in the caller; on a drawing whose model space holds about 10 000 entities that insert blocks
+of a million, the answer was most of the drawing, over the channel's 512 MiB, and the app's window was frozen while it was built.
+`drawing.Find(request)` (the request `find`) does the filtering, counting, grouping and paging in the app and sends only the numbers
+and one page:
+
+```csharp
+CadRemoteFindResult found = drawing.Find(new CadRemoteFindRequest
+{
+    Layout = "Sheet1",            // null is model space
+    Kinds = new[] { "LINE", "CIRCLE" },
+    GroupBy = "layer",            // kind, layer, block or color; null for no groups
+    Skip = 0,
+    Take = 5,                     // 0 to 500; 0 gives the counts alone
+    WithObjects = true,           // the page's objects, as GetObjectsByHandle reads them
+    WithBoxes = true,             // the box each takes as drawn
+});
+// found.Total rows passed; found.Groups has the count of each layer; found.Rows is the page.
+```
+
+A request narrows by `Kinds` (DXF names), `Layers`, `Colors` (the colour each entity is drawn in: a by-layer entity has its layer's),
+`Linetypes` and a `Box` (what is drawn inside or across it, the box each entity takes as drawn grown by a thousandth of a
+millimetre), each left null to let everything through, and `Handles` to look at those entities only. `Rows` says what a row is:
+`entities` (the default), `texts` (a row for each TEXT, MTEXT and multileader text, and for each attribute of an INSERT; `Styles` and
+`Contains` keep some of them, and `CadRemoteFindRow.RowIndex` says which of its entity's rows it is) or `dimensions` (`Types` and
+`Styles` keep some). `GroupBy` counts the rows by `kind`, `layer`, `block` (the name each INSERT places) or `color`, in order of key,
+and `Measure` (`length` or `area`) adds up the groups' lengths or areas: each group gives its count, how many rows had no such
+measure, and the sum, least and greatest. `Like` (the handle of an entity) with `Match` keeps the rows that are the same as it in
+kind, layer, colour, linetype, text style or block, in the layout the entity is in; `Selectable` leaves out a layout's own viewport
+as selecting everything does; `WithExtents` adds the box everything of the layout takes as drawn. The app answers at most 10 000 groups,
+and a request for more is refused in words that say to narrow it.
+
+The answer is as long for a drawing of 2 000 blocks as for one of 4 000, and no longer for one of 10 000 entities in model space and
+nearly a million in blocks: the MCP tools asked for 5 rows of it (`info`, `count_entities`, `query_entities` of INSERTs, `get_texts`,
+`get_dimensions`) answered in 10 to 190 milliseconds with 834 to 3 258 bytes. The rules (which entity passes, what a text row is, how a group is keyed and
+ordered) are written once, in `CadEntityQuery`, which the MCP server's file backend runs as well, so a file and an app give the same
+answer. The boxes are the display list's, which the app has built for a layout it has drawn; asked of a layout it has not drawn, the app
+builds it first, which on a headless app and a drawing of 2.3 million display items is 12 seconds once (the index over it is half a second).
+
+`drawing.GetBounds(layout, skip, take)` gives one page of the rows `GetBounds(layout)` gives, in the same order, with
+`CadRemoteBounds.Total` the number of rows the layout has; the app cuts the page, so a page of five rows is a few hundred bytes whatever the layout holds.
+An older app ignores `skip` and `take` and answers every row, with no `total`: the call sees that and cuts the page itself, so the result is the same.
+
+The word is `find` in `app.Features`; an older app refuses the request, and the MCP server's tools then read the layout the way
+they did and run the same rules on it, adding to a failure for the size of the answer that the app is older than the server.
+
 ## Measuring before placing
 
 `drawing.Measure(entity)` asks the app what an object would take once added, without adding it, as a `CadRemoteMeasurement`: `Box`
@@ -333,6 +381,12 @@ layer's or a style's being current, the handles of a layout): one undo step, or 
 answers the object prompt of the command running in the drawing with objects given by handle, as a pick does, so that a tool
 never has to find them by a point. A line holding only the Esc character sent as part of a `command` request ends the command
 running, as Esc does in the window.
+
+A command started by typing takes the objects the user has selected (PICKFIRST) as its own before it asks for any: `COPY` with a line
+selected writes `1 found` and waits at the base point. A `command` request with `ignoreSelection: true` starts the command with no
+selection implied, as with PICKFIRST 0, so that it asks `Select objects:` and a program answers it with `feedSelection`; the user's
+selection and its grips are left as they were, also when the command ends. An app that announces the feature `ignoreSelection`
+(see [What the app can do](#what-the-app-can-do)) takes the flag; an older app ignores it.
 
 ## Layers and layouts
 
@@ -431,6 +485,7 @@ A program can move, copy, turn, scale, mirror and offset objects as the app's ow
 DxfLine line = (DxfLine)drawing.GetObject("2F");
 IReadOnlyList<DxfLine> moved = drawing.Move(new[] { line }, new GeoVector2(10, 5));        // MOVE: (10, 5) to (110, 5)
 IReadOnlyList<DxfLine> copies = drawing.Copy(new[] { line }, new GeoVector2(0, 50));       // COPY: new objects, new handles
+IReadOnlyList<DxfLine> rows = drawing.Copy(new[] { line }, new[] { new GeoVector2(0, 50), new GeoVector2(0, 100) }); // two copies, one step
 drawing.Rotate(copies, new GeoPoint2(0, 0), Math.PI / 2.0);                                // ROTATE, radians
 drawing.Scale(copies, new GeoPoint2(0, 0), 2.0);                                           // SCALE
 IReadOnlyList<DxfLine> mirrored = drawing.Mirror(copies, new GeoPoint2(0, 0), new GeoPoint2(0, 10)); // MIRROR, sources kept
@@ -445,7 +500,10 @@ IReadOnlyList<DxfCurve> offsets = drawing.Offset(line, 5.0, new GeoPoint2(50, 10
   of another drawing or one still queued by `Insert` is an `ArgumentException`), and the return is fresh copies as the app has
   them after the edit: the same handles for `Move`, `Rotate`, `Scale` and `Mirror(..., eraseSource: true)`, new handles for
   `Copy`, `Mirror` with the sources kept and `Offset`, each of its own type (`DxfLine`, not `DxfEntity`). An empty list is no
-  request.
+  request. `Copy` with a list of displacements makes the copies of the first displacement, in the order of the objects given, then
+  those of the second, and so on: three lines and two displacements give six copies, in one commit and one undo step, with one
+  `transform` operation of `how: "copy"` for each displacement. It writes nothing on the command line and does not touch what the
+  user has selected, which a typed COPY would take (see `ignoreSelection` below). No displacements make no copy and send nothing.
 - **The same meaning as in the app.** The numbers and the refusals are those of [`CadEditor`](plugins.md#the-editor-edits): an
   object erased since it was read, inside a block, on a locked layer (`The object 2F is on the locked layer Steel.`) or
   whose owner allows only moving (`This line belongs to the model and can only be moved.`) is refused with these words in
@@ -643,9 +701,10 @@ keeps the list for the app it is attached to, so that a tool can use a newer req
 it has not; where the earlier request cannot do what a large drawing asks, the tool says that the app is older than the server and
 that updating OpenCAD2D lets the tool work on that drawing. The words themselves are named here as each ability is documented;
 the first app to announce one is the one that has the operation. The words so far are `objectsShallow` and `block`, which
-[Objects and blocks without their blocks](#objects-and-blocks-without-their-blocks) describes, and, for
+[Objects and blocks without their blocks](#objects-and-blocks-without-their-blocks) describes, and `find`, which [Finding entities in the app](#finding-entities-in-the-app) describes, and, for
 [pictures, plots and copies](#pictures-plots-and-copies-the-app-makes), `renderPng`, `plotPdf`, `publishPdf`, `exportSvg`,
-`saveCopy`, `audit`, `timings`, `exportPath` and `plotStyle`.
+`saveCopy`, `audit`, `timings`, `exportPath` and `plotStyle`, and `ignoreSelection`, the flag of a `command` request described under
+[Edits for the MCP server](#edits-for-the-mcp-server).
 
 ## Errors
 

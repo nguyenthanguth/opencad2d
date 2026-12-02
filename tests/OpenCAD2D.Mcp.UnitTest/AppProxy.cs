@@ -24,17 +24,19 @@ namespace OpenCAD2D.Mcp.UnitTest
         private readonly Dictionary<string, string> _failing = new Dictionary<string, string>(StringComparer.Ordinal);
         private readonly string _target;
         private readonly bool _strip;
+        private readonly bool _olderBounds;
         private readonly string _name;
         private readonly CancellationTokenSource _stop = new CancellationTokenSource();
         private readonly Thread _accept;
         private readonly List<NamedPipeServerStream> _open = new List<NamedPipeServerStream>();
 
-        private AppProxy(string folder, string target, string name, bool strip)
+        private AppProxy(string folder, string target, string name, bool strip, bool olderBounds)
         {
             Folder = folder;
             _target = target;
             _name = name;
             _strip = strip;
+            _olderBounds = olderBounds;
             _accept = new Thread(Accept) { IsBackground = true };
             _accept.Start();
         }
@@ -45,7 +47,8 @@ namespace OpenCAD2D.Mcp.UnitTest
         /// <summary>Starts a proxy in front of a test app.</summary>
         /// <param name="app">The test app.</param>
         /// <param name="stripFeatures">Whether the hello answer loses its <c>features</c>, as an older app's has none.</param>
-        public static AppProxy Start(TestApp app, bool stripFeatures = false)
+        /// <param name="olderBounds">Whether <c>bounds</c> is asked as an app of an older version answers it: the request loses its <c>skip</c> and <c>take</c> and the answer has every row and no <c>total</c>.</param>
+        public static AppProxy Start(TestApp app, bool stripFeatures = false, bool olderBounds = false)
         {
             string file = Directory.GetFiles(app.Folder, "*.json").Single();
             JsonObject instance = JsonNode.Parse(File.ReadAllText(file, Encoding.UTF8)).AsObject();
@@ -58,7 +61,7 @@ namespace OpenCAD2D.Mcp.UnitTest
                 instance.ToJsonString(),
                 new UTF8Encoding(false)
             );
-            return new AppProxy(folder, target, name, stripFeatures);
+            return new AppProxy(folder, target, name, stripFeatures, olderBounds);
         }
 
         /// <summary>Makes the app's answer to an op an error with a message, as an app that could not do it says.</summary>
@@ -148,6 +151,14 @@ namespace OpenCAD2D.Mcp.UnitTest
                             _failing.TryGetValue(op, out message);
                         }
 
+                        if (_olderBounds && op == "bounds")
+                        {
+                            JsonObject older = JsonNode.Parse(request).AsObject();
+                            older.Remove("skip");
+                            older.Remove("take");
+                            request = Encoding.UTF8.GetBytes(older.ToJsonString());
+                        }
+
                         byte[] answer;
 
                         if (message != null)
@@ -169,6 +180,13 @@ namespace OpenCAD2D.Mcp.UnitTest
                             if (answer == null)
                             {
                                 return;
+                            }
+
+                            if (_olderBounds && op == "bounds")
+                            {
+                                JsonObject all = JsonNode.Parse(answer).AsObject();
+                                all.Remove("total");
+                                answer = Encoding.UTF8.GetBytes(all.ToJsonString());
                             }
 
                             if (_strip && op == "hello")

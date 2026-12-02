@@ -313,6 +313,8 @@ namespace OpenCAD2D
                     return ObjectsShallow(Find(request), request.GetArray("handles"));
                 case RemoteOps.Block:
                     return BlockPage(Find(request), request);
+                case RemoteOps.Find:
+                    return FindRows(Find(request), request);
                 case RemoteOps.RenderPng:
                     return RenderPng(Find(request), request);
                 case RemoteOps.PlotPdf:
@@ -530,6 +532,9 @@ namespace OpenCAD2D
             // a word typed with no command running starts one.
             bool strict = request.GetBool("strict");
             bool continuing = request.GetBool("continuing");
+
+            // A client that picks the command's objects itself (the MCP server) asks that the user's selection is not taken as them.
+            bool ignoreSelection = request.GetBool("ignoreSelection");
             int skipped = 0;
 
             Dispatch(() =>
@@ -581,6 +586,15 @@ namespace OpenCAD2D
                         // What a program types answers the command as a script's lines do: Recent Input does not keep it.
                         session.FeedForProgram(() =>
                         {
+                            if (ignoreSelection)
+                            {
+                                return session.WithoutPreSelection(() =>
+                                {
+                                    _host.Type(document, line);
+                                    return true;
+                                });
+                            }
+
                             _host.Type(document, line);
                             return true;
                         });

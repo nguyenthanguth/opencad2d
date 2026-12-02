@@ -22,10 +22,18 @@ namespace OpenCAD2D.Mcp
             Document = document ?? throw new ArgumentNullException(nameof(document));
             Shallow = document.AppAnnounces("objectsShallow");
             Document.ShallowAnswers = Shallow;
+            IgnoresSelection = document.AppAnnounces("ignoreSelection");
         }
 
         /// <summary>Gets the drawing of the app.</summary>
         public CadRemoteDocument Document { get; }
+
+        /// <summary>
+        /// Gets whether the app starts a typed command with none of the user's selection implied (<c>ignoreSelection</c>). An app of
+        /// an older version takes the selection as the command's objects, so a tool that types a command which takes it is refused
+        /// while something is selected.
+        /// </summary>
+        private bool IgnoresSelection { get; }
 
         /// <summary>
         /// Gets whether the app reads objects with the blocks they place left out (<c>objectsShallow</c>): then the answer of an INSERT
@@ -215,6 +223,12 @@ namespace OpenCAD2D.Mcp
             return new BoxRows(table.Handles, table.Boxes);
         }
 
+        public BoxRows BoundsPage(string layout, int skip, int take)
+        {
+            CadRemoteBounds table = Document.GetBounds(Layout(layout), skip, take);
+            return new BoxRows(table.Handles, table.Boxes, table.Total);
+        }
+
         public BoxRows BoundsOf(IReadOnlyList<string> handles)
         {
             CadRemoteBounds table = Document.GetBoundsOf(handles);
@@ -398,6 +412,10 @@ namespace OpenCAD2D.Mcp
 
         public void Move(IReadOnlyList<string> handles, double dx, double dy) =>
             Document.Move(Found(handles), new GeoVector2(dx, dy));
+
+        // From the handles alone: nothing is read first, so a viewport, which the app does not hand out, is copied too.
+        public IReadOnlyList<string> Copy(IReadOnlyList<string> handles, IReadOnlyList<GeoVector2> displacements) =>
+            Document.CopyHandles(handles, displacements);
 
         public void Rotate(IReadOnlyList<string> handles, double x, double y, double radians) =>
             Document.Rotate(Found(handles), new GeoPoint2(x, y), radians);

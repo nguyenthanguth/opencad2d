@@ -11,7 +11,7 @@ namespace OpenCAD2D.Remote
         private const int MostAtATime = 500;
 
         /// <summary>
-        /// Gets whether an edit call (<see cref="Move{T}"/>, <see cref="Copy{T}"/>, <see cref="Offset"/>...) asks the app to give the
+        /// Gets whether an edit call (<see cref="Move{T}"/>, <see cref="Copy{T}(IEnumerable{T}, GeometryHelper.Geometry.GeoVector2)"/>, <see cref="Offset"/>...) asks the app to give the
         /// objects it returns without the blocks of an INSERT, as <see cref="GetObjectsByHandle"/> reads them. Off, as the earlier
         /// versions answered. Only an app that announces <c>objectsShallow</c> in <see cref="CadApplication.Features"/> takes it.
         /// </summary>

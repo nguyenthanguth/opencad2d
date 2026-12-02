@@ -531,7 +531,7 @@ namespace OpenCAD2D.Wpf
                             "Units",
                             IconSetup,
                             "The units of length and angle and their precision (UNITS)",
-                            Start("UNITS"),
+                            () => _model.StartButtonCommand("UNITS"),
                             open
                         ),
                         Entry(

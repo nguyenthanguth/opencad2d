@@ -71287,6 +71287,9 @@
             <summary>
             The placing of the INSERTs, with the layer table and the blocks of the file read once, and the layers of the
             entities of the drawing the reader reads, in their order, as the reader has met them when it places the INSERTs.
+            Where the blocks were read for a placing before and no record of the BLOCKS section has been written since
+            (<see cref="M:GeometryHelper.Dxf.DxfFile.EntityEdited(GeometryHelper.Dxf.DxfItem)"/>), that placing is given the layers again and the blocks stay: reading the blocks of a
+            drawing of 50 000 of them costs seconds and some gigabytes, and a move of one INSERT does not change them.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.LayerOf(GeometryHelper.Dxf.DxfFile.Rec)">
@@ -72989,6 +72992,14 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.Edited">
             <summary>What an entity's change leaves to be read again: the placing of the INSERTs, which reads the layers of the drawing.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.EntityEdited(GeometryHelper.Dxf.DxfItem)">
+            <summary>
+            What the change of an entity leaves to be read again, as <see cref="M:GeometryHelper.Dxf.DxfFile.Edited"/>, but for the blocks of the placing,
+            which an entity of model or paper space does not write to: they are kept, and only the layers are read again. An
+            entity of a block, or one that is in no space (a table's record, an object, the BLOCK of a block), leaves the whole
+            placing to be read again.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.SetGroup(GeometryHelper.Dxf.DxfItem,System.Int32,System.String,System.Boolean)">
             <summary>
@@ -105495,6 +105506,9 @@
             section of blocks ending the block open in it, as its ENDSEC does.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfReader.Reading.RetakeLayers(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfReader.Record},System.Collections.Generic.IEnumerable{System.String})">
+            <summary>Takes the layer table and the layers of the entities of the drawing in their order, the blocks left as they are.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfReader.Reading.PlaceAlone(GeometryHelper.Dxf.DxfReader.Record,System.String)">
             <summary>Places one INSERT in a reading of its own that shares this one's blocks, with a bound of its own.</summary>
         </member>
@@ -105838,6 +105852,13 @@
             What the reader places of an INSERT: the entities of its block placed where it puts them, with the look they
             take from it, in the coordinates of the drawing, or in those of the block that holds it, which it is placed
             within as the reader reads that block's own entities.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfReader.Placer.Relayer(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfReader.Record},System.Collections.Generic.IEnumerable{System.String})">
+            <summary>
+            Takes the layer table and the layers of the entities of the drawing again, as the file has them now, the blocks
+            kept as they were read: for a drawing whose entities changed and whose blocks did not, which reading again
+            would cost a pass over every record of every block.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfReader.LayerTableOf(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfReader.Record})">

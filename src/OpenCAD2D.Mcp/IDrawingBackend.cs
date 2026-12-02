@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
 
 namespace OpenCAD2D.Mcp
 {
@@ -97,11 +98,15 @@ namespace OpenCAD2D.Mcp
     /// <summary>The boxes of what a space draws: a row for each handle, as <c>MinX, MinY, MaxX, MaxY</c> in four numbers.</summary>
     internal sealed class BoxRows
     {
-        public BoxRows(string[] handles, double[] boxes)
+        public BoxRows(string[] handles, double[] boxes, int total = -1)
         {
             Handles = handles;
             Boxes = boxes;
+            Total = total < 0 ? handles.Length : total;
         }
+
+        /// <summary>Gets how many rows the whole space has, of which these are a page where one was asked for; the number of rows otherwise.</summary>
+        public int Total { get; }
 
         public string[] Handles { get; }
 
@@ -247,6 +252,9 @@ namespace OpenCAD2D.Mcp
 
         BoxRows Bounds(string layout);
 
+        /// <summary>The page of the boxes <see cref="Bounds"/> gives, from <paramref name="skip"/>, at most <paramref name="take"/> rows; <see cref="BoxRows.Total"/> is the number of rows the layout has. A drawing in the app sends only the page.</summary>
+        BoxRows BoundsPage(string layout, int skip, int take);
+
         BoxRows BoundsOf(IReadOnlyList<string> handles);
 
         OverlapRows Overlaps(
@@ -301,6 +309,13 @@ namespace OpenCAD2D.Mcp
         void AddLayer(LayerRow layer);
 
         void Move(IReadOnlyList<string> handles, double dx, double dy);
+
+        /// <summary>
+        /// Copies objects once for each displacement, as one undo step, with no command typed: the copies are made whatever COPYMODE
+        /// says and whatever the user has selected. Gives the handles of the copies: those of the first displacement in the order of
+        /// the handles given, then those of the second, and so on.
+        /// </summary>
+        IReadOnlyList<string> Copy(IReadOnlyList<string> handles, IReadOnlyList<GeoVector2> displacements);
 
         void Rotate(IReadOnlyList<string> handles, double x, double y, double radians);
 

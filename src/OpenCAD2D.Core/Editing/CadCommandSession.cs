@@ -424,13 +424,42 @@ namespace OpenCAD2D
             return name;
         }
 
+        /// <summary>Whether a command started now takes no selection made before it: set by <see cref="WithoutPreSelection{T}"/>.</summary>
+        private bool _ignoreSelection;
+
+        /// <summary>Whether the command running was started with no selection implied, and so leaves the selection made before it as the user left it.</summary>
+        private bool _keepsSelection;
+
+        /// <summary>
+        /// Runs what starts a command, which asks "Select objects:" as with PICKFIRST 0 whatever is selected: a program that types
+        /// a command and answers its prompts (the Remote channel's <c>ignoreSelection</c>) does not want the user's selection taken
+        /// as its objects. The selection and its grips stay as they are.
+        /// </summary>
+        /// <typeparam name="T">What the start returns.</typeparam>
+        /// <param name="start">What starts the command.</param>
+        /// <returns>What it returned.</returns>
+        internal T WithoutPreSelection<T>(Func<T> start)
+        {
+            bool was = _ignoreSelection;
+            _ignoreSelection = true;
+
+            try
+            {
+                return start();
+            }
+            finally
+            {
+                _ignoreSelection = was;
+            }
+        }
+
         /// <summary>The objects selected before a command that works on a selection, which it takes instead of asking "Select objects:".</summary>
         private List<string> PreSelectedFor(CadCommand command)
         {
             var preSelected = new List<string>();
 
             // With PICKFIRST 0 a command asks for its objects whatever was selected before it, as AutoCAD's.
-            if (command.UsesSelection && Document.PickFirst != 0)
+            if (command.UsesSelection && Document.PickFirst != 0 && !_ignoreSelection)
             {
                 foreach (
                     string handle in new SortedSet<string>(Document.Selection.Handles, StringComparer.OrdinalIgnoreCase)
@@ -672,6 +701,7 @@ namespace OpenCAD2D
             ReleaseLispHold();
             _stepBeforeCommand = Document.LastStep;
             Current = command;
+            _keepsSelection = _ignoreSelection;
             _context = new CadCommandContext(this, command, preSelected);
             ClearGathering();
             RaiseCommandStarts(command);
@@ -1985,7 +2015,12 @@ namespace OpenCAD2D
                 _lispPrefix = CommandEchoOn ? "Command: " : null;
             }
 
-            bool cleared = outcome == CadCommandOutcome.Completed && _context != null && _context.ClearsSelection;
+            bool cleared =
+                outcome == CadCommandOutcome.Completed
+                && _context != null
+                && _context.ClearsSelection
+                && !_keepsSelection;
+            _keepsSelection = false;
             CadCommand ended = Current;
             _body = null;
             _context = null;
