@@ -176,7 +176,10 @@ namespace OpenCAD2D.Remote
         /// <summary>The objects a window or a crossing window takes, or all of the working space (<c>how</c>), as <see cref="Get"/> answers.</summary>
         public const string SelectArea = "selectArea";
 
-        /// <summary>The boxes of the entities of a space as they are drawn (<c>layout</c>), or of the handles asked (<c>handles</c>): <c>handles</c> and <c>boxes</c>, four numbers a handle.</summary>
+        /// <summary>
+        /// The boxes of the entities of a space as they are drawn (<c>layout</c>), or of the handles asked (<c>handles</c>): <c>handles</c> and
+        /// <c>boxes</c>, four numbers a handle. With <c>skip</c> and <c>take</c> only that page of the rows is answered, and <c>total</c> is the number of rows there are.
+        /// </summary>
         public const string Bounds = "bounds";
 
         /// <summary>The entities whose words overlap what is drawn near them (<c>layout</c>, <c>words</c>, <c>over</c>, <c>handles</c>, <c>tolerance</c>): <c>words</c>, <c>others</c> and <c>boxes</c>.</summary>
@@ -240,6 +243,15 @@ namespace OpenCAD2D.Remote
         /// where the drawing has no such block. Announced as the feature <c>block</c>.
         /// </summary>
         public const string Block = "block";
+
+        /// <summary>
+        /// Filters, counts, groups and pages the entities of a layout in the app (<c>layout</c>, <c>kinds</c>, <c>layers</c>, <c>colors</c>,
+        /// <c>linetypes</c>, <c>box</c>, <c>rows</c> as entities, texts or dimensions, <c>styles</c>, <c>contains</c>, <c>types</c>, <c>groupBy</c>,
+        /// <c>measure</c>, <c>handles</c>, <c>like</c> with <c>match</c>, <c>selectable</c>, <c>skip</c>, <c>take</c> up to 500, <c>with</c> objects and boxes, <c>extents</c>):
+        /// <c>total</c>, <c>layout</c>, <c>groups</c>, the page's <c>handles</c> (with <c>rowIndex</c> for texts), <c>boxes</c> and <c>noBox</c>, <c>extents</c>, and the page's objects as <see cref="ObjectsShallow"/> gives them
+        /// (<c>fragment</c>, <c>refs</c>, <c>stubs</c>). Announced as the feature <c>find</c>, which the paged <c>bounds</c> goes with.
+        /// </summary>
+        public const string Find = "find";
     }
 
     /// <summary>One app that has announced itself in the instance folder.</summary>

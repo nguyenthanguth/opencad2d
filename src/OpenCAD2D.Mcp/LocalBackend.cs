@@ -135,6 +135,18 @@ namespace OpenCAD2D.Mcp
             return new BoxRows(table.Handles, table.Boxes);
         }
 
+        public BoxRows BoundsPage(string layout, int skip, int take)
+        {
+            CadBoundsTable table = CadSpatial.Bounds(Document, SpaceNamed(layout));
+            int first = Math.Min(skip, table.Count);
+            int count = Math.Min(take, table.Count - first);
+            return new BoxRows(
+                table.Handles.Skip(first).Take(count).ToArray(),
+                table.Boxes.Skip(4 * first).Take(4 * count).ToArray(),
+                table.Count
+            );
+        }
+
         public BoxRows BoundsOf(IReadOnlyList<string> handles)
         {
             CadBoundsTable table = CadSpatial.Bounds(Document, handles);

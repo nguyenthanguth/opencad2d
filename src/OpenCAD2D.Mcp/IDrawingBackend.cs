@@ -97,11 +97,15 @@ namespace OpenCAD2D.Mcp
     /// <summary>The boxes of what a space draws: a row for each handle, as <c>MinX, MinY, MaxX, MaxY</c> in four numbers.</summary>
     internal sealed class BoxRows
     {
-        public BoxRows(string[] handles, double[] boxes)
+        public BoxRows(string[] handles, double[] boxes, int total = -1)
         {
             Handles = handles;
             Boxes = boxes;
+            Total = total < 0 ? handles.Length : total;
         }
+
+        /// <summary>Gets how many rows the whole space has, of which these are a page where one was asked for; the number of rows otherwise.</summary>
+        public int Total { get; }
 
         public string[] Handles { get; }
 
@@ -240,6 +244,9 @@ namespace OpenCAD2D.Mcp
         object Variable(string name);
 
         BoxRows Bounds(string layout);
+
+        /// <summary>The page of the boxes <see cref="Bounds"/> gives, from <paramref name="skip"/>, at most <paramref name="take"/> rows; <see cref="BoxRows.Total"/> is the number of rows the layout has. A drawing in the app sends only the page.</summary>
+        BoxRows BoundsPage(string layout, int skip, int take);
 
         BoxRows BoundsOf(IReadOnlyList<string> handles);
 

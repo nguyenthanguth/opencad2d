@@ -7,6 +7,7 @@ using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using ModelContextProtocol;
 using ModelContextProtocol.Server;
+using OpenCAD2D.Remote;
 
 namespace OpenCAD2D.Mcp
 {
@@ -105,13 +106,20 @@ namespace OpenCAD2D.Mcp
             {
                 IReadOnlyList<string> layouts = drawing.Layouts;
                 string space = Layout(drawing, layout);
-                IReadOnlyList<EntityRef> entities = drawing.Entities(space);
+                CadRemoteFindResult found = Q(drawing)
+                    .Find(
+                        new CadRemoteFindRequest
+                        {
+                            Layout = space,
+                            GroupBy = "kind",
+                            WithExtents = true,
+                        }
+                    );
                 var counts = new SortedDictionary<string, int>(StringComparer.Ordinal);
 
-                foreach (EntityRef item in entities)
+                foreach (CadRemoteFindGroup group in found.Groups)
                 {
-                    string kind = item.Entity.DxfName;
-                    counts[kind] = counts.TryGetValue(kind, out int n) ? n + 1 : 1;
+                    counts[group.Key] = group.Count;
                 }
 
                 return new InfoResult
@@ -128,9 +136,9 @@ namespace OpenCAD2D.Mcp
                     CurrentDimensionStyle = drawing.CurrentDimensionStyle,
                     Layouts = layouts,
                     Layout = space,
-                    Extents = Extents(drawing.Bounds(space)),
+                    Extents = Rounded(found.Extents),
                     Counts = counts,
-                    EntityCount = entities.Count,
+                    EntityCount = found.Total,
                 };
             });
 
@@ -258,54 +266,30 @@ namespace OpenCAD2D.Mcp
             [Description("The rows of a page, 1 to 500.")] int page_size = DefaultPageSize
         ) => _session.Run("query_entities", false, drawing =>
             {
-                string space = Layout(drawing, layout);
-                var wantedKinds = Set(kinds);
-                var wantedLayers = Set(layers);
-                DisplayBox? within = Box("box", box);
-                HashSet<string> inside = null;
-
-                if (within.HasValue)
-                {
-                    DisplayBox area = within.Value.Inflate(Tol.EqualPoint);
-                    inside = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                    BoxRows rows = drawing.Bounds(space);
-
-                    for (int i = 0; i < rows.Handles.Length; i++)
-                    {
-                        if (area.Intersects(Row(rows.Boxes, i)))
-                        {
-                            inside.Add(rows.Handles[i]);
-                        }
-                    }
-                }
-
-                List<EntityRef> kept = drawing
-                    .Entities(space)
-                    .Where(e => wantedKinds == null || wantedKinds.Contains(e.Entity.DxfName))
-                    .Where(e => wantedLayers == null || wantedLayers.Contains(e.Entity.Layer))
-                    .Where(e => inside == null || inside.Contains(e.Handle))
-                    .ToList();
+                CadRemoteFindRequest request = Request(
+                    Layout(drawing, layout),
+                    kinds,
+                    layers,
+                    null,
+                    null,
+                    box,
+                    page,
+                    page_size
+                );
+                request.WithBoxes = true;
+                request.WithObjects = true;
+                CadRemoteFindResult found = Q(drawing).Find(request);
                 var result = new EntitiesResult();
-                List<EntityRef> shown = Page(kept, page, page_size, result);
-                var infos = shown.Select(EntityDescriber.Describe).ToList();
-
-                if (infos.Count > 0)
-                {
-                    BoxRows boxes = drawing.BoundsOf(infos.Select(i => i.Handle).ToList());
-                    var byHandle = new Dictionary<string, double[]>(StringComparer.OrdinalIgnoreCase);
-
-                    for (int i = 0; i < boxes.Handles.Length; i++)
+                Paged(result, found.Total, page, page_size);
+                result.Entities = found
+                    .Rows.Where(r => r.Object != null)
+                    .Select(r =>
                     {
-                        byHandle[boxes.Handles[i]] = Corners(boxes.Boxes, i);
-                    }
-
-                    foreach (EntityInfo info in infos)
-                    {
-                        info.Box = byHandle.TryGetValue(info.Handle, out double[] corners) ? corners : null;
-                    }
-                }
-
-                result.Entities = infos;
+                        EntityInfo info = EntityDescriber.Describe(new EntityRef(r.Handle, r.Object));
+                        info.Box = Rounded(r.Box);
+                        return info;
+                    })
+                    .ToList();
                 return result;
             });
 
@@ -321,14 +305,25 @@ namespace OpenCAD2D.Mcp
             [Description("The rows of a page, 1 to 500.")] int page_size = DefaultPageSize
         ) => _session.Run("bounds", false, drawing =>
             {
-                BoxRows rows =
-                    handles != null && handles.Length > 0
-                        ? drawing.BoundsOf(Handles(handles))
-                        : drawing.Bounds(Layout(drawing, layout));
-                var all = Enumerable.Range(0, rows.Handles.Length).ToList();
                 var result = new BoundsResult();
-                result.Rows = Page(all, page, page_size, result)
-                    .Select(i => new BoundsRow { Handle = rows.Handles[i], Box = Corners(rows.Boxes, i) })
+
+                if (handles != null && handles.Length > 0)
+                {
+                    BoxRows rows = drawing.BoundsOf(Handles(handles));
+                    var all = Enumerable.Range(0, rows.Handles.Length).ToList();
+                    result.Rows = Page(all, page, page_size, result)
+                        .Select(i => new BoundsRow { Handle = rows.Handles[i], Box = Corners(rows.Boxes, i) })
+                        .ToList();
+                    return result;
+                }
+
+                // The layout's rows are asked a page at a time: the app sends the page, not every box.
+                CheckPage(page, page_size);
+                BoxRows paged = drawing.BoundsPage(Layout(drawing, layout), (page - 1) * page_size, page_size);
+                Paged(result, paged.Total, page, page_size);
+                result.Rows = Enumerable
+                    .Range(0, paged.Handles.Length)
+                    .Select(i => new BoundsRow { Handle = paged.Handles[i], Box = Corners(paged.Boxes, i) })
                     .ToList();
                 return result;
             });

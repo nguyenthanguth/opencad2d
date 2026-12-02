@@ -19,7 +19,7 @@ namespace OpenCAD2D.Mcp
                 {
                     Snapshot = _session.Snapshots.Add(query.DrawingKey, snapshot),
                     Drawing = drawing.Name,
-                    Entities = drawing.Entities("Model").Count,
+                    Entities = CountOf(drawing, "Model"),
                 };
             });
 
@@ -37,7 +37,7 @@ namespace OpenCAD2D.Mcp
                 {
                     Snapshot = snapshot.Trim(),
                     Done = "reset",
-                    Entities = drawing.Entities("Model").Count,
+                    Entities = CountOf(drawing, "Model"),
                     Note = "The steps since the snapshot are forgotten, not made one more undo step.",
                 };
             });

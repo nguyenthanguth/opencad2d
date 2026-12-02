@@ -571,6 +571,18 @@ release_snapshot snapshot "s1"
   `get_block` takes a page of 500 of its entities from the app, so a block of 100 000 entities is read in 200 pages and a drawing with
   40 000 blocks sends none of the others. Against an app of an older version the tools read the blocks as they did, and a read that fails
   there for the size of the answer ends with "This app is older than the MCP server: update OpenCAD2D to use this tool on a large drawing."
+- Attached, `info`, `count_entities`, `aggregate`, `query_entities`, `get_texts`, `get_dimensions`, `select`, `select_similar` and the
+  entity counts of `snapshot`, `reset` and `timings` ask the app to filter, count, group and page (the request `find` of
+  [Remote](remote.md#finding-entities-in-the-app)), so what crosses the pipe is the counts and one page of at most 500 rows, whatever the
+  drawing holds, and no block of an INSERT comes with it; before, the app packed every entity of the layout with every block they
+  insert, which on a drawing with about 10 000 entities in model space and nearly a million in its blocks was an answer over the
+  channel's 512 MiB and a minute of the app's window frozen. `bounds` asks the app for the page alone. A file runs the same rules
+  (`CadEntityQuery`), so the same tool gives the same answer on a file and on its drawing in an app. The boxes (`query_entities`,
+  `get_texts`, `get_dimensions`, the box filter and the extents of `info`) are the display list's: on an app that has not drawn the layout
+  yet, the first call builds it (12 seconds for 2.3 million display items on a headless app, which the app's window has done already).
+  Against an app of an older version the tools read the layout as they did and run the same rules on it, and a read that fails there for
+  the size of the answer ends with "This app is older than the MCP server: update OpenCAD2D to use this tool on a large drawing." An
+  object the app cannot copy into a small drawing is counted but not listed.
 - Attached, a `run_command` that is still asking something after 10 seconds is left waiting in the app; the next
   `run_command` answers it, or Esc in the app ends it.
 - `export_json` and `export_graph` page the document: the whole of it is megabytes for a drawing of thousands of entities (3 MB

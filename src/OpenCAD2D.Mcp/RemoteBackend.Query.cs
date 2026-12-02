@@ -53,6 +53,58 @@ namespace OpenCAD2D.Mcp
                 .ToList();
         }
 
+        public CadRemoteFindResult Find(CadRemoteFindRequest request)
+        {
+            // An app that finds in the app answers the page alone; an older one is read whole and queried here, by the same rules.
+            return Document.AppAnnounces("find") ? Document.Find(request) : OldApp(() => FindHere(request));
+        }
+
+        /// <summary>Runs a request on the entities of a layout read from an app that does not find in the app: the earlier paths, the rules of <see cref="CadEntityQuery"/>.</summary>
+        private CadRemoteFindResult FindHere(CadRemoteFindRequest request)
+        {
+            CadEntityQuery.Check(request);
+            DxfEntity like = null;
+            string layout = request.Layout;
+
+            if (request.Like != null)
+            {
+                like = FindAll(new[] { request.Like }).FirstOrDefault()?.Entity
+                    ?? throw new ArgumentException("The drawing " + Name + " has no object " + request.Like + ".");
+                layout = string.IsNullOrEmpty(layout) ? SpaceHolding(request.Like) : layout;
+            }
+
+            IReadOnlyList<EntityRef> entities = EntitiesOf(layout);
+            return CadEntityQuery.Run(
+                request,
+                Layout(layout),
+                entities.Select(e => new CadQueryItem(e.Handle, e.Entity)).ToList(),
+                () => Layers().ToDictionary(l => l.Name, l => l.Color, StringComparer.OrdinalIgnoreCase),
+                () => Table(Bounds(layout)),
+                handles => Table(BoundsOf(handles)),
+                like
+            );
+        }
+
+        private static CadBoundsTable Table(BoxRows rows) => new CadBoundsTable(rows.Handles, rows.Boxes);
+
+        /// <summary>The layout whose entities hold a handle: model space unless a layout does.</summary>
+        private string SpaceHolding(string handle)
+        {
+            foreach (
+                string space in Layouts
+                    .Where(l => !string.Equals(l, "Model", StringComparison.OrdinalIgnoreCase))
+                    .Prepend("Model")
+            )
+            {
+                if (EntitiesOf(space).Any(e => string.Equals(e.Handle, handle, StringComparison.OrdinalIgnoreCase)))
+                {
+                    return space;
+                }
+            }
+
+            return "Model";
+        }
+
         public PaletteView Properties(IReadOnlyList<string> handles)
         {
             CadRemoteProperties info = Document.GetProperties(handles);
