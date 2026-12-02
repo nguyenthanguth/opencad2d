@@ -4,8 +4,12 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
-- **FIXED.** AutoLISP: `entmod` of the `LAYER` record for `Defpoints` (any case) with a non-zero plot flag `(290 . 1)` now returns `nil`
-  and changes nothing, matching AutoCAD 2021; previously it returned the entity list as a success while leaving `Defpoints` unplotted.
+- **FIXED.** AutoLISP: `entmod` of a `LAYER` record named or renamed `Defpoints` (any case) whose plot flag `290` would be on now returns
+  `nil` and changes nothing, as AutoCAD 2021; it set the flag, giving a drawing AutoCAD refuses.
+
+- **FIXED.** Layer `Defpoints` (any case) is never plotted (GeometryHelper at e4895598): `add_layer "Defpoints"`, the Layer Properties
+  Manager, `-LAYER Plot`, and a DXF or DWG saved from a drawing whose `Defpoints` had plotting on now produce a file AutoCAD 2021 opens
+  (it discarded such a DXF with `"Invalid AcDbLayerTableRecord plot flag for DEFPOINTS layer"`).
 
 - **NEW.** Remote: undo, redo and groups of undo steps without typing. `drawing.Undo(count)`, `Redo()`, `BeginUndoGroup()` and
   `EndUndoGroup()` (the requests `undo`, `redo` and `undoGroup`, announced as the features of those names) use the app's undo list as
