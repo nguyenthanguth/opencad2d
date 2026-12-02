@@ -70,9 +70,10 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Copies the text selected to the clipboard, or all of it where nothing is selected; where another app keeps the
-        /// clipboard busy the copy is given up and logged, never shown as an error.
+        /// clipboard in use the copy is tried again for under a quarter of a second, then given up with "The clipboard is in use
+        /// by another program: try again." on the command line, never shown as an error.
         /// </summary>
-        public void CopyLines() => CadWindowsClipboard.TrySetText(TextForCopy());
+        public void CopyLines() => Model.CopyToClipboard(TextForCopy());
 
         /// <summary>Gets what <see cref="CopyLines"/> puts on the clipboard: the characters selected, exactly, or every line.</summary>
         internal string TextForCopy() =>

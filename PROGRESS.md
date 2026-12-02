@@ -70,6 +70,8 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
         in the app) with their wire format, compatibility (Remote is a public NuGet package: add, never break), and a
         test drawing generator. Check: the spec lists every McpKit.Snapshot / GetDatabase / GetObjects(layout) caller
         with its replacement; numbers on a generated 10k + 40k-block drawing before any code.
+  - [x] (MERGED: spec package P1, remote/L-features: hello features, CadApplication.Features, McpSession.HasFeature, tests/Shared/BigDrawing.cs) L-P1 groundwork.
+  - [ ] (running, remote/L3-objects) L-P3 objectsShallow, commit.shallow, paged block op (spec 3.3).
   - [ ] L1 Queries in the app: info, count_entities, query_entities, get_texts, get_dimensions, bounds filter, count and
         page in OpenCAD2D.exe; only the page crosses the pipe; bounds computes only the page (or uses the display
         list's boxes). Check: on the generated drawing attached, each answers in under 2 s with page_size 5 and the
@@ -102,7 +104,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
         entities) what holds the memory (display lists of every block definition built up front, tessellation,
         undo copies, the DXF text of GetDatabase); build block display lists lazily (only blocks inserted or shown).
         Check: working set before/after on the generated drawing, open time, regen time, pictures unchanged.
-  - [ ] (running, fix/C1-clipboard) C1 TextWindow.CopyLines: COMException 0x800401D0 OpenClipboard Failed reached crash.log when another program
+  - [x] (MERGED fix/C1-clipboard 4ef7a93d: the crash was already fixed in Nov 2025; now a held clipboard is told, CUTCLIP no longer erases after a refused copy) C1 TextWindow.CopyLines: COMException 0x800401D0 OpenClipboard Failed reached crash.log when another program
         held the clipboard: retry briefly, then tell the user, never crash (find every Clipboard call in Wpf and treat
         them the same). Check: a test with a clipboard seam that throws COMException. (Candidate for 2.4.0.)
 - GEMINI tasks (the maintainer, 2026-12-02: Gemini in Antigravity works beside the lead). Protocol: the lead makes a
@@ -110,6 +112,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
   maintainer pastes into Antigravity; Gemini commits on its branch only and writes .reports/gemini/<task>/HANDBACK.md
   last; the lead watches for it, reviews, merges main in, runs the full check and merges (fixes asked in REVIEW.md).
   - [x] (MERGED, Gemini 4adc44cb, lead review, full check green; one timing test green alone) gemini/mleader-esc: MLEADER Esc at the landing prompt leaves a style-only undo step (U1 leftover).
+  - [ ] (running, Gemini) gemini/entmod-dim: entmod of a DIMENSION draws a zero dimension as AutoCAD 2021; a refused entmod leaves no orphan *D block (V6 leftovers).
   - [ ] (Gemini 2241880a; review: no bug; the REVIEW.md items taken over by a lead coder, the maintainer 2026-12-02: no more Gemini tasks for now) gemini/esc-audit: MLINE/MLSTYLE make Standard before the first prompt; audit of the draw commands for steps left on Esc/Cancel.
 - PLAN P + B (the maintainer, 2026-12-02: .reports/command-preview, .reports/save-format-file). Queued: started when a
   coder slot of Plan H + N frees (cap 3 working agents).

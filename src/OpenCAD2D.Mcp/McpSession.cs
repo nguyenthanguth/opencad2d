@@ -155,6 +155,27 @@ namespace OpenCAD2D.Mcp
             }
         }
 
+        /// <summary>The sentence a tool adds when an older app (one that does not announce the feature it needs) cannot do what it was asked on a large drawing.</summary>
+        public const string UpdateHint =
+            "This app is older than the MCP server: update OpenCAD2D to use this tool on a large drawing.";
+
+        /// <summary>
+        /// Gets the abilities of the app an attached server works with, as it announced them in its hello; empty for an app of an
+        /// older version, and for a server that works on a file, which has no app.
+        /// </summary>
+        /// <exception cref="McpException">Thrown when the app is not there, or was restarted.</exception>
+        public IReadOnlyCollection<string> Features => Options.Attach ? OnApp(a => a.Features) : Array.Empty<string>();
+
+        /// <summary>
+        /// Whether the app an attached server works with announced a feature. A tool with a new operation and an old path asks this:
+        /// where it is false the tool takes the path the earlier versions took, and where that path fails for the size of the
+        /// drawing it adds <see cref="UpdateHint"/>.
+        /// </summary>
+        /// <param name="feature">The word, as <c>find</c> or <c>objectsShallow</c>.</param>
+        /// <returns>True where the app has it; false for an older app and for a server that works on a file.</returns>
+        /// <exception cref="McpException">Thrown when the app is not there, or was restarted.</exception>
+        public bool HasFeature(string feature) => Features.Contains(feature, StringComparer.Ordinal);
+
         /// <summary>Gets the tool calls this server could not do, the newest first, as <c>last_errors</c> tells them.</summary>
         /// <param name="count">How many to give.</param>
         /// <returns>The failures.</returns>

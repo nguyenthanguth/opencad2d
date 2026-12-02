@@ -16,6 +16,19 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   heading of their own, 326 open the table of the commands and 31, HELP among them, the index), and a test fails when a
   heading is renamed. HELP is the 397th command, and F1 the 26th default key; a settings file
   that lists the default keys it has seen gets F1 once, if no key of its own is bound to HELP.
+- **NEW.** Remote: the app lists what it can do. The `hello` answer carries `features`, one word for each ability added since
+  the first words of the protocol, and `CadApplication.Features` gives them as a read-only list of words, empty for an app of an
+  older version that sends none. A program or the MCP server that wants a newer operation looks for its word and uses the older
+  requests where it is not there; the protocol stays at version 1, so an old client and a new app, or a new client and an old app,
+  go on working for what they share. The list is empty in this version (no ability is added by it); the operations that follow add
+  their words. The MCP server keeps the list on its session.
+- **FIXED.** A copy while another program holds the Windows clipboard says so, where it used to be given up without a word
+  (CUTCLIP even erased the objects). Copy in the text window (F2), Copy and Copy History of the command line menu, Copy Full File Path and Copy Hyperlink of the shortcut menus, Copy
+  MCP Config (MCPCONFIG) and Copy of the character map try again 5 times, 20 ms apart (under a quarter of a second), and where the
+  clipboard stays in use write "The clipboard is in use by another program: try again." on the command line (the character map
+  in its own message line) and copy nothing; MCPCONFIG no longer says "MCP config copied" then, and the character map no longer
+  says "Copied". CUTCLIP and COPYCLIP, which went on to erase the objects after a copy the clipboard had refused, now stop with
+  "The objects could not be copied to the Clipboard: The clipboard is in use by another program: try again." and keep them.
 - **NEW.** MCP: an agent reads the guide through the server itself, with no network. The guide (`docs/presenter/mcp.md`) is
   built into `OpenCAD2D.Mcp.exe`, so it is the guide of the version installed. The tool `help` with no topic lists the topics
   (`overview` and one for each of the 10 `##` headings: 11 topics), `help(topic="registering-it")` gives that section and no other, and an

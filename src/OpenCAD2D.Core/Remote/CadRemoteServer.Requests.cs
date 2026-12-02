@@ -192,7 +192,8 @@ namespace OpenCAD2D
             new JsonObject()
                 .Set("protocol", (long)RemoteOps.Version)
                 .Set("processId", (long)System.Diagnostics.Process.GetCurrentProcess().Id)
-                .Set("title", _host.Title ?? string.Empty);
+                .Set("title", _host.Title ?? string.Empty)
+                .Set("features", new JsonArray(RemoteFeatures.All));
 
         private JsonObject Execute(string op, JsonObject request)
         {

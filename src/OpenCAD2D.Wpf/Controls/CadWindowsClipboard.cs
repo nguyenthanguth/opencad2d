@@ -13,13 +13,19 @@ namespace OpenCAD2D.Wpf
     /// The Windows clipboard as the presenter's (<see cref="ICadClipboard"/>): objects go under the private format
     /// <see cref="CadClipboardData.Format"/>, so that any copy of the app reads them, and their words as Unicode text, which
     /// every other app reads; text another app put there comes back as text, and a picture as the bytes of a PNG. Windows may hold the clipboard for a moment for
-    /// another app: each call tries a few times before it gives up, and a call that gives up is logged and reads as empty.
+    /// another app: each call tries a few times before it gives up (5 tries 20 ms apart, under a quarter of a second), and a
+    /// read that gives up is logged and reads as empty, a write that gives up is logged and refused, never thrown as a COMException.
     /// A program that watches the clipboard asks the app that set it for the text, and the app answers only while its
     /// thread takes messages, so every wait between tries answers them.
     /// </summary>
     public sealed class CadWindowsClipboard : ICadClipboard
     {
         private const int Tries = 5;
+
+        /// <summary>What the user is told when another program keeps the clipboard and a copy was given up.</summary>
+        internal const string BusyMessage = "The clipboard is in use by another program: try again.";
+
+        private readonly Action<DataObject> _write;
 
         /// <summary>The wait between the tries of the flush, as the clipboard of WPF has it.</summary>
         private const int FlushWait = 100;
@@ -47,7 +53,16 @@ namespace OpenCAD2D.Wpf
         [DllImport("user32.dll")]
         private static extern bool PeekMessage(out Message message, IntPtr window, uint min, uint max, uint remove);
 
+        /// <summary>Makes the clipboard of Windows.</summary>
+        public CadWindowsClipboard()
+            : this(SetAndFlush) { }
+
+        /// <summary>Makes the clipboard over the way the data object is put on the real one, which a test replaces.</summary>
+        /// <param name="write">Puts the data object on the clipboard; it throws a COMException where another app holds the clipboard.</param>
+        internal CadWindowsClipboard(Action<DataObject> write) => _write = write;
+
         /// <inheritdoc/>
+        /// <exception cref="InvalidOperationException">Another program kept the clipboard in use through every try: nothing was copied.</exception>
         public void SetData(CadClipboardData data)
         {
             if (data == null)
@@ -68,7 +83,10 @@ namespace OpenCAD2D.Wpf
                 dataObject.SetData(DataFormats.UnicodeText, data.Text);
             }
 
-            Retry(() => SetAndFlush(dataObject));
+            if (!Retry(() => _write(dataObject)))
+            {
+                throw new InvalidOperationException(BusyMessage);
+            }
         }
 
         /// <inheritdoc/>
@@ -149,8 +167,34 @@ namespace OpenCAD2D.Wpf
         /// Puts plain text on the clipboard as every other app reads it, trying again while another app holds the
         /// clipboard; false, logged, where it stayed busy. Null is taken as empty text.
         /// </summary>
-        internal static bool TrySetText(string text) =>
-            Retry(() => SetAndFlush(new DataObject(DataFormats.UnicodeText, text ?? string.Empty)));
+        internal static bool TrySetText(string text) => Retry(() => SetText(text));
+
+        /// <summary>
+        /// Puts plain text on the clipboard in one try, as every other app reads it; a COMException where another app holds the
+        /// clipboard, for <see cref="Write"/> to try again. Null is taken as empty text.
+        /// </summary>
+        internal static void SetText(string text) =>
+            SetAndFlush(new DataObject(DataFormats.UnicodeText, text ?? string.Empty));
+
+        /// <summary>
+        /// Copies text through the way a window puts it on the clipboard, trying again while another app holds it (5 tries, under a
+        /// quarter of a second in all), and where it stays held tells the user in words and goes on: a copy that cannot be made
+        /// is never an error box.
+        /// </summary>
+        /// <param name="write">How the text is put on the clipboard; it throws a COMException while another app holds it.</param>
+        /// <param name="text">The text to copy.</param>
+        /// <param name="tell">Where the user is told (the command line); null for nowhere.</param>
+        /// <returns>True where the text was copied; false, with <see cref="BusyMessage"/> told, where it was not.</returns>
+        internal static bool Write(Action<string> write, string text, Action<string> tell)
+        {
+            if (Retry(() => write(text)))
+            {
+                return true;
+            }
+
+            tell?.Invoke(BusyMessage);
+            return false;
+        }
 
         /// <summary>The text on the clipboard, trying again while another app holds it; null where there is none or it stayed busy.</summary>
         internal static string TryGetText()
