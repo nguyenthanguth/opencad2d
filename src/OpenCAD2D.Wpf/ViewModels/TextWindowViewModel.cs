@@ -13,6 +13,23 @@ namespace OpenCAD2D.Wpf
     {
         internal TextWindowViewModel(ObservableCollection<string> lines) => Lines = lines;
 
+        /// <summary>
+        /// Gets or sets how the text reaches the clipboard: the Windows clipboard until set; a test sets its own. It throws a
+        /// COMException where another program holds the clipboard, and <see cref="CopyToClipboard"/> tries again.
+        /// </summary>
+        internal System.Action<string> WriteClipboardText { get; set; } = CadWindowsClipboard.SetText;
+
+        /// <summary>Gets or sets where the user is told a copy was given up: the command line, whose history this window shows; null for nowhere.</summary>
+        internal System.Action<string> Tell { get; set; }
+
+        /// <summary>
+        /// Puts text on the clipboard through <see cref="WriteClipboardText"/>, trying again while another program holds it, and
+        /// where it stays held tells the user through <see cref="Tell"/>: the Copy button never raises an error.
+        /// </summary>
+        /// <param name="text">The text to copy.</param>
+        /// <returns>Whether the text was copied.</returns>
+        internal bool CopyToClipboard(string text) => CadWindowsClipboard.Write(WriteClipboardText, text, Tell);
+
         /// <summary>Occurs when AutoLISP's <c>graphscr</c> asks for the text window to be put away; the window that shows it closes itself.</summary>
         public event System.EventHandler CloseRequested;
 

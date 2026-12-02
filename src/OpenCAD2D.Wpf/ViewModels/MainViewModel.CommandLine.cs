@@ -307,8 +307,20 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets or sets how the window reads the text of the clipboard, for Paste; null where there is none.</summary>
         public Func<string> ReadClipboardText { get; set; }
 
-        /// <summary>Gets or sets how the window puts text on the clipboard, for Copy and Copy History.</summary>
+        /// <summary>
+        /// Gets or sets how the window puts text on the clipboard, for Copy and Copy History. It throws a COMException where
+        /// another program holds the clipboard, and <see cref="CopyToClipboard"/>, which every copy goes through, tries again.
+        /// </summary>
         public Action<string> WriteClipboardText { get; set; }
+
+        /// <summary>
+        /// Puts text on the clipboard through <see cref="WriteClipboardText"/>, trying again while another program holds the
+        /// clipboard, and where it stays held says "The clipboard is in use by another program: try again." on the command line.
+        /// </summary>
+        /// <param name="text">The text to copy.</param>
+        /// <returns>Whether the text was copied; false with no way to write the clipboard, or where it stayed in use.</returns>
+        internal bool CopyToClipboard(string text) =>
+            WriteClipboardText != null && CadWindowsClipboard.Write(WriteClipboardText, text, Say);
 
         /// <summary>
         /// Copies the text selected in the history above the command line to the clipboard, as Ctrl+C there and the menu's Copy
@@ -323,8 +335,7 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            WriteClipboardText(selectedText);
-            return true;
+            return CopyToClipboard(selectedText);
         }
 
         /// <summary>
@@ -581,12 +592,12 @@ namespace OpenCAD2D.Wpf
                 CadMenuItemViewModel.Separator(),
                 new CadMenuItemViewModel(
                     "Copy",
-                    () => WriteClipboardText?.Invoke(selectedText),
+                    () => CopyToClipboard(selectedText),
                     !string.IsNullOrEmpty(selectedText) && WriteClipboardText != null
                 ),
                 new CadMenuItemViewModel(
                     "Copy History",
-                    () => WriteClipboardText?.Invoke(string.Join(Environment.NewLine, History)),
+                    () => CopyToClipboard(string.Join(Environment.NewLine, History)),
                     History.Count > 0 && WriteClipboardText != null
                 ),
                 new CadMenuItemViewModel("Paste", () => PasteToCommandLine(clipboard, false), clipboard.Length > 0),
