@@ -4,6 +4,15 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **NEW.** MCP: an agent reads the guide through the server itself, with no network. The guide (`docs/presenter/mcp.md`) is
+  built into `OpenCAD2D.Mcp.exe`, so it is the guide of the version installed. The tool `help` with no topic lists the topics
+  (`overview` and one for each `##` heading: 10 in all), `help(topic="registering-it")` gives that section and no other, and an
+  unknown topic is refused with the list of ids. It needs no drawing and a `--read-only` server runs it. The same text is the
+  resource `opencad2d://guide` and one `opencad2d://guide/<id>` for each topic, and the server's instructions point at both.
+- **NEW.** `MCP_README.md` beside `OpenCAD2D.Mcp.exe`, in the setup and in the build output of the server: what the server is,
+  its five arguments, two `mcpServers` blocks (`--attach` for the running app, `--file` for a drawing), the Copy MCP Config
+  button, the `help` tool and the link to the guide on the web. `check-mcp-publish.py` fails a publish folder without it.
+
 ## 2.3.0 (2026-12-02)
 
 - **FIXED.** View > Model Viewports > Restore runs `-VPORTS Toggle`, as AutoCAD 2021's `^C^C_-vports _T` does, and asks for no

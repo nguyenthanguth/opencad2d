@@ -4,6 +4,7 @@ using System.Linq;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
+using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
@@ -45,7 +46,8 @@ namespace OpenCAD2D.Mcp
             + "Undo: each tool that draws or changes the drawing is one undo step that undo takes back (run_plan's are one step in "
             + "all; run_command is the steps of its commands). Files: only save writes the drawing's own file; save_as (a copy), "
             + "plot_pdf, publish_pdf, export_svg, export_to_file and dump_drawing write other files, and no other tool writes a file. "
-            + "A call with a missing or wrongly typed argument is refused with the name of the argument and what it takes.";
+            + "A call with a missing or wrongly typed argument is refused with the name of the argument and what it takes. "
+            + "For the full guide call help (no topic lists the topics) or read the resource opencad2d://guide.";
 
         /// <summary>Makes the options of a server over a session: every tool of <see cref="DrawingTools"/>.</summary>
         public static McpServerOptions Options(McpSession session)
@@ -61,6 +63,10 @@ namespace OpenCAD2D.Mcp
                 ServerInstructions = Instructions,
             };
             options.ToolCollection = new McpServerPrimitiveCollection<McpServerTool>();
+            options.Handlers.ListResourcesHandler = (request, cancel) =>
+                new ValueTask<ListResourcesResult>(GuideResources());
+            options.Handlers.ReadResourceHandler = (request, cancel) =>
+                new ValueTask<ReadResourceResult>(ReadGuideResource(request.Params?.Uri));
 
             foreach (
                 MethodInfo method in typeof(DrawingTools)
@@ -83,6 +89,74 @@ namespace OpenCAD2D.Mcp
             );
 
             return options;
+        }
+
+        /// <summary>The resources of the guide: the whole of it, <c>opencad2d://guide</c>, then one for each topic, <c>opencad2d://guide/&lt;id&gt;</c>.</summary>
+        private static ListResourcesResult GuideResources()
+        {
+            var result = new ListResourcesResult();
+            result.Resources.Add(
+                new Resource
+                {
+                    Uri = McpGuide.ResourceUri,
+                    Name = "guide",
+                    Title = "OpenCAD2D MCP guide",
+                    Description =
+                        "The whole guide to this server: registering it, safety, the tools, plans, placing annotation.",
+                    MimeType = McpGuide.MimeType,
+                }
+            );
+
+            foreach (GuideTopic topic in McpGuide.Topics)
+            {
+                result.Resources.Add(
+                    new Resource
+                    {
+                        Uri = McpGuide.ResourceUri + "/" + topic.Id,
+                        Name = "guide-" + topic.Id,
+                        Title = topic.Heading,
+                        Description = "The guide, topic " + topic.Id + ".",
+                        MimeType = McpGuide.MimeType,
+                    }
+                );
+            }
+
+            return result;
+        }
+
+        /// <summary>Gives the Markdown of the whole guide or of one topic; a URI that names neither is refused.</summary>
+        private static ReadResourceResult ReadGuideResource(string uri)
+        {
+            string text;
+            string prefix = McpGuide.ResourceUri + "/";
+
+            if (string.Equals(uri, McpGuide.ResourceUri, StringComparison.Ordinal))
+            {
+                text = McpGuide.Text;
+            }
+            else if (
+                uri != null
+                && uri.StartsWith(prefix, StringComparison.Ordinal)
+                && McpGuide.Find(uri.Substring(prefix.Length)) is GuideTopic topic
+            )
+            {
+                text = topic.Markdown;
+            }
+            else
+            {
+                throw new McpProtocolException("Unknown resource: " + uri, McpErrorCode.InvalidParams);
+            }
+
+            var result = new ReadResourceResult();
+            result.Contents.Add(
+                new TextResourceContents
+                {
+                    Uri = uri,
+                    MimeType = McpGuide.MimeType,
+                    Text = text,
+                }
+            );
+            return result;
         }
 
         /// <summary>Serves a session over the standard input and output until the client closes them.</summary>
