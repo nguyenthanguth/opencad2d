@@ -233,6 +233,106 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void EntmodOfAnAssociativeRadiusToItsCentre_UntiesItAndReadsR0()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Run(session, "CIRCLE", "10,20", "15");
+            Run(session, "DIMRADIUS", P(25, 20), P(35, 20));
+            var radial = Assert.Single(All<DxfRadialDimension>(document.ModelSpace));
+            Assert.NotNull(radial.DimAssoc);
+            Value(session, "(setq dr (entlast) dlr (entget dr))");
+
+            Assert.NotEqual(
+                "nil",
+                Value(session, "(entmod (subst (cons 15 (cdr (assoc 10 dlr))) (assoc 15 dlr) dlr))")
+            );
+
+            // The radius of 0 the list says is the radius drawn: the dimension is no longer tied to a circle of 15.
+            radial = Assert.Single(All<DxfRadialDimension>(document.ModelSpace));
+            Assert.Null(radial.DimAssoc);
+            Assert.Equal("0.0", Value(session, "(cdr (assoc 42 (entget dr)))"));
+            Assert.Equal("R0", Assert.Single(radial.DimBlock.OfType<DxfMText>()).Contents);
+
+            Run(session, "DIMDIAMETER", P(10, 35), P(10, 45));
+            var diametric = Assert.Single(All<DxfDiametricDimension>(document.ModelSpace));
+            Assert.NotNull(diametric.DimAssoc);
+            Value(session, "(setq dd (entlast) dld (entget dd))");
+
+            Assert.NotEqual(
+                "nil",
+                Value(session, "(entmod (subst (cons 15 (cdr (assoc 10 dld))) (assoc 15 dld) dld))")
+            );
+
+            diametric = Assert.Single(All<DxfDiametricDimension>(document.ModelSpace));
+            Assert.Null(diametric.DimAssoc);
+            Assert.Equal("%%c0", Assert.Single(diametric.DimBlock.OfType<DxfMText>()).Contents);
+        }
+
+        [Fact]
+        public void EntmodOfAnAssociativeRadiusToAnotherRadius_KeepsItTiedAndFitsItBackToTheCircle()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Run(session, "CIRCLE", "200,0", "25");
+            Run(session, "DIMRADIUS", P(225, 0), P(240, 30));
+            Value(session, "(setq dr (entlast) dlr (entget dr))");
+
+            // AutoCAD 2021 (accoreconsole): the chord point put at (230, 0), 30 from the centre of a circle of 25, answers the
+            // list, stays tied and is fitted back to (225, 0) reading R25, as it is when the circle is changed.
+            Assert.NotEqual("nil", Value(session, "(entmod (subst '(15 230.0 0.0 0.0) (assoc 15 dlr) dlr))"));
+
+            var radial = Assert.Single(All<DxfRadialDimension>(document.ModelSpace));
+            Assert.NotNull(radial.DimAssoc);
+            Assert.Equal(25.0, (radial.ChordPoint - radial.Center).Length, 6);
+            Assert.Equal("25.0", Value(session, "(cdr (assoc 42 (entget dr)))"));
+            Assert.Equal("R25", Assert.Single(radial.DimBlock.OfType<DxfMText>()).Contents);
+        }
+
+        [Fact]
+        public void AnAssociativeRadiusScaledOnItsOwnAboutItsCircle_StaysTiedAndReadsTheRadiusOfTheCircle()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Run(session, "CIRCLE", "200,0", "25");
+            Run(session, "DIMRADIUS", P(225, 0), P(240, 30));
+            var radial = Assert.Single(All<DxfRadialDimension>(document.ModelSpace));
+            Assert.NotNull(radial.DimAssoc);
+            document.Selection.Set(new[] { radial.Handle });
+
+            Run(session, "SCALE", P(200, 0), "2");
+
+            // AutoCAD 2021 (accoreconsole): the dimension scaled by 2 on its own about the centre of its circle of 25 stays tied
+            // and is fitted back to the circle: group 42 is 25.0 and the chord point is 25 from the centre.
+            radial = Assert.Single(All<DxfRadialDimension>(document.ModelSpace));
+            Assert.NotNull(radial.DimAssoc);
+            Assert.Equal(25.0, (radial.ChordPoint - radial.Center).Length, 6);
+            Assert.Equal("R25", Assert.Single(radial.DimBlock.OfType<DxfMText>()).Contents);
+        }
+
+        [Fact]
+        public void EntmodOfAJoggedRadiusDimensionToTheCentre_GivesTheListAndDrawsR0()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Run(session, "CIRCLE", "0,0", "20");
+            string circle = All<DxfCircle>(document.ModelSpace)[0].Handle;
+            Run(session, "DIMJOGGED", new[] { circle }, P(0, -100), P(30, 32), P(15, -34));
+            var jogged = Assert.Single(All<DxfRadialDimensionLarge>(document.ModelSpace));
+            Value(session, "(setq dj (entlast) dlj (entget dj))");
+            string expected = Value(session, "(subst (cons 15 (cdr (assoc 10 dlj))) (assoc 15 dlj) dlj)");
+
+            string answer = Value(session, "(entmod (subst (cons 15 (cdr (assoc 10 dlj))) (assoc 15 dlj) dlj))");
+
+            Assert.Equal(expected, answer);
+            Assert.Equal("(0.0 0.0 0.0)", Value(session, "(cdr (assoc 15 (entget dj)))"));
+            Assert.Equal("0.0", Value(session, "(cdr (assoc 42 (entget dj)))"));
+            jogged = Assert.Single(All<DxfRadialDimensionLarge>(document.ModelSpace));
+            Assert.Equal("R0", Assert.Single(jogged.DimBlock.OfType<DxfMText>()).Contents);
+            Assert.NotEmpty(jogged.DimBlock.OfType<DxfSolid>());
+        }
+
+        [Fact]
         public void ARefusedEntmodOfADimensionThatSharesItsPicture_LeavesItsGroupsAndBlockTableAsTheyWere()
         {
             CadDocument document = Blank();

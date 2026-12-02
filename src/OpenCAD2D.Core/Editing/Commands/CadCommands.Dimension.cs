@@ -1557,7 +1557,7 @@ namespace OpenCAD2D
                         Lined(new DxfLine(P3(segment.Key), P3(segment.Value)), style.Dimclrd, style.Dimlwd),
                         i >= jogFrom && i < jogTo
                             ? new[] { CadStylePart.Jog }
-                            : LineParts(segment.Key, segment.Value, q1, along, span)
+                            : LineParts(segment.Key, segment.Value, q1, along, (q2 - q1).Length)
                     )
                 );
             }
