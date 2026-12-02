@@ -14,7 +14,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
 
 ## Open
 
-- RESUMED 2026-12-03 (the maintainer): HOLD lifted. Coder work goes to Gemini (gemini-4-neon-high) through agyp (agy-parallel, profiles nguyenthanguth1/2, one job each), every Gemini branch is reviewed by a reviewer agent before merge; when the Gemini quota runs low, Claude coder agents as before. Then release 2.4.0 when Plans H, N, P, B, L, E are all merged.
+- RELEASED 2.4.0 2026-12-03 (Plans H, N, P, B, L, E merged). RESUMED 2026-12-03 (the maintainer): HOLD lifted. Coder work goes to Gemini (gemini-4-neon-high) through agyp (agy-parallel, profiles nguyenthanguth1/2, one job each), every Gemini branch is reviewed by a reviewer agent before merge; when the Gemini quota runs low, Claude coder agents as before. Then release 2.4.0 when Plans H, N, P, B, L, E are all merged.
 - PLAN H + N (the maintainer, 2026-12-02; reviewed against this list). H: help for people and for AI agents, instead of
   a .chm (decided: no .chm; AI clients cannot read it, Windows blocks a downloaded one, AutoCAD 2021 itself uses HTML
   help). N: .reports/opencad2d-mcp-feedback-v2.3.md (2.3.0 tested in Antigravity, --attach). Agents: coder H1 + H5,
