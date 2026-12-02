@@ -278,6 +278,29 @@ namespace OpenCAD2D
             _scaledModels = null;
         }
 
+        /// <summary>
+        /// Takes in the layers the drawing has gained since the builder was made, as the entities an edit puts on a layer it just
+        /// added need them, and leaves every layer it knows, and everything it has read of the blocks, as it was: the builder of
+        /// a drawing a layer was added to is not made again.
+        /// </summary>
+        internal void TakeNewLayers()
+        {
+            foreach (DxfLayerTableRecord layer in _database.LayerTable)
+            {
+                string name = Prefixed(layer.Name);
+
+                if (!_layers.ContainsKey(name))
+                {
+                    _layers[name] = new LayerState(layer, _defaultWeight);
+                }
+            }
+
+            _lastNamed = null;
+            _lastState = null;
+            Array.Clear(_layerSlots, 0, _layerSlots.Length);
+            _layerSlotNext = 0;
+        }
+
         internal bool IsLayerVisible(string name)
         {
             LayerState state = LayerNamed(name ?? "0");
