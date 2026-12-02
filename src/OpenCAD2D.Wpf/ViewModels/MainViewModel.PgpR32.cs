@@ -59,6 +59,13 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
+        /// The command name in capitals without AutoCAD's leading <c>_</c> (international) and <c>.</c> (built-in) prefixes:
+        /// <c>_NEW</c>, <c>.NEW</c>, <c>_.NEW</c> and <c>._NEW</c> are <c>NEW</c>; a word of prefixes alone is empty.
+        /// </summary>
+        private static string WithoutCommandPrefixes(string word) =>
+            (word ?? string.Empty).Trim().TrimStart('_', '.').ToUpperInvariant();
+
+        /// <summary>
         /// Whether a button or menu command can run through <see cref="Execute"/> with no drawing open: MCPCONFIG, RECOVER,
         /// DRAWINGRECOVERY (DRM), NEWSHEETSET and OPENSHEETSET.
         /// </summary>
@@ -69,7 +76,7 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            switch (word.Trim().TrimStart('_', '.').ToUpperInvariant())
+            switch (WithoutCommandPrefixes(word))
             {
                 case McpConfigName:
                 case "RECOVER":
@@ -89,7 +96,7 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         private bool RunPgpR32CommandWithoutDocument(string word)
         {
-            switch (word.TrimStart('_', '.').ToUpperInvariant())
+            switch (WithoutCommandPrefixes(word))
             {
                 case "OPEN":
                 case "OPENURL":

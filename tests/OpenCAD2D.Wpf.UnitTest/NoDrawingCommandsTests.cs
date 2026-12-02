@@ -310,6 +310,133 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.DoesNotContain(model.History, l => l.Contains("No drawing is open"));
         }
 
+        [Theory]
+        [InlineData("_NEW")]
+        [InlineData(".NEW")]
+        [InlineData("_.NEW")]
+        [InlineData("._NEW")]
+        [InlineData("_new")]
+        public void PrefixedNew_WithNoDrawingOpen_ShowsSelectTemplateAndOpensDrawing(string typed)
+        {
+            MainViewModel model = EmptyModel();
+            int shown = 0;
+            model.ShowSelectTemplate = dialog =>
+            {
+                shown++;
+                dialog.OpenMetric();
+                return true;
+            };
+
+            model.Execute(typed);
+
+            Assert.Equal(1, shown);
+            Assert.True(model.HasDocument);
+            Assert.Equal("Drawing1.dwg", model.Title);
+            Assert.Contains("Command: " + typed.ToUpperInvariant(), model.History);
+            Assert.DoesNotContain(model.History, l => l.Contains("No drawing is open"));
+        }
+
+        [Theory]
+        [InlineData("_QNEW")]
+        [InlineData(".QNEW")]
+        [InlineData("_.QNEW")]
+        [InlineData("._QNEW")]
+        public void PrefixedQnew_WithNoDrawingOpen_StartsDrawingWithoutSelectTemplate(string typed)
+        {
+            MainViewModel model = EmptyModel();
+            int dialogShown = 0;
+            model.ShowSelectTemplate = _ =>
+            {
+                dialogShown++;
+                return false;
+            };
+
+            model.Execute(typed);
+
+            Assert.Equal(0, dialogShown);
+            Assert.True(model.HasDocument);
+            Assert.Equal("Drawing1.dwg", model.Title);
+            Assert.Contains("Command: " + typed.ToUpperInvariant(), model.History);
+            Assert.DoesNotContain(model.History, l => l.Contains("No drawing is open"));
+        }
+
+        [Theory]
+        [InlineData("_RIBBONCLOSE", "_RIBBON")]
+        [InlineData(".RIBBONCLOSE", ".RIBBON")]
+        [InlineData("_.RIBBONCLOSE", "_.RIBBON")]
+        [InlineData("._RIBBONCLOSE", "._RIBBON")]
+        public void PrefixedRibbonAndRibbonClose_WithNoDrawingOpen_HideAndShowRibbon(
+            string closeCommand,
+            string showCommand
+        )
+        {
+            MainViewModel model = EmptyModel();
+            Assert.True(model.IsRibbonShown);
+
+            model.Execute(closeCommand);
+
+            Assert.False(model.IsRibbonShown);
+            Assert.Contains("Command: " + closeCommand, model.History);
+            Assert.DoesNotContain(model.History, l => l.Contains("No drawing is open"));
+
+            model.Execute(showCommand);
+
+            Assert.True(model.IsRibbonShown);
+            Assert.Contains("Command: " + showCommand, model.History);
+            Assert.DoesNotContain(model.History, l => l.Contains("No drawing is open"));
+        }
+
+        [Theory]
+        [InlineData("_")]
+        [InlineData(".")]
+        [InlineData("_.")]
+        [InlineData("._")]
+        public void PrefixOnlyName_WithNoDrawingOpen_SaysNoDrawingIsOpen(string typed)
+        {
+            MainViewModel model = EmptyModel();
+
+            model.Execute(typed);
+
+            Assert.False(model.HasDocument);
+            Assert.True(model.IsRibbonShown);
+            Assert.Contains("Command: " + typed, model.History);
+            Assert.Contains("No drawing is open: Ctrl+O opens a DXF.", model.History);
+        }
+
+        [Fact]
+        public void PrefixedNewQnewRibbonAndRibbonClose_WithDrawingOpen_PreserveExistingBehaviour()
+        {
+            MainViewModel model = EmptyModel();
+            model.NewDrawing();
+
+            int dialogShown = 0;
+            model.ShowSelectTemplate = dialog =>
+            {
+                dialogShown++;
+                dialog.OpenMetric();
+                return true;
+            };
+
+            model.Execute("_RIBBONCLOSE");
+            Assert.False(model.IsRibbonShown);
+            Assert.Contains("Command: _RIBBONCLOSE", model.History);
+
+            model.Execute("_.RIBBON");
+            Assert.True(model.IsRibbonShown);
+            Assert.Contains("Command: _.RIBBON", model.History);
+
+            model.Execute("_QNEW");
+            Assert.Equal("Drawing2.dwg", model.Title);
+            Assert.Equal(0, dialogShown);
+            Assert.Contains("Command: _QNEW", model.History);
+
+            model.Execute("_.NEW");
+            Assert.Equal(1, dialogShown);
+            Assert.Equal("Drawing3.dwg", model.Title);
+            Assert.Contains("Command: _.NEW", model.History);
+            Assert.DoesNotContain(model.History, l => l.Contains("Unknown command"));
+        }
+
         private sealed class RecordingExtension : CadWorkspaceExtension
         {
             public List<CadDocument> Opened { get; } = new List<CadDocument>();
