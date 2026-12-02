@@ -20,7 +20,7 @@ namespace OpenCAD2D.Mcp
         public RemoteBackend(CadRemoteDocument document)
         {
             Document = document ?? throw new ArgumentNullException(nameof(document));
-            Shallow = document.AppHas("objectsShallow");
+            Shallow = document.AppAnnounces("objectsShallow");
             Document.ShallowAnswers = Shallow;
         }
 
@@ -182,7 +182,7 @@ namespace OpenCAD2D.Mcp
 
         public BlockSlice BlockPage(string name, int skip, int take)
         {
-            if (!Document.AppHas("block"))
+            if (!Document.AppAnnounces("block"))
             {
                 DxfBlockTableRecord whole = Blocks()
                     .FirstOrDefault(b => string.Equals(b.Name, name, StringComparison.OrdinalIgnoreCase));

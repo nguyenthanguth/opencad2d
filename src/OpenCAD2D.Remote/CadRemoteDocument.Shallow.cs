@@ -18,7 +18,7 @@ namespace OpenCAD2D.Remote
         internal bool ShallowAnswers { get; set; }
 
         /// <summary>Gets whether the app announced a feature in its hello.</summary>
-        internal bool AppHas(string feature)
+        internal bool AppAnnounces(string feature)
         {
             foreach (string word in _app.Features)
             {
@@ -31,6 +31,29 @@ namespace OpenCAD2D.Remote
             return false;
         }
 
+        /// <summary>The names of the blocks an answer gives as their attribute definitions alone, <c>stubs</c>; null where it names none.</summary>
+        private static HashSet<string> StubsOf(JsonObject answer)
+        {
+            JsonArray list = answer.GetArray("stubs");
+
+            if (list.Count == 0)
+            {
+                return null;
+            }
+
+            var names = new HashSet<string>(StringComparer.Ordinal);
+
+            foreach (object item in list)
+            {
+                if (item is string name && name.Length > 0)
+                {
+                    names.Add(name);
+                }
+            }
+
+            return names;
+        }
+
         /// <summary>
         /// Reads objects by their handles in as few requests as the app takes (500 handles to a request), each with the layers and
         /// styles it needs but not the blocks it places: an INSERT comes with a block of its name that holds only its attribute
@@ -38,9 +61,19 @@ namespace OpenCAD2D.Remote
         /// does not grow with the size of the drawing's blocks. Use <see cref="GetBlock"/> for what a block holds.
         /// </summary>
         /// <remarks>
+        /// <para>
         /// The objects are copies, as <see cref="GetObject"/> gives them, with the handle in the app's drawing in
         /// <see cref="HandleOf"/>. Needs an app that announces <c>objectsShallow</c> in <see cref="CadApplication.Features"/>; an
         /// older one refuses the request.
+        /// </para>
+        /// <para>
+        /// What is left to attribute definitions is each named block an INSERT places; an anonymous block (a <c>*U</c> of an array or of a
+        /// dynamic block) and a dynamic block's definition are carried whole, the named blocks they insert stubbed, and more than 100 000
+        /// objects in those refuse the read. An INSERT read this way goes back only into a drawing that has its block: <see cref="Insert"/>
+        /// or <see cref="Modify"/> of it, committed to a drawing that has no block of that name (another drawing, or this one after the
+        /// block was renamed), is refused, because the block there would hold no objects. Read the object with <see cref="GetObject"/> or
+        /// <see cref="GetObjects"/> to put it into such a drawing.
+        /// </para>
         /// </remarks>
         /// <param name="handles">The handles in the drawing, or the tickets of objects inserted and committed.</param>
         /// <returns>Copies of the objects as they are now, in the order the handles were given; a handle the drawing has no object of is left out.</returns>

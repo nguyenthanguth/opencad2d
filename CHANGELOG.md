@@ -23,13 +23,19 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   go on working for what they share. The operations that follow add their words. The MCP server keeps the list on its
   session.
 - **NEW.** Remote: objects and blocks are read without the blocks they place. `drawing.GetObjectsByHandle(handles)` (the request
-  `objectsShallow`, 500 handles to a request, the call asks as many as the handles need) reads objects by handle with an INSERT's
-  block held to its attribute definitions, and reads a viewport as any other object; the answer for one INSERT is 6 724 bytes
-  whether its block holds 20 lines, 2 000 or 20 000, where `GetObject` answered 9 085, 254 467 and 2 540 635. `drawing.GetBlock(name,
-  skip, take)` (the request `block`) reads a block a page of up to 500 entities at a time, with all its attribute definitions and
-  the number of the others in `CadRemoteBlockPage.Total`. The edit request `commit` takes a `shallow` member that leaves the blocks
-  out of the objects it answers with, which the MCP server sets. The app announces the words `objectsShallow` and `block` in
-  `Features`.
+  `objectsShallow`, 500 handles to a request, the call asks as many as the handles need) reads objects by handle with each named
+  block an INSERT places held to its attribute definitions, and reads a viewport as any other object; the answer for one INSERT is
+  6 724 bytes whether its block holds 20 lines, 2 000 or 20 000, where `GetObject` answered 9 085, 254 467 and 2 540 635. Still
+  carried whole: an anonymous block an INSERT places (the `*U` of an associative array or a dynamic block) and a dynamic block's
+  definition, so that a dynamic INSERT written back stays dynamic, with the named blocks they insert held to their attribute
+  definitions in turn (an array of an INSERT of a block of 2 000 lines is as long as one of 20), and more than 100 000 objects in them
+  refuse the read; what other objects bring (a multileader's or a table's blocks, a dimension's arrowheads) comes as always. An INSERT read
+  this way goes back only into a drawing that has its block: a commit that puts it into one that has not is refused in words, with
+  nothing applied (read it with `GetObject`, which brings the whole block). `drawing.GetBlock(name, skip, take)` (the request
+  `block`) reads a block a page of up to 500 entities at a time, with all its attribute definitions and the number of the others in
+  `CadRemoteBlockPage.Total`. The edit request `commit` takes a `shallow` member that leaves the blocks out of the objects it
+  answers with, which the MCP server sets, and `stubs`, the blocks the client read as attribute definitions alone. The app announces
+  the words `objectsShallow` and `block` in `Features`.
 - **FIXED.** MCP, attached to an app: `get_entity`, `list_properties`, `get_attributes`, `move`, `rotate`, `scale` and
   `set_properties` of an INSERT, and the answer of an edit, no longer carry the whole definition of its block and of the blocks it
   inserts, so a drawing whose INSERTs place large nested blocks no longer fails with an out-of-memory answer or one over the

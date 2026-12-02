@@ -80,9 +80,12 @@ namespace OpenCAD2D
         /// Puts the objects into a small drawing, each with the layers, styles and blocks it needs: the DXF text, and for each
         /// object that could be put in, its handle in the drawing and its handle in the small drawing, which the client reads
         /// the object by. An object that cannot be copied (a record that follows another, as an ATTRIB) is left out. With
-        /// <paramref name="shallow"/> the blocks an INSERT places come as a block of the same name holding only its attribute
-        /// definitions, never what else it holds or the blocks it inserts, so the answer does not grow with the drawing's blocks;
-        /// and a viewport, which only a layout holds, is put into the paper space of the small drawing.
+        /// <paramref name="shallow"/> the named blocks the INSERTs place come as a block of the same name holding only its attribute
+        /// definitions (their names are in <c>stubs</c>), so the answer does not grow with those blocks; a viewport, which only a layout
+        /// holds, is put into the paper space of the small drawing. Still carried whole: an anonymous block an INSERT places (the *U of
+        /// an associative array or of a dynamic block, a dimension's *D), a dynamic block's definition, which keeps its INSERT dynamic,
+        /// and what other objects bring (the blocks of a multileader or a table, a dimension's arrowheads); the named blocks the first
+        /// two insert are stubbed in turn, and more than 100 000 objects in those two refuse the request. See <see cref="CarryStubs"/>.
         /// </summary>
         private static JsonObject Pack(CadDocument document, IReadOnlyList<DxfEntity> entities, bool shallow = false)
         {
@@ -97,9 +100,11 @@ namespace OpenCAD2D
             var fragment = new DxfDatabase(RemoteFragment.Version);
             var copies = new DxfEntity[entities.Count];
 
+            List<string> stubs = null;
+
             if (shallow)
             {
-                CarryStubs(fragment, document.Database, entities);
+                stubs = CarryStubs(fragment, document.Database, entities);
             }
 
             // A viewport goes into the paper space of the small drawing, every other object into its model space.
@@ -138,7 +143,11 @@ namespace OpenCAD2D
                 }
             }
 
-            return new JsonObject().Set("fragment", fragment.ToText()).Set("handles", handles).Set("refs", references);
+            JsonObject answer = new JsonObject()
+                .Set("fragment", fragment.ToText())
+                .Set("handles", handles)
+                .Set("refs", references);
+            return stubs == null ? answer : answer.Set("stubs", new JsonArray(stubs.Cast<object>()));
         }
 
         /// <summary>

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using GeometryHelper.Dxf;
 using OpenCAD2D.Remote;
@@ -18,6 +19,9 @@ namespace OpenCAD2D
 
         /// <summary>The longest fragment an answer carries, in characters: 64 MiB of text, past which the request is refused.</summary>
         private const int MostFragment = 64 * 1024 * 1024;
+
+        /// <summary>The most objects the blocks an answer carries whole (anonymous blocks, dynamic definitions) may hold between them.</summary>
+        private const int MostWholeEntities = 100000;
 
         /// <summary>
         /// Reads the objects of some handles as <see cref="Get"/> does, the blocks they place left out (<see cref="Pack"/> with
@@ -145,31 +149,96 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Gives the small drawing a block of the name of each block an INSERT among the entities places, holding only the attribute
-        /// definitions, before the entities are copied: the copy of an INSERT finds the block there and brings none, where it
-        /// would bring the drawing's block with every object in it and every block it inserts. A name the drawing has no block
-        /// of, and the blocks AutoCAD names itself (<c>*U3</c>, which an INSERT of a dynamic block places) are left to the copy.
+        /// Gives the small drawing a block of the name of each named block the INSERTs among the entities place, holding only the
+        /// attribute definitions, before the entities are copied: the copy of an INSERT finds the block there and brings none, where
+        /// it would bring the drawing's block with every object in it and every block it inserts.
         /// </summary>
-        private static void CarryStubs(DxfDatabase fragment, DxfDatabase source, IEnumerable<DxfEntity> entities)
+        /// <remarks>
+        /// Some blocks still come whole, because what an INSERT of them is cannot be cut: an anonymous block (<c>*U3</c> of an
+        /// associative array or a dynamic block, <c>*D4</c>), and a dynamic block's own definition, which makes the INSERT of it
+        /// dynamic. The named blocks those insert are stubbed in turn, so an array of an INSERT of a block of 2 000 lines answers
+        /// the array's twelve INSERTs and the block's attribute definitions, not 2 000 lines; but the objects an anonymous block holds
+        /// itself, and those of a dynamic definition, are carried. The work is bounded before anything is built: more than
+        /// <see cref="MostWholeEntities"/> objects in the blocks carried whole refuses the request. A named block the INSERT of a
+        /// dynamic block or of a dynamic definition places is not stubbed where that definition is carried whole in the same request.
+        /// </remarks>
+        /// <returns>The names of the blocks made as stubs, in the order they were met.</returns>
+        /// <exception cref="Refusal">Thrown when the blocks to be carried whole hold too many objects.</exception>
+        private static List<string> CarryStubs(
+            DxfDatabase fragment,
+            DxfDatabase source,
+            IEnumerable<DxfEntity> entities
+        )
         {
-            var stubs = new List<CarriedBlock>();
-            var named = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var candidates = new List<string>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var whole = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var pending = new Queue<DxfBlockReference>(entities.OfType<DxfBlockReference>());
+            int carried = 0;
 
-            foreach (DxfBlockReference insert in entities.OfType<DxfBlockReference>())
+            while (pending.Count > 0)
             {
+                DxfBlockReference insert = pending.Dequeue();
                 string name = insert.Name;
+                var walk = new List<string>();
 
-                if (
-                    !string.IsNullOrEmpty(name)
-                    && !name.StartsWith("*", StringComparison.Ordinal)
-                    && source.BlockTable.Has(name)
-                    && named.Add(name)
-                )
+                if (CadDynamicBlocks.IsDynamic(insert))
+                {
+                    walk.Add(CadDynamicBlocks.NameOf(insert));
+                }
+
+                if (!string.IsNullOrEmpty(name) && name.StartsWith("*", StringComparison.Ordinal))
+                {
+                    walk.Add(name);
+                }
+                else if (!string.IsNullOrEmpty(name) && seen.Add(name))
+                {
+                    candidates.Add(name);
+                }
+
+                foreach (string block in walk)
+                {
+                    if (string.IsNullOrEmpty(block) || !source.BlockTable.Has(block) || !whole.Add(block))
+                    {
+                        continue;
+                    }
+
+                    foreach (DxfEntity inside in source.BlockTable[block])
+                    {
+                        if (inside.IsErased)
+                        {
+                            continue;
+                        }
+
+                        if (++carried > MostWholeEntities)
+                        {
+                            throw new Refusal(
+                                "The objects place blocks that hold more than "
+                                    + MostWholeEntities.ToString("N0", CultureInfo.InvariantCulture).Replace(',', ' ')
+                                    + " objects that cannot be left out of the answer (an associative array, a dynamic block): ask for fewer objects, or read the block with the request block."
+                            );
+                        }
+
+                        if (inside is DxfBlockReference nested)
+                        {
+                            pending.Enqueue(nested);
+                        }
+                    }
+                }
+            }
+
+            var stubs = new List<CarriedBlock>();
+            var names = new List<string>();
+
+            foreach (string name in candidates)
+            {
+                if (source.BlockTable.Has(name) && !whole.Contains(name))
                 {
                     DxfBlockTableRecord block = source.BlockTable[name];
                     stubs.Add(
                         new CarriedBlock(block, block.Name, source, IsMarkedDependent(block), block.IsResolved, true)
                     );
+                    names.Add(block.Name);
                 }
             }
 
@@ -177,6 +246,8 @@ namespace OpenCAD2D
             {
                 CarryBlocks(fragment, stubs);
             }
+
+            return names;
         }
 
         /// <summary>Refuses an answer whose fragment is past 64 MiB of text, before the message is built and the pipe turns it away.</summary>

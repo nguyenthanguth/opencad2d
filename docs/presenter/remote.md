@@ -241,12 +241,13 @@ that one inserts, so reading one INSERT of a block of 2 000 lines is an answer o
 drawing whose INSERTs place blocks that nest can answer with most of the drawing. Two calls read without that:
 
 - `drawing.GetObjectsByHandle(handles)` (the request `objectsShallow`) reads objects by their handles, 500 to a request and as many
-  requests as the handles need, in the order asked; a handle with no object is left out. An INSERT comes with a block of its name
-  that holds only its attribute definitions (the lines of the 2 000 are not in it), so the same INSERT is an answer of 6 724 bytes
-  whether its block holds 20 lines, 2 000 or 20 000. A **viewport** comes too, as any object (`GetObject` leaves a viewport out, and
-  a program that wanted one had to copy the whole database with `GetDatabase`). Each is a copy with its handle in the app in
-  `HandleOf`. An INSERT read this way and written back with `Modify` leaves the block of the drawing as it is: the drawing's own
-  block of that name wins over the one in the commit, as it does for every INSERT.
+  requests as the handles need, in the order asked; a handle with no object is left out. Each **named block** an INSERT places
+  comes as a block of its name that holds only its attribute definitions (the lines of the 2 000 are not in it), so the same INSERT
+  is an answer of 6 724 bytes whether its block holds 20 lines, 2 000 or 20 000. A **viewport** comes too, as any object
+  (`GetObject` leaves a viewport out, and a program that wanted one had to copy the whole database with `GetDatabase`). Each is a
+  copy with its handle in the app in `HandleOf`. An INSERT read this way and written back with `Modify` in the same drawing leaves
+  the block of the drawing as it is: the drawing's own block of that name wins over the one in the commit, as it does for every
+  INSERT. What a shallow read does **not** cut is listed below.
 - `drawing.GetBlock(name, skip, take)` (the request `block`) reads a block a page at a time: the block (name, base point, units, flags)
   with all its attribute definitions and the `take` entities from `skip`, 500 at most, as a `CadRemoteBlockPage`, which also says
   `Total`, the entities the block holds that are not attribute definitions. A block of 100 000 lines is read in 200 pages, each of
@@ -254,6 +255,22 @@ drawing whose INSERTs place blocks that nest can answer with most of the drawing
   alone, which is all that inserting a block with attributes needs. An INSERT among the entities places a block of its name with its
   attribute definitions only; read that with `GetBlock` in turn. It is null where the drawing has no block of the name, and answers
   the blocks `drawing.Blocks` lists (so `grid|TAG` of a loaded reference, not a layout or `*D1`).
+
+What is shallow and what is not, exactly. Left to attribute definitions: every **named** block an INSERT among the objects places, and
+every named block that one of the blocks below inserts. Still carried whole, because an INSERT of them cannot be cut: the
+**anonymous block** an INSERT places (the `*U` of an associative array or of a dynamic block, a dimension's `*D` picture), and a
+**dynamic block's definition** (what makes the INSERT of it dynamic), with the objects they hold themselves; the named blocks they
+insert are stubbed in turn, so an array of an INSERT of a block of 2 000 lines is the array's INSERTs and the block's attribute
+definitions, not 2 000 lines. Carried as always: what other objects bring, as the blocks of a multileader or a table and a
+dimension's arrowheads. The objects in the blocks carried whole are counted before anything is built: more than 100 000, and the
+request is refused in words that say so, where a read of one block at a time with `GetBlock` is the way to see it. A named dynamic block
+is carried whole in the request that names an INSERT of it, so a dynamic INSERT written back is still dynamic.
+
+An INSERT read this way **goes back only into a drawing that has its block**. The block in the answer is a stub: put into a drawing
+that has no block of that name (another drawing, or the same one after the block was renamed or purged), it would be made there with
+its attribute definitions and no objects. `Insert` or `Modify` of such an object, committed to such a drawing, is refused with the name
+of the block and the advice to read the object with `GetObject` or `GetObjects`, which bring the whole block, or to make the block in
+the drawing first; nothing is applied. A drawing that has the block takes it and keeps its own.
 
 The two words `objectsShallow` and `block` are in `app.Features`. Both calls need them: an older app refuses the request ("does not
 know the request"), and a program that has to work with one asks `Features` first and falls back to `GetObject` and `Blocks`. The

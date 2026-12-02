@@ -561,9 +561,12 @@ release_snapshot snapshot "s1"
   [Remote](remote.md#objects-and-blocks-without-their-blocks), no copy of the app's database); from an app of an older version, which
   announces no such word, they read it from a copy of the database as before. Another object the app cannot copy into a small
   drawing is still not read.
-- Attached, an INSERT is read (`get_entity`, `get_attributes`, `list_properties`, `move`, `rotate`, `scale`, `set_properties`) with a
-  block of its name that holds only its attribute definitions, and what an edit of it answers is the same: the answer is 6 724 bytes
-  whether its block holds 20 lines or 20 000, where it was the size of the block and of every block that one inserts. `get_block`,
+- Attached, an INSERT is read (`get_entity`, `get_attributes`, `list_properties`, `move`, `rotate`, `scale`, `set_properties`) with each
+  named block it places held to its attribute definitions, and what an edit of it answers is the same: the answer is 6 724 bytes
+  whether its block holds 20 lines or 20 000, where it was the size of the block and of every block that one inserts. Not cut: an
+  anonymous block (the `*U` of an associative array or of a dynamic block) and a dynamic block's definition come whole, so that a
+  dynamic INSERT stays dynamic when it is changed, with the named blocks they insert held to attribute definitions in turn; a request
+  whose objects carry more than 100 000 objects that way is refused in words. `get_block`,
   `get_attributes`, `insert_block_with_attributes` and `define_block` ask the app for the one block they name (the request `block`), and
   `get_block` takes a page of 500 of its entities from the app, so a block of 100 000 entities is read in 200 pages and a drawing with
   40 000 blocks sends none of the others. Against an app of an older version the tools read the blocks as they did, and a read that fails
