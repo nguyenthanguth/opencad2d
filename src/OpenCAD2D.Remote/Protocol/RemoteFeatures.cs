@@ -28,6 +28,10 @@ namespace OpenCAD2D.Remote
             "ignoreSelection",
             "find",
             "hatchFromHandles",
+            "undo",
+            "redo",
+            "undoGroup",
+            "offsetThrough",
         };
     }
 }

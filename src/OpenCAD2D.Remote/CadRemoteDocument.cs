@@ -160,7 +160,7 @@ namespace OpenCAD2D.Remote
         /// <summary>
         /// Gets the handle in the app's drawing of the object a ticket stands for, from what the commit that made it answered:
         /// no request is sent, where <see cref="GetObject"/> of the ticket and <see cref="HandleOf"/> ask the app once. After an
-        /// edit call (<see cref="Move{T}"/>, <see cref="Copy{T}(IEnumerable{T}, GeometryHelper.Geometry.GeoVector2)"/>, <see cref="Offset"/>...) it has the handles of the objects
+        /// edit call (<see cref="Move{T}"/>, <see cref="Copy{T}(IEnumerable{T}, GeometryHelper.Geometry.GeoVector2)"/>, <see cref="Offset(DxfCurve, double, GeometryHelper.Geometry.GeoPoint2)"/>...) it has the handles of the objects
         /// inserted in the same commit.
         /// </summary>
         /// <param name="ticket">The ticket <see cref="Insert"/> returned, once the commit that sent it is done; a handle stands for itself.</param>

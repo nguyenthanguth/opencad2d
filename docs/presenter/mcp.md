@@ -98,7 +98,7 @@ under 80 lines for people: what the server is, the five arguments, two `mcpServe
 |---|---|---|
 | What it works on | a DXF or DWG file, opened in the server's own process by the engine itself (the way the Python `open_file` does) | the drawing of a running OpenCAD2D, through its [Remote](remote.md) channel (the way a program outside the app does) |
 | The app | not needed; nothing is shown | must be running with "Allow other programs to connect" on ([the setting](remote.md#the-setting)); the changes appear in its window |
-| Undo | the file's own undo steps, one for each call | the app's: `undo` types `U` into the app, which also takes back what the user drew last |
+| Undo | the file's own undo steps, one for each call | the app's: `undo` takes back the last step of the app's undo list, which may be what the user drew last. An app of this version is asked by its own operation (`undo`, `redo`, `undoGroup` of [Remote](remote.md#undo-redo-and-groups-without-typing)): nothing is typed, so the user's command line and history stay as they were; an app of an older version is typed `U` and `REDO` as before |
 | `render_png` | draws the drawing as it is now, changes not saved included | draws the drawing as the app has it now, **unsaved changes included**: the app draws its own drawing from the display it has and sends the picture back (the request `renderPng` of [Remote](remote.md#pictures-plots-and-copies-the-app-makes)), so the drawing never crosses the pipe; the app's file is never written. An app of an older version is asked for a copy of its whole drawing (the request `database`) and the picture is drawn in the server's process, which fails on a drawing too large for the pipe, saying that the app is older than the server |
 | The drawing's own file | written by `save` and nothing else; `save_as`, `plot_pdf`, `publish_pdf`, `export_svg`, `export_to_file` and `dump_drawing` write other files | the same; the app's own autosave still runs |
 
@@ -137,8 +137,11 @@ that process alone and says so when it is gone.
   file's identity, and refuse it.
 - No text of the agent's reaches a command line except as one answer to a prompt for words (the words of a multileader): a word of a command may not start with `(`, `!` or `'`, which the command line would run as AutoLISP or as a
   transparent command, and a block is inserted by an edit of the core and not by typing its name, so no AutoLISP runs without
-  `--allow-scripts`. Attached, a tool that types (and `undo` and `redo`) is refused while a command is running in the app, so that it
-  never answers the user's command; `UNDO Begin` and `End` are typed only when UNDO waits for them.
+  `--allow-scripts`. Attached, a tool that types is refused while a command is running in the app, so that it never answers the
+  user's command, and so are `undo`, `redo` and the start of a plan, which would take the user's own step with theirs. The refusal is one
+  sentence for all of them, naming the command and what was not done: `The app is busy with a command of the user: LINE. A command is
+  running in the app: end it (answer it or press Esc) and try again. Nothing was undone.` (`Nothing was typed.`, `Nothing was typed or changed: the plan was not run.`, `Nothing was redone.`,
+  `Nothing was changed.`). Where the command is a program's own run it reads `The app is busy with a command: NAME.`, and where a group of edits is open with no command current, `The app is busy: the drawing is in the middle of an edit group.`; the rest is the same. Nothing cancels the user's command, and their selection is left alone.
 - `open_drawing` and `new_drawing` refuse to replace a drawing that has changes not saved, unless the call says
   `discard: true`.
 - The server listens on no port. It speaks only on its standard input and output, and writes nothing else on standard output.
@@ -160,10 +163,10 @@ A `null` for an argument that has a default leaves it out, in a call and in a pl
 
 **Which space a tool works in.** One rule: every tool that takes a `layout` works in **model space where it is left out**,
 whatever layout is shown: the `add_*` tools, the reading, measuring and placing tools, `render_png`, `export_svg` and `plot_pdf`. The
-tools that type a command on the objects (`mirror`, `offset`, `fillet`, `chamfer`, `trim`, `extend`, `stretch`, the arrays,
+tools that type a command on the objects (`mirror`, `fillet`, `chamfer`, `trim`, `extend`, `stretch`, the arrays,
 `explode`, `join`, `break_at`, `lengthen`, `set_draw_order`) and `run_command` work in the layout **shown**, which
 `set_current_layout` changes (in an app, what the user sees); `copy`, `move`, `rotate`, `scale`, `erase`, `set_properties` and the `edit_*`
-tools act on handles wherever they are.
+tools act on handles wherever they are, and so does `offset` on an app of this version (on a file, and on an app of an older version, it types OFFSET and works in the layout shown).
 
 **The objects the user has selected in the app.** A command typed on the app's command line that works on objects (MIRROR, ERASE,
 EXPLODE, JOIN, STRETCH, -ARRAY, DRAWORDER, and TRIM and EXTEND in Standard mode) takes the objects the user has selected (PICKFIRST) as its
@@ -215,7 +218,7 @@ not asked.
 | `add_linear_dim`, `add_aligned_dim`, `add_radial_dim`, `add_diameter_dim`, `add_angular_dim` | dimensions made as DIMLINEAR, DIMALIGNED, DIMRADIUS, DIMDIAMETER and DIMANGULAR make them, in a `dim_style` of the drawing (the current one by default); the picture is drawn by the engine |
 | `add_hatch(boundary=, bulges=, circle_center=, circle_radius=, handles=, pattern=, scale=, angle=)`, `add_insert` | a hatch of closed outlines with a pattern of the built-in set: corners (`boundary`, with a `bulges` entry for each corner where a side is an arc), a circle, or objects already in the drawing by handle, several together (the first is the outer outline): a closed polyline, a circle or a whole ellipse is an outline by itself, and lines, arcs, open polylines and elliptic arcs that join end to end (within 0.001 mm, in any order and direction) into a closed loop are one outline together, as AutoCAD takes the objects selected for a boundary (four lines 100 by 60 give a hatch of area 6000; two lines and two half circles of radius 10 give a slot); an outline made of pieces takes its place in the list at its first handle, and a part of an ellipse is kept as the exact spline of it; or a block of the drawing placed. An outline is taken where it is in the world: a polyline that faces down (normal -Z) is hatched where it is drawn, its arcs turning the right way. Objects at a height are flattened onto the drawing's plane as circles and polylines are (an ellipse at z 5 hatches as at z 0); a line whose ends differ in height, and any object in a plane that is not the plane of the drawing, are refused; a piece shorter than 0.001 mm (a line of no length, an arc that comes back to its start) is left out and a hatch of nothing else is refused. Also refused: pieces that do not close (the words name the handles and where the chain stops), a handle given twice, a handle of another layout than the hatch's, and two corners whose arcs go there and back (no area). Attached to an app that announces `hatchFromHandles`, handles given alone are made into the hatch by the app from those objects and nothing else of the drawing: the answers that cross the pipe are a few hundred bytes on a drawing of a million block entities, and the hatch is the one the server makes from a file by the same code; the handles of a hatch that also has corners or a circle are read as objects, and the app is asked which are in the layout a page of 500 at a time; against an app of an older version the layout is read as before, which can fail on a large drawing with the sentence that says to update the app |
 | `move`, `rotate`, `scale`, `erase`, `set_properties` | change entities by handle (refused on a locked layer); `set_properties` sets `layer`, `color`, `linetype`, `linetype_scale`, `lineweight` (millimetres, as for a layer) and `transparency` (per cent) |
-| `undo`, `redo` | take back the last step, or do the step taken back again |
+| `undo`, `redo` | take back the last step, or do the step taken back again. Attached to an app of this version, nothing is typed on its command line (no `U  REMOTE` or `REDO  REMOTE` in the user's history), and `redo` with nothing taken back answers `redone: false` (`There was nothing to do again.`), as the app's own redo says it. The Undo list of the app still names each step (`REMOTE` for a call of a tool, `GROUP ...` for a plan). Refused, naming the command, while the user has one running |
 | `run_plan(steps, dry_run=, stop_on_error=)` | runs a list of calls of the tools above in one call, as one undo step, each step able to take a value from an earlier step's answer; see [Plans](#plans-many-steps-in-one-call) |
 | `run_command(text)` | types on the command line, a line at a time: each word of a line is one answer, but a prompt for text (the text of `TEXT`, an attribute value) takes the rest of the line whole, with its spaces: put the text on a line of its own (`TEXT 0,0 2.5 0`, a new line, `Room 101` makes the text `Room 101`), which works on a drawing file and attached to an app alike; an empty line is Enter; only with `--allow-scripts`. Typing the whole command on one line, `TEXT 0,0 2.5 0 Room 101`, works on a drawing file only: attached, the app splits a line typed with no command running into words before the command starts, so the text is `Room`. At a prompt for a name (a layer, a block) a drawing file ends the answer at a space, as a script does, and the app takes the whole line |
 
@@ -249,10 +252,10 @@ lines the command line wrote; a command that changed nothing is refused with tho
 | Tool | What it does |
 |---|---|
 | `copy(handles, displacements)` | copies the objects once for each displacement `[dx, dy]` and gives the handles of the copies, those of the first displacement first, in the order of `handles`: three lines and two displacements give six handles. It is made by the drawing's own edit (the call [`Copy` of Remote](remote.md#edits-in-one-call)), not by typing COPY: **`COPYMODE` does not apply** (the copies are made at every displacement whatever it says), nothing is written on the command line, the objects the user has selected in the app stay selected, and the objects may be in any layout, a viewport included. One undo step |
-| `mirror(handles, line_start, line_end, keep_source=)`, `offset(handle, side, distance=, erase_source=)` | MIRROR and OFFSET (by a distance, or through the point `side`); OFFSET remembers its Erase option, which the tool types, and puts back the setting the user had, so that the user's next OFFSET offers what it did before (read from what OFFSET says on the command line, `Current settings: Erase source=...`; a call that fails part way may leave its own) |
+| `mirror(handles, line_start, line_end, keep_source=)`, `offset(handle, side, distance=, erase_source=)` | MIRROR and OFFSET (by a distance, or through the point `side`). Attached to an app of this version `offset` is made by the app's own edit (the request `commit` with its `offset` operation, with `through` and `eraseSource`, as the call [`Offset` of Remote](remote.md#edits-in-one-call) sends it), not by typing OFFSET: nothing is written on the command line, the user's remembered OFFSET settings (the Erase option, the distance `OFFSETDIST`, the layer option) and selection are not touched, and the copies are on the layer of the curve. It gives the handles of the new curves in `created` and the source in `erased` where `erase_source` is set. On a file, and on an app of an older version, OFFSET is typed: it remembers its Erase option, which the tool types, and puts back the setting the user had, so that the user's next OFFSET offers what it did before (read from what OFFSET says on the command line, `Current settings: Erase source=...`; a call that fails part way may leave its own) |
 | `array_rectangular(handles, rows, columns, row_distance, column_distance)`, `array_polar(handles, center, count, angle=, rotate_items=)` | -ARRAY Rectangular and Polar |
 | `explode(handles)`, `join(handles)`, `break_at(handle, point, second_point=)` | EXPLODE, JOIN and BREAK |
-| `trim(pick_points, edges=)`, `extend(pick_points, boundaries=)` | TRIM and EXTEND: each pick point is on the object, with the cutting edges or boundaries given (every object where left out) |
+| `trim(pick_points, edges=)`, `extend(pick_points, boundaries=)` | TRIM and EXTEND: each pick point is on the object, with the cutting edges or boundaries given (every object where left out). They work in both modes of `TRIMEXTENDMODE`: in Quick mode (1, the default) the edges are chosen with the command's option, in Standard mode (0) the command asks for the edges first and the tool answers that prompt with the edges given, or with Enter, which takes every object, as AutoCAD 2021 does |
 | `fillet(first, radius, second=)`, `chamfer(first, second, distance1, distance2=)`, `stretch(window, displacement)`, `lengthen(handle, mode, value, end_point)` | FILLET (every corner of one polyline with no `second`), CHAMFER, STRETCH with a crossing window, LENGTHEN by `delta`, `total` or `percent` |
 | `set_draw_order(handles, where, reference=)` | DRAWORDER: `front`, `back`, `above` or `under` a reference |
 | `edit_text(handle, contents=, height=, rotation=, style=, justify=)`, `edit_dimension(handle, text=, style=, overrides=)` | change a text, an MTEXT or a dimension as the Properties palette does (`overrides` by the palette's row names such as `Text height`) |
@@ -492,17 +495,20 @@ read, with what the answer has: `has no member handel (it has handle, kind)`.
   names, names it does not take, allowed values, limits), the references. A plan with any wrong step runs nothing and answers with
   every problem at once.
 - **One undo step.** All the steps that write are one undo step: one `undo` takes them all back. On a file the steps are one group of
-  edits of the engine. Attached, the app has no group in its Remote API, so the server types the two lines of AutoCAD's own UNDO group
-  on the app's command line, `UNDO BEgin` before the first step and `UNDO End` after the last (fixed text, nothing the agent writes;
-  they show in the app's command history), and U then takes the whole group back. The app does not nest UNDO groups (a second `UNDO Begin`
-  closes the first, as AutoCAD does), so the tools that group their own steps when called alone (`add_mleader`, `add_table`, `define_block`,
+  edits of the engine. Attached to an app of this version, the server asks the app to begin an undo group before the first step and to
+  end it after the last (the requests `undoGroup` `begin` and `end` of [Remote](remote.md#undo-redo-and-groups-without-typing)): nothing is typed, so
+  the plan leaves no line in the user's command history, and `undo` then takes the whole group back. An app of an older version is typed
+  the two lines of AutoCAD's own UNDO group instead, `UNDO BEgin` and `UNDO End` (fixed text, nothing the agent writes; they show in the
+  app's command history). The app does not nest undo groups (a second begin closes the first, as AutoCAD does), so the tools that group their own steps when called alone (`add_mleader`, `add_table`, `define_block`,
   `insert_block_with_attributes`, `create_layout`, `add_viewport`, `fillet`, `chamfer`, `offset`, `set_properties` of a lineweight, and the
-  rest) type no group of their own inside a plan: the plan's is the one step. The two fixed lines are typed strictly: the app looks again for
-  a running command in the request that types the first of them, and refuses it, typing nothing, where one has started since the look. The server first asks the app for a snapshot of the
+  rest) add no group of their own inside a plan: the plan's is the one step. The server first asks the app for a snapshot of the
   drawing (see [Keeping a drawing and putting it back](remote.md#keeping-a-drawing-and-putting-it-back)), which is refused while a command is running in the app: the plan then says the app is busy
-  and runs nothing. Before each of the two lines the server reads `CMDACTIVE` and types nothing while it is not 0, so a line is never
+  (the one sentence above) and runs nothing. A group begun while the user has a command running would take that command's step into it, so
+  the app refuses the begin too; the end of a group is never refused, so a plan always leaves its group closed. For an app of an older
+  version, whose two lines are typed, the server reads `CMDACTIVE` before each and types nothing while it is not 0, so a line is never
   an answer to a command the user is in the middle of (text typed at a prompt that is not a text prompt would be read as AutoLISP or a
-  transparent command).
+  transparent command), and the two lines are typed strictly: the app looks again for a running command in the request that types the first
+  of them, and refuses it, typing nothing, where one has started since the look.
 - **A failure stops the plan and takes it back** (`stop_on_error`, true by default). The step that failed has the reason in `error`,
   the steps after it are `skipped`, and the drawing is put back as it was before the plan (`rolledBack: true`): on a file the group is
   cancelled, attached the group is ended and the snapshot is reset, which forgets the steps the plan made, so what the user did before
@@ -569,8 +575,8 @@ release_snapshot snapshot "s1"
 - `query_entities` gives a handful of numbers a kind, not every property: read one entity in full with `get_entity`, or with the Python or C#
   API ([Driving the app from another program](remote.md), [Python](../python.md)).
 - Attached, the modify tools send their command, with the objects picked by handle, to the app and end it with Esc where it is still
-  asking. A tool of several steps (a table and its cells, a viewport and its scale) is one undo step, made with `UNDO Begin` and
-  `UNDO End`; a failure between the steps leaves the steps made (undo takes them back), where in a drawing file the whole call is
+  asking. A tool of several steps (a table and its cells, a viewport and its scale) is one undo step, made with an undo group (typed as
+  `UNDO Begin` and `UNDO End` only for an app of an older version); a failure between the steps leaves the steps made (undo takes them back), where in a drawing file the whole call is
   taken back.
 - The words of a note or an attribute value are typed as one line at the prompt for words, which the app takes whole;
   the name of a block, a layer, a style or a tag has no space (a layout's name may: layouts are made by the engine). `add_mleader` and `add_table` draw in the drawing's current styles,

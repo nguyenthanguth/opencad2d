@@ -14,7 +14,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
 
 ## Open
 
-- HOLD (the maintainer, 2026-12-02 ~23:00): finish what is running (review, full check, merge), start NO new work until he has set up several Gemini accounts for parallel Gemini CLI runs (agy; agy-switcher on Windows needs a separate credential store per profile: Credential Manager entry gemini:antigravity is shared). Then resume: P7, P8, P5, P11, GeometryHelper placer, P1 preview finish; P12 guard last; release 2.4.0 after all.
+- RESUMED 2026-12-03 (the maintainer): HOLD lifted. Coder work goes to Gemini (gemini-4-neon-high) through agyp (agy-parallel, profiles nguyenthanguth1/2, one job each), every Gemini branch is reviewed by a reviewer agent before merge; when the Gemini quota runs low, Claude coder agents as before. Then release 2.4.0 when Plans H, N, P, B, L, E are all merged.
 - PLAN H + N (the maintainer, 2026-12-02; reviewed against this list). H: help for people and for AI agents, instead of
   a .chm (decided: no .chm; AI clients cannot read it, Windows blocks a downloaded one, AutoCAD 2021 itself uses HTML
   help). N: .reports/opencad2d-mcp-feedback-v2.3.md (2.3.0 tested in Antigravity, --attach). Agents: coder H1 + H5,
@@ -54,7 +54,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
         (Defpoints), no non-plotting objects, the plot style (the page setup's, or `plot_style` as in N1), paper
         white; default false keeps today's picture. Check: a viewport frame on Defpoints is in the picture without it
         and not with it; a monochrome preview has no coloured pixel.
-  - [ ] (found by N, GeometryHelper writer) add_layer "Defpoints" with plot on writes no group 290 = 0; AutoCAD 2021 discards such a DXF ("Invalid AcDbLayerTableRecord plot flag for DEFPOINTS"): the writer (and the layer table) must keep Defpoints' plot flag off.
+  - [ ] (Gemini job gemini/defpoints-plot in GeometryHelper running) (found by N, GeometryHelper writer) add_layer "Defpoints" with plot on writes no group 290 = 0; AutoCAD 2021 discards such a DXF ("Invalid AcDbLayerTableRecord plot flag for DEFPOINTS"): the writer (and the layer table) must keep Defpoints' plot flag off.
   - [ ] Flaky under load: DisplaySpeed20Tests.ARegenOfLinesOnThreeLayersInTurn_TakesAboutAsLongAsOfLinesOnOne fails on main too at ~70 % CPU (limit 0.08-0.10 s against 0.09-0.12 s runs); make it compare ratios or move it into the Timing trait.
   - Not taken: the block library (the maintainer: later); a .ctb editor.
 - PLAN L + E (the maintainer, 2026-12-02: .reports/opencad2d-mcp-feedback-v2.3-large-dwg.md and -editing-ux.md; a user's
@@ -83,7 +83,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
         the app's process (the app already renders: app_screenshot 4 s); the PNG bytes or the written file's path come
         back. Check: render_png attached on the generated drawing under 10 s, no GetDatabase call (a test counts the
         Remote operations used); pictures equal the file backend's on a small drawing.
-  - [ ] (P3 merged; P7 MERGED (add_hatch by handle 53 s + failure -> 0.28-0.88 s); P12 guard last) L3 No whole-drawing copy left: viewports and any handle read by handle (a Remote op that returns objects by
+  - [ ] (P3, P4, P6, P7, P8 merged; P12 guard: Gemini job gemini/p12-nodb-guard running) L3 No whole-drawing copy left: viewports and any handle read by handle (a Remote op that returns objects by
         handle, viewports included); add_hatch(handles) builds the hatch in the app from those handles. Check: a test
         that fails when any MCP tool calls GetDatabase attached (except an explicit export of the whole drawing),
         add_hatch by handle on the generated drawing under 2 s.
@@ -92,14 +92,14 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
   - [x] (MERGED f5ac0aff: fix/E1-copy, copy 12.0 s -> 0.96 s on the real DWG; stretch/trim/extend ignore the user's selection) E1 copy attached fails ("The command did not take the objects... Copy mode = Multiple", "1 found" for 3
         handles): fix the tool (prefer the Remote edit API, as move/rotate/scale, over typing COPY). Check: copy of 1
         and 3 handles attached and on a file, with COPYMODE 0 and 1; one undo step. (Candidate for 2.4.0.)
-  - [ ] (found by P2, for P5) the trim and extend tools cannot work in TRIMEXTENDMODE 0 (Standard): the command asks its edges first and the tool's first point is taken as an edge ("changed nothing"); type mOde Quick or an Enter for edges.
-  - [ ] (P9 DONE: .claude/tmp/plan-L/P9-report.md; P10 MERGED perf/E2-fixes 3cc7f11e+14fdd354 (add_layer redraw 7.8-10.2 s -> 0.02 s, redraw after an edit 0.3-0.8 -> 0.1 s, bounds 0.3-0.67 -> 0.1-0.17 s); GeometryHelper placer fix running (perf/placer-keep + perf/gh-placer); P11 D4(a) + undo cap after P10 merges) E2 Edit speed attached on a large drawing: add_layer 11 s, add_rectangle 13 s, erase of 5 objects 35 s,
+  - [x] (DONE in P5: Standard mode answers the edge prompt) (found by P2, for P5) the trim and extend tools cannot work in TRIMEXTENDMODE 0 (Standard): the command asks its edges first and the tool's first point is taken as an edge ("changed nothing"); type mOde Quick or an Enter for edges.
+  - [x] (DONE 2026-12-03 with P10, the GeometryHelper placer fix e698aaf3 and P11 8597f708: add_layer redraw 0.00-0.02 s, add_rectangle 0.31 s, erase of 5 0.65 s, set_properties 1.44 s; LEFT: move of an INSERT 5-7.5 s; P9 DONE: .claude/tmp/plan-L/P9-report.md; P10 MERGED perf/E2-fixes 3cc7f11e+14fdd354 (add_layer redraw 7.8-10.2 s -> 0.02 s, redraw after an edit 0.3-0.8 -> 0.1 s, bounds 0.3-0.67 -> 0.1-0.17 s); GeometryHelper placer fix running (perf/placer-keep + perf/gh-placer); P11 D4(a) + undo cap after P10 merges) E2 Edit speed attached on a large drawing: add_layer 11 s, add_rectangle 13 s, erase of 5 objects 35 s,
         undo/redo 5 s, 248 s of CPU for 15 small edits; the UI thread blocked 1-3 s at a time. Profile on the generated
         drawing (dotnet-trace or Stopwatch probes, in a test host, no window) where the time goes (display list
         rebuild, extents, spatial index, undo snapshot, the pipe); make an edit of a few objects update only what
         changed. Check: timings before/after per tool on the generated drawing (target: each under 1 s), results
         unchanged, the existing speed tests green.
-  - [ ] (running, remote/E3-undo = spec package P5, with trim/extend Standard mode) E3 No typing on the user's command line for the tool's own steps: run_plan's group (UNDO BEgin/End), undo,
+  - [x] (MERGED P5 after review: undo, redo, undoGroup and offset ops, history unchanged; first offset 12.2 -> 0.95 s; LEFT: commit-based tools (copy, move) keep their own busy wording; add_table and other tools typing their own command still write on the command line) E3 No typing on the user's command line for the tool's own steps: run_plan's group (UNDO BEgin/End), undo,
         redo, offset and copy go through Remote operations that do not echo on the command line or the history; while
         the user has a command running, a tool that would type refuses with "The app is busy with a command of the
         user: ..." instead of cancelling it (check what RunFixed does today). Check: command_history after a run_plan,
@@ -126,7 +126,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
   - [x] (MERGED: Gemini 2241880a + lead coder round 2 90982c72..218c59a0, full check green) gemini/esc-audit: MLINE/MLSTYLE make Standard before the first prompt; audit of the draw commands for steps left on Esc/Cancel.
 - PLAN P + B (the maintainer, 2026-12-02: .reports/command-preview, .reports/save-format-file). Queued: started when a
   coder slot of Plan H + N frees (cap 3 working agents).
-  - [ ] (ui/P1 17b88c8e; review: HIGH far-from-origin INSERT ghost + 6 more being fixed) P1 Command previews as AutoCAD 2021 (branch ui/P1, coder). Cause found: the drag ghost (src/OpenCAD2D.Wpf/
+  - [ ] (ui/P1 review fixes 6cc84b65 + merge of main 13ca28de done; second review running, then full check and merge) P1 Command previews as AutoCAD 2021 (branch ui/P1, coder). Cause found: the drag ghost (src/OpenCAD2D.Wpf/
         Controls/CadGhost.cs ~442) draws a TEXT/MTEXT as its bounding box, so MOVE and COPY drag magenta boxes where
         AutoCAD drags the words (app.png vs cad.png). Audit every preview against AutoCAD 2021 (accoreconsole cannot
         show drags: AutoCAD's help for DRAGMODE / COMMANDPREVIEW / DRAGP1, the GUI with our PID only if needed):

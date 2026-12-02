@@ -275,7 +275,7 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(token));
             }
 
-            var command = new CadCommand(name, c => Running(c, token, started), usesSelection);
+            var command = new CadCommand(name, c => Running(c, token, started), usesSelection) { IsProgramRun = true };
 
             lock (_gate)
             {

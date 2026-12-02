@@ -44,6 +44,9 @@ namespace OpenCAD2D
         /// <summary>Gets whether the command takes the objects selected before it was started.</summary>
         public bool UsesSelection { get; }
 
+        /// <summary>Gets or sets whether the command is a program's own run (<see cref="CadRemoteServer.CreateRunCommand"/>), not one the user typed.</summary>
+        internal bool IsProgramRun { get; set; }
+
         /// <inheritdoc/>
         public override string ToString() => Name;
     }

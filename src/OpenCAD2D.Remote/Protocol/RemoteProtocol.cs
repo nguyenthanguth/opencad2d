@@ -294,6 +294,27 @@ namespace OpenCAD2D.Remote
         /// Announced as the feature <c>timings</c>.
         /// </summary>
         public const string Timings = "timings";
+
+        /// <summary>
+        /// Takes back <c>count</c> steps (1 where left out) of the drawing's undo list, as U does, and writes nothing on the command
+        /// line: <c>done</c> is true where at least one step was taken back, <c>name</c> the names of the steps as U writes them
+        /// ("LINE", "GROUP LINE CIRCLE"). Refused while a command of the user runs. Announced as the feature <c>undo</c>.
+        /// </summary>
+        public const string Undo = "undo";
+
+        /// <summary>
+        /// Puts forward again the step an undo took back, as REDO does, and writes nothing on the command line: <c>done</c> and
+        /// <c>name</c> as <see cref="Undo"/>. Refused while a command of the user runs. Announced as the feature <c>redo</c>.
+        /// </summary>
+        public const string Redo = "redo";
+
+        /// <summary>
+        /// Begins or ends a group of undo steps (<c>action</c> <c>begin</c> or <c>end</c>), as UNDO BEgin and UNDO End do, and writes
+        /// nothing on the command line: the steps made from the begin to the end are taken back and put again as one. A begin is
+        /// refused while a command of the user runs; an end never is, so that a group is always closed. Announced as the feature
+        /// <c>undoGroup</c>.
+        /// </summary>
+        public const string UndoGroup = "undoGroup";
     }
 
     /// <summary>One app that has announced itself in the instance folder.</summary>

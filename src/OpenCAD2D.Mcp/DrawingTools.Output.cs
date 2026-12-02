@@ -558,14 +558,13 @@ namespace OpenCAD2D.Mcp
         /// <summary>Types a fixed command text on the drawing's command line, refused in an app where a command already waits for the user's answer.</summary>
         private static string TypeFixed(IDrawingBackend drawing, string text)
         {
-            if (drawing is RemoteBackend app && app.Document.GetHistory(1).IsRunning)
+            if (drawing is RemoteBackend remote)
             {
-                throw new InvalidOperationException(
-                    "A command is running in the app: end it (answer it or press Esc) before this tool types its own."
-                );
+                remote.RefuseWhileRunning();
+                return remote.RunFixed(text);
             }
 
-            return drawing is RemoteBackend remote ? remote.RunFixed(text) : drawing.RunCommand(text);
+            return drawing.RunCommand(text);
         }
 
         [ReadOnlyAllowed(WritesWhen = "fix")]
