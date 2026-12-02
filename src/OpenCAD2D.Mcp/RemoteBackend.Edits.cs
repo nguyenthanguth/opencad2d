@@ -70,7 +70,7 @@ namespace OpenCAD2D.Mcp
             // every command a tool starts asks the app to start it with none implied, and an app that cannot is not typed to, for a
             // command that takes the selection, while the user has one. (The check reads the selection with its blocks, the only way
             // an app of an older version tells it: it is made only for those commands, and only for an older app.)
-            bool ignoreSelection = HasFeature("ignoreSelection");
+            bool ignoreSelection = IgnoresSelection;
 
             if (!ignoreSelection && TakesUserSelection(script) && Document.GetSelectedObjects().Count > 0)
             {
@@ -240,11 +240,23 @@ namespace OpenCAD2D.Mcp
 
         public IReadOnlyList<EntityRef> Objects(IReadOnlyList<string> handles)
         {
-            List<EntityRef> found = Document
-                .ObjectsOf(handles)
-                .Select(e => new EntityRef(Document.HandleOf(e), e))
-                .Where(e => e.Handle != null)
-                .ToList();
+            // An app that reads objects by handle with their blocks left out gives a viewport too, in the order asked.
+            if (Shallow)
+            {
+                return Document
+                    .GetObjectsByHandle(handles)
+                    .Select(e => new EntityRef(Document.HandleOf(e), e))
+                    .Where(e => e.Handle != null)
+                    .ToList();
+            }
+
+            List<EntityRef> found = OldApp(() =>
+                Document
+                    .ObjectsOf(handles)
+                    .Select(e => new EntityRef(Document.HandleOf(e), e))
+                    .Where(e => e.Handle != null)
+                    .ToList()
+            );
 
             // The app does not hand out a viewport: one that is asked for is read from a copy of its database.
             List<string> missing = handles

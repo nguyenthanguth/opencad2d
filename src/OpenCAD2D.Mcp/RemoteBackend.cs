@@ -20,13 +20,47 @@ namespace OpenCAD2D.Mcp
         public RemoteBackend(CadRemoteDocument document)
         {
             Document = document ?? throw new ArgumentNullException(nameof(document));
+            Shallow = document.AppAnnounces("objectsShallow");
+            Document.ShallowAnswers = Shallow;
+            IgnoresSelection = document.AppAnnounces("ignoreSelection");
         }
 
         /// <summary>Gets the drawing of the app.</summary>
         public CadRemoteDocument Document { get; }
 
-        /// <summary>Gets or sets whether the app announced a feature (<see cref="McpSession.HasFeature"/>); an app none is known of announces none.</summary>
-        public Func<string, bool> HasFeature { get; set; } = feature => false;
+        /// <summary>
+        /// Gets whether the app starts a typed command with none of the user's selection implied (<c>ignoreSelection</c>). An app of
+        /// an older version takes the selection as the command's objects, so a tool that types a command which takes it is refused
+        /// while something is selected.
+        /// </summary>
+        private bool IgnoresSelection { get; }
+
+        /// <summary>
+        /// Gets whether the app reads objects with the blocks they place left out (<c>objectsShallow</c>): then the answer of an INSERT
+        /// does not grow with its block, and a viewport comes with no copy of the whole database. An app of an older version does not,
+        /// and the paths the earlier versions took are used with it. A block is read a page at a time where the app announces
+        /// <c>block</c>, which <see cref="BlockPage"/> asks for itself.
+        /// </summary>
+        private bool Shallow { get; }
+
+        /// <summary>
+        /// Reads from an app that does not announce the feature that bounds the read, as the earlier versions did; where the app
+        /// fails for the size of what it was asked to send, the sentence that says to update it is added.
+        /// </summary>
+        private static T OldApp<T>(Func<T> read)
+        {
+            try
+            {
+                return read();
+            }
+            catch (CadRemoteException ex)
+                when (ex.Message.IndexOf("memory", StringComparison.OrdinalIgnoreCase) >= 0
+                    || ex.Message.IndexOf("channel takes", StringComparison.OrdinalIgnoreCase) >= 0
+                )
+            {
+                throw new CadRemoteException(ex.Message + " " + McpSession.UpdateHint, ex);
+            }
+        }
 
         public string Mode => "app";
 
@@ -99,11 +133,27 @@ namespace OpenCAD2D.Mcp
             return found;
         }
 
-        /// <summary>The viewports among some handles, as entities of a copy of the app's database (the app's queries do not carry them).</summary>
+        /// <summary>The viewports among some handles, as entities: read by their handles from an app that gives them, else out of a copy of the app's database (the app's queries do not carry them).</summary>
         private Dictionary<string, DxfEntity> ViewportsOf(IEnumerable<string> handles)
         {
-            CadDocument copy = CadDocument.From(Document.GetDatabase(), Name);
             var viewports = new Dictionary<string, DxfEntity>(StringComparer.OrdinalIgnoreCase);
+
+            if (Shallow)
+            {
+                foreach (DxfViewport viewport in Document.GetObjectsByHandle(handles).OfType<DxfViewport>())
+                {
+                    string handle = Document.HandleOf(viewport);
+
+                    if (handle != null)
+                    {
+                        viewports[handle] = viewport;
+                    }
+                }
+
+                return viewports;
+            }
+
+            CadDocument copy = OldApp(() => CadDocument.From(Document.GetDatabase(), Name));
 
             foreach (string handle in handles)
             {
@@ -136,7 +186,32 @@ namespace OpenCAD2D.Mcp
 
         public IReadOnlyList<DxfDimStyleTableRecord> DimensionStyles() => Document.DimensionStyles;
 
-        public IReadOnlyList<DxfBlockTableRecord> Blocks() => Document.Blocks;
+        public IReadOnlyList<DxfBlockTableRecord> Blocks() => OldApp(() => Document.Blocks);
+
+        public BlockSlice BlockPage(string name, int skip, int take)
+        {
+            if (!Document.AppAnnounces("block"))
+            {
+                DxfBlockTableRecord whole = Blocks()
+                    .FirstOrDefault(b => string.Equals(b.Name, name, StringComparison.OrdinalIgnoreCase));
+                return whole == null ? null : BlockSlice.Of(whole, skip, take);
+            }
+
+            CadRemoteBlockPage page = Document.GetBlock(name, skip, take);
+
+            if (page == null)
+            {
+                return null;
+            }
+
+            List<DxfEntity> parts = page.Block.Where(e => !e.IsErased).ToList();
+            return new BlockSlice(
+                page.Block,
+                parts.OfType<DxfAttributeDefinition>().ToList(),
+                parts.Where(e => !(e is DxfAttributeDefinition)).ToList(),
+                page.Total
+            );
+        }
 
         public IReadOnlyList<string> Linetypes() => Document.Linetypes;
 
@@ -289,15 +364,40 @@ namespace OpenCAD2D.Mcp
             Document.CommitChanges();
         }
 
+        /// <summary>The objects of some handles read from an app that gives them with their blocks left out, by the handle the drawing has them under; a handle with no object has no entry.</summary>
+        private Dictionary<string, DxfEntity> ReadShallow(IReadOnlyList<string> handles)
+        {
+            var read = new Dictionary<string, DxfEntity>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (DxfEntity entity in Document.GetObjectsByHandle(handles))
+            {
+                string handle = Document.HandleOf(entity);
+
+                if (handle != null && !read.ContainsKey(handle))
+                {
+                    read[handle] = entity;
+                }
+            }
+
+            return read;
+        }
+
         private List<DxfEntity> Found(IReadOnlyList<string> handles)
         {
             var found = new List<DxfEntity>();
+            Dictionary<string, DxfEntity> read = Shallow ? ReadShallow(handles) : null;
 
             foreach (string handle in handles)
             {
+                // An app that reads objects by handle gives a viewport too; the edits of the tools leave it alone, as they always have.
+                DxfEntity entity =
+                    read == null ? OldApp(() => Document.GetObject(handle))
+                    : read.TryGetValue(Document.HandleOfTicket(handle), out DxfEntity shallow)
+                    && !(shallow is DxfViewport)
+                        ? shallow
+                    : null;
                 found.Add(
-                    Document.GetObject(handle)
-                        ?? throw new ArgumentException("The drawing " + Name + " has no object " + handle + ".")
+                    entity ?? throw new ArgumentException("The drawing " + Name + " has no object " + handle + ".")
                 );
             }
 

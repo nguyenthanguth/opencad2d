@@ -833,18 +833,14 @@ namespace OpenCAD2D.Lisp
 
                     List<KeyValuePair<int, string>> was = null;
                     List<DxfTypedValue> wasData = null;
-                    bool drawn = false;
 
-                    // What a dimension was, kept before OwnPicture gives a dimension that shares its picture a block of its own.
-                    if (target is DxfDimension dimension)
+                    if (target is DxfDimension)
                     {
-                        drawn = dimension.DimBlock != null && dimension.DimBlock.IsAnonymous;
                         was = LispEntityData.ToGroups(
                             target.Item.Type,
                             LispEntityData.Read(target.Item.Groups, target.Item.Type)
                         );
                         wasData = new List<DxfTypedValue>(target.Item.File.XDataOf(target.Item));
-                        CadCommands.OwnPicture(s.Database, dimension);
                     }
 
                     target.Item.File.ReplaceTail(target.Item, 0, LispEntityData.ToGroups(target.Item.Type, record));
@@ -858,15 +854,28 @@ namespace OpenCAD2D.Lisp
                     {
                         AlignText(s.Document, text);
                     }
-                    else if (target is DxfDimension changed && !CadCommands.Redraw(changed) && drawn)
+                    else if (
+                        target is DxfDimension changed
+                        && changed.DimBlock != null
+                        && changed.DimBlock.IsAnonymous
+                        && !CadCommands.Redraw(changed, s.Database)
+                    )
                     {
-                        // A dimension whose picture cannot be made (a measured length of 0) is given back as it was, so that the
-                        // answer, nil, and the drawing agree; the picture is untouched, as Redraw fails before it erases any. One
-                        // with no picture block of its own has nothing to draw and keeps the change.
+                        // A dimension whose picture cannot be made (parallel lines, an arc point on the vertex, or a non-finite
+                        // span) is given back as it was, with no new *D block made, so the answer nil and the drawing agree. One
+                        // with no anonymous picture block has nothing to draw and keeps the change.
                         target.Item.File.ReplaceTail(target.Item, 0, was);
                         target.Item.File.SetXData(target.Item, wasData);
                         failure = "The dimension cannot be drawn with the groups it was given.";
                         return;
+                    }
+
+                    // A radius or diameter dimension put on its centre reads 0 as the list says; kept tied, the circle would fit it
+                    // back to its own radius at once, so the answer and the drawing would differ. It is let go of its circle here
+                    // only: any other edit of it, a SCALE of the dimension alone among them, leaves the tie as it was.
+                    if (target is DxfDimension round && round.DimAssoc != null && OnItsCentre(round))
+                    {
+                        round.ReleaseDimAssoc();
                     }
 
                     // The layer a change names is made inside the edit, once it is sure to stay, so that an edit refused leaves no layer.
@@ -881,6 +890,22 @@ namespace OpenCAD2D.Lisp
             );
 
             return result.Succeeded && failure == null ? list : null;
+        }
+
+        /// <summary>Whether a radius or diameter dimension has its chord point on its centre, or on its far chord point, so that it reads 0.</summary>
+        private static bool OnItsCentre(DxfDimension dimension)
+        {
+            double least = Tolerance.Default.EqualPoint;
+
+            switch (dimension)
+            {
+                case DxfRadialDimension radial:
+                    return (radial.ChordPoint - radial.Center).Length <= least;
+                case DxfDiametricDimension diametric:
+                    return (diametric.ChordPoint - diametric.FarChordPoint).Length <= least;
+                default:
+                    return false;
+            }
         }
 
         /// <summary>The attribute of a block reference with a handle, found through the reference; null where it is not there or is erased.</summary>

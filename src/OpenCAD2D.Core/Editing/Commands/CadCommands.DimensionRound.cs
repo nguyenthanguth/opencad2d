@@ -58,7 +58,8 @@ namespace OpenCAD2D
             bool diameter,
             string words,
             bool placed = false,
-            bool free = false
+            bool free = false,
+            GeoVector2? direction = null
         ) =>
             RadialLaidOut(
                 style,
@@ -73,7 +74,8 @@ namespace OpenCAD2D
                 words,
                 placed,
                 free,
-                out _
+                out _,
+                direction
             );
 
         /// <summary>
@@ -95,7 +97,8 @@ namespace OpenCAD2D
             string words,
             bool placed,
             bool free,
-            out bool atPoint
+            out bool atPoint,
+            GeoVector2? direction = null
         )
         {
             atPoint = false;
@@ -111,7 +114,7 @@ namespace OpenCAD2D
                 out _
             );
             var picture = new List<DxfEntity>();
-            GeoVector2 u = (chord - center) / radius;
+            GeoVector2 u = radius > 1E-12 ? (chord - center) / radius : direction ?? new GeoVector2(1.0, 0.0);
             double along = (location - center).X * u.X + (location - center).Y * u.Y;
             double aligned = Readable(Math.Atan2(u.Y, u.X));
             DxfMText text = (DxfMText)Words(style, default, aligned, height, words, scale);
@@ -426,6 +429,11 @@ namespace OpenCAD2D
 
             foreach (KeyValuePair<GeoPoint2, GeoPoint2> line in lines)
             {
+                if (radius <= 1E-12 && (line.Value - line.Key).Length <= 1E-12)
+                {
+                    continue;
+                }
+
                 picture.Add(
                     Tag(
                         Lined(new DxfLine(P3(line.Key), P3(line.Value)), style.Dimclrd, style.Dimlwd),
@@ -612,6 +620,11 @@ namespace OpenCAD2D
 
             foreach (KeyValuePair<GeoPoint2, GeoPoint2> line in lines)
             {
+                if ((chord - center).Length <= 1E-12 && (line.Value - line.Key).Length <= 1E-12)
+                {
+                    continue;
+                }
+
                 picture.Add(
                     Tag(
                         Lined(new DxfLine(P3(line.Key), P3(line.Value)), style.Dimclrd, style.Dimlwd),

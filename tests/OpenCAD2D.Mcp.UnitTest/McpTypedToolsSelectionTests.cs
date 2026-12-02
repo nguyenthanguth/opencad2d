@@ -188,47 +188,144 @@ namespace OpenCAD2D.Mcp.UnitTest
             Assert.False(RemoteBackend.TakesUserSelection(new CommandScript().Word("OFFSET").Word("ERASE")));
         }
 
+        /// <summary>
+        /// An app of an older version, which announces no <c>features</c>, behind a proxy; the agent works through it and the user's
+        /// selection is made through a server of its own on the app.
+        /// </summary>
+        private sealed class OldApp : IAsyncDisposable
+        {
+            private readonly TestApp _app;
+            private readonly AppProxy _proxy;
+
+            private OldApp(TestApp app, AppProxy proxy, McpHarness agent, McpHarness user)
+            {
+                _app = app;
+                _proxy = proxy;
+                Agent = agent;
+                User = user;
+            }
+
+            public McpHarness Agent { get; }
+
+            public McpHarness User { get; }
+
+            public CadRemoteDocument Document => ((RemoteBackend)User.Session.Backend).Document;
+
+            public static async Task<OldApp> Start(bool stripFeatures)
+            {
+                TestApp app = TestApp.Start();
+                AppProxy proxy = AppProxy.Start(app, stripFeatures);
+                var agent = await McpHarness.StartAsync(new McpOptions { Attach = true, RemoteFolder = proxy.Folder });
+                var user = await McpHarness.StartAsync(new McpOptions { Attach = true, RemoteFolder = app.Folder });
+                await agent.CallAsync("new_drawing");
+                return new OldApp(app, proxy, agent, user);
+            }
+
+            public async Task<string> Add(double x1, double y1, double x2, double y2) =>
+                (string)
+                    (await Agent.CallAsync("add_line", ("start", new[] { x1, y1 }), ("end", new[] { x2, y2 })))[
+                        "handle"
+                    ];
+
+            public async ValueTask DisposeAsync()
+            {
+                await Agent.DisposeAsync();
+                await User.DisposeAsync();
+                _proxy.Dispose();
+                _app.Dispose();
+            }
+        }
+
+        [Fact]
+        public async Task An_app_that_announced_no_ignoreSelection_is_refused_for_a_command_that_takes_the_selection()
+        {
+            await using OldApp old = await OldApp.Start(true);
+            string first = await old.Add(0, 0, 50, 0);
+            string theirs = await old.Add(0, 500, 50, 500);
+            old.Document.Select(new[] { theirs });
+            int typed = old.Document.GetHistory(1).Total;
+
+            string refused = await old.Agent.FailAsync(
+                "mirror",
+                ("handles", new[] { first }),
+                ("line_start", new[] { 0.0, 0.0 }),
+                ("line_end", new[] { 0.0, 100.0 })
+            );
+
+            Assert.Contains("Deselect the objects selected in the app (Esc), or update the app.", refused);
+            Assert.Equal(typed, old.Document.GetHistory(1).Total);
+            Assert.Equal(new[] { theirs }, old.Document.GetSelectedObjects().Select(old.Document.HandleOf));
+        }
+
+        [Fact]
+        public async Task An_app_that_announced_ignoreSelection_is_typed_to_through_a_proxy_and_keeps_the_users_selection()
+        {
+            await using OldApp app = await OldApp.Start(false);
+            string first = await app.Add(0, 0, 50, 0);
+            string theirs = await app.Add(0, 500, 50, 500);
+            app.Document.Select(new[] { theirs });
+
+            JsonNode mirrored = await app.Agent.CallAsync(
+                "mirror",
+                ("handles", new[] { first }),
+                ("line_start", new[] { 0.0, 0.0 }),
+                ("line_end", new[] { 0.0, 100.0 })
+            );
+
+            Assert.Single(mirrored["created"].AsArray());
+            Assert.Equal(new[] { theirs }, app.Document.GetSelectedObjects().Select(app.Document.HandleOf));
+        }
+
+        [Fact]
+        public async Task An_old_app_with_nothing_selected_is_typed_to_as_the_earlier_versions_did()
+        {
+            await using OldApp old = await OldApp.Start(true);
+            string first = await old.Add(0, 0, 50, 0);
+
+            JsonNode mirrored = await old.Agent.CallAsync(
+                "mirror",
+                ("handles", new[] { first }),
+                ("line_start", new[] { 0.0, 0.0 }),
+                ("line_end", new[] { 0.0, 100.0 })
+            );
+
+            Assert.Single(mirrored["created"].AsArray());
+        }
+
         [Fact]
         public async Task An_old_app_is_typed_to_for_offset_and_lengthen_with_a_selection_but_not_for_stretch()
         {
-            await using Bench bench = await Bench.Start("app");
-            string line = await Line(bench, 0, 0, 50, 0);
-            string theirs = await Line(bench, 0, 500, 50, 500);
-            AppDocument(bench).Select(new[] { theirs });
-            var old = new RemoteBackend(AppDocument(bench)) { HasFeature = feature => false };
+            await using OldApp old = await OldApp.Start(true);
+            string line = await old.Add(0, 0, 50, 0);
+            string theirs = await old.Add(0, 500, 50, 500);
+            old.Document.Select(new[] { theirs });
 
             // OFFSET and LENGTHEN never took the selection: typed, as the earlier versions did, the user's selection kept.
-            old.Run(
-                new CommandScript()
-                    .Word("OFFSET")
-                    .Word("E")
-                    .Word("N")
-                    .Number(5.0)
-                    .Pick(new[] { line })
-                    .Point(25.0, 5.0)
-                    .Enter()
+            JsonNode offset = await old.Agent.CallAsync(
+                "offset",
+                ("handle", line),
+                ("side", new[] { 25.0, 5.0 }),
+                ("distance", 5.0)
             );
-            Assert.Equal(3, await bench.Count("LINE"));
-            old.Run(new CommandScript().Word("LENGTHEN").Word("DE").Number(10.0).Point(48.0, 0.0).Enter());
-            Assert.Equal(60.0, (await Ends(bench, line))[2], 3);
-            Assert.Equal(new[] { theirs }, SelectedInApp(bench));
+            Assert.Single(offset["created"].AsArray());
+            await old.Agent.CallAsync(
+                "lengthen",
+                ("handle", line),
+                ("mode", "delta"),
+                ("value", 10.0),
+                ("end_point", new[] { 48.0, 0.0 })
+            );
+            Assert.Equal(new[] { theirs }, old.Document.GetSelectedObjects().Select(old.Document.HandleOf));
 
             // STRETCH takes it, whatever the script picks: refused, and nothing typed.
-            int typed = AppDocument(bench).GetHistory(1).Total;
-            InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() =>
-                old.Run(
-                    new CommandScript()
-                        .Word("STRETCH")
-                        .Word("C")
-                        .Point(55.0, -5.0)
-                        .Point(65.0, 5.0)
-                        .Enter()
-                        .Point(0.0, 0.0)
-                        .Point(10.0, 0.0)
-                )
+            int typed = old.Document.GetHistory(1).Total;
+            string refused = await old.Agent.FailAsync(
+                "stretch",
+                ("window", new[] { 55.0, -5.0, 65.0, 5.0 }),
+                ("displacement", new[] { 10.0, 0.0 })
             );
-            Assert.Contains("Deselect the objects selected in the app (Esc), or update the app.", refused.Message);
-            Assert.Equal(typed, AppDocument(bench).GetHistory(1).Total);
+            Assert.Contains("Deselect the objects selected in the app (Esc), or update the app.", refused);
+            Assert.Equal(typed, old.Document.GetHistory(1).Total);
         }
     }
 }

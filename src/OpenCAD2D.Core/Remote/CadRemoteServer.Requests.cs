@@ -309,6 +309,10 @@ namespace OpenCAD2D
                     return ListOf(Find(request), request);
                 case RemoteOps.Sheets:
                     return Sheets(Find(request), request);
+                case RemoteOps.ObjectsShallow:
+                    return ObjectsShallow(Find(request), request.GetArray("handles"));
+                case RemoteOps.Block:
+                    return BlockPage(Find(request), request);
                 default:
                     return OtherRequest(op, request);
             }

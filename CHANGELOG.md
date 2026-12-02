@@ -4,6 +4,12 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Ctrl+C, Ctrl+X and Ctrl+V in the MTEXT editor and Ctrl+C in the System Variables window now tell the user "The clipboard is in use by another program: try again." (on the command line and in the System Variables status line, respectively) when another program keeps the Windows clipboard, and a failed Ctrl+X in the MTEXT editor keeps the selected text instead of deleting it.
+
+- **FIXED.** `MLINE` cancelled before making a multiline (Esc at the start or next-point prompt, or Enter after one point) in a drawing with no multiline style leaves the drawing unchanged and adds no undo step, and a finished `MLINE` adds `STANDARD` and the multiline in one undo step; it added `STANDARD` at the start of the command.
+- **FIXED.** `MLSTYLE` cancelled or closed with no change (Cancel or unchanged OK in the Multiline Style dialog, or Esc or `<exit>` in typed `MLSTYLE`) in a drawing with no multiline style leaves the drawing unchanged and adds no undo step; it added `STANDARD` before showing the dialog or prompt.
+- **FIXED.** AutoLISP `entmod` of a linear, aligned, radius, diameter or jogged radius `DIMENSION` to a zero measurement (`14` equal to `13`, or chord point `15` on the centre `10`) returns the list, writes `0.0` to group `42` and draws the dimension reading `0` (`R0`, `%%c0`), as AutoCAD 2021 does; it gave `nil` and restored the old groups. An associative radius or diameter dimension put on its centre is let go of its circle so that it keeps reading 0 (AutoCAD 2021 keeps it tied); a SCALE of such a dimension alone, or an `entmod` to another radius, leaves it tied and fitted back to its circle, as before.
+- **FIXED.** AutoLISP `entmod` of a `DIMENSION` that shares its `*D` picture block with another dimension no longer leaves an empty orphan `*D` block in the block table when the edit is refused, and gives the edited dimension a populated `*D` block of its own without overwriting the shared picture when the edit succeeds.
 - **NEW.** HELP and F1, as AutoCAD 2021's: HELP opens the guide in the browser, at the index of
   `https://nguyenthanguth.github.io/opencad2d/guides/presenter/`, and F1 does the same. While a command runs, F1 and the
   transparent `'HELP` open the page that tells about that command, and the command goes on with its prompt as it was: with
@@ -18,8 +24,29 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   the first words of the protocol, and `CadApplication.Features` gives them as a read-only list of words, empty for an app of an
   older version that sends none. A program or the MCP server that wants a newer operation looks for its word and uses the older
   requests where it is not there; the protocol stays at version 1, so an old client and a new app, or a new client and an old app,
-  go on working for what they share. The first word is `ignoreSelection` (the flag of the `command` request below); the operations that follow add
-  theirs. The MCP server keeps the list on its session.
+  go on working for what they share. The words so far are `objectsShallow` and `block` (below) and `ignoreSelection` (the flag of
+  the `command` request below); the operations that follow add theirs. The MCP server keeps the list on its session.
+- **NEW.** Remote: objects and blocks are read without the blocks they place. `drawing.GetObjectsByHandle(handles)` (the request
+  `objectsShallow`, 500 handles to a request, the call asks as many as the handles need) reads objects by handle with each named
+  block an INSERT places held to its attribute definitions, and reads a viewport as any other object; the answer for one INSERT is
+  6 724 bytes whether its block holds 20 lines, 2 000 or 20 000, where `GetObject` answered 9 085, 254 467 and 2 540 635. Still
+  carried whole: an anonymous block an INSERT places (the `*U` of an associative array or a dynamic block) and a dynamic block's
+  definition, so that a dynamic INSERT written back stays dynamic, with the named blocks they insert held to their attribute
+  definitions in turn (an array of an INSERT of a block of 2 000 lines is as long as one of 20), and more than 100 000 objects in them
+  refuse the read; what other objects bring (a multileader's or a table's blocks, a dimension's arrowheads) comes as always. An INSERT read
+  this way goes back only into a drawing that has its block: a commit that puts it into one that has not is refused in words, with
+  nothing applied (read it with `GetObject`, which brings the whole block). `drawing.GetBlock(name, skip, take)` (the request
+  `block`) reads a block a page of up to 500 entities at a time, with all its attribute definitions and the number of the others in
+  `CadRemoteBlockPage.Total`. The edit request `commit` takes a `shallow` member that leaves the blocks out of the objects it
+  answers with, which the MCP server sets, and `stubs`, the blocks the client read as attribute definitions alone. The app announces
+  the words `objectsShallow` and `block` in `Features`.
+- **FIXED.** MCP, attached to an app: `get_entity`, `list_properties`, `get_attributes`, `move`, `rotate`, `scale` and
+  `set_properties` of an INSERT, and the answer of an edit, no longer carry the whole definition of its block and of the blocks it
+  inserts, so a drawing whose INSERTs place large nested blocks no longer fails with an out-of-memory answer or one over the
+  channel's 512 MiB; a viewport is read by its handle and no longer by a copy of the whole database; `get_block` reads one page of
+  500 from the app, and `get_attributes`, `insert_block_with_attributes` and `define_block` read the one block they name, no longer
+  every block of the drawing with its objects. Against an app of an older version the tools read as before, and where that fails
+  for the size of the answer they say that the app is older than the server and to update OpenCAD2D.
 - **FIXED.** MCP: `copy` works on a drawing attached to the app, where it failed with `The command did not take the objects.
   The command line said: Command: COPY | 1 found | ...` whether it was given one handle or three. The typed COPY took the object the
   user had selected in the app (PICKFIRST) as its objects, waited at the base point and refused the handles; with `COPYMODE` 1 it

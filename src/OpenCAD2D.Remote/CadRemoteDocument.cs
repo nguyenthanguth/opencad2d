@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using GeometryHelper.Dxf;
 
@@ -46,6 +47,7 @@ namespace OpenCAD2D.Remote
             public CadRemoteDocument Document;
             public string Handle;
             public DxfDatabase Source;
+            public HashSet<string> Stubs;
         }
 
         private sealed class Pending
@@ -68,6 +70,7 @@ namespace OpenCAD2D.Remote
         private readonly Dictionary<string, string> _tickets = new Dictionary<string, string>(StringComparer.Ordinal);
         private DxfDatabase _batch;
         private int _ticketCount;
+        private readonly SortedSet<string> _stubs = new SortedSet<string>(StringComparer.Ordinal);
 
         internal CadRemoteDocument(CadApplication app, int id)
         {
@@ -268,7 +271,26 @@ namespace OpenCAD2D.Remote
 
             if (Read.TryGetValue(entity, out ReadObject read))
             {
-                return read.Source.WblockCloneObjects(new[] { entity }, batch.ModelSpace)[0];
+                // A block read as its attribute definitions alone (GetObjectsByHandle) that this copy brings into the small drawing is
+                // told to the app with the commit, which refuses it where the drawing it goes to has no such block.
+                List<string> brought =
+                    read.Stubs == null
+                        ? null
+                        : read
+                            .Stubs.Where(name => !batch.BlockTable.Has(name))
+                            .OrderBy(n => n, StringComparer.Ordinal)
+                            .ToList();
+                DxfEntity made = read.Source.WblockCloneObjects(new[] { entity }, batch.ModelSpace)[0];
+
+                if (brought != null)
+                {
+                    foreach (string name in brought.Where(name => batch.BlockTable.Has(name)))
+                    {
+                        _stubs.Add(name);
+                    }
+                }
+
+                return made;
             }
 
             if (entity.Handle != null)
@@ -444,9 +466,22 @@ namespace OpenCAD2D.Remote
             _queue.Clear();
             _batch = null;
             _appHas.Clear();
+            string[] stubs = _stubs.ToArray();
+            _stubs.Clear();
             JsonObject answer = Ask(RemoteOps.Commit, request =>
-                request.Set("fragment", fragment).Set("operations", operations)
-            );
+            {
+                request.Set("fragment", fragment).Set("operations", operations);
+
+                if (ShallowAnswers)
+                {
+                    request.Set("shallow", true);
+                }
+
+                if (stubs.Length > 0)
+                {
+                    request.Set("stubs", new JsonArray(stubs.Cast<object>()));
+                }
+            });
             JsonArray made = answer.GetArray("handles");
             int next = 0;
 
@@ -525,6 +560,7 @@ namespace OpenCAD2D.Remote
             string fragment = answer.GetString("fragment");
             JsonArray handles = answer.GetArray("handles");
             JsonArray references = answer.GetArray("refs");
+            HashSet<string> stubs = StubsOf(answer);
             var objects = new List<DxfEntity>();
 
             if (fragment == null || handles.Count == 0)
@@ -535,11 +571,15 @@ namespace OpenCAD2D.Remote
             DxfDatabase source = DxfDatabase.Parse(fragment);
             var byReference = new Dictionary<string, DxfEntity>(StringComparer.Ordinal);
 
-            foreach (DxfEntity entity in source.ModelSpace)
+            // A viewport is in the paper space of the small drawing, as objectsShallow and a shallow commit put it.
+            foreach (DxfBlockTableRecord space in new[] { source.ModelSpace, source.PaperSpace })
             {
-                if (entity.Handle != null)
+                foreach (DxfEntity entity in space)
                 {
-                    byReference[entity.Handle] = entity;
+                    if (entity.Handle != null)
+                    {
+                        byReference[entity.Handle] = entity;
+                    }
                 }
             }
 
@@ -558,6 +598,7 @@ namespace OpenCAD2D.Remote
                             Document = this,
                             Handle = handle,
                             Source = source,
+                            Stubs = stubs,
                         }
                     );
                     objects.Add(entity);

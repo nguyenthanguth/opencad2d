@@ -180,47 +180,5 @@ namespace OpenCAD2D.Mcp.UnitTest
             Assert.Equal(new[] { rectangle }, Strings(exploded["erased"]));
             Assert.Equal(new[] { lines[3] }, SelectedInApp(bench));
         }
-
-        [Fact]
-        public async Task An_app_that_announced_no_ignoreSelection_is_not_typed_to_while_the_user_has_a_selection()
-        {
-            await using Bench bench = await Bench.Start("app");
-            string[] lines = await FourLines(bench);
-            AppDocument(bench).Select(new[] { lines[3] });
-
-            // The same drawing, asked as an app of an older version is: it announces no feature.
-            var old = new RemoteBackend(AppDocument(bench)) { HasFeature = feature => false };
-            CommandScript script = new CommandScript().Word("ERASE").Pick(new[] { lines[0] }).Enter();
-
-            int typed = AppDocument(bench).GetHistory(1).Total;
-            InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => old.Run(script));
-
-            Assert.Contains("Deselect the objects selected in the app (Esc), or update the app.", refused.Message);
-            Assert.Equal(4, await bench.Count("LINE"));
-            Assert.Equal(typed, AppDocument(bench).GetHistory(1).Total);
-            Assert.Equal(new[] { lines[3] }, SelectedInApp(bench));
-
-            // With nothing selected it types as the earlier versions did.
-            AppDocument(bench).Select(Array.Empty<string>());
-            old.Run(script);
-            Assert.Equal(3, await bench.Count("LINE"));
-        }
-
-        [Fact]
-        public async Task An_app_that_announced_ignoreSelection_is_typed_to_and_keeps_the_users_selection()
-        {
-            await using Bench bench = await Bench.Start("app");
-            string[] lines = await FourLines(bench);
-            AppDocument(bench).Select(new[] { lines[3] });
-            var announced = new RemoteBackend(AppDocument(bench))
-            {
-                HasFeature = feature => feature == "ignoreSelection",
-            };
-
-            announced.Run(new CommandScript().Word("ERASE").Pick(new[] { lines[0] }).Enter());
-
-            Assert.Equal(3, await bench.Count("LINE"));
-            Assert.Equal(new[] { lines[3] }, SelectedInApp(bench));
-        }
     }
 }
