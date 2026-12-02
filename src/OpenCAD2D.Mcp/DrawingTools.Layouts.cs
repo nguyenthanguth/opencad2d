@@ -249,6 +249,61 @@ namespace OpenCAD2D.Mcp
             });
 
         [McpServerTool(
+            Name = "edit_viewport",
+            ReadOnly = false,
+            Destructive = false,
+            Idempotent = true,
+            OpenWorld = false
+        )]
+        [Description(
+            "Changes a viewport of a layout in place, as the Properties palette and the grips do, in ONE undo step (add_viewport's handle; erasing the viewport and adding it again is not needed). frame [minX, minY, maxX, maxY] in millimetres of the sheet moves and resizes it, the corners in either order, with the scale and the point of model space at the middle of its view kept (a frame 100 by 70 on a viewport 200 by 140 at 1:10 is a viewport 100 by 70 at 1:10 showing the same centre); center [x, y] and scale (the n of 1:n) change the view, and a frame given with them is of the new view. freeze_layers and thaw_layers freeze and thaw layers in this viewport only (VP freeze). locked sets the display lock. A viewport whose display is locked keeps its view: center and scale are refused unless locked is false in the same call, which unlocks it first; its frame and layers may change, as AutoCAD lets a locked viewport be stretched, and its scale stays. locked true with a view change locks it after the change. Refused for a handle that is not a viewport of a layout (the sheet's own viewport included), a viewport on a locked layer, a clipped viewport's frame, a layer the drawing has not and a layer to freeze and thaw at once. Give at least one of them. layout, where given, is the layout the viewport must be on. set_viewport_scale and lock_viewport stay for the one thing each does. Refused with --read-only."
+        )]
+        public ChangedResult EditViewport(
+            [Description("The handle of the viewport (add_viewport answers it).")] string handle,
+            [Description(
+                "The new frame on the sheet [minX, minY, maxX, maxY] in millimetres, the corners in either order; the scale and the view's centre are kept."
+            )]
+                double[] frame = null,
+            [Description(
+                "The point of model space at the middle of the frame [x, y]; the view's centre stays where left out."
+            )]
+                double[] center = null,
+            [Description(
+                "The scale as the n of 1:n, above 0 (10 for 1:10, 0.5 for 2:1); the scale stays where left out."
+            )]
+                double? scale = null,
+            [Description("Layers to freeze in this viewport only.")] string[] freeze_layers = null,
+            [Description("Layers to thaw in this viewport only.")] string[] thaw_layers = null,
+            [Description("True to lock the display, false to unlock it; the lock stays where left out.")]
+                bool? locked = null,
+            [Description("The layout the viewport is on, as a check; any layout where left out.")] string layout = null
+        ) => _session.Run("edit_viewport", true, drawing =>
+            {
+                double[] at = center == null ? null : new[] { Point("center", center).X, Point("center", center).Y };
+                string[] freezing =
+                    freeze_layers == null ? null : freeze_layers.Select(l => FoundLayer(drawing, l).Name).ToArray();
+                string[] thawing =
+                    thaw_layers == null ? null : thaw_layers.Select(l => FoundLayer(drawing, l).Name).ToArray();
+                string sheet = string.IsNullOrWhiteSpace(layout) ? null : LayoutNamed(drawing, layout);
+                var args = new CadMakeArgs()
+                    .Set("handle", handle)
+                    .Set("frame", frame)
+                    .Set("center", at)
+                    .Set("scale", scale)
+                    .Set("freeze", freezing)
+                    .Set("thaw", thawing)
+                    .Set("layout", sheet);
+
+                if (locked.HasValue)
+                {
+                    args.Set("locked", locked.Value);
+                }
+
+                Editing(drawing).Make("edit_viewport", args);
+                return Changed(handle);
+            });
+
+        [McpServerTool(
             Name = "lock_viewport",
             ReadOnly = false,
             Destructive = false,

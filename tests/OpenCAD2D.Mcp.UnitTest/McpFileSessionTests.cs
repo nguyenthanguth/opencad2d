@@ -83,6 +83,7 @@ namespace OpenCAD2D.Mcp.UnitTest
                 "dump_drawing",
                 "edit_dimension",
                 "edit_text",
+                "edit_viewport",
                 "erase",
                 "explode",
                 "export_graph",

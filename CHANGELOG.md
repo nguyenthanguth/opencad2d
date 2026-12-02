@@ -4,6 +4,12 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **NEW.** MCP `edit_viewport(handle, frame=, center=, scale=, freeze_layers=, thaw_layers=, locked=, layout=)` changes a viewport
+  of a layout in place, in one undo step, as the Properties palette and the grips do: a frame `[20, 30, 120, 100]` given to a
+  viewport 200 by 140 at 1:10 makes it 100 by 70 at 1:10 with the same view centre, where the only way was to erase the
+  viewport and add it again. A locked viewport keeps its view (`center` and `scale` are refused unless `locked` is false in
+  the same call) while its frame and layers may change, as AutoCAD 2021 lets a locked viewport be stretched with its scale
+  kept. Refused with `--read-only`.
 - **NEW.** MCP `plot_pdf` and `publish_pdf` take `plot_style`: `monochrome.ctb`, `grayscale.ctb`, another table of the drawing's
   plot style folder, or `none`, for that output only (the page setups and the drawing are not changed, nothing to undo,
   lineweights kept). A drawing with a red layer (colour 1) and a line of a direct colour 3 plotted with `monochrome.ctb` has
