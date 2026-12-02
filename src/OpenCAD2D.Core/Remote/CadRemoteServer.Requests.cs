@@ -313,6 +313,20 @@ namespace OpenCAD2D
                     return ObjectsShallow(Find(request), request.GetArray("handles"));
                 case RemoteOps.Block:
                     return BlockPage(Find(request), request);
+                case RemoteOps.RenderPng:
+                    return RenderPng(Find(request), request);
+                case RemoteOps.PlotPdf:
+                    return PlotPdf(Find(request), request);
+                case RemoteOps.PublishPdf:
+                    return PublishPdf(Find(request), request);
+                case RemoteOps.ExportSvg:
+                    return ExportSvg(Find(request), request);
+                case RemoteOps.SaveCopy:
+                    return SaveCopy(Find(request), request);
+                case RemoteOps.Audit:
+                    return Audit(Find(request));
+                case RemoteOps.Timings:
+                    return Timings(Find(request), request);
                 default:
                     return OtherRequest(op, request);
             }
