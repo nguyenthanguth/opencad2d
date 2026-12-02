@@ -227,13 +227,36 @@ namespace OpenCAD2D.Wpf
         {
             if (_isDesignCenterShown && CloseDesignCenter != null)
             {
-                CloseDesignCenter();
+                if (_current != null && _current.Session.CanRunTransparent)
+                {
+                    RunTransparently("ADCCLOSE");
+                }
+                else
+                {
+                    CloseDesignCenter();
+                }
+
                 return true;
             }
 
             if (ShowDesignCenter == null || _current == null)
             {
                 return false;
+            }
+
+            if (_current.Session.IsRunning)
+            {
+                if (_current.Session.CanRunTransparent)
+                {
+                    NoteCommandUsed("ADCENTER");
+                    RunTransparently("ADCENTER");
+                }
+                else
+                {
+                    ShowDesignCenter(new DesignCenterViewModel(this));
+                }
+
+                return true;
             }
 
             StartCommand("ADCENTER");

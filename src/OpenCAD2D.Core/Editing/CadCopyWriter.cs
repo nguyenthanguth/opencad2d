@@ -1,0 +1,52 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+
+namespace OpenCAD2D
+{
+    /// <summary>Writes a copy of a drawing as a DXF or a DWG and leaves the drawing as it is, for the MCP server's <c>save_as</c> and the Remote request that does the same in the app.</summary>
+    internal static class CadCopyWriter
+    {
+        /// <summary>
+        /// Writes the copy: a DXF straight from the document, a DWG from a document of its own made from the DXF of it, because the
+        /// writer of a DWG saves a document and makes it the file the document is known by.
+        /// </summary>
+        /// <param name="document">The drawing; it is read and never changed, and its own file, name and changes not saved stay as they are.</param>
+        /// <param name="full">The full path of the file.</param>
+        /// <param name="kind"><c>dxf</c> or <c>dwg</c>.</param>
+        /// <param name="code">The version as <c>AC1032</c>; null for the drawing's own (a DXF) or the writer's default (a DWG).</param>
+        /// <returns>What the file could not hold, a sentence each.</returns>
+        public static IReadOnlyList<string> Write(CadDocument document, string full, string kind, string code)
+        {
+            if (kind == "dxf")
+            {
+                return document.SaveCopy(full, code);
+            }
+
+            string temporary = Path.Combine(
+                Path.GetTempPath(),
+                "opencad2d-mcp-" + Guid.NewGuid().ToString("N") + ".dxf"
+            );
+
+            try
+            {
+                document.SaveCopy(temporary, null);
+                CadDocument copy = CadDocument.Open(temporary);
+                copy.SaveAs(full, code, null);
+                return (copy.LeftOutOfDwg ?? string.Empty)
+                    .Replace("\r", string.Empty)
+                    .Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries)
+                    .Select(l => l.Trim())
+                    .ToList();
+            }
+            finally
+            {
+                if (File.Exists(temporary))
+                {
+                    File.Delete(temporary);
+                }
+            }
+        }
+    }
+}
