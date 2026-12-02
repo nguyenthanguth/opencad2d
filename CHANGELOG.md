@@ -16,6 +16,7 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   files on the disk were right. A save still puts the new file in place in one step and keeps the old one as the .bak, and
   now tells the Windows shell that the folder changed, so an Explorer window beside the drawing shows `plan.dwg` and
   `plan.bak` at once. A machine where the shell cannot be told saves as before.
+- **FIXED.** Esc during MLEADER in a drawing with no multileader style no longer adds Standard or leaves an undo step.
 
 ## 2.3.0 (2026-12-02)
 

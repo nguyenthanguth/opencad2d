@@ -672,42 +672,18 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            // A drawing that can hold multileaders is given Standard, as AutoCAD 2021's always has it: once the leader is begun, so
-            // that Esc at the first prompt leaves no undo step with a style nobody asked for.
-            if (needsStandard)
-            {
-                c.Document.EnsureNamedObjectsDictionary();
-                c.Apply(
-                    new[]
-                    {
-                        new CadEditRecord(
-                            CadEditRecordKind.TableChanged,
-                            null,
-                            "New multileader style",
-                            null,
-                            "Standard"
-                        ),
-                    },
-                    s => CadMLeaderStyleEditor.MakeStandard(s.Database)
-                );
-            }
-
             GeoPoint2 arrow = c.Input.Point;
             string style = CadMLeaderStyleEditor.Current(c.Database);
+            DxfMLeaderStyle Style() =>
+                CadMLeaderStyleEditor.Find(c.Database, style) ?? CadMLeaderStyleEditor.StandardApart(c.Database);
 
             // The scale MLEADERSCALE gives, the style's own until the variable is set, as AutoCAD 2021 draws in it.
-            double scale = CadMLeaderStyleEditor.NewScale(
-                c.Database,
-                CadMLeaderStyleEditor.Find(c.Database, style),
-                c.Document.ActiveViewport
-            );
+            double scale = CadMLeaderStyleEditor.NewScale(c.Database, Style(), c.Document.ActiveViewport);
 
             // A style that is annotative draws at the annotation scale of the space and makes the multileader annotative, as AutoCAD
             // 2021 does: scale 50 at 1:50 (probe GHAN4: 40 of 50 in the context).
             DxfAnnotationScale annotation =
-                CadMLeaderStyleEditor.Find(c.Database, style)?.Annotative == DxfAnnotativeStates.True
-                    ? CurrentScale(c.Database, c.Space.IsModel)
-                    : null;
+                Style().Annotative == DxfAnnotativeStates.True ? CurrentScale(c.Database, c.Space.IsModel) : null;
 
             if (annotation != null && 1.0 / annotation.Scale > 0.0 && !double.IsInfinity(1.0 / annotation.Scale))
             {
@@ -717,25 +693,25 @@ namespace OpenCAD2D
             // The leader and its landing to the cursor, made as the multileader is but of no words yet, as AutoCAD drags them.
             yield return CadPrompt
                 .ForPoint("Specify leader landing location", arrow)
-                .Previewing(
-                    CadPreview.MakingOne(c, input =>
-                        (input.Point - arrow).Length > c.Session.Tolerance.EqualPoint
-                            ? Current(
-                                c,
-                                CadMLeaderStyleEditor.MakeLanded(
-                                    CadMLeaderStyleEditor.Find(c.Database, style),
-                                    scale,
-                                    P3(arrow),
-                                    P3(input.Point),
-                                    CadMLeaderStyleEditor.Find(c.Database, style).ContentType
-                                    == DxfContentType.NoneContent
-                                        ? null
-                                        : " "
-                                )
+                .Previewing(CadPreview.MakingOne(c, input =>
+                    {
+                        if ((input.Point - arrow).Length <= c.Session.Tolerance.EqualPoint)
+                        {
+                            return null;
+                        }
+
+                        DxfMLeaderStyle previewed = Style();
+                        return Current(
+                            c,
+                            CadMLeaderStyleEditor.MakeLanded(
+                                previewed,
+                                scale,
+                                P3(arrow),
+                                P3(input.Point),
+                                previewed.ContentType == DxfContentType.NoneContent ? null : " "
                             )
-                            : null
-                    )
-                );
+                        );
+                    }));
 
             if (!c.Input.IsPoint)
             {
@@ -743,11 +719,11 @@ namespace OpenCAD2D
             }
 
             GeoPoint2 landing = c.Input.Point;
-            string name = CadMLeaderStyleEditor.Current(c.Database);
 
             // A style of no content asks for nothing more, as AutoCAD 2021's MLEADER ends at the landing; one of a block asks
             // the values of its attributes, "Enter attribute values" then "Enter tag number <TAGNUMBER>:", as it asks them.
-            DxfMLeaderStyle current = CadMLeaderStyleEditor.Find(c.Database, name);
+            DxfMLeaderStyle current = CadMLeaderStyleEditor.Find(c.Database, CadMLeaderStyleEditor.Current(c.Database))
+                ?? CadMLeaderStyleEditor.StandardApart(c.Database);
             bool none = current.ContentType == DxfContentType.NoneContent;
             string block =
                 current.ContentType == DxfContentType.BlockContent && current.Block != null ? current.Block.Name : null;
@@ -772,6 +748,28 @@ namespace OpenCAD2D
 
                 words = c.Input.Text;
             }
+
+            // A drawing that can hold multileaders is given Standard once the multileader is ready to be made, so that Esc at any
+            // prompt leaves no undo step with a style nobody asked for.
+            if (!HasMLeaderStyle(c.Database))
+            {
+                c.Document.EnsureNamedObjectsDictionary();
+                c.Apply(
+                    new[]
+                    {
+                        new CadEditRecord(
+                            CadEditRecordKind.TableChanged,
+                            null,
+                            "New multileader style",
+                            null,
+                            "Standard"
+                        ),
+                    },
+                    s => CadMLeaderStyleEditor.MakeStandard(s.Database)
+                );
+            }
+
+            string name = CadMLeaderStyleEditor.Current(c.Database);
 
             // Drawn in the current multileader style (CMLEADERSTYLE, else Standard): its text height, landing, arrows and the
             // rest of its values, as AutoCAD's MLEADER draws one. A scale other than the style's is the multileader's own (its
