@@ -12,6 +12,10 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 - **NEW.** `MCP_README.md` beside `OpenCAD2D.Mcp.exe`, in the setup and in the build output of the server: what the server is,
   its five arguments, two `mcpServers` blocks (`--attach` for the running app, `--file` for a drawing), the Copy MCP Config
   button, the `help` tool and the link to the guide on the web. `check-mcp-publish.py` fails a publish folder without it.
+- **FIXED.** Explorer could show two `plan.bak` rows and no `plan.dwg` after a second save, until it was refreshed with F5; the
+  files on the disk were right. A save still puts the new file in place in one step and keeps the old one as the .bak, and
+  now tells the Windows shell that the folder changed, so an Explorer window beside the drawing shows `plan.dwg` and
+  `plan.bak` at once. A machine where the shell cannot be told saves as before.
 
 ## 2.3.0 (2026-12-02)
 
