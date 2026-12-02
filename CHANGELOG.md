@@ -4,6 +4,15 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** MCP, attached to an app: `add_hatch` given `handles` no longer asks the app for every entity of the layout with every
+  block they insert (a minute, then an out-of-memory answer or a message over the pipe's 512 MiB, on a drawing of 10 699 model
+  entities and 50 951 blocks). The app makes the hatch itself from those objects alone, through the new `make` kind
+  `hatchFromHandles` (announced as the feature `hatchFromHandles`; arguments `handles`, `layout`, `pattern`, `scale`, `angle`,
+  `layer`, `color`, `linetype`), in one undo step, and answers the handle of the hatch. The reading of the outlines (closed
+  polylines, circles and ellipses, and lines, arcs, open polylines and elliptic arcs joined end to end) moved from the MCP
+  server into the core, so the hatch is the one the server makes from a file. A hatch that also has corners or a circle reads only the
+  objects of the handles and asks the app which are in the layout, a page of 500 at a time; an app of an older version is worked as
+  before.
 - **NEW.** Remote: entities are found, counted, grouped and paged in the app. `drawing.Find(request)` (the request `find`, announced as
   the feature `find`) takes a `CadRemoteFindRequest`: the filters of the MCP query tools (`Kinds`, `Layers`, `Colors`, `Linetypes`, a `Box`,
   `Handles`, `Like` with `Match`), `Rows` as `entities`, `texts` or `dimensions` (with `Styles`, `Contains`, `Types`), `GroupBy` kind,

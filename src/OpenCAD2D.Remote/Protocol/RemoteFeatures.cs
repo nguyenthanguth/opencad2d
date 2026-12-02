@@ -26,6 +26,7 @@ namespace OpenCAD2D.Remote
             "exportPath",
             "plotStyle",
             "find",
+            "hatchFromHandles",
         };
     }
 }
