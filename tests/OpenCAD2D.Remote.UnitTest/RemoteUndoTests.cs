@@ -285,10 +285,7 @@ namespace OpenCAD2D.Remote.UnitTest
                 // A redo puts a step again: the list's beginning is told anew when it is reached.
                 Assert.True(scene.Remote.Redo().Done);
                 Assert.True(scene.Remote.Undo().Done);
-                Assert.DoesNotContain(
-                    scene.Remote.TypeScript("U\n", false).Output,
-                    l => l.Contains("Nothing to undo")
-                );
+                Assert.DoesNotContain(scene.Remote.TypeScript("U\n", false).Output, l => l.Contains("Nothing to undo"));
             }
         }
 
@@ -305,7 +302,11 @@ namespace OpenCAD2D.Remote.UnitTest
 
             // A group of edits open with no command current is not "a command of the user: a command".
             string group = CadRemoteServer.BusyWords(null, "Nothing was undone.");
-            Assert.StartsWith("The app is busy: the drawing is in the middle of an edit group.", group, StringComparison.Ordinal);
+            Assert.StartsWith(
+                "The app is busy: the drawing is in the middle of an edit group.",
+                group,
+                StringComparison.Ordinal
+            );
             Assert.DoesNotContain("of the user", group);
 
             foreach (string sentence in new[] { users, run, group })
@@ -330,7 +331,11 @@ namespace OpenCAD2D.Remote.UnitTest
 
                 CadRemoteException refused = Assert.Throws<CadRemoteException>(() => remote.Undo());
 
-                Assert.StartsWith("The app is busy with a command: STAIRSPY.", refused.Message, StringComparison.Ordinal);
+                Assert.StartsWith(
+                    "The app is busy with a command: STAIRSPY.",
+                    refused.Message,
+                    StringComparison.Ordinal
+                );
                 Assert.Contains("A command is running in the app", refused.Message);
                 Assert.DoesNotContain("of the user", refused.Message);
                 host.OnAppThread(() => session.Escape());
