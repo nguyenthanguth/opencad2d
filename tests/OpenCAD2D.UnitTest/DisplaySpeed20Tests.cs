@@ -6,7 +6,6 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using GeometryHelper.Dxf;
-using GeometryHelper.UnitTest;
 using Xunit;
 using static OpenCAD2D.UnitTest.TestDrawings;
 
@@ -378,13 +377,15 @@ namespace OpenCAD2D.UnitTest
         {
             // The layer of an entity is found among the few the builder drew last, by the string its record gave: the lines on
             // three layers in turn cost the lookup of a name in three tables each, a fifth of a REGEN of 200 000 lines before
-            // speed15 (25 ms where 21), and a twelfth after it (18 ms where 17). Both drawings are built once and warmed up,
-            // then regenerated in interleaved pairs (alternating which runs first) so both sides see the same machine load; the
-            // median of the nine paired ratios holds three layers within 1.25x of one layer while shrugging off single-run
-            // load spikes.
+            // speed15 (25 ms where 21, ~1.19x), and a twelfth after it (18 ms where 17). Guards against a slowdown of the
+            // three-layer lookup of about 1.19x or more on a quiet machine. Both drawings are built once and warmed up, then
+            // regenerated in batches of 16 interleaved pairs (8 one-first, then 8 three-first so order bias cancels without
+            // repeating the same document between adjacent pairs) and judged by the median paired ratio <= 1.16; up to 3
+            // batches run before failing so a busy-machine spike does not fail it.
             const int count = 200_000;
-            const int rounds = 9;
-            const double maxRatio = 1.25;
+            const int rounds = 16;
+            const int maxBatches = 3;
+            const double maxRatio = 1.16;
             string layers = Layer("Steel", 1) + Layer("Notes", 2) + Layer("Bolts", 3);
             string one = string.Concat(
                 Enumerable.Range(0, count).Select(i => Line(i, 0, i + 5, 4, "Steel", handle: Handle(i)))
@@ -400,49 +401,76 @@ namespace OpenCAD2D.UnitTest
             int oneCount = oneDocument.GetDisplay(oneDocument.ModelSpace).Count;
             int threeCount = threeDocument.GetDisplay(threeDocument.ModelSpace).Count;
 
-            var ones = new double[rounds];
-            var threes = new double[rounds];
-            var ratios = new double[rounds];
+            var batches = new List<string>(maxBatches);
+            double bestMedian = double.MaxValue;
 
-            for (int i = 0; i < rounds; i++)
+            for (int batch = 0; batch < maxBatches; batch++)
             {
-                if (i % 2 == 0)
+                var ones = new double[rounds];
+                var threes = new double[rounds];
+                var ratios = new double[rounds];
+
+                for (int i = 0; i < rounds; i++)
                 {
-                    oneDocument.Regen();
-                    ones[i] = Time(() => oneCount = oneDocument.GetDisplay(oneDocument.ModelSpace).Count);
-                    threeDocument.Regen();
-                    threes[i] = Time(() => threeCount = threeDocument.GetDisplay(threeDocument.ModelSpace).Count);
-                }
-                else
-                {
-                    threeDocument.Regen();
-                    threes[i] = Time(() => threeCount = threeDocument.GetDisplay(threeDocument.ModelSpace).Count);
-                    oneDocument.Regen();
-                    ones[i] = Time(() => oneCount = oneDocument.GetDisplay(oneDocument.ModelSpace).Count);
+                    if (i < rounds / 2)
+                    {
+                        oneDocument.Regen();
+                        ones[i] = Time(() => oneCount = oneDocument.GetDisplay(oneDocument.ModelSpace).Count);
+                        threeDocument.Regen();
+                        threes[i] = Time(() => threeCount = threeDocument.GetDisplay(threeDocument.ModelSpace).Count);
+                    }
+                    else
+                    {
+                        threeDocument.Regen();
+                        threes[i] = Time(() => threeCount = threeDocument.GetDisplay(threeDocument.ModelSpace).Count);
+                        oneDocument.Regen();
+                        ones[i] = Time(() => oneCount = oneDocument.GetDisplay(oneDocument.ModelSpace).Count);
+                    }
+
+                    ratios[i] = threes[i] / ones[i];
                 }
 
-                ratios[i] = threes[i] / ones[i];
+                Assert.Equal(count, oneCount);
+                Assert.Equal(count, threeCount);
+
+                var sorted = (double[])ratios.Clone();
+                Array.Sort(sorted);
+                double median = (sorted[rounds / 2 - 1] + sorted[rounds / 2]) / 2.0;
+
+                if (median <= maxRatio)
+                {
+                    return;
+                }
+
+                bestMedian = Math.Min(bestMedian, median);
+                batches.Add(
+                    string.Format(
+                        CultureInfo.InvariantCulture,
+                        "batch {0} (median {1:0.00}x): ratios [{2}]; one [{3}]; three [{4}]",
+                        batch + 1,
+                        median,
+                        string.Join(", ", ratios.Select(r => r.ToString("0.00", CultureInfo.InvariantCulture))),
+                        DescribeMs(ones),
+                        DescribeMs(threes)
+                    )
+                );
             }
 
-            Assert.Equal(count, oneCount);
-            Assert.Equal(count, threeCount);
-
-            Array.Sort(ratios);
-            double median = ratios[rounds / 2];
-
-            Assert.True(
-                median <= maxRatio,
+            Assert.Fail(
                 string.Format(
                     CultureInfo.InvariantCulture,
-                    "Three layers took {0:0.00}x one layer at the median of {1} paired runs, the limit being {2:0.00}x (every run: one layer {3}; three layers {4}).",
-                    median,
+                    "Three layers took {0:0.00}x one layer at the best median of {1} batches of {2} paired runs, the limit being {3:0.00}x ({4}).",
+                    bestMedian,
+                    maxBatches,
                     rounds,
                     maxRatio,
-                    SpeedGuard.Describe(ones),
-                    SpeedGuard.Describe(threes)
+                    string.Join(" | ", batches)
                 )
             );
         }
+
+        private static string DescribeMs(IEnumerable<double> milliseconds) =>
+            string.Join(", ", milliseconds.Select(t => t.ToString("0.0", CultureInfo.InvariantCulture) + " ms"));
 
         /// <summary>The milliseconds the work takes, timed after a full collection so that one owed by what ran before is not counted against it.</summary>
         private static double Time(Action work)
