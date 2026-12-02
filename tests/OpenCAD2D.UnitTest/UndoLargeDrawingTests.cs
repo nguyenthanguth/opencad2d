@@ -248,7 +248,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void LargePackingsOfAProcess_RunOneAtATime_InTheOrderAsked()
+        public async Task LargePackingsOfAProcess_RunOneAtATime_InTheOrderAsked()
         {
             int running = 0;
             int most = 0;
@@ -277,11 +277,11 @@ namespace OpenCAD2D.UnitTest
                 );
             }
 
-            Assert.Throws<AggregateException>(() => Task.WaitAll(tasks.ToArray()));
+            await Assert.ThrowsAsync<InvalidDataException>(() => Task.WhenAll(tasks));
             Assert.Equal(1, most);
             Assert.Equal(Enumerable.Range(0, 8), order);
             Assert.True(tasks[3].IsFaulted);
-            Assert.True(tasks[4].Result.PackedLength > 0, "the packing after the one that failed still runs");
+            Assert.True((await tasks[4]).PackedLength > 0, "the packing after the one that failed still runs");
         }
 
         [Fact]
