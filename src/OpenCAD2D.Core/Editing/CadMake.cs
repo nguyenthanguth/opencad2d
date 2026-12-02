@@ -105,7 +105,7 @@ namespace OpenCAD2D
     /// <item><term>delete_layer</term><description><c>name</c>, and <c>move_to</c> to take the objects on it to another layer first; the name.</description></item>
     /// <item><term>viewport_view</term><description><c>handle</c> of a viewport, <c>scale</c> (the n of 1:n; 0.5 is 2:1) and <c>center</c> ([x, y] of model space); the handle.</description></item>
     /// <item><term>viewport_freeze</term><description><c>handle</c> of a viewport, <c>layers</c>, <c>frozen</c>; the handle.</description></item>
-    /// <item><term>edit_viewport</term><description><c>handle</c> of a viewport and any of <c>frame</c> ([x1, y1, x2, y2] on the sheet, the corners in either order), <c>center</c> ([x, y] of model space), <c>scale</c> (the n of 1:n), <c>freeze</c> and <c>thaw</c> (layers frozen or thawed in this viewport alone), <c>locked</c> (the display lock) and <c>layout</c> (the layout the viewport must be on): one undo step. A frame moves and resizes the viewport as the Properties palette's Center, Width and Height do, its scale and the centre of its view kept; <c>center</c> and <c>scale</c> set the view and are refused for a viewport whose display is locked unless <c>locked</c> is false in the same call, the frame of a locked viewport may change, as AutoCAD lets it be stretched; <c>locked</c> is set last when it locks, first when it unlocks; the handle.</description></item>
+    /// <item><term>edit_viewport</term><description><c>handle</c> of a viewport and any of <c>frame</c> ([x1, y1, x2, y2] on the sheet, the corners in either order), <c>center</c> ([x, y] of model space), <c>scale</c> (the n of 1:n), <c>freeze</c> and <c>thaw</c> (layers frozen or thawed in this viewport alone), <c>locked</c> (the display lock) and <c>layout</c> (the layout the viewport must be on): one undo step. A frame moves and resizes the viewport as the grips stretch it, its scale kept and the model standing still on the sheet (the centre of its view moves by the step of the frame's centre over the scale), and <c>center</c> and <c>scale</c> given with it win; <c>center</c> and <c>scale</c> set the view and are refused for a viewport whose display is locked unless <c>locked</c> is false in the same call, the frame of a locked viewport may change, as AutoCAD lets it be stretched; <c>locked</c> is set last when it locks, first when it unlocks; the handle.</description></item>
     /// <item><term>handles</term><description><c>layout</c> (Model where left out); the handles of every object of the layout in the order it draws them, those of kinds a query cannot carry (a viewport) among them.</description></item>
     /// <item><term>set_transparency</term><description><c>handles</c>, <c>percent</c> (0 solid to 90, or -1 for ByLayer); the handles.</description></item>
     /// <item><term>set_attribute</term><description><c>handle</c> of a block reference, <c>tag</c>, <c>value</c>; the handle.</description></item>
@@ -735,11 +735,28 @@ namespace OpenCAD2D
 
                 if (frame.Count == 4)
                 {
-                    // The Properties palette's rows, each of which keeps the scale: the viewport moves and grows about its view.
-                    Check(CadPropertyEditor.Set(document, new[] { handle }, "Center X", Degrees((minX + maxX) / 2.0)));
-                    Check(CadPropertyEditor.Set(document, new[] { handle }, "Center Y", Degrees((minY + maxY) / 2.0)));
-                    Check(CadPropertyEditor.Set(document, new[] { handle }, "Width", Degrees(maxX - minX)));
-                    Check(CadPropertyEditor.Set(document, new[] { handle }, "Height", Degrees(maxY - minY)));
+                    // As the grips stretch a viewport: the scale kept and the model standing still on the sheet, so that the view's
+                    // centre moves by the step of the frame's centre over the scale (DxfViewport.FitFrame); a locked viewport's
+                    // frame may change, which the grips refuse.
+                    var was = (DxfViewport)document.FindEntity(handle);
+
+                    if (CadLayerEditor.IsLocked(document.Database, was.Layer))
+                    {
+                        throw new InvalidOperationException("The viewport " + handle + " is on a locked layer.");
+                    }
+
+                    var record = new CadEditRecord(
+                        CadEditRecordKind.Reshaped,
+                        handle,
+                        "Frame",
+                        CadCommands.Values(was.CenterPoint.X, was.CenterPoint.Y, was.Width, was.Height),
+                        CadCommands.Values((minX + maxX) / 2.0, (minY + maxY) / 2.0, maxX - minX, maxY - minY)
+                    );
+                    Check(
+                        document.ApplyEdit(Step, new[] { record }, s =>
+                            ((DxfViewport)s.Document.FindEntity(handle)).FitFrame(minX, minY, maxX, maxY)
+                        )
+                    );
                 }
 
                 if (view)

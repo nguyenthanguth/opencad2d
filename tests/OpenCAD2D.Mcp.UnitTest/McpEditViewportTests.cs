@@ -45,7 +45,7 @@ namespace OpenCAD2D.Mcp.UnitTest
 
         [Theory]
         [MemberData(nameof(Modes))]
-        public async Task A_frame_moves_and_resizes_the_viewport_and_keeps_the_scale_and_the_view_centre_in_one_undo_step(
+        public async Task A_frame_moves_and_resizes_the_viewport_and_keeps_the_scale_and_the_model_still_on_the_sheet_in_one_undo_step(
             string mode
         )
         {
@@ -65,8 +65,13 @@ namespace OpenCAD2D.Mcp.UnitTest
             Near(100.0, v.Width);
             Near(70.0, v.Height);
             Near(0.1, v.CustomScale);
-            Near(500.0, v.ViewCenter.X);
-            Near(300.0, v.ViewCenter.Y);
+
+            // The model stands still on the sheet: its point (500, 300) was at (110, 80) and is there still, so the view's centre
+            // moved by the step of the frame's centre, (-40, -15) of the sheet, over the scale.
+            Near(100.0, v.ViewCenter.X);
+            Near(150.0, v.ViewCenter.Y);
+            Near(110.0, OnSheet(v, 500.0, 300.0).X);
+            Near(80.0, OnSheet(v, 500.0, 300.0).Y);
 
             // The corners may be given in either order.
             await bench.Call("edit_viewport", ("handle", handle), ("frame", new[] { 120.0, 100.0, 20.0, 30.0 }));
@@ -83,6 +88,46 @@ namespace OpenCAD2D.Mcp.UnitTest
             Near(200.0, v.Width);
             Near(140.0, v.Height);
             Near(0.1, v.CustomScale);
+        }
+
+        /// <summary>Where a point of model space is on the sheet through a viewport at its scale, untwisted.</summary>
+        private static (double X, double Y) OnSheet(DxfViewport v, double x, double y) =>
+            (
+                v.CenterPoint.X + (x - v.ViewCenter.X) * v.CustomScale,
+                v.CenterPoint.Y + (y - v.ViewCenter.Y) * v.CustomScale
+            );
+
+        [Theory]
+        [MemberData(nameof(Modes))]
+        public async Task Trimming_an_edge_leaves_the_model_where_it_was_on_the_sheet_and_center_and_scale_given_win(
+            string mode
+        )
+        {
+            await using Bench bench = await Bench.Start(mode);
+            string handle = await Sheet(bench);
+
+            // The right edge from 210 to 190: what showed at the left of the viewport shows there still.
+            await bench.Call("edit_viewport", ("handle", handle), ("frame", new[] { 10.0, 10.0, 190.0, 150.0 }));
+            DxfViewport v = Viewport(bench, "S1", handle);
+            Near(180.0, v.Width);
+            Near(140.0, v.Height);
+            Near(0.1, v.CustomScale);
+            Near(110.0, OnSheet(v, 500.0, 300.0).X);
+            Near(80.0, OnSheet(v, 500.0, 300.0).Y);
+            Near(400.0, v.ViewCenter.X);
+            Near(300.0, v.ViewCenter.Y);
+
+            // A centre given with the frame wins: the frame's middle shows model (500, 300).
+            await bench.Call(
+                "edit_viewport",
+                ("handle", handle),
+                ("frame", new[] { 10.0, 10.0, 110.0, 80.0 }),
+                ("center", new[] { 500.0, 300.0 })
+            );
+            v = Viewport(bench, "S1", handle);
+            Near(500.0, v.ViewCenter.X);
+            Near(300.0, v.ViewCenter.Y);
+            Near(60.0, OnSheet(v, 500.0, 300.0).X);
         }
 
         [Theory]
@@ -109,7 +154,8 @@ namespace OpenCAD2D.Mcp.UnitTest
             v = Viewport(bench, "S1", handle);
             Near(100.0, v.Width);
             Near(0.05, v.CustomScale);
-            Near(100.0, v.ViewCenter.X);
+            Near(-400.0, v.ViewCenter.X);
+            Near(-300.0, v.ViewCenter.Y);
             await bench.Call("undo");
             Near(200.0, Viewport(bench, "S1", handle).Width);
             Near(0.1, Viewport(bench, "S1", handle).CustomScale);
