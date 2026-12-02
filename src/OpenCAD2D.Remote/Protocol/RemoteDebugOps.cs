@@ -11,5 +11,8 @@ namespace OpenCAD2D.Remote
 
         /// <summary>The app's recent faults (<c>count</c>): <c>crashLog</c> (its path, or null), <c>entries</c> from the crash log and <c>requests</c> the app could not answer.</summary>
         public const string Errors = "errors";
+
+        /// <summary>Test hook with no public client method: how many requests the server has answered for each op name (<c>reset</c> clears the counts after reading), answered as <c>counts</c>.</summary>
+        public const string OpCounts = "opCounts";
     }
 }

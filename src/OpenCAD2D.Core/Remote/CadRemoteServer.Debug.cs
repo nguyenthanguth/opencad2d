@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using GeometryHelper.Geometry;
 using OpenCAD2D.Remote;
 
@@ -18,6 +19,68 @@ namespace OpenCAD2D
         // The requests the app could not answer for a fault of its own, newest last: touched from the pipe's threads.
         private readonly List<JsonObject> _failures = new List<JsonObject>();
 
+        /// <summary>The most distinct op names kept individually before further unseen names are folded under <see cref="OtherOpsKey"/>.</summary>
+        internal const int MaxTrackedOps = 256;
+
+        /// <summary>The bucket key used once <see cref="MaxTrackedOps"/> distinct op names have already been recorded.</summary>
+        internal const string OtherOpsKey = "<other>";
+
+        // How many requests this server has answered per op name: touched from the pipe's threads and tests.
+        private readonly Dictionary<string, long> _opCounts = new Dictionary<string, long>(StringComparer.Ordinal);
+
+        /// <summary>Gets how many requests this server has answered for each op name, optionally clearing the counts afterwards.</summary>
+        internal IReadOnlyDictionary<string, long> OpCounts(bool reset = false)
+        {
+            lock (_opCounts)
+            {
+                var snapshot = new Dictionary<string, long>(_opCounts, StringComparer.Ordinal);
+
+                if (reset)
+                {
+                    _opCounts.Clear();
+                }
+
+                return snapshot;
+            }
+        }
+
+        /// <summary>Gets how many requests this server has answered for one op name.</summary>
+        internal long OpCount(string op)
+        {
+            if (string.IsNullOrEmpty(op))
+            {
+                return 0;
+            }
+
+            lock (_opCounts)
+            {
+                return _opCounts.TryGetValue(op, out long count) ? count : 0;
+            }
+        }
+
+        /// <summary>
+        /// Records one answered request under its op name; the counter query itself is not counted, and distinct names past
+        /// <see cref="MaxTrackedOps"/> fold under <see cref="OtherOpsKey"/> so the map stays bounded for the life of the app.
+        /// </summary>
+        private void NoteOp(string op)
+        {
+            if (string.IsNullOrEmpty(op) || string.Equals(op, RemoteDebugOps.OpCounts, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            lock (_opCounts)
+            {
+                if (!_opCounts.ContainsKey(op) && _opCounts.Count >= MaxTrackedOps)
+                {
+                    op = OtherOpsKey;
+                }
+
+                _opCounts.TryGetValue(op, out long count);
+                _opCounts[op] = count + 1;
+            }
+        }
+
         /// <summary>Answers a request that no case of <see cref="Execute"/> knows: the debugging ones, or a refusal of an op of a newer client.</summary>
         private JsonObject OtherRequest(string op, JsonObject request)
         {
@@ -29,9 +92,24 @@ namespace OpenCAD2D
                     return History(Find(request), request);
                 case RemoteDebugOps.Errors:
                     return Errors(request);
+                case RemoteDebugOps.OpCounts:
+                    return OpCountsReply(request);
                 default:
                     throw new Refusal("OpenCAD2D does not know the request " + op + ": it is of an older version.");
             }
+        }
+
+        private JsonObject OpCountsReply(JsonObject request)
+        {
+            IReadOnlyDictionary<string, long> counts = OpCounts(request.GetBool("reset"));
+            var entries = new JsonObject();
+
+            foreach (KeyValuePair<string, long> pair in counts.OrderBy(p => p.Key, StringComparer.Ordinal))
+            {
+                entries.Set(pair.Key, pair.Value);
+            }
+
+            return new JsonObject().Set("counts", entries);
         }
 
         /// <summary>Remembers a request that failed for a fault of the app's own, with the head of its stack.</summary>

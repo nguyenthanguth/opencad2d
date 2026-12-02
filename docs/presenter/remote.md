@@ -691,7 +691,8 @@ is used, and nothing is installed on the machine.
 ## What the app is doing and what went wrong in it
 
 Three requests read what a program that debugs the app needs; none changes a drawing, and none shows a window or a dialog. The
-[MCP server](mcp.md#debugging-with-mcp) answers `app_screenshot`, `command_history` and `last_errors` with them.
+[MCP server](mcp.md#debugging-with-mcp) answers `app_screenshot`, `command_history` and `last_errors` with them. The server also
+answers `opCounts`, an internal test hook that reports per-op request counts and has no public client method.
 
 | Call | The request | What it gives |
 |---|---|---|
