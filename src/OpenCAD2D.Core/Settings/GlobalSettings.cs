@@ -65,6 +65,33 @@ namespace OpenCAD2D
         private string _notRead;
 
         /// <summary>
+        /// Gets the path of the file <see cref="Load"/> could not open (for example, held exclusively by another program or on
+        /// an unreachable share), or null when the file was read or did not exist.
+        /// </summary>
+        public string UnreadPath => _notRead;
+
+        /// <summary>Preserves the unread-file path from <paramref name="other"/> when resetting settings to defaults.</summary>
+        internal void KeepUnreadFrom(GlobalSettings other)
+        {
+            if (_notRead == null && other?._notRead != null)
+            {
+                _notRead = other._notRead;
+            }
+        }
+
+        /// <summary>
+        /// Gets whether the last call to <see cref="Save"/> was skipped because the file could not be opened when
+        /// <see cref="Load"/> read it.
+        /// </summary>
+        public bool LastSaveSkipped { get; private set; }
+
+        /// <summary>
+        /// Raised when <see cref="Save"/> skips writing a file because <see cref="Load"/> could not open it; the argument is
+        /// the path left alone.
+        /// </summary>
+        public event EventHandler<string> SaveSkipped;
+
+        /// <summary>
         /// Gets whether <see cref="Load"/> found the file but its content did not read (not JSON, or cut off): what the settings
         /// hold is then the defaults, not what the user had. A file that could not be opened is not this (see <see cref="Save"/>).
         /// </summary>
@@ -1186,6 +1213,8 @@ namespace OpenCAD2D
         public GlobalSettings Clone()
         {
             var copy = (GlobalSettings)MemberwiseClone();
+            copy.SaveSkipped = null;
+            copy.LastSaveSkipped = false;
             copy._fontFolders = new List<string>(_fontFolders);
             copy._supportFolders = new List<string>(_supportFolders);
             copy._lispStartupSuite = new List<string>(_lispStartupSuite);
@@ -1305,9 +1334,12 @@ namespace OpenCAD2D
 
             if (CadSettingsFile.IsLeftAlone(_notRead, path))
             {
+                LastSaveSkipped = true;
+                SaveSkipped?.Invoke(this, path);
                 return;
             }
 
+            LastSaveSkipped = false;
             string folder = Path.GetDirectoryName(Path.GetFullPath(path));
             Directory.CreateDirectory(folder);
             CadSettingsFile.Write(path, ToJson(), new UTF8Encoding(false));

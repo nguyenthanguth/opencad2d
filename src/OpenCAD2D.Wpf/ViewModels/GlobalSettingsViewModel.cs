@@ -1407,6 +1407,11 @@ namespace OpenCAD2D.Wpf
             try
             {
                 _working.Save(_model.SettingsPath);
+
+                if (_working.LastSaveSkipped)
+                {
+                    _model.NoteSettingsSaveSkipped(_model.SettingsPath);
+                }
             }
             catch (Exception ex)
                 when (ex is IOException
@@ -1432,6 +1437,7 @@ namespace OpenCAD2D.Wpf
         {
             var defaults = new GlobalSettings();
             defaults.CopyRecordsFrom(_working);
+            defaults.KeepUnreadFrom(_working);
             // The files answered Always Load are the user's answers, as the records are: Forget is the way to take them back.
             defaults.AlwaysLoadedFiles = _working.AlwaysLoadedFiles;
             Load(defaults);

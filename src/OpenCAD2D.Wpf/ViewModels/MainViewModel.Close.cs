@@ -19,6 +19,48 @@ namespace OpenCAD2D.Wpf
         Cancel,
     }
 
+    /// <summary>What to do when closing the app or a drawing while a sheet set publish is running.</summary>
+    public enum CadPublishExitChoice
+    {
+        /// <summary>Keep the window or drawing open so the publish can finish undisturbed.</summary>
+        KeepOpen,
+
+        /// <summary>Cancel the publish (checked before each page) and go on closing.</summary>
+        CancelPublish,
+
+        /// <summary>Wait for the publish to finish writing its PDF and then go on closing.</summary>
+        WaitForPublish,
+    }
+
+    /// <summary>Details of a sheet set publish running when the user tries to exit the app or close a drawing.</summary>
+    public sealed class CadPublishInProgress
+    {
+        /// <summary>Makes a description of the active publish for the confirmation dialog.</summary>
+        /// <param name="setName">The name of the sheet set being published.</param>
+        /// <param name="target">The PDF file or output folder being written.</param>
+        /// <param name="closingApp">True when closing the app or ending the Windows session; false when closing a drawing.</param>
+        /// <param name="drawingTitle">The title of the drawing being closed, or null when closing the app.</param>
+        public CadPublishInProgress(string setName, string target, bool closingApp, string drawingTitle = null)
+        {
+            SetName = setName ?? string.Empty;
+            Target = target ?? string.Empty;
+            ClosingApp = closingApp;
+            DrawingTitle = drawingTitle;
+        }
+
+        /// <summary>Gets the name of the sheet set being published.</summary>
+        public string SetName { get; }
+
+        /// <summary>Gets the target PDF file or output folder.</summary>
+        public string Target { get; }
+
+        /// <summary>Gets whether the app itself is closing (rather than a single drawing).</summary>
+        public bool ClosingApp { get; }
+
+        /// <summary>Gets the title of the drawing being closed, or null when closing the app.</summary>
+        public string DrawingTitle { get; }
+    }
+
     /// <summary>Closing documents: CLOSE, the x of a row of the file list, and the window closed.</summary>
     public sealed partial class MainViewModel
     {
@@ -41,6 +83,12 @@ namespace OpenCAD2D.Wpf
         /// window open.
         /// </summary>
         public Func<IReadOnlyList<CadDocument>, CadSaveChoice> AskSaveAll { get; set; }
+
+        /// <summary>
+        /// Gets or sets what is asked before closing the app (or a drawing being published) while a sheet set publish is
+        /// running: wait for the publish to finish, cancel it, or keep open. Null keeps the window or drawing open.
+        /// </summary>
+        public Func<CadPublishInProgress, CadPublishExitChoice> AskPublishInProgress { get; set; }
 
         /// <summary>Gets the command of the x of a row of the file list, given the row: its document closed.</summary>
         public ICommand CloseFileCommand =>
@@ -73,22 +121,28 @@ namespace OpenCAD2D.Wpf
 
             KnownFile shown = _current;
             EndCommands(file.Session);
+            CadSaveChoice choice = CadSaveChoice.DontSave;
 
             if (file.Document.IsModified)
             {
-                CadSaveChoice choice = AskSaveChanges?.Invoke(file.Document) ?? CadSaveChoice.Cancel;
+                choice = AskSaveChanges?.Invoke(file.Document) ?? CadSaveChoice.Cancel;
 
                 if (choice == CadSaveChoice.Cancel)
                 {
                     return false;
                 }
+            }
 
-                // Saving shows the drawing, as Ctrl+S does; the drawing shown before comes back, whether or not it was saved.
-                if (choice == CadSaveChoice.Save && !SaveFile(file))
-                {
-                    ShowAgain(shown, file);
-                    return false;
-                }
+            if (IsDocumentBeingPublished(file.Document) && !ResolvePublishBeforeClose(false, file.Document.Title))
+            {
+                return false;
+            }
+
+            // Saving shows the drawing, as Ctrl+S does; the drawing shown before comes back, whether or not it was saved.
+            if (choice == CadSaveChoice.Save && !SaveFile(file))
+            {
+                ShowAgain(shown, file);
+                return false;
             }
 
             ShowAgain(shown, file);
@@ -148,6 +202,11 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
+            if (HasActivePublish && !ResolvePublishBeforeClose(true, null))
+            {
+                return false;
+            }
+
             List<KnownFile> open = _files
                 .Values.Where(f => f.Document != null)
                 .OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase)
@@ -181,26 +240,32 @@ namespace OpenCAD2D.Wpf
             }
 
             IReadOnlyList<CadDocument> unsaved = UnsavedDocuments;
+            CadSaveChoice choice = CadSaveChoice.DontSave;
 
             if (unsaved.Count > 0)
             {
-                CadSaveChoice choice = AskSaveAll?.Invoke(unsaved) ?? CadSaveChoice.Cancel;
+                choice = AskSaveAll?.Invoke(unsaved) ?? CadSaveChoice.Cancel;
 
                 if (choice == CadSaveChoice.Cancel)
                 {
                     return false;
                 }
+            }
 
-                if (choice == CadSaveChoice.Save)
+            if (HasActivePublish && !ResolvePublishBeforeClose(true, null))
+            {
+                return false;
+            }
+
+            if (choice == CadSaveChoice.Save)
+            {
+                foreach (CadDocument document in unsaved)
                 {
-                    foreach (CadDocument document in unsaved)
-                    {
-                        KnownFile file = _files.Values.FirstOrDefault(f => f.Document == document);
+                    KnownFile file = _files.Values.FirstOrDefault(f => f.Document == document);
 
-                        if (file != null && !SaveFile(file))
-                        {
-                            return false;
-                        }
+                    if (file != null && !SaveFile(file))
+                    {
+                        return false;
                     }
                 }
             }
@@ -242,6 +307,13 @@ namespace OpenCAD2D.Wpf
                 : AskSaveAll?.Invoke(unsaved.Select(f => f.Document).ToList()) ?? CadSaveChoice.Cancel;
 
             if (choice == CadSaveChoice.Cancel)
+            {
+                return false;
+            }
+
+            KnownFile published = open.FirstOrDefault(f => IsDocumentBeingPublished(f.Document));
+
+            if (published != null && !ResolvePublishBeforeClose(false, published.Document.Title))
             {
                 return false;
             }
