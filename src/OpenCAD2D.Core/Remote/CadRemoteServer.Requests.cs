@@ -565,7 +565,7 @@ namespace OpenCAD2D
                     && first != EscapeLine
                 )
                 {
-                    throw new Refusal(BusyWords(session.Current?.Name, "Nothing was typed."));
+                    throw new Refusal(BusyWordsOf(session, "Nothing was typed."));
                 }
 
                 int index = 0;

@@ -141,7 +141,7 @@ that process alone and says so when it is gone.
   user's command, and so are `undo`, `redo` and the start of a plan, which would take the user's own step with theirs. The refusal is one
   sentence for all of them, naming the command and what was not done: `The app is busy with a command of the user: LINE. A command is
   running in the app: end it (answer it or press Esc) and try again. Nothing was undone.` (`Nothing was typed.`, `Nothing was typed or changed: the plan was not run.`, `Nothing was redone.`,
-  `Nothing was changed.`). Nothing cancels the user's command, and their selection is left alone.
+  `Nothing was changed.`). Where the command is a program's own run it reads `The app is busy with a command: NAME.`, and where a group of edits is open with no command current, `The app is busy: the drawing is in the middle of an edit group.`; the rest is the same. Nothing cancels the user's command, and their selection is left alone.
 - `open_drawing` and `new_drawing` refuse to replace a drawing that has changes not saved, unless the call says
   `discard: true`.
 - The server listens on no port. It speaks only on its standard input and output, and writes nothing else on standard output.

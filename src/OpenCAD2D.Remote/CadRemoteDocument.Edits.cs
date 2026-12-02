@@ -207,8 +207,9 @@ namespace OpenCAD2D.Remote
         /// Offsets a curve through a point, as OFFSET with its Through option does, and erases the curve where asked, as its Erase
         /// option does: a line from (0, 0) to (100, 0) offset through (50, 30) adds a line from (0, 30) to (100, 30) on the layer of
         /// the curve. Nothing is typed in the app, so the command line of its user is left as it was, and OFFSET's remembered
-        /// settings are not changed. Needs the feature <c>offsetThrough</c>: an older app takes the request for an offset by a
-        /// distance of nought and refuses it. Sends the queued changes with it.
+        /// settings are not changed. Needs the feature <c>offsetThrough</c> in <see cref="CadApplication.Features"/>: an older app
+        /// would take the request for an offset by a distance of nought, so the call is refused before anything is sent. Sends the queued
+        /// changes with it.
         /// </summary>
         /// <param name="curve">A curve read from this drawing: a line, arc, circle, ellipse, polyline, spline, xline or ray.</param>
         /// <param name="through">The point the new curve passes through, in the world, not on the curve.</param>
@@ -217,7 +218,7 @@ namespace OpenCAD2D.Remote
         /// <exception cref="ArgumentNullException">Thrown when the curve is null.</exception>
         /// <exception cref="ArgumentException">Thrown when the curve was not read from this drawing.</exception>
         /// <exception cref="ArgumentOutOfRangeException">Thrown when a number is not finite.</exception>
-        /// <exception cref="CadRemoteException">Thrown when the app refuses, as <see cref="Move{T}"/> says, or the curve is not one OFFSET takes, the point is on the curve, or the offset makes no curve. Nothing is applied.</exception>
+        /// <exception cref="CadRemoteException">Thrown when the app is of a version that does not announce <c>offsetThrough</c> (the words say to update OpenCAD2D), or refuses, as <see cref="Move{T}"/> says, or the curve is not one OFFSET takes, the point is on the curve, or the offset makes no curve. Nothing is applied.</exception>
         public IReadOnlyList<DxfCurve> Offset(DxfCurve curve, GeoPoint2 through, bool eraseSource)
         {
             if (curve == null)
@@ -226,6 +227,7 @@ namespace OpenCAD2D.Remote
             }
 
             Finite(nameof(through), through.X, through.Y);
+            RequireOffsetThrough();
             return Edit(new[] { curve }, handles => OffsetOperation((string)handles[0], null, through, eraseSource));
         }
 
@@ -243,6 +245,11 @@ namespace OpenCAD2D.Remote
         internal IReadOnlyList<string> OffsetHandle(string handle, double? distance, GeoPoint2 point, bool eraseSource)
         {
             Finite(nameof(point), point.X, point.Y);
+
+            if (!distance.HasValue || eraseSource)
+            {
+                RequireOffsetThrough();
+            }
 
             if (distance.HasValue)
             {
@@ -264,6 +271,18 @@ namespace OpenCAD2D.Remote
             }
 
             return made;
+        }
+
+        /// <summary>Refuses, before anything is sent, an offset through a point or with the source erased on an app that does not take them.</summary>
+        /// <exception cref="CadRemoteException">Thrown when the app does not announce <c>offsetThrough</c>.</exception>
+        private void RequireOffsetThrough()
+        {
+            if (!AppAnnounces("offsetThrough"))
+            {
+                throw new CadRemoteException(
+                    "This app is of a version that cannot offset through a point or erase the source: update OpenCAD2D, or offset by a distance with the source kept."
+                );
+            }
         }
 
         /// <summary>The edit operation of an offset: with a distance it is as the earlier versions sent it, without one it goes through the point.</summary>

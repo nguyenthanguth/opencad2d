@@ -253,5 +253,88 @@ namespace OpenCAD2D.Remote.UnitTest
                 Assert.Single(scene.Lines);
             }
         }
+
+        [Fact]
+        public void AnUndoThatRanOutOfSteps_HasToldTheEndOfTheList_SoATypedUSaysNothingToUndo()
+        {
+            using (var scene = new Scene())
+            {
+                // The one undo asked for is the program's telling that the list is at its beginning, as U's own "Everything has been undone".
+                Assert.False(scene.Remote.Undo().Done);
+
+                CadRemoteTyped typed = scene.Remote.TypeScript("U\n", false);
+
+                Assert.Contains(typed.Output, l => l.Contains("Nothing to undo"));
+                Assert.DoesNotContain(typed.Output, l => l.Contains("Everything has been undone"));
+            }
+        }
+
+        [Fact]
+        public void AnUndoOfMoreStepsThanThereAre_HasToldTheEndOfTheList_AndARedoMakesItTellableAgain()
+        {
+            using (var scene = new Scene())
+            {
+                scene.AddLine(20);
+
+                CadRemoteUndoResult undone = scene.Remote.Undo(3);
+
+                Assert.True(undone.Done);
+                Assert.Equal("REMOTE", undone.Name);
+                Assert.Contains(scene.Remote.TypeScript("U\n", false).Output, l => l.Contains("Nothing to undo"));
+
+                // A redo puts a step again: the list's beginning is told anew when it is reached.
+                Assert.True(scene.Remote.Redo().Done);
+                Assert.True(scene.Remote.Undo().Done);
+                Assert.DoesNotContain(
+                    scene.Remote.TypeScript("U\n", false).Output,
+                    l => l.Contains("Nothing to undo")
+                );
+            }
+        }
+
+        [Fact]
+        public void TheBusySentence_NamesTheUsersCommand_AProgramsRun_OrAnOpenEditGroup()
+        {
+            string users = CadRemoteServer.BusyWords("LINE", "Nothing was undone.");
+            Assert.StartsWith("The app is busy with a command of the user: LINE.", users, StringComparison.Ordinal);
+            Assert.EndsWith("Nothing was undone.", users, StringComparison.Ordinal);
+
+            string run = CadRemoteServer.BusyWords("STAIRSPY", "Nothing was undone.", true);
+            Assert.StartsWith("The app is busy with a command: STAIRSPY.", run, StringComparison.Ordinal);
+            Assert.DoesNotContain("of the user", run);
+
+            // A group of edits open with no command current is not "a command of the user: a command".
+            string group = CadRemoteServer.BusyWords(null, "Nothing was undone.");
+            Assert.StartsWith("The app is busy: the drawing is in the middle of an edit group.", group, StringComparison.Ordinal);
+            Assert.DoesNotContain("of the user", group);
+
+            foreach (string sentence in new[] { users, run, group })
+            {
+                Assert.Contains("A command is running in the app", sentence);
+            }
+        }
+
+        [Fact]
+        public void WhileAProgramsRunHasTheDrawing_UndoSaysItIsACommandAndNotTheUsers()
+        {
+            using (var harness = new Harness())
+            {
+                var host = new TestHost();
+                CadDocument document = host.Add(CadDocument.From(new DxfDatabase("AC1027"), "A-101.dxf"));
+                harness.Serve(host);
+                CadRemoteServer tools = harness.ServeTools(host);
+                CadCommand command = tools.CreateRunCommand("STAIRSPY", false, tools.IssueToken(), run => { });
+                CadCommandSession session = host.SessionOf(document);
+                Assert.True(host.OnAppThread(() => session.Begin(command)));
+                CadRemoteDocument remote = harness.Connect().Documents.Single();
+
+                CadRemoteException refused = Assert.Throws<CadRemoteException>(() => remote.Undo());
+
+                Assert.StartsWith("The app is busy with a command: STAIRSPY.", refused.Message, StringComparison.Ordinal);
+                Assert.Contains("A command is running in the app", refused.Message);
+                Assert.DoesNotContain("of the user", refused.Message);
+                host.OnAppThread(() => session.Escape());
+            }
+        }
     }
 }

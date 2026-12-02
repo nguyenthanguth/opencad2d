@@ -16,20 +16,32 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The words every tool and request that would type into, or change the undo list of, a drawing refuses with while a command
-        /// of the user runs: the command is named, and the last words say what was not done.
+        /// runs: the command is named (the user's, or a program's own run), and the last words say what was not done. Where no command
+        /// is named, an edit group is open: the drawing is in the middle of one.
         /// </summary>
-        /// <param name="command">The name of the command running; empty where it is not known.</param>
+        /// <param name="command">The name of the command running; empty where none is, and a group of edits is open.</param>
         /// <param name="nothing">What did not happen, as <c>Nothing was typed.</c>.</param>
+        /// <param name="programRun">Whether the command is a program's own run, not the user's.</param>
         /// <returns>The sentence.</returns>
-        internal static string BusyWords(string command, string nothing) =>
-            "The app is busy with a command of the user: "
-            + (string.IsNullOrEmpty(command) ? "a command" : command)
-            + ". A command is running in the app: end it (answer it or press Esc) and try again. "
+        internal static string BusyWords(string command, string nothing, bool programRun = false) =>
+            (
+                string.IsNullOrEmpty(command)
+                    ? "The app is busy: the drawing is in the middle of an edit group."
+                    : "The app is busy with a command" + (programRun ? ": " : " of the user: ") + command + "."
+            )
+            + " A command is running in the app: end it (answer it or press Esc) and try again. "
             + nothing;
 
+        /// <summary>The words for the command running in a session, or for the group of edits it has open.</summary>
+        private string BusyWordsOf(CadCommandSession session, string nothing)
+        {
+            CadCommand current = session.Current;
+            return BusyWords(current?.Name, nothing, current != null && current.IsProgramRun);
+        }
+
         /// <summary>The words for a drawing that has a command running or a command's group of edits open, or null where it has neither.</summary>
-        private static string BusyWith(CadDocument document, CadCommandSession session, string nothing) =>
-            session.IsRunning || document.IsInGroup ? BusyWords(session.Current?.Name, nothing) : null;
+        private string BusyWith(CadDocument document, CadCommandSession session, string nothing) =>
+            session.IsRunning || document.IsInGroup ? BusyWordsOf(session, nothing) : null;
 
         /// <summary>
         /// Takes back steps of the drawing, or puts the step taken back forward again, as U and REDO do, with nothing written on the
@@ -64,6 +76,13 @@ namespace OpenCAD2D
                 }
 
                 names.Add(name);
+            }
+
+            // U's own telling that the list is at its beginning, as UndoSteps in the command makes it: after a step asked for that was
+            // not there, a typed U finds nothing to undo until a redo puts a step again.
+            if (!redo && (names.Count < count || (names.Count > 0 && document.UndoControl == CadUndoControl.One)))
+            {
+                document.UndoListEnded = true;
             }
 
             return new JsonObject().Set("done", names.Count > 0).Set("name", string.Join(" ", names));

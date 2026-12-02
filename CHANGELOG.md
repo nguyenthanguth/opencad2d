@@ -11,7 +11,10 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   `Done` is false. While the user has a command running they are refused, naming it (`The app is busy with a command of the user: LINE. ...`),
   and nothing is cancelled or typed; `EndUndoGroup` is never refused, so a group is always closed. `drawing.Offset(curve, through,
   eraseSource)` is OFFSET with its Through and Erase options (the `offset` operation of `commit` takes `through` and `eraseSource`,
-  announced as `offsetThrough`), made without typing: the user's remembered OFFSET settings are not touched.
+  announced as `offsetThrough`; an app without the word is refused with a sentence that says to update it, before anything is sent),
+  made without typing: the user's remembered OFFSET settings are not touched. In the core, `CadEdits.OffsetBy(CadCommandSession,
+  DxfCurve, double?, GeoPoint2, bool)` plans it (no distance is through the point). An `Undo` that found no step to take tells the
+  end of the list as U does, so a U the user types next says `Nothing to undo`.
 - **FIXED.** MCP, attached to an app: `undo`, `redo`, `run_plan` (and every tool that groups its steps, as `create_layout` does) and
   `offset` no longer type `U`, `REDO`, `UNDO BEgin`, `UNDO End` and `OFFSET` on the user's command line. They filled the history
   (14 to 20 lines for one `offset`, 6 for a three-step plan, 2 for each undo, 3 for each redo), and their words could land in a

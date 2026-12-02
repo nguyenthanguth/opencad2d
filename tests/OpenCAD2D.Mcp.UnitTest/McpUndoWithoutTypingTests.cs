@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
+using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
 using OpenCAD2D.Remote;
 using Xunit;
 
@@ -222,24 +224,83 @@ namespace OpenCAD2D.Mcp.UnitTest
             Assert.Equal(2, await bench.Count("LINE"));
         }
 
+        /// <summary>The Erase option OFFSET shows as the current one, read by starting it and finding it unfinished; ends it again.</summary>
+        private static string EraseOption(Bench bench)
+        {
+            var editing = (IDrawingEditing)bench.Harness.Session.Backend;
+
+            try
+            {
+                editing.Run(new CommandScript().Word("OFFSET"));
+            }
+            catch (InvalidOperationException e)
+            {
+                const string Marker = "Erase source=";
+                int at = e.Message.IndexOf(Marker, StringComparison.Ordinal);
+                Assert.True(at >= 0, e.Message);
+                return e.Message.Substring(at + Marker.Length, 3).TrimEnd(' ', '|');
+            }
+
+            throw new InvalidOperationException("OFFSET ended with no input.");
+        }
+
         [Fact]
-        public async Task Offset_leaves_the_users_selection_and_offset_settings_as_they_were()
+        public async Task Offset_leaves_the_users_selection_command_line_and_offset_settings_as_they_were()
         {
             await using Bench bench = await Bench.Start("app");
             string line = await bench.Add("add_line", ("start", new[] { 0.0, 0.0 }), ("end", new[] { 100.0, 0.0 }));
             string other = await bench.Add("add_line", ("start", new[] { 0.0, 50.0 }), ("end", new[] { 100.0, 50.0 }));
-            AppDocument(bench).Select(new[] { other });
             var editing = (IDrawingEditing)bench.Harness.Session.Backend;
+
+            // The user has Erase on, a distance of 7 and a line selected.
+            editing.Run(new CommandScript().Word("OFFSET").Word("E").Word("Y").Word("7").Enter());
+            AppDocument(bench).Select(new[] { other });
             object distance = bench.Harness.Session.Backend.Variable("OFFSETDIST");
+            string[] before = History(bench);
 
+            // The tool's own offsets keep the source (the user has Erase on) and then erase it (the user's Erase was not asked).
             await bench.Call("offset", ("handle", line), ("side", new[] { 50.0, 10.0 }), ("distance", 10.0));
+            await bench.Call("offset", ("handle", line), ("side", new[] { 50.0, -10.0 }), ("erase_source", true));
 
+            Assert.Equal(before, History(bench));
             Assert.Equal(
                 new[] { other },
                 AppDocument(bench).GetSelectedObjects().Select(AppDocument(bench).HandleOf).ToArray()
             );
             Assert.Equal(distance, bench.Harness.Session.Backend.Variable("OFFSETDIST"));
-            Assert.NotNull(editing);
+            Assert.Equal("Yes", EraseOption(bench));
+        }
+
+        [Fact]
+        public async Task An_offset_through_a_point_on_an_app_without_the_feature_is_refused_before_anything_is_sent()
+        {
+            using TestApp app = TestApp.Start();
+            await app.OpenAsync(Drawings.Plate(TestFolder.Make("offset-old")));
+            using AppProxy proxy = AppProxy.Start(app, true);
+            await using McpHarness harness = await McpHarness.StartAsync(
+                new McpOptions { Attach = true, RemoteFolder = proxy.Folder }
+            );
+            await harness.CallAsync("info");
+            CadRemoteDocument document = ((RemoteBackend)harness.Session.Backend).Document;
+            var curve = (DxfCurve)document.GetObjects().First(e => e is DxfCurve);
+            proxy.Reset();
+
+            CadRemoteException refused = Assert.Throws<CadRemoteException>(() =>
+                document.Offset(curve, new GeoPoint2(1000, 1000), true)
+            );
+
+            Assert.Contains("update OpenCAD2D", refused.Message);
+            Assert.Equal(0, proxy.Count("commit"));
+
+            // The tool types OFFSET as before for such an app: it does not ask for what the app lacks.
+            JsonNode made = await harness.CallAsync(
+                "offset",
+                ("handle", document.HandleOf(curve)),
+                ("side", new[] { 1000.0, 1000.0 }),
+                ("distance", 10.0)
+            );
+            Assert.Single(made["created"].AsArray());
+            Assert.Equal(0, proxy.Count("commit"));
         }
 
         [Fact]
