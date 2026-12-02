@@ -163,9 +163,6 @@ namespace OpenCAD2D
         /// <summary>The document's VISRETAIN: whether the records of the layers of its references give every property (1), or only those changed since they were last read (0).</summary>
         private readonly bool _visretain;
 
-        /// <summary>Whether a layer of the drawing, or of the drawing showing it, is left out of a plot: where none is, no entity is looked at for it.</summary>
-        private readonly bool _anyNotPlotted;
-
         /// <summary>The width, in millimetres, a lineweight of Default is drawn with: the document's LWDEFAULT, 0.25 with none.</summary>
         private readonly double _defaultWeight;
 
@@ -234,13 +231,9 @@ namespace OpenCAD2D
                 _attmode = 1;
             }
 
-            _anyNotPlotted = host != null && host._anyNotPlotted;
-
             foreach (DxfLayerTableRecord layer in database.LayerTable)
             {
-                var state = new LayerState(layer, _defaultWeight);
-                _layers[Prefixed(layer.Name)] = state;
-                _anyNotPlotted |= !state.Plottable;
+                _layers[Prefixed(layer.Name)] = new LayerState(layer, _defaultWeight);
             }
 
             try
@@ -1535,14 +1528,6 @@ namespace OpenCAD2D
             /// </summary>
             public bool Plottable { get; }
 
-            /// <summary>Whether a layer's name is Defpoints, or that of a reference's (<c>GRID|Defpoints</c>).</summary>
-            private static bool IsDefpoints(string name) =>
-                name != null
-                && (
-                    string.Equals(name, "Defpoints", StringComparison.OrdinalIgnoreCase)
-                    || name.EndsWith("|Defpoints", StringComparison.OrdinalIgnoreCase)
-                );
-
             public int Rgb { get; }
 
             /// <summary>The colour index of the layer's colour, 1 to 255; nought where it is a true colour.</summary>
@@ -1971,11 +1956,19 @@ namespace OpenCAD2D
             public double WidthFactor { get; }
         }
 
-        /// <summary>Whether what is on a layer is plotted: its Plot is on (a layer not found is).</summary>
+        /// <summary>Whether a layer's name is Defpoints, or that of a reference's (<c>GRID|Defpoints</c>).</summary>
+        private static bool IsDefpoints(string name) =>
+            name != null
+            && (
+                string.Equals(name, "Defpoints", StringComparison.OrdinalIgnoreCase)
+                || name.EndsWith("|Defpoints", StringComparison.OrdinalIgnoreCase)
+            );
+
+        /// <summary>Whether what is on a layer is plotted: its Plot is on; a layer with no record is, but for Defpoints, which a dimension's points are on before the drawing has a record of it.</summary>
         private bool Plots(string layerName)
         {
             LayerState state = LayerNamed(layerName);
-            return state == null || state.Plottable;
+            return state == null ? !IsDefpoints(layerName) : state.Plottable;
         }
 
         /// <summary>
@@ -1989,16 +1982,16 @@ namespace OpenCAD2D
             int from = list.Items.Count;
             DrawEntity(entity, frame, list, forcedHandle, shown);
 
-            if (!_anyNotPlotted || list.Items.Count == from)
+            if (list.Items.Count == from)
             {
                 return;
             }
 
             if (!frame.NotPlotted)
             {
-                LayerState layer = LayerSlotOf(entity, frame).State;
+                LayerSlot slot = LayerSlotOf(entity, frame);
 
-                if (layer == null || layer.Plottable)
+                if (slot.State == null ? !IsDefpoints(slot.Shared) : slot.State.Plottable)
                 {
                     return;
                 }
