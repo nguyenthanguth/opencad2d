@@ -6,7 +6,9 @@ The folder is the one make-installer.ps1 publishes (OpenCAD2D.exe and OpenCAD2D.
 `initialize` and `tools/list` on its standard input; it must answer both, each within 60 seconds. A server that cannot load
 one of its assemblies (System.Text.Json or System.Diagnostics.DiagnosticSource 10.0.0.0 beside the app's 8.0, which this
 check was made for) dies at `initialize`, and the check fails with what it wrote on standard error. A server that answers
-nothing is killed after the time, so the check never hangs. Exit code 0 when it answers both, 1 when it does not.
+nothing is killed after the time, so the check never hangs. The folder must also hold MCP_README.md, the page for
+people that goes beside the exe, and the server must list the `help` tool and give the guide as the resource
+opencad2d://guide. Exit code 0 when all of it is there, 1 when it is not.
 """
 
 import json
@@ -28,6 +30,9 @@ def read_lines(stream, lines):
 
 def main(folder):
     exe = os.path.join(folder, "OpenCAD2D.Mcp.exe")
+    if not os.path.isfile(os.path.join(folder, "MCP_README.md")):
+        print("FAILED: MCP_README.md is not in", folder, "beside OpenCAD2D.Mcp.exe")
+        return 1
     process = subprocess.Popen([exe], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     answers = queue.Queue()
     errors = []
@@ -88,6 +93,14 @@ def main(folder):
         if listed is None or "result" not in listed or not listed["result"]["tools"]:
             return fail("the server gave no list of tools (it ended, or none came in %d seconds)" % TIMEOUT)
         print("tools/list:", len(listed["result"]["tools"]), "tools")
+        if "help" not in [tool["name"] for tool in listed["result"]["tools"]]:
+            return fail("the server does not list the help tool")
+
+        send({"jsonrpc": "2.0", "id": 3, "method": "resources/read", "params": {"uri": "opencad2d://guide"}})
+        guide = receive(3)
+        if guide is None or "result" not in guide or not guide["result"]["contents"][0]["text"].startswith("# "):
+            return fail("the server gave no guide for the resource opencad2d://guide")
+        print("resources/read opencad2d://guide:", len(guide["result"]["contents"][0]["text"]), "characters")
         return 0
     except OSError as error:
         return fail("the server could not be written to: %s" % error)

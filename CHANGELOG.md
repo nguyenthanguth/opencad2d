@@ -30,6 +30,18 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   every layer and still missed the direct colours. `publish_pdf` takes it for the whole call and for a sheet of its own; a
   name the drawing has not is refused with the names there are. New public member: the overload of `CadPlot.WritePdf` with
   `plotStyle`.
+- **NEW.** MCP: an agent reads the guide through the server itself, with no network. The guide (`docs/presenter/mcp.md`) is
+  built into `OpenCAD2D.Mcp.exe`, so it is the guide of the version installed. The tool `help` with no topic lists the topics
+  (`overview` and one for each of the 10 `##` headings: 11 topics), `help(topic="registering-it")` gives that section and no other, and an
+  unknown topic is refused with the list of ids. It needs no drawing and a `--read-only` server runs it. The same text is the
+  resource `opencad2d://guide` and one `opencad2d://guide/<id>` for each topic, and the server's instructions point at both.
+- **NEW.** `MCP_README.md` beside `OpenCAD2D.Mcp.exe`, in the setup and in the build output of the server: what the server is,
+  its five arguments, two `mcpServers` blocks (`--attach` for the running app, `--file` for a drawing), the Copy MCP Config
+  button, the `help` tool and the link to the guide on the web. `check-mcp-publish.py` fails a publish folder without it.
+- **FIXED.** Explorer could show two `plan.bak` rows and no `plan.dwg` after a second save, until it was refreshed with F5; the
+  files on the disk were right. A save still puts the new file in place in one step and keeps the old one as the .bak, and
+  now tells the Windows shell that the folder changed, so an Explorer window beside the drawing shows `plan.dwg` and
+  `plan.bak` at once. A machine where the shell cannot be told saves as before.
 
 ## 2.3.0 (2026-12-02)
 

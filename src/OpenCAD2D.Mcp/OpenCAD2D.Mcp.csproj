@@ -23,6 +23,16 @@
         <PackageReference Include="ModelContextProtocol.Core" Version="2.4.0" />
     </ItemGroup>
 
+    <!--
+    The guide, docs/presenter/mcp.md, is built into the exe (one source, no copy in the repository): the help tool and the
+    resources opencad2d://guide read it, so an agent has the guide of the installed version with no network. MCP_README.md is the
+    short page for people, copied beside the exe in the build output and in every publish (the app's publish of the server too).
+  -->
+    <ItemGroup>
+        <EmbeddedResource Include="..\..\docs\presenter\mcp.md" Link="mcp.md" LogicalName="OpenCAD2D.Mcp.mcp.md" />
+        <None Include="MCP_README.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+
     <ItemGroup>
         <InternalsVisibleTo Include="OpenCAD2D.Mcp.UnitTest" />
     </ItemGroup>

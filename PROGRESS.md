@@ -14,6 +14,117 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
 
 ## Open
 
+- PLAN H + N (the maintainer, 2026-12-02; reviewed against this list). H: help for people and for AI agents, instead of
+  a .chm (decided: no .chm; AI clients cannot read it, Windows blocks a downloaded one, AutoCAD 2021 itself uses HTML
+  help). N: .reports/opencad2d-mcp-feedback-v2.3.md (2.3.0 tested in Antigravity, --attach). Agents: coder H1 + H5,
+  coder H2 + H3, coder N1-N3; each a worktree, a reviewer pass, full check, merge. Every public change updates its
+  guide and CHANGELOG (## Unreleased).
+  - [ ] (ui/H1 bb644588; review: M1 M2 L1-L5 being fixed) H1 HELP command and F1, as AutoCAD 2021: HELP (also 'HELP transparent, and F1) opens the guide in the browser
+        (https://nguyenthanguth.github.io/opencad2d/guides/presenter/index.html); F1 or 'HELP while a command runs
+        opens the guide page that documents that command when one is known (a map command -> page#anchor built from
+        docs/presenter/*.md headings, else the index). No new button (a "?" button is new UI: design first, later).
+        Check: Core tests (HELP asks the host to open the address; the map gives editing.html#... for LINE, the index
+        for an unknown command), a Wpf test that F1 runs HELP without ending the running command; no browser opens in
+        tests (the host's opener is faked).
+  - [x] (MERGED eb2b4b08) H2 MCP help for agents: a `help(topic)` tool (no topic: the list of topics, one line each; a topic: that
+        section of docs/presenter/mcp.md as Markdown) and MCP resources opencad2d://guide (the whole guide) and
+        opencad2d://guide/<topic>; the guide is embedded in OpenCAD2D.Mcp.exe at build from docs/presenter/mcp.md
+        (one source, no copy to keep in sync); the server Instructions name `help`. Check: Mcp tests (topics list
+        equals the guide's ## headings in order; help("registering-it") returns that section; an unknown topic says
+        so and lists the topics; resources list and read), read-only allows help.
+  - [x] (MERGED eb2b4b08) H3 MCP_README.md beside OpenCAD2D.Mcp.exe (installer + publish output): what the server is, the five
+        arguments, two mcpServers blocks (--attach, --file), Copy MCP Config, the help tool, the link to the full
+        guide; short (under 80 lines). Check: the installer script lists it; tools/installer/check-mcp-publish.py
+        asserts it is in the publish folder.
+  - [ ] H4 (later, not now) offline HTML help folder in the installer, F1 falls back to it with no network.
+  - [x] (MERGED website 5ed1244, pushed) H5 opencad2d.com/llms.txt (the website repo): what OpenCAD2D is, links to the guides as Markdown sources
+        (GitHub raw docs/*.md), the MCP guide first. Check: website vitest for /llms.txt (200, text/plain), layout
+        test unaffected.
+  - [ ] (mcp/N done; review: 7 findings being fixed, frame keeps the model still) N1 plot_pdf and publish_pdf take `plot_style`: "monochrome.ctb", "grayscale.ctb", the name of a table in the
+        drawing's plot style folder, or "none"; for this output only (the page setups and the drawing are not
+        changed, nothing to undo); lineweights kept. Uses the core's CadPlotStyles (as PLOT's plot style table).
+        Check: a red layer and an object with a direct colour both come out black in the PDF with monochrome.ctb,
+        grey levels with grayscale.ctb; layer colours unchanged after; an unknown name is refused with the list.
+  - [ ] (mcp/N done; review running) N2 edit_viewport(handle, frame?, center?, scale?, freeze_layers?, thaw_layers?, locked?): changes a viewport
+        of a layout in place, one undo step, as Properties / grips do in AutoCAD; set_viewport_scale kept as it is.
+        Check: frame moved and resized with the view centre kept (unless center given), scale kept; VP freeze and thaw;
+        a locked viewport's view refused unless locked:false given; refused under --read-only; works attached.
+  - [ ] (mcp/N done; also fixes PLOT leaving out Plot-off layers; review running) N3 render_png `plot_preview: true` (a layout or model): draws what a plot draws: no layer with Plot off
+        (Defpoints), no non-plotting objects, the plot style (the page setup's, or `plot_style` as in N1), paper
+        white; default false keeps today's picture. Check: a viewport frame on Defpoints is in the picture without it
+        and not with it; a monochrome preview has no coloured pixel.
+  - Not taken: the block library (the maintainer: later); a .ctb editor.
+- PLAN L + E (the maintainer, 2026-12-02: .reports/opencad2d-mcp-feedback-v2.3-large-dwg.md and -editing-ux.md; a user's
+  55 MB DWG, 10 699 model entities, 367 layers, 40 670 blocks holding 961 305 entities, MCP --attach). Root cause found
+  by the lead: attached, several tools copy the WHOLE drawing over the Remote pipe: CadRemoteDocument.GetDatabase()
+  sends the drawing as DXF text (McpKit.Snapshot: render_png, plot_pdf, publish_pdf, export_*, timings, dump...;
+  RemoteBackend.ViewportsOf / FindAll for viewports; add_hatch by handles), and GetObjects of a layout (info,
+  count_entities, query_entities, get_texts, get_dimensions, bounds) carries what the entities need: 765-892 MB,
+  over the pipe's 512 MiB cap, 60-90 s each, and the session runs one call at a time so light calls queue behind.
+  Release (the maintainer, 2026-12-02): only when ALL of Plans H, N, P, B, L, E are done (one release).
+  Measure on the real drawing D:\OpenCAD2D-test-mcp\261113 ...REP.dwg (the file of the feedback; the maintainer allows
+  editing and saving it in place; never copied into the repository); unit tests in the repo use small drawings built in code. Order: L0 first (spec), then L1-L3 and E1-E3 in parallel.
+  - [x] (DONE: .claude/tmp/plan-L/spec.md, packages P0-P12 in its section 7, decisions D1-D6 in section 10) L0 Spec (leader): which tools take the whole drawing attached and what each really needs; the new Remote
+        operations (query with filter + paging + count, info/statistics, bounds of a page or of handles, objects by
+        handle including viewports, render/plot/export done in the app writing a file or returning PNG bytes, timings
+        in the app) with their wire format, compatibility (Remote is a public NuGet package: add, never break), and a
+        test drawing generator. Check: the spec lists every McpKit.Snapshot / GetDatabase / GetObjects(layout) caller
+        with its replacement; numbers on a generated 10k + 40k-block drawing before any code.
+  - [ ] L1 Queries in the app: info, count_entities, query_entities, get_texts, get_dimensions, bounds filter, count and
+        page in OpenCAD2D.exe; only the page crosses the pipe; bounds computes only the page (or uses the display
+        list's boxes). Check: on the generated drawing attached, each answers in under 2 s with page_size 5 and the
+        message stays small (a test asserts the bytes); results equal the file backend's on a small drawing.
+  - [ ] L2 Output in the app: render_png, plot_pdf, publish_pdf, export_svg/json/graph, timings, dump_drawing run in
+        the app's process (the app already renders: app_screenshot 4 s); the PNG bytes or the written file's path come
+        back. Check: render_png attached on the generated drawing under 10 s, no GetDatabase call (a test counts the
+        Remote operations used); pictures equal the file backend's on a small drawing.
+  - [ ] L3 No whole-drawing copy left: viewports and any handle read by handle (a Remote op that returns objects by
+        handle, viewports included); add_hatch(handles) builds the hatch in the app from those handles. Check: a test
+        that fails when any MCP tool calls GetDatabase attached (except an explicit export of the whole drawing),
+        add_hatch by handle on the generated drawing under 2 s.
+  - [ ] L4 list_blocks and list_layers take page, page_size, filter (wildcard on the name), sort ("name" | "entities"),
+        and say the total. Check: 40 670 blocks listed 50 at a time; filter "1F*"; sort stable with a full tie-break.
+  - [ ] E1 copy attached fails ("The command did not take the objects... Copy mode = Multiple", "1 found" for 3
+        handles): fix the tool (prefer the Remote edit API, as move/rotate/scale, over typing COPY). Check: copy of 1
+        and 3 handles attached and on a file, with COPYMODE 0 and 1; one undo step. (Candidate for 2.4.0.)
+  - [ ] E2 Edit speed attached on a large drawing: add_layer 11 s, add_rectangle 13 s, erase of 5 objects 35 s,
+        undo/redo 5 s, 248 s of CPU for 15 small edits; the UI thread blocked 1-3 s at a time. Profile on the generated
+        drawing (dotnet-trace or Stopwatch probes, in a test host, no window) where the time goes (display list
+        rebuild, extents, spatial index, undo snapshot, the pipe); make an edit of a few objects update only what
+        changed. Check: timings before/after per tool on the generated drawing (target: each under 1 s), results
+        unchanged, the existing speed tests green.
+  - [ ] E3 No typing on the user's command line for the tool's own steps: run_plan's group (UNDO BEgin/End), undo,
+        redo, offset and copy go through Remote operations that do not echo on the command line or the history; while
+        the user has a command running, a tool that would type refuses with "The app is busy with a command of the
+        user: ..." instead of cancelling it (check what RunFixed does today). Check: command_history after a run_plan,
+        undo, redo, offset holds none of those lines; a tool call during the user's LINE leaves LINE running.
+  - [ ] E4 Memory: 17-21 GB working set for the 55 MB DWG. Measure on the generated drawing (40k blocks, 1M block
+        entities) what holds the memory (display lists of every block definition built up front, tessellation,
+        undo copies, the DXF text of GetDatabase); build block display lists lazily (only blocks inserted or shown).
+        Check: working set before/after on the generated drawing, open time, regen time, pictures unchanged.
+  - [ ] C1 TextWindow.CopyLines: COMException 0x800401D0 OpenClipboard Failed reached crash.log when another program
+        held the clipboard: retry briefly, then tell the user, never crash (find every Clipboard call in Wpf and treat
+        them the same). Check: a test with a clipboard seam that throws COMException. (Candidate for 2.4.0.)
+- PLAN P + B (the maintainer, 2026-12-02: .reports/command-preview, .reports/save-format-file). Queued: started when a
+  coder slot of Plan H + N frees (cap 3 working agents).
+  - [ ] (running, ui/P1) P1 Command previews as AutoCAD 2021 (branch ui/P1, coder). Cause found: the drag ghost (src/OpenCAD2D.Wpf/
+        Controls/CadGhost.cs ~442) draws a TEXT/MTEXT as its bounding box, so MOVE and COPY drag magenta boxes where
+        AutoCAD drags the words (app.png vs cad.png). Audit every preview against AutoCAD 2021 (accoreconsole cannot
+        show drags: AutoCAD's help for DRAGMODE / COMMANDPREVIEW / DRAGP1, the GUI with our PID only if needed):
+        MOVE, COPY, ROTATE, SCALE, MIRROR, STRETCH, ARRAY*, ALIGN, grips (move/rotate/scale/mirror/stretch), INSERT,
+        PASTECLIP, and what each kind looks like dragged (text and mtext as strokes, attributes, dimensions, hatch,
+        solid fills, images, blocks, viewports). Fix what differs; keep drag speed (time the ghost of a 900-entity
+        selection with many texts before and after; text strokes from the display list already built, not re-laid
+        out per mouse move). Check: tests that the ghost of a TEXT is its strokes (not 5 points of a box), per kind
+        found; timings before/after; self-check screenshots offscreen.
+  - [x] (MERGED, fix/B1 fcc5a3af, lead review) B1 Two "x.bak" rows in Explorer after a second save (image2.png). Checked 2026-12-02: the folder holds one
+        .dwg and one .bak; Explorer's view is stale. Save puts the file in place with File.Replace (ReplaceFile,
+        CadDrawingFile.PutInPlace): Explorer misses its change notices (the .dwg row is renamed to .bak, the old
+        .bak row stays, the new .dwg never shows) until F5. Fix: after a save (the replace and every fallback path),
+        tell the shell the folder changed (SHChangeNotify SHCNE_UPDATEDIR on the folder, or SHCNE_RENAMEITEM +
+        SHCNE_CREATE), keeping the atomic File.Replace; harmless where shell32 is missing. Check: a test through a
+        seam that a save with ISAVEBAK 1 notifies the folder once; the maintainer confirms in Explorer from the
+        installed app (left to the maintainer).
 - [x] System Variables window (SYSVDLG), the maintainer's request of 2026-11-30: DONE (feat/sysvdlg, two review rounds;
       design board SYSVDLG v235). Every variable with value, kind, kept in (Drawing / App / Not saved), read only and a
       description of our own; search, chips, Set through SETVAR's rules silently (sysvar reactors, no command reactors,
@@ -156,7 +267,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
            exe's folder; the button's state with and without a drawing (works with none).
       For the maintainer (not started): 3.4 a block library tool (the maintainer 2026-12-01: later) (a Blocks folder beside the app, list + insert from
       it): which blocks ship, and where; (Copy MCP config and multi-page PDF became M5 and M4.)
-      RELEASE 2.3.0 (the maintainer 2026-12-01 night; F2-F8 all merged 2026-12-02 03:03; GeometryHelper 13.17.0 released):
+      RELEASE 2.3.0 DONE 2026-12-02 04:30 (tag v2.3.0 on 12fab65a; setup, PyPI, NuGet green; opencad2d.com Download serves it):
       GeometryHelper 13.17.0 pushed + tagged + NuGet first, then the OpenCAD2D version, CHANGELOG, tag, release,
       installer/NuGet/PyPI workflows; check opencad2d.com's Download; Telegram him what to test.
       UI review fix queue (2026-12-01, all ten areas reviewed; a coder per item, then a review, a full check, a
