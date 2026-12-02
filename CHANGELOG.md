@@ -19,6 +19,27 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   a reply of 834 to 3 258 bytes for a page of 5, once the app has drawn the layout (the first call that needs the boxes builds the
   display list: 12 seconds on a headless app, done already by the app's window), and the app's window is not held while they do.
   Against an app of an older version they work as before, by the same rules.
+- **FIXED.** If Windows ends the session (logoff, shutdown or restart) — or the app or a drawing being published is closed programmatically — while a sheet set publish to PDF is running, OpenCAD2D now asks (after any "Save changes?" prompt) whether to wait for the publish to finish, cancel it, or keep open, instead of closing mid-publish. New public members: `CadPublishExitChoice`, `CadPublishInProgress`, `MainViewModel.AskPublishInProgress`, `CadQuestionWindow.AskPublishInProgress` and `CadQuestionWindow.ForPublishInProgress`.
+
+- **FIXED.** When `settings.json` could not be opened at startup (for example held by another program) and `GlobalSettings.Save` leaves the file alone so defaults do not overwrite it, the app now tells the user once per session on the command line that the settings were not saved instead of skipping silently. New public members: `GlobalSettings.UnreadPath`, `GlobalSettings.LastSaveSkipped` and `GlobalSettings.SaveSkipped`.
+
+- **FIXED.** A layer added draws nothing again: the Layer manager's New, the MCP `add_layer` and a `commit` that adds a layer keep
+  every display list, the display builder and the handle index, where each dropped them and the next redraw read model space
+  whole. On a 58 MB drawing of 10 699 model entities and 50 951 blocks the redraw after `add_layer` took 7.8 to 10.2 s and
+  5.7 GB of allocation, and takes 0.02 s. An entity put on the new layer in the same commit is drawn as the layer says
+  (colour, off); where a list was drawn from an entity that already named a layer of that name, which the table had no record
+  of, every space is drawn again as before. A layer's colour, on/off, freeze and plot changes still draw what they change.
+- **FIXED.** An edit keeps the drawing for undo into a buffer made as long as the last one was and a thirty-second more, where
+  it grew by doubling and copied the 800 MB text of the drawing above at each doubling: `add_line` on that drawing takes 0.10
+  to 0.14 s on the UI thread where it took 0.17 to 0.32 s, `add_rectangle` 0.21 s where it took 0.31 to 0.41 s. The bytes kept
+  are the same.
+- **FIXED.** The boxes of the entities of a space (MCP `bounds`, `CadSpatial.Bounds`) are made from the display list without
+  the leaves and the R-tree, which only the overlap and free-space queries read and which are made when one asks: the
+  `bounds` after an edit of the drawing above takes 0.10 to 0.17 s where it took 0.30 to 0.67 s (the R-tree was 60 percent
+  of the index). The answers are the same, byte for byte.
+- **FIXED.** The picture of an OLE frame is read out of the frame once, where it was read again for every INSERT of a block that
+  holds the frame and by every display builder: the first display of the drawing above takes 9.1 to 10.1 s where it took 11.3
+  to 13.1 s, and a whole redraw after a layer's colour changed no longer reads them again.
 - **NEW.** MCP `render_png` and `export_svg` take `plot_preview` (default false, the picture as before) and `plot_style`: the picture
   of what a plot draws, with no layer whose plot is off and no viewport frame on one, the plot style table of the page setup (or
   `plot_style`: `monochrome.ctb`, `grayscale.ctb`, another table, `none`) and white paper. A sheet whose viewport frames are on

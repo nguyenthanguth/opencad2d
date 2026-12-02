@@ -112,7 +112,13 @@ namespace OpenCAD2D
 
             return document.ApplyEdit(
                 "LAYER",
-                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "New layer", null, trimmed) },
+                new[]
+                {
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "New layer", null, trimmed)
+                    {
+                        AddsLayer = true,
+                    },
+                },
                 s => s.Database.LayerTable.Add(new DxfLayerTableRecord { Name = trimmed, ColorIndex = 7 })
             );
         }

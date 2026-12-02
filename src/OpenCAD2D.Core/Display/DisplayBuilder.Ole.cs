@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.CompilerServices;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -43,7 +44,8 @@ namespace OpenCAD2D
             double uy = m.Y(corners.LowerRight.X, corners.LowerRight.Y) - y;
             double vx = m.X(corners.UpperLeft.X, corners.UpperLeft.Y) - x;
             double vy = m.Y(corners.UpperLeft.X, corners.UpperLeft.Y) - y;
-            byte[] bitmap = BitmapOf(frame);
+            OlePicture picture = PictureOf(frame);
+            byte[] bitmap = picture.Bytes;
 
             if (bitmap != null)
             {
@@ -51,7 +53,7 @@ namespace OpenCAD2D
                     new DisplayImage2(x, y, ux, uy, vx, vy, null, false, null, string.Empty, style, handle, layerName)
                     {
                         Picture = bitmap,
-                        PictureKey = PictureKeyOf(bitmap),
+                        PictureKey = picture.Key,
                         IsMonochrome = frame.OutputQuality == 0,
                         IsPickedInside = true,
                     }
@@ -83,6 +85,29 @@ namespace OpenCAD2D
                 }
             }
         }
+
+        /// <summary>The picture of each OLE frame, found once while the frame is: reading it out of the frame's binary (1.8 s for the frames of a drawing of 10 000 entities) and naming it by a hash took 2.9 of the 11 s a whole drawing took to draw again, once for each INSERT of a block that holds a frame, and again by each builder a table change made.</summary>
+        /// <remarks>
+        /// The picture is kept for the frame object and not looked for again: an entmod that rewrites the 310 groups of an OLE2FRAME
+        /// in place keeps the old picture on the screen until the drawing is opened again (undo and redo read the drawing again, and
+        /// so make new frames). The app has no edit that does so, and a corner, a layer or a colour changed is not a change of the
+        /// picture. Reading the binary to see whether it changed would cost what the cache saves.
+        /// </remarks>
+        private static readonly ConditionalWeakTable<DxfOle2Frame, OlePicture> Pictures =
+            new ConditionalWeakTable<DxfOle2Frame, OlePicture>();
+
+        /// <summary>The bitmap a frame holds and its name; the bytes are null where it holds none.</summary>
+        private sealed class OlePicture
+        {
+            public byte[] Bytes;
+            public string Key;
+        }
+
+        private static OlePicture PictureOf(DxfOle2Frame frame) => Pictures.GetValue(frame, made =>
+            {
+                byte[] bytes = BitmapOf(made);
+                return new OlePicture { Bytes = bytes, Key = bytes == null ? null : PictureKeyOf(bytes) };
+            });
 
         /// <summary>The bytes of the bitmap file a frame holds, null where it holds none a picture can be made of: another kind of object, a metafile, a damaged file.</summary>
         private static byte[] BitmapOf(DxfOle2Frame frame)

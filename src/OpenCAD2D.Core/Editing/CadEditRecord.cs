@@ -87,6 +87,13 @@ namespace OpenCAD2D
         internal bool IsLayerLook { get; set; }
 
         /// <summary>
+        /// Gets or sets whether the record is of a layer added, with the layer's name as its new value: no entity is on a layer
+        /// that did not exist, so that nothing drawn changes and no display list is dropped, unless one of the lists was drawn
+        /// from entities that named the layer before it was added (see <see cref="CadDocument.Changed"/>).
+        /// </summary>
+        internal bool AddsLayer { get; set; }
+
+        /// <summary>
         /// Gets or sets how a setting kept in the drawing is put back or forward without reading the drawing again (see
         /// <see cref="CadDocument.ApplySetting"/>): called with true to make the setting as it is after the edit, with false as
         /// it was before; null for every other record.
