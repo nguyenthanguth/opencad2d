@@ -52,8 +52,15 @@ namespace OpenCAD2D
 
             string old = c.Database.MLStyleDictionary.NameAt(style);
             c.Apply(
-                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Multiline styles", old, name) },
-                s => s.Database.RenameMlineStyle(old, name)
+                WithStandardMlineStyleRecord(
+                    c.Database,
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Multiline styles", old, name)
+                ),
+                s =>
+                {
+                    EnsureStandardMlineStyle(s.Database);
+                    s.Database.RenameMlineStyle(old, name);
+                }
             );
         }
 
@@ -84,8 +91,15 @@ namespace OpenCAD2D
 
             string name = c.Database.MLStyleDictionary.NameAt(style);
             c.Apply(
-                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Multiline styles", name, null) },
-                s => s.Database.MLStyleDictionary.Remove(name)
+                WithStandardMlineStyleRecord(
+                    c.Database,
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Multiline styles", name, null)
+                ),
+                s =>
+                {
+                    EnsureStandardMlineStyle(s.Database);
+                    s.Database.MLStyleDictionary.Remove(name);
+                }
             );
         }
 
@@ -143,7 +157,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                if (FindMlineStyle(c.Database, name) != null)
+                if (FindOrApartMlineStyle(c.Database, name) != null)
                 {
                     c.Write("Multiline style " + name.ToUpperInvariant() + " already exists.");
                     yield break;
@@ -151,8 +165,15 @@ namespace OpenCAD2D
 
                 // A style drawn with a linetype the drawing has not is refused, and the edit taken back.
                 CadEditResult loaded = c.Apply(
-                    new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Multiline styles", null, name) },
-                    s => s.Database.LoadMlineStyleFile(name, path)
+                    WithStandardMlineStyleRecord(
+                        c.Database,
+                        new CadEditRecord(CadEditRecordKind.TableChanged, null, "Multiline styles", null, name)
+                    ),
+                    s =>
+                    {
+                        EnsureStandardMlineStyle(s.Database);
+                        s.Database.LoadMlineStyleFile(name, path);
+                    }
                 );
 
                 if (!loaded.Succeeded && loaded.Message != null)
@@ -235,7 +256,9 @@ namespace OpenCAD2D
 
             try
             {
-                c.Database.SaveMlineStyleFile(style.Name, path);
+                DxfDatabase source =
+                    FindMlineStyle(c.Database, style.Name) != null ? c.Database : StandardMlineStyleApartDatabase();
+                source.SaveMlineStyleFile(style.Name, path);
                 c.Write("Multiline style " + style.Name + " saved to " + path + ".");
             }
             catch (Exception e)
@@ -263,7 +286,7 @@ namespace OpenCAD2D
                 return null;
             }
 
-            DxfMlineStyle found = FindMlineStyle(c.Database, typed);
+            DxfMlineStyle found = FindOrApartMlineStyle(c.Database, typed);
 
             if (found == null)
             {

@@ -4,6 +4,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `MLINE` cancelled before making a multiline (Esc at the start or next-point prompt, or Enter after one point) in a drawing with no multiline style leaves the drawing unchanged and adds no undo step, and a finished `MLINE` adds `STANDARD` and the multiline in one undo step; it added `STANDARD` at the start of the command.
+- **FIXED.** `MLSTYLE` cancelled or closed with no change (Cancel or unchanged OK in the Multiline Style dialog, or Esc or `<exit>` in typed `MLSTYLE`) in a drawing with no multiline style leaves the drawing unchanged and adds no undo step; it added `STANDARD` before showing the dialog or prompt.
 - **NEW.** HELP and F1, as AutoCAD 2021's: HELP opens the guide in the browser, at the index of
   `https://nguyenthanguth.github.io/opencad2d/guides/presenter/`, and F1 does the same. While a command runs, F1 and the
   transparent `'HELP` open the page that tells about that command, and the command goes on with its prompt as it was: with

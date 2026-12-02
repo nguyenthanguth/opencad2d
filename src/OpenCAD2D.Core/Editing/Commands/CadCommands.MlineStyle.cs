@@ -23,8 +23,6 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> MlineStyleTyped(CadCommandContext c)
         {
-            EnsureStandardMlineStyle(c);
-
             while (true)
             {
                 c.Write("Current multiline style: " + CurrentMlineStyleName(c.Database));
@@ -65,7 +63,7 @@ namespace OpenCAD2D
                         CurrentMlineStyleName(c.Database)
                     );
                     string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : string.Empty;
-                    DxfMlineStyle found = typed.Length == 0 ? null : FindMlineStyle(c.Database, typed);
+                    DxfMlineStyle found = typed.Length == 0 ? null : FindOrApartMlineStyle(c.Database, typed);
 
                     if (typed.Length > 0 && found == null)
                     {
@@ -73,7 +71,7 @@ namespace OpenCAD2D
                     }
                     else if (found != null)
                     {
-                        SetMlineStyle(c, found);
+                        SetMlineStyleByName(c, found.Name);
                     }
                 }
                 else if (c.Input.Is("New"))
@@ -102,11 +100,15 @@ namespace OpenCAD2D
                     }
 
                     c.Apply(
-                        new[]
+                        WithStandardMlineStyleRecord(
+                            c.Database,
+                            new CadEditRecord(CadEditRecordKind.TableChanged, null, "Multiline styles", null, name)
+                        ),
+                        s =>
                         {
-                            new CadEditRecord(CadEditRecordKind.TableChanged, null, "Multiline styles", null, name),
-                        },
-                        s => s.Database.AddMlineStyle(name, settings)
+                            EnsureStandardMlineStyle(s.Database);
+                            s.Database.AddMlineStyle(name, settings);
+                        }
                     );
                 }
                 else
@@ -116,7 +118,7 @@ namespace OpenCAD2D
                         CurrentMlineStyleName(c.Database)
                     );
                     string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : string.Empty;
-                    DxfMlineStyle style = typed.Length == 0 ? null : FindMlineStyle(c.Database, typed);
+                    DxfMlineStyle style = typed.Length == 0 ? null : FindOrApartMlineStyle(c.Database, typed);
 
                     if (typed.Length > 0 && style == null)
                     {
@@ -148,18 +150,17 @@ namespace OpenCAD2D
                         yield return prompt;
                     }
 
+                    string target = style.Name;
                     c.Apply(
-                        new[]
+                        WithStandardMlineStyleRecord(
+                            c.Database,
+                            new CadEditRecord(CadEditRecordKind.TableChanged, null, "Multiline styles", null, target)
+                        ),
+                        s =>
                         {
-                            new CadEditRecord(
-                                CadEditRecordKind.TableChanged,
-                                null,
-                                "Multiline styles",
-                                null,
-                                style.Name
-                            ),
-                        },
-                        s => style.Apply(settings)
+                            EnsureStandardMlineStyle(s.Database);
+                            FindMlineStyle(s.Database, target)?.Apply(settings);
+                        }
                     );
                 }
             }
@@ -177,7 +178,9 @@ namespace OpenCAD2D
                 return e.Message.Split('\r', '\n')[0].Replace(" (Parameter 'name')", string.Empty);
             }
 
-            return FindMlineStyle(database, name) != null ? "Multiline style " + name + " already exists." : null;
+            return FindOrApartMlineStyle(database, name) != null
+                ? "Multiline style " + name + " already exists."
+                : null;
         }
 
         /// <summary>Whether a multiline of the drawing is drawn by the style: one in any block, by the style's handle or name.</summary>

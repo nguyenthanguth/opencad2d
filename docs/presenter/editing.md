@@ -413,8 +413,9 @@ mline scale <20.00>:`, `Enter mline style name or [?]:`, the question mark listi
 the settings and the start. Then `Specify next point:`, with `[Undo]` from the second point and `[Close/Undo]` from the third,
 until Enter. The multiline is drawn under the cursor as the points so far and the cursor make it, and is made as the command
 ends, one undo step; a scale of nought or below is taken, as AutoCAD takes it. The settings are the drawing's `$CMLJUST`,
-`$CMLSCALE` and `$CMLSTYLE`, which CMLJUST, CMLSCALE and CMLSTYLE set; a drawing with no style STANDARD is given the one
-AutoCAD starts with when MLINE or MLSTYLE first runs. The multiline is a `DxfUnknownEntity` written by
+`$CMLSCALE` and `$CMLSTYLE`, which CMLJUST, CMLSCALE and CMLSTYLE set. A drawing with no style STANDARD is given the one
+AutoCAD starts with by a finished MLINE or by an MLSTYLE edit, in the same undo step as the multiline or the edit (one Undo
+takes both back); Esc or Cancel before that leaves the drawing as it was, with no style and no undo step. The multiline is a `DxfUnknownEntity` written by
 [`DxfMlineBuilder`](xref:GeometryHelper.Dxf.DxfMlineBuilder) as AutoCAD writes it, so that MOVE, COPY, ROTATE, SCALE and
 MIRROR move it (its scale follows a scale, its elements stay on the same side of its line in a mirror).
 

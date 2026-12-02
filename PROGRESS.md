@@ -86,7 +86,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
         add_hatch by handle on the generated drawing under 2 s.
   - [ ] L4 list_blocks and list_layers take page, page_size, filter (wildcard on the name), sort ("name" | "entities"),
         and say the total. Check: 40 670 blocks listed 50 at a time; filter "1F*"; sort stable with a full tie-break.
-  - [ ] E1 copy attached fails ("The command did not take the objects... Copy mode = Multiple", "1 found" for 3
+  - [ ] (running, fix/E1-copy = spec package P2) E1 copy attached fails ("The command did not take the objects... Copy mode = Multiple", "1 found" for 3
         handles): fix the tool (prefer the Remote edit API, as move/rotate/scale, over typing COPY). Check: copy of 1
         and 3 handles attached and on a file, with COPYMODE 0 and 1; one undo step. (Candidate for 2.4.0.)
   - [ ] E2 Edit speed attached on a large drawing: add_layer 11 s, add_rectangle 13 s, erase of 5 objects 35 s,
@@ -112,8 +112,8 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
   maintainer pastes into Antigravity; Gemini commits on its branch only and writes .reports/gemini/<task>/HANDBACK.md
   last; the lead watches for it, reviews, merges main in, runs the full check and merges (fixes asked in REVIEW.md).
   - [x] (MERGED, Gemini 4adc44cb, lead review, full check green; one timing test green alone) gemini/mleader-esc: MLEADER Esc at the landing prompt leaves a style-only undo step (U1 leftover).
-  - [ ] (running, Gemini) gemini/entmod-dim: entmod of a DIMENSION draws a zero dimension as AutoCAD 2021; a refused entmod leaves no orphan *D block (V6 leftovers).
-  - [ ] (Gemini 2241880a; review: no bug; the REVIEW.md items taken over by a lead coder, the maintainer 2026-12-02: no more Gemini tasks for now) gemini/esc-audit: MLINE/MLSTYLE make Standard before the first prompt; audit of the draw commands for steps left on Esc/Cancel.
+  - [ ] (Gemini 9f5c2367; review: fit but SCALE of a tied radius dim now unties it; lead coder narrowing it to entmod, AutoCAD probe) gemini/entmod-dim: entmod of a DIMENSION draws a zero dimension as AutoCAD 2021; a refused entmod leaves no orphan *D block (V6 leftovers).
+  - [x] (MERGED: Gemini 2241880a + lead coder round 2 90982c72..218c59a0, full check green) gemini/esc-audit: MLINE/MLSTYLE make Standard before the first prompt; audit of the draw commands for steps left on Esc/Cancel.
 - PLAN P + B (the maintainer, 2026-12-02: .reports/command-preview, .reports/save-format-file). Queued: started when a
   coder slot of Plan H + N frees (cap 3 working agents).
   - [ ] (ui/P1 17b88c8e; review: HIGH far-from-origin INSERT ghost + 6 more being fixed) P1 Command previews as AutoCAD 2021 (branch ui/P1, coder). Cause found: the drag ghost (src/OpenCAD2D.Wpf/
