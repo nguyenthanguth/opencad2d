@@ -9,7 +9,8 @@ namespace OpenCAD2D.Lisp
     /// application) and of an XRECORD, as AutoCAD 2021 changes them (the L8 measurements m/entmod, e1 to e4). The list must be
     /// that of a record, with both subclass markers as <c>entget</c> gives it; the groups it gives take the record's values: a
     /// layer's colour 62 (negative for off), flags 70 (1 frozen, 4 locked, the current layer too), linetype 6 (one not loaded is
-    /// nil and the line <c>Error: Undefined line type X in LayerTableRecord Y</c>), plot flag 290 and lineweight 370 (one that is
+    /// nil and the line <c>Error: Undefined line type X in LayerTableRecord Y</c>), plot flag 290 (non-zero on Defpoints is
+    /// nil) and lineweight 370 (one that is
     /// not a lineweight is left out and the list is still taken); a text style's font 3, big font 4, height 40, width factor 41,
     /// slant 50 in radians, generation 71 (a 70 with the shape-file bit is nil); a linetype's description, length and dashes; any
     /// other group of a dimension style, UCS, view or viewport as it is given. Group 2 renames where AutoCAD renames: not layer 0,
@@ -211,6 +212,12 @@ namespace OpenCAD2D.Lisp
 
             // A colour of 0 is accepted by AutoCAD and kept as 0: a layer here has the colours 1 to 255 (parked).
             if (hasColour && (Math.Abs(colour) < 1 || Math.Abs(colour) > 255))
+            {
+                return null;
+            }
+
+            // AutoCAD 2021 refuses entmod turning plotting on for layer Defpoints (any case): nil and nothing changes.
+            if (hasPlot && plotted != 0 && string.Equals(name, "Defpoints", StringComparison.OrdinalIgnoreCase))
             {
                 return null;
             }

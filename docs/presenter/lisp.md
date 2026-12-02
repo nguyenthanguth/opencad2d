@@ -1033,7 +1033,7 @@ frozen and locked, and its `62` of -2 is colour 2 turned off. A BLOCK_RECORD is 
 gives, with both subclass markers; a short one is `nil`. The groups it gives take the record's values, a group given twice taking the last.
 A layer's `62` is its colour (negative for off, 0 and above 255 are `nil`), `70` freezes (bit 1) and locks (bit 4), the current layer too,
 `6` names a loaded linetype (`nil` and the line `Error: Undefined line type HIDDEN in LayerTableRecord A1` for one that is not), `290`
-is the plot flag and `370` the lineweight, a value that is none being left out with the rest taken; group `2` renames the layer with
+is the plot flag (non-zero on `Defpoints`, any case, is `nil` and changes nothing) and `370` the lineweight, a value that is none being left out with the rest taken; group `2` renames the layer with
 its objects, not layer 0, not into a name another has or one with a `<` in it, and `Defpoints` and the current layer are renamed. A text
 style takes `3`, `4`, `40`, `41`, `50` (in radians, as `entget` gives it) and `71`, renames unless it is Standard, and is `nil` for a `70`
 with the shape bit; a width of nought or less and a slant past 85 degrees, which AutoCAD takes, are `nil` here. A linetype takes its

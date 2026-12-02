@@ -4,6 +4,9 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** AutoLISP: `entmod` of the `LAYER` record for `Defpoints` (any case) with a non-zero plot flag `(290 . 1)` now returns `nil`
+  and changes nothing, matching AutoCAD 2021; previously it returned the entity list as a success while leaving `Defpoints` unplotted.
+
 - **NEW.** Remote: undo, redo and groups of undo steps without typing. `drawing.Undo(count)`, `Redo()`, `BeginUndoGroup()` and
   `EndUndoGroup()` (the requests `undo`, `redo` and `undoGroup`, announced as the features of those names) use the app's undo list as
   U, REDO and `UNDO BEgin` and `End` do and write nothing on its command line or in its history; `Undo` and `Redo` answer a
