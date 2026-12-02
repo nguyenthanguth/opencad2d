@@ -209,7 +209,7 @@ namespace OpenCAD2D.Mcp
                 string folder = Path.GetFullPath(McpKit.DebugFolder());
                 string full = DumpPath(drawing, folder, path);
                 Directory.CreateDirectory(Path.GetDirectoryName(full));
-                McpKit.Snapshot(drawing).SaveCopy(full, null);
+                McpOutput.Dump(drawing, full);
                 return new DumpResult
                 {
                     Path = full,
@@ -338,7 +338,7 @@ namespace OpenCAD2D.Mcp
 
             if (string.Equals(which.Trim(), "current", StringComparison.OrdinalIgnoreCase))
             {
-                return McpKit.Snapshot(drawing);
+                return McpOutput.Current(drawing);
             }
 
             string given = which.Trim();
@@ -378,6 +378,7 @@ namespace OpenCAD2D.Mcp
                 string space = Layout(drawing, layout);
                 Action once;
                 string note;
+                double[] inApp = null;
 
                 switch (kind)
                 {
@@ -419,10 +420,33 @@ namespace OpenCAD2D.Mcp
                         throw new ArgumentException("what is regen, render or open.");
                 }
 
+                // An app that times it itself does it on its own thread, and the pipe is not in the times.
+                if (
+                    drawing is RemoteBackend timed
+                    && (kind == "regen" || kind == "render")
+                    && timed.TryInApp(RemoteOps.Timings, d => d.Timings(kind, space, runs), out inApp)
+                )
+                {
+                    note =
+                        kind == "regen"
+                            ? "REGEN of " + space + ", in the app; the request to the app is not in the time."
+                            : "A picture of "
+                                + space
+                                + " at "
+                                + RenderOptions.DefaultWidth
+                                + " pixels wide, drawn and encoded in the app; the request and the picture sent back are not in the time.";
+                }
+
                 var times = new double[runs];
 
                 for (int i = 0; i < runs; i++)
                 {
+                    if (inApp != null)
+                    {
+                        times[i] = inApp[i];
+                        continue;
+                    }
+
                     var watch = Stopwatch.StartNew();
                     once();
                     watch.Stop();

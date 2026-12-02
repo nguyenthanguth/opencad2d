@@ -31,7 +31,7 @@ namespace OpenCAD2D.Mcp
                 case LocalBackend local:
                     return local.Document;
                 case RemoteBackend remote:
-                    return Prepared(CadDocument.From(remote.Document.GetDatabase(), remote.Name));
+                    return Prepared(CadDocument.From(remote.ReadDatabase(), remote.Name));
                 default:
                     throw new InvalidOperationException("The drawing is of a kind this server cannot read.");
             }
@@ -66,9 +66,10 @@ namespace OpenCAD2D.Mcp
         /// <param name="extension">The extension with its dot, as <c>.pdf</c>.</param>
         /// <param name="overwrite">Whether a file already there may be replaced.</param>
         /// <param name="own">The file of the open drawing, which is never written; it is named in the refusal.</param>
+        /// <param name="createFolder">Whether the folder is made where it is not there; false for a file the app writes, or one whose job may still be refused and must leave no folder behind.</param>
         /// <returns>The full path.</returns>
         /// <exception cref="ArgumentException">Thrown for no path, another extension, a file that is there and not to be replaced, or the open drawing's own file.</exception>
-        public static string Target(string path, string extension, bool overwrite, string own)
+        public static string Target(string path, string extension, bool overwrite, string own, bool createFolder = true)
         {
             if (string.IsNullOrWhiteSpace(path))
             {
@@ -105,7 +106,11 @@ namespace OpenCAD2D.Mcp
                 );
             }
 
-            Directory.CreateDirectory(Path.GetDirectoryName(full));
+            if (createFolder)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(full));
+            }
+
             return full;
         }
 

@@ -214,6 +214,38 @@ checks the drawing in its own process opens the copy with `CadDocument.From(data
 renders an attached app's drawing so. The copy is a snapshot; a change made in the app afterwards is not in it. A drawing of 10 000
 entities (1 070 KB of text) is asked in about 20 ms and read into a document in about 5 to 25 ms.
 
+### Pictures, plots and copies the app makes
+
+A program that wants a picture, a plot or a copy of the drawing does not have to take the drawing out of the app first. The app does
+the work on its own drawing, as it stands with the changes not saved, and answers a picture or a few numbers, or writes the file
+where the program says. Nothing in the drawing changes, nothing is added to its undo steps and the drawing's own file is never written.
+Each needs its word in [`CadApplication.Features`](xref:OpenCAD2D.Remote.CadApplication.Features); an app of an older version
+refuses the request in words.
+
+| Method | Request, word | What it does |
+|---|---|---|
+| `RenderPng(CadRemoteRenderRequest)` | `renderPng` | a layout, or a part of it, as a PNG (8-bit red, green and blue), drawn from the display the app has, on white with colour 7 black or on the canvas's ground (`Background` is `white` or `dark`; `Text` is `canvas` or `full`) |
+| `ExportSvg(path, overwrite, request)` | `exportSvg` | the same picture as an SVG file the app writes |
+| `PlotPdf(path, overwrite, CadRemotePlotRequest)` | `plotPdf` | a layout plotted to a PDF of one page, as PLOT to the PDF plotter does: its own page setup, or `Paper`, `Scale` or `Fit` for this plot alone, or the `Box` window; the answer gives the file and the sheet, scale and area of the page |
+| `PublishPdf(path, overwrite, sheets)` | `publishPdf` | 1 to 100 sheets to one PDF, a page each, as PUBLISH does; every sheet is checked before the file or its folder is made |
+| `SaveCopy(path, format, version, overwrite)` | `saveCopy` | a copy of the drawing as a DXF or DWG (`AC1027` and so on) written by the app, the open drawing left as it is; the answer lists what a DWG could not hold |
+| `Audit()` | `audit` | how many errors AUDIT finds, by kind, and the sentences of the first 20; nothing is fixed |
+| `Timings("regen" or "render", layout, runs)` | `timings` | the time of each of 1 to 20 runs in the app, in milliseconds, the request and the pipe not in it |
+| `ExportToFile(what, layout, tolerance, path, overwrite)` | `exportPath` (`path` of `export`) | the JSON or graph of the drawing written to a `.json` file by the app, as UTF-8; a text of any size never crosses the pipe |
+
+The picture is the one `CadRender` draws from a file: the same renderer, fonts and colours, so that a picture of the app's drawing
+and a picture of the same drawing read from its file are the same pixels. A drawing of 200 by 100 millimetres drawn 400 pixels wide
+comes back in about 5 KB. The app draws on its window's thread, so its window does not answer for as long as the picture takes; a
+picture of a very large drawing takes seconds. A path is a full path with the extension of the kind (`.pdf`, `.svg`, `.dxf` or `.dwg`, `.json`) that is not the open drawing's
+own file, and a file that is there is refused unless `overwrite` is true.
+An answer is never over 64 MiB: a picture or an `export` text that large is refused in words, and `ExportToFile` is the way for the text.
+
+The host brings the drawing code, as it brings the picture of its canvas: a host that implements `ICadRemoteOutput` (the app's own
+window does) draws and plots; a host that leaves it out (a plugin's, a test's) refuses the picture, SVG and plot requests with "This
+OpenCAD2D cannot draw from outside". The copy, the audit, the timing of a regen and the export are the engine's and need no host. A
+program that gets either refusal reads the whole drawing with `GetDatabase()` below and draws it in its own process, as it did before
+these requests were added.
+
 `drawing.GetMultileaderStyles()` and `drawing.GetTableStyles()` list the styles of the Multileader Style Manager and the Table Style
 dialog without that copy (the request `annotationStyles`, with `kind` set to `multileader` or `table`). A multileader style comes with
 its name, text style, text height, arrowhead and its size, the landing's length and gap, the overall scale, whether it is annotative
@@ -565,7 +597,9 @@ every older operation works as it always did. A new app answers an old client's 
 keeps the list for the app it is attached to, so that a tool can use a newer request where the app has it and the earlier ones where
 it has not; where the earlier request cannot do what a large drawing asks, the tool says that the app is older than the server and
 that updating OpenCAD2D lets the tool work on that drawing. The words themselves are named here as each ability is documented;
-the first app to announce one is the one that has the operation.
+the first app to announce one is the one that has the operation. The words of
+[pictures, plots and copies](#pictures-plots-and-copies-the-app-makes) are `renderPng`, `plotPdf`, `publishPdf`, `exportSvg`,
+`saveCopy`, `audit`, `timings` and `exportPath`.
 
 ## Errors
 

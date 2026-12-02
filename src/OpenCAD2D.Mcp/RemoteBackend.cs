@@ -383,9 +383,21 @@ namespace OpenCAD2D.Mcp
 
         public byte[] RenderPng(RenderRequest request)
         {
-            // The app's drawing as it stands (changes not saved included) is read into a document of this process and drawn here;
-            // the app's file is never written.
-            LocalBackend local = new LocalBackend(CadDocument.From(Document.GetDatabase(), Name));
+            // The app draws its own drawing as it stands (changes not saved included) from the display it has; the app's file is
+            // never written and the drawing does not cross the pipe.
+            if (
+                TryInApp(
+                    RemoteOps.RenderPng,
+                    document => document.RenderPng(RenderOptions.Remote(request)),
+                    out byte[] png
+                )
+            )
+            {
+                return png;
+            }
+
+            // An app that cannot: its drawing is read into a document of this process and drawn here.
+            LocalBackend local = new LocalBackend(CadDocument.From(ReadDatabase(), Name));
             return local.RenderPng(request);
         }
 

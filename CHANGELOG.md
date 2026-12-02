@@ -22,6 +22,24 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
   requests where it is not there; the protocol stays at version 1, so an old client and a new app, or a new client and an old app,
   go on working for what they share. The list is empty in this version (no ability is added by it); the operations that follow add
   their words. The MCP server keeps the list on its session.
+- **NEW.** Remote: the app draws, plots and copies its own drawing for a program outside it, so the drawing no longer has to
+  cross the pipe for it. `CadRemoteDocument` gains `RenderPng`, `ExportSvg`, `PlotPdf`, `PublishPdf`, `SaveCopy`, `Audit`,
+  `Timings` and `ExportToFile`, announced as the features `renderPng`, `exportSvg`, `plotPdf`, `publishPdf`, `saveCopy`, `audit`,
+  `timings` and `exportPath` (the requests of the same names, and `path` on `export`). The drawing is read as it stands, the changes
+  not saved included, and nothing in it changes: no undo step, not modified, the file never written. A host with a window (the app, the
+  test server) draws through the new `ICadRemoteOutput`, and a host that leaves it out refuses a picture, an SVG or a plot with
+  "This OpenCAD2D cannot draw from outside". The pictures are made by one new class, `CadOutputJobs`, which the MCP server uses
+  for a drawing file too, so the app's picture of a 200 by 100 mm plate and the file's are the same pixels. An answer holds at most
+  64 MiB: a picture or an `export` text that large is refused in words, and `export` with a `path` writes the text to a file in the app.
+- **NEW.** MCP: `render_png`, `plot_pdf`, `publish_pdf`, `export_svg`, `save_as`, `dump_drawing`, `compare_drawings`, `audit`,
+  `export_to_file` and the `render` and `regen` of `timings` work on the app's own drawing and send no copy of it, where they asked the
+  app for the whole drawing before (the `database` request, 765 to 892 MB on the 55 MB DWG of the large-drawing report, over what the
+  pipe takes). On that drawing, attached to an app with no window, `render_png` at 800 pixels answers in 9.9 s the first time
+  (the model's display is built then; the file backend takes 10.1 s) and in 0.3 s after, `export_svg` in 4.2 s, `audit` in 3.3 s,
+  `dump_drawing` of an 801 MB DXF in 1.7 s; `render_png` failed with an out-of-memory error at an 8 GB cap before. An app of an older
+  version, or a host that cannot draw, is asked for the copy as before, and a copy too large for the pipe now ends with "This app is
+  older than the MCP server: update OpenCAD2D to use this tool on a large drawing." The app's window does not answer for as long as the
+  app takes to draw. `timings` in an app times `regen` and `render` in the app, the request and the picture not in the time.
 - **FIXED.** A copy while another program holds the Windows clipboard says so, where it used to be given up without a word
   (CUTCLIP even erased the objects). Copy in the text window (F2), Copy and Copy History of the command line menu, Copy Full File Path and Copy Hyperlink of the shortcut menus, Copy
   MCP Config (MCPCONFIG) and Copy of the character map try again 5 times, 20 ms apart (under a quarter of a second), and where the

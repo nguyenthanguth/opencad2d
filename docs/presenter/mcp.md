@@ -99,7 +99,7 @@ under 80 lines for people: what the server is, the five arguments, two `mcpServe
 | What it works on | a DXF or DWG file, opened in the server's own process by the engine itself (the way the Python `open_file` does) | the drawing of a running OpenCAD2D, through its [Remote](remote.md) channel (the way a program outside the app does) |
 | The app | not needed; nothing is shown | must be running with "Allow other programs to connect" on ([the setting](remote.md#the-setting)); the changes appear in its window |
 | Undo | the file's own undo steps, one for each call | the app's: `undo` types `U` into the app, which also takes back what the user drew last |
-| `render_png` | draws the drawing as it is now, changes not saved included | draws the drawing as the app has it now, **unsaved changes included**: the server asks the app for a copy of its whole drawing (the request `database` of [Remote](remote.md#the-drawing-as-the-app-has-it)), reads it into memory and draws it there; the app's file is never written |
+| `render_png` | draws the drawing as it is now, changes not saved included | draws the drawing as the app has it now, **unsaved changes included**: the app draws its own drawing from the display it has and sends the picture back (the request `renderPng` of [Remote](remote.md#pictures-plots-and-copies-the-app-makes)), so the drawing never crosses the pipe; the app's file is never written. An app of an older version is asked for a copy of its whole drawing (the request `database`) and the picture is drawn in the server's process, which fails on a drawing too large for the pipe, saying that the app is older than the server |
 | The drawing's own file | written by `save` and nothing else; `save_as`, `plot_pdf`, `publish_pdf`, `export_svg`, `export_to_file` and `dump_drawing` write other files | the same; the app's own autosave still runs |
 
 With neither, no drawing is open: the agent calls `open_drawing` with a path, or `new_drawing`. With `--attach` the drawing
@@ -294,9 +294,14 @@ error as well.
 
   A sheet may name a layout instead (`{"layout": "Sheet1"}`: its own sheet and scale), so a PDF of the layouts of a drawing is one
   sheet for each.
-- Attached, `plot_pdf`, `publish_pdf`, `export_svg` and `save_as` work on a copy of the app's drawing as it stands (the request `database`, [unsaved
-  changes included](remote.md#the-drawing-as-the-app-has-it)), made in the server's process; the app's drawing, its file and its
-  name are never touched. `purge` and `audit` with `fix` type on the app's command line, and are refused while a command is
+- Attached, `plot_pdf`, `publish_pdf`, `export_svg`, `save_as`, `export_to_file`, `dump_drawing` and `audit` work on the app's drawing as it
+  stands, [unsaved changes included](remote.md#pictures-plots-and-copies-the-app-makes), and the app does the work and writes the file:
+  the requests `plotPdf`, `publishPdf`, `exportSvg`, `saveCopy`, `export` with a `path` and `audit`, none of which sends the drawing over
+  the pipe (the app is busy, and its window does not answer, for as long as the drawing takes to draw). The app's drawing, its file and its
+  name are never touched. `compare_drawings` with `current` has the app write a DXF of the drawing to a file of the server's own, reads it and
+  deletes it. An app of an older version, or a host with no drawing code of its own, is asked for a copy of the whole drawing (the request
+  `database`) as before, and where that fails for a drawing too large for the pipe the answer ends "This app is older than the MCP
+  server: update OpenCAD2D to use this tool on a large drawing." `purge` and `audit` with `fix` type on the app's command line, and are refused while a command is
   running there (answer it or press Esc first).
 - `purge` and `audit` with `fix` are the undo steps of the command (a `purge` of two kinds is two commands); `undo` takes each back.
 - **The look of a picture.** `render_png` and `export_svg` draw on white by default, colour 7 black, as a drawing is on paper.
@@ -331,7 +336,7 @@ only the `zoom_*` tools are refused there, because they move the view the user h
 | `dump_drawing(path=)` | saves the drawing **as it is now**, unsaved changes included, as a DXF in the debug folder `%TEMP%\OpenCAD2D\mcp-debug` (a name, or a path inside that folder; the drawing's name and the time where left out), and answers the path. It writes nowhere else and never the drawing's own file, so it is allowed with `--read-only` |
 | `compare_drawings(a, b=, max_rows=)` | the objects **added**, **removed** and **changed** between two states, by handle: for a changed one the names of what differs (`layer`, `end`, `box`, `text` ...), the box before and after and how far it moved. `a` and `b` are `current` (the drawing as it is now) or a DXF or DWG file, a dump of the debug folder by its name or its path. The lists are cut at `max_rows` (100, up to 500) and the counts are of everything |
 | `audit` | the errors AUDIT finds in the app's drawing as it stands (the check never writes) |
-| `timings(what, runs=, layout=)` | milliseconds of `regen` (REGEN of the current space), `render` (a `render_png` of a layout) or `open` (reading the drawing's file into a new document), each run and the median. The first run often includes warming up: ask for 3 |
+| `timings(what, runs=, layout=)` | milliseconds of `regen` (REGEN of the current space), `render` (a `render_png` of a layout) or `open` (reading the drawing's file into a new document), each run and the median. The first run often includes warming up: ask for 3. Attached, `regen` and `render` are timed by the app itself (the request and the picture sent back are not in the time) |
 
 Files and the debug folder: `dump_drawing` makes `%TEMP%\OpenCAD2D\mcp-debug` on its first call and leaves its files there;
 delete them when you are done. The comparison reads the drawings as the AI export does ([the JSON](remote.md#the-drawing-as-json-and-as-a-graph)),

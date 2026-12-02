@@ -12,6 +12,16 @@ namespace OpenCAD2D.Remote
     internal static class RemoteFeatures
     {
         /// <summary>The words this app announces, in the order they were added.</summary>
-        public static readonly string[] All = { };
+        public static readonly string[] All =
+        {
+            "renderPng",
+            "plotPdf",
+            "publishPdf",
+            "exportSvg",
+            "saveCopy",
+            "audit",
+            "timings",
+            "exportPath",
+        };
     }
 }
