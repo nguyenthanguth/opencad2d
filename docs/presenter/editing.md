@@ -605,7 +605,8 @@ of (0, 0, 0), (10, 0, 0), (10, 10, 5) given Delta 3 goes to (10, 12.6833, 6.3416
 a 3D polyline on as well, as AutoCAD 2021 does (checked in its console): the end of (0, 0), (10, 0), (10, 10) picked at (10, 9)
 goes to (10, 30) on a line at y 30, the handle kept.
 LENGTHEN Percent and Total say `Value must be positive and nonzero.` for 0 or less and ask the value again, as AutoCAD 2021
-does, not the first question.
+does, not the first question. LENGTHEN Total Angle requires an angle strictly between 0 and 360 degrees: 0 or less, 360 or more,
+and a positive turn when ANGDIR is 1 say `Value must be greater than 0 and less than 360.` and ask `Specify total angle` again.
 LENGTHEN Dynamic runs on a line, an arc and an elliptical arc only, as AutoCAD 2021 does (checked in its window): on an open
 lightweight polyline of one segment or more, an old-style 2D polyline, a 3D polyline or a spline it says `Cannot LENGTHEN this
 object by dynamic point.` and asks "Select an object to change" again, the object as it was. Every other refusal is `Cannot LENGTHEN
@@ -618,7 +619,13 @@ OFFSET Through a point past an end of an open arc, ellipse, polyline or spline m
 AutoCAD 2021 does, not to the end or to the circle: on the arc of radius 10 about (0, 0) from 30 to 100 degrees, Through (12, -6)
 gives the arc of radius 7.3923 (12 cos 30 degrees less 6 sin 30 degrees), and on the polyline (0, 0), (10, 0), (10, 10), Through
 (12, 14) gives (0, -2), (12, -2), (12, 10). Where the nearest place of the curve is a vertex inside it, or the point stands
-beside the curve, the distance is the usual one. A polyline whose end vertex is given twice, as FILLET Polyline leaves one after an arc, is taken by the way of its nearest segment that has a length (the one after the vertex, else the one before), so the copy goes to the side of the point as it does without the repeat; a vertex given twice in the middle is taken the same way. FILLET Polyline and RECTANG Fillet whose radius uses a whole side (5 on a square of
+beside the curve, the distance is the usual one. In OFFSET Multiple, `Undo` takes back the last offset and returns to
+`Select object to offset or [Exit/Undo] <Exit>:`, as AutoCAD 2021 does. In PEDIT Multiple, `Undo` after `Join` brings the
+joined polylines back into the editing set so following options such as `Width` apply to all restored polylines. In STRETCH,
+only `Crossing` boxes and `CPolygon` rings stretch vertices (a `Window` or left-to-right implied box moves its enclosed objects
+whole without stretching vertices of other crossed objects), `CPolygon` selects with the polygon itself rather than its bounding
+box, the gathered selection is remembered as `Previous`, and objects on locked layers are reported once with their joined count
+(`N were on a locked layer.`). A polyline whose end vertex is given twice, as FILLET Polyline leaves one after an arc, is taken by the way of its nearest segment that has a length (the one after the vertex, else the one before), so the copy goes to the side of the point as it does without the repeat; a vertex given twice in the middle is taken the same way. FILLET Polyline and RECTANG Fillet whose radius uses a whole side (5 on a square of
 10) keep the two vertices at each seam, one for the end of one arc and one for the start of the next, as AutoCAD 2021 keeps them.
 Esc in the middle of MLINE makes nothing: AutoCAD 2021 adds the multiline to the drawing only when the command ends (its
 drawing holds no entity while MLINE asks the next point), and the presenter does the same; the console cannot send Esc, so this

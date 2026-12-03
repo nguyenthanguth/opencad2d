@@ -351,9 +351,9 @@ namespace OpenCAD2D
 
             while (true)
             {
-                handles.RemoveAll(h => c.Document.FindEntity(h) == null);
+                List<string> live = handles.Where(h => c.Document.FindEntity(h) != null).ToList();
 
-                if (handles.Count == 0)
+                if (live.Count == 0)
                 {
                     yield break;
                 }
@@ -415,7 +415,7 @@ namespace OpenCAD2D
 
                     c.Remember("pedit.jointype", type);
                     c.Remember("pedit.fuzz", fuzz);
-                    PeditFuzzJoin(c, handles, fuzz, type, marks);
+                    PeditFuzzJoin(c, live, fuzz, type, marks);
                 }
                 else if (c.Input.Is("Width"))
                 {
@@ -428,7 +428,7 @@ namespace OpenCAD2D
 
                     if (width.Value.HasValue)
                     {
-                        PeditEach(c, handles, "Width", marks, (s, p) => PeditSetWidth(p, width.Value.Value));
+                        PeditEach(c, live, "Width", marks, (s, p) => PeditSetWidth(p, width.Value.Value));
                     }
                 }
                 else if (c.Input.Is("Ltype gen"))
@@ -440,12 +440,12 @@ namespace OpenCAD2D
                     if (c.Input.Is("ON") || c.Input.Is("OFF"))
                     {
                         bool on = c.Input.Is("ON");
-                        PeditEach(c, handles, "Ltype gen", marks, (s, p) => PeditSetLinetypeGeneration(p, on));
+                        PeditEach(c, live, "Ltype gen", marks, (s, p) => PeditSetLinetypeGeneration(p, on));
                     }
                 }
                 else
                 {
-                    PeditPlain(c, handles, c.Input.Text, marks);
+                    PeditPlain(c, live, c.Input.Text, marks);
                 }
             }
         }

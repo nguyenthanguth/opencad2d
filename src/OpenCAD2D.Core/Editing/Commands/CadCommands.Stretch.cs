@@ -104,7 +104,7 @@ namespace OpenCAD2D
                     }
 
                     polygons.Add(ring);
-                    Found(c, gathered, Crossing(c, Bounds(ring)));
+                    Found(c, gathered, c.Document.GetPickIndex(c.Space).CrossingPolygon(ring));
                     continue;
                 }
 
@@ -153,26 +153,35 @@ namespace OpenCAD2D
                 );
                 bool crossing = mode == "C" || (mode == null && second.X < first.X);
                 PickIndex index = c.Document.GetPickIndex(c.Space);
-                boxes.Add(box);
-                Found(c, gathered, crossing ? index.Crossing(box) : index.Window(box));
+                IReadOnlyList<string> found;
+
+                if (crossing)
+                {
+                    boxes.Add(box);
+                    found = index.Crossing(box);
+                }
+                else
+                {
+                    found = index.Window(box);
+
+                    foreach (string handle in found)
+                    {
+                        single.Add(handle);
+                    }
+                }
+
+                Found(c, gathered, found);
                 mode = null;
             }
 
-            var handles = new List<string>();
+            var selected = gathered.ToList();
 
-            foreach (string handle in gathered)
+            if (before.Count == 0)
             {
-                DxfEntity entity = c.Document.FindEntity(handle);
-
-                if (entity != null && !CadLayerEditor.IsLocked(c.Database, entity.Layer))
-                {
-                    handles.Add(handle);
-                }
-                else if (entity != null)
-                {
-                    c.Write("1 was on a locked layer.");
-                }
+                c.Session.RememberSelection(selected);
             }
+
+            IReadOnlyList<string> handles = Unlocked(c, selected);
 
             if (handles.Count == 0)
             {
@@ -341,27 +350,6 @@ namespace OpenCAD2D
             }
 
             c.Write(line);
-        }
-
-        private static IReadOnlyList<string> Crossing(CadCommandContext c, DisplayBox box) =>
-            c.Document.GetPickIndex(c.Space).Crossing(box);
-
-        private static DisplayBox Bounds(List<GeoPoint2> ring)
-        {
-            double minX = double.PositiveInfinity,
-                minY = double.PositiveInfinity,
-                maxX = double.NegativeInfinity,
-                maxY = double.NegativeInfinity;
-
-            foreach (GeoPoint2 point in ring)
-            {
-                minX = Math.Min(minX, point.X);
-                minY = Math.Min(minY, point.Y);
-                maxX = Math.Max(maxX, point.X);
-                maxY = Math.Max(maxY, point.Y);
-            }
-
-            return new DisplayBox(minX, minY, maxX, maxY);
         }
 
         /// <summary>Whether a point lies inside one of the windows or the polygons of STRETCH.</summary>

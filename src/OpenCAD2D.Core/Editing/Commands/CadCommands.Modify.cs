@@ -1575,19 +1575,31 @@ namespace OpenCAD2D
 
                         if (c.Input.Is("Angle"))
                         {
-                            yield return CadPrompt
-                                .ForAngle(
-                                    "Specify total angle",
-                                    null,
-                                    null,
-                                    Number(c.Remembered("lengthen.totalAngle", 1.0) * 180.0 / Math.PI)
-                                )
-                                .Turning();
                             angle = true;
 
-                            if (c.Input.Kind == CadInputKind.Number)
+                            while (true)
                             {
-                                c.Remember("lengthen.totalAngle", c.Input.Number);
+                                yield return CadPrompt
+                                    .ForAngle(
+                                        "Specify total angle",
+                                        null,
+                                        null,
+                                        Number(c.Remembered("lengthen.totalAngle", 1.0) * 180.0 / Math.PI)
+                                    )
+                                    .Turning();
+
+                                if (c.Input.Kind == CadInputKind.Number)
+                                {
+                                    if (!(c.Input.Number > 1E-12 && c.Input.Number < 2.0 * Math.PI - 1E-12))
+                                    {
+                                        c.Write("Value must be greater than 0 and less than 360.");
+                                        continue;
+                                    }
+
+                                    c.Remember("lengthen.totalAngle", c.Input.Number);
+                                }
+
+                                break;
                             }
                         }
                         else if (c.Input.Kind == CadInputKind.Number)

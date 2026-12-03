@@ -4,6 +4,14 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** OFFSET Multiple: `Undo` now takes back the last offset and returns to `Select object to offset or [Exit/Undo] <Exit>:`, as AutoCAD 2021 does, instead of staying in the Multiple loop with the erased handle as the source where every later pick failed with `Cannot offset that object.`.
+
+- **FIXED.** PEDIT Multiple: `Undo` after `Join` now brings the joined polylines back into the active editing set instead of dropping their handles permanently, so a following option such as `Width` (`5`) updates every restored polyline rather than only the surviving one (matching AutoCAD 2021).
+
+- **FIXED.** STRETCH: a `Window` (or left-to-right implied window) box now moves the objects it encloses whole without stretching vertices of other objects selected by a `Crossing` box (a line `(0, 0)-(100, 0)` crossed at `(100, 0)` and a circle windowed at `(0, 5)` moved by `(10, 0)` now leaves the line at `(0, 0)-(110, 0)` as in AutoCAD 2021 instead of `(10, 0)-(110, 0)`); `STRETCH` now records its selection as `Previous` (so `MOVE` `P` finds the stretched objects); objects on locked layers are reported once with the joined count (`2 were on a locked layer.`) rather than one line per object; and `CPolygon` now selects with `CrossingPolygon` instead of the polygon's bounding box so `N found` excludes objects outside a concave polygon.
+
+- **FIXED.** LENGTHEN `Total` -> `Angle` now requires an angle strictly between 0 and 360 degrees, refusing values outside `(0, 360)` (such as `-10`, `0`, `360`, or a positive turn when `ANGDIR=1`) with `Value must be greater than 0 and less than 360.` and asking `Specify total angle` again, as AutoCAD 2021 does.
+
 - **FIXED.** MCP: `set_properties` with a blank or unknown `linetype` (`"   "`, `"NOPE"`) is now refused with the drawing's own message (`The drawing has no linetype ...`) in both file mode and attached mode — whether or not `lineweight`, `linetype_scale` or `transparency` is also given — instead of setting `ByLayer`, masking the refusal behind `No group of edits is open.`, or committing an invalid name, while `ByLayer` and `ByBlock` remain accepted on R12 DXF drawings whose `LTYPE` table omits them.
 
 - **FIXED.** MCP: the tool descriptions of `open_drawing` and `new_drawing` now explain that when attached to a running OpenCAD2D, `open_drawing` opens in a new tab or the tab that already has the file, `new_drawing` opens a new tab, and `discard` is not used.
