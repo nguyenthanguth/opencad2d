@@ -303,7 +303,7 @@ The presenter opens a DWG of AutoCAD 2000 to 2018 as it opens a DXF, read by the
   `plan.bak` beside it (for `plan.dxf` and for `plan.dwg`), as AutoCAD does with ISAVEBAK 1, its start; ISAVEBAK 0 keeps none. ISAVEBAK
   is kept in Global settings (`saveBackup` in the settings file; the dialog has no box for it yet), so every drawing and session
   follows it. A `.bak` that is read-only is cleared and replaced; one another program holds is left, and the save is made without a
-  backup. A file another program holds open is still written, by copying the finished file over it, the old one copied to `plan.bak`.
+  backup. A file another program holds open with delete sharing is replaced as usual, and one held open with write sharing is written by copying the finished file over it, the old one moved to `plan.bak` once the write succeeds. A read-only file is refused before writing a temporary file or touching `plan.bak`, and any other failed save puts the older `plan.bak` back unchanged (if a copy-over fails part way after changing the file, the staged copy of the previous file is kept beside it and named in the error).
   The files other commands write over what the user has made are written the same way, in one piece beside the file: a workbook
   or a CSV of a data link or a data extraction (.xlsx, .csv, .txt), a data extraction settings file (.dxe), the list of named
   selection filters (filter.nfl), the custom spelling dictionary after a word is deleted, a plot style table (.ctb, .stb), a plot
