@@ -45,9 +45,12 @@ namespace OpenCAD2D
                 (args.Number("angle") ?? 0.0) * Math.PI / 180.0
             );
 
-            if (!string.IsNullOrEmpty(args.Text("layer")))
+            string layer = args.Text("layer");
+            string targetLayer = string.IsNullOrEmpty(layer) ? document.Database.Clayer : layer;
+
+            if (!string.IsNullOrEmpty(targetLayer))
             {
-                hatch.Layer = args.Text("layer");
+                hatch.Layer = targetLayer;
             }
 
             if (args.Number("color").HasValue)

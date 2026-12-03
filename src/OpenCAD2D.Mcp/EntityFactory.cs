@@ -298,15 +298,17 @@ namespace OpenCAD2D.Mcp
         }
 
         /// <summary>
-        /// Sets the layer, the colour index and the linetype an object is made with, where given: what is left out stays the
-        /// drawing's current layer and a colour and linetype BYLAYER.
+        /// Sets the layer, the colour index and the linetype an object is made with, where given: a layer left out falls back
+        /// to <paramref name="currentLayer"/> (layer 0 where none is given), and a colour or linetype left out stays BYLAYER.
         /// </summary>
-        public static T Looks<T>(T entity, string layer, int? color, string linetype)
+        public static T Looks<T>(T entity, string layer, int? color, string linetype, string currentLayer = null)
             where T : DxfEntity
         {
-            if (!string.IsNullOrEmpty(layer))
+            string targetLayer = string.IsNullOrEmpty(layer) ? currentLayer : layer;
+
+            if (!string.IsNullOrEmpty(targetLayer))
             {
-                entity.Layer = layer;
+                entity.Layer = targetLayer;
             }
 
             if (color.HasValue)

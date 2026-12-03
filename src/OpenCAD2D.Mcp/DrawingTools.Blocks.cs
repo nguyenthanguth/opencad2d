@@ -46,7 +46,7 @@ namespace OpenCAD2D.Mcp
             [Description(LayerText)] string layer = null,
             [Description(ColorText)] int? color = null,
             [Description(LayoutText)] string layout = null
-        ) => Add("add_attribute_definition", layout, _ =>
+        ) => Add("add_attribute_definition", layout, layer, color, null, _ =>
             {
                 string name = tag?.Trim();
 
@@ -85,7 +85,7 @@ namespace OpenCAD2D.Mcp
                     definition.TextStyleName = text_style;
                 }
 
-                return EntityFactory.Looks(definition, layer, color, null);
+                return definition;
             });
 
         /// <summary>The attribute definitions of a block that an INSERT gives its words, in the order of the block.</summary>

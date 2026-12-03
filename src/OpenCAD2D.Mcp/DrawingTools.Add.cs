@@ -28,13 +28,8 @@ namespace OpenCAD2D.Mcp
             [Description(LinetypeText)] string linetype = null,
             [Description(LayoutText)] string layout = null
         ) =>
-            Add("add_line", layout, _ =>
-                EntityFactory.Looks(
-                    EntityFactory.Line(Point("start", start), Point("end", end)),
-                    layer,
-                    color,
-                    linetype
-                )
+            Add("add_line", layout, layer, color, linetype, _ =>
+                EntityFactory.Line(Point("start", start), Point("end", end))
             );
 
         [McpServerTool(
@@ -55,8 +50,8 @@ namespace OpenCAD2D.Mcp
             [Description(LinetypeText)] string linetype = null,
             [Description(LayoutText)] string layout = null
         ) =>
-            Add("add_polyline", layout, _ =>
-                EntityFactory.Looks(EntityFactory.Polyline(Points("points", points), closed), layer, color, linetype)
+            Add("add_polyline", layout, layer, color, linetype, _ =>
+                EntityFactory.Polyline(Points("points", points), closed)
             );
 
         [McpServerTool(
@@ -75,8 +70,8 @@ namespace OpenCAD2D.Mcp
             [Description(LinetypeText)] string linetype = null,
             [Description(LayoutText)] string layout = null
         ) =>
-            Add("add_circle", layout, _ =>
-                EntityFactory.Looks(EntityFactory.Circle(Point("center", center), radius), layer, color, linetype)
+            Add("add_circle", layout, layer, color, linetype, _ =>
+                EntityFactory.Circle(Point("center", center), radius)
             );
 
         [McpServerTool(Name = "add_arc", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
@@ -93,13 +88,8 @@ namespace OpenCAD2D.Mcp
             [Description(LinetypeText)] string linetype = null,
             [Description(LayoutText)] string layout = null
         ) =>
-            Add("add_arc", layout, _ =>
-                EntityFactory.Looks(
-                    EntityFactory.Arc(Point("center", center), radius, Radians(start_angle), Radians(end_angle)),
-                    layer,
-                    color,
-                    linetype
-                )
+            Add("add_arc", layout, layer, color, linetype, _ =>
+                EntityFactory.Arc(Point("center", center), radius, Radians(start_angle), Radians(end_angle))
             );
 
         [McpServerTool(Name = "add_text", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
@@ -124,7 +114,7 @@ namespace OpenCAD2D.Mcp
             [Description(ColorText)] int? color = null,
             [Description(LinetypeText)] string linetype = null,
             [Description(LayoutText)] string layout = null
-        ) => Add("add_text", layout, _ =>
+        ) => Add("add_text", layout, layer, color, linetype, _ =>
             {
                 DxfDBText made = EntityFactory.Text(
                     Words(text),
@@ -140,7 +130,7 @@ namespace OpenCAD2D.Mcp
                     made.AlignmentPoint = Point("at", at);
                 }
 
-                return EntityFactory.Looks(made, layer, color, linetype);
+                return made;
             });
 
         [McpServerTool(
@@ -165,13 +155,8 @@ namespace OpenCAD2D.Mcp
             [Description(LinetypeText)] string linetype = null,
             [Description(LayoutText)] string layout = null
         ) =>
-            Add("add_mtext", layout, _ =>
-                EntityFactory.Looks(
-                    EntityFactory.MText(Words(text), Point("at", at), height, width, text_style),
-                    layer,
-                    color,
-                    linetype
-                )
+            Add("add_mtext", layout, layer, color, linetype, _ =>
+                EntityFactory.MText(Words(text), Point("at", at), height, width, text_style)
             );
 
         [McpServerTool(
@@ -199,19 +184,14 @@ namespace OpenCAD2D.Mcp
             [Description(LinetypeText)] string linetype = null,
             [Description(LayoutText)] string layout = null
         ) =>
-            Add("add_linear_dim", layout, drawing =>
-                EntityFactory.Looks(
-                    EntityFactory.LinearDimension(
-                        Point("first", first),
-                        Point("second", second),
-                        Point("location", location),
-                        angle.HasValue ? Radians(angle.Value) : (double?)null,
-                        text,
-                        DimStyle(drawing, dim_style)
-                    ),
-                    layer,
-                    color,
-                    linetype
+            Add("add_linear_dim", layout, layer, color, linetype, drawing =>
+                EntityFactory.LinearDimension(
+                    Point("first", first),
+                    Point("second", second),
+                    Point("location", location),
+                    angle.HasValue ? Radians(angle.Value) : (double?)null,
+                    text,
+                    DimStyle(drawing, dim_style)
                 )
             );
 
@@ -236,18 +216,13 @@ namespace OpenCAD2D.Mcp
             [Description(LinetypeText)] string linetype = null,
             [Description(LayoutText)] string layout = null
         ) =>
-            Add("add_aligned_dim", layout, drawing =>
-                EntityFactory.Looks(
-                    EntityFactory.AlignedDimension(
-                        Point("first", first),
-                        Point("second", second),
-                        Point("location", location),
-                        text,
-                        DimStyle(drawing, dim_style)
-                    ),
-                    layer,
-                    color,
-                    linetype
+            Add("add_aligned_dim", layout, layer, color, linetype, drawing =>
+                EntityFactory.AlignedDimension(
+                    Point("first", first),
+                    Point("second", second),
+                    Point("location", location),
+                    text,
+                    DimStyle(drawing, dim_style)
                 )
             );
 
@@ -272,18 +247,13 @@ namespace OpenCAD2D.Mcp
             [Description(LinetypeText)] string linetype = null,
             [Description(LayoutText)] string layout = null
         ) =>
-            Add("add_radial_dim", layout, drawing =>
-                EntityFactory.Looks(
-                    EntityFactory.RadialDimension(
-                        Point("center", center),
-                        radius,
-                        Point("location", location),
-                        text,
-                        DimStyle(drawing, dim_style)
-                    ),
-                    layer,
-                    color,
-                    linetype
+            Add("add_radial_dim", layout, layer, color, linetype, drawing =>
+                EntityFactory.RadialDimension(
+                    Point("center", center),
+                    radius,
+                    Point("location", location),
+                    text,
+                    DimStyle(drawing, dim_style)
                 )
             );
 
@@ -308,18 +278,13 @@ namespace OpenCAD2D.Mcp
             [Description(LinetypeText)] string linetype = null,
             [Description(LayoutText)] string layout = null
         ) =>
-            Add("add_diameter_dim", layout, drawing =>
-                EntityFactory.Looks(
-                    EntityFactory.DiameterDimension(
-                        Point("center", center),
-                        radius,
-                        Point("location", location),
-                        text,
-                        DimStyle(drawing, dim_style)
-                    ),
-                    layer,
-                    color,
-                    linetype
+            Add("add_diameter_dim", layout, layer, color, linetype, drawing =>
+                EntityFactory.DiameterDimension(
+                    Point("center", center),
+                    radius,
+                    Point("location", location),
+                    text,
+                    DimStyle(drawing, dim_style)
                 )
             );
 
@@ -345,19 +310,14 @@ namespace OpenCAD2D.Mcp
             [Description(LinetypeText)] string linetype = null,
             [Description(LayoutText)] string layout = null
         ) =>
-            Add("add_angular_dim", layout, drawing =>
-                EntityFactory.Looks(
-                    EntityFactory.AngularDimension(
-                        Point("vertex", vertex),
-                        Point("first", first),
-                        Point("second", second),
-                        Point("location", location),
-                        text,
-                        DimStyle(drawing, dim_style)
-                    ),
-                    layer,
-                    color,
-                    linetype
+            Add("add_angular_dim", layout, layer, color, linetype, drawing =>
+                EntityFactory.AngularDimension(
+                    Point("vertex", vertex),
+                    Point("first", first),
+                    Point("second", second),
+                    Point("location", location),
+                    text,
+                    DimStyle(drawing, dim_style)
                 )
             );
 
@@ -396,25 +356,23 @@ namespace OpenCAD2D.Mcp
             Add(
                 "add_hatch",
                 layout,
+                layer,
+                color,
+                linetype,
                 drawing =>
-                    EntityFactory.Looks(
-                        EntityFactory.Hatch(
-                            HatchLoops(
-                                drawing,
-                                Layout(drawing, layout),
-                                boundary,
-                                bulges,
-                                circle_center,
-                                circle_radius,
-                                handles
-                            ),
-                            pattern,
-                            scale,
-                            Radians(angle)
+                    EntityFactory.Hatch(
+                        HatchLoops(
+                            drawing,
+                            Layout(drawing, layout),
+                            boundary,
+                            bulges,
+                            circle_center,
+                            circle_radius,
+                            handles
                         ),
-                        layer,
-                        color,
-                        linetype
+                        pattern,
+                        scale,
+                        Radians(angle)
                     ),
                 drawing =>
                 {
@@ -446,7 +404,7 @@ namespace OpenCAD2D.Mcp
                                 .Set("pattern", pattern)
                                 .Set("scale", scale)
                                 .Set("angle", angle)
-                                .Set("layer", layer)
+                                .Set("layer", string.IsNullOrEmpty(layer) ? drawing.CurrentLayer : layer)
                                 .Set("color", color.HasValue ? (double)color.Value : (double?)null)
                                 .Set("linetype", linetype)
                         );
@@ -597,22 +555,21 @@ namespace OpenCAD2D.Mcp
             [Description(LinetypeText)] string linetype = null,
             [Description(LayoutText)] string layout = null
         ) =>
-            Add("add_insert", layout, _ =>
-                EntityFactory.Looks(
-                    EntityFactory.Insert(name, Point("at", at), scale, Radians(rotation)),
-                    layer,
-                    color,
-                    linetype
-                )
+            Add("add_insert", layout, layer, color, linetype, _ =>
+                EntityFactory.Insert(name, Point("at", at), scale, Radians(rotation))
             );
 
         /// <summary>
-        /// Makes the entity and adds it as one undo step; where <paramref name="inApp"/> is given and gives an answer, the app made
+        /// Makes the entity, applies its layer (falling back to the drawing's current layer when left out), colour and
+        /// linetype, and adds it as one undo step; where <paramref name="inApp"/> is given and gives an answer, the app made
         /// the entity itself and nothing more is done.
         /// </summary>
         private AddedResult Add(
             string tool,
             string layout,
+            string layer,
+            int? color,
+            string linetype,
             Func<IDrawingBackend, DxfEntity> make,
             Func<IDrawingBackend, AddedResult> inApp = null
         ) => _session.Run(tool, true, drawing =>
@@ -624,7 +581,7 @@ namespace OpenCAD2D.Mcp
                     return made;
                 }
 
-                DxfEntity entity = make(drawing);
+                DxfEntity entity = EntityFactory.Looks(make(drawing), layer, color, linetype, drawing.CurrentLayer);
                 string space = Layout(drawing, layout);
                 IReadOnlyList<string> handles = drawing.Add(new[] { entity }, space == "Model" ? null : space);
                 return new AddedResult { Handle = handles.FirstOrDefault(), Kind = entity.DxfName };
