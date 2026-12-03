@@ -368,6 +368,8 @@ namespace OpenCAD2D.Wpf
         private WriteableBitmap _bitmap;
         private SKBitmap _scene;
         private SKBitmap _marked;
+        private int[] _gridPixels;
+        private int[] _gridBefore;
         private SceneKey _sceneKey;
         private string _marking;
         private bool _markedDirty = true;
@@ -1708,6 +1710,8 @@ namespace OpenCAD2D.Wpf
             _scene = null;
             _marked?.Dispose();
             _marked = null;
+            _gridPixels = null;
+            _gridBefore = null;
             _sceneKey = null;
         }
 
@@ -2607,8 +2611,15 @@ namespace OpenCAD2D.Wpf
                 | Lower(rgb & 0xFF, share);
             int minor = paper ? Darker(0.08) : Lighter(0.08);
             int major = paper ? Darker(0.18) : Lighter(0.18);
-            var pixels = new int[stride * height];
-            Marshal.Copy(picture.GetPixels(), pixels, 0, pixels.Length);
+            int count = stride * height;
+
+            if (_gridPixels == null || _gridPixels.Length < count)
+            {
+                _gridPixels = new int[count];
+            }
+
+            int[] pixels = _gridPixels;
+            Marshal.Copy(picture.GetPixels(), pixels, 0, count);
             DisplayBox visible = view.VisibleBox;
             Tolerance tolerance = Snap?.Tolerance ?? Tolerance.Default;
             bool turned = Math.Abs(Math.IEEERemainder(snapAngle, 2.0 * Math.PI)) > tolerance.EqualAngleRad;
@@ -2630,7 +2641,13 @@ namespace OpenCAD2D.Wpf
 
             if (limited || through != null)
             {
-                before = (int[])pixels.Clone();
+                if (_gridBefore == null || _gridBefore.Length < count)
+                {
+                    _gridBefore = new int[count];
+                }
+
+                before = _gridBefore;
+                Array.Copy(pixels, before, count);
             }
 
             void Put()
@@ -2692,7 +2709,7 @@ namespace OpenCAD2D.Wpf
                     );
                 }
 
-                Marshal.Copy(pixels, 0, picture.GetPixels(), pixels.Length);
+                Marshal.Copy(pixels, 0, picture.GetPixels(), count);
             }
 
             // Through a viewport, which may be twisted, the lines are found pixel by pixel.
@@ -2976,7 +2993,7 @@ namespace OpenCAD2D.Wpf
                 if (!(length > 0.0))
                 {
                     // Limits of no size: the grid kept nowhere.
-                    Array.Copy(before, pixels, pixels.Length);
+                    Array.Copy(before, pixels, stride * height);
                     return;
                 }
 
@@ -5251,6 +5268,87 @@ namespace OpenCAD2D.Wpf
             return grips;
         }
 
+        /// <summary>
+        /// The first <paramref name="limit"/> handles of <paramref name="handles"/> ordered by
+        /// <see cref="StringComparer.OrdinalIgnoreCase"/>, kept in a bounded max-heap when the collection exceeds the limit so
+        /// a large selection is neither copied nor sorted whole.
+        /// </summary>
+        internal static IReadOnlyList<string> FirstHandles(IReadOnlyCollection<string> handles, int limit)
+        {
+            if (handles == null || handles.Count == 0 || limit <= 0)
+            {
+                return Array.Empty<string>();
+            }
+
+            StringComparer comparer = StringComparer.OrdinalIgnoreCase;
+
+            if (handles.Count <= limit)
+            {
+                var all = new List<string>(handles);
+                all.Sort(comparer);
+                return all;
+            }
+
+            var heap = new string[limit];
+            int count = 0;
+
+            foreach (string handle in handles)
+            {
+                if (count < limit)
+                {
+                    heap[count++] = handle;
+
+                    if (count == limit)
+                    {
+                        for (int i = (limit >> 1) - 1; i >= 0; i--)
+                        {
+                            SiftDown(heap, limit, i, comparer);
+                        }
+                    }
+                }
+                else if (comparer.Compare(handle, heap[0]) < 0)
+                {
+                    heap[0] = handle;
+                    SiftDown(heap, limit, 0, comparer);
+                }
+            }
+
+            if (count < limit)
+            {
+                Array.Resize(ref heap, count);
+            }
+
+            Array.Sort(heap, comparer);
+            return heap;
+        }
+
+        private static void SiftDown(string[] heap, int count, int index, StringComparer comparer)
+        {
+            string value = heap[index];
+            int half = count >> 1;
+
+            while (index < half)
+            {
+                int child = (index << 1) + 1;
+                int right = child + 1;
+
+                if (right < count && comparer.Compare(heap[right], heap[child]) > 0)
+                {
+                    child = right;
+                }
+
+                if (comparer.Compare(heap[child], value) <= 0)
+                {
+                    break;
+                }
+
+                heap[index] = heap[child];
+                index = child;
+            }
+
+            heap[index] = value;
+        }
+
         /// <summary>The grips of the selected entities while no command runs, and the tags of the selected viewports.</summary>
         private void FindGrips()
         {
@@ -5272,8 +5370,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            var handles = new List<string>(document.Selection.Handles);
-            handles.Sort(StringComparer.OrdinalIgnoreCase);
+            IReadOnlyList<string> handles = FirstHandles(document.Selection.Handles, GripLimit);
 
             // The grips of an xline and a ray stand a fixed number of pixels off their base point, as this view shows them.
             CadView shown = WorkView;
@@ -5291,7 +5388,7 @@ namespace OpenCAD2D.Wpf
 
             if (!WorkSpace.IsModel)
             {
-                var selected = new HashSet<string>(handles, StringComparer.OrdinalIgnoreCase);
+                var selected = new HashSet<string>(document.Selection.Handles, StringComparer.OrdinalIgnoreCase);
 
                 foreach (DisplayItem2 item in document.GetDisplay(WorkSpace).Items)
                 {

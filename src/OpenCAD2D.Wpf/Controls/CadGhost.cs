@@ -217,6 +217,7 @@ namespace OpenCAD2D.Wpf
 
             Gather(
                 document,
+                space,
                 list,
                 _handles,
                 tolerance,
@@ -265,6 +266,7 @@ namespace OpenCAD2D.Wpf
             _movedStamp++;
             Gather(
                 document,
+                space,
                 list,
                 handles,
                 tolerance,
@@ -353,6 +355,7 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         private static void Gather(
             CadDocument document,
+            CadSpace space,
             DisplayList2 list,
             IReadOnlyList<string> handles,
             double tolerance,
@@ -372,30 +375,48 @@ namespace OpenCAD2D.Wpf
             var wanted = new HashSet<string>(handles, StringComparer.OrdinalIgnoreCase);
             var taken = new List<DisplayItem2>();
 
-            foreach (DisplayItem2 item in list.Items)
+            if ((long)wanted.Count * 16 < list.Count)
             {
-                if (item.Handle == null || !wanted.Contains(item.Handle))
+                PickIndex index = document.GetPickIndex(space);
+
+                if (wanted.Count == 1)
                 {
-                    continue;
+                    foreach (int place in index.IndicesOf(handles[0]))
+                    {
+                        TakeItem(document, list.Items[place], wanted, viewports, taken);
+                    }
                 }
-
-                if (item is DisplayViewport2 viewport)
+                else
                 {
-                    // A clipped viewport takes its frame from its boundary: moved alone, it stays where it is.
-                    var entity = document.FindEntity(item.Handle) as DxfViewport;
+                    var places = new List<int>();
 
-                    if (entity?.NonRectClipEntity is DxfEntity boundary && !wanted.Contains(boundary.Handle))
+                    foreach (string handle in wanted)
+                    {
+                        places.AddRange(index.IndicesOf(handle));
+                    }
+
+                    places.Sort();
+
+                    for (int k = 0; k < places.Count; k++)
+                    {
+                        if (k == 0 || places[k] != places[k - 1])
+                        {
+                            TakeItem(document, list.Items[places[k]], wanted, viewports, taken);
+                        }
+                    }
+                }
+            }
+            else
+            {
+                foreach (DisplayItem2 item in list.Items)
+                {
+                    if (item.Handle == null || !wanted.Contains(item.Handle))
                     {
                         continue;
                     }
 
-                    GeoPoint3 target = entity?.ViewTarget ?? default;
-                    viewports.Add(
-                        new KeyValuePair<DisplayViewport2, GeoPoint2>(viewport, new GeoPoint2(target.X, target.Y))
-                    );
+                    TakeItem(document, item, wanted, viewports, taken);
                 }
-
-                taken.Add(item);
             }
 
             // The letters go to the biggest texts first, until the budget is spent.
@@ -405,6 +426,33 @@ namespace OpenCAD2D.Wpf
             {
                 Outline(item, tolerance, paths, colours, fills, rays, words);
             }
+        }
+
+        private static void TakeItem(
+            CadDocument document,
+            DisplayItem2 item,
+            HashSet<string> wanted,
+            List<KeyValuePair<DisplayViewport2, GeoPoint2>> viewports,
+            List<DisplayItem2> taken
+        )
+        {
+            if (item is DisplayViewport2 viewport)
+            {
+                // A clipped viewport takes its frame from its boundary: moved alone, it stays where it is.
+                var entity = document.FindEntity(item.Handle) as DxfViewport;
+
+                if (entity?.NonRectClipEntity is DxfEntity boundary && !wanted.Contains(boundary.Handle))
+                {
+                    return;
+                }
+
+                GeoPoint3 target = entity?.ViewTarget ?? default;
+                viewports.Add(
+                    new KeyValuePair<DisplayViewport2, GeoPoint2>(viewport, new GeoPoint2(target.X, target.Y))
+                );
+            }
+
+            taken.Add(item);
         }
 
         /// <summary>

@@ -4,6 +4,16 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Selection grips on large drawings (`SELECTALL`): `CadCanvas` now selects the first 100 handles (`GripLimit`) with a bounded max-heap instead of copying and sorting every selected handle on every zoom/pan redraw and selection change — cutting `FindGrips` from 18.9 ms / 0.93 MB to 2.5 ms / 0.17 MB at 100 000 selected entities and from 209.8 ms / 7.80 MB to 16.8 ms / 0.17 MB at 1 000 000 selected entities (identical grips and layout viewport tags).
+
+- **FIXED.** Dashed-linetype rendering at scale: `SkiaCanvasRenderer` now caches `SKPathEffect` dash objects per render keyed by dash pattern, zoom and phase (keeping plot-style pen overrides separate and disposing the cache at the end of each pass) — cutting a 100 000-line dashed frame from 159.6 ms / 13.97 MB to 116.7 ms / 1.00 MB with pixel-for-pixel identical output.
+
+- **FIXED.** Highlight redraws on large selections: `SkiaCanvasRenderer` now gathers visible highlighted items in a single pass (or through `PickIndex.IndicesIn` when zoomed in) reusing case-insensitive handle sets instead of allocating a per-handle `int[]` and sorting every index — cutting `VisibleItems` from 105.7 ms / 46.15 MB to 43.4 ms / 7.63 MB at 1 000 000 selected entities zoomed to extents (0.97 ms / 0.16 MB at 20× zoom) and cutting 100 000-line dashed `RenderHighlight` from 175.9 ms / 10.54 MB to 51.9 ms / 6.49 MB with pixel-for-pixel identical output.
+
+- **FIXED.** Grid redraws during pan and zoom: `CadCanvas.DrawGrid` now reuses its pixel buffers across redraws instead of allocating 7.3 MB (14.6 MB with limits or through a viewport) on the large object heap every scene redraw at 1600×1200 — dropping steady-state redraw allocations to 0 MB and cutting redraw time from 3.1 ms to 2.2 ms (5.4 ms to 3.8 ms with limits) with identical pixels.
+
+- **FIXED.** Drag ghost setup on large drawings: `CadGhost` now looks up small handle sets through `PickIndex.IndicesOf` (sorted and deduplicated to preserve display order) instead of scanning the entire display list — cutting outline gathering for 1 selected entity out of 1 000 000 from 26.0 ms to 0.06 ms.
+
 - **FIXED.** MCP: `set_properties` with a blank or unknown `linetype` (`"   "`, `"NOPE"`) is now refused with the drawing's own message (`The drawing has no linetype ...`) in both file mode and attached mode — whether or not `lineweight`, `linetype_scale` or `transparency` is also given — instead of setting `ByLayer`, masking the refusal behind `No group of edits is open.`, or committing an invalid name, while `ByLayer` and `ByBlock` remain accepted on R12 DXF drawings whose `LTYPE` table omits them.
 
 - **FIXED.** MCP: the tool descriptions of `open_drawing` and `new_drawing` now explain that when attached to a running OpenCAD2D, `open_drawing` opens in a new tab or the tab that already has the file, `new_drawing` opens a new tab, and `discard` is not used.
