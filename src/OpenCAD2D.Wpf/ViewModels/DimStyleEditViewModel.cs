@@ -62,7 +62,6 @@ namespace OpenCAD2D.Wpf
         private string _refused = string.Empty;
         private ImageSource _preview;
         private DxfDatabase _copy;
-        private readonly List<string> _chosen = new List<string>();
         private StylePreviewViewModel _previewModel;
         private DimFieldViewModel _hovered;
         private DimFieldViewModel _focused;
@@ -676,21 +675,10 @@ namespace OpenCAD2D.Wpf
 
         private IReadOnlyList<DimChoice> Arrows()
         {
-            var names = CadArrowheads.Names.ToList();
-
-            foreach (
-                string own in new[] { Words("Dimblk"), Words("Dimblk1"), Words("Dimblk2"), Words("Dimldrblk") }.Concat(
-                    _chosen
-                )
-            )
-            {
-                if (own.Length > 0 && !names.Contains(own))
-                {
-                    names.Add(own);
-                }
-            }
-
-            List<DimChoice> choices = names.Select(n => new DimChoice(n, n, ArrowPicture)).ToList();
+            List<DimChoice> choices = ArrowChooser
+                .ArrowNames(new[] { Words("Dimblk"), Words("Dimblk1"), Words("Dimblk2"), Words("Dimldrblk") })
+                .Select(n => new DimChoice(n, n, ArrowPicture))
+                .ToList();
             choices.Add(new DimChoice(UserArrowChooser.UserArrowEntry, UserArrowChooser.UserArrowEntry, ArrowPicture));
             return choices;
         }
@@ -715,11 +703,6 @@ namespace OpenCAD2D.Wpf
         /// <summary>OK of Select Custom Arrow Block: the block set as the arrowhead of the list that asked, and listed in each arrowhead list before "User Arrow...".</summary>
         private void KeepArrow(string name, Action<object> set)
         {
-            if (!_chosen.Contains(name, StringComparer.OrdinalIgnoreCase))
-            {
-                _chosen.Add(name);
-            }
-
             set(name);
             IReadOnlyList<DimChoice> arrows = Arrows();
 

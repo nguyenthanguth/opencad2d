@@ -57,8 +57,9 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(new GeoPoint3(100, -20, 0), second.Position);
             Assert.Equal(new GeoVector3(2.5, 2.5, 2.5), first.ScaleFactors);
             Assert.Equal(new GeoVector3(2.5, 2.5, 2.5), second.ScaleFactors);
-            Assert.True(Turned(first.Rotation, Math.PI) < 1E-9);
-            Assert.True(Turned(second.Rotation, 0.0) < 1E-9);
+            // As stored, from 0 up to a full turn as AutoCAD writes it: 180, not -180.
+            Assert.Equal(Math.PI, first.Rotation, 9);
+            Assert.Equal(0.0, second.Rotation, 9);
 
             // The dimension line starts at the back of each arrow, 2.5 in from its tip, as for AutoCAD's own arrowheads.
             DxfLine line = Assert.Single(dimension.DimBlock.OfType<DxfLine>(), l =>
@@ -66,6 +67,27 @@ namespace OpenCAD2D.UnitTest
             );
             Assert.Equal(2.5, Math.Min(line.StartPoint.X, line.EndPoint.X), 9);
             Assert.Equal(97.5, Math.Max(line.StartPoint.X, line.EndPoint.X), 9);
+        }
+
+        [Fact]
+        public void TheTurnOfAUserArrowInAnAlignedDimension_IsStoredFromZeroUpToAFullTurn()
+        {
+            CadDocument document = Blank();
+            DxfDatabase database = document.Database;
+            database.DimStyleTable["Standard"].Dimblk = AddV(database);
+            StandardCurrent(database);
+
+            Run(Session(document), "DAL", P(0, 0), P(30, 40), P(35, 10));
+
+            DxfDimension dimension = document.ModelSpace.Block.OfType<DxfDimension>().Last();
+            List<DxfBlockReference> inserts = Inserts(dimension.DimBlock);
+            Assert.Equal(2, inserts.Count);
+
+            // The line runs at atan2(40, 30) = 0.927295; the first arrow points back along it, 4.068888 and not -2.214297.
+            double along = Math.Atan2(40, 30);
+            Assert.Contains(inserts, i => Math.Abs(i.Rotation - (along + Math.PI)) < 1E-9);
+            Assert.Contains(inserts, i => Math.Abs(i.Rotation - along) < 1E-9);
+            Assert.All(inserts, i => Assert.InRange(i.Rotation, 0.0, 2.0 * Math.PI - 1E-12));
         }
 
         [Fact]

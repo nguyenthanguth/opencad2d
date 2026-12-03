@@ -773,7 +773,6 @@ namespace OpenCAD2D.Wpf
         private string _refused = string.Empty;
         private ImageSource _preview;
         private DxfDatabase _copy;
-        private readonly List<string> _chosen = new List<string>();
         private StylePreviewViewModel _previewModel;
         private MLeaderFieldViewModel _hovered;
         private MLeaderFieldViewModel _focused;
@@ -1289,17 +1288,10 @@ namespace OpenCAD2D.Wpf
 
         private IReadOnlyList<MLeaderChoice> Arrows()
         {
-            var names = CadArrowheads.Names.ToList();
-
-            foreach (string own in new[] { _settings.Arrowhead }.Concat(_chosen))
-            {
-                if (!names.Contains(own, StringComparer.OrdinalIgnoreCase))
-                {
-                    names.Add(own);
-                }
-            }
-
-            List<MLeaderChoice> choices = names.Select(n => new MLeaderChoice(n, n, true, ArrowPicture)).ToList();
+            List<MLeaderChoice> choices = ArrowChooser
+                .ArrowNames(new[] { _settings.Arrowhead })
+                .Select(n => new MLeaderChoice(n, n, true, ArrowPicture))
+                .ToList();
             choices.Add(
                 new MLeaderChoice(UserArrowChooser.UserArrowEntry, UserArrowChooser.UserArrowEntry, true, ArrowPicture)
             );
@@ -1325,11 +1317,6 @@ namespace OpenCAD2D.Wpf
         /// <summary>OK of Select Custom Arrow Block: the block set as the arrowhead, and listed in the Symbol list before "User Arrow...".</summary>
         private void KeepArrow(string name)
         {
-            if (!_chosen.Contains(name, StringComparer.OrdinalIgnoreCase))
-            {
-                _chosen.Add(name);
-            }
-
             _settings.Arrowhead = name;
             IReadOnlyList<MLeaderChoice> arrows = Arrows();
 

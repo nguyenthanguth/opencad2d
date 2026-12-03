@@ -112,8 +112,9 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Copies a block's entities into a block of the same name and origin in the target, as a sample drawing of its own needs
-        /// the block it draws: nothing it draws by (layers, linetypes, styles, nested blocks) comes with it, and the source is
-        /// left as it is, so it may be the drawing being edited.
+        /// the block it draws: what the entities draw by (layers, linetypes, styles, the blocks they place) comes with them, as
+        /// cloning them brings it, and the source is left as it is, so it may be the drawing being edited. Unlike
+        /// <see cref="Block"/> it makes no INSERT in the source to carry the block over.
         /// </summary>
         /// <returns>True where it was copied; false where the target has a block of the name or the source has none.</returns>
         internal static bool BlockDefinition(DxfDatabase target, DxfDatabase source, string name)

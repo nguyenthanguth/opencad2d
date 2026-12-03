@@ -23,6 +23,7 @@ namespace OpenCAD2D.Wpf
         private string _block = string.Empty;
         private string _message = string.Empty;
         private bool _notFound;
+        private readonly List<string> _chosen = new List<string>();
         private Action<string> _keep;
 
         internal UserArrowChooser(IReadOnlyList<string> blocks, string kept)
@@ -104,6 +105,12 @@ namespace OpenCAD2D.Wpf
             }
 
             Kept = name;
+
+            if (!_chosen.Contains(name, StringComparer.OrdinalIgnoreCase))
+            {
+                _chosen.Add(name);
+            }
+
             _keep?.Invoke(name);
             UserArrowMessage = string.Empty;
             IsUserArrowNotFound = false;
@@ -117,6 +124,26 @@ namespace OpenCAD2D.Wpf
             UserArrowMessage = string.Empty;
             IsUserArrowNotFound = false;
             IsChoosingUserArrow = false;
+        }
+
+        /// <summary>
+        /// The names an arrowhead list shows before "User Arrow...": AutoCAD's arrowheads, then each block in use and each block
+        /// kept in this dialog that they do not name yet, letters of either case the same.
+        /// </summary>
+        /// <param name="inUse">The arrowheads in use now, as the variables of the style name them; empty ones are left out.</param>
+        internal List<string> ArrowNames(IEnumerable<string> inUse)
+        {
+            List<string> names = CadArrowheads.Names.ToList();
+
+            foreach (string own in inUse.Concat(_chosen))
+            {
+                if (!string.IsNullOrEmpty(own) && !names.Contains(own, StringComparer.OrdinalIgnoreCase))
+                {
+                    names.Add(own);
+                }
+            }
+
+            return names;
         }
 
         /// <summary>

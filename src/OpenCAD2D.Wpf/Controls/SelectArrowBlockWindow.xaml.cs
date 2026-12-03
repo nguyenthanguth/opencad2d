@@ -17,13 +17,13 @@ namespace OpenCAD2D.Wpf
     public partial class SelectArrowBlockWindow : Window
     {
         /// <summary>Makes the dialog over the dialog it is opened from.</summary>
-        /// <param name="model">The chooser of the dialog.</param>
+        /// <param name="chooser">The chooser of the dialog.</param>
         /// <exception cref="ArgumentNullException">Thrown when the chooser is null.</exception>
-        public SelectArrowBlockWindow(UserArrowChooser model)
+        public SelectArrowBlockWindow(UserArrowChooser chooser)
         {
-            Model = model ?? throw new ArgumentNullException(nameof(model));
+            Chooser = chooser ?? throw new ArgumentNullException(nameof(chooser));
             InitializeComponent();
-            DataContext = model;
+            DataContext = chooser;
             Loaded += (sender, e) =>
             {
                 Typed.Focus();
@@ -35,20 +35,33 @@ namespace OpenCAD2D.Wpf
         /// <param name="model">The view model of Leader Settings.</param>
         /// <exception cref="ArgumentNullException">Thrown when the model is null.</exception>
         public SelectArrowBlockWindow(LeaderSettingsViewModel model)
-            : this((model ?? throw new ArgumentNullException(nameof(model))).ArrowChooser) { }
+            : this((model ?? throw new ArgumentNullException(nameof(model))).ArrowChooser)
+        {
+            Model = model;
+        }
+
+        /// <summary>Gets the view model of Leader Settings where the dialog was made over it; null where it was made over another dialog's chooser.</summary>
+        public LeaderSettingsViewModel Model { get; }
 
         /// <summary>Gets the chooser of the dialog it is opened from.</summary>
-        public UserArrowChooser Model { get; }
+        public UserArrowChooser Chooser { get; }
 
         /// <summary>Gets the dialog's content, so that a screenshot can draw it with no window shown.</summary>
         public FrameworkElement Body => Root;
 
+        /// <summary>Shows the dialog over Leader Settings, centred on it, until a block is kept or it is cancelled.</summary>
+        /// <param name="owner">The Leader Settings window.</param>
+        /// <param name="model">Its view model.</param>
+        /// <returns>Whether a block was kept as the arrow.</returns>
+        public static bool Show(Window owner, LeaderSettingsViewModel model) =>
+            new SelectArrowBlockWindow(model) { Owner = owner }.ShowDialog() == true;
+
         /// <summary>Shows the dialog over the dialog that asked, centred on it, until a block is kept or it is cancelled.</summary>
         /// <param name="owner">The window that asked.</param>
-        /// <param name="model">Its chooser.</param>
+        /// <param name="chooser">Its chooser.</param>
         /// <returns>Whether a block was kept as the arrow.</returns>
-        public static bool Show(Window owner, UserArrowChooser model) =>
-            new SelectArrowBlockWindow(model) { Owner = owner }.ShowDialog() == true;
+        public static bool Show(Window owner, UserArrowChooser chooser) =>
+            new SelectArrowBlockWindow(chooser) { Owner = owner }.ShowDialog() == true;
 
         /// <summary>
         /// Has the dialog shown over a window whenever "User Arrow..." is picked in it: once the list has closed, the window
@@ -99,7 +112,7 @@ namespace OpenCAD2D.Wpf
         {
             if ((sender as ListBox)?.SelectedItem is string name)
             {
-                Model.UserArrowBlock = name;
+                Chooser.UserArrowBlock = name;
                 Open.IsChecked = false;
                 Typed.Focus();
             }
@@ -107,7 +120,7 @@ namespace OpenCAD2D.Wpf
 
         private void OnOk(object sender, RoutedEventArgs e)
         {
-            if (Model.KeepUserArrow())
+            if (Chooser.KeepUserArrow())
             {
                 DialogResult = true;
             }
@@ -115,7 +128,7 @@ namespace OpenCAD2D.Wpf
 
         private void OnCancel(object sender, RoutedEventArgs e)
         {
-            Model.DropUserArrow();
+            Chooser.DropUserArrow();
             DialogResult = false;
         }
 
@@ -123,9 +136,9 @@ namespace OpenCAD2D.Wpf
         protected override void OnClosed(EventArgs e)
         {
             // Closed any other way, as by Alt+F4, the arrow stays as it was.
-            if (Model.IsChoosingUserArrow)
+            if (Chooser.IsChoosingUserArrow)
             {
-                Model.DropUserArrow();
+                Chooser.DropUserArrow();
             }
 
             base.OnClosed(e);

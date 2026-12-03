@@ -2859,7 +2859,7 @@ namespace OpenCAD2D
                 var insert = new DxfBlockReference(P3(tip), user)
                 {
                     ScaleFactors = new GeoVector3(size, size, size),
-                    Rotation = Math.Atan2(way.Y, way.X),
+                    Rotation = Turned(Math.Atan2(way.Y, way.X)),
                 };
                 picture.Add(Tag(Lined(Picture(insert), style.Dimclrd, style.Dimlwd), end));
                 return;
