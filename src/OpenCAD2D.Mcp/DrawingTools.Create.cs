@@ -33,13 +33,8 @@ namespace OpenCAD2D.Mcp
             [Description(LinetypeText)] string linetype = null,
             [Description(LayoutText)] string layout = null
         ) =>
-            Add("add_rectangle", layout, _ =>
-                EntityFactory.Looks(
-                    CreateFactory.Rectangle(Point("corner1", corner1), Point("corner2", corner2), fillet, chamfer),
-                    layer,
-                    color,
-                    linetype
-                )
+            Add("add_rectangle", layout, layer, color, linetype, _ =>
+                CreateFactory.Rectangle(Point("corner1", corner1), Point("corner2", corner2), fillet, chamfer)
             );
 
         [McpServerTool(
@@ -64,13 +59,8 @@ namespace OpenCAD2D.Mcp
             [Description(LinetypeText)] string linetype = null,
             [Description(LayoutText)] string layout = null
         ) =>
-            Add("add_polygon", layout, _ =>
-                EntityFactory.Looks(
-                    CreateFactory.Polygon(Point("center", center), radius, sides, inscribed, Radians(rotation)),
-                    layer,
-                    color,
-                    linetype
-                )
+            Add("add_polygon", layout, layer, color, linetype, _ =>
+                CreateFactory.Polygon(Point("center", center), radius, sides, inscribed, Radians(rotation))
             );
 
         [McpServerTool(
@@ -95,18 +85,13 @@ namespace OpenCAD2D.Mcp
             [Description(LinetypeText)] string linetype = null,
             [Description(LayoutText)] string layout = null
         ) =>
-            Add("add_ellipse", layout, _ =>
-                EntityFactory.Looks(
-                    CreateFactory.Ellipse(
-                        Point("center", center),
-                        Point("major_axis_end", major_axis_end),
-                        ratio,
-                        Radians(start_angle),
-                        Radians(end_angle)
-                    ),
-                    layer,
-                    color,
-                    linetype
+            Add("add_ellipse", layout, layer, color, linetype, _ =>
+                CreateFactory.Ellipse(
+                    Point("center", center),
+                    Point("major_axis_end", major_axis_end),
+                    ratio,
+                    Radians(start_angle),
+                    Radians(end_angle)
                 )
             );
 
@@ -131,21 +116,16 @@ namespace OpenCAD2D.Mcp
             [Description(ColorText)] int? color = null,
             [Description(LinetypeText)] string linetype = null,
             [Description(LayoutText)] string layout = null
-        ) => Add("add_spline", layout, _ =>
+        ) => Add("add_spline", layout, layer, color, linetype, _ =>
             {
                 if ((fit_points == null) == (control_points == null))
                 {
                     throw new ArgumentException("Give fit_points or control_points, one of the two.");
                 }
 
-                return EntityFactory.Looks(
-                    fit_points != null
-                        ? CreateFactory.FitSpline(Points("fit_points", fit_points), closed)
-                        : CreateFactory.ControlSpline(Points("control_points", control_points), degree, closed),
-                    layer,
-                    color,
-                    linetype
-                );
+                return fit_points != null
+                    ? CreateFactory.FitSpline(Points("fit_points", fit_points), closed)
+                    : CreateFactory.ControlSpline(Points("control_points", control_points), degree, closed);
             });
 
         [McpServerTool(
@@ -162,10 +142,7 @@ namespace OpenCAD2D.Mcp
             [Description(ColorText)] int? color = null,
             [Description(LinetypeText)] string linetype = null,
             [Description(LayoutText)] string layout = null
-        ) =>
-            Add("add_point", layout, _ =>
-                EntityFactory.Looks(CreateFactory.Point(Point("at", at)), layer, color, linetype)
-            );
+        ) => Add("add_point", layout, layer, color, linetype, _ => CreateFactory.Point(Point("at", at)));
 
         [McpServerTool(
             Name = "add_donut",
@@ -186,13 +163,8 @@ namespace OpenCAD2D.Mcp
             [Description(LinetypeText)] string linetype = null,
             [Description(LayoutText)] string layout = null
         ) =>
-            Add("add_donut", layout, _ =>
-                EntityFactory.Looks(
-                    CreateFactory.Donut(Point("center", center), inner_diameter, outer_diameter),
-                    layer,
-                    color,
-                    linetype
-                )
+            Add("add_donut", layout, layer, color, linetype, _ =>
+                CreateFactory.Donut(Point("center", center), inner_diameter, outer_diameter)
             );
 
         [McpServerTool(
@@ -213,13 +185,8 @@ namespace OpenCAD2D.Mcp
             [Description(LinetypeText)] string linetype = null,
             [Description(LayoutText)] string layout = null
         ) =>
-            Add("add_xline", layout, _ =>
-                EntityFactory.Looks(
-                    CreateFactory.Xline(Point("through", through), Radians(angle)),
-                    layer,
-                    color,
-                    linetype
-                )
+            Add("add_xline", layout, layer, color, linetype, _ =>
+                CreateFactory.Xline(Point("through", through), Radians(angle))
             );
 
         [McpServerTool(Name = "add_ray", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
@@ -232,8 +199,8 @@ namespace OpenCAD2D.Mcp
             [Description(LinetypeText)] string linetype = null,
             [Description(LayoutText)] string layout = null
         ) =>
-            Add("add_ray", layout, _ =>
-                EntityFactory.Looks(CreateFactory.Ray(Point("start", start), Radians(angle)), layer, color, linetype)
+            Add("add_ray", layout, layer, color, linetype, _ =>
+                CreateFactory.Ray(Point("start", start), Radians(angle))
             );
 
         [McpServerTool(
@@ -255,13 +222,8 @@ namespace OpenCAD2D.Mcp
             [Description(LinetypeText)] string linetype = null,
             [Description(LayoutText)] string layout = null
         ) =>
-            Add("add_leader", layout, drawing =>
-                EntityFactory.Looks(
-                    CreateFactory.Leader(Points("points", points), DimStyle(drawing, dim_style)),
-                    layer,
-                    color,
-                    linetype
-                )
+            Add("add_leader", layout, layer, color, linetype, drawing =>
+                CreateFactory.Leader(Points("points", points), DimStyle(drawing, dim_style))
             );
 
         /// <summary>Runs work with a layout shown, then shows the one that was; the caller's group makes the steps one.</summary>

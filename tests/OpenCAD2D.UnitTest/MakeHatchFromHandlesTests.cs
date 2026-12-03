@@ -90,5 +90,32 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("Layout1", elsewhere.Message);
             Assert.Equal(before, document.UndoPosition);
         }
+
+        [Fact]
+        public void WithoutLayer_HatchLandsOnCurrentLayer_WhileExplicitZeroStaysZero()
+        {
+            var database = new DxfDatabase("AC1027");
+            database.LayerTable.Add(new DxfLayerTableRecord { Name = "HatchLayer", ColorIndex = 1 });
+            database.Clayer = "HatchLayer";
+            DxfPolyline square = Square(0.0, 100.0);
+            database.ModelSpace.AppendEntity(square);
+            CadDocument document = CadDocument.From(database, "hatch.dxf");
+
+            IReadOnlyList<string> onCurrent = CadMake.Run(
+                document,
+                "hatchFromHandles",
+                new CadMakeArgs().Set("handles", new[] { square.Handle })
+            );
+            var hatchOnCurrent = (DxfHatch)document.FindEntity(Assert.Single(onCurrent));
+            Assert.Equal("HatchLayer", hatchOnCurrent.Layer);
+
+            IReadOnlyList<string> onZero = CadMake.Run(
+                document,
+                "hatchFromHandles",
+                new CadMakeArgs().Set("handles", new[] { square.Handle }).Set("layer", "0")
+            );
+            var hatchOnZero = (DxfHatch)document.FindEntity(Assert.Single(onZero));
+            Assert.Equal("0", hatchOnZero.Layer);
+        }
     }
 }
