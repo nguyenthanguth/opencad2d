@@ -1,0 +1,435 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using GeometryHelper;
+using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
+using Xunit;
+using static OpenCAD2D.UnitTest.EditingDrawings;
+
+namespace OpenCAD2D.UnitTest
+{
+    /// <summary>
+    /// Regression tests for named-object command fixes: -OVERKILL Ignore mapping (Ltype, ltScale, LWeight),
+    /// -PURGE Regapps and the PURGE dialog's Registered Applications row, and -LAYER ? listing as AutoCAD 2021 writes it.
+    /// </summary>
+    public sealed class NamedObjectsFixTests
+    {
+        private static CadDocument TwoLines(Action<CadDocument, DxfLine, DxfLine> configure)
+        {
+            CadDocument document = Blank();
+            DxfLine first = new DxfLine { StartPoint = new GeoPoint3(0, 0, 0), EndPoint = new GeoPoint3(10, 0, 0) };
+            DxfLine second = new DxfLine { StartPoint = new GeoPoint3(0, 0, 0), EndPoint = new GeoPoint3(10, 0, 0) };
+            document.ModelSpace.Block.AppendEntity(first);
+            document.ModelSpace.Block.AppendEntity(second);
+            configure(document, first, second);
+            return document;
+        }
+
+        private static string[] AllHandles(CadDocument document) =>
+            document.ModelSpace.Block.OfType<DxfLine>().Select(l => l.Handle).ToArray();
+
+        private static bool HasAppId(CadCommandSession session, string name)
+        {
+            int before = session.History.Count;
+            Run(session, "(tblsearch \"APPID\" \"" + name + "\")");
+            string last = session.History.Skip(before).LastOrDefault() ?? string.Empty;
+            return !string.Equals(last.Trim(), "nil", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static void RegisterApp(CadCommandSession session, string name)
+        {
+            Run(session, "(regapp \"" + name + "\")");
+            Assert.True(HasAppId(session, name));
+        }
+
+        #region CMD-06: -OVERKILL Ignore
+
+        [Theory]
+        [InlineData("LT", CadOverkillIgnore.Linetype)]
+        [InlineData("Ltype", CadOverkillIgnore.Linetype)]
+        [InlineData("S", CadOverkillIgnore.LinetypeScale)]
+        [InlineData("ltScale", CadOverkillIgnore.LinetypeScale)]
+        [InlineData("LW", CadOverkillIgnore.Lineweight)]
+        [InlineData("LWeight", CadOverkillIgnore.Lineweight)]
+        public void OverkillIgnore_MapsLtypeLtScaleAndLWeight_AndDeletesMatchingDuplicates(
+            string keyword,
+            CadOverkillIgnore expected
+        )
+        {
+            CadDocument document = TwoLines(
+                (doc, a, b) =>
+                {
+                    if (expected == CadOverkillIgnore.Linetype)
+                    {
+                        if (!doc.Database.LinetypeTable.Has("DASHED"))
+                        {
+                            var dashed = new DxfLinetypeTableRecord { Name = "DASHED" };
+                            doc.Database.LinetypeTable.Add(dashed);
+                        }
+
+                        a.Linetype = "Continuous";
+                        b.Linetype = "DASHED";
+                    }
+                    else if (expected == CadOverkillIgnore.LinetypeScale)
+                    {
+                        a.LinetypeScale = 1.0;
+                        b.LinetypeScale = 2.0;
+                    }
+                    else
+                    {
+                        a.LineWeight = DxfLineWeight.LineWeight025;
+                        b.LineWeight = DxfLineWeight.LineWeight050;
+                    }
+                }
+            );
+
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+            Run(session, "-OVERKILL", AllHandles(document), Enter, "I", keyword, Enter);
+
+            Assert.False(session.IsRunning);
+            Assert.Equal(expected, session.Overkill.Ignore);
+            Assert.Contains("1 duplicate(s) deleted", session.History);
+            Assert.Single(All<DxfLine>(document.ModelSpace));
+        }
+
+        [Fact]
+        public void OverkillIgnore_ReplacesPreviousChoice_AsAutoCadDoes()
+        {
+            CadDocument document = TwoLines((_, __, ___) => { });
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+
+            Run(session, "-OVERKILL", AllHandles(document), Enter, "I", "C", "I", "LA", Enter);
+
+            Assert.False(session.IsRunning);
+            Assert.Equal(CadOverkillIgnore.Layer, session.Overkill.Ignore);
+        }
+
+        #endregion
+
+        #region CMD-07: -PURGE Regapps and PURGE dialog
+
+        [Fact]
+        public void PurgeRegapps_DeletesUnusedApp_KeepsAcadAndReferencedApps_AndUndoesCleanly()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+
+            RegisterApp(session, "UNUSED_APP_TEST");
+            RegisterApp(session, "USED_ENT");
+            RegisterApp(session, "USED_LAY");
+            RegisterApp(session, "USED_OBJ");
+            RegisterApp(session, "USED_BLK");
+            RegisterApp(session, "USED_LOT");
+            RegisterApp(session, "USED_ATTR");
+
+            // 1. Entity in Model Space
+            var line = new DxfLine
+            {
+                StartPoint = new GeometryHelper.Geometry.GeoPoint3(0, 0, 0),
+                EndPoint = new GeometryHelper.Geometry.GeoPoint3(10, 0, 0),
+            };
+            document.ModelSpace.Block.AppendEntity(line);
+            line.XData = new[] { new DxfTypedValue(1001, "USED_ENT"), new DxfTypedValue(1000, "e") };
+
+            // 2. Table record (Layer 0)
+            document.Database.LayerTable["0"].XData = new[]
+            {
+                new DxfTypedValue(1001, "USED_LAY"),
+                new DxfTypedValue(1000, "l"),
+            };
+
+            // 3. Object in OBJECTS section (Named Objects Dictionary)
+            document.Database.NamedObjectsDictionary.XData = new[]
+            {
+                new DxfTypedValue(1001, "USED_OBJ"),
+                new DxfTypedValue(1000, "o"),
+            };
+
+            // 4. Entity inside a block definition (not inserted)
+            var block = new DxfBlockTableRecord { Name = "BLK_XDATA" };
+            document.Database.BlockTable.Add(block);
+            var blockLine = new DxfLine
+            {
+                StartPoint = new GeometryHelper.Geometry.GeoPoint3(0, 0, 0),
+                EndPoint = new GeometryHelper.Geometry.GeoPoint3(5, 0, 0),
+            };
+            block.AppendEntity(blockLine);
+            blockLine.XData = new[] { new DxfTypedValue(1001, "USED_BLK"), new DxfTypedValue(1000, "b") };
+
+            // 5. Layout object
+            DxfLayout layout = document.Database.Layouts.First(l =>
+                !string.Equals(l.LayoutName, "Model", StringComparison.OrdinalIgnoreCase)
+            );
+            layout.XData = new[] { new DxfTypedValue(1001, "USED_LOT"), new DxfTypedValue(1000, "t") };
+
+            // 6. Follower record (ATTRIB on an INSERT)
+            var attrBlock = new DxfBlockTableRecord { Name = "BLK_ATTR" };
+            document.Database.BlockTable.Add(attrBlock);
+            var attDef = new DxfAttributeDefinition
+            {
+                Tag = "T1",
+                Prompt = "P",
+                TextString = "V",
+            };
+            attrBlock.AppendEntity(attDef);
+            var insert = new DxfBlockReference(new GeoPoint3(0, 0, 0), attrBlock);
+            document.ModelSpace.Block.AppendEntity(insert);
+            var attrib = new DxfAttributeReference { Tag = "T1", TextString = "V" };
+            insert.AttributeCollection.AppendAttribute(attrib);
+            attrib.XData = new[] { new DxfTypedValue(1001, "USED_ATTR"), new DxfTypedValue(1000, "a") };
+
+            // Reload cleanly so undo snapshots include all setup entities and XDATA.
+            document = CadDocument.From(DxfDatabase.Parse(document.Database.ToText()), "regapps.dxf");
+            session = Session(document);
+            session.Tolerance = Tolerance.Default;
+
+            string before = document.Database.ToText();
+            Run(session, "-PURGE", "R", "*", "N");
+
+            Assert.False(session.IsRunning);
+            Assert.Contains("Deleting registered application \"UNUSED_APP_TEST\".", session.History);
+            Assert.Contains("1 registered application deleted.", session.History);
+
+            Assert.False(HasAppId(session, "UNUSED_APP_TEST"));
+            Assert.True(HasAppId(session, "ACAD"));
+            Assert.True(HasAppId(session, "USED_ENT"));
+            Assert.True(HasAppId(session, "USED_LAY"));
+            Assert.True(HasAppId(session, "USED_OBJ"));
+            Assert.True(HasAppId(session, "USED_BLK"));
+            Assert.True(HasAppId(session, "USED_LOT"));
+            Assert.True(HasAppId(session, "USED_ATTR"));
+
+            AssertReopens(document);
+            Assert.True(document.Undo());
+            Assert.True(HasAppId(session, "UNUSED_APP_TEST"));
+            Assert.Equal(before, document.Database.ToText());
+        }
+
+        [Fact]
+        public void PurgeRegapps_WithVerifyAndWildcard_RespectsPatternAndDecline()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+
+            RegisterApp(session, "APP_A");
+            RegisterApp(session, "APP_B");
+            RegisterApp(session, "OTHER_1");
+
+            Run(session, "-PURGE", "R", "APP_*", "Y");
+            Assert.Equal("Purge registered application \"APP_A\"? <N>", session.PromptText);
+            Run(session, "Y");
+            Assert.Equal("Purge registered application \"APP_B\"? <N>", session.PromptText);
+            Run(session, "N");
+
+            Assert.False(session.IsRunning);
+            Assert.False(HasAppId(session, "APP_A"));
+            Assert.True(HasAppId(session, "APP_B"));
+            Assert.True(HasAppId(session, "OTHER_1"));
+            Assert.Contains("Deleting registered application \"APP_A\".", session.History);
+            Assert.Contains("1 registered application deleted.", session.History);
+        }
+
+        [Fact]
+        public void PurgeRegapps_WhenOnlyEntityUsingAppIsErased_AppBecomesPurgeable()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+
+            RegisterApp(session, "TEMP_APP");
+            var line = new DxfLine
+            {
+                StartPoint = new GeometryHelper.Geometry.GeoPoint3(0, 0, 0),
+                EndPoint = new GeometryHelper.Geometry.GeoPoint3(10, 0, 0),
+            };
+            document.ModelSpace.Block.AppendEntity(line);
+            line.XData = new[] { new DxfTypedValue(1001, "TEMP_APP"), new DxfTypedValue(1000, "x") };
+
+            Run(session, "-PURGE", "R", "*", "N");
+            Assert.Equal("No unreferenced registered applications found.", session.History.Last());
+            Assert.True(HasAppId(session, "TEMP_APP"));
+
+            Run(session, "ERASE", new[] { line.Handle }, Enter);
+            Run(session, "-PURGE", "R", "*", "N");
+
+            Assert.Contains("Deleting registered application \"TEMP_APP\".", session.History);
+            Assert.False(HasAppId(session, "TEMP_APP"));
+        }
+
+        [Fact]
+        public void PurgeAll_LeavesUnusedRegappsUntouched_AsAutoCadDoes()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+
+            RegisterApp(session, "UNUSED_ALL");
+            Run(session, "-PURGE", "A", "*", "N");
+
+            Assert.True(HasAppId(session, "UNUSED_ALL"));
+        }
+
+        [Fact]
+        public void PurgeDialog_ListsAndPurgesUnusedRegisteredApplications()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+
+            RegisterApp(session, "DIALOG_UNUSED");
+            RegisterApp(session, "DIALOG_USED");
+            var line = new DxfLine
+            {
+                StartPoint = new GeometryHelper.Geometry.GeoPoint3(0, 0, 0),
+                EndPoint = new GeometryHelper.Geometry.GeoPoint3(10, 0, 0),
+            };
+            document.ModelSpace.Block.AppendEntity(line);
+            line.XData = new[] { new DxfTypedValue(1001, "DIALOG_USED"), new DxfTypedValue(1000, "u") };
+
+            bool reached = false;
+            int purged = 0;
+            session.UiRequested += (sender, e) =>
+            {
+                if (e.Name == "PURGE")
+                {
+                    var request = (CadPurgeRequest)e.Payload;
+                    request.ConfirmEach = false;
+                    CadPurgeCategory regapps = request.Purgeable.Single(k => k.Name == "Registered Applications");
+                    Assert.Equal(new[] { "DIALOG_UNUSED" }, regapps.Items.Select(i => i.Name));
+
+                    purged = request.Purge(new[] { regapps.Items[0] });
+
+                    Assert.Empty(request.Purgeable.Single(k => k.Name == "Registered Applications").Items);
+                    reached = true;
+                    e.Handled = true;
+                }
+            };
+
+            Run(session, "PURGE");
+
+            Assert.True(reached);
+            Assert.Equal(1, purged);
+            Assert.False(HasAppId(session, "DIALOG_UNUSED"));
+            Assert.True(HasAppId(session, "DIALOG_USED"));
+            Assert.True(HasAppId(session, "ACAD"));
+        }
+
+        #endregion
+
+        #region CMD-21: -LAYER ?
+
+        [Fact]
+        public void LayerQuestionMark_ListsMatchingLayersWithAutoCadColumns_AndReturnsToOptionPrompt()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+
+            Run(
+                session,
+                "-LAYER",
+                "N",
+                "OFF_L,FRZ_L,RGB_L,B_LOCK,DEFPOINTS,ACI_10,FRZ_OFF",
+                "C",
+                "1",
+                "OFF_L",
+                "LW",
+                "0.30",
+                "OFF_L",
+                "OFF",
+                "OFF_L",
+                "C",
+                "250",
+                "FRZ_L",
+                "LW",
+                "0.00",
+                "FRZ_L",
+                "F",
+                "FRZ_L",
+                "LO",
+                "FRZ_L",
+                "P",
+                "N",
+                "FRZ_L",
+                "C",
+                "T",
+                "255,128,0",
+                "RGB_L",
+                "LW",
+                "1.00",
+                "RGB_L",
+                "C",
+                "5",
+                "B_LOCK",
+                "LO",
+                "B_LOCK",
+                "C",
+                "10",
+                "ACI_10",
+                "OFF",
+                "FRZ_OFF",
+                "F",
+                "FRZ_OFF"
+            );
+
+            int before = session.History.Count;
+            Run(session, "?");
+            Assert.Equal("Enter layer name(s) to list <*>:", session.PromptText);
+
+            Run(session, Enter);
+            Assert.True(session.IsRunning);
+            Assert.StartsWith("Enter an option [?/Make/Set/", session.PromptText, StringComparison.Ordinal);
+
+            List<string> lines = session.History.Skip(before).ToList();
+            Assert.Contains("    Layer name        State          Color         Linetype     Lineweight", lines);
+            Assert.Contains("------------------ ----------- ------------------ ------------ ------------", lines);
+            Assert.Contains("\"0\"                on       -P   7 (white)        \"Continuous\"   Default", lines);
+            Assert.Contains("\"ACI_10\"           on       -P  10                \"Continuous\"   Default", lines);
+            Assert.Contains("\"B_LOCK\"           on     -L-P   5 (blue)         \"Continuous\"   Default", lines);
+            Assert.Contains("\"DEFPOINTS\"        on            7 (white)        \"Continuous\"   Default", lines);
+            Assert.Contains("\"FRZ_L\"            Frozen -L   250                \"Continuous\"  0.000 mm.", lines);
+            Assert.Contains("\"FRZ_OFF\"          Frozen   -P   7 (white)        \"Continuous\"   Default", lines);
+            Assert.Contains("\"OFF_L\"            off      -P   1 (red)          \"Continuous\"  0.300 mm.", lines);
+            Assert.Contains("\"RGB_L\"            on       -P 255,128,0          \"Continuous\"  1.000 mm.", lines);
+            Assert.Contains("Current layer: \"0\"", lines);
+
+            Run(session, Enter);
+            Assert.False(session.IsRunning);
+        }
+
+        [Fact]
+        public void LayerQuestionMark_FiltersWithCommaWildcards_AndSaysNoneFoundWhenNoMatch()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+
+            Run(session, "-LAYER", "N", "OFF_L,OTHER_L", "OFF", "OFF_L");
+
+            int beforeMatch = session.History.Count;
+            Run(session, "?", "OFF_*,0");
+            List<string> matched = session.History.Skip(beforeMatch).ToList();
+            int idx0 = matched.FindIndex(l => l.StartsWith("\"0\"", StringComparison.Ordinal));
+            int idxOff = matched.FindIndex(l => l.StartsWith("\"OFF_L\"", StringComparison.Ordinal));
+            Assert.True(idx0 >= 0 && idxOff > idx0, "Expected \"0\" listed before \"OFF_L\".");
+            Assert.DoesNotContain(matched, l => l.StartsWith("\"OTHER_L\"", StringComparison.Ordinal));
+
+            int beforeNone = session.History.Count;
+            Run(session, "?", "ZZZ*");
+            List<string> none = session.History.Skip(beforeNone).ToList();
+            Assert.Contains("No matching layer names found.", none);
+            Assert.True(session.IsRunning);
+            Assert.StartsWith("Enter an option [?/Make/Set/", session.PromptText, StringComparison.Ordinal);
+
+            Run(session, Enter);
+            Assert.False(session.IsRunning);
+        }
+
+        #endregion
+    }
+}

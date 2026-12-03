@@ -4,6 +4,12 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** -OVERKILL: the Ignore keywords `Ltype`, `ltScale` and `LWeight` now map to `CadOverkillIgnore.Linetype`, `LinetypeScale` and `Lineweight` (replacing the previous choice, as AutoCAD 2021 does) instead of leaving Ignore unchanged.
+
+- **FIXED.** -PURGE `Regapps` and the `PURGE` dialog's Registered Applications category now find and delete registered applications (`APPID` records) that no extended data (group `1001`) in the drawing references across entities (including follower records such as `VERTEX` and `ATTRIB`), blocks, tables and `OBJECTS` (including layouts, dictionaries and xrecords), keeping `ACAD` and xref-dependent applications, and writing AutoCAD 2021's `Deleting registered application "...".` and `N registered application(s) deleted.` lines.
+
+- **FIXED.** -LAYER `?` now prompts `Enter layer name(s) to list <*>:`, matches comma-separated wildcard patterns, and prints AutoCAD 2021's five-column layer table (`Layer name`, `State`, `Color`, `Linetype`, `Lineweight`) sorted alphabetically followed by `Current layer: "..."` (or `No matching layer names found.`), instead of reporting that `-LAYER ?` is not available.
+
 - **FIXED.** MCP: `set_properties` with a blank or unknown `linetype` (`"   "`, `"NOPE"`) is now refused with the drawing's own message (`The drawing has no linetype ...`) in both file mode and attached mode — whether or not `lineweight`, `linetype_scale` or `transparency` is also given — instead of setting `ByLayer`, masking the refusal behind `No group of edits is open.`, or committing an invalid name, while `ByLayer` and `ByBlock` remain accepted on R12 DXF drawings whose `LTYPE` table omits them.
 
 - **FIXED.** MCP: the tool descriptions of `open_drawing` and `new_drawing` now explain that when attached to a running OpenCAD2D, `open_drawing` opens in a new tab or the tab that already has the file, `new_drawing` opens a new tab, and `discard` is not used.

@@ -27,8 +27,8 @@ namespace OpenCAD2D
             || option == "Xref";
 
         /// <summary>
-        /// Asks one of the options <see cref="LayerOptionAsked"/> names; ?, MATerial, rEconcile and Xref, which AutoCAD 2021 lists
-        /// and the presenter does not do, write that they are not there (the Layer manager lists and reconciles the layers).
+        /// Asks one of the options <see cref="LayerOptionAsked"/> names; MATerial, rEconcile and Xref, which AutoCAD 2021 lists
+        /// and the presenter does not do, write that they are not there (the Layer manager reconciles the layers).
         /// </summary>
         private static IEnumerable<CadPrompt> LayerOption(CadCommandContext c, string option)
         {
@@ -36,6 +36,9 @@ namespace OpenCAD2D
 
             switch (option)
             {
+                case "?":
+                    asked = LayerList(c);
+                    break;
                 case "Make":
                     asked = LayerMake(c);
                     break;
@@ -63,6 +66,93 @@ namespace OpenCAD2D
             {
                 yield return prompt;
             }
+        }
+
+        /// <summary>
+        /// -LAYER ?: "Enter layer name(s) to list &lt;*&gt;:", then AutoCAD 2021's five-column layer table (Layer name, State,
+        /// Color, Linetype, Lineweight) in alphabetical order and "Current layer: \"...\"", or "No matching layer names found.".
+        /// </summary>
+        private static IEnumerable<CadPrompt> LayerList(CadCommandContext c)
+        {
+            yield return CadPrompt.ForString("Enter layer name(s) to list", "*");
+            string pattern =
+                c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0 ? c.Input.Text.Trim()
+                : c.Input.IsNone || c.Input.Kind == CadInputKind.Text ? "*"
+                : null;
+
+            if (pattern == null)
+            {
+                yield break;
+            }
+
+            List<string> names = LayerNameList(c.Database, pattern, true);
+
+            if (names.Count == 0)
+            {
+                c.Write("No matching layer names found.");
+                yield break;
+            }
+
+            names.Sort(
+                (a, b) =>
+                {
+                    int byName = StringComparer.OrdinalIgnoreCase.Compare(a, b);
+                    return byName != 0 ? byName : string.CompareOrdinal(a, b);
+                }
+            );
+
+            c.Write("    Layer name        State          Color         Linetype     Lineweight");
+            c.Write("------------------ ----------- ------------------ ------------ ------------");
+
+            foreach (string name in names)
+            {
+                c.Write(FormatLayerRow(c.Database.LayerTable[name]));
+            }
+
+            c.Write(string.Empty);
+            c.Write("Current layer: \"" + c.Database.Clayer + "\"");
+        }
+
+        private static string FormatLayerRow(DxfLayerTableRecord layer)
+        {
+            string nameCol = ("\"" + layer.Name + "\"").PadRight(18);
+            string baseState = (
+                layer.IsFrozen ? "Frozen"
+                : layer.IsOff ? "off"
+                : "on"
+            ).PadRight(7);
+            string lockFlag = layer.IsLocked ? "-L" : "  ";
+            string plotFlag =
+                layer.IsPlottable && !string.Equals(layer.Name, "Defpoints", StringComparison.OrdinalIgnoreCase)
+                    ? "-P"
+                    : "  ";
+            string stateCol = baseState + lockFlag + plotFlag;
+            string colorCol = FormatLayerListColor(layer.Color).PadRight(18);
+            string linetypeCol = ("\"" + (layer.LinetypeName ?? "Continuous") + "\"").PadRight(12);
+            string weightCol =
+                layer.LineWeight == DxfLineWeight.ByLineWeightDefault || (int)layer.LineWeight < 0
+                    ? "  Default"
+                    : " " + ((int)layer.LineWeight / 100.0).ToString("0.000", CultureInfo.InvariantCulture) + " mm.";
+            return nameCol + " " + stateCol + " " + colorCol + " " + linetypeCol + " " + weightCol;
+        }
+
+        private static string FormatLayerListColor(DxfColor color)
+        {
+            if (color == null)
+            {
+                return "  7 (white)";
+            }
+
+            if (color.IsByColor)
+            {
+                return CadPropertyEditor.ColorName(color);
+            }
+
+            int index = Math.Abs((int)color.ColorIndex);
+            string number = index.ToString(CultureInfo.InvariantCulture).PadLeft(3);
+            return index >= 1 && index <= 7
+                ? number + " (" + CadPropertyEditor.ColorName(color).ToLowerInvariant() + ")"
+                : number;
         }
 
         /// <summary>
