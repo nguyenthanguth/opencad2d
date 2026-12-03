@@ -56,6 +56,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 - **CHANGED.** Core / Remote: `CadMake.Run(document, "hatchFromHandles", args)` (and the Remote `make` kind `hatchFromHandles`) with no `layer` now places the hatch on the drawing's current layer (`CLAYER`) for any caller, where it previously used `"0"`.
 
+- **CHANGED.** MOVE, COPY, ROTATE and the other commands that drag a copy of the objects find those objects' outlines through the drawing's pick index (once the canvas has drawn them selected or under the cursor) instead of going over every item of the drawing: the drag of 5 lines in a drawing of 2 450 000 items (ten clipped XREFs of 240 000 items each) starts in 0.1 ms, where it took 55 ms. Where the index is not there yet it goes over the list as before, so that a drag never pays for making it. The drag of a clipped XREF no longer outlines what the clip leaves out entirely, as the canvas draws none of it: one XREF of 240 000 items clipped to a window of a thousandth of its area is dragged as 268 637 outlines (6.75 million points) instead of 1 144 923 (9.26 million), made in 110 to 175 ms and 127 MB instead of 205 to 260 ms and 236 MB. An item the clip cuts through is still dragged whole.
+
 ## 2.4.0 (2026-12-03)
 
 - **FIXED.** `NEW`, `QNEW`, `RIBBON` and `RIBBONCLOSE` typed with AutoCAD's leading `_` (international) and `.` (built-in) prefixes (such as `_NEW`, `.QNEW`, `_.NEW`, `._NEW`, `_RIBBON` and `_RIBBONCLOSE`) now run with no drawing open instead of printing `No drawing is open: Ctrl+O opens a DXF.`, matching the other zero-document commands and AutoCAD 2021 while keeping the typed prefix in the echoed `Command:` line.

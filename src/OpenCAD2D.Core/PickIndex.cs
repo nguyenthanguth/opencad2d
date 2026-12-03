@@ -589,6 +589,12 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Gets whether the places of the items of each handle are made, so that <see cref="IndicesOf"/> looks one up without
+        /// first going over every item: they are made by its first call (about 140 ms for 1 000 000 items).
+        /// </summary>
+        internal bool HasHandlePlaces => _runs != null && (_runs.IsWhole || _byHandle != null);
+
+        /// <summary>
         /// Gets the items whose box meets a box, by their place in <see cref="List"/>, in the order they are drawn, items with
         /// no handle among them: what the canvas draws of a view. A view of a tenth of a drawing of 100 000 items looks at
         /// about a tenth of them.
