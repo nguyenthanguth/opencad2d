@@ -422,12 +422,29 @@ namespace OpenCAD2D
         /// <summary>The place in the list of the last item an entity is drawn as: the higher, the nearer the top.</summary>
         private int Top(string handle)
         {
+            RunsByHandle runs = _runs ?? (_runs = new RunsByHandle(_list));
+
+            if (runs.IsWhole)
+            {
+                return runs.Last(handle);
+            }
+
             List<int> group = ByHandle()[handle];
             return group[group.Count - 1];
         }
 
         /// <summary>The place in the list of the first item an entity is drawn as: the lower, the earlier it is drawn.</summary>
-        private int First(string handle) => ByHandle()[handle][0];
+        private int First(string handle)
+        {
+            RunsByHandle runs = _runs ?? (_runs = new RunsByHandle(_list));
+
+            if (runs.IsWhole)
+            {
+                return runs.First(handle);
+            }
+
+            return ByHandle()[handle][0];
+        }
 
         /// <summary>Gets the entities drawn wholly inside a box, as a window selection takes them.</summary>
         /// <param name="box">The box.</param>
@@ -955,6 +972,20 @@ namespace OpenCAD2D
             }
 
             public bool IsWhole { get; }
+
+            public int First(string handle) => _runs[_first[handle]].Start;
+
+            public int Last(string handle)
+            {
+                int r = _first[handle];
+
+                while (_next[r] >= 0)
+                {
+                    r = _next[r];
+                }
+
+                return _runs[r].Start + _runs[r].Count - 1;
+            }
 
             public IReadOnlyList<int> PlacesOf(string handle)
             {
