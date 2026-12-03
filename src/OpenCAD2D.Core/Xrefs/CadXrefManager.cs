@@ -311,13 +311,7 @@ namespace OpenCAD2D
             string[] to = Path.GetFullPath(fullPath).Split('\\', '/');
 
             // The root is the drive (D:\) or the server and share (\\server\share): a path is only relative within one.
-            if (
-                !string.Equals(
-                    Path.GetPathRoot(Path.GetFullPath(drawingFolder)),
-                    Path.GetPathRoot(Path.GetFullPath(fullPath)),
-                    StringComparison.OrdinalIgnoreCase
-                )
-            )
+            if (!CadPaths.SameRoot(Path.GetFullPath(drawingFolder), Path.GetFullPath(fullPath)))
             {
                 return fullPath;
             }

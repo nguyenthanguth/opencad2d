@@ -120,6 +120,78 @@ namespace OpenCAD2D.UnitTest
             );
         }
 
+        private CadSheetSetLock LockOfBytes(string name, byte[] bytes)
+        {
+            string dst = Path.Combine(_folder, name + ".dst");
+            File.WriteAllBytes(CadSheetSetLock.PathOf(dst), bytes);
+            return CadSheetSetLock.Read(dst);
+        }
+
+        [Fact]
+        public void ALockFileWithAUtf8MarkAndABadByteAfterIt_IsReadWithTheBadByteReplaced_NotThrownOn()
+        {
+            var bytes = new System.Collections.Generic.List<byte> { 0xEF, 0xBB, 0xBF };
+            bytes.AddRange(Encoding.ASCII.GetBytes("[UserInfo]\r\r\nUserName=A"));
+            bytes.Add(0xFF);
+            bytes.AddRange(Encoding.ASCII.GetBytes("\r\r\nMachine=PC\r\r\n"));
+
+            CadSheetSetLock held = LockOfBytes("badbyte", bytes.ToArray());
+
+            Assert.NotNull(held);
+            Assert.StartsWith("A", held.UserName, StringComparison.Ordinal);
+            Assert.Equal("PC", held.Machine);
+            Assert.False(held.IsOf("A", "PC"));
+        }
+
+        [Fact]
+        public void AnotherUsersLockOnTheSameMachine_WhoseNameDiffersOnlyInLettersOutsideAscii_IsNotMine()
+        {
+            // Written by this version: the name is whole, so "Thứng" is not "Thắng".
+            CadSheetSetLock whole = LockOfBytes("whole", CadSheetSetLock.Bytes("Thứng", "PC-1"));
+            Assert.Equal("Thứng", whole.UserName);
+            Assert.False(whole.IsOf("Thắng", "PC-1"));
+
+            // A file that is not all ASCII does not get the "?" match, even where the name has a "?" in it.
+            CadSheetSetLock mixed = LockOfBytes(
+                "mixed",
+                new UTF8Encoding(false).GetBytes("[UserInfo]\r\r\nUserName=Th?ng\r\r\nMachine=PC-é\r\r\n\r\n")
+            );
+            Assert.False(mixed.IsOf("Thắng", "PC-é"));
+            Assert.True(mixed.IsOf("Th?ng", "PC-é"));
+        }
+
+        [Fact]
+        public void TheQuestionMarkMatch_NeedsAnAsciiFile_AFileNameWithAQuestionMark_AndIsNotMadeForTheMachine()
+        {
+            CadSheetSetLock plain = LockOfBytes(
+                "plain",
+                Encoding.ASCII.GetBytes("[UserInfo]\r\r\nUserName=Thung\r\r\nMachine=PC-?\r\r\n\r\n")
+            );
+
+            // No "?" in the name: it is not a lossy name, so it is nobody's but "Thung".
+            Assert.False(plain.IsOf("Thắng", "PC-?"));
+            Assert.True(plain.IsOf("Thung", "PC-?"));
+
+            // The machine is compared whole: "PC-?" is not "PC-é".
+            CadSheetSetLock old = LockOfBytes(
+                "oldmachine",
+                Encoding.ASCII.GetBytes("[UserInfo]\r\r\nUserName=Th?ng\r\r\nMachine=PC-?\r\r\n\r\n")
+            );
+            Assert.False(old.IsOf("Thắng", "PC-é"));
+            Assert.True(old.IsOf("Thắng", "PC-?"));
+        }
+
+        [Fact]
+        public void TheNamesAreComparedInNormalizationFormC_SoADecomposedLetterIsTheComposedOne()
+        {
+            // a, breve, acute is the decomposed form of U+1EAF, as a lock written in the Vietnamese ANSI page can store it.
+            CadSheetSetLock held = LockOfBytes("decomposed", CadSheetSetLock.Bytes("Thắng", "PC-1"));
+
+            Assert.True(held.IsOf("Thắng", "PC-1"));
+            Assert.True(held.IsOf("Thắng", "PC-1"));
+            Assert.False(held.IsOf("Thang", "PC-1"));
+        }
+
         [Theory]
         [InlineData("\\\\serverA\\share\\dir\\x.dwg", "\\\\serverA\\share\\dir", ".\\x.dwg")]
         [InlineData("\\\\serverA\\share\\other\\x.dwg", "\\\\serverA\\share\\dir", "..\\other\\x.dwg")]

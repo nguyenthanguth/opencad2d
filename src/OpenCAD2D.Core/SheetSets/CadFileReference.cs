@@ -208,13 +208,7 @@ namespace OpenCAD2D.SheetSets
         private static string RelativeTo(string folder, string target)
         {
             folder = folder.TrimEnd('\\', '/');
-            if (
-                !string.Equals(
-                    Path.GetPathRoot(folder + "\\"),
-                    Path.GetPathRoot(target + "\\"),
-                    StringComparison.OrdinalIgnoreCase
-                )
-            )
+            if (!CadPaths.SameRoot(folder, target))
             {
                 return null;
             }

@@ -21,10 +21,13 @@ namespace OpenCAD2D.SheetSets
     {
         private const string Head = "[UserInfo]";
 
-        private CadSheetSetLock(string userName, string machine)
+        private readonly bool _asciiFile;
+
+        private CadSheetSetLock(string userName, string machine, bool asciiFile)
         {
             UserName = userName;
             Machine = machine;
+            _asciiFile = asciiFile;
         }
 
         /// <summary>Gets the user who holds the lock (<c>UserName</c>).</summary>
@@ -36,19 +39,37 @@ namespace OpenCAD2D.SheetSets
         /// <summary>Gets whether the lock is this user's on this machine, the letter case of the names ignored.</summary>
         public bool IsMine => IsOf(Environment.UserName, Environment.MachineName);
 
-        // A lock an older version wrote in ASCII has "?" for each letter it could not write: "Th?ng" for "Th\u1EAFng". It is still
-        // its user's own.
+        // The names are compared in normalization form C, so a letter stored as a base and its marks (what a lock written in the
+        // Vietnamese ANSI page can hold) is the composed one. A lock an older version wrote in ASCII has "?" for each letter it
+        // could not write, "Th?ng" for "Th\u1EAFng": where the whole file is ASCII and the name has a "?" in it, it is still its
+        // user's own. The machine is compared whole.
         internal bool IsOf(string user, string machine) =>
-            (
-                string.Equals(UserName, user, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(UserName, AsciiOf(user), StringComparison.OrdinalIgnoreCase)
-            )
+            string.Equals(Fold(Machine), Fold(machine), StringComparison.OrdinalIgnoreCase)
             && (
-                string.Equals(Machine, machine, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(Machine, AsciiOf(machine), StringComparison.OrdinalIgnoreCase)
+                string.Equals(Fold(UserName), Fold(user), StringComparison.OrdinalIgnoreCase)
+                || (
+                    _asciiFile
+                    && UserName.IndexOf('?') >= 0
+                    && string.Equals(
+                        UserName,
+                        Encoding.ASCII.GetString(Encoding.ASCII.GetBytes(Fold(user))),
+                        StringComparison.OrdinalIgnoreCase
+                    )
+                )
             );
 
-        private static string AsciiOf(string name) => Encoding.ASCII.GetString(Encoding.ASCII.GetBytes(name));
+        private static string Fold(string name)
+        {
+            try
+            {
+                return name.Normalize(NormalizationForm.FormC);
+            }
+            catch (ArgumentException)
+            {
+                // A string with a lone surrogate has no normal form: it is compared as it is.
+                return name;
+            }
+        }
 
         // UTF-8 without a mark: the same bytes as ASCII for an ASCII name, and a name with other letters comes back whole.
         internal static byte[] Bytes(string user, string machine) =>
@@ -90,7 +111,19 @@ namespace OpenCAD2D.SheetSets
                 byte[] bytes = File.ReadAllBytes(file);
                 Encoding encoding = LispTextEncoding.Detect(bytes, out int skip);
 
-                foreach (string line in encoding.GetString(bytes, skip, bytes.Length - skip).Split('\r', '\n'))
+                string text;
+
+                try
+                {
+                    text = encoding.GetString(bytes, skip, bytes.Length - skip);
+                }
+                catch (DecoderFallbackException)
+                {
+                    // A byte mark with a bad byte after it: the bad byte is replaced, as for a file with no mark.
+                    text = Encoding.UTF8.GetString(bytes, skip, bytes.Length - skip);
+                }
+
+                foreach (string line in text.Split('\r', '\n'))
                 {
                     if (line.StartsWith("UserName=", StringComparison.OrdinalIgnoreCase))
                     {
@@ -104,7 +137,8 @@ namespace OpenCAD2D.SheetSets
 
                 return new CadSheetSetLock(
                     user.Length == 0 ? "an unknown user" : user,
-                    machine.Length == 0 ? "an unknown machine" : machine
+                    machine.Length == 0 ? "an unknown machine" : machine,
+                    Array.TrueForAll(bytes, x => x < 0x80)
                 );
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
