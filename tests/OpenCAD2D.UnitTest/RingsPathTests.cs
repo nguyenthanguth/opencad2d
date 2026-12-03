@@ -22,6 +22,7 @@ namespace OpenCAD2D.UnitTest
             return view;
         }
 
+        /// <summary>The <c>RingsPath</c> of 93e3cc75, kept as the reference oracle for byte-for-byte bitmap checks; do not reuse.</summary>
         private static SKPath FreshRingsPath(IReadOnlyList<double[]> rings, Affine2 m)
         {
             using (var builder = new SKPathBuilder { FillType = SKPathFillType.EvenOdd })

@@ -2221,8 +2221,11 @@ namespace OpenCAD2D.Wpf
         /// The lines of a hatch's pattern; where in every direction they run they come closer than 2 pixels (or, for a
         /// dots-only pattern, where the mean dot spacing comes closer than 2 pixels), the hatch's loops are filled with its
         /// colour as thin as the pattern would cover them: lines 1 pixel wide 1.6 apart one way fill 62 per cent, a grid of
-        /// them both ways 86, and a grid of dots 1.6 apart fills 39 per cent (the linear share squared). A plot draws every
-        /// line and dot.
+        /// them both ways 86. Each dot is drawn as a 1 by 1 rectangle stroked with <paramref name="stroke"/>; measured in
+        /// SkiaSharp over a 5 by 5 subpixel grid, one stroked dot covers 3.01 square pixels at width 1 (Skia's thin-stroke
+        /// path, scaled as <c>3 * w</c> up to 1) and <c>(1 + w)^2</c> above 1 (6.21 against 6.25 at 1.5, 8.96 against 9.00
+        /// at 2, 15.98 against 16.00 at 3), so DOTS at 1.9 pixels apart fills at about 83 per cent (76 per cent at 1.99
+        /// pixels against the 69 per cent its drawn dots cover at 2.01). A plot draws every line and dot.
         /// </summary>
         private static void DrawSegments(
             SKCanvas canvas,
@@ -2241,12 +2244,19 @@ namespace OpenCAD2D.Wpf
 
             if (pattern != null)
             {
+                double width = stroke.StrokeWidth;
+
                 foreach (double spacing in pattern.Values)
                 {
                     double pixels = spacing * zoom;
                     widest = Math.Max(widest, pixels);
-                    double share = Math.Min(1.0, stroke.StrokeWidth / pixels);
-                    bare *= 1.0 - (pattern.IsDotsOnly ? share * share : share);
+                    double share = pattern.IsDotsOnly
+                        ? Math.Min(
+                            1.0,
+                            (width <= 1.0 ? 3.0 * width : (1.0 + width) * (1.0 + width)) / (pixels * pixels)
+                        )
+                        : Math.Min(1.0, width / pixels);
+                    bare *= 1.0 - share;
                 }
             }
 
@@ -2340,6 +2350,7 @@ namespace OpenCAD2D.Wpf
                     double dx = xy[i + 2] - xy[i];
                     double dy = xy[i + 3] - xy[i + 1];
 
+                    // A dot is a dash of length 0 whose two ends are the same point placed identically, so exact zero holds.
                     if (dx == 0.0 && dy == 0.0)
                     {
                         dots++;
@@ -2347,13 +2358,6 @@ namespace OpenCAD2D.Wpf
                     }
 
                     double length = Math.Sqrt(dx * dx + dy * dy);
-
-                    if (length == 0.0)
-                    {
-                        dots++;
-                        continue;
-                    }
-
                     int degree = ((int)Math.Round(Math.Atan2(dy, dx) * 180.0 / Math.PI) % 180 + 180) % 180;
                     lengths[degree] += length;
                     total += length;

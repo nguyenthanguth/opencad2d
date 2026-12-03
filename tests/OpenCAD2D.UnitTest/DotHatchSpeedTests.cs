@@ -83,7 +83,7 @@ namespace OpenCAD2D.UnitTest
                         + " ms"
                 );
 
-                // At zoom = 800 / 1500 = 0.533 px/unit, spacing * zoom = 0.8 px (< 1 px), so squared coverage saturates to full red.
+                // At zoom = 800 / 1500 = 0.533 px/unit, spacing * zoom = 0.8 px (< sqrt(3)), so dot coverage saturates to full red.
                 SKColor tint = bitmap.GetPixel(400, 200);
                 Assert.Equal(255, tint.Red);
                 Assert.Equal(0, tint.Green);

@@ -386,24 +386,24 @@ namespace OpenCAD2D.UnitTest
             }
         }
 
-        /// <summary>A red DOTS hatch over (20, 20) to (180, 130): built-in DOTS has mean dot spacing ~1.5875.</summary>
-        private static CadDocument DotsHatchDocument()
+        /// <summary>A red DOTS hatch over (20, 20) to (180, 130) (or a custom box) at the given pattern scale (built-in DOTS has spacing ~1.5875 at scale 1).</summary>
+        private static CadDocument DotsHatchDocument(double scale = 1.0, double right = 180, double top = 130)
         {
             var database = new DxfDatabase("AC1018");
             var hatch = new DxfHatch();
             database.ModelSpace.AppendEntity(hatch);
             CadDocument document = CadDocument.From(database);
             document.HatchSettings.PatternName = "DOTS";
-            document.HatchSettings.Scale = 1.0;
+            document.HatchSettings.Scale = scale;
             Assert.Null(document.HatchSettings.ApplyTo(hatch, database, document));
             hatch.AppendLoop(
                 DxfHatchLoopTypes.External,
                 new[]
                 {
                     new GeoPoint2(20, 20),
-                    new GeoPoint2(180, 20),
-                    new GeoPoint2(180, 130),
-                    new GeoPoint2(20, 130),
+                    new GeoPoint2(right, 20),
+                    new GeoPoint2(right, top),
+                    new GeoPoint2(20, top),
                 },
                 null
             );
@@ -411,17 +411,62 @@ namespace OpenCAD2D.UnitTest
             return document;
         }
 
-        [Fact]
-        public void ADotsHatchZoomedOutBelowTwoPixels_IsFilledWithASquaredCoverageTintInsideItsBoundary()
+        private static double MeanRed(SKBitmap bitmap, int x0, int y0, int x1, int y1)
         {
-            // Built-in DOTS has mean dot spacing ~1.5875; at 1 px/unit (PixelView) that is ~1.588 px (< 2 px).
-            // A grid of 1 px dots covers about (1 / 1.588)^2 ~= 0.397 (red ~101), not the line share 1 / 1.588 ~= 0.630 (red ~161).
-            CadDocument document = DotsHatchDocument();
+            long sum = 0;
+            int count = 0;
+
+            for (int y = y0; y <= y1; y++)
+            {
+                for (int x = x0; x <= x1; x++)
+                {
+                    sum += bitmap.GetPixel(x, y).Red;
+                    count++;
+                }
+            }
+
+            return sum / (255.0 * count);
+        }
+
+        [Fact]
+        public void ADotsHatchCrossingTwoPixels_MatchesItsDrawnDotsInBrightnessAcrossTheThreshold()
+        {
+            // Built-in DOTS has mean dot spacing ~1.5873836 at scale 1; over a 360 x 260 hatch at 1 px/unit,
+            // 1.99 px tints evenly while 2.01 px draws individual dots, and the inside mean brightness should stay within 15 per cent.
+            const double builtInSpacing = 1.5873836;
+            CadDocument below = DotsHatchDocument(1.99 / builtInSpacing, 380, 280);
+            CadDocument above = DotsHatchDocument(2.01 / builtInSpacing, 380, 280);
+            CadView view = PixelView(400, 300);
+
+            using (SKBitmap tinted = Render("hatch-dots-199", below, below.ModelSpace, view))
+            using (SKBitmap dotted = Render("hatch-dots-201", above, above.ModelSpace, view))
+            {
+                SKColor flat = tinted.GetPixel(200, 150);
+                Assert.Equal(0, Count(tinted, 30, 30, 370, 270, c => c != flat));
+                SKColor sample = dotted.GetPixel(200, 150);
+                Assert.True(Count(dotted, 30, 30, 370, 270, c => c != sample) > 0);
+
+                double meanTinted = MeanRed(tinted, 30, 30, 370, 270);
+                double meanDotted = MeanRed(dotted, 30, 30, 370, 270);
+                double relativeDifference = Math.Abs(meanTinted - meanDotted) / meanDotted;
+                Assert.True(
+                    relativeDifference < 0.15,
+                    $"Expected tinted (1.99 px) mean {meanTinted:F3} within 15% of dotted (2.01 px) mean {meanDotted:F3} (diff {relativeDifference:P1})."
+                );
+            }
+        }
+
+        [Fact]
+        public void ADotsHatchZoomedOutBelowTwoPixels_IsFilledWithAnEvenTintMatchingItsDots()
+        {
+            // Built-in DOTS scaled to 1.90 px spacing at 1 px/unit (< 2 px): each stroked 1 x 1 dot covers ~3.0 px^2
+            // at width 1, so the tint fills at 3.0 / 1.90^2 ~= 0.831 (red ~212), evenly inside and nothing outside.
+            CadDocument document = DotsHatchDocument(1.90 / 1.5873836);
 
             using (SKBitmap bitmap = Render("hatch-dots-tint", document, document.ModelSpace, PixelView()))
             {
                 SKColor tint = bitmap.GetPixel(100, 75);
-                Assert.InRange(tint.Red, 90, 115);
+                Assert.InRange(tint.Red, 200, 224);
                 Assert.Equal(0, tint.Green);
                 Assert.Equal(0, tint.Blue);
                 Assert.Equal(0, Count(bitmap, 25, 25, 175, 125, c => c != tint));
@@ -435,7 +480,7 @@ namespace OpenCAD2D.UnitTest
         {
             // One pattern line with both dashes (1.0) and dots (0.0) spaced 1.5 apart: dashes give direction 0 with
             // mean line spacing 1.5 / (1 / 2) = 3.0; at zoom = 0.5 that is 1.5 px -> line share 1 / 1.5 ~= 0.667 (red ~170),
-            // not the squared dot share (red ~113).
+            // not the dot-area tint (which would saturate to 255 at 1.5 px).
             var database = new DxfDatabase("AC1018");
             var hatch = new DxfHatch();
             hatch.SetHatchPattern(DxfHatchPatternType.CustomDefined, "DASH_DOT");
