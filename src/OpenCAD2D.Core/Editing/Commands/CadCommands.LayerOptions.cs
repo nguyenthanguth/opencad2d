@@ -69,19 +69,41 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Compares symbol names in AutoCAD 2021's alphabetical list order (case-insensitive string sort, where punctuation
-        /// such as <c>-</c> and <c>_</c> precedes digits and letters, measured in accoreconsole for -PURGE Regapps and
-        /// -LAYER ?), breaking ties by ordinal code points.
+        /// Compares symbol names in an ordinal order that does not depend on the culture or the .NET runtime, reproducing
+        /// AutoCAD 2021's listed order (measured in accoreconsole: <c>A B, a!, A#B, A-B, A.B, A_B, A0, AB</c> for -LAYER ?
+        /// and <c>A-B, A_B, A0, AB, Ab_x, abc, ABD</c> for -PURGE Regapps): character by character after
+        /// <see cref="char.ToUpperInvariant"/>, non-alphanumeric characters before digits before letters, by ordinal code
+        /// within each class, shorter prefix first, and <see cref="string.CompareOrdinal(string, string)"/> as the final
+        /// tie-break.
         /// </summary>
         private static int CompareListedNames(string a, string b)
         {
-            int order = CultureInfo.InvariantCulture.CompareInfo.Compare(
-                a,
-                b,
-                CompareOptions.StringSort | CompareOptions.IgnoreCase
-            );
-            return order != 0 ? order : string.CompareOrdinal(a, b);
+            int length = Math.Min(a.Length, b.Length);
+
+            for (int i = 0; i < length; i++)
+            {
+                char ca = char.ToUpperInvariant(a[i]);
+                char cb = char.ToUpperInvariant(b[i]);
+                int byClass = ListedCharClass(ca).CompareTo(ListedCharClass(cb));
+
+                if (byClass != 0)
+                {
+                    return byClass;
+                }
+
+                if (ca != cb)
+                {
+                    return ca.CompareTo(cb);
+                }
+            }
+
+            return a.Length != b.Length ? a.Length.CompareTo(b.Length) : string.CompareOrdinal(a, b);
         }
+
+        private static int ListedCharClass(char c) =>
+            char.IsLetter(c) ? 2
+            : char.IsDigit(c) ? 1
+            : 0;
 
         /// <summary>
         /// Asks "Enter layer name(s) to list &lt;*&gt;:" and returns the matching layer names in AutoCAD 2021's listed

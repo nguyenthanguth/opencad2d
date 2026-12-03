@@ -400,6 +400,51 @@ namespace OpenCAD2D.UnitTest
             Run(session, Enter);
         }
 
+        [Fact]
+        public void LayerQuestionMark_AndPurgeRegapps_OrderPunctuationByOrdinalClass()
+        {
+            // Measured in AutoCAD 2021 (symbols_order.console.txt): -LAYER ? prints
+            // 0, A B, a!, A#B, A-B, A.B, A_B, A0, AB (symbols by ASCII code, then digits, then letters).
+            // In AutoCAD 2021 -PURGE R prints A-B before A B (Windows NLS hyphen weight); OpenCAD2D uses
+            // one runtime-independent ordinal-class comparer across both commands so .NET 4.8 and .NET 8 agree.
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+
+            string[] given = { "A_B", "AB", "A.B", "A0", "A-B", "A#B", "a!", "A B" };
+            string[] expected = { "A B", "a!", "A#B", "A-B", "A.B", "A_B", "A0", "AB" };
+
+            Run(session, "-LAYER", "N", string.Join(",", given));
+            int beforeLayer = session.History.Count;
+            Run(session, "?", Enter);
+            List<string> layerRows = session
+                .History.Skip(beforeLayer)
+                .SkipWhile(l => !l.StartsWith("\"0\"", StringComparison.Ordinal))
+                .TakeWhile(l => l.Length > 0)
+                .Select(l => l.Substring(1, l.IndexOf('"', 1) - 1))
+                .ToList();
+            Assert.Equal(new[] { "0" }.Concat(expected), layerRows);
+            Run(session, Enter);
+
+            foreach (string name in given)
+            {
+                RegisterApp(session, name);
+            }
+
+            int beforePurge = session.History.Count;
+            Run(session, "-PURGE", "R", "*", "N");
+            List<string> purgedLines = session
+                .History.Skip(beforePurge)
+                .SkipWhile(l => !l.StartsWith("Deleting registered application ", StringComparison.Ordinal))
+                .ToList();
+            Assert.Equal(
+                expected
+                    .Select(n => "Deleting registered application \"" + n + "\".")
+                    .Concat(new[] { "8 registered applications deleted." }),
+                purgedLines
+            );
+        }
+
         #endregion
 
         #region CMD-21: -LAYER ?
