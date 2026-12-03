@@ -348,24 +348,33 @@ namespace OpenCAD2D
         private const string ZoomPaperScaleNote =
             "nXP scales the view of a viewport to paper space, which needs a viewport's model space (MSPACE): the view is as it was.";
 
-        private const string ZoomRefusal = "Requires a distance, numberX, or option keyword.";
+        /// <summary>AutoCAD 2021's refusal for non-numeric text (or a nested 'ZOOM) at ZOOM's main prompt.</summary>
+        internal const string ZoomRefusal = "Requires a distance, numberX, or option keyword.";
+
+        private const string ZoomSubRefusal = "Requires a distance (or numberX).";
+
+        private const string PositiveNonZero = "Value must be positive and nonzero.";
 
         /// <summary>
         /// Reads a ZOOM scale answer: a positive finite factor (or fraction such as <c>1/50</c>), optionally followed by
-        /// <c>X</c> (relative to the current view) or <c>XP</c> (paper-space scale through an unlocked viewport). Sets
-        /// <paramref name="paperOutside"/> when a valid <c>nXP</c> is typed outside an unlocked viewport.
+        /// <c>X</c> (relative to the current view) or, when <paramref name="parsePaper"/> is true, <c>XP</c> (paper-space
+        /// scale through an unlocked viewport). Sets <paramref name="nonPositive"/> for a valid number that is nought or
+        /// negative, and <paramref name="paperOutside"/> when a positive <c>nXP</c> is typed with <paramref name="allowPaper"/>
+        /// false.
         /// </summary>
         private static bool TryZoomScale(
             string text,
+            bool parsePaper,
             bool allowPaper,
             out double factor,
             out bool paper,
             out bool relative,
+            out bool nonPositive,
             out bool paperOutside
         )
         {
             string typed = text.Trim();
-            paper = typed.EndsWith("XP", StringComparison.OrdinalIgnoreCase);
+            paper = parsePaper && typed.EndsWith("XP", StringComparison.OrdinalIgnoreCase);
             relative = !paper && typed.EndsWith("X", StringComparison.OrdinalIgnoreCase);
             paperOutside = false;
             string number = typed.Substring(
@@ -378,7 +387,7 @@ namespace OpenCAD2D
                     )
             );
 
-            if (!TryFactor(number, out factor))
+            if (!TryFactor(number, out factor, out nonPositive))
             {
                 paper = false;
                 relative = false;
@@ -400,6 +409,12 @@ namespace OpenCAD2D
             DxfViewport through = c.Document.ActiveViewport;
             bool intoViewport = through != null && !through.Locked;
             string viewportHandle = intoViewport ? through.Handle : null;
+
+            bool TryViewport(out DxfViewport current)
+            {
+                current = c.Document.FindEntity(viewportHandle) as DxfViewport;
+                return current != null;
+            }
 
             double typedFactor = 0.0;
             bool typedPaper = false;
@@ -423,10 +438,12 @@ namespace OpenCAD2D
                     if (
                         !TryZoomScale(
                             c.Input.Text,
-                            intoViewport,
+                            parsePaper: true,
+                            allowPaper: intoViewport,
                             out typedFactor,
                             out typedPaper,
                             out typedRelative,
+                            out bool nonPositive,
                             out bool paperOutside
                         )
                     )
@@ -437,7 +454,7 @@ namespace OpenCAD2D
                             yield break;
                         }
 
-                        c.Write(ZoomRefusal);
+                        c.Write(nonPositive ? PositiveNonZero : ZoomRefusal);
                         continue;
                     }
                 }
@@ -461,9 +478,9 @@ namespace OpenCAD2D
             CadView view = intoViewport ? null : c.Session.CommandView;
             DisplayBox before = intoViewport ? DisplayBox.Empty : view.VisibleBox;
             CadSpace shown = c.Document.CurrentSpace;
-            DxfViewport viewport = intoViewport ? c.Document.FindEntity(viewportHandle) as DxfViewport : null;
+            DxfViewport viewport = null;
 
-            if (intoViewport && viewport == null)
+            if (intoViewport && !TryViewport(out viewport))
             {
                 yield break;
             }
@@ -515,9 +532,7 @@ namespace OpenCAD2D
 
                 if (intoViewport)
                 {
-                    viewport = c.Document.FindEntity(viewportHandle) as DxfViewport;
-
-                    if (viewport == null)
+                    if (!TryViewport(out viewport))
                     {
                         yield break;
                     }
@@ -542,9 +557,7 @@ namespace OpenCAD2D
 
                 if (intoViewport)
                 {
-                    viewport = c.Document.FindEntity(viewportHandle) as DxfViewport;
-
-                    if (viewport == null)
+                    if (!TryViewport(out viewport))
                     {
                         yield break;
                     }
@@ -575,11 +588,13 @@ namespace OpenCAD2D
                     if (
                         TryZoomScale(
                             c.Input.Text,
-                            intoViewport,
+                            parsePaper: intoViewport,
+                            allowPaper: intoViewport,
                             out double factor,
                             out bool paper,
                             out bool relative,
-                            out bool paperOutside
+                            out bool nonPositive,
+                            out _
                         )
                     )
                     {
@@ -590,13 +605,7 @@ namespace OpenCAD2D
                         break;
                     }
 
-                    if (paperOutside)
-                    {
-                        c.Write(ZoomPaperScaleNote);
-                        yield break;
-                    }
-
-                    c.Write("Requires a distance (or numberX).");
+                    c.Write(nonPositive ? PositiveNonZero : ZoomSubRefusal);
                 }
 
                 if (intoViewport)
@@ -626,10 +635,12 @@ namespace OpenCAD2D
                     if (
                         TryZoomScale(
                             c.Input.Text,
-                            intoViewport,
+                            parsePaper: true,
+                            allowPaper: intoViewport,
                             out factor,
                             out paper,
                             out relative,
+                            out bool nonPositive,
                             out bool paperOutside
                         )
                     )
@@ -643,7 +654,7 @@ namespace OpenCAD2D
                         yield break;
                     }
 
-                    c.Write("Requires a distance (or numberX).");
+                    c.Write(nonPositive ? PositiveNonZero : ZoomSubRefusal);
                 }
 
                 if (intoViewport)
@@ -733,9 +744,7 @@ namespace OpenCAD2D
 
                 if (intoViewport)
                 {
-                    viewport = c.Document.FindEntity(viewportHandle) as DxfViewport;
-
-                    if (viewport == null)
+                    if (!TryViewport(out viewport))
                     {
                         yield break;
                     }
@@ -762,10 +771,14 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>A scale factor typed, as 2, 0.5 or 1/50: a finite number above nought.</summary>
-        private static bool TryFactor(string text, out double factor)
+        /// <summary>
+        /// A scale factor typed, as 2, 0.5 or 1/50: a finite number above nought. Sets <paramref name="nonPositive"/> when
+        /// the text is a finite number (or fraction with a positive denominator) that is nought or negative.
+        /// </summary>
+        private static bool TryFactor(string text, out double factor, out bool nonPositive)
         {
             factor = 0.0;
+            nonPositive = false;
             int slash = text.IndexOf('/');
 
             if (slash > 0)
@@ -783,8 +796,10 @@ namespace OpenCAD2D
                         CultureInfo.InvariantCulture,
                         out double under
                     )
-                    || !(over > 0.0)
+                    || double.IsNaN(over)
+                    || double.IsInfinity(over)
                     || !(under > 0.0)
+                    || double.IsInfinity(under)
                 )
                 {
                     return false;
@@ -792,12 +807,27 @@ namespace OpenCAD2D
 
                 factor = over / under;
             }
-            else if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out factor))
+            else if (
+                !double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out factor)
+                || double.IsNaN(factor)
+                || double.IsInfinity(factor)
+            )
             {
                 return false;
             }
 
-            return factor > 0.0 && !double.IsInfinity(factor);
+            if (double.IsNaN(factor) || double.IsInfinity(factor))
+            {
+                return false;
+            }
+
+            if (factor <= 0.0)
+            {
+                nonPositive = true;
+                return false;
+            }
+
+            return true;
         }
 
         private static IEnumerable<CadPrompt> Pan(CadCommandContext c) => PanBody(c, false);

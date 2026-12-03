@@ -111,7 +111,8 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Requires a distance, numberX, or option keyword.", session.History.Last());
             Assert.Equal(ZoomPrompt, session.PromptText);
 
-            foreach (string bad in new[] { "0", "-2", "-2X", "fooXP" })
+            // AutoCAD 2021 (accoreconsole): non-numeric text and fractions with non-positive denominators get the keyword refusal.
+            foreach (string bad in new[] { "fooXP", "1/0", "1/-2", "-1/-50XP" })
             {
                 Run(session, bad);
                 Assert.True(session.IsRunning);
@@ -119,10 +120,82 @@ namespace OpenCAD2D.UnitTest
                 Assert.Equal(ZoomPrompt, session.PromptText);
             }
 
+            // AutoCAD 2021 (accoreconsole): valid numbers <= 0 (plain, nX, nXP, or fractions) get "Value must be positive and nonzero.".
+            foreach (string nonPositive in new[] { "0", "-2", "-2X", "0XP", "-1/2", "0/2", "-1/50XP" })
+            {
+                Run(session, nonPositive);
+                Assert.True(session.IsRunning);
+                Assert.Equal("Value must be positive and nonzero.", session.History.Last());
+                Assert.Equal(ZoomPrompt, session.PromptText);
+            }
+
             // A valid option after the refusals runs and ends ZOOM.
             Run(session, "E");
             Assert.False(session.IsRunning);
             Assert.Equal(255, view.CenterX, 6);
+        }
+
+        [Fact]
+        public void ZoomInModelSpace_FractionsAndSubPromptRefusals_MatchAutoCad2021()
+        {
+            CadDocument document = Plan();
+            CadCommandSession session = Session(document);
+            var view = new CadView(1000, 500);
+            session.View = view;
+
+            Run(session, "ZOOM", "E");
+            double extentsPpu = view.PixelsPerUnit;
+
+            // Fractions work at the main ZOOM prompt (1/2 scales extents, 1/2X halves the current magnification).
+            Run(session, "ZOOM", "1/2");
+            Assert.False(session.IsRunning);
+            Assert.Equal(0.5 * extentsPpu, view.PixelsPerUnit, 9);
+
+            Run(session, "ZOOM", "1/2X");
+            Assert.False(session.IsRunning);
+            Assert.Equal(0.25 * extentsPpu, view.PixelsPerUnit, 9);
+
+            // ZOOM Scale: bad nXP re-asks with AutoCAD's words (not the paper-scale note); fractions work.
+            Run(session, "ZOOM", "S", "fooXP");
+            Assert.True(session.IsRunning);
+            Assert.Equal("Requires a distance (or numberX).", session.History.Last());
+            Assert.Equal("Enter a scale factor (nX or nXP):", session.PromptText);
+
+            foreach (string nonPositive in new[] { "0XP", "0", "-2", "-2X" })
+            {
+                Run(session, nonPositive);
+                Assert.True(session.IsRunning);
+                Assert.Equal("Value must be positive and nonzero.", session.History.Last());
+                Assert.Equal("Enter a scale factor (nX or nXP):", session.PromptText);
+            }
+
+            Run(session, "1/2");
+            Assert.False(session.IsRunning);
+            Assert.Equal(0.5 * extentsPpu, view.PixelsPerUnit, 9);
+
+            // ZOOM Center in model space: nXP is refused and re-asked (not ended with the paper-scale note), <= 0 says positive/nonzero, fractions work.
+            Run(session, "ZOOM", "C", "50,60", "2XP");
+            Assert.True(session.IsRunning);
+            Assert.Equal("Requires a distance (or numberX).", session.History.Last());
+
+            foreach (string nonPositive in new[] { "0", "-2", "-2X" })
+            {
+                Run(session, nonPositive);
+                Assert.True(session.IsRunning);
+                Assert.Equal("Value must be positive and nonzero.", session.History.Last());
+            }
+
+            Run(session, "1/2");
+            Assert.False(session.IsRunning);
+            Assert.Equal(50.0, view.CenterX, 6);
+            Assert.Equal(60.0, view.CenterY, 6);
+            Assert.Equal(0.5, view.Height / view.PixelsPerUnit, 6);
+
+            Run(session, "ZOOM", "C", "0,0", "1/2X");
+            Assert.False(session.IsRunning);
+            Assert.Equal(0.0, view.CenterX, 6);
+            Assert.Equal(0.0, view.CenterY, 6);
+            Assert.Equal(1.0, view.Height / view.PixelsPerUnit, 6);
         }
 
         [Fact]
@@ -136,15 +209,21 @@ namespace OpenCAD2D.UnitTest
             Assert.True(session.IsRunning);
             Assert.Equal(ZoomPrompt, session.PromptText);
 
-            Run(session, "foo");
-            Assert.True(session.IsRunning);
-            Assert.Equal("Requires a distance, numberX, or option keyword.", session.History.Last());
-            Assert.Equal(ZoomPrompt, session.PromptText);
+            foreach (string bad in new[] { "foo", "fooXP", "-1/-50XP" })
+            {
+                Run(session, bad);
+                Assert.True(session.IsRunning);
+                Assert.Equal("Requires a distance, numberX, or option keyword.", session.History.Last());
+                Assert.Equal(ZoomPrompt, session.PromptText);
+            }
 
-            Run(session, "0XP");
-            Assert.True(session.IsRunning);
-            Assert.Equal("Requires a distance, numberX, or option keyword.", session.History.Last());
-            Assert.Equal(ZoomPrompt, session.PromptText);
+            foreach (string nonPositive in new[] { "0XP", "-2XP", "0", "-2", "-2X" })
+            {
+                Run(session, nonPositive);
+                Assert.True(session.IsRunning);
+                Assert.Equal("Value must be positive and nonzero.", session.History.Last());
+                Assert.Equal(ZoomPrompt, session.PromptText);
+            }
 
             Run(session, "2X");
             Assert.False(session.IsRunning);
@@ -165,10 +244,18 @@ namespace OpenCAD2D.UnitTest
             Run(session, "250,150");
             Assert.Equal("Enter magnification or height <1000.0000>:", session.PromptText);
 
-            Run(session, "bad");
+            Run(session, "fooXP");
             Assert.True(session.IsRunning);
             Assert.Equal("Requires a distance (or numberX).", session.History.Last());
             Assert.Equal("Enter magnification or height <1000.0000>:", session.PromptText);
+
+            foreach (string nonPositive in new[] { "0XP", "0", "-2" })
+            {
+                Run(session, nonPositive);
+                Assert.True(session.IsRunning);
+                Assert.Equal("Value must be positive and nonzero.", session.History.Last());
+                Assert.Equal("Enter magnification or height <1000.0000>:", session.PromptText);
+            }
 
             Run(session, "400");
             Assert.False(session.IsRunning);
@@ -212,9 +299,14 @@ namespace OpenCAD2D.UnitTest
             Run(session, "ZOOM", "S");
             Assert.Equal("Enter a scale factor (nX or nXP):", session.PromptText);
 
-            Run(session, "bad");
+            Run(session, "fooXP");
             Assert.True(session.IsRunning);
             Assert.Equal("Requires a distance (or numberX).", session.History.Last());
+            Assert.Equal("Enter a scale factor (nX or nXP):", session.PromptText);
+
+            Run(session, "0XP");
+            Assert.True(session.IsRunning);
+            Assert.Equal("Value must be positive and nonzero.", session.History.Last());
             Assert.Equal("Enter a scale factor (nX or nXP):", session.PromptText);
 
             Run(session, "2X");
