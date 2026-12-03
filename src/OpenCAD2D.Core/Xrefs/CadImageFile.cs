@@ -210,7 +210,15 @@ namespace OpenCAD2D
                     my = y > 0 ? 1000.0 / y : 0.0;
                 }
 
-                at += 12 + length;
+                // The next chunk, summed as a long: a length near the top of an int must stop the walk, not wrap round.
+                long next = at + 12L + length;
+
+                if (next > b.Length)
+                {
+                    break;
+                }
+
+                at = (int)next;
             }
 
             return true;

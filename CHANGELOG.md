@@ -4,6 +4,12 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** A PNG whose first chunk claims a length of 2 147 483 627 bytes (0x7FFFFFEB) or more, in a file of a few dozen bytes, no longer throws `IndexOutOfRangeException` (a crash dialog on the Image tab) from the size and resolution read: the walk through the chunks stops at a chunk that runs past the end of the file, and the size from the header is given.
+
+- **FIXED.** The lock file of a sheet set (`.DBL`) is written and read in UTF-8, so a user named `Thắng` no longer leaves `UserName=Th?ng` that closing the set cannot recognise as their own (the set stayed locked and every later open was read-only); a lock an older version wrote with `?` in place of those letters is still recognised as that user's own, and an ASCII name is written byte for byte as before.
+
+- **FIXED.** An external reference or image on another server or share than the drawing's (`\\serverB\share\x.dwg` from a drawing in `\\serverA\share\plans`, or `\\serverA\shareB\x.dwg`) keeps its full path with Relative path, instead of a `..\..\..\serverB\share\x.dwg` that was not found on reopening; a relative path is written only within the same drive, or the same server and share.
+
 - **FIXED.** MCP: `set_properties` with a blank or unknown `linetype` (`"   "`, `"NOPE"`) is now refused with the drawing's own message (`The drawing has no linetype ...`) in both file mode and attached mode — whether or not `lineweight`, `linetype_scale` or `transparency` is also given — instead of setting `ByLayer`, masking the refusal behind `No group of edits is open.`, or committing an invalid name, while `ByLayer` and `ByBlock` remain accepted on R12 DXF drawings whose `LTYPE` table omits them.
 
 - **FIXED.** MCP: the tool descriptions of `open_drawing` and `new_drawing` now explain that when attached to a running OpenCAD2D, `open_drawing` opens in a new tab or the tab that already has the file, `new_drawing` opens a new tab, and `discard` is not used.
