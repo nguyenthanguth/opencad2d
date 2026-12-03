@@ -705,7 +705,10 @@ block of origin (1000, 500) inserted at (5000, 2000) and clipped to the world (5
 (5020, 2020) to (5080, 2080), whatever the origin. The frame of the boundary is a closed chain of its own
 (`IsClipFrame`, left out of a plot where XCLIPFRAME is 2, `IsNotPlotted`) that no clip touches. A [`PickIndex`](xref:OpenCAD2D.PickIndex)
 finds a clipped item only where its region does, a window takes the reference by the box of what is shown, and a crossing and
-the aperture of a snap meet only the part inside. Each cell of a MINSERT is clipped by its own place, and a clip that is
+the aperture of a snap meet only the part inside. Object snaps leave the boundary frame out (regardless of `XCLIPFRAME`) and
+require a segment, arc, ray or point's visible part inside the clip to meet the aperture, then yield the entity's true
+geometric snap points (never a point on the clip edge); `Insertion` (`INS`) still comes from a hidden line when the
+aperture also meets the clip, and from the frame when `XCLIPFRAME` is 1 or 2, as AutoCAD 2021 does. Each cell of a MINSERT is clipped by its own place, and a clip that is
 switched off draws the block whole. A clip made in a system tilted out of the plan has the region where its prism cuts the plane
 of the block, and the frame where its boundary stands in the plan, each entity of the block in the region of the height it lies
 flat at (a grid at height 50 shows from y 44.23 to 101.96 under the boundary that shows a grid at height 0 from y 73.09 to
