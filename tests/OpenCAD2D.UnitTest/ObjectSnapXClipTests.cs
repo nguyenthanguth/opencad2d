@@ -324,12 +324,169 @@ namespace OpenCAD2D.UnitTest
             Snapped(Snaps(CadSnapModes.Insertion).Snap(index, P(100, 300), Aperture), CadSnapKind.Insertion, 50, 50);
             Assert.Equal(CadSnapKind.None, Snaps(CadSnapModes.Insertion).Snap(index, P(110, 180), Aperture).Kind);
 
-            // XCLIPFRAME=0: INS still succeeds on hidden lines whose aperture meets the clip (probe4/probe5).
+            // XCLIPFRAME=0: INS still succeeds on the hidden clip frame and within aperture of it (probe4/probe5/probe_p11).
             Run(session, "XCLIPFRAME", "0");
             index = document.GetPickIndex(document.ModelSpace);
             Snapped(Snaps(CadSnapModes.Insertion).Snap(index, P(102, 65), Aperture), CadSnapKind.Insertion, 50, 50);
             Snapped(Snaps(CadSnapModes.Insertion).Snap(index, P(104, 120), Aperture), CadSnapKind.Insertion, 50, 50);
+            Snapped(Snaps(CadSnapModes.Insertion).Snap(index, P(100, 300), Aperture), CadSnapKind.Insertion, 50, 50);
             Assert.Equal(CadSnapKind.None, Snaps(CadSnapModes.Insertion).Snap(index, P(110, 180), Aperture).Kind);
+        }
+
+        [Fact]
+        public void AtXclipframeZero_InsertionSnapsOnTheHiddenClipFrame_WhileEveryOtherModeReturnsNone()
+        {
+            // Pinned against AutoCAD 2021 (accoreconsole, VIEWSIZE=370, SCREENSIZE=942x534, APERTURE=10 -> world ~6.93):
+            // at XCLIPFRAME=0, INS snaps on the hidden clip frame (including wholly hidden and inverted clips), while
+            // END, MID, NEA, INT, APP, GCE, PER, CEN, NOD, QUA and TAN all return none on the hidden frame.
+            var database = new DxfDatabase("AC1027");
+            var block = new DxfBlockTableRecord { Name = "B11", Origin = new GeoPoint3(50, 50, 0) };
+            database.BlockTable.Add(block);
+            block.AppendEntity(new DxfLine(new GeoPoint3(10, 80, 0), new GeoPoint3(96, 80, 0)));
+            block.AppendEntity(new DxfLine(new GeoPoint3(10, 50, 0), new GeoPoint3(120, 50, 0)));
+            var insert = new DxfBlockReference(new GeoPoint3(50, 50, 0), block);
+            database.ModelSpace.AppendEntity(insert);
+
+            // Loose line crossing the clip edge x=100 at (100, 220).
+            database.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(80, 220, 0), new GeoPoint3(120, 220, 0)));
+
+            // Block whose geometry is wholly hidden outside its clip [200,0]..[280,100].
+            var emptyBlock = new DxfBlockTableRecord { Name = "B11EMPTY", Origin = new GeoPoint3(250, 50, 0) };
+            database.BlockTable.Add(emptyBlock);
+            emptyBlock.AppendEntity(new DxfLine(new GeoPoint3(300, 10, 0), new GeoPoint3(320, 10, 0)));
+            var emptyInsert = new DxfBlockReference(new GeoPoint3(250, 50, 0), emptyBlock);
+            database.ModelSpace.AppendEntity(emptyInsert);
+
+            // Inverted-clip block.
+            var invBlock = new DxfBlockTableRecord { Name = "B11INV", Origin = new GeoPoint3(250, 250, 0) };
+            database.BlockTable.Add(invBlock);
+            invBlock.AppendEntity(new DxfLine(new GeoPoint3(210, 250, 0), new GeoPoint3(230, 250, 0)));
+            var invInsert = new DxfBlockReference(new GeoPoint3(250, 250, 0), invBlock);
+            database.ModelSpace.AppendEntity(invInsert);
+
+            CadDocument document = CadDocument.From(database, "xclip-hidden-frame-snap.dxf");
+            CadCommandSession session = Session(document);
+            Run(session, "XCLIP", new[] { insert.Handle }, Enter, "New boundary", "Rectangular", P(0, 0), P(100, 350));
+            Run(
+                session,
+                "XCLIP",
+                new[] { emptyInsert.Handle },
+                Enter,
+                "New boundary",
+                "Rectangular",
+                P(200, 0),
+                P(280, 100)
+            );
+            Run(
+                session,
+                "XCLIP",
+                new[] { invInsert.Handle },
+                Enter,
+                "New boundary",
+                "Invert clip",
+                "Rectangular",
+                P(200, 200),
+                P(280, 300)
+            );
+            Run(session, "XCLIPFRAME", "0");
+            PickIndex index = document.GetPickIndex(document.ModelSpace);
+
+            // INS answers on the hidden frame edge, corner, and within aperture inside or outside the edge.
+            Snapped(Snaps(CadSnapModes.Insertion).Snap(index, P(100, 300), Aperture), CadSnapKind.Insertion, 50, 50);
+            Snapped(Snaps(CadSnapModes.Insertion).Snap(index, P(100, 0), Aperture), CadSnapKind.Insertion, 50, 50);
+            Snapped(Snaps(CadSnapModes.Insertion).Snap(index, P(104, 300), Aperture), CadSnapKind.Insertion, 50, 50);
+            Snapped(Snaps(CadSnapModes.Insertion).Snap(index, P(96, 300), Aperture), CadSnapKind.Insertion, 50, 50);
+            Snapped(
+                Snaps(CadSnapModes.All | CadSnapModes.Insertion).Snap(index, P(100, 300), Aperture),
+                CadSnapKind.Insertion,
+                50,
+                50
+            );
+
+            // INS returns none past the aperture and in empty clip interior far from the frame.
+            Assert.Equal(CadSnapKind.None, Snaps(CadSnapModes.Insertion).Snap(index, P(112, 300), Aperture).Kind);
+            Assert.Equal(CadSnapKind.None, Snaps(CadSnapModes.Insertion).Snap(index, P(50, 300), Aperture).Kind);
+
+            // Every other snap mode returns none on the hidden frame.
+            CadSnapModes nonIns =
+                CadSnapModes.All | CadSnapModes.Node | CadSnapModes.GeometricCenter | CadSnapModes.ApparentIntersection;
+            Assert.Equal(CadSnapKind.None, Snaps(CadSnapModes.Endpoint).Snap(index, P(100, 0), Aperture).Kind);
+            Assert.Equal(CadSnapKind.None, Snaps(CadSnapModes.Endpoint).Snap(index, P(100, 300), Aperture).Kind);
+            Assert.Equal(CadSnapKind.None, Snaps(CadSnapModes.Midpoint).Snap(index, P(100, 175), Aperture).Kind);
+            Assert.Equal(CadSnapKind.None, Snaps(CadSnapModes.Nearest).Snap(index, P(100, 300), Aperture).Kind);
+            Assert.Equal(CadSnapKind.None, Snaps(CadSnapModes.Intersection).Snap(index, P(100, 50), Aperture).Kind);
+            Assert.Equal(CadSnapKind.None, Snaps(CadSnapModes.Intersection).Snap(index, P(100, 220), Aperture).Kind);
+            Assert.Equal(
+                CadSnapKind.ExtendedApparentIntersection,
+                Snaps(CadSnapModes.ApparentIntersection).Snap(index, P(100, 220), Aperture).Kind
+            );
+            Assert.Equal(
+                CadSnapKind.None,
+                Snaps(CadSnapModes.ApparentIntersection).Snap(index, P(100, 300), Aperture).Kind
+            );
+            Assert.Equal(CadSnapKind.None, Snaps(CadSnapModes.GeometricCenter).Snap(index, P(50, 175), Aperture).Kind);
+            Assert.Equal(
+                CadSnapKind.None,
+                Snaps(CadSnapModes.Perpendicular).Snap(index, P(100, 300), Aperture, P(50, 300)).Kind
+            );
+            Assert.Equal(CadSnapKind.None, Snaps(nonIns).Snap(index, P(100, 300), Aperture, P(50, 300)).Kind);
+            Assert.Equal(CadSnapKind.None, Snaps(nonIns).Snap(index, P(100, 0), Aperture, P(50, 300)).Kind);
+
+            // Wholly hidden clipped block: INS snaps on its hidden frame, non-INS returns none.
+            Snapped(Snaps(CadSnapModes.Insertion).Snap(index, P(280, 50), Aperture), CadSnapKind.Insertion, 250, 50);
+            Assert.Equal(CadSnapKind.None, Snaps(CadSnapModes.Endpoint).Snap(index, P(280, 0), Aperture).Kind);
+            Assert.Equal(CadSnapKind.None, Snaps(CadSnapModes.Nearest).Snap(index, P(280, 50), Aperture).Kind);
+
+            // Inverted clipped block: INS snaps on its hidden frame, non-INS returns none.
+            Snapped(Snaps(CadSnapModes.Insertion).Snap(index, P(280, 250), Aperture), CadSnapKind.Insertion, 250, 250);
+            Assert.Equal(CadSnapKind.None, Snaps(CadSnapModes.Endpoint).Snap(index, P(280, 200), Aperture).Kind);
+            Assert.Equal(CadSnapKind.None, Snaps(CadSnapModes.Nearest).Snap(index, P(280, 250), Aperture).Kind);
+
+            // Viewport-frozen layer suppresses INS on the hidden frame just as on visible items.
+            ObjectSnap hiddenLayerSnap = Snaps(CadSnapModes.Insertion);
+            hiddenLayerSnap.HiddenLayers = new System.Collections.Generic.HashSet<string>(
+                System.StringComparer.OrdinalIgnoreCase
+            )
+            {
+                "0",
+            };
+            Assert.Equal(CadSnapKind.None, hiddenLayerSnap.Snap(index, P(100, 300), Aperture).Kind);
+
+            // Nested clipped block at XCLIPFRAME=0: outer hidden frame snaps INS; inner hidden frame outside the outer
+            // clip does not.
+            var nestedDb = new DxfDatabase("AC1027");
+            var innerBlock = new DxfBlockTableRecord { Name = "INNER", Origin = new GeoPoint3(0, 0, 0) };
+            nestedDb.BlockTable.Add(innerBlock);
+            innerBlock.AppendEntity(new DxfLine(new GeoPoint3(10, 10, 0), new GeoPoint3(20, 10, 0)));
+            var outerBlock = new DxfBlockTableRecord { Name = "OUTER", Origin = new GeoPoint3(15, 25, 0) };
+            nestedDb.BlockTable.Add(outerBlock);
+            var innerInsert = new DxfBlockReference(new GeoPoint3(0, 0, 0), innerBlock);
+            outerBlock.AppendEntity(innerInsert);
+            innerInsert.ClipTo(new[] { new GeoPoint2(0, 0), new GeoPoint2(80, 100) }, GeoTransform3.Identity);
+            var outerInsert = new DxfBlockReference(new GeoPoint3(15, 25, 0), outerBlock);
+            nestedDb.ModelSpace.AppendEntity(outerInsert);
+            CadDocument nestedDoc = CadDocument.From(nestedDb, "nested-hidden-frame-ins.dxf");
+            CadCommandSession nestedSession = Session(nestedDoc);
+            Run(
+                nestedSession,
+                "XCLIP",
+                new[] { outerInsert.Handle },
+                Enter,
+                "New boundary",
+                "Rectangular",
+                P(0, 0),
+                P(40, 100)
+            );
+            Run(nestedSession, "XCLIPFRAME", "0");
+            PickIndex nestedIndex = nestedDoc.GetPickIndex(nestedDoc.ModelSpace);
+
+            Snapped(
+                Snaps(CadSnapModes.Insertion).Snap(nestedIndex, P(40, 60), Aperture),
+                CadSnapKind.Insertion,
+                15,
+                25
+            );
+            Assert.Equal(CadSnapKind.None, Snaps(CadSnapModes.Insertion).Snap(nestedIndex, P(80, 60), Aperture).Kind);
         }
 
         [Fact]
