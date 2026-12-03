@@ -416,7 +416,7 @@ namespace OpenCAD2D.Wpf
         /// keeps for each handle where it has them, which finds the 5 lines of a list of 2 450 000 items without looking at
         /// the rest (0.1 ms, against 55); by one walk of the list where it has not, as making them first costs 3 times
         /// that walk (they are made once, by the canvas when it first draws an object selected or under the cursor), and where the objects are more than a
-        /// sixteenth of the list, as that walk is then the cheaper.
+        /// sixteenth of the list (<see cref="PickIndex.LookUpByHandle"/>), as that walk is then the cheaper, or the index is not of this list.
         /// </summary>
         private static IEnumerable<DisplayItem2> ItemsOf(
             CadDocument document,
@@ -428,7 +428,12 @@ namespace OpenCAD2D.Wpf
         {
             PickIndex index = document.PeekPickIndex(space);
 
-            if ((long)wanted.Count * 16 >= list.Count || index == null || !index.HasHandlePlaces)
+            if (
+                !PickIndex.LookUpByHandle(wanted.Count, list.Count)
+                || index == null
+                || !ReferenceEquals(index.List, list)
+                || !index.HasHandlePlaces
+            )
             {
                 foreach (DisplayItem2 item in list.Items)
                 {
