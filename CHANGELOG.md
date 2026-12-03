@@ -4,7 +4,7 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
-- **CHANGED.** Picking where two or more large objects overlap (such as external references or big blocks) is faster on the first pick after opening or editing a drawing: `PickIndex.Pick` now reads each handle's first and last item place directly from whole display-list runs instead of building `ByHandle()` across every item, cutting the first overlapping pick across two 200 000-item entities (400 000 items) from ~11 ms to ~2.7 ms without allocating per-handle index lists; the pick order is identical with `SORTENTS` on and off.
+- **CHANGED.** Picking where two large objects overlap (external references, big blocks) is faster on the first pick after opening or editing a drawing: across two objects of 200 000 items each, from about 8.6 ms to about 2.6 ms. Which object is picked first is unchanged, with `SORTENTS` on and off.
 
 - **FIXED.** A PNG whose first chunk claims a length that, added to its offset, passes `int.MaxValue` (such as 2 147 483 627 bytes in a file of a few dozen bytes) no longer throws `IndexOutOfRangeException` (a crash dialog on the Image tab) from the size and resolution read: the walk through the chunks stops at a chunk that runs past the end of the file, and the size from the header is given.
 

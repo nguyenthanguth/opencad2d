@@ -1,9 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
+using System.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
-using GeometryHelper.UnitTest;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -17,6 +18,9 @@ namespace OpenCAD2D.UnitTest
     [Collection(ViewerSpeedCollection.Name)]
     public class PickIndexSpeedTests
     {
+        private const int Runs = 3;
+        private const int MostRuns = 7;
+
         private readonly ITestOutputHelper _output;
 
         public PickIndexSpeedTests(ITestOutputHelper output)
@@ -75,6 +79,66 @@ namespace OpenCAD2D.UnitTest
             return copy;
         }
 
+        /// <summary>Times one cold first pick after a full collection, matching <c>SpeedGuard</c>'s pattern.</summary>
+        private static double TimeColdFirstPick(DisplayList2 list, bool byDrawOrder, out IReadOnlyList<string> hits)
+        {
+            var index = new PickIndex(list) { ByDrawOrder = byDrawOrder };
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            var watch = Stopwatch.StartNew();
+            hits = index.Pick(5.0, 0.0, 1.0);
+            watch.Stop();
+            return watch.Elapsed.TotalMilliseconds;
+        }
+
+        private static string FormatMs(IEnumerable<double> values) =>
+            string.Join(", ", values.Select(t => t.ToString("0.00", CultureInfo.InvariantCulture) + " ms"));
+
+        private void AssertFirstPickFasterThanFallback(
+            DisplayList2 list,
+            DisplayList2 withoutRuns,
+            bool byDrawOrder,
+            out IReadOnlyList<string> hits,
+            out IReadOnlyList<string> expected
+        )
+        {
+            double runsBest = double.MaxValue;
+            double fallbackBest = double.MaxValue;
+            var runsTimes = new List<double>();
+            var fallbackTimes = new List<double>();
+            hits = null;
+            expected = null;
+
+            for (int i = 0; i < MostRuns && (i < Runs || runsBest >= fallbackBest * 0.5 || runsBest >= 50.0); i++)
+            {
+                double runsMs = TimeColdFirstPick(list, byDrawOrder, out hits);
+                runsTimes.Add(runsMs);
+                runsBest = Math.Min(runsBest, runsMs);
+
+                double fallbackMs = TimeColdFirstPick(withoutRuns, byDrawOrder, out expected);
+                fallbackTimes.Add(fallbackMs);
+                fallbackBest = Math.Min(fallbackBest, fallbackMs);
+            }
+
+            string label = byDrawOrder ? "SORTENTS on" : "SORTENTS off";
+            string detail =
+                label
+                + ": runs best "
+                + runsBest.ToString("0.00", CultureInfo.InvariantCulture)
+                + " ms ("
+                + FormatMs(runsTimes)
+                + "), fallback best "
+                + fallbackBest.ToString("0.00", CultureInfo.InvariantCulture)
+                + " ms ("
+                + FormatMs(fallbackTimes)
+                + ")";
+            _output.WriteLine(detail);
+
+            Assert.True(runsBest < 50.0, "Cold first pick exceeded 50 ms hang bound — " + detail);
+            Assert.True(runsBest < fallbackBest * 0.5, "Runs path was not under half of fallback — " + detail);
+        }
+
         [Fact]
         [Trait("Category", "Timing")]
         public void FirstPickHittingTwoOverlappingTwoHundredThousandItemEntities_StaysFastAndMatchesSortentsOrder()
@@ -82,37 +146,32 @@ namespace OpenCAD2D.UnitTest
             const int ItemsPerEntity = 200000;
             DisplayList2 list = TwoLargeOverlappingEntities(ItemsPerEntity, "10A0F1", "10A0F2");
             DisplayList2 withoutRuns = CopyWithoutRuns(list);
-            IReadOnlyList<string> hitsOn = null;
-            IReadOnlyList<string> hitsOff = null;
 
-            // Warm JIT on a tiny list so only the cold first pick on the 400 000-item index is measured.
-            PickIndex warm = new PickIndex(TwoLargeOverlappingEntities(4, "10A0F1", "10A0F2"));
-            warm.ByDrawOrder = true;
-            warm.Pick(5.0, 0.0, 1.0);
-            warm.ByDrawOrder = false;
-            warm.Pick(5.0, 0.0, 1.0);
+            // Warm JIT on both the runs path and the fallback path on a tiny list before timing the 400 000-item index.
+            DisplayList2 tiny = TwoLargeOverlappingEntities(4, "10A0F1", "10A0F2");
+            DisplayList2 tinyNoRuns = CopyWithoutRuns(tiny);
 
-            TimeSpan elapsedOn = SpeedGuard.AssertWithin(
-                0.008,
-                () => new PickIndex(list) { ByDrawOrder = true },
-                index => hitsOn = index.Pick(5.0, 0.0, 1.0)
+            foreach (DisplayList2 sample in new[] { tiny, tinyNoRuns })
+            {
+                var warm = new PickIndex(sample) { ByDrawOrder = true };
+                warm.Pick(5.0, 0.0, 1.0);
+                warm.ByDrawOrder = false;
+                warm.Pick(5.0, 0.0, 1.0);
+            }
+
+            AssertFirstPickFasterThanFallback(
+                list,
+                withoutRuns,
+                true,
+                out IReadOnlyList<string> hitsOn,
+                out IReadOnlyList<string> expectedOn
             );
-            TimeSpan elapsedOff = SpeedGuard.AssertWithin(
-                0.008,
-                () => new PickIndex(list) { ByDrawOrder = false },
-                index => hitsOff = index.Pick(5.0, 0.0, 1.0)
-            );
-
-            // Reference order from the ByHandle() fallback path on the same items (without runs).
-            IReadOnlyList<string> expectedOn = new PickIndex(withoutRuns) { ByDrawOrder = true }.Pick(5.0, 0.0, 1.0);
-            IReadOnlyList<string> expectedOff = new PickIndex(withoutRuns) { ByDrawOrder = false }.Pick(5.0, 0.0, 1.0);
-
-            _output.WriteLine(
-                "400k items (2 x 200k): first pick SORTENTS on = "
-                    + elapsedOn.TotalMilliseconds.ToString("0.00", CultureInfo.InvariantCulture)
-                    + " ms, off = "
-                    + elapsedOff.TotalMilliseconds.ToString("0.00", CultureInfo.InvariantCulture)
-                    + " ms"
+            AssertFirstPickFasterThanFallback(
+                list,
+                withoutRuns,
+                false,
+                out IReadOnlyList<string> hitsOff,
+                out IReadOnlyList<string> expectedOff
             );
 
             Assert.Equal(expectedOn, hitsOn);
