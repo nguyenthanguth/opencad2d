@@ -268,7 +268,7 @@ namespace OpenCAD2D
                 return;
             }
 
-            _suspended.Push(new Suspended(this) { ForLisp = true });
+            _suspended.Push(new Suspended(this, saveGathering: true) { ForLisp = true });
             Clear();
             Current = command;
             _context = new CadCommandContext(this, command, Array.Empty<string>());

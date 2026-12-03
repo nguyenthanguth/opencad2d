@@ -1510,8 +1510,9 @@ class Drawing:
         self._backend.delete_view(name)
 
     def select_all(self) -> list[Entity]:
-        """Take every object of the space the drawing works in, as the All option of "Select objects:" does, as copies in the
-        order the space lists them. The objects ``select`` selected stay selected; narrow by layer or type with ``entities``.
+        """Take every object of the space the drawing works in, frozen and locked layers included, with the first viewport of
+        a layout left out (unlike the All option of "Select objects:", which leaves frozen layers out), as copies in the order
+        the space lists them. The objects ``select`` selected stay selected; narrow by layer or type with ``entities``.
 
         Example:
             [e.dxf_type for e in drawing.select_all()]   # ['LINE', 'CIRCLE'] for a line and a circle
