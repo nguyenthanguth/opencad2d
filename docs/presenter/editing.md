@@ -80,7 +80,7 @@ with a large one to undo to reads both, as before). The readings run at below-no
 0.01 s, and a redo reads its drawing when it is asked, 1.2 to 4 s on that drawing. The state kept for each step is packed one at
 a time in the whole process, on a quarter of the processors (one at least) at below-normal priority, and saved into the buffer an
 earlier state was packed from where the drawing still fits it (and is not more than twice as long as it, plus 64 KB), not a new
-one of 801 MB; the array is let go of 30 s after the last state was packed, so an idle document does not hold it. A plain `add_line`
+one of 801 MB; the array is let go of 30 s after the last state was packed, so an idle document does not hold it; a closed document lets go of it at once. A plain `add_line`
 on the drawing allocated 1.9 to 3.7 GB in the benchmark runs before these changes and allocates 2.9 GB in the runs after them; the
 reused buffer is 0.8 GB of that, measured in a run with no undo read-ahead, where an edit allocated 1.0 GB with a new buffer and
 0.22 GB with the one reused. Ten `add_line` in a row on the drawing, on the same build with and without the one-at-a-time rule,
