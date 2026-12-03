@@ -211,7 +211,7 @@ namespace OpenCAD2D.Lisp
             return records;
         }
 
-        private static string NameOfRecord(DxfItem item)
+        internal static string NameOfRecord(DxfItem item)
         {
             foreach (DxfTypedValue group in item.Groups)
             {

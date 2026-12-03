@@ -274,5 +274,64 @@ namespace OpenCAD2D.UnitTest
             Assert.False(region.Contains(530, 10));
             Assert.True(region.Contains(510, 10));
         }
+
+        /// <summary>
+        /// A block NZ of origin (1000, 500) holding a line from its origin to (1100, 600), inserted at (5000, 2000) and clipped as
+        /// AutoCAD 2021 clips it (probe): the world (5020, 2020) to (5080, 2080), the inverse of the whole placing, the shift by
+        /// -4000 and -1500, in the filter. The drawing is written and read back with those two numbers put in, so that the
+        /// clip is AutoCAD's whatever the writer of the library does.
+        /// </summary>
+        private static CadDocument WithAutoCadsClip(out string handle)
+        {
+            var database = new DxfDatabase("AC1027");
+            var block = new DxfBlockTableRecord { Name = "NZ", Origin = new GeoPoint3(1000, 500, 0) };
+            database.BlockTable.Add(block);
+            block.AppendEntity(new DxfLine(new GeoPoint3(1000, 500, 0), new GeoPoint3(1100, 600, 0)));
+            var insert = new DxfBlockReference(new GeoPoint3(5000, 2000, 0), block);
+            database.ModelSpace.AppendEntity(insert);
+            insert.ClipTo(new[] { new GeoPoint2(5020, 2020), new GeoPoint2(5080, 2080) }, GeoTransform3.Identity);
+            string[] lines = database.ToText().Replace("\r\n", "\n").Split('\n');
+            int matrices = 0;
+            bool inFilter = false;
+
+            for (int i = 0; i + 1 < lines.Length; i += 2)
+            {
+                inFilter |= lines[i].Trim() == "100" && lines[i + 1].Trim() == "AcDbSpatialFilter";
+
+                if (inFilter && lines[i].Trim() == "40")
+                {
+                    // The fourth and eighth numbers of the first matrix are the shift of the inverse of the placing.
+                    lines[i + 1] =
+                        matrices == 3 ? "-4000"
+                        : matrices == 7 ? "-1500"
+                        : lines[i + 1];
+                    matrices++;
+                }
+            }
+
+            Assert.Equal(24, matrices);
+            DxfDatabase read = DxfDatabase.Parse(string.Join("\n", lines));
+            handle = read.ModelSpace.OfType<DxfBlockReference>().Single().Handle;
+            return CadDocument.From(read, "nz.dxf");
+        }
+
+        [Fact]
+        public void AClipAutoCadMadeOnABlockWithAnOrigin_IsShownWhereAutoCadDrawsIt()
+        {
+            CadDocument document = WithAutoCadsClip(out string handle);
+
+            DisplayItem2 line = Assert.Single(Drawn(document, handle), i => !i.IsClipFrame);
+
+            // The line runs from (5000, 2000) to (5100, 2100) in the world; the clip shows its middle, 5020 to 5080.
+            DisplayClipRegion region = line.BlockClip;
+            Assert.Equal(5020.0, region.Bounds.MinX, 6);
+            Assert.Equal(2020.0, region.Bounds.MinY, 6);
+            Assert.Equal(5080.0, region.Bounds.MaxX, 6);
+            Assert.Equal(2080.0, region.Bounds.MaxY, 6);
+            PickIndex index = document.GetPickIndex(document.ModelSpace);
+            Assert.Contains(handle, index.Pick(5050, 2050, 1.0));
+            Assert.DoesNotContain(handle, index.Pick(5010, 2010, 1.0));
+            Assert.DoesNotContain(handle, index.Pick(5090, 2090, 1.0));
+        }
     }
 }

@@ -527,7 +527,7 @@ A point typed at "Select objects:" picks as a click does, written after the prom
 While MOVE, COPY, ROTATE, SCALE or MIRROR waits for its second point, a copy of the objects follows the cursor, each in
 its own colour, as AutoCAD 2021 drags them, with a rubber band dashed amber from the base point, and no square marks the
 base point, as none of AutoCAD's prompts marks one; an XLINE or a RAY among
-them is drawn across the view as the canvas draws it, moved, turned, scaled or mirrored with the rest. A text is dragged
+them is drawn across the view as the canvas draws it, moved, turned, scaled or mirrored with the rest. An object of a clipped block (XCLIP) is dragged without the items its clip leaves out entirely, as the canvas draws none of them; an item the clip cuts through is dragged whole. A text is dragged
 as its words and not its box: a TEXT or an attribute in a SHX font as its strokes, one in a TrueType font as its filled
 letters, and an MTEXT, a dimension's words and the text of a table cell the same, each run in its own colour (an MTEXT of
 `AB{\C1;CD}` drags AB in its own colour and CD in red). The strokes are those of the display list and the letters are laid

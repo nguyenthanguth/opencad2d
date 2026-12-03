@@ -698,7 +698,11 @@ A block reference or external reference clipped by XCLIP is drawn inside its bou
 units (`Ring`, `Outline`), within the region of the clipped block the reference stands in (`Parent`), with the box of
 what is shown (`Bounds`) and `Contains`, `Reaches` (inside, or within a distance, as a pick asks) and `Meets` (a box, as a
 crossing asks) answering for a point or a box. The box of the display list is the box of what is shown, and the canvas, a
-plot and the images written clip every item to its region. The frame of the boundary is a closed chain of its own
+plot and the images written clip every item to its region, an item too small to see (under half a pixel, drawn as one dot) as
+the others: its dot is left out where its middle is outside the region, and an item whose region's box lies off the view is not
+visited. The boundary is read from the block's own coordinates, the origin of the block included, as AutoCAD 2021 keeps it: a
+block of origin (1000, 500) inserted at (5000, 2000) and clipped to the world (5020, 2020) to (5080, 2080) has the region
+(5020, 2020) to (5080, 2080), whatever the origin. The frame of the boundary is a closed chain of its own
 (`IsClipFrame`, left out of a plot where XCLIPFRAME is 2, `IsNotPlotted`) that no clip touches. A [`PickIndex`](xref:OpenCAD2D.PickIndex)
 finds a clipped item only where its region does, a window takes the reference by the box of what is shown, and a crossing and
 the aperture of a snap meet only the part inside. Each cell of a MINSERT is clipped by its own place, and a clip that is

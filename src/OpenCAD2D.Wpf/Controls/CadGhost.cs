@@ -441,21 +441,9 @@ namespace OpenCAD2D.Wpf
                 yield break;
             }
 
-            var places = new List<int>();
-
-            foreach (string handle in handles)
+            foreach (int place in index.IndicesOfHandles(handles))
             {
-                places.AddRange(index.IndicesOf(handle));
-            }
-
-            places.Sort();
-
-            for (int k = 0; k < places.Count; k++)
-            {
-                if (k == 0 || places[k] != places[k - 1])
-                {
-                    yield return list.Items[places[k]];
-                }
+                yield return list.Items[place];
             }
         }
 

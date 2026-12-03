@@ -22,11 +22,15 @@ namespace OpenCAD2D.UnitTest
             new CadUcs(new GeoPoint3(0, 0, 0), GeoVector3.XAxis, new GeoVector3(0.0, Cos30, 0.5))
         );
 
-        /// <summary>The block GHP the caller fills, inserted at the origin and clipped to the rectangle (-50, -40) to (250, 40) of the tilted system.</summary>
-        private static CadDocument Clipped(Action<DxfBlockTableRecord> fill, out string handle)
+        /// <summary>The block GHP the caller fills, its origin as given (the world's by default), inserted at the origin and clipped to the rectangle (-50, -40) to (250, 40) of the tilted system.</summary>
+        private static CadDocument Clipped(
+            Action<DxfBlockTableRecord> fill,
+            out string handle,
+            GeoPoint3 origin = default
+        )
         {
             var database = new DxfDatabase("AC1027");
-            var block = new DxfBlockTableRecord { Name = "GHP" };
+            var block = new DxfBlockTableRecord { Name = "GHP", Origin = origin };
             database.BlockTable.Add(block);
             fill(block);
             var insert = new DxfBlockReference(new GeoPoint3(0, 0, 0), block);
@@ -67,6 +71,25 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(-100 + 200 * (40 - start) / slope, boxes[0].MaxY, 3);
             Assert.Equal(-54.1, boxes[0].MinY, 1);
             Assert.Equal(24.6, boxes[0].MaxY, 1);
+        }
+
+        [Fact]
+        public void ALineRisingAsItGoes_OnABlockWithAnOrigin_IsCutWhereItLeavesThePrism()
+        {
+            // The line of the first test, put in a block whose origin is (100, 50, 0): the same line in the world, so the same
+            // cut, whatever the origin; its y runs from -54.1 to 24.6.
+            CadDocument document = Clipped(
+                block => block.AppendEntity(new DxfLine(new GeoPoint3(150, -50, 0), new GeoPoint3(150, 150, 60))),
+                out string handle,
+                new GeoPoint3(100, 50, 0)
+            );
+
+            List<DisplayBox> boxes = Drawn(document, handle);
+
+            Assert.Single(boxes);
+            Assert.Equal(-54.1, boxes[0].MinY, 1);
+            Assert.Equal(24.6, boxes[0].MaxY, 1);
+            Assert.Equal(50.0, boxes[0].MinX, 3);
         }
 
         [Fact]
