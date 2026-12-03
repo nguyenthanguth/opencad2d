@@ -282,7 +282,8 @@ namespace OpenCAD2D
         /// <summary>
         /// Gets the path to write for a file, as AutoCAD's Path type writes it: Full the full path; None the file's name; Relative
         /// the way from the drawing's folder, <c>.\grid.dxf</c> beside it and <c>..\xref\grid.dxf</c> up one, the full path
-        /// where the drawing has no folder yet (it is not saved) or the file is on another drive.
+        /// where the drawing has no folder yet (it is not saved) or the file is on another drive, server or share
+        /// (<c>\\serverB\share\x.dwg</c> from a drawing on <c>\\serverA\share</c> stays as it is).
         /// </summary>
         /// <param name="fullPath">The full path of the file.</param>
         /// <param name="type">How the path is to be written.</param>
@@ -309,7 +310,8 @@ namespace OpenCAD2D
             string[] from = Path.GetFullPath(drawingFolder).TrimEnd('\\', '/').Split('\\', '/');
             string[] to = Path.GetFullPath(fullPath).Split('\\', '/');
 
-            if (!string.Equals(from[0], to[0], StringComparison.OrdinalIgnoreCase))
+            // The root is the drive (D:\) or the server and share (\\server\share): a path is only relative within one.
+            if (!CadPaths.SameRoot(Path.GetFullPath(drawingFolder), Path.GetFullPath(fullPath)))
             {
                 return fullPath;
             }

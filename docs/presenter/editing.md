@@ -2639,7 +2639,8 @@ AcXRefLayerPropertyOverride, 1071 0`; each flagged 48 (dependent, resolved), and
 written. Its own attachments are followed, its overlays not. The file is looked for as AutoCAD looks: the path saved, from
 the folder of the drawing that names it, then the file's name there, in the drawing's folder and in the support folders.
 A grid of 1 000 by 1 attached at (100, 200) from `D:\Plans\xref\grid.dxf` into `D:\Plans\plans\host.dxf` is saved as
-`..\xref\grid.dxf` (Relative path; Full path until the drawing is saved), draws its line from (100, 200) to (1 100, 200),
+`..\xref\grid.dxf` (Relative path; Full path until the drawing is saved, and for a file on another drive, server or share: from
+`\\serverA\share\plans` a grid on `\\serverB\share` or on `\\serverA\other` keeps its full path, as AutoCAD writes it), draws its line from (100, 200) to (1 100, 200),
 and picks as the INSERT. [`document.Xrefs`](xref:OpenCAD2D.CadXrefManager) lists each reference and image
 with its status: Loaded, Unloaded, Not Found, Unresolved, Unreferenced, or Needs Reloading once its file changed on disk.
 Each reference the drawing places is followed by those its drawing attaches, nested, its overlays left out as AutoCAD

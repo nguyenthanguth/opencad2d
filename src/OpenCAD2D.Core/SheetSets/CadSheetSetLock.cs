@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Text;
+using OpenCAD2D.Lisp;
 using IoPath = System.IO.Path;
 
 namespace OpenCAD2D.SheetSets
@@ -12,15 +13,21 @@ namespace OpenCAD2D.SheetSets
     /// <c>Machine=INUYASHA-MEV</c> and an empty line. A set whose lock is another user's opens read-only, with the lock's
     /// words as the tooltip of the palette's lock icon ("Locked for Edit by InuYasha"). A lock of this user on this machine is
     /// taken as one's own, so that a lock left by a program that was killed does not shut its user out.
+    /// A name with letters outside ASCII ("Thắng") is written as UTF-8 and read back as UTF-8, or as the system's ANSI page
+    /// where the bytes are not UTF-8; a lock an older version wrote with "?" for those letters ("Th?ng") is still its
+    /// user's own.
     /// </summary>
     public sealed class CadSheetSetLock
     {
         private const string Head = "[UserInfo]";
 
-        private CadSheetSetLock(string userName, string machine)
+        private readonly bool _asciiFile;
+
+        private CadSheetSetLock(string userName, string machine, bool asciiFile)
         {
             UserName = userName;
             Machine = machine;
+            _asciiFile = asciiFile;
         }
 
         /// <summary>Gets the user who holds the lock (<c>UserName</c>).</summary>
@@ -30,9 +37,45 @@ namespace OpenCAD2D.SheetSets
         public string Machine { get; }
 
         /// <summary>Gets whether the lock is this user's on this machine, the letter case of the names ignored.</summary>
-        public bool IsMine =>
-            string.Equals(UserName, Environment.UserName, StringComparison.OrdinalIgnoreCase)
-            && string.Equals(Machine, Environment.MachineName, StringComparison.OrdinalIgnoreCase);
+        public bool IsMine => IsOf(Environment.UserName, Environment.MachineName);
+
+        // The names are compared in normalization form C, so a letter stored as a base and its marks (what a lock written in the
+        // Vietnamese ANSI page can hold) is the composed one. A lock an older version wrote in ASCII has "?" for each letter it
+        // could not write, "Th?ng" for "Th\u1EAFng": where the whole file is ASCII and the name has a "?" in it, it is still its
+        // user's own. The machine is compared whole.
+        internal bool IsOf(string user, string machine) =>
+            string.Equals(Fold(Machine), Fold(machine), StringComparison.OrdinalIgnoreCase)
+            && (
+                string.Equals(Fold(UserName), Fold(user), StringComparison.OrdinalIgnoreCase)
+                || (
+                    _asciiFile
+                    && UserName.IndexOf('?') >= 0
+                    && string.Equals(
+                        UserName,
+                        Encoding.ASCII.GetString(Encoding.ASCII.GetBytes(Fold(user))),
+                        StringComparison.OrdinalIgnoreCase
+                    )
+                )
+            );
+
+        private static string Fold(string name)
+        {
+            try
+            {
+                return name.Normalize(NormalizationForm.FormC);
+            }
+            catch (ArgumentException)
+            {
+                // A string with a lone surrogate has no normal form: it is compared as it is.
+                return name;
+            }
+        }
+
+        // UTF-8 without a mark: the same bytes as ASCII for an ASCII name, and a name with other letters comes back whole.
+        internal static byte[] Bytes(string user, string machine) =>
+            new UTF8Encoding(false).GetBytes(
+                Head + "\r\r\nUserName=" + user + "\r\r\nMachine=" + machine + "\r\r\n\r\n"
+            );
 
         /// <summary>
         /// Gets the words that say who holds the lock, as the lock icon's tooltip shows them: "Locked for Edit by InuYasha on
@@ -65,7 +108,22 @@ namespace OpenCAD2D.SheetSets
                 string user = string.Empty;
                 string machine = string.Empty;
 
-                foreach (string line in File.ReadAllText(file).Split('\r', '\n'))
+                byte[] bytes = File.ReadAllBytes(file);
+                Encoding encoding = LispTextEncoding.Detect(bytes, out int skip);
+
+                string text;
+
+                try
+                {
+                    text = encoding.GetString(bytes, skip, bytes.Length - skip);
+                }
+                catch (DecoderFallbackException)
+                {
+                    // A byte mark with a bad byte after it: the bad byte is replaced, as for a file with no mark.
+                    text = Encoding.UTF8.GetString(bytes, skip, bytes.Length - skip);
+                }
+
+                foreach (string line in text.Split('\r', '\n'))
                 {
                     if (line.StartsWith("UserName=", StringComparison.OrdinalIgnoreCase))
                     {
@@ -79,7 +137,8 @@ namespace OpenCAD2D.SheetSets
 
                 return new CadSheetSetLock(
                     user.Length == 0 ? "an unknown user" : user,
-                    machine.Length == 0 ? "an unknown machine" : machine
+                    machine.Length == 0 ? "an unknown machine" : machine,
+                    Array.TrueForAll(bytes, x => x < 0x80)
                 );
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
@@ -97,17 +156,7 @@ namespace OpenCAD2D.SheetSets
         /// <exception cref="IOException">Thrown when the lock file cannot be written.</exception>
         /// <exception cref="UnauthorizedAccessException">Thrown when the folder may not be written to.</exception>
         public static void Take(string dst) =>
-            File.WriteAllBytes(
-                PathOf(dst),
-                Encoding.ASCII.GetBytes(
-                    Head
-                        + "\r\r\nUserName="
-                        + Environment.UserName
-                        + "\r\r\nMachine="
-                        + Environment.MachineName
-                        + "\r\r\n\r\n"
-                )
-            );
+            File.WriteAllBytes(PathOf(dst), Bytes(Environment.UserName, Environment.MachineName));
 
         /// <summary>Lets go of the lock of a sheet set data file: deletes the lock file where it is this user's on this machine.</summary>
         /// <param name="dst">The path of the .dst.</param>
