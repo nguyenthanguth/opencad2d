@@ -4,9 +4,9 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
-- **FIXED.** MCP: `set_properties` with a blank `linetype` (`"   "`) together with `lineweight`, `linetype_scale` or `transparency` is now refused (`The drawing has no linetype "".`) instead of setting the linetype to `ByLayer`.
+- **FIXED.** MCP: `set_properties` with a blank or unknown `linetype` (`"   "`, `"NOPE"`) is now refused (`The drawing has no linetype ...`) in both file mode and attached mode (`RemoteBackend.SetProperties` and `SetPropertyRows` with `lineweight`, `linetype_scale` or `transparency`), instead of setting `ByLayer` or committing an invalid name.
 
-- **FIXED.** MCP: the tool descriptions of `open_drawing` and `new_drawing` now explain that when attached to a running OpenCAD2D they open a new tab and `discard` is not used.
+- **FIXED.** MCP: the tool descriptions of `open_drawing` and `new_drawing` now explain that when attached to a running OpenCAD2D, `open_drawing` opens in a new tab or the tab that already has the file, `new_drawing` opens a new tab, and `discard` is not used.
 
 - **FIXED.** MCP: `set_draw_order` with `above` or `under` now compares `reference` against `handles` ignoring case, so a reference differing only in hex case is refused instead of failing `DRAWORDER` silently.
 

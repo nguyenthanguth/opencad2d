@@ -206,12 +206,13 @@ namespace OpenCAD2D.Mcp
 
             if (!string.IsNullOrEmpty(linetype))
             {
-                if (string.IsNullOrWhiteSpace(linetype))
-                {
-                    throw new ArgumentException("The drawing has no linetype \"\".");
-                }
-
-                rows.Add(new[] { "Linetype", LinetypeRow(linetype.Trim()) });
+                rows.Add(
+                    new[]
+                    {
+                        "Linetype",
+                        string.IsNullOrWhiteSpace(linetype) ? string.Empty : LinetypeRow(linetype.Trim()),
+                    }
+                );
             }
 
             if (linetypeScale.HasValue)
@@ -245,24 +246,33 @@ namespace OpenCAD2D.Mcp
             }
 
             IDrawingEditing editing = Editing(drawing);
-            editing.Group(() =>
-            {
-                if (rows.Count > 0)
-                {
-                    editing.Make(
-                        "set_rows",
-                        new CadMakeArgs().Set("handles", handles.ToArray()).Set("rows", rows.ToArray())
-                    );
-                }
+            void ApplyRows() =>
+                editing.Make(
+                    "set_rows",
+                    new CadMakeArgs().Set("handles", handles.ToArray()).Set("rows", rows.ToArray())
+                );
+            void ApplyTransparency() =>
+                editing.Make(
+                    "set_transparency",
+                    new CadMakeArgs().Set("handles", handles.ToArray()).Set("percent", (double)transparency.Value)
+                );
 
-                if (transparency.HasValue)
+            if (rows.Count > 0 && transparency.HasValue)
+            {
+                editing.Group(() =>
                 {
-                    editing.Make(
-                        "set_transparency",
-                        new CadMakeArgs().Set("handles", handles.ToArray()).Set("percent", (double)transparency.Value)
-                    );
-                }
-            });
+                    ApplyRows();
+                    ApplyTransparency();
+                });
+            }
+            else if (rows.Count > 0)
+            {
+                ApplyRows();
+            }
+            else if (transparency.HasValue)
+            {
+                ApplyTransparency();
+            }
         }
 
         private static string LinetypeRow(string linetype) =>

@@ -456,7 +456,25 @@ namespace OpenCAD2D.Mcp
 
         public void SetProperties(IReadOnlyList<string> handles, string layer, int? color, string linetype)
         {
-            foreach (DxfEntity entity in Found(handles))
+            List<DxfEntity> entities = Found(handles);
+            string resolvedLinetype = null;
+
+            if (!string.IsNullOrEmpty(linetype))
+            {
+                string trimmed = linetype.Trim();
+                resolvedLinetype =
+                    trimmed.Length == 0
+                        ? null
+                        : Linetypes()
+                            .FirstOrDefault(l => string.Equals(l, trimmed, StringComparison.OrdinalIgnoreCase));
+
+                if (resolvedLinetype == null)
+                {
+                    throw new ArgumentException("The drawing has no linetype \"" + trimmed + "\".");
+                }
+            }
+
+            foreach (DxfEntity entity in entities)
             {
                 if (!string.IsNullOrEmpty(layer))
                 {
@@ -468,9 +486,9 @@ namespace OpenCAD2D.Mcp
                     entity.ColorIndex = color.Value;
                 }
 
-                if (!string.IsNullOrEmpty(linetype))
+                if (resolvedLinetype != null)
                 {
-                    entity.Linetype = linetype;
+                    entity.Linetype = resolvedLinetype;
                 }
 
                 Document.Modify(entity);

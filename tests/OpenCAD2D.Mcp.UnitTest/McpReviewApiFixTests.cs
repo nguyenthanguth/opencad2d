@@ -35,7 +35,7 @@ namespace OpenCAD2D.Mcp.UnitTest
                 ("lineweight", 25)
             );
 
-            Assert.Contains("linetype", error, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("no linetype \"\"", error);
 
             JsonNode entity = await bench.Call("get_entity", ("handle", line));
             Assert.Equal("ByBlock", (string)entity["linetype"]);
@@ -47,6 +47,37 @@ namespace OpenCAD2D.Mcp.UnitTest
                 ("layer", " 0 ")
             );
             Assert.Contains("no layer  0 ", outerSpaceLayerError);
+
+            string outerSpaceLayerRowsError = await bench.Fail(
+                "set_properties",
+                ("handles", new[] { line }),
+                ("layer", " 0 "),
+                ("lineweight", 25)
+            );
+            Assert.Contains("no layer  0 ", outerSpaceLayerRowsError);
+        }
+
+        [Theory]
+        [MemberData(nameof(Modes))]
+        public async Task Set_properties_plain_path_refuses_blank_and_unknown_linetype_and_keeps_linetype(string mode)
+        {
+            await using Bench bench = await Bench.Start(mode);
+            string line = await bench.Add(
+                "add_line",
+                ("start", new[] { 0.0, 0.0 }),
+                ("end", new[] { 10.0, 0.0 }),
+                ("linetype", "ByBlock")
+            );
+
+            string blankError = await bench.Fail("set_properties", ("handles", new[] { line }), ("linetype", "   "));
+            Assert.Contains("no linetype \"\"", blankError);
+
+            string unknownError = await bench.Fail("set_properties", ("handles", new[] { line }), ("linetype", "NOPE"));
+            Assert.Contains("no linetype", unknownError, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("NOPE", unknownError);
+
+            JsonNode entity = await bench.Call("get_entity", ("handle", line));
+            Assert.Equal("ByBlock", (string)entity["linetype"]);
         }
 
         [Fact]
@@ -58,8 +89,10 @@ namespace OpenCAD2D.Mcp.UnitTest
             string openDescription = tools["open_drawing"].Description;
             string newDescription = tools["new_drawing"].Description;
 
-            Assert.Contains("new tab", openDescription, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("In file mode", openDescription);
+            Assert.Contains("tab that already has it", openDescription);
             Assert.Contains("discard", openDescription, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("In file mode", newDescription);
             Assert.Contains("new tab", newDescription, StringComparison.OrdinalIgnoreCase);
             Assert.Contains("discard", newDescription, StringComparison.OrdinalIgnoreCase);
         }
