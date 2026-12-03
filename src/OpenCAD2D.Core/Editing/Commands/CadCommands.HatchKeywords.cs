@@ -104,12 +104,7 @@ namespace OpenCAD2D
 
                 // The way the shape leaves each point, which an arc segment drawn next starts along: east at the first point, or the
                 // way the line, arc or polyline drawn last left its end, as AutoCAD 2021 starts a first arc segment along it.
-                var tangents = new List<GeoVector2>
-                {
-                    c.Remembered("draw.last", 0.0) == 0.0
-                        ? new GeoVector2(1.0, 0.0)
-                        : new GeoVector2(c.Remembered("draw.last.dx", 1.0), c.Remembered("draw.last.dy", 0.0)),
-                };
+                var tangents = new List<GeoVector2> { c.Session.LastSegment ?? new GeoVector2(1.0, 0.0) };
                 bool closed = false;
                 bool arcs = false;
 
@@ -190,6 +185,9 @@ namespace OpenCAD2D
                         bulges.RemoveAt(bulges.Count - 1);
                         bulges[bulges.Count - 1] = 0.0;
                         arcs = false;
+
+                        // The vertex left last is the last point again, so that a relative point goes on from it.
+                        c.Session.LastPoint = points[points.Count - 1];
                         continue;
                     }
 
@@ -210,7 +208,11 @@ namespace OpenCAD2D
                         // The arc that leaves along the way the shape came and ends at the point; Ctrl held takes the other way.
                         if (arcs)
                         {
-                            sweep = SweepLeaving(c.Input.Control ? along * -1.0 : along, next - last);
+                            sweep = SweepLeaving(
+                                c.Session.Tolerance,
+                                c.Input.Control ? along * -1.0 : along,
+                                next - last
+                            );
                         }
                     }
                     else if (!arcs && c.Input.Is("Length"))
@@ -248,8 +250,14 @@ namespace OpenCAD2D
 
                     GeoVector2 span = next - last;
 
-                    // An arc segment ending where the shape leaves its last point, or at it, is no arc: AutoCAD says "*Invalid*". A
-                    // line segment of no length is kept, as AutoCAD keeps it.
+                    if (arcs && NoArc(c, sweep))
+                    {
+                        continue;
+                    }
+
+                    // An arc segment ending straight back along the way the shape came is no arc (said above), nor is one ending where
+                    // the shape leaves its last point or at it: AutoCAD says "*Invalid*". A line segment of no length is kept, as
+                    // AutoCAD keeps it.
                     if (
                         span.Length <= c.Session.Tolerance.EqualPoint
                         || (arcs && Math.Abs(sweep) <= c.Session.Tolerance.EqualAngleRad)

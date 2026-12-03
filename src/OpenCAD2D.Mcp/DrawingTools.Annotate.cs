@@ -206,7 +206,13 @@ namespace OpenCAD2D.Mcp
 
             if (!string.IsNullOrEmpty(linetype))
             {
-                rows.Add(new[] { "Linetype", LinetypeRow(linetype.Trim()) });
+                rows.Add(
+                    new[]
+                    {
+                        "Linetype",
+                        string.IsNullOrWhiteSpace(linetype) ? string.Empty : LinetypeRow(linetype.Trim()),
+                    }
+                );
             }
 
             if (linetypeScale.HasValue)

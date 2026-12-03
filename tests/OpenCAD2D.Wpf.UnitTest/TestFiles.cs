@@ -9,13 +9,6 @@ using GeometryHelper.Geometry;
 // built afterwards fails in PackagePart.CleanUpRequestedStreamsList.
 [assembly: Xunit.CollectionBehavior(DisableTestParallelization = true)]
 
-namespace System.Runtime.CompilerServices
-{
-    /// <summary>Marks the method the compiler runs when the assembly is loaded; .NET Framework has no such attribute of its own.</summary>
-    [AttributeUsage(AttributeTargets.Method, Inherited = false)]
-    internal sealed class ModuleInitializerAttribute : Attribute { }
-}
-
 namespace OpenCAD2D.Wpf.UnitTest
 {
     /// <summary>

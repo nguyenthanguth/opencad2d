@@ -53,8 +53,8 @@ namespace OpenCAD2D.Mcp.UnitTest
             await opener.CallAsync("new_drawing");
         }
 
-        /// <summary>Starts the test server and waits until it listens.</summary>
-        public static TestApp Start(string folder = null)
+        /// <summary>Gets the path to the built <c>OpenCAD2D.Remote.TestServer.exe</c>.</summary>
+        internal static string ExePath()
         {
             string baseDirectory = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);
             string config = new DirectoryInfo(baseDirectory).Parent.Name;
@@ -68,6 +68,13 @@ namespace OpenCAD2D.Mcp.UnitTest
                 "OpenCAD2D.Remote.TestServer.exe"
             );
             Assert.True(File.Exists(exe), "The remote test server is not built: " + exe);
+            return exe;
+        }
+
+        /// <summary>Starts the test server and waits until it listens.</summary>
+        public static TestApp Start(string folder = null)
+        {
+            string exe = ExePath();
             folder = folder ?? TestFolder.Make("app");
             var process = Process.Start(
                 new ProcessStartInfo(exe, "--folder \"" + folder + "\" --minutes 5")

@@ -110,6 +110,7 @@ namespace OpenCAD2D
                 if (c.Input.Is("Undo"))
                 {
                     points.RemoveAt(points.Count - 1);
+                    c.Session.LastPoint = points[points.Count - 1];
                     continue;
                 }
 

@@ -46,7 +46,7 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> Vports(CadCommandContext c)
         {
-            if (!c.Space.IsModel)
+            if (!c.Document.CurrentSpace.IsModel)
             {
                 foreach (CadPrompt prompt in MView(c))
                 {
@@ -88,7 +88,7 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> VportsTyped(CadCommandContext c)
         {
-            if (!c.Space.IsModel)
+            if (!c.Document.CurrentSpace.IsModel)
             {
                 foreach (CadPrompt prompt in MView(c))
                 {

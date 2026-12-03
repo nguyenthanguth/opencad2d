@@ -615,7 +615,7 @@ namespace OpenCAD2D.Lisp
                 {
                     aside = full + ".~ren";
 
-                    if ((File.GetAttributes(target) & FileAttributes.ReadOnly) != 0 || File.Exists(aside))
+                    if (CadSettingsFile.IsReadOnly(target) || File.Exists(aside))
                     {
                         return null;
                     }

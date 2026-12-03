@@ -1,6 +1,5 @@
 using System;
 using System.IO;
-using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using GeometryHelper;
@@ -401,7 +400,7 @@ namespace OpenCAD2D
                         break;
                     }
 
-                    if (File.ReadAllBytes(target).SequenceEqual(bytes))
+                    if (FilesEqual(target, path))
                     {
                         return;
                     }
@@ -419,6 +418,95 @@ namespace OpenCAD2D
                     exception
                 );
             }
+        }
+
+        /// <summary>Whether a file exists and carries the read-only attribute.</summary>
+        /// <param name="path">The file.</param>
+        /// <returns>True when the file is there and marked read-only.</returns>
+        internal static bool IsReadOnly(string path)
+        {
+            try
+            {
+                return File.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReadOnly) != 0;
+            }
+            catch (FileNotFoundException)
+            {
+                return false;
+            }
+        }
+
+        /// <summary>Whether two files exist and hold the same bytes, read in chunks so large drawings are not buffered whole.</summary>
+        /// <param name="first">The first file.</param>
+        /// <param name="second">The second file.</param>
+        /// <returns>True when both files exist and have identical contents.</returns>
+        internal static bool FilesEqual(string first, string second)
+        {
+            try
+            {
+                if (!File.Exists(first) || !File.Exists(second))
+                {
+                    return false;
+                }
+
+                using (var a = new FileStream(first, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                using (var b = new FileStream(second, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                {
+                    if (a.Length != b.Length)
+                    {
+                        return false;
+                    }
+
+                    var bufferA = new byte[8192];
+                    var bufferB = new byte[8192];
+
+                    while (true)
+                    {
+                        int readA = ReadChunk(a, bufferA);
+                        int readB = ReadChunk(b, bufferB);
+
+                        if (readA != readB)
+                        {
+                            return false;
+                        }
+
+                        if (readA == 0)
+                        {
+                            return true;
+                        }
+
+                        for (int i = 0; i < readA; i++)
+                        {
+                            if (bufferA[i] != bufferB[i])
+                            {
+                                return false;
+                            }
+                        }
+                    }
+                }
+            }
+            catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
+            {
+                return false;
+            }
+        }
+
+        private static int ReadChunk(Stream stream, byte[] buffer)
+        {
+            int total = 0;
+
+            while (total < buffer.Length)
+            {
+                int got = stream.Read(buffer, total, buffer.Length - total);
+
+                if (got == 0)
+                {
+                    break;
+                }
+
+                total += got;
+            }
+
+            return total;
         }
     }
 }

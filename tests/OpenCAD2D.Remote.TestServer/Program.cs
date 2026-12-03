@@ -3,7 +3,10 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Text;
 using System.Threading;
+using GeometryHelper.Dxf;
 using OpenCAD2D.Plugins;
 
 namespace OpenCAD2D.Remote.TestServer
@@ -28,6 +31,11 @@ namespace OpenCAD2D.Remote.TestServer
 
         private static int Main(string[] args)
         {
+            if (args.Length == 4 && args[0] == "--read-text")
+            {
+                return ReadText(args[1], args[2], args[3]);
+            }
+
             if (!TryReadArguments(args, out string folder, out double minutes))
             {
                 Console.Error.WriteLine(Usage);
@@ -264,6 +272,52 @@ namespace OpenCAD2D.Remote.TestServer
             }
 
             return !string.IsNullOrEmpty(folder);
+        }
+
+        /// <summary>
+        /// Opens a DXF in a fresh .NET 8 process through either <see cref="CadDrawingFile.Open(string)"/> (<c>file</c>) or
+        /// <see cref="CadDocument.Open(Stream, string)"/> (<c>stream</c>) without touching any other Core type first, and writes
+        /// the single <see cref="DxfDBText"/> string as UTF-8 to <paramref name="outputPath"/>.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static int ReadText(string mode, string dxfPath, string outputPath)
+        {
+            string text;
+
+            if (mode == "file")
+            {
+                text = ReadTextFromDrawingFile(dxfPath);
+            }
+            else if (mode == "stream")
+            {
+                text = ReadTextFromStream(dxfPath);
+            }
+            else
+            {
+                Console.Error.WriteLine("Unknown --read-text mode: " + mode);
+                return 2;
+            }
+
+            File.WriteAllText(outputPath, text, new UTF8Encoding(false));
+            return 0;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static string ReadTextFromDrawingFile(string dxfPath)
+        {
+            DxfDatabase database = CadDrawingFile.Open(dxfPath);
+            return database.ModelSpace.OfType<DxfDBText>().Single().TextString;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static string ReadTextFromStream(string dxfPath)
+        {
+            byte[] bytes = File.ReadAllBytes(dxfPath);
+            using (var stream = new MemoryStream(bytes))
+            {
+                CadDocument document = CadDocument.Open(stream, Path.GetFileName(dxfPath));
+                return document.ModelSpace.Block.OfType<DxfDBText>().Single().TextString;
+            }
         }
     }
 }

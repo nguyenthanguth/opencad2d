@@ -1,21 +1,39 @@
 using System;
 using System.IO;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
+
+// Core targets netstandard2.0, so this internal polyfill is always compiled in. A .NET 8 project that sees Core's
+// internals (OpenCAD2D.Mcp, OpenCAD2D.Remote.TestServer, OpenCAD2D.Wpf on net8.0-windows) then sees two types of this
+// name (CS0433): such a project must not write [ModuleInitializer] itself without an extern alias.
+#if !NET5_0_OR_GREATER
+namespace System.Runtime.CompilerServices
+{
+    /// <summary>Marks the method the compiler runs when the assembly is loaded; .NET Standard 2.0 and .NET Framework have no such attribute of their own.</summary>
+    [AttributeUsage(AttributeTargets.Method, Inherited = false)]
+    internal sealed class ModuleInitializerAttribute : Attribute { }
+}
+#endif
 
 namespace OpenCAD2D
 {
     /// <summary>
     /// The Windows code pages by number, and the system's ANSI one. <see cref="Encoding.Default"/> is not the second: it is the
     /// ANSI page on .NET Framework but UTF-8 on .NET 8. .NET (Core) knows only a few pages until its code pages provider is
-    /// registered, so the first use of this class registers it (found by name, as it is in the shared framework of .NET 8 and
-    /// there is nothing to register on .NET Framework, which holds every page already), in any host: the app, the MCP server,
-    /// the Python wheel, a test.
+    /// registered, so the module initializer of <c>OpenCAD2D.Core</c> (<see cref="EnsureRegistered"/>) triggers this class once
+    /// when the assembly loads (found by name, as it is in the shared framework of .NET 8 and there is nothing to register on
+    /// .NET Framework, which holds every page already), covering every host and Core entry point: the app, the MCP server,
+    /// <see cref="CadDrawingFile"/>, <see cref="CadDocument"/>, <see cref="CadFonts"/>, the Python wheel and tests.
     /// </summary>
     internal static class CadCodePages
     {
         static CadCodePages() => RegisterProvider();
+
+        /// <summary>Runs the static constructor when <c>OpenCAD2D.Core</c> loads so the Windows code pages provider is registered on .NET (Core).</summary>
+        [ModuleInitializer]
+        internal static void EnsureRegistered() { }
 
         [DllImport("kernel32.dll")]
         private static extern uint GetACP();
