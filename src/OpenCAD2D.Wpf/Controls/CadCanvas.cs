@@ -3370,11 +3370,11 @@ namespace OpenCAD2D.Wpf
         /// The copies of objects a command drags, as AutoCAD 2021 drags them: each outline in its object's colour as the drawing
         /// shows it, one pixel wide, the letters of a text filled as the canvas fills them, under each transformation given,
         /// with the XLINEs and RAYs the transformation places; a red line moved by MOVE is drawn red at the cursor. The outlines
-        /// are grouped spatially once per colour (at most 256 outlines per group, using <see cref="CadRTree.PackOrder"/>) with a
-        /// precomputed box per group, and each move of the cursor draws only the groups whose transformed box meets the visible
-        /// view, building each group's geometry once the first time it enters the view: nothing in view is dropped, figures off
-        /// screen are not drawn, and antialiased edges where same-colour lines in different groups overlap may appear slightly
-        /// stronger in this transient preview.
+        /// are grouped spatially once per colour (about 256 outlines per group; fewer for small drags; a letter's rings stay
+        /// together, packed along <see cref="CadRTree.PackOrder"/> tiles) with a precomputed box per group, and each move of the
+        /// cursor draws only the groups whose transformed box meets the visible view, building each group's geometry once the
+        /// first time it enters the view: nothing in view is dropped, figures off screen are not drawn, and antialiased edges
+        /// where same-colour lines in different groups overlap may appear slightly stronger in this transient preview.
         /// </summary>
         private void DrawCopies(
             DrawingContext dc,
@@ -3562,6 +3562,22 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets whether the canvas holds the geometry or the outlines of a drag it drew, which a test reads.</summary>
         internal bool HoldsDragGeometry => _copiesKept != null || _ghost.HoldsOutlines;
 
+        private static DisplayBox[] BoxesOf(List<CopyFigure> figures)
+        {
+            var result = new DisplayBox[figures.Count];
+
+            for (int i = 0; i < figures.Count; i++)
+            {
+                result[i] = figures[i].Box;
+            }
+
+            return result;
+        }
+
+        /// <summary>Gets the precomputed boxes of the current drag ghost's figure groups, which a test reads.</summary>
+        internal DisplayBox[] LastGhostGroupBoxes =>
+            _copiesKept == null ? Array.Empty<DisplayBox>() : BoxesOf(_copiesKept.Figures);
+
         /// <summary>Builds the ghost figure groups for a list of outlines and returns how many groups were made, which a test reads.</summary>
         internal static int BuildGhostGroupCount(
             CadView view,
@@ -3580,6 +3596,30 @@ namespace OpenCAD2D.Wpf
                 1,
                 Affine2.Identity
             ).Figures.Count;
+
+        /// <summary>Builds the ghost figure groups for a list of outlines and returns each group's box and packed outline order, which a test reads.</summary>
+        internal static DisplayBox[] BuildGhostGroupBoxes(
+            CadView view,
+            IReadOnlyList<double[]> paths,
+            IReadOnlyList<int> colours,
+            IReadOnlyList<bool> rings,
+            out int[] packedOrder
+        )
+        {
+            CopiesKept kept = BuildCopies(
+                view,
+                1.0,
+                paths,
+                colours,
+                rings,
+                Affine2.Identity,
+                0x000000,
+                1,
+                Affine2.Identity
+            );
+            packedOrder = kept.Order;
+            return BoxesOf(kept.Figures);
+        }
 
         /// <summary>
         /// Groups the outlines spatially by colour (in first-appearance colour order, filled rings before lines) with a
@@ -3702,17 +3742,7 @@ namespace OpenCAD2D.Wpf
 
             if (count > leafSize)
             {
-                var coords = new double[count * 4];
-
-                for (int i = 0; i < count; i++)
-                {
-                    DisplayBox b = boxes[lineIndices[i]];
-                    coords[4 * i] = b.MinX;
-                    coords[4 * i + 1] = b.MinY;
-                    coords[4 * i + 2] = b.MaxX;
-                    coords[4 * i + 3] = b.MaxY;
-                }
-
+                double[] coords = BoxCoords(count, i => boxes[lineIndices[i]]);
                 packed = CadRTree.PackOrder(coords, count, leafSize);
             }
 
@@ -3746,7 +3776,8 @@ namespace OpenCAD2D.Wpf
         /// <summary>
         /// Groups filled letter rings of one colour into spatial figures while keeping overlapping rings (such as a glyph's
         /// outer contour and its holes, or overlapping texts under the non-zero rule) together in the same geometry, using
-        /// <see cref="CadRTree"/> overlap queries and union-find keyed by smallest ring index.
+        /// <see cref="CadRTree"/> overlap queries, union-find keyed by smallest ring index, and <see cref="CadRTree.PackOrder"/>
+        /// tile boundaries so no ring group spans two vertical strips.
         /// </summary>
         private static void AddRingFigures(
             List<int> ringIndices,
@@ -3759,16 +3790,7 @@ namespace OpenCAD2D.Wpf
         )
         {
             int count = ringIndices.Count;
-            var coords = new double[count * 4];
-
-            for (int i = 0; i < count; i++)
-            {
-                DisplayBox b = boxes[ringIndices[i]];
-                coords[4 * i] = b.MinX;
-                coords[4 * i + 1] = b.MinY;
-                coords[4 * i + 2] = b.MaxX;
-                coords[4 * i + 3] = b.MaxY;
-            }
+            double[] coords = BoxCoords(count, i => boxes[ringIndices[i]]);
 
             var tree = new CadRTree(coords, count);
             var parent = new int[count];
@@ -3824,22 +3846,12 @@ namespace OpenCAD2D.Wpf
             }
 
             int[] packed = null;
+            int clustersPerGroup = 0;
 
             if (count > leafSize && clusters.Count > 1)
             {
-                var clusterCoords = new double[clusters.Count * 4];
-
-                for (int i = 0; i < clusters.Count; i++)
-                {
-                    DisplayBox b = clusters[i].Box;
-                    clusterCoords[4 * i] = b.MinX;
-                    clusterCoords[4 * i + 1] = b.MinY;
-                    clusterCoords[4 * i + 2] = b.MaxX;
-                    clusterCoords[4 * i + 3] = b.MaxY;
-                }
-
-                int avgMembers = Math.Max(1, count / clusters.Count);
-                int clustersPerGroup = Math.Max(1, leafSize / avgMembers);
+                double[] clusterCoords = BoxCoords(clusters.Count, i => clusters[i].Box);
+                clustersPerGroup = Math.Max(1, (int)((long)leafSize * clusters.Count / count));
                 packed = CadRTree.PackOrder(clusterCoords, clusters.Count, clustersPerGroup);
             }
 
@@ -3853,6 +3865,11 @@ namespace OpenCAD2D.Wpf
 
                 while (clusterIndex < clusters.Count)
                 {
+                    if (groupCount > 0 && clustersPerGroup > 0 && clusterIndex % clustersPerGroup == 0)
+                    {
+                        break;
+                    }
+
                     RingCluster cluster = clusters[packed != null ? packed[clusterIndex] : clusterIndex];
 
                     if (groupCount > 0 && groupCount + cluster.Members.Count > leafSize)
@@ -3882,6 +3899,23 @@ namespace OpenCAD2D.Wpf
                     }
                 );
             }
+        }
+
+        /// <summary>Packs <paramref name="count"/> boxes into a flat <c>[minX, minY, maxX, maxY, ...]</c> array for <see cref="CadRTree"/>.</summary>
+        private static double[] BoxCoords(int count, Func<int, DisplayBox> boxAt)
+        {
+            var coords = new double[count * 4];
+
+            for (int i = 0; i < count; i++)
+            {
+                DisplayBox b = boxAt(i);
+                coords[4 * i] = b.MinX;
+                coords[4 * i + 1] = b.MinY;
+                coords[4 * i + 2] = b.MaxX;
+                coords[4 * i + 3] = b.MaxY;
+            }
+
+            return coords;
         }
 
         private static int FindRoot(int[] parent, int i)
