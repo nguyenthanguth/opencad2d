@@ -1,0 +1,302 @@
+using System.Linq;
+using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
+using Xunit;
+using static OpenCAD2D.UnitTest.EditingDrawings;
+
+namespace OpenCAD2D.UnitTest
+{
+    /// <summary>
+    /// Object snaps on a clipped block reference (XCLIP), pinned to AutoCAD 2021 (accoreconsole, VIEWSIZE=370,
+    /// SCREENSIZE=942x534, APERTURE=10 -> world aperture 6.93): the clip frame itself is never snapped to regardless of
+    /// XCLIPFRAME; an entity or segment whose visible part does not meet the aperture is never snapped to even when the
+    /// aperture meets the clip boundary; and a crossing entity whose visible part meets the aperture snaps to its true
+    /// geometric snap points (including an endpoint, midpoint, intersection or centre lying outside the clip), never to
+    /// where the entity meets the clip edge.
+    /// </summary>
+    public class ObjectSnapXClipTests
+    {
+        private const double Aperture = 6.9;
+
+        private static ObjectSnap Snaps(CadSnapModes modes) => new ObjectSnap(Tight) { Modes = modes };
+
+        private static void Snapped(CadSnapResult result, CadSnapKind kind, double x, double y)
+        {
+            Assert.Equal(kind, result.Kind);
+            Near(P(x, y), result.Point, 1E-6);
+        }
+
+        private static CadDocument ClippedBlock(
+            out CadCommandSession session,
+            out string handle,
+            params DxfEntity[] entities
+        )
+        {
+            var database = new DxfDatabase("AC1027");
+            var block = new DxfBlockTableRecord { Name = "B1", Origin = new GeoPoint3(0, 0, 0) };
+            database.BlockTable.Add(block);
+
+            foreach (DxfEntity entity in entities)
+            {
+                block.AppendEntity(entity);
+            }
+
+            var insert = new DxfBlockReference(new GeoPoint3(0, 0, 0), block);
+            database.ModelSpace.AppendEntity(insert);
+            handle = insert.Handle;
+            CadDocument document = CadDocument.From(database, "xclip-snap.dxf");
+            session = Session(document);
+            Run(session, "XCLIP", new[] { handle }, Enter, "New boundary", "Rectangular", P(0, 0), P(100, 350));
+            return document;
+        }
+
+        [Fact]
+        public void TheClipFrameItself_IsNeverSnappedTo_RegardlessOfXclipframe()
+        {
+            CadDocument document = ClippedBlock(
+                out CadCommandSession session,
+                out _,
+                new DxfLine(new GeoPoint3(10, 50, 0), new GeoPoint3(120, 50, 0))
+            );
+
+            foreach (string frame in new[] { "0", "1", "2" })
+            {
+                Run(session, "XCLIPFRAME", frame);
+                PickIndex index = document.GetPickIndex(document.ModelSpace);
+
+                // Corner and edge of the clip frame give nothing.
+                Assert.Equal(CadSnapKind.None, Snaps(CadSnapModes.Endpoint).Snap(index, P(100, 0), Aperture).Kind);
+                Assert.Equal(CadSnapKind.None, Snaps(CadSnapModes.Nearest).Snap(index, P(100, 100), Aperture).Kind);
+
+                // Where the line crosses the clip edge gives no intersection.
+                Assert.Equal(CadSnapKind.None, Snaps(CadSnapModes.Intersection).Snap(index, P(99, 50), Aperture).Kind);
+            }
+        }
+
+        [Fact]
+        public void ACrossingLineWhoseVisiblePartIsInTheAperture_SnapsToItsRealEndpointsMidpointAndNearest_AsAutoCadDoes()
+        {
+            CadDocument document = ClippedBlock(
+                out _,
+                out _,
+                new DxfLine(new GeoPoint3(10, 80, 0), new GeoPoint3(102, 80, 0)),
+                new DxfLine(new GeoPoint3(90, 140, 0), new GeoPoint3(114, 140, 0)),
+                new DxfLine(new GeoPoint3(83, 170, 0), new GeoPoint3(123, 190, 0)),
+                new DxfLine(new GeoPoint3(83, 190, 0), new GeoPoint3(123, 170, 0))
+            );
+            PickIndex index = document.GetPickIndex(document.ModelSpace);
+
+            // Cursor inside clip near the edge: real endpoint (102, 80) outside the clip wins, not the clip edge (100, 80).
+            Snapped(Snaps(CadSnapModes.Endpoint).Snap(index, P(99, 80), Aperture), CadSnapKind.Endpoint, 102, 80);
+            Snapped(
+                Snaps(CadSnapModes.Endpoint | CadSnapModes.Nearest).Snap(index, P(99, 80), Aperture),
+                CadSnapKind.Endpoint,
+                102,
+                80
+            );
+            Snapped(Snaps(CadSnapModes.Nearest).Snap(index, P(99, 80), Aperture), CadSnapKind.Nearest, 99, 80);
+
+            // Cursor just outside the clip while the aperture still meets the visible part (x <= 100).
+            Snapped(Snaps(CadSnapModes.Endpoint).Snap(index, P(102, 80), Aperture), CadSnapKind.Endpoint, 102, 80);
+            Snapped(Snaps(CadSnapModes.Nearest).Snap(index, P(102, 80), Aperture), CadSnapKind.Nearest, 102, 80);
+            Snapped(Snaps(CadSnapModes.Endpoint).Snap(index, P(105, 80), Aperture), CadSnapKind.Endpoint, 102, 80);
+
+            // Cursor 8 units outside the clip: aperture [101.1, 114.9] reaches hidden end (102, 80) but misses the visible part.
+            Assert.Equal(CadSnapKind.None, Snaps(CadSnapModes.Endpoint).Snap(index, P(108, 80), Aperture).Kind);
+
+            // Hidden midpoint (102, 140) and hidden intersection (103, 180) of crossing lines whose visible parts are in the aperture.
+            Snapped(Snaps(CadSnapModes.Midpoint).Snap(index, P(99, 140), Aperture), CadSnapKind.Midpoint, 102, 140);
+            Snapped(Snaps(CadSnapModes.Midpoint).Snap(index, P(102, 140), Aperture), CadSnapKind.Midpoint, 102, 140);
+            Snapped(
+                Snaps(CadSnapModes.Intersection).Snap(index, P(99, 180), Aperture),
+                CadSnapKind.Intersection,
+                103,
+                180
+            );
+            Snapped(
+                Snaps(CadSnapModes.Intersection).Snap(index, P(103, 180), Aperture),
+                CadSnapKind.Intersection,
+                103,
+                180
+            );
+        }
+
+        [Fact]
+        public void EntitiesCompletelyOutsideTheClip_AreNeverSnappedTo_EvenFromInsideTheClipEdge()
+        {
+            CadDocument document = ClippedBlock(
+                out _,
+                out _,
+                new DxfLine(new GeoPoint3(102, 50, 0), new GeoPoint3(102, 90, 0)),
+                new DxfLine(new GeoPoint3(10, 80, 0), new GeoPoint3(102, 80, 0)),
+                new DxfDBPoint(new GeoPoint3(95, 20, 0)),
+                new DxfDBPoint(new GeoPoint3(103, 30, 0))
+            );
+            PickIndex index = document.GetPickIndex(document.ModelSpace);
+
+            // Hidden vertical line at x = 102 is within aperture 6.9 of cursor inside clip at x = 99, yet never snapped to.
+            Assert.Equal(CadSnapKind.None, Snaps(CadSnapModes.Nearest).Snap(index, P(99, 65), Aperture).Kind);
+            Assert.Equal(CadSnapKind.None, Snaps(CadSnapModes.Midpoint).Snap(index, P(99, 70), Aperture).Kind);
+            Assert.Equal(CadSnapKind.None, Snaps(CadSnapModes.Endpoint).Snap(index, P(99, 52), Aperture).Kind);
+            Assert.Equal(CadSnapKind.None, Snaps(CadSnapModes.Intersection).Snap(index, P(99, 80), Aperture).Kind);
+
+            // Hidden POINT at (103, 30) gives no node from inside or outside; visible POINT at (95, 20) gives its node.
+            Assert.Equal(CadSnapKind.None, Snaps(CadSnapModes.Node).Snap(index, P(99, 30), Aperture).Kind);
+            Assert.Equal(CadSnapKind.None, Snaps(CadSnapModes.Node).Snap(index, P(103, 30), Aperture).Kind);
+            Snapped(Snaps(CadSnapModes.Node).Snap(index, P(95, 20), Aperture), CadSnapKind.Node, 95, 20);
+        }
+
+        [Fact]
+        public void AHiddenBranchOfACrossingPolyline_IsNotSnappedToWhenNoVisibleSegmentIsInTheAperture()
+        {
+            var polyline = new DxfPolyline();
+            polyline.AddVertexAt(0, new GeoPoint2(50, 200), 0, 0, 0);
+            polyline.AddVertexAt(1, new GeoPoint2(50, 10), 0, 0, 0);
+            polyline.AddVertexAt(2, new GeoPoint2(102, 10), 0, 0, 0);
+            polyline.AddVertexAt(3, new GeoPoint2(102, 100), 0, 0, 0);
+            CadDocument document = ClippedBlock(out _, out _, polyline);
+            PickIndex index = document.GetPickIndex(document.ModelSpace);
+
+            // Hidden vertical segment (102, 10)-(102, 100) and its hidden end (102, 100) give nothing from inside the clip.
+            Assert.Equal(CadSnapKind.None, Snaps(CadSnapModes.Nearest).Snap(index, P(99, 60), Aperture).Kind);
+            Assert.Equal(CadSnapKind.None, Snaps(CadSnapModes.Endpoint).Snap(index, P(99, 98), Aperture).Kind);
+
+            // Visible branch at x = 50 snaps as usual.
+            Snapped(Snaps(CadSnapModes.Nearest).Snap(index, P(50, 60), Aperture), CadSnapKind.Nearest, 50, 60);
+        }
+
+        [Fact]
+        public void AClippedCircle_SnapsToItsCenterAndQuadrantsFromTheVisibleArcAlone()
+        {
+            CadDocument document = ClippedBlock(
+                out _,
+                out _,
+                new DxfCircle(new GeoPoint3(103, 250, 0), new GeoVector3(0, 0, 1), 15.0),
+                new DxfCircle(new GeoPoint3(95, 290, 0), new GeoVector3(0, 0, 1), 15.0)
+            );
+            PickIndex index = document.GetPickIndex(document.ModelSpace);
+
+            // C1 (centre outside clip at (103, 250), visible arc at x = 88..100): visible arc yields centre and quadrants.
+            Snapped(Snaps(CadSnapModes.Center).Snap(index, P(88, 250), Aperture), CadSnapKind.Center, 103, 250);
+            Snapped(Snaps(CadSnapModes.Quadrant).Snap(index, P(88, 250), Aperture), CadSnapKind.Quadrant, 88, 250);
+            Snapped(Snaps(CadSnapModes.Quadrant).Snap(index, P(99, 264), Aperture), CadSnapKind.Quadrant, 103, 265);
+
+            // C1 away from visible arc (near hidden centre or on hidden right arc): nothing.
+            Assert.Equal(CadSnapKind.None, Snaps(CadSnapModes.Center).Snap(index, P(99, 250), Aperture).Kind);
+            Assert.Equal(CadSnapKind.None, Snaps(CadSnapModes.Center).Snap(index, P(103, 250), Aperture).Kind);
+            Assert.Equal(CadSnapKind.None, Snaps(CadSnapModes.Center).Snap(index, P(118, 250), Aperture).Kind);
+            Assert.Equal(CadSnapKind.None, Snaps(CadSnapModes.Quadrant).Snap(index, P(118, 250), Aperture).Kind);
+            Assert.Equal(CadSnapKind.None, Snaps(CadSnapModes.Nearest).Snap(index, P(118, 250), Aperture).Kind);
+
+            // C2 (centre inside clip at (95, 290), hidden right arc at x = 110): visible left arc snaps; hidden right arc does not.
+            Snapped(Snaps(CadSnapModes.Center).Snap(index, P(80, 290), Aperture), CadSnapKind.Center, 95, 290);
+            Assert.Equal(CadSnapKind.None, Snaps(CadSnapModes.Center).Snap(index, P(105, 290), Aperture).Kind);
+            Assert.Equal(CadSnapKind.None, Snaps(CadSnapModes.Quadrant).Snap(index, P(105, 290), Aperture).Kind);
+            Assert.Equal(CadSnapKind.None, Snaps(CadSnapModes.Nearest).Snap(index, P(105, 290), Aperture).Kind);
+            Assert.Equal(CadSnapKind.None, Snaps(CadSnapModes.Center).Snap(index, P(110, 290), Aperture).Kind);
+            Assert.Equal(CadSnapKind.None, Snaps(CadSnapModes.Quadrant).Snap(index, P(110, 290), Aperture).Kind);
+        }
+
+        [Fact]
+        public void AnInvertedClipAndANestedClip_FollowTheVisibleRegion()
+        {
+            CadDocument inverted = ClippedBlock(
+                out CadCommandSession invSession,
+                out string invHandle,
+                new DxfLine(new GeoPoint3(10, 80, 0), new GeoPoint3(102, 80, 0)),
+                new DxfLine(new GeoPoint3(102, 50, 0), new GeoPoint3(102, 90, 0))
+            );
+            Run(
+                invSession,
+                "XCLIP",
+                new[] { invHandle },
+                Enter,
+                "New boundary",
+                "Yes",
+                "Invert clip",
+                "Rectangular",
+                P(0, 0),
+                P(100, 350)
+            );
+            PickIndex invIndex = inverted.GetPickIndex(inverted.ModelSpace);
+
+            // Inside [0, 100] is now hidden; outside at x = 102 is visible.
+            Assert.Equal(CadSnapKind.None, Snaps(CadSnapModes.Nearest).Snap(invIndex, P(50, 80), Aperture).Kind);
+            Snapped(Snaps(CadSnapModes.Nearest).Snap(invIndex, P(102, 65), Aperture), CadSnapKind.Nearest, 102, 65);
+            Snapped(Snaps(CadSnapModes.Endpoint).Snap(invIndex, P(99, 80), Aperture), CadSnapKind.Endpoint, 102, 80);
+
+            // Nested clip: inner block clipped to [0, 80], outer block clipped to [0, 40]. Line at x = 42 is hidden by parent clip.
+            var database = new DxfDatabase("AC1027");
+            var innerBlock = new DxfBlockTableRecord { Name = "INNER", Origin = new GeoPoint3(0, 0, 0) };
+            database.BlockTable.Add(innerBlock);
+            innerBlock.AppendEntity(new DxfLine(new GeoPoint3(42, 10, 0), new GeoPoint3(42, 90, 0)));
+            innerBlock.AppendEntity(new DxfLine(new GeoPoint3(20, 10, 0), new GeoPoint3(20, 90, 0)));
+            var outerBlock = new DxfBlockTableRecord { Name = "OUTER", Origin = new GeoPoint3(0, 0, 0) };
+            database.BlockTable.Add(outerBlock);
+            var innerInsert = new DxfBlockReference(new GeoPoint3(0, 0, 0), innerBlock);
+            outerBlock.AppendEntity(innerInsert);
+            innerInsert.ClipTo(new[] { new GeoPoint2(0, 0), new GeoPoint2(80, 100) }, GeoTransform3.Identity);
+            var outerInsert = new DxfBlockReference(new GeoPoint3(0, 0, 0), outerBlock);
+            database.ModelSpace.AppendEntity(outerInsert);
+            CadDocument nested = CadDocument.From(database, "nested-xclip-snap.dxf");
+            CadCommandSession nestedSession = Session(nested);
+            Run(
+                nestedSession,
+                "XCLIP",
+                new[] { outerInsert.Handle },
+                Enter,
+                "New boundary",
+                "Rectangular",
+                P(0, 0),
+                P(40, 100)
+            );
+            PickIndex nestedIndex = nested.GetPickIndex(nested.ModelSpace);
+
+            Assert.Equal(CadSnapKind.None, Snaps(CadSnapModes.Nearest).Snap(nestedIndex, P(39, 50), Aperture).Kind);
+            Snapped(Snaps(CadSnapModes.Nearest).Snap(nestedIndex, P(20, 50), Aperture), CadSnapKind.Nearest, 20, 50);
+        }
+
+        [Fact]
+        public void AClippedRay_SnapsOnlyWhereItsVisiblePortionMeetsTheAperture()
+        {
+            CadDocument document = ClippedBlock(
+                out _,
+                out _,
+                new DxfRay { BasePoint = new GeoPoint3(102, 50, 0), UnitDir = new GeoVector3(1, 0, 0) },
+                new DxfRay { BasePoint = new GeoPoint3(20, 80, 0), UnitDir = new GeoVector3(1, 0, 0) }
+            );
+            PickIndex index = document.GetPickIndex(document.ModelSpace);
+
+            Assert.Equal(
+                CadSnapKind.None,
+                Snaps(CadSnapModes.Endpoint | CadSnapModes.Nearest).Snap(index, P(99, 50), Aperture).Kind
+            );
+            Snapped(Snaps(CadSnapModes.Nearest).Snap(index, P(50, 80), Aperture), CadSnapKind.Nearest, 50, 80);
+        }
+
+        [Fact]
+        public void ASegmentOrArcStraddlingANarrowClipStrip_IsStillSnappedTo()
+        {
+            var database = new DxfDatabase("AC1027");
+            var block = new DxfBlockTableRecord { Name = "STRIP", Origin = new GeoPoint3(0, 0, 0) };
+            database.BlockTable.Add(block);
+            block.AppendEntity(new DxfLine(new GeoPoint3(0, 50, 0), new GeoPoint3(100, 50, 0)));
+            block.AppendEntity(new DxfCircle(new GeoPoint3(50, 100, 0), new GeoVector3(0, 0, 1), 20.0));
+            var insert = new DxfBlockReference(new GeoPoint3(0, 0, 0), block);
+            database.ModelSpace.AppendEntity(insert);
+            CadDocument document = CadDocument.From(database, "strip-xclip-snap.dxf");
+            CadCommandSession session = Session(document);
+
+            // Narrow vertical strip x in [49, 51]: cursor at (45, 50) with aperture 10 has foot (45, 50) and both chord
+            // ends (35, 50) and (55, 50) outside the strip, yet the chord crosses [49, 51].
+            Run(session, "XCLIP", new[] { insert.Handle }, Enter, "New boundary", "Rectangular", P(49, 0), P(51, 200));
+            PickIndex index = document.GetPickIndex(document.ModelSpace);
+
+            Snapped(Snaps(CadSnapModes.Nearest).Snap(index, P(45, 50), 10.0), CadSnapKind.Nearest, 45, 50);
+
+            // On the circle (50, 100) r=20, top arc crosses [49, 51] near (50, 120). Cursor at (44, 119) with aperture 10
+            // has nearest point outside [49, 51] while the aperture span crosses the visible top strip.
+            Snapped(Snaps(CadSnapModes.Center).Snap(index, P(44, 119), 10.0), CadSnapKind.Center, 50, 100);
+        }
+    }
+}
