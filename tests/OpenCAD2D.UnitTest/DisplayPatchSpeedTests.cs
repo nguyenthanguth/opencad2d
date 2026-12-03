@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using GeometryHelper.UnitTest;
@@ -114,6 +115,86 @@ namespace OpenCAD2D.UnitTest
             Assert.True(move < first / 3, "move " + move + " ms of " + first + every);
             Assert.True(layerOff < first / 3, "layer off " + layerOff + " ms of " + first + every);
             Assert.True(layerOn < first * 2 / 3, "layer on " + layerOn + " ms of " + first + every);
+        }
+
+        /// <summary>
+        /// Ten INSERTs of one named block holding 15 000 lines and a dimension whose anonymous *D picture every INSERT draws:
+        /// moving one INSERT redraws only that INSERT (about a tenth of a full build), leaving the other nine INSERTs untouched.
+        /// Timed so, the whole takes about 64 ms under .NET Framework 4.8 and moving one INSERT about 9 ms; the times are
+        /// written to the test's output.
+        /// </summary>
+        [Fact]
+        [Trait("Category", "Timing")]
+        public void MovingOneInsertAmongTenOfABlockHoldingADimension_RedrawsOnlyThatInsert()
+        {
+            var database = new DxfDatabase("AC1027");
+            DxfBlockTableRecord picture = DisplayPatchTests.AddDimensionPicture(database);
+            var block = new DxfBlockTableRecord { Name = "PLAN" };
+            database.BlockTable.Add(block);
+
+            for (int i = 0; i < 15000; i++)
+            {
+                double y = i * 2.0;
+                block.AppendEntity(new DxfLine(new GeoPoint3(0, y, 0), new GeoPoint3(100, y, 0)));
+            }
+
+            block.AppendEntity(DisplayPatchTests.NewRotatedDimension(picture));
+
+            string movedHandle = null;
+            string untouchedHandle = null;
+
+            for (int i = 0; i < 10; i++)
+            {
+                var insert = new DxfBlockReference(new GeoPoint3(i * 200.0, 0, 0), block);
+                database.ModelSpace.AppendEntity(insert);
+
+                if (i == 1)
+                {
+                    movedHandle = insert.Handle;
+                }
+                else if (i == 2)
+                {
+                    untouchedHandle = insert.Handle;
+                }
+            }
+
+            CadDocument document = CadDocument.From(database, "speed-ten-xref-inserts.dxf");
+            document.GetDisplay(document.ModelSpace);
+            DisplayList2 whole = null,
+                moved = null;
+            double first = double.MaxValue,
+                move = double.MaxValue;
+            var wholes = new List<double>();
+            var moves = new List<double>();
+
+            for (int run = 0; run < MostRuns && (run < Runs || move >= first / 3); run++)
+            {
+                document.Regen();
+                first = Math.Min(first, Kept(wholes, Time(() => whole = document.GetDisplay(document.ModelSpace))));
+
+                var by = new GeoVector3(run % 2 == 0 ? 5 : -5, 0, 0);
+                Assert.True(
+                    document
+                        .ApplyEdit("MOVE", new[] { new CadEditRecord(CadEditRecordKind.Transformed, movedHandle) }, s =>
+                            s.Document.FindEntity(movedHandle).TransformBy(GeoTransform3.Translation(by))
+                        )
+                        .Succeeded
+                );
+                move = Math.Min(move, Kept(moves, Time(() => moved = document.GetDisplay(document.ModelSpace))));
+            }
+
+            _output.WriteLine(
+                "ten inserts: whole " + first.ToString("0") + " ms, move one " + move.ToString("0") + " ms"
+            );
+
+            Assert.Equal(whole.Count, moved.Count);
+            DisplayItem2 otherBefore = whole.Items.FirstOrDefault(i => i.Handle == untouchedHandle);
+            DisplayItem2 otherAfter = moved.Items.FirstOrDefault(i => i.Handle == untouchedHandle);
+            Assert.NotNull(otherBefore);
+            Assert.Same(otherBefore, otherAfter);
+            string every =
+                " (every run: whole " + SpeedGuard.Describe(wholes) + "; move " + SpeedGuard.Describe(moves) + ")";
+            Assert.True(move < first / 3, "move " + move + " ms of " + first + every);
         }
 
         private const int Runs = 3;

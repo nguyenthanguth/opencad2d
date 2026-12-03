@@ -116,8 +116,9 @@ namespace OpenCAD2D
         private DisplayList2 _building;
         private ulong _runLayers;
 
-        /// <summary>The handles of the anonymous blocks and other entities the entity being drawn has read; null for none yet.</summary>
+        /// <summary>The handles of the anonymous blocks and other entities the entity being drawn has read; null for none yet. The first <see cref="_runOwnReads"/> are the entity's own depth-0 pictures.</summary>
         private List<string> _runReads;
+        private int _runOwnReads;
 
         /// <summary>The handles of the objects of blocks no INSERT draws while a reference is edited in place, the ones the copies in the drawing stand for; null for none.</summary>
         private HashSet<string> _refHidden;
@@ -879,9 +880,10 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// What an edit of the entities of some handles can change beyond them: the handles themselves, and the anonymous blocks
-        /// and other entities those entities read when they were drawn, so that a copy of a dimension, which shares its
-        /// original's picture, is drawn again when the original moves the picture. Null where no handle is named.
+        /// What an edit of the entities of some handles can change beyond them: the handles themselves, and the depth-0
+        /// anonymous pictures those entities own and drew, so that a copy of a dimension or a block drawing its picture is
+        /// drawn again when the original moves the picture, without redrawing sibling INSERTs of a shared named block that
+        /// only hold nested anonymous blocks. Null where no handle is named.
         /// </summary>
         private static HashSet<string> KeysOf(DisplayList2 older, ISet<string> handles)
         {
@@ -894,11 +896,23 @@ namespace OpenCAD2D
 
             for (int entry = 0; entry < older.ReadingRuns; entry++)
             {
+                int own = older.OwnReadCount(entry);
+
+                if (own == 0)
+                {
+                    continue;
+                }
+
                 string handle = older.RunHandle(older.ReadRun(entry));
 
                 if (!string.IsNullOrEmpty(handle) && handles.Contains(handle))
                 {
-                    keys.UnionWith(older.ReadOf(entry));
+                    string[] reads = older.ReadOf(entry);
+
+                    for (int i = 0; i < own; i++)
+                    {
+                        keys.Add(reads[i]);
+                    }
                 }
             }
 
@@ -931,8 +945,8 @@ namespace OpenCAD2D
             return reading;
         }
 
-        /// <summary>Notes that the entity being drawn read an anonymous block or another entity, by its handle.</summary>
-        private void Read(string handle)
+        /// <summary>Notes that the entity being drawn read an anonymous block or another entity, by its handle; <paramref name="own"/> marks an anonymous block drawn directly at depth 0, which an edit of this entity can change.</summary>
+        private void Read(string handle, bool own = false)
         {
             if (_building == null || string.IsNullOrEmpty(handle))
             {
@@ -940,10 +954,19 @@ namespace OpenCAD2D
             }
 
             _runReads = _runReads ?? new List<string>();
+            int at = _runReads.IndexOf(handle);
 
-            if (!_runReads.Contains(handle))
+            if (at < 0)
             {
+                at = _runReads.Count;
                 _runReads.Add(handle);
+            }
+
+            if (own && at >= _runOwnReads)
+            {
+                _runReads[at] = _runReads[_runOwnReads];
+                _runReads[_runOwnReads] = handle;
+                _runOwnReads++;
             }
         }
 
@@ -1063,6 +1086,7 @@ namespace OpenCAD2D
             int start = list.Count;
             _runLayers = 0;
             _runReads = null;
+            _runOwnReads = 0;
 
             try
             {
@@ -1073,7 +1097,7 @@ namespace OpenCAD2D
                 // One entity that cannot be drawn never stops the others.
             }
 
-            list.AddRun(handle, start, _runLayers, _runReads?.ToArray());
+            list.AddRun(handle, start, _runLayers, _runReads?.ToArray(), _runOwnReads);
         }
 
         /// <summary>The most entities an edit may name for a patch to find their places among the runs, each by a walk of the block's records.</summary>
@@ -3181,8 +3205,10 @@ namespace OpenCAD2D
 
             if (_building != null && (content?.IsAnonymous ?? IsAnonymous(block)))
             {
-                // A dimension's or a table's picture may be shared with a copy, and moved by an edit of the other.
-                Read(block.Handle);
+                // A dimension's or a table's picture may be shared with a copy, and moved by an edit of the other; only a
+                // direct depth-0 block belongs to the entity being drawn, while deeper ones are still recorded so edits to
+                // their top-level owner redraw nested readers too.
+                Read(block.Handle, own: frame.Depth == 0);
             }
 
             HashSet<string> hide = _refHidden;
