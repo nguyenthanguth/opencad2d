@@ -30,8 +30,8 @@ namespace OpenCAD2D.UnitTest
             var database = new DxfDatabase("AC1027");
             var block = new DxfBlockTableRecord { Name = "GHL", Origin = origin };
             database.BlockTable.Add(block);
-            block.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(300, 0, 0)));
-            block.AppendEntity(new DxfLine(new GeoPoint3(0, 10, 50), new GeoPoint3(300, 10, 50)));
+            block.AppendEntity(new DxfLine(new GeoPoint3(0, 110, 0), new GeoPoint3(300, 110, 0)));
+            block.AppendEntity(new DxfLine(new GeoPoint3(0, 90, 50), new GeoPoint3(300, 90, 50)));
             block.AppendEntity(new DxfLine(new GeoPoint3(0, 20, 0), new GeoPoint3(300, 20, 50)));
             var insert = new DxfBlockReference(new GeoPoint3(0, 0, 0), block);
             database.ModelSpace.AppendEntity(insert);
@@ -40,14 +40,19 @@ namespace OpenCAD2D.UnitTest
             return CadDocument.From(database, "xcliplevels.dxf");
         }
 
-        /// <summary>The boxes the two flat lines are shown in, by their y: the rising one is cut by the prism and is in no ring.</summary>
-        private static List<DisplayBox> Regions(CadDocument document, string handle) =>
-            document
+        /// <summary>The boxes the two flat lines are shown in, highest first (height 0 at y 110, then height 50 at y 90): the rising one is cut by the prism and is in no ring.</summary>
+        private static List<DisplayBox> Regions(CadDocument document, string handle)
+        {
+            List<DisplayItem2> lines = document
                 .GetDisplay(document.ModelSpace)
                 .Items.Where(i => i.Handle == handle && !i.IsClipFrame && i.BlockClip != null)
-                .OrderBy(i => i.Bounds.MinY)
-                .Select(i => i.BlockClip.Bounds)
+                .OrderByDescending(i => i.Bounds.MinY)
                 .ToList();
+            Assert.Equal(2, lines.Count);
+            Assert.Equal(110.0, lines[0].Bounds.MinY, 6);
+            Assert.Equal(90.0, lines[1].Bounds.MinY, 6);
+            return lines.Select(i => i.BlockClip.Bounds).ToList();
+        }
 
         [Fact]
         public void AnEntityAtAnotherHeight_IsShownWhereThePrismMeetsThatHeight()

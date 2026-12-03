@@ -133,6 +133,7 @@ namespace OpenCAD2D.UnitTest
                     text.Contents = "MNOPQ";
                     text.TextHeight = 40;
                     text.Location = new GeoPoint3(0, 0, 0);
+                    text.Attachment = DxfAttachmentPoint.BottomLeft;
                     text.Normal = Tilt;
                     block.AppendEntity(text);
                 },
@@ -153,8 +154,8 @@ namespace OpenCAD2D.UnitTest
                         new DxfSolid(
                             new GeoPoint3(0, 0, 0),
                             new GeoPoint3(80, 0, 0),
-                            new GeoPoint3(0, 40 * Half, 40 * Half),
-                            new GeoPoint3(80, 40 * Half, 40 * Half)
+                            new GeoPoint3(0, 40, 0),
+                            new GeoPoint3(80, 40, 0)
                         )
                         {
                             Normal = Tilt,
