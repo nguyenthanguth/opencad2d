@@ -6,7 +6,6 @@ using System.Linq;
 using System.Text;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
-using GeometryHelper.Dxf;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using Xunit;
@@ -15,9 +14,9 @@ namespace OpenCAD2D.Mcp.UnitTest
 {
     /// <summary>
     /// R2000-R2004 DXF files with non-UTF-8 <c>$DWGCODEPAGE</c> (such as <c>ANSI_949</c> Korean) open with their text
-    /// decoded rather than mojibake in fresh .NET 8 processes (both <c>OpenCAD2D.Mcp.exe</c> and direct
-    /// <see cref="CadDocument.Open(Stream, string)"/>), and saving keeps the Korean text together with <c>AC1015</c> and
-    /// <c>ANSI_949</c>.
+    /// decoded rather than mojibake in fresh .NET 8 processes (<c>OpenCAD2D.Mcp.exe</c>,
+    /// <see cref="CadDrawingFile.Open(string)"/>, and <see cref="CadDocument.Open(Stream, string)"/>), and saving keeps the
+    /// Korean text together with <c>AC1015</c> and <c>ANSI_949</c>.
     /// </summary>
     public class McpCodePageTests
     {
@@ -153,94 +152,64 @@ namespace OpenCAD2D.Mcp.UnitTest
         }
 
         [Fact]
-        public void A_fresh_net8_process_opening_an_R2000_ANSI_949_DXF_from_a_stream_reads_Korean_text()
+        public async Task A_fresh_net8_process_opening_an_R2000_ANSI_949_DXF_from_a_stream_reads_Korean_text()
         {
-            string folder = TestFolder.Make("codepage-stream");
-            string dxfPath = WriteKoreanR2000Dxf(folder, "korean_r2000.dxf");
-            string outPath = Path.Combine(folder, "decoded.txt");
-            string probeDir = Path.Combine(folder, "probe");
-            Directory.CreateDirectory(probeDir);
-
-            string coreDll = typeof(CadDocument).Assembly.Location;
-            string ghDll = typeof(DxfDatabase).Assembly.Location;
-            string remoteDll = Path.Combine(Path.GetDirectoryName(coreDll), "OpenCAD2D.Remote.dll");
-
-            string csproj =
-                "<Project Sdk=\"Microsoft.NET.Sdk\">\n"
-                + "  <PropertyGroup>\n"
-                + "    <OutputType>Exe</OutputType>\n"
-                + "    <TargetFramework>net8.0</TargetFramework>\n"
-                + "    <PlatformTarget>x64</PlatformTarget>\n"
-                + "  </PropertyGroup>\n"
-                + "  <ItemGroup>\n"
-                + "    <Reference Include=\"OpenCAD2D.Core\"><HintPath>"
-                + coreDll
-                + "</HintPath></Reference>\n"
-                + "    <Reference Include=\"GeometryHelper\"><HintPath>"
-                + ghDll
-                + "</HintPath></Reference>\n"
-                + "    <Reference Include=\"OpenCAD2D.Remote\"><HintPath>"
-                + remoteDll
-                + "</HintPath></Reference>\n"
-                + "  </ItemGroup>\n"
-                + "</Project>\n";
-
-            string program =
-                "using System.IO;\n"
-                + "using System.Linq;\n"
-                + "using System.Text;\n"
-                + "using GeometryHelper.Dxf;\n"
-                + "using OpenCAD2D;\n"
-                + "\n"
-                + "byte[] bytes = File.ReadAllBytes(args[0]);\n"
-                + "using var stream = new MemoryStream(bytes);\n"
-                + "CadDocument doc = CadDocument.Open(stream, \"korean_r2000.dxf\");\n"
-                + "string text = doc.ModelSpace.Block.OfType<DxfDBText>().Single().TextString;\n"
-                + "File.WriteAllText(args[1], text, new UTF8Encoding(false));\n";
-
-            File.WriteAllText(Path.Combine(probeDir, "StreamProbe.csproj"), csproj, new UTF8Encoding(false));
-            File.WriteAllText(Path.Combine(probeDir, "Program.cs"), program, new UTF8Encoding(false));
-
-            string outDir = Path.Combine(probeDir, "out");
-            RunProcess(
-                "dotnet",
-                "build \""
-                    + Path.Combine(probeDir, "StreamProbe.csproj")
-                    + "\" -c Release -o \""
-                    + outDir
-                    + "\" --nologo -v q",
-                probeDir
-            );
-
-            RunProcess(Path.Combine(outDir, "StreamProbe.exe"), "\"" + dxfPath + "\" \"" + outPath + "\"", outDir);
-
-            Assert.Equal(KoreanText, File.ReadAllText(outPath, new UTF8Encoding(false)));
+            string decoded = await ReadTextInFreshProcessAsync("stream");
+            Assert.Equal(KoreanText, decoded);
         }
 
-        private static void RunProcess(string fileName, string arguments, string workingDirectory)
+        [Fact]
+        public async Task A_fresh_net8_process_opening_an_R2000_ANSI_949_DXF_via_CadDrawingFile_Open_reads_Korean_text()
         {
-            var start = new ProcessStartInfo(fileName, arguments)
+            string decoded = await ReadTextInFreshProcessAsync("file");
+            Assert.Equal(KoreanText, decoded);
+        }
+
+        private static async Task<string> ReadTextInFreshProcessAsync(string mode)
+        {
+            string folder = TestFolder.Make("codepage-" + mode);
+            string dxfPath = WriteKoreanR2000Dxf(folder, "korean_r2000.dxf");
+            string outPath = Path.Combine(folder, "decoded.txt");
+            string exe = TestApp.ExePath();
+
+            var start = new ProcessStartInfo(exe)
             {
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
                 UseShellExecute = false,
                 CreateNoWindow = true,
-                WorkingDirectory = workingDirectory,
+                WorkingDirectory = Path.GetDirectoryName(exe),
             };
+            start.ArgumentList.Add("--read-text");
+            start.ArgumentList.Add(mode);
+            start.ArgumentList.Add(dxfPath);
+            start.ArgumentList.Add(outPath);
 
             using (Process process = Process.Start(start))
             {
-                string stdout = process.StandardOutput.ReadToEnd();
-                string stderr = process.StandardError.ReadToEnd();
-                Assert.True(
-                    process.WaitForExit(120000),
-                    fileName + " timed out.\nstdout: " + stdout + "\nstderr: " + stderr
-                );
+                Task<string> stdoutTask = process.StandardOutput.ReadToEndAsync();
+                Task<string> stderrTask = process.StandardError.ReadToEndAsync();
+
+                if (!process.WaitForExit(30000))
+                {
+                    try
+                    {
+                        process.Kill(entireProcessTree: true);
+                    }
+                    catch (InvalidOperationException) { }
+
+                    Assert.Fail(exe + " timed out after 30 s.");
+                }
+
+                string stdout = await stdoutTask;
+                string stderr = await stderrTask;
                 Assert.True(
                     process.ExitCode == 0,
-                    fileName + " exited with " + process.ExitCode + ".\nstdout: " + stdout + "\nstderr: " + stderr
+                    exe + " exited with " + process.ExitCode + ".\nstdout: " + stdout + "\nstderr: " + stderr
                 );
             }
+
+            return File.ReadAllText(outPath, new UTF8Encoding(false));
         }
     }
 }

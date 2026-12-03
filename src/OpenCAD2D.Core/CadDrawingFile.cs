@@ -271,8 +271,9 @@ namespace OpenCAD2D
         /// <see cref="CadSettingsFile"/> puts the app's own files: a file that is a symbolic link is written where the link
         /// leads, and where the replace is refused the finished file is copied over the old one, as a plain write would, so that a
         /// save never fails where the old way worked. A read-only target is refused before any temporary file is written or any
-        /// .bak is touched, and in every other case an existing .bak is set aside until the replace or copy-over succeeds, so a
-        /// failed save leaves both the target and any older .bak unchanged. With <paramref name="keepBackup"/> the old file is
+        /// .bak is touched, and in every other case an existing .bak is set aside until the new backup is in place, so a failed
+        /// save restores any older .bak unchanged and leaves the target unchanged unless a copy-over fails part way after changing
+        /// the target (in which case the staged copy of the previous file is kept beside it and named in the exception). With <paramref name="keepBackup"/> the old file is
         /// kept as the .bak of the same name beside it (<c>plan.bak</c> for <c>plan.dxf</c> and for <c>plan.dwg</c>, as AutoCAD
         /// keeps it, and a .bak that is read-only is cleared first); where a backup cannot be made (a .bak another program holds)
         /// the save is made without one and the log says so. A write that fails leaves the old file untouched and the temporary
@@ -300,7 +301,7 @@ namespace OpenCAD2D
             bool existed = File.Exists(target);
             bool finished = false;
 
-            if (existed && IsReadOnly(target))
+            if (existed && CadSettingsFile.IsReadOnly(target))
             {
                 // Refuse a write-protected target before writing a temporary file or touching the .bak, matching AutoCAD.
                 throw new UnauthorizedAccessException("Access to the path '" + target + "' is denied.");
@@ -357,7 +358,7 @@ namespace OpenCAD2D
             string aside = backup != null && File.Exists(backup) ? SetAside(backup) : null;
             string stagedBackup = null;
             bool keepStagedBackup = false;
-            bool replaced = false;
+            bool backupReplaced = false;
 
             try
             {
@@ -369,7 +370,7 @@ namespace OpenCAD2D
                         {
                             ClearReadOnly(backup);
                             File.Replace(temporary, target, backup);
-                            replaced = true;
+                            backupReplaced = true;
                             return;
                         }
                         catch (Exception exception)
@@ -401,7 +402,6 @@ namespace OpenCAD2D
                 if (!File.Exists(target))
                 {
                     File.Move(temporary, target);
-                    replaced = true;
                     return;
                 }
 
@@ -415,12 +415,11 @@ namespace OpenCAD2D
                 {
                     // Replaced, or, where that is refused, copied over; the old file and any older .bak stay where this throws.
                     replace(temporary, target);
-                    replaced = true;
                 }
                 catch (Exception exception)
                     when ((exception is IOException || exception is UnauthorizedAccessException)
                         && stagedBackup != null
-                        && !FilesEqual(target, stagedBackup)
+                        && !CadSettingsFile.FilesEqual(target, stagedBackup)
                     )
                 {
                     // The copy-over damaged or removed the target before failing: keep the staged copy so the old version survives.
@@ -433,14 +432,14 @@ namespace OpenCAD2D
 
                 if (stagedBackup != null)
                 {
-                    CommitBackup(stagedBackup, backup);
+                    backupReplaced = CommitBackup(stagedBackup, backup);
                 }
             }
             finally
             {
                 if (aside != null)
                 {
-                    if (replaced)
+                    if (backupReplaced)
                     {
                         CadSettingsFile.Discard(aside);
                     }
@@ -533,13 +532,14 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Puts a staged copy of the old file in the place of the .bak after the target has been replaced; a save never fails for it.</summary>
-        private static void CommitBackup(string staged, string backup)
+        /// <summary>Puts a staged copy of the old file in the place of the .bak after the target has been replaced; returns whether the new .bak is in place, and a save never fails for it.</summary>
+        private static bool CommitBackup(string staged, string backup)
         {
             try
             {
                 ClearReadOnly(backup);
                 CadSettingsFile.Replace(staged, backup);
+                return true;
             }
             catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
             {
@@ -547,78 +547,8 @@ namespace OpenCAD2D
                     "CadDrawingFile: " + staged + " could not be put in the place of " + backup + ".",
                     exception
                 );
-            }
-        }
-
-        /// <summary>Whether two files exist and hold the same bytes.</summary>
-        private static bool FilesEqual(string first, string second)
-        {
-            try
-            {
-                if (!File.Exists(first) || !File.Exists(second))
-                {
-                    return false;
-                }
-
-                using (var a = new FileStream(first, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-                using (var b = new FileStream(second, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-                {
-                    if (a.Length != b.Length)
-                    {
-                        return false;
-                    }
-
-                    var bufferA = new byte[8192];
-                    var bufferB = new byte[8192];
-
-                    while (true)
-                    {
-                        int readA = ReadChunk(a, bufferA);
-                        int readB = ReadChunk(b, bufferB);
-
-                        if (readA != readB)
-                        {
-                            return false;
-                        }
-
-                        if (readA == 0)
-                        {
-                            return true;
-                        }
-
-                        for (int i = 0; i < readA; i++)
-                        {
-                            if (bufferA[i] != bufferB[i])
-                            {
-                                return false;
-                            }
-                        }
-                    }
-                }
-            }
-            catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
-            {
                 return false;
             }
-        }
-
-        private static int ReadChunk(Stream stream, byte[] buffer)
-        {
-            int total = 0;
-
-            while (total < buffer.Length)
-            {
-                int got = stream.Read(buffer, total, buffer.Length - total);
-
-                if (got == 0)
-                {
-                    break;
-                }
-
-                total += got;
-            }
-
-            return total;
         }
 
         /// <summary>Puts the .bak back as the file where a replace that failed half way left the file missing and the .bak holding it.</summary>
@@ -640,23 +570,10 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Whether a file exists and carries the read-only attribute.</summary>
-        private static bool IsReadOnly(string path)
-        {
-            try
-            {
-                return File.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReadOnly) != 0;
-            }
-            catch (FileNotFoundException)
-            {
-                return false;
-            }
-        }
-
         /// <summary>Clears the read-only mark of a file where it has one, so that it can be replaced.</summary>
         private static void ClearReadOnly(string path)
         {
-            if (IsReadOnly(path))
+            if (CadSettingsFile.IsReadOnly(path))
             {
                 File.SetAttributes(path, FileAttributes.Normal);
             }

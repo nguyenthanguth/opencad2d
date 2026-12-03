@@ -228,5 +228,46 @@ namespace OpenCAD2D.UnitTest
                 }
             }
         }
+
+        [Fact]
+        public void When_copy_over_succeeds_but_committing_the_new_bak_fails_the_older_bak_is_restored()
+        {
+            string folder = NewFolder();
+            string path = Path.Combine(folder, "plan.dxf");
+            string bak = Path.Combine(folder, "plan.bak");
+            File.WriteAllText(path, "CURRENT_VERSION");
+            File.WriteAllText(bak, "PRECIOUS_OLDER_BACKUP");
+            FileStream stagedLock = null;
+
+            try
+            {
+                using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                {
+                    CadDrawingFile.WriteAtomicallyWithReplace(
+                        path,
+                        temporary => File.WriteAllText(temporary, "NEW_VERSION"),
+                        true,
+                        (temporary, target) =>
+                        {
+                            CadSettingsFile.Replace(temporary, target);
+
+                            // Lock the staged copy of the previous file so CommitBackup fails after the copy-over succeeded.
+                            string staged = Directory
+                                .GetFiles(folder, "plan.bak.*.tmp")
+                                .Single(f => File.ReadAllText(f) == "CURRENT_VERSION");
+                            stagedLock = new FileStream(staged, FileMode.Open, FileAccess.Read, FileShare.None);
+                        }
+                    );
+                }
+            }
+            finally
+            {
+                stagedLock?.Dispose();
+            }
+
+            Assert.Equal("NEW_VERSION", File.ReadAllText(path));
+            Assert.True(File.Exists(bak), "The older .bak should be restored when committing the new backup fails.");
+            Assert.Equal("PRECIOUS_OLDER_BACKUP", File.ReadAllText(bak));
+        }
     }
 }

@@ -4,7 +4,7 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
-- **FIXED.** Core / MCP: `CadDocument` now triggers `CadCodePages` once from its static constructor, registering `CodePagesEncodingProvider` on .NET 8 hosts so `OpenCAD2D.Mcp.exe`, `CadDocument.Open(Stream)`, `CadDocument.Open(string)` and the Python wheel read and save R2000-R2004 DXF and DWG drawings with non-UTF-8 `$DWGCODEPAGE` (such as `ANSI_949` Korean, `ANSI_1258` Vietnamese, `ANSI_936`, `ANSI_950` or `ANSI_932`) without mojibake (for example, `"도면"` previously came back as `"\u00B5\u00B5\u00B8\u00E9"` from `get_texts`).
+- **FIXED.** Core / MCP: `OpenCAD2D.Core` now registers `CodePagesEncodingProvider` once through its module initializer (`CadCodePages`), so every .NET 8 host and Core entry point — including `OpenCAD2D.Mcp.exe`, `CadDrawingFile.Open`, `CadDocument.Open(Stream)`, `CadDocument.Open(string)`, `CadFonts` and the Python wheel — reads and saves R2000-R2004 DXF and DWG drawings with non-UTF-8 `$DWGCODEPAGE` (such as `ANSI_949` Korean, `ANSI_1258` Vietnamese, `ANSI_936`, `ANSI_950` or `ANSI_932`) without mojibake (for example, `"도면"` previously came back as `"\u00B5\u00B5\u00B8\u00E9"` from `get_texts`).
 
 - **FIXED.** Saving over a read-only drawing now refuses before writing a temporary file or touching the `.bak`, and any other failed save (such as a file held open by another program with `FileShare.Read`) restores the older `.bak` unchanged instead of overwriting it with the current drawing (while files held with delete or write sharing still save as before, and a copy-over that fails part way after changing the target keeps the staged copy of the previous file on disk and names it in the error).
 

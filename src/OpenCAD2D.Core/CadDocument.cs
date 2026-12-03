@@ -181,9 +181,6 @@ namespace OpenCAD2D
     /// </summary>
     public sealed partial class CadDocument
     {
-        // Register the Windows code pages on .NET (Core) once before any DXF/DWG is opened from a file or a stream.
-        static CadDocument() => CadCodePages.EnsureRegistered();
-
         private readonly Dictionary<CadSpace, DisplayList2> _displays = new Dictionary<CadSpace, DisplayList2>();
         private readonly Dictionary<CadSpace, PickIndex> _indexes = new Dictionary<CadSpace, PickIndex>();
 
