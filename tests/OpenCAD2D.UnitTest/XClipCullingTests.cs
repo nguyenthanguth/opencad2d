@@ -454,5 +454,136 @@ namespace OpenCAD2D.UnitTest
                 catch (IOException) { }
             }
         }
+
+        [Fact]
+        public void PreDrawCulling_KeepsNestedClipFrames_AttributesOutsideBlockBox_NonUniformScaledText_AndHatches()
+        {
+            // 1. Nested INSERT whose own block geometry is outside outer clip, but whose own clip frame crosses outer clip.
+            {
+                var db = new DxfDatabase("AC1027");
+                db.XclipFrame = 1;
+                var leaf = new DxfBlockTableRecord { Name = "LEAF" };
+                db.BlockTable.Add(leaf);
+                leaf.AppendEntity(new DxfLine(new GeoPoint3(500, 0, 0), new GeoPoint3(600, 0, 0)));
+
+                var outer = new DxfBlockTableRecord { Name = "OUTER" };
+                db.BlockTable.Add(outer);
+                var nested = new DxfBlockReference(new GeoPoint3(0, 0, 0), leaf);
+                outer.AppendEntity(nested);
+                nested.ClipTo(new[] { new GeoPoint2(20, 20), new GeoPoint2(80, 80) }, GeoTransform3.Identity);
+
+                var top = new DxfBlockReference(new GeoPoint3(0, 0, 0), outer);
+                db.ModelSpace.AppendEntity(top);
+                top.ClipTo(new[] { new GeoPoint2(0, 0), new GeoPoint2(100, 100) }, GeoTransform3.Identity);
+
+                CadDocument doc = CadDocument.From(db, "nested-frame.dxf");
+                List<DisplayItem2> frames = doc.GetDisplay(doc.ModelSpace).Items.Where(i => i.IsClipFrame).ToList();
+                // Both the inner clip frame (inside outer clip) and outer clip frame must remain.
+                Assert.Equal(2, frames.Count);
+            }
+
+            // 2. Non-uniformly scaled nested INSERT containing text: text height uses m.Scale so must not be falsely culled.
+            {
+                var db = new DxfDatabase("AC1027");
+                db.XclipFrame = 0;
+                var blk = new DxfBlockTableRecord { Name = "TXTB" };
+                db.BlockTable.Add(blk);
+                blk.AppendEntity(
+                    new DxfDBText
+                    {
+                        Position = new GeoPoint3(0, 0, 0),
+                        Height = 20.0,
+                        TextString = "HELLO",
+                    }
+                );
+
+                var outer = new DxfBlockTableRecord { Name = "OUT2" };
+                db.BlockTable.Add(outer);
+                var nested = new DxfBlockReference(new GeoPoint3(0, 0, 0), blk)
+                {
+                    ScaleFactors = new GeoVector3(10.0, 0.1, 1.0),
+                };
+                outer.AppendEntity(nested);
+
+                var top = new DxfBlockReference(new GeoPoint3(0, 0, 0), outer);
+                db.ModelSpace.AppendEntity(top);
+                // Clip at y = 10..25: local text height 20 scaled by sy=0.1 would be y=0..2, but m.Scale=1 gives y=0..20!
+                top.ClipTo(new[] { new GeoPoint2(0, 10), new GeoPoint2(50, 25) }, GeoTransform3.Identity);
+
+                CadDocument doc = CadDocument.From(db, "nonuniform-text.dxf");
+                DisplayText2 shown = Assert.IsType<DisplayText2>(Assert.Single(doc.GetDisplay(doc.ModelSpace).Items));
+                Assert.Equal("HELLO", shown.Text);
+            }
+
+            // 3. Patterned hatch inside vs outside clip, plus MText with \P and rotated INSERT.
+            {
+                var db = new DxfDatabase("AC1027");
+                db.XclipFrame = 0;
+                var blk = new DxfBlockTableRecord { Name = "MIX" };
+                db.BlockTable.Add(blk);
+
+                var insideHatch = new DxfHatch();
+                insideHatch.SetHatchPattern(DxfHatchPatternType.UserDefined, "_USER");
+                insideHatch.PatternAngle = 0.0;
+                insideHatch.PatternSpace = 5.0;
+                insideHatch.AppendLoop(
+                    DxfHatchLoopTypes.External,
+                    new[]
+                    {
+                        new GeoPoint2(10, 10),
+                        new GeoPoint2(40, 10),
+                        new GeoPoint2(40, 40),
+                        new GeoPoint2(10, 40),
+                    },
+                    null
+                );
+                blk.AppendEntity(insideHatch);
+
+                var outsideHatch = new DxfHatch();
+                outsideHatch.SetHatchPattern(DxfHatchPatternType.UserDefined, "_USER");
+                outsideHatch.PatternAngle = 0.0;
+                outsideHatch.PatternSpace = 5.0;
+                outsideHatch.AppendLoop(
+                    DxfHatchLoopTypes.External,
+                    new[]
+                    {
+                        new GeoPoint2(300, 10),
+                        new GeoPoint2(340, 10),
+                        new GeoPoint2(340, 40),
+                        new GeoPoint2(300, 40),
+                    },
+                    null
+                );
+                blk.AppendEntity(outsideHatch);
+
+                blk.AppendEntity(
+                    new DxfMText
+                    {
+                        Location = new GeoPoint3(20, 35, 0),
+                        TextHeight = 5.0,
+                        Contents = "LINE1\\PLINE2",
+                    }
+                );
+                blk.AppendEntity(
+                    new DxfMText
+                    {
+                        Location = new GeoPoint3(500, 35, 0),
+                        TextHeight = 5.0,
+                        Contents = "FAR\\PAWAY",
+                    }
+                );
+
+                var ins = new DxfBlockReference(new GeoPoint3(0, 0, 0), blk) { Rotation = Math.PI / 6.0 };
+                db.ModelSpace.AppendEntity(ins);
+                ins.ClipTo(new[] { new GeoPoint2(0, 0), new GeoPoint2(60, 60) }, GeoTransform3.Identity);
+
+                CadDocument doc = CadDocument.From(db, "mix.dxf");
+                List<DisplayItem2> kept = doc.GetDisplay(doc.ModelSpace).Items.ToList();
+                Assert.Equal(2, kept.Count);
+                Assert.Single(kept, i => i is DisplaySegments2);
+                DisplayText2 keptText = Assert.IsType<DisplayText2>(Assert.Single(kept, i => i is DisplayText2));
+                Assert.Contains("LINE1", keptText.Text);
+            }
+        }
     }
 }
