@@ -1873,25 +1873,128 @@ namespace OpenCAD2D
 
         private void AddIntersections(List<Curve> curves, GeoPoint2 cursor, double aperture, List<Candidate> near)
         {
-            for (int i = 0; i < curves.Count; i++)
+            int count = curves.Count;
+
+            if (count < 2)
             {
-                for (int j = i + 1; j < curves.Count; j++)
+                return;
+            }
+
+            // Only the crossings within the aperture are kept, so a curve is boxed where it meets the aperture square, grown
+            // by what Cross allows beyond a curve (the point tolerance on either side, and a rounding error grown with the
+            // coordinates), and two curves whose boxes are apart are not crossed. The sweep goes by the least X of the boxes.
+            double slack = 2.0 * Tolerance.EqualPoint + 1E-9 * (Math.Abs(cursor.X) + Math.Abs(cursor.Y));
+            var boxes = new DisplayBox[count];
+            var order = new int[count];
+
+            for (int i = 0; i < count; i++)
+            {
+                boxes[i] = BoxOf(curves[i], cursor, aperture, slack);
+                order[i] = i;
+            }
+
+            Array.Sort(order, (a, b) =>
+            {
+                int c = boxes[a].MinX.CompareTo(boxes[b].MinX);
+                return c != 0 ? c : a.CompareTo(b);
+            });
+
+            // Of the crossings only the best is kept: the candidates of the built-in snaps are ordered by reach, kind, handle, X
+            // and Y alone, so the best of them is the same in whatever order they are met, and a drawing with millions of
+            // crossings under the aperture does not hold them all.
+            Candidate best = null;
+
+            for (int p = 0; p < count; p++)
+            {
+                DisplayBox box = boxes[order[p]];
+
+                for (int q = p + 1; q < count && boxes[order[q]].MinX <= box.MaxX; q++)
                 {
-                    if (NeighbourPieces(curves[i], curves[j]))
+                    DisplayBox other = boxes[order[q]];
+
+                    if (other.MinY > box.MaxY || other.MaxY < box.MinY)
                     {
                         continue;
                     }
 
-                    foreach (GeoPoint2 point in Cross(curves[i], curves[j]))
+                    // The pair as it would be tried from the first of the list on: the lower place first.
+                    Curve a = curves[Math.Min(order[p], order[q])];
+                    Curve b = curves[Math.Max(order[p], order[q])];
+
+                    if (NeighbourPieces(a, b))
                     {
-                        string handle =
-                            string.CompareOrdinal(curves[i].Handle, curves[j].Handle) <= 0
-                                ? curves[i].Handle
-                                : curves[j].Handle;
-                        Near(near, CadSnapKind.Intersection, point, handle, cursor, aperture);
+                        continue;
+                    }
+
+                    int points = Cross(a, b, false, out GeoPoint2 point0, out GeoPoint2 point1);
+
+                    for (int k = 0; k < points; k++)
+                    {
+                        GeoPoint2 point = k == 0 ? point0 : point1;
+                        double reach = (point - cursor).Length;
+
+                        if (reach <= aperture && (best == null || reach <= best.Reach))
+                        {
+                            var candidate = new Candidate(
+                                CadSnapKind.Intersection,
+                                point,
+                                string.CompareOrdinal(a.Handle, b.Handle) <= 0 ? a.Handle : b.Handle,
+                                reach
+                            );
+
+                            if (best == null || Compare(candidate, best) < 0)
+                            {
+                                best = candidate;
+                            }
+                        }
                     }
                 }
             }
+
+            if (best != null)
+            {
+                near.Add(best);
+            }
+        }
+
+        /// <summary>
+        /// The box of a curve for the sweep of <see cref="AddIntersections"/>: where its own box meets the square of the
+        /// aperture about the cursor, grown by <paramref name="slack"/>. A ray's box is the square itself, an arc's the one of
+        /// its whole circle.
+        /// </summary>
+        private static DisplayBox BoxOf(Curve curve, GeoPoint2 cursor, double aperture, double slack)
+        {
+            DisplayBox own;
+
+            if (curve.IsEndless)
+            {
+                own = new DisplayBox(
+                    double.NegativeInfinity,
+                    double.NegativeInfinity,
+                    double.PositiveInfinity,
+                    double.PositiveInfinity
+                );
+            }
+            else if (curve.Radius >= 0.0)
+            {
+                own = new DisplayBox(
+                    curve.Center.X - curve.Radius,
+                    curve.Center.Y - curve.Radius,
+                    curve.Center.X + curve.Radius,
+                    curve.Center.Y + curve.Radius
+                );
+            }
+            else
+            {
+                own = DisplayBox.Empty.Add(curve.A.X, curve.A.Y).Add(curve.B.X, curve.B.Y);
+            }
+
+            return new DisplayBox(
+                Math.Max(own.MinX, cursor.X - aperture) - slack,
+                Math.Max(own.MinY, cursor.Y - aperture) - slack,
+                Math.Min(own.MaxX, cursor.X + aperture) + slack,
+                Math.Min(own.MaxY, cursor.Y + aperture) + slack
+            );
         }
 
         /// <summary>
@@ -1911,9 +2014,15 @@ namespace OpenCAD2D
             return apart == 1 || (a.ClosedPieces > 0 && apart == a.ClosedPieces - 1);
         }
 
-        /// <summary>Where two curves cross; <paramref name="extended"/>, where they would cross run on, segments as endless lines and arcs as whole circles.</summary>
-        private IEnumerable<GeoPoint2> Cross(Curve a, Curve b, bool extended = false)
+        /// <summary>
+        /// Where two curves cross, as up to two points, the number of them returned; <paramref name="extended"/>, where they
+        /// would cross run on, segments as endless lines and arcs as whole circles.
+        /// </summary>
+        private int Cross(Curve a, Curve b, bool extended, out GeoPoint2 first, out GeoPoint2 second)
         {
+            first = default;
+            second = default;
+
             if (a.Radius < 0.0 && b.Radius < 0.0)
             {
                 GeoVector2 r = a.Run;
@@ -1923,7 +2032,7 @@ namespace OpenCAD2D
 
                 if (lengths <= 0.0 || Math.Abs(denominator) <= Tolerance.EqualVector * lengths)
                 {
-                    yield break;
+                    return 0;
                 }
 
                 GeoVector2 q = b.A - a.A;
@@ -1937,39 +2046,33 @@ namespace OpenCAD2D
                     || (t >= a.Least - slackT && t <= a.Most + slackT && u >= b.Least - slackU && u <= b.Most + slackU)
                 )
                 {
-                    yield return a.A + r * t;
+                    first = a.A + r * t;
+                    return 1;
                 }
 
-                yield break;
+                return 0;
             }
 
             if (a.Radius >= 0.0 && b.Radius >= 0.0)
             {
-                foreach (GeoPoint2 point in CircleCircle(a, b, extended))
-                {
-                    yield return point;
-                }
-
-                yield break;
+                return CircleCircle(a, b, extended, out first, out second);
             }
 
             Curve line = a.Radius < 0.0 ? a : b;
             Curve circle = a.Radius < 0.0 ? b : a;
-
-            foreach (GeoPoint2 point in LineCircle(line, circle, extended))
-            {
-                yield return point;
-            }
+            return LineCircle(line, circle, extended, out first, out second);
         }
 
-        private IEnumerable<GeoPoint2> LineCircle(Curve line, Curve circle, bool extended)
+        private int LineCircle(Curve line, Curve circle, bool extended, out GeoPoint2 first, out GeoPoint2 second)
         {
+            first = default;
+            second = default;
             GeoVector2 d = line.Run;
             double length = d.Length;
 
             if (length <= 0.0)
             {
-                yield break;
+                return 0;
             }
 
             GeoVector2 f = line.A - circle.Center;
@@ -1993,10 +2096,11 @@ namespace OpenCAD2D
 
                     if (Math.Abs((foot - circle.Center).Length - circle.Radius) <= Tolerance.EqualPoint)
                     {
-                        yield return foot;
+                        first = foot;
+                        return 1;
                     }
 
-                    yield break;
+                    return 0;
                 }
 
                 if (
@@ -2006,27 +2110,43 @@ namespace OpenCAD2D
                     && circle.Covers(foot, Tolerance)
                 )
                 {
-                    yield return foot;
+                    first = foot;
+                    return 1;
                 }
 
-                yield break;
+                return 0;
             }
 
             double root = Math.Sqrt(discriminant);
+            int count = 0;
 
-            foreach (double t in new[] { (-b - root) / (2.0 * a), (-b + root) / (2.0 * a) })
+            for (int k = 0; k < 2; k++)
             {
+                double t = (k == 0 ? -b - root : -b + root) / (2.0 * a);
                 GeoPoint2 point = line.A + d * t;
 
                 if (extended || (t >= line.Least - slack && t <= line.Most + slack && circle.Covers(point, Tolerance)))
                 {
-                    yield return point;
+                    if (count == 0)
+                    {
+                        first = point;
+                    }
+                    else
+                    {
+                        second = point;
+                    }
+
+                    count++;
                 }
             }
+
+            return count;
         }
 
-        private IEnumerable<GeoPoint2> CircleCircle(Curve a, Curve b, bool extended)
+        private int CircleCircle(Curve a, Curve b, bool extended, out GeoPoint2 first, out GeoPoint2 second)
         {
+            first = default;
+            second = default;
             GeoVector2 between = b.Center - a.Center;
             double d = between.Length;
 
@@ -2036,7 +2156,7 @@ namespace OpenCAD2D
                 || d < Math.Abs(a.Radius - b.Radius) - Tolerance.EqualPoint
             )
             {
-                yield break;
+                return 0;
             }
 
             double along = (a.Radius * a.Radius - b.Radius * b.Radius + d * d) / (2.0 * d);
@@ -2044,16 +2164,32 @@ namespace OpenCAD2D
             GeoVector2 unit = between / d;
             GeoPoint2 middle = a.Center + unit * along;
             var normal = new GeoVector2(-unit.Y, unit.X);
-            var points =
-                h <= Tolerance.EqualPoint ? new[] { middle } : new[] { middle + normal * h, middle - normal * h };
+            bool touching = h <= Tolerance.EqualPoint;
+            int count = 0;
 
-            foreach (GeoPoint2 point in points)
+            for (int k = 0; k < (touching ? 1 : 2); k++)
             {
+                GeoPoint2 point =
+                    touching ? middle
+                    : k == 0 ? middle + normal * h
+                    : middle - normal * h;
+
                 if (extended || (a.Covers(point, Tolerance) && b.Covers(point, Tolerance)))
                 {
-                    yield return point;
+                    if (count == 0)
+                    {
+                        first = point;
+                    }
+                    else
+                    {
+                        second = point;
+                    }
+
+                    count++;
                 }
             }
+
+            return count;
         }
 
         private bool Covers(DisplayArc2 arc, double angle)

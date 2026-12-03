@@ -363,8 +363,11 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    foreach (GeoPoint2 point in Cross(a, b, true))
+                    int made = Cross(a, b, true, out GeoPoint2 first, out GeoPoint2 second);
+
+                    for (int k = 0; k < made; k++)
                     {
+                        GeoPoint2 point = k == 0 ? first : second;
                         string handle = string.CompareOrdinal(a.Handle, b.Handle) <= 0 ? a.Handle : b.Handle;
                         Near(near, CadSnapKind.ApparentIntersection, point, handle, cursor, aperture);
                     }
@@ -373,8 +376,11 @@ namespace OpenCAD2D
                 if (_firstObject != null)
                 {
                     // The crossing nearer the cursor of the two a circle may give is taken first.
-                    foreach (GeoPoint2 point in Cross(_firstObject, a, true))
+                    int made = Cross(_firstObject, a, true, out GeoPoint2 first, out GeoPoint2 second);
+
+                    for (int k = 0; k < made; k++)
                     {
+                        GeoPoint2 point = k == 0 ? first : second;
                         onObject.Add(
                             new Candidate(
                                 CadSnapKind.ApparentIntersection,
