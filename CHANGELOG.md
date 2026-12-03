@@ -106,6 +106,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 - **CHANGED.** Core / Remote: `CadMake.Run(document, "hatchFromHandles", args)` (and the Remote `make` kind `hatchFromHandles`) with no `layer` now places the hatch on the drawing's current layer (`CLAYER`) for any caller, where it previously used `"0"`.
 
+- **CHANGED.** The Intersection object snap no longer crosses every pair of the curves under the cursor, only those whose boxes meet; it gives the same point, kind and handle as before. One mouse move under a command that asks a point, on the 10-sheet view of a drawing of ten clipped external-reference sheets, took 132 to 172 ms and now takes 2.6 to 3.4 ms (the worst move fell from about 1 s to under 30 ms, and the memory it allocated from about 700 MB to 2 MB).
+
 ## 2.4.0 (2026-12-03)
 
 - **FIXED.** `NEW`, `QNEW`, `RIBBON` and `RIBBONCLOSE` typed with AutoCAD's leading `_` (international) and `.` (built-in) prefixes (such as `_NEW`, `.QNEW`, `_.NEW`, `._NEW`, `_RIBBON` and `_RIBBONCLOSE`) now run with no drawing open instead of printing `No drawing is open: Ctrl+O opens a DXF.`, matching the other zero-document commands and AutoCAD 2021 while keeping the typed prefix in the echoed `Command:` line.
