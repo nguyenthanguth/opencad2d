@@ -35,9 +35,11 @@ namespace OpenCAD2D
                 long skip = Math.Min(request.GetLong("skip"), table.Count);
                 long take = Math.Min(request.GetLong("take"), table.Count - skip);
                 var page = new double[4 * take];
+                var names = new string[take];
                 Array.Copy(table.Boxes, 4 * skip, page, 0, 4 * take);
+                Array.Copy(table.Handles, skip, names, 0, take);
                 return new JsonObject()
-                    .Set("handles", Strings(table.Handles.Skip((int)skip).Take((int)take).ToArray()))
+                    .Set("handles", Strings(names))
                     .Set("boxes", Numbers(page))
                     .Set("total", (long)table.Count);
             }
@@ -66,7 +68,7 @@ namespace OpenCAD2D
 
         private static JsonArray Numbers(double[] items)
         {
-            var numbers = new JsonArray();
+            var numbers = new JsonArray { Capacity = items.Length };
 
             foreach (double item in items)
             {
