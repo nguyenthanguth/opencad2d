@@ -4,6 +4,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Remote: stopping the remote server (turning "Allow other programs to connect" off, or closing the app) no longer waits a full second for a wake-up connection to its listener when the machine is busy. `Stop` tried to connect once and waited up to 1000 ms for a pipe that the listener had not made yet or never would, so on a busy machine it took about 1000 ms every time (20 of 20 stops in the test); it now tries for 50 ms at a time while the listener is still there, and the same stops take 72 to 88 ms. The restart tests that allow `Stop` under a second no longer fail by chance.
+
 - **FIXED.** MCP: `set_properties` with a blank or unknown `linetype` (`"   "`, `"NOPE"`) is now refused with the drawing's own message (`The drawing has no linetype ...`) in both file mode and attached mode — whether or not `lineweight`, `linetype_scale` or `transparency` is also given — instead of setting `ByLayer`, masking the refusal behind `No group of edits is open.`, or committing an invalid name, while `ByLayer` and `ByBlock` remain accepted on R12 DXF drawings whose `LTYPE` table omits them.
 
 - **FIXED.** MCP: the tool descriptions of `open_drawing` and `new_drawing` now explain that when attached to a running OpenCAD2D, `open_drawing` opens in a new tab or the tab that already has the file, `new_drawing` opens a new tab, and `discard` is not used.

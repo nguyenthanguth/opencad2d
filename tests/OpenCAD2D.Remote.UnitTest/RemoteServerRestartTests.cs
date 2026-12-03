@@ -191,6 +191,80 @@ namespace OpenCAD2D.Remote.UnitTest
             }
         }
 
+        [Fact]
+        [Trait("Category", "Timing")]
+        public void AServerStoppedAsSoonAsItsFirstClientIsServed_OnABusyMachine_DoesNotWaitToWakeItsListener()
+        {
+            // The listener makes the pipe for the next client after it has handed the first one to its thread. A Stop that comes
+            // before that finds no instance of the name to connect to, and a wake-up connection that waits for one waits its whole
+            // timeout: with every core busy this was the order in nearly every round (a Stop of 1000 ms against about 20 ms).
+            long slowest = 0;
+            bool done = false;
+
+            try
+            {
+                for (int busy = 0; busy < Environment.ProcessorCount * 2; busy++)
+                {
+                    new Thread(() =>
+                    {
+                        while (!Volatile.Read(ref done)) { }
+                    })
+                    {
+                        IsBackground = true,
+                    }.Start();
+                }
+
+                using (var harness = new Harness())
+                {
+                    var host = new TestHost();
+
+                    for (int i = 0; i < 20; i++)
+                    {
+                        var dispatcher = new StuckDispatcher();
+                        var server = new CadRemoteServer(host, dispatcher, harness.Folder, "again5");
+                        server.Start();
+                        var client = new Thread(() =>
+                        {
+                            try
+                            {
+                                using (var app = new CadApplication(harness.Folder))
+                                {
+                                    Assert.NotNull(app.Documents);
+                                }
+                            }
+                            catch (CadRemoteException) { }
+                            catch (IOException) { }
+                        })
+                        {
+                            IsBackground = true,
+                        };
+                        client.Start();
+
+                        try
+                        {
+                            Assert.True(dispatcher.Entered.Wait(10000), "No request reached the dispatcher.");
+
+                            var watch = Stopwatch.StartNew();
+                            server.Stop();
+                            watch.Stop();
+                            slowest = Math.Max(slowest, watch.ElapsedMilliseconds);
+                        }
+                        finally
+                        {
+                            dispatcher.Release.Set();
+                            client.Join(10000);
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                Volatile.Write(ref done, true);
+            }
+
+            Assert.True(slowest < 500, "The slowest Stop took " + slowest + " ms.");
+        }
+
         /// <summary>A dispatcher whose drawings' thread is busy for good: it takes the work and never runs it, until released.</summary>
         private sealed class StuckDispatcher : ICadRemoteDispatcher
         {
