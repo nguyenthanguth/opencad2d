@@ -64,5 +64,20 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Raises <see cref="CanExecuteChanged"/>.</summary>
         public void RaiseCanExecuteChanged() => CanExecuteChanged?.Invoke(this, EventArgs.Empty);
+
+        /// <summary>Raises <see cref="CanExecuteChanged"/> on every <see cref="DelegateCommand"/> given.</summary>
+        /// <param name="commands">The commands.</param>
+        internal static void RaiseCanExecuteChanged(params ICommand[] commands)
+        {
+            if (commands == null)
+            {
+                return;
+            }
+
+            foreach (ICommand command in commands)
+            {
+                (command as DelegateCommand)?.RaiseCanExecuteChanged();
+            }
+        }
     }
 }

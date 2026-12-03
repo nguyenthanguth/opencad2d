@@ -509,23 +509,15 @@ namespace OpenCAD2D.Wpf
             return stem + n.ToString(CultureInfo.InvariantCulture);
         }
 
-        private void UpdateFilterCommands()
-        {
-            foreach (
-                ICommand command in new[]
-                {
-                    _editFilter,
-                    _deleteFilter,
-                    _renameFilter,
-                    _convertToGroup,
-                    _addSelectedToGroup,
-                    _replaceGroupWithSelected,
-                }
-            )
-            {
-                (command as DelegateCommand)?.RaiseCanExecuteChanged();
-            }
-        }
+        private void UpdateFilterCommands() =>
+            DelegateCommand.RaiseCanExecuteChanged(
+                _editFilter,
+                _deleteFilter,
+                _renameFilter,
+                _convertToGroup,
+                _addSelectedToGroup,
+                _replaceGroupWithSelected
+            );
 
         /// <summary>Builds the tree again from the drawing, the filter chosen kept by its names (All where it is gone), and the nodes' expansion kept.</summary>
         private void RefreshFilters()

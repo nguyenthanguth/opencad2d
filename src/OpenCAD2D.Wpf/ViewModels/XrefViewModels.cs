@@ -220,7 +220,7 @@ namespace OpenCAD2D.Wpf
                     Raise(nameof(Details));
                     Raise(nameof(Preview));
                     Raise(nameof(IsReference));
-                    CommandManager.InvalidateRequerySuggested();
+                    RaiseCommands();
                 }
             }
         }
@@ -238,7 +238,7 @@ namespace OpenCAD2D.Wpf
             set
             {
                 _selectedRows = value ?? new ReferenceRowViewModel[0];
-                CommandManager.InvalidateRequerySuggested();
+                RaiseCommands();
             }
         }
 
@@ -421,10 +421,37 @@ namespace OpenCAD2D.Wpf
                 : Rows.FirstOrDefault(r =>
                     !r.IsCurrent && string.Equals(r.Name, selected, StringComparison.OrdinalIgnoreCase)
                 );
+            ReferenceRowViewModel next = keep ?? Rows.FirstOrDefault(r => !r.IsCurrent) ?? Rows.FirstOrDefault();
             _selected = null;
-            Selected = keep ?? Rows.FirstOrDefault(r => !r.IsCurrent) ?? Rows.FirstOrDefault();
-            Raise(nameof(Details));
+
+            if (next != null)
+            {
+                Selected = next;
+            }
+            else
+            {
+                Raise(nameof(Details));
+                Raise(nameof(Preview));
+                Raise(nameof(IsReference));
+                RaiseCommands();
+            }
         }
+
+        private void RaiseCommands() =>
+            DelegateCommand.RaiseCanExecuteChanged(
+                AttachDxfCommand,
+                AttachImageCommand,
+                AttachPdfCommand,
+                OpenCommand,
+                UnloadCommand,
+                ReloadCommand,
+                DetachCommand,
+                ReloadAllCommand,
+                MakeAbsoluteCommand,
+                MakeRelativeCommand,
+                RemovePathCommand,
+                BindCommand
+            );
 
         /// <summary>Gives a new path to the reference selected (Change Path › Select New Path): -XREF Path or -IMAGE Path with it.</summary>
         /// <param name="path">The new path.</param>

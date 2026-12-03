@@ -36,10 +36,13 @@ namespace OpenCAD2D.Wpf
             {
                 if (e.PropertyName == nameof(MainViewModel.HasDocument))
                 {
-                    (ShowAllCommand as DelegateCommand)?.RaiseCanExecuteChanged();
-                    (HideAllCommand as DelegateCommand)?.RaiseCanExecuteChanged();
-                    (DimensionalSettingsCommand as DelegateCommand)?.RaiseCanExecuteChanged();
-                    (DisplayAllCommand as DelegateCommand)?.RaiseCanExecuteChanged();
+                    DelegateCommand.RaiseCanExecuteChanged(
+                        ShowAllCommand,
+                        SettingsCommand,
+                        HideAllCommand,
+                        DimensionalSettingsCommand,
+                        DisplayAllCommand
+                    );
                 }
 
                 // CCONSTRAINTFORM typed on the command line, or the drawing changed: the pressed mode follows.

@@ -71,6 +71,7 @@ namespace OpenCAD2D.Wpf
                     }
 
                     Raise(nameof(CanName));
+                    RaiseCommands();
                 }
             }
         }
@@ -84,6 +85,7 @@ namespace OpenCAD2D.Wpf
                 if (Set(ref _name, value ?? string.Empty))
                 {
                     Raise(nameof(CanName));
+                    DelegateCommand.RaiseCanExecuteChanged(NewCommand, RenameCommand);
                 }
             }
         }
@@ -137,9 +139,27 @@ namespace OpenCAD2D.Wpf
         {
             Message = result.Succeeded ? string.Empty : result.Message;
             Refresh();
-            Selected = _states.Contains(select) ? select : _states.FirstOrDefault();
-            CommandManager.InvalidateRequerySuggested();
+            string target = _states.Contains(select) ? select : _states.FirstOrDefault();
+
+            if (!string.Equals(_selected, target, StringComparison.Ordinal))
+            {
+                Selected = target;
+            }
+            else
+            {
+                RaiseCommands();
+            }
         }
+
+        private void RaiseCommands() =>
+            DelegateCommand.RaiseCanExecuteChanged(
+                NewCommand,
+                RenameCommand,
+                DeleteCommand,
+                MoveUpCommand,
+                MoveDownCommand,
+                SetCurrentCommand
+            );
 
         private void New()
         {

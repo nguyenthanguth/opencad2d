@@ -709,25 +709,17 @@ namespace OpenCAD2D.Wpf
             RefreshCommands();
         }
 
-        private void RefreshCommands()
-        {
-            foreach (
-                DelegateCommand command in new[]
-                {
-                    (DelegateCommand)SetCurrentCommand,
-                    (DelegateCommand)DetailsCommand,
-                    (DelegateCommand)RenameCommand,
-                    (DelegateCommand)DeleteCommand,
-                    (DelegateCommand)OrthoSetCurrentCommand,
-                    (DelegateCommand)OrthoDetailsCommand,
-                    (DelegateCommand)OrthoResetCommand,
-                    (DelegateCommand)OrthoDepthCommand,
-                }
-            )
-            {
-                command.RaiseCanExecuteChanged();
-            }
-        }
+        private void RefreshCommands() =>
+            DelegateCommand.RaiseCanExecuteChanged(
+                SetCurrentCommand,
+                DetailsCommand,
+                RenameCommand,
+                DeleteCommand,
+                OrthoSetCurrentCommand,
+                OrthoDetailsCommand,
+                OrthoResetCommand,
+                OrthoDepthCommand
+            );
 
         private void ShowTab(bool shown, int tab)
         {
