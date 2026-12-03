@@ -17,6 +17,13 @@ namespace OpenCAD2D
     /// </summary>
     public static class CadDrawingFile
     {
+        static CadDrawingFile()
+        {
+            // Register the Windows code pages on .NET (Core) before any R2000-R2004 DXF/DWG is read or written, so every
+            // host (MCP, CadRender, Python wheel, tests, embedding apps) decodes ANSI_949/1258/936/950/932 without mojibake.
+            _ = CadCodePages.Get(1252);
+        }
+
         /// <summary>
         /// The filter of the file dialogs that pick a drawing, DWG first as in AutoCAD 2021's Select File: Drawing (*.dwg),
         /// DXF (*.dxf), All files (*.*).
@@ -270,14 +277,16 @@ namespace OpenCAD2D
         /// GUID in its name, ending in .tmp), which is flushed to the disk, then put in the place of the file at the path, as
         /// <see cref="CadSettingsFile"/> puts the app's own files: a file that is a symbolic link is written where the link
         /// leads, and where the replace is refused the finished file is copied over the old one, as a plain write would, so that a
-        /// save never fails where the old way worked. With <paramref name="keepBackup"/> the old file is kept as the .bak of the
-        /// same name beside it (<c>plan.bak</c> for <c>plan.dxf</c> and for <c>plan.dwg</c>, as AutoCAD keeps it, and a .bak
-        /// that is read-only is cleared first); where a backup cannot be made (a .bak another program holds) the save is made
-        /// without one and the log says so. A write that fails leaves the old file untouched and the temporary file deleted. If
-        /// the old file is gone and the new one could not be put in its place (the replace failed half way, which a share can
-        /// do), the finished temporary file is kept and named in the exception: it is the only copy. Once the file is in place
-        /// the shell is told that its folder changed (see <see cref="ShellNotice"/>), so that an Explorer window beside the
-        /// drawing shows the new .dwg and the .bak at once and not after F5.
+        /// save never fails where the old way worked. A read-only target or one another program holds without write sharing is
+        /// refused before any temporary file is written or any .bak is touched, leaving both the target and any older .bak
+        /// unchanged. With <paramref name="keepBackup"/> the old file is kept as the .bak of the same name beside it
+        /// (<c>plan.bak</c> for <c>plan.dxf</c> and for <c>plan.dwg</c>, as AutoCAD keeps it, and a .bak that is read-only is
+        /// cleared first); where a backup cannot be made (a .bak another program holds) the save is made without one and the log
+        /// says so. A write that fails leaves the old file untouched and the temporary file deleted. If the old file is gone and
+        /// the new one could not be put in its place (the replace failed half way, which a share can do), the finished temporary
+        /// file is kept and named in the exception: it is the only copy. Once the file is in place the shell is told that its
+        /// folder changed (see <see cref="ShellNotice"/>), so that an Explorer window beside the drawing shows the new .dwg and
+        /// the .bak at once and not after F5.
         /// </summary>
         /// <param name="path">The path of the file.</param>
         /// <param name="write">Writes the whole file to the path it is given, replacing what is there.</param>
@@ -288,6 +297,20 @@ namespace OpenCAD2D
             string temporary = CadSettingsFile.TempName(target);
             bool existed = File.Exists(target);
             bool finished = false;
+
+            if (existed)
+            {
+                try
+                {
+                    // Refuse a read-only target or one another program holds without write sharing before writing a temporary
+                    // file or touching the .bak, as AutoCAD refuses to save over a write-protected drawing.
+                    using (new FileStream(target, FileMode.Open, FileAccess.Write, FileShare.ReadWrite)) { }
+                }
+                catch (FileNotFoundException)
+                {
+                    existed = false;
+                }
+            }
 
             try
             {
@@ -337,7 +360,7 @@ namespace OpenCAD2D
                 backup = null;
             }
 
-            if (backup != null)
+            if (backup != null && CanWriteShared(target))
             {
                 for (int attempt = 0; attempt < 2; attempt++)
                 {
@@ -367,18 +390,38 @@ namespace OpenCAD2D
                         CadSettingsFile.Discard(backup);
                     }
                 }
-
-                KeepCopy(target, backup);
             }
 
-            if (!File.Exists(target))
+            string stagedBackup = null;
+
+            try
             {
-                File.Move(temporary, target);
-                return;
-            }
+                if (backup != null && File.Exists(target) && CanWriteShared(target))
+                {
+                    stagedBackup = StageCopy(target, backup);
+                }
 
-            // Replaced, or, where that is refused, copied over; the old file stays where this throws.
-            CadSettingsFile.Replace(temporary, target);
+                if (!File.Exists(target))
+                {
+                    File.Move(temporary, target);
+                    return;
+                }
+
+                // Replaced, or, where that is refused, copied over; the old file and any older .bak stay where this throws.
+                CadSettingsFile.Replace(temporary, target);
+
+                if (stagedBackup != null)
+                {
+                    CommitBackup(stagedBackup, backup);
+                }
+            }
+            finally
+            {
+                if (stagedBackup != null)
+                {
+                    CadSettingsFile.Discard(stagedBackup);
+                }
+            }
         }
 
         /// <summary>Whether a file can be opened for writing, by this program alone.</summary>
@@ -396,20 +439,59 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>
-        /// Keeps the old file as the .bak by copying it, where the replace that would have kept it was refused and the new file is to
-        /// be copied over the old: the backup is made as well as it can be, and a save never fails for it.
-        /// </summary>
-        private static void KeepCopy(string target, string backup)
+        /// <summary>Whether a file can be opened for writing while another reader shares read and write access.</summary>
+        private static bool CanWriteShared(string path)
         {
             try
             {
-                File.Copy(target, backup, true);
+                using (new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.ReadWrite)) { }
+
+                return true;
+            }
+            catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Copies the old file to a temporary file beside the .bak, where the replace that would have kept it was refused and the
+        /// new file is to be copied over the old: the existing .bak is left untouched until the overwrite succeeds, and a save never
+        /// fails for the backup.
+        /// </summary>
+        private static string StageCopy(string target, string backup)
+        {
+            string staged = CadSettingsFile.TempName(backup);
+
+            try
+            {
+                File.Copy(target, staged, true);
+                ClearReadOnly(staged);
+                return staged;
             }
             catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
             {
                 GeometryHelperLog.Warn(
                     "CadDrawingFile: " + target + " could not be copied to " + backup + ".",
+                    exception
+                );
+                CadSettingsFile.Discard(staged);
+                return null;
+            }
+        }
+
+        /// <summary>Puts a staged copy of the old file in the place of the .bak after the target has been replaced; a save never fails for it.</summary>
+        private static void CommitBackup(string staged, string backup)
+        {
+            try
+            {
+                ClearReadOnly(backup);
+                CadSettingsFile.Replace(staged, backup);
+            }
+            catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
+            {
+                GeometryHelperLog.Warn(
+                    "CadDrawingFile: " + staged + " could not be put in the place of " + backup + ".",
                     exception
                 );
             }

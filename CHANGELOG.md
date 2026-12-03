@@ -4,6 +4,10 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** MCP: `OpenCAD2D.Mcp.exe` (and `CadDrawingFile` on .NET 8 hosts) now registers `CodePagesEncodingProvider` at start, so opening and saving R2000-R2004 DXF and DWG drawings with non-UTF-8 `$DWGCODEPAGE` (such as `ANSI_949` Korean, `ANSI_1258` Vietnamese, `ANSI_936`, `ANSI_950` or `ANSI_932`) preserves the original text instead of reading and saving mojibake (for example, `"도면"` previously came back as `"\u00B5\u00B5\u00B8\u00E9"` from `get_texts`).
+
+- **FIXED.** Saving over a read-only drawing or one held open by another program without write sharing (`FileShare.Read`) now refuses before writing a temporary file or touching the `.bak`, leaving both the drawing and any older `.bak` backup unchanged instead of overwriting the older `.bak` with the current drawing (and copying the read-only attribute onto it).
+
 - **FIXED.** MCP: `add_*` tools (`add_line`, `add_circle`, `add_polyline`, `add_arc`, `add_text`, `add_mtext`, `add_hatch`, `add_insert`, the five `add_*_dim` tools, `add_rectangle`, `add_polygon`, `add_ellipse`, `add_spline`, `add_point`, `add_donut`, `add_xline`, `add_ray`, `add_leader`, `add_attribute_definition`, and `hatchFromHandles` when attached to an app) now draw on the drawing's current layer (`CLAYER`, set by `set_current_layer` or `set_variable`) when `layer` is left out, instead of always landing on layer `"0"`. Explicit `layer` arguments (including explicit `"0"` while another layer is current) are preserved, and colour and linetype remain `BYLAYER` when left out as the tool descriptions promise.
 
 - **CHANGED.** Core / Remote: `CadMake.Run(document, "hatchFromHandles", args)` (and the Remote `make` kind `hatchFromHandles`) with no `layer` now places the hatch on the drawing's current layer (`CLAYER`) for any caller, where it previously used `"0"`.
