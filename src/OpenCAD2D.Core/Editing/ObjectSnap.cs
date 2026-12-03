@@ -1882,24 +1882,42 @@ namespace OpenCAD2D
 
             // Only the crossings within the aperture are kept, so a curve is boxed where it meets the aperture, grown by what
             // Cross allows beyond a curve (the point tolerance on either side, and a rounding error grown with the
-            // coordinates), and two curves whose boxes are apart are not crossed. When many straight curves share a direction
-            // (parallel level lines at any angle), sweeping perpendicular to that direction keeps their boxes separated.
-            SweepAxis(curves, aperture, out double sweepX, out double sweepY);
+            // coordinates), and two curves whose boxes are apart are not crossed. Boxes are built in the orthonormal frame
+            // aligned with the dominant straight-curve direction, and the cheaper of its two axes (counted by binary search)
+            // is swept so both side-by-side level lines and end-to-end collinear pieces separate cleanly at any angle.
+            DominantAxis(curves, aperture, out double axisX, out double axisY);
             double slack = 2.0 * Tolerance.EqualPoint + 1E-9 * (Math.Abs(cursor.X) + Math.Abs(cursor.Y));
             var boxes = new DisplayBox[count];
-            var order = new int[count];
 
             for (int i = 0; i < count; i++)
             {
-                boxes[i] = BoxOf(curves[i], cursor, aperture, slack, sweepX, sweepY);
-                order[i] = i;
+                boxes[i] = BoxOf(curves[i], cursor, aperture, slack, axisX, axisY);
             }
 
-            Array.Sort(order, (a, b) =>
+            long pairsX = SortAndCount(boxes, false, out int[] order);
+
+            if (pairsX == 0)
             {
-                int c = boxes[a].MinX.CompareTo(boxes[b].MinX);
-                return c != 0 ? c : a.CompareTo(b);
-            });
+                return;
+            }
+
+            long pairsY = SortAndCount(boxes, true, out int[] orderY);
+
+            if (pairsY == 0)
+            {
+                return;
+            }
+
+            if (pairsY < pairsX)
+            {
+                for (int i = 0; i < count; i++)
+                {
+                    DisplayBox box = boxes[i];
+                    boxes[i] = new DisplayBox(box.MinY, box.MinX, box.MaxY, box.MaxX);
+                }
+
+                order = orderY;
+            }
 
             // Of the crossings only the best is kept: the candidates of the built-in snaps are ordered by reach, kind, handle, X
             // and Y alone, so the best of them is the same in whatever order they are met, and a drawing with millions of
@@ -1960,17 +1978,16 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Picks a unit sweep axis for <see cref="AddIntersections"/>: perpendicular to the dominant direction of the straight
-        /// curves when one accounts for at least a quarter of their clamped length (so parallel level lines at 0, 45, 90 or any
-        /// other angle separate cleanly along the sweep), otherwise the X axis.
+        /// Picks a unit axis along the dominant direction of the straight curves for <see cref="AddIntersections"/> so its
+        /// two orthonormal axes separate both end-to-end collinear pieces and side-by-side parallel lines; cardinal directions
+        /// and scenes with no straight curves return the X axis.
         /// </summary>
-        private static void SweepAxis(List<Curve> curves, double aperture, out double sweepX, out double sweepY)
+        private static void DominantAxis(List<Curve> curves, double aperture, out double axisX, out double axisY)
         {
             const int bins = 36;
             var weight = new double[bins];
             var sumCos = new double[bins];
             var sumSin = new double[bins];
-            double total = 0.0;
             double cap = 2.0 * aperture;
             double cap2 = cap * cap;
 
@@ -2013,7 +2030,6 @@ namespace OpenCAD2D
                 weight[bin] += w;
                 sumCos[bin] += w * cos2;
                 sumSin[bin] += w * sin2;
-                total += w;
             }
 
             int best = -1;
@@ -2031,7 +2047,7 @@ namespace OpenCAD2D
                 }
             }
 
-            if (best >= 0 && total > 0.0 && bestWeight >= 0.25 * total)
+            if (best >= 0)
             {
                 int next = best + 1 == bins ? 0 : best + 1;
                 double c2 = sumCos[best] + sumCos[next];
@@ -2040,31 +2056,86 @@ namespace OpenCAD2D
                 if (c2 * c2 + s2 * s2 > 0.0)
                 {
                     double angle = 0.5 * Math.Atan2(s2, c2);
-                    sweepX = -Math.Sin(angle);
-                    sweepY = Math.Cos(angle);
+                    axisX = Math.Cos(angle);
+                    axisY = Math.Sin(angle);
 
-                    if (Math.Abs(sweepX) < 1E-12)
+                    if (Math.Abs(axisX) < 1E-12 || Math.Abs(axisY) < 1E-12)
                     {
-                        sweepX = 0.0;
-                        sweepY = 1.0;
-                    }
-                    else if (Math.Abs(sweepY) < 1E-12)
-                    {
-                        sweepX = 1.0;
-                        sweepY = 0.0;
+                        axisX = 1.0;
+                        axisY = 0.0;
                     }
 
                     return;
                 }
             }
 
-            sweepX = 1.0;
-            sweepY = 0.0;
+            axisX = 1.0;
+            axisY = 0.0;
+        }
+
+        /// <summary>
+        /// Sorts box indices by <c>MinX</c> (or <c>MinY</c> when <paramref name="byY"/> is set) with index tie-break, and
+        /// counts the candidate pairs whose sweep intervals overlap by binary search.
+        /// </summary>
+        private static long SortAndCount(DisplayBox[] boxes, bool byY, out int[] order)
+        {
+            int count = boxes.Length;
+            order = new int[count];
+
+            for (int i = 0; i < count; i++)
+            {
+                order[i] = i;
+            }
+
+            if (byY)
+            {
+                Array.Sort(order, (a, b) =>
+                {
+                    int c = boxes[a].MinY.CompareTo(boxes[b].MinY);
+                    return c != 0 ? c : a.CompareTo(b);
+                });
+            }
+            else
+            {
+                Array.Sort(order, (a, b) =>
+                {
+                    int c = boxes[a].MinX.CompareTo(boxes[b].MinX);
+                    return c != 0 ? c : a.CompareTo(b);
+                });
+            }
+
+            long pairs = 0;
+
+            for (int p = 0; p < count; p++)
+            {
+                double max = byY ? boxes[order[p]].MaxY : boxes[order[p]].MaxX;
+                int lo = p + 1;
+                int hi = count;
+
+                while (lo < hi)
+                {
+                    int mid = lo + ((hi - lo) >> 1);
+                    double min = byY ? boxes[order[mid]].MinY : boxes[order[mid]].MinX;
+
+                    if (min <= max)
+                    {
+                        lo = mid + 1;
+                    }
+                    else
+                    {
+                        hi = mid;
+                    }
+                }
+
+                pairs += lo - (p + 1);
+            }
+
+            return pairs;
         }
 
         /// <summary>
         /// The box of a curve for the sweep of <see cref="AddIntersections"/>, in the orthonormal frame centred at
-        /// <paramref name="cursor"/> whose X axis is (<paramref name="sweepX"/>, <paramref name="sweepY"/>): where its own
+        /// <paramref name="cursor"/> whose X axis is (<paramref name="axisX"/>, <paramref name="axisY"/>): where its own
         /// grown box meets the aperture square, grown by <paramref name="slack"/> and a projection rounding margin. A ray's box
         /// is the square itself, an arc's the one of its whole circle.
         /// </summary>
@@ -2073,8 +2144,8 @@ namespace OpenCAD2D
             GeoPoint2 cursor,
             double aperture,
             double slack,
-            double sweepX,
-            double sweepY
+            double axisX,
+            double axisY
         )
         {
             if (curve.IsEndless)
@@ -2087,16 +2158,16 @@ namespace OpenCAD2D
             {
                 double cx = curve.Center.X - cursor.X;
                 double cy = curve.Center.Y - cursor.Y;
-                double cs = cx * sweepX + cy * sweepY;
-                double ct = -cx * sweepY + cy * sweepX;
+                double cu = cx * axisX + cy * axisY;
+                double cv = -cx * axisY + cy * axisX;
                 double margin = slack + 1E-12 * (Math.Abs(cx) + Math.Abs(cy) + curve.Radius);
                 double r = curve.Radius + margin;
                 double limit = aperture + margin;
                 return new DisplayBox(
-                    Math.Max(cs - r, -limit),
-                    Math.Max(ct - r, -limit),
-                    Math.Min(cs + r, limit),
-                    Math.Min(ct + r, limit)
+                    Math.Max(cu - r, -limit),
+                    Math.Max(cv - r, -limit),
+                    Math.Min(cu + r, limit),
+                    Math.Min(cv + r, limit)
                 );
             }
 
@@ -2104,17 +2175,17 @@ namespace OpenCAD2D
             double ay = curve.A.Y - cursor.Y;
             double bx = curve.B.X - cursor.X;
             double by = curve.B.Y - cursor.Y;
-            double sA = ax * sweepX + ay * sweepY;
-            double tA = -ax * sweepY + ay * sweepX;
-            double sB = bx * sweepX + by * sweepY;
-            double tB = -bx * sweepY + by * sweepX;
+            double uA = ax * axisX + ay * axisY;
+            double vA = -ax * axisY + ay * axisX;
+            double uB = bx * axisX + by * axisY;
+            double vB = -bx * axisY + by * axisX;
             double segMargin = slack + 1E-12 * (Math.Abs(ax) + Math.Abs(ay) + Math.Abs(bx) + Math.Abs(by));
             double segLimit = aperture + segMargin;
             return new DisplayBox(
-                Math.Max(Math.Min(sA, sB) - segMargin, -segLimit),
-                Math.Max(Math.Min(tA, tB) - segMargin, -segLimit),
-                Math.Min(Math.Max(sA, sB) + segMargin, segLimit),
-                Math.Min(Math.Max(tA, tB) + segMargin, segLimit)
+                Math.Max(Math.Min(uA, uB) - segMargin, -segLimit),
+                Math.Max(Math.Min(vA, vB) - segMargin, -segLimit),
+                Math.Min(Math.Max(uA, uB) + segMargin, segLimit),
+                Math.Min(Math.Max(vA, vB) + segMargin, segLimit)
             );
         }
 
