@@ -4,6 +4,10 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Closing a large drawing no longer keeps the document and its undo spare buffer (up to ~800 MB) reachable for up to 30 seconds: the delayed release holds a weak reference and a generation stamp instead of the document and array, so a closed document is collectable at once while an open idle document still reuses and releases its spare after 30 seconds.
+
+- **FIXED.** `DXFOUT` (`CadDocument.SaveCopy`) now streams the DXF directly to the temporary file inside `CadDrawingFile.WriteAtomically` instead of buffering the whole file in a `MemoryStream` and copying it with `ToArray()`, writing the exact same bytes while reducing managed allocations on an 80 000-entity (5.9 MB) drawing from 11.9 MB (unedited) and 23.7 MB (edited) to 3.6 KB and 7.8 KB.
+
 - **FIXED.** A PNG whose first chunk claims a length that, added to its offset, passes `int.MaxValue` (such as 2 147 483 627 bytes in a file of a few dozen bytes) no longer throws `IndexOutOfRangeException` (a crash dialog on the Image tab) from the size and resolution read: the walk through the chunks stops at a chunk that runs past the end of the file, and the size from the header is given.
 
 - **FIXED.** The lock file of a sheet set (`.DBL`) is written and read in UTF-8, so a user named `Thắng` no longer leaves `UserName=Th?ng` that closing the set cannot recognise as their own (the set stayed locked and every later open was read-only); a lock an older version wrote with `?` in place of those letters is still recognised as that user's own (only where the whole file is ASCII and the stored name has a `?`, so another user's `Th?ng` is not taken for `Thắng` when the file holds other letters), the names are compared in normalization form C (a letter stored as base and marks is the composed one), a `.DBL` that starts with a UTF-8 mark and has a bad byte after it is read with the byte replaced instead of stopping the set from opening, and an ASCII name is written byte for byte as before.
