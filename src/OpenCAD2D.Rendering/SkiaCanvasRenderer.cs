@@ -307,16 +307,7 @@ namespace OpenCAD2D.Wpf
             IReadOnlyCollection<string> handles
         )
         {
-            Draw(
-                canvas,
-                document,
-                space,
-                view,
-                options ?? new CanvasOptions(),
-                null,
-                null,
-                new HashSet<string>(handles, StringComparer.OrdinalIgnoreCase)
-            );
+            Draw(canvas, document, space, view, options ?? new CanvasOptions(), null, null, HandleSet(handles));
         }
 
         /// <summary>
@@ -374,10 +365,11 @@ namespace OpenCAD2D.Wpf
 
             using (var stroke = NewStroke())
             using (var fill = NewFill())
+            using (var dashes = new DashCache(stroke))
             {
                 foreach (DisplayItem2 item in items)
                 {
-                    DrawHighlighted(canvas, document, item, m, zoom, options, stroke, fill, hover, background);
+                    DrawHighlighted(canvas, document, item, m, zoom, options, stroke, fill, hover, background, dashes);
                 }
             }
         }
@@ -423,6 +415,7 @@ namespace OpenCAD2D.Wpf
             using (var blank = SKColorFilter.CreateBlendMode(Color(background, 255), SKBlendMode.SrcIn))
             using (var stroke = NewStroke())
             using (var fill = NewFill())
+            using (var dashes = new DashCache(stroke))
             {
                 // Drawn as selected, at least two pixels wide, in the background's colour: the objects blanked out.
                 stroke.ColorFilter = blank;
@@ -430,7 +423,7 @@ namespace OpenCAD2D.Wpf
 
                 foreach (DisplayItem2 item in items)
                 {
-                    DrawItem(canvas, document, item, m, zoom, options, stroke, fill, true, false, background);
+                    DrawItem(canvas, document, item, m, zoom, options, stroke, fill, true, false, background, dashes);
                 }
 
                 stroke.ColorFilter = null;
@@ -442,7 +435,20 @@ namespace OpenCAD2D.Wpf
 
                     foreach (DisplayItem2 item in items)
                     {
-                        DrawItem(canvas, document, item, m, zoom, options, stroke, fill, false, false, background);
+                        DrawItem(
+                            canvas,
+                            document,
+                            item,
+                            m,
+                            zoom,
+                            options,
+                            stroke,
+                            fill,
+                            false,
+                            false,
+                            background,
+                            dashes
+                        );
                     }
 
                     canvas.Restore();
@@ -481,13 +487,20 @@ namespace OpenCAD2D.Wpf
 
             using (var stroke = NewStroke())
             using (var fill = NewFill())
+            using (var dashes = new DashCache(stroke))
             {
                 foreach (DisplayItem2 item in items)
                 {
-                    DrawItem(canvas, document, item, m, zoom, options, stroke, fill, false, false, background);
+                    DrawItem(canvas, document, item, m, zoom, options, stroke, fill, false, false, background, dashes);
                 }
             }
         }
+
+        /// <summary>A case-insensitive handle set, reusing <paramref name="handles"/> where it already is one.</summary>
+        private static HashSet<string> HandleSet(IReadOnlyCollection<string> handles) =>
+            handles is HashSet<string> set && Equals(set.Comparer, StringComparer.OrdinalIgnoreCase)
+                ? set
+                : new HashSet<string>(handles, StringComparer.OrdinalIgnoreCase);
 
         /// <summary>The display items of entities that the view shows, in the order of the drawing, each once.</summary>
         private static List<DisplayItem2> VisibleItems(
@@ -497,28 +510,97 @@ namespace OpenCAD2D.Wpf
             IReadOnlyCollection<string> handles
         )
         {
-            PickIndex index = document.GetPickIndex(space);
-            var places = new List<int>();
+            DisplayBox visible = view.VisibleBox;
 
-            foreach (string handle in handles)
+            if (visible.IsEmpty)
             {
-                places.AddRange(index.IndicesOf(handle));
+                return new List<DisplayItem2>();
             }
 
-            places.Sort();
-            DisplayBox visible = view.VisibleBox;
-            var items = new List<DisplayItem2>(places.Count);
+            DisplayList2 list = document.GetDisplay(space);
+            IReadOnlyList<DisplayItem2> all = list.Items;
+            int total = all.Count;
 
-            for (int k = 0; k < places.Count; k++)
+            if (total == 0)
             {
-                DisplayItem2 item = index.List.Items[places[k]];
+                return new List<DisplayItem2>();
+            }
 
-                if ((k > 0 && places[k] == places[k - 1]) || !item.Bounds.Intersects(visible))
+            // A small selection looks up each handle in the pick index; a large share of the list scans once without
+            // allocating per-handle arrays or sorting every index.
+            if ((long)handles.Count * 16 < total)
+            {
+                List<int> places = document.GetPickIndex(space).IndicesOfHandles(handles);
+                var small = new List<DisplayItem2>(places.Count);
+
+                for (int k = 0; k < places.Count; k++)
                 {
-                    continue;
+                    DisplayItem2 item = all[places[k]];
+
+                    if (item.Bounds.Intersects(visible))
+                    {
+                        small.Add(item);
+                    }
                 }
 
-                items.Add(item);
+                return small;
+            }
+
+            HashSet<string> wanted = HandleSet(handles);
+            DisplayBox bounds = list.Bounds;
+            bool zoomedIn =
+                !visible.Contains(bounds)
+                && bounds.Width > 0.0
+                && bounds.Height > 0.0
+                && visible.Width * visible.Height * 16.0 < bounds.Width * bounds.Height;
+            IReadOnlyList<int> shown = zoomedIn ? document.GetPickIndex(space).IndicesIn(visible) : null;
+            var items = new List<DisplayItem2>(
+                shown != null ? shown.Count
+                : visible.Contains(bounds) ? Math.Min(total, handles.Count)
+                : 0
+            );
+            string lastHandle = null;
+            bool lastWanted = false;
+
+            void TakeIfWanted(DisplayItem2 item)
+            {
+                string handle = item.Handle;
+
+                if (string.IsNullOrEmpty(handle))
+                {
+                    return;
+                }
+
+                if (!ReferenceEquals(handle, lastHandle))
+                {
+                    lastHandle = handle;
+                    lastWanted = wanted.Contains(handle);
+                }
+
+                if (lastWanted)
+                {
+                    items.Add(item);
+                }
+            }
+
+            if (shown != null)
+            {
+                for (int k = 0; k < shown.Count; k++)
+                {
+                    TakeIfWanted(all[shown[k]]);
+                }
+            }
+            else
+            {
+                for (int i = 0; i < total; i++)
+                {
+                    DisplayItem2 item = all[i];
+
+                    if (item.Bounds.Intersects(visible))
+                    {
+                        TakeIfWanted(item);
+                    }
+                }
             }
 
             return items;
@@ -549,11 +631,13 @@ namespace OpenCAD2D.Wpf
             SKPaint stroke,
             SKPaint fill,
             bool hover,
-            int background
+            int background,
+            DashCache dashes
         )
         {
             if (item is DisplayViewport2 || (item is DisplayFill2 area && area.IsMask))
             {
+                dashes.Clear();
                 stroke.Color = ColorOf(item, options, !hover, hover, background);
                 stroke.StrokeWidth = 2f;
                 IReadOnlyList<double[]> rings =
@@ -570,7 +654,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            DrawItem(canvas, document, item, m, zoom, options, stroke, fill, !hover, hover, background);
+            DrawItem(canvas, document, item, m, zoom, options, stroke, fill, !hover, hover, background, dashes);
         }
 
         /// <summary>
@@ -739,6 +823,7 @@ namespace OpenCAD2D.Wpf
                             using (SKSurface surface = SKSurface.Create(info, address, rowBytes))
                             using (SKPaint stroke = NewStroke())
                             using (SKPaint fill = NewFill())
+                            using (var dashes = new DashCache(stroke))
                             {
                                 foreach (int i in queue)
                                 {
@@ -768,7 +853,8 @@ namespace OpenCAD2D.Wpf
                                         stroke,
                                         fill,
                                         hover,
-                                        background
+                                        background,
+                                        dashes
                                     );
                                     Volatile.Write(ref drawn[i], 1);
                                 }
@@ -987,7 +1073,7 @@ namespace OpenCAD2D.Wpf
                 DrawPaper(canvas, space.PaperBounds, m, options);
             }
 
-            var selected = selection == null ? null : new HashSet<string>(selection, StringComparer.OrdinalIgnoreCase);
+            HashSet<string> selected = selection == null ? null : HandleSet(selection);
             DrawList(
                 canvas,
                 document,
@@ -1119,6 +1205,7 @@ namespace OpenCAD2D.Wpf
             )
             using (var fill = new SKPaint { IsStroke = false, IsAntialias = smooth })
             using (var dots = new Dots())
+            using (var dashes = new DashCache(stroke))
             {
                 for (int k = 0; k < count; k++)
                 {
@@ -1187,7 +1274,20 @@ namespace OpenCAD2D.Wpf
                     }
 
                     dots.Flush(canvas);
-                    DrawItem(canvas, document, item, m, zoom, options, stroke, fill, isSelected, isHover, background);
+                    DrawItem(
+                        canvas,
+                        document,
+                        item,
+                        m,
+                        zoom,
+                        options,
+                        stroke,
+                        fill,
+                        isSelected,
+                        isHover,
+                        background,
+                        dashes
+                    );
                 }
 
                 dots.Flush(canvas);
@@ -1282,12 +1382,26 @@ namespace OpenCAD2D.Wpf
             SKPaint fill,
             bool isSelected,
             bool isHover,
-            int background
+            int background,
+            DashCache dashCache
         )
         {
             if (item.BlockClip == null)
             {
-                DrawWhole(canvas, document, item, m, zoom, options, stroke, fill, isSelected, isHover, background);
+                DrawWhole(
+                    canvas,
+                    document,
+                    item,
+                    m,
+                    zoom,
+                    options,
+                    stroke,
+                    fill,
+                    isSelected,
+                    isHover,
+                    background,
+                    dashCache
+                );
                 return;
             }
 
@@ -1303,7 +1417,20 @@ namespace OpenCAD2D.Wpf
                     }
                 }
 
-                DrawWhole(canvas, document, item, m, zoom, options, stroke, fill, isSelected, isHover, background);
+                DrawWhole(
+                    canvas,
+                    document,
+                    item,
+                    m,
+                    zoom,
+                    options,
+                    stroke,
+                    fill,
+                    isSelected,
+                    isHover,
+                    background,
+                    dashCache
+                );
             }
             finally
             {
@@ -1322,7 +1449,8 @@ namespace OpenCAD2D.Wpf
             SKPaint fill,
             bool isSelected,
             bool isHover,
-            int background
+            int background,
+            DashCache dashCache
         )
         {
             // A selected or hovered entity is only coloured and thickened: its own dashes stay, as AutoCAD keeps a linetype
@@ -1344,26 +1472,36 @@ namespace OpenCAD2D.Wpf
                 width = Math.Max(width, options.MinimumLineWidth);
             }
 
+            SKPathEffect ownedEffect = null;
             stroke.Color = color;
             stroke.StrokeWidth = isSelected || isHover ? Math.Max(width, options.SelectedLineWidth) : width;
-            stroke.PathEffect = null;
-            double[] dashes = item.Style.Dashes;
 
-            if (dashes != null && dashes.Length > 0)
+            if (pen != null && pen.HasLinetype)
             {
-                stroke.PathEffect = DashEffect(dashes, zoom, item.Style.DashPhase);
+                // What the plot style of the item sets: its own linetype, in millimetres of the sheet, kept outside the
+                // per-render dash cache and disposed after this item.
+                dashCache.Clear();
+                ownedEffect = pen.Dashes == null ? null : DashEffect(pen.Dashes, _plot.PerMillimetre, 0.0);
+                stroke.PathEffect = ownedEffect;
+            }
+            else
+            {
+                double[] dashes = item.Style.Dashes;
+
+                if (dashes != null && dashes.Length > 0)
+                {
+                    dashCache.Apply(dashes, zoom, item.Style.DashPhase, out ownedEffect);
+                }
+                else
+                {
+                    dashCache.Clear();
+                }
             }
 
             if (pen != null)
             {
-                // What the plot style of the item sets: its own linetype, in millimetres of the sheet, and the shape of the
-                // line's ends and corners; the object's own end and join are the butt and the mitre the canvas draws.
-                if (pen.HasLinetype)
-                {
-                    stroke.PathEffect?.Dispose();
-                    stroke.PathEffect = pen.Dashes == null ? null : DashEffect(pen.Dashes, _plot.PerMillimetre, 0.0);
-                }
-
+                // The shape of the line's ends and corners set by the plot style; the object's own end and join are the butt
+                // and the mitre the canvas draws.
                 stroke.StrokeCap =
                     pen.LineEnd == CadPlotLineEnd.Square ? SKStrokeCap.Square
                     : pen.LineEnd == CadPlotLineEnd.Round || pen.LineEnd == CadPlotLineEnd.Diamond ? SKStrokeCap.Round
@@ -1393,6 +1531,7 @@ namespace OpenCAD2D.Wpf
                     break;
                 case DisplayText2 text when text.IsQuick:
                     // QTEXTMODE 1: the box of the text in the colour of its line, not its letters.
+                    dashCache.Clear();
                     DrawQuickText(canvas, text, m, stroke);
                     break;
                 case DisplayText2 text when text.Parts != null:
@@ -1415,7 +1554,8 @@ namespace OpenCAD2D.Wpf
                             fill,
                             isSelected,
                             isHover,
-                            background
+                            background,
+                            dashCache
                         );
                     }
 
@@ -1426,7 +1566,7 @@ namespace OpenCAD2D.Wpf
                         DrawFieldGround(canvas, text, m);
                     }
 
-                    DrawText(canvas, text, m, zoom, stroke, fill, color, options);
+                    DrawText(canvas, text, m, zoom, stroke, fill, color, options, dashCache);
                     break;
                 case DisplayViewport2 viewport:
                     DrawViewport(canvas, document, viewport, m, options, stroke, background, isSelected);
@@ -1439,8 +1579,12 @@ namespace OpenCAD2D.Wpf
                     break;
             }
 
-            stroke.PathEffect?.Dispose();
-            stroke.PathEffect = null;
+            if (ownedEffect != null)
+            {
+                dashCache.Clear();
+                stroke.PathEffect = null;
+                ownedEffect.Dispose();
+            }
         }
 
         /// <summary>
@@ -1687,6 +1831,187 @@ namespace OpenCAD2D.Wpf
             }
 
             return total < 3.0 ? null : SKPathEffect.CreateDash(intervals, (float)(phase * zoom % total));
+        }
+
+        /// <summary>
+        /// Per-render cache of <see cref="SKPathEffect"/> dash objects keyed by dash pattern values, zoom and phase, disposed
+        /// at the end of the render so dashed items sharing a pattern reuse one native effect instead of creating and disposing
+        /// one per item.
+        /// </summary>
+        private sealed class DashCache : IDisposable
+        {
+            private const int MaxEntries = 4096;
+
+            private readonly SKPaint _stroke;
+            private Dictionary<DashKey, SKPathEffect> _map;
+            private double[] _lastDashes;
+            private long _lastZoomBits;
+            private long _lastPhaseBits;
+            private SKPathEffect _lastEffect;
+            private SKPathEffect _bound;
+            private bool _hasLast;
+
+            public DashCache(SKPaint stroke) => _stroke = stroke;
+
+            public void Apply(double[] dashes, double zoom, double phase, out SKPathEffect ownedEffect)
+            {
+                ownedEffect = null;
+                long zoomBits = BitConverter.DoubleToInt64Bits(zoom);
+                long phaseBits = BitConverter.DoubleToInt64Bits(phase);
+                SKPathEffect effect;
+
+                if (
+                    _hasLast
+                    && _lastZoomBits == zoomBits
+                    && _lastPhaseBits == phaseBits
+                    && SameDashes(_lastDashes, dashes)
+                )
+                {
+                    effect = _lastEffect;
+                }
+                else if (!_hasLast)
+                {
+                    _lastDashes = dashes;
+                    _lastZoomBits = zoomBits;
+                    _lastPhaseBits = phaseBits;
+                    _lastEffect = effect = DashEffect(dashes, zoom, phase);
+                    _hasLast = true;
+                }
+                else
+                {
+                    if (_map == null)
+                    {
+                        _map = new Dictionary<DashKey, SKPathEffect>();
+                        _map[new DashKey(_lastDashes, _lastZoomBits, _lastPhaseBits)] = _lastEffect;
+                    }
+
+                    var key = new DashKey(dashes, zoomBits, phaseBits);
+
+                    if (_map.TryGetValue(key, out SKPathEffect cached))
+                    {
+                        _lastDashes = dashes;
+                        _lastZoomBits = zoomBits;
+                        _lastPhaseBits = phaseBits;
+                        _lastEffect = effect = cached;
+                    }
+                    else if (_map.Count >= MaxEntries)
+                    {
+                        ownedEffect = DashEffect(dashes, zoom, phase);
+                        _stroke.PathEffect = ownedEffect;
+                        _bound = null;
+                        return;
+                    }
+                    else
+                    {
+                        effect = DashEffect(dashes, zoom, phase);
+                        _map[key] = effect;
+                        _lastDashes = dashes;
+                        _lastZoomBits = zoomBits;
+                        _lastPhaseBits = phaseBits;
+                        _lastEffect = effect;
+                    }
+                }
+
+                if (!ReferenceEquals(_bound, effect))
+                {
+                    _stroke.PathEffect = effect;
+                    _bound = effect;
+                }
+            }
+
+            public void Clear()
+            {
+                if (_bound != null)
+                {
+                    _stroke.PathEffect = null;
+                    _bound = null;
+                }
+            }
+
+            public void Dispose()
+            {
+                Clear();
+
+                if (_map != null)
+                {
+                    foreach (SKPathEffect effect in _map.Values)
+                    {
+                        effect?.Dispose();
+                    }
+
+                    _map.Clear();
+                    _map = null;
+                }
+                else
+                {
+                    _lastEffect?.Dispose();
+                }
+
+                _lastEffect = null;
+                _lastDashes = null;
+                _hasLast = false;
+            }
+
+            private static bool SameDashes(double[] left, double[] right)
+            {
+                if (ReferenceEquals(left, right))
+                {
+                    return true;
+                }
+
+                if (left.Length != right.Length)
+                {
+                    return false;
+                }
+
+                for (int i = 0; i < left.Length; i++)
+                {
+                    if (BitConverter.DoubleToInt64Bits(left[i]) != BitConverter.DoubleToInt64Bits(right[i]))
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+            }
+
+            private readonly struct DashKey : IEquatable<DashKey>
+            {
+                private readonly double[] _dashes;
+                private readonly long _zoomBits;
+                private readonly long _phaseBits;
+                private readonly int _hash;
+
+                public DashKey(double[] dashes, long zoomBits, long phaseBits)
+                {
+                    _dashes = dashes;
+                    _zoomBits = zoomBits;
+                    _phaseBits = phaseBits;
+                    unchecked
+                    {
+                        int h = 17;
+                        h = h * 31 + zoomBits.GetHashCode();
+                        h = h * 31 + phaseBits.GetHashCode();
+
+                        for (int i = 0; i < dashes.Length; i++)
+                        {
+                            h = h * 31 + BitConverter.DoubleToInt64Bits(dashes[i]).GetHashCode();
+                        }
+
+                        _hash = h;
+                    }
+                }
+
+                public bool Equals(DashKey other) =>
+                    _hash == other._hash
+                    && _zoomBits == other._zoomBits
+                    && _phaseBits == other._phaseBits
+                    && SameDashes(_dashes, other._dashes);
+
+                public override bool Equals(object obj) => obj is DashKey other && Equals(other);
+
+                public override int GetHashCode() => _hash;
+            }
         }
 
         private static void DrawChain(
@@ -2297,7 +2622,6 @@ namespace OpenCAD2D.Wpf
                 }
             }
 
-            stroke.PathEffect?.Dispose();
             stroke.PathEffect = null;
 
             using (var builder = new SKPathBuilder())
@@ -2497,7 +2821,8 @@ namespace OpenCAD2D.Wpf
             SKPaint stroke,
             SKPaint fill,
             SKColor color,
-            CanvasOptions options
+            CanvasOptions options,
+            DashCache dashCache
         )
         {
             double heightPx = text.Height * zoom;
@@ -2518,7 +2843,7 @@ namespace OpenCAD2D.Wpf
                 // The letters of an SHX font as their strokes, of the text's line weight, never dashed, as AutoCAD draws them;
                 // their ends and corners rounded where the line is wide enough to show it.
                 bool wide = stroke.StrokeWidth > 1.5f;
-                stroke.PathEffect?.Dispose();
+                dashCache.Clear();
                 stroke.PathEffect = null;
                 stroke.StrokeCap = wide ? SKStrokeCap.Round : SKStrokeCap.Butt;
                 stroke.StrokeJoin = wide ? SKStrokeJoin.Round : SKStrokeJoin.Miter;
