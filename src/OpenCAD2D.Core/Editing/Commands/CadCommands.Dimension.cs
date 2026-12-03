@@ -166,6 +166,7 @@ namespace OpenCAD2D
             GeoPoint2 p1;
             GeoPoint2 p2;
             var tied = new DxfOsnapPointRef[2];
+            DxfCircle pickedCircle = null;
 
             if (first.HasValue || c.Input.IsPoint)
             {
@@ -190,20 +191,25 @@ namespace OpenCAD2D
             }
             else
             {
-                yield return CadPrompt.ForEntity("Select object to dimension");
-
-                if (
-                    c.Input.Kind != CadInputKind.Selection
-                    || !(c.Document.FindEntity(c.Input.Handles[0]) is DxfLine line)
-                )
+                while (true)
                 {
-                    c.Write("Object selected is not a line.");
-                    yield break;
-                }
+                    yield return CadPrompt.ForEntity("Select object to dimension");
 
-                p1 = new GeoPoint2(line.StartPoint.X, line.StartPoint.Y);
-                p2 = new GeoPoint2(line.EndPoint.X, line.EndPoint.Y);
-                tied = CadDimAssociation.LineEnds(line);
+                    if (c.Input.Kind != CadInputKind.Selection)
+                    {
+                        yield break;
+                    }
+
+                    DxfEntity picked = c.Document.FindEntity(c.Input.Handles[0]);
+                    GeoPoint2? pickedAt = c.Input.IsPickedAt ? c.Input.Point : (GeoPoint2?)null;
+
+                    if (TryDimObject(c, picked, pickedAt, aligned, out p1, out p2, out tied, out pickedCircle))
+                    {
+                        break;
+                    }
+
+                    c.Write("Object selected is not a line, arc or circle.");
+                }
             }
 
             if ((p2 - p1).Length <= c.Session.Tolerance.EqualPoint)
@@ -233,11 +239,18 @@ namespace OpenCAD2D
                     location.BreakingBeforeKeywords();
                 }
 
-                yield return location.Previewing(
-                    DimPreview(c, input =>
-                        LinearMade(c, style, aligned, p1, p2, input.Point, words, fixedTo, turned, out _, out _)
-                    )
-                );
+                yield return location.Previewing(DimPreview(c, input =>
+                    {
+                        GeoPoint2 a = p1;
+                        GeoPoint2 b = p2;
+
+                        if (pickedCircle != null)
+                        {
+                            CircleOrigins(c, pickedCircle, input.Point, fixedTo, out a, out b);
+                        }
+
+                        return LinearMade(c, style, aligned, a, b, input.Point, words, fixedTo, turned, out _, out _);
+                    }));
 
                 if (c.Input.Is("Mtext") || c.Input.Is("Text"))
                 {
@@ -291,12 +304,167 @@ namespace OpenCAD2D
                 yield break;
             }
 
+            if (pickedCircle != null)
+            {
+                CircleOrigins(c, pickedCircle, c.Input.Point, fixedAngle, out p1, out p2);
+                tied = CircleTies(c, pickedCircle, p1, p2);
+            }
+
             CadDimAssociation.Tie(
                 c,
                 MakeLinear(c, style, aligned, p1, p2, c.Input.Point, text, fixedAngle, textAngle),
                 tied
             );
         }
+
+        /// <summary>
+        /// The two origins and associative ties of an object picked at DIMLINEAR or DIMALIGNED's <c>&lt;select object&gt;</c>:
+        /// a line, the picked segment of a light polyline (<see cref="SideAt"/>), an arc (its chord ends) or a circle (its
+        /// diameter through the pick for DIMALIGNED, and along the dimension line direction for DIMLINEAR).
+        /// </summary>
+        private static bool TryDimObject(
+            CadCommandContext c,
+            DxfEntity entity,
+            GeoPoint2? pickedAt,
+            bool aligned,
+            out GeoPoint2 p1,
+            out GeoPoint2 p2,
+            out DxfOsnapPointRef[] tied,
+            out DxfCircle linearCircle
+        )
+        {
+            p1 = default;
+            p2 = default;
+            tied = new DxfOsnapPointRef[2];
+            linearCircle = null;
+
+            if (entity is DxfLine line)
+            {
+                p1 = P2(line.StartPoint);
+                p2 = P2(line.EndPoint);
+                tied = CadDimAssociation.LineEnds(line);
+                return true;
+            }
+
+            if (entity is DxfPolyline polyline && Flat(polyline))
+            {
+                GeoPoint2 at = pickedAt
+                    ?? (polyline.NumberOfVertices > 0 ? polyline.GetPoint2dAt(0) : GeoPoint2.Origin);
+                DxfEntity side = SideAt(polyline, at, c.Session.Tolerance, out int segment);
+
+                if (side is DxfLine segLine)
+                {
+                    p1 = P2(segLine.StartPoint);
+                    p2 = P2(segLine.EndPoint);
+                    int marker = segment + 1;
+                    tied = new[]
+                    {
+                        new DxfOsnapPointRef(
+                            0,
+                            DxfOsnapType.StartPoint,
+                            polyline.Handle,
+                            marker,
+                            0.0,
+                            segLine.StartPoint,
+                            null
+                        ),
+                        new DxfOsnapPointRef(
+                            1,
+                            DxfOsnapType.Endpoint,
+                            polyline.Handle,
+                            marker,
+                            1.0,
+                            segLine.EndPoint,
+                            null
+                        ),
+                    };
+                    return true;
+                }
+
+                if (side is DxfArc segArc)
+                {
+                    p1 = P2(segArc.StartPoint);
+                    p2 = P2(segArc.EndPoint);
+                    tied = CadDimAssociation.PolylineArcEnds(polyline, segment + 1);
+                    return true;
+                }
+
+                return false;
+            }
+
+            if (entity is DxfArc arc && Flat(arc))
+            {
+                p1 = P2(arc.StartPoint);
+                p2 = P2(arc.EndPoint);
+                DxfOsnapPointRef[] ends = CadDimAssociation.ArcEnds(arc);
+                tied = new[] { ends[0], ends[1] };
+                return true;
+            }
+
+            if (entity is DxfCircle circle && Flat(circle) && circle.Radius > c.Session.Tolerance.EqualPoint)
+            {
+                CircleDiameter(circle, pickedAt ?? P2(circle.Center), out p1, out p2);
+
+                if (!aligned)
+                {
+                    linearCircle = circle;
+                }
+                else
+                {
+                    tied = CircleTies(c, circle, p1, p2);
+                }
+
+                return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Two opposite ends of a circle's diameter: the first brought onto the circle towards <paramref name="towards"/>
+        /// (<see cref="OnCircle"/>), the second mirrored through the centre.
+        /// </summary>
+        private static void CircleDiameter(DxfCircle circle, GeoPoint2 towards, out GeoPoint2 p1, out GeoPoint2 p2)
+        {
+            GeoPoint2 center = P2(circle.Center);
+            p1 = OnCircle(center, circle.Radius, towards);
+            p2 = center + (center - p1);
+        }
+
+        /// <summary>
+        /// The diameter ends of a circle for DIMLINEAR: along the horizontal, vertical or rotated direction in the UCS, as
+        /// AutoCAD 2021 places them so a circle always measures its diameter regardless of where it was picked.
+        /// </summary>
+        private static void CircleOrigins(
+            CadCommandContext c,
+            DxfCircle circle,
+            GeoPoint2 location,
+            double? fixedAngle,
+            out GeoPoint2 p1,
+            out GeoPoint2 p2
+        )
+        {
+            GeoPoint2 center = P2(circle.Center);
+            CadUcs ucs = c.Session.Ucs;
+            GeoPoint2 uCenter = ucs.ToUcs(center);
+            GeoPoint2 uLocation = ucs.ToUcs(location);
+            double ucsAngle = fixedAngle
+                ?? (Math.Abs(uLocation.X - uCenter.X) > Math.Abs(uLocation.Y - uCenter.Y) ? Math.PI / 2.0 : 0.0);
+            double worldAngle = ucs.AngleToWorld(ucsAngle);
+            CircleDiameter(circle, center + new GeoVector2(Math.Cos(worldAngle), Math.Sin(worldAngle)), out p1, out p2);
+        }
+
+        private static DxfOsnapPointRef[] CircleTies(
+            CadCommandContext c,
+            DxfCircle circle,
+            GeoPoint2 p1,
+            GeoPoint2 p2
+        ) =>
+            new[]
+            {
+                CadDimAssociation.FromSnap(c.Document, 0, new CadSnapResult(CadSnapKind.Quadrant, p1, circle.Handle)),
+                CadDimAssociation.FromSnap(c.Document, 1, new CadSnapResult(CadSnapKind.Quadrant, p2, circle.Handle)),
+            };
 
         /// <summary>
         /// Makes a linear (or an aligned) dimension of two origins, its line through a point, as DIMLINEAR and DIMALIGNED make

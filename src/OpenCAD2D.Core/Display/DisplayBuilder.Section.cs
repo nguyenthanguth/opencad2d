@@ -39,7 +39,6 @@ namespace OpenCAD2D
             private DxfSpatialFilter.Slab[] _sides;
             private double[] _clipX;
             private double[] _clipY;
-            private GeoPoint3 _origin;
 
             /// <param name="reference">The clipped reference.</param>
             /// <param name="filter">Its clip.</param>
@@ -272,7 +271,6 @@ namespace OpenCAD2D
                 }
 
                 _built = true;
-                _origin = _reference.BlockTableRecord?.Origin ?? GeoPoint3.Origin;
                 List<GeoPoint2> points = new List<GeoPoint2>(_filter.Points);
 
                 if (points.Count == 2)
@@ -344,7 +342,7 @@ namespace OpenCAD2D
 
             /// <summary>The point of the clip system a point of the block (as its entities have it) lands on.</summary>
             private bool Foot(double x, double y, double z, out GeoPoint2 clip) =>
-                _filter.TryFromBlock(new GeoPoint3(x - _origin.X, y - _origin.Y, z - _origin.Z), out clip);
+                _filter.TryFromBlock(new GeoPoint3(x, y, z), out clip);
 
             /// <summary>The height an entity lies flat at in the block's coordinates, 0 for one that does not.</summary>
             private static double HeightOf(DxfEntity entity) => TryFlatHeight(entity, out double height) ? height : 0.0;
