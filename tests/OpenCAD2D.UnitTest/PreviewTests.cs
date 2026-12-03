@@ -180,7 +180,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void CircleTtrAndTanTanTan_PreviewTheCircleTouchingTheObjects()
+        public void CircleTtrAsksTwoPointsForItsRadius_AndTanTanTanPreviewsTheCircleTouchingTheObjects()
         {
             CadCommandSession session = Started(
                 "LINE",
@@ -198,7 +198,13 @@ namespace OpenCAD2D.UnitTest
             );
             Run(session, "CIRCLE", "T", P(50, 0), P(0, 50));
             Assert.StartsWith("Specify radius of circle", session.PromptText);
-            PreviewMakes(session, P(0, 60));
+
+            // AutoCAD 2021's radius prompt of Ttr has no base point: nothing to preview at the cursor, and a point asks the second.
+            Assert.Null(session.Prompt.BasePoint);
+            Assert.Null(session.Prompt.Preview);
+            Run(session, P(0, 60));
+            Assert.Equal("Specify second point:", session.PromptText);
+            Run(session, Esc);
 
             Run(session, "CIRCLE", "3P", "_tan", P(50, 0), "_tan", P(0, 50), "_tan");
             Assert.Equal("to:", session.PromptText);
