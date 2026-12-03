@@ -190,11 +190,16 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Base point"))
                 {
-                    yield return CadPrompt.ForPoint("Specify base point or", null, new[] { "Key point" }, "centroid");
+                    var picked = new Ref<GeoPoint2?>();
 
-                    if (c.Input.IsPoint)
+                    foreach (CadPrompt prompt in AskArrayBasePoint(c, "centroid", picked))
                     {
-                        baseAt = c.Input.Point;
+                        yield return prompt;
+                    }
+
+                    if (picked.Value.HasValue)
+                    {
+                        baseAt = picked.Value.Value;
                     }
 
                     continue;
@@ -266,14 +271,13 @@ namespace OpenCAD2D
                     }
 
                     up = distance.Value ?? up;
-                    yield return CadPrompt.ForDistance(
-                        "Specify the incrementing elevation between rows",
-                        null,
-                        new[] { "Expression" },
-                        Length(0.0)
-                    );
-                    elevation = c.Input.Kind == CadInputKind.Number ? c.Input.Number : elevation;
-                    Planar(c, 0.0);
+
+                    foreach (CadPrompt prompt in AskArrayElevation(c, 0.0, distance, true))
+                    {
+                        yield return prompt;
+                    }
+
+                    elevation = distance.Value ?? elevation;
                     continue;
                 }
 
@@ -399,11 +403,16 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Base point"))
                 {
-                    yield return CadPrompt.ForPoint("Specify base point or", null, new[] { "Key point" }, "centroid");
+                    var picked = new Ref<GeoPoint2?>();
 
-                    if (c.Input.IsPoint)
+                    foreach (CadPrompt prompt in AskArrayBasePoint(c, "centroid", picked))
                     {
-                        basePoint = c.Input.Point;
+                        yield return prompt;
+                    }
+
+                    if (picked.Value.HasValue)
+                    {
+                        basePoint = picked.Value.Value;
                     }
 
                     continue;
@@ -466,11 +475,16 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Base point"))
                 {
-                    yield return CadPrompt.ForPoint("Specify base point or", null, new[] { "Key point" }, "centroid");
+                    var picked = new Ref<GeoPoint2?>();
 
-                    if (c.Input.IsPoint)
+                    foreach (CadPrompt prompt in AskArrayBasePoint(c, "centroid", picked))
                     {
-                        basePoint = c.Input.Point;
+                        yield return prompt;
+                    }
+
+                    if (picked.Value.HasValue)
+                    {
+                        basePoint = picked.Value.Value;
                     }
 
                     continue;
@@ -492,32 +506,32 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Angle between"))
                 {
-                    yield return CadPrompt
-                        .ForAngle(
-                            "Specify angle between items",
-                            null,
-                            new[] { "Expression" },
-                            Number(step * 180.0 / Math.PI)
-                        )
-                        .Turning();
-                    step = c.Input.Kind == CadInputKind.Number ? c.Input.Number : step;
+                    foreach (CadPrompt prompt in AskArrayAngle(c, "Specify angle between items", step, distance))
+                    {
+                        yield return prompt;
+                    }
+
+                    step = distance.Value ?? step;
                     continue;
                 }
 
                 if (c.Input.Is("Fill angle"))
                 {
-                    yield return CadPrompt
-                        .ForAngle(
+                    foreach (
+                        CadPrompt prompt in AskArrayAngle(
+                            c,
                             "Specify the angle to fill " + FillWays(c),
-                            null,
-                            new[] { "EXpression" },
-                            Number(Fill(items, step) * 180.0 / Math.PI)
+                            Fill(items, step),
+                            distance
                         )
-                        .Turning();
-
-                    if (c.Input.Kind == CadInputKind.Number)
+                    )
                     {
-                        step = StepOf(items, c.Input.Number);
+                        yield return prompt;
+                    }
+
+                    if (distance.Value.HasValue)
+                    {
+                        step = StepOf(items, distance.Value.Value);
                     }
 
                     continue;
@@ -547,14 +561,13 @@ namespace OpenCAD2D
                     }
 
                     apart = distance.Value ?? apart;
-                    yield return CadPrompt.ForDistance(
-                        "Specify the incrementing elevation between rows",
-                        null,
-                        new[] { "Expression" },
-                        Length(0.0)
-                    );
-                    elevation = c.Input.Kind == CadInputKind.Number ? c.Input.Number : elevation;
-                    Planar(c, 0.0);
+
+                    foreach (CadPrompt prompt in AskArrayElevation(c, 0.0, distance, true))
+                    {
+                        yield return prompt;
+                    }
+
+                    elevation = distance.Value ?? elevation;
                     continue;
                 }
 
@@ -1063,6 +1076,30 @@ namespace OpenCAD2D
                     .ForInteger(message, new[] { "Expression" }, now.ToString(CultureInfo.InvariantCulture))
                     .Refusing("Requires a positive nonzero integer or option keyword.");
 
+                if (c.Input.Is("Expression"))
+                {
+                    var evaluated = new Ref<double?>();
+
+                    foreach (
+                        CadPrompt prompt in AskArrayExpression(
+                            c,
+                            now.ToString(CultureInfo.InvariantCulture),
+                            v => ValidateArrayCount(c, v),
+                            evaluated
+                        )
+                    )
+                    {
+                        yield return prompt;
+                    }
+
+                    if (evaluated.Value.HasValue)
+                    {
+                        result.Value = (int)Math.Round(evaluated.Value.Value);
+                    }
+
+                    yield break;
+                }
+
                 if (c.Input.Kind != CadInputKind.Number)
                 {
                     yield break;
@@ -1160,6 +1197,26 @@ namespace OpenCAD2D
                     yield break;
                 }
 
+                if (c.Input.Is("Expression"))
+                {
+                    foreach (
+                        CadPrompt prompt in AskArrayExpression(
+                            c,
+                            null,
+                            v =>
+                                IsNought(c, v)
+                                    ? "The parameter cannot be set to 0.  Enter a non-zero number or expression."
+                                    : null,
+                            result
+                        )
+                    )
+                    {
+                        yield return prompt;
+                    }
+
+                    yield break;
+                }
+
                 if (c.Input.Kind == CadInputKind.Number && IsNought(c, c.Input.Number))
                 {
                     c.Write("Value must be nonzero.");
@@ -1177,6 +1234,272 @@ namespace OpenCAD2D
 
         private static bool IsNought(CadCommandContext c, double value) =>
             Math.Abs(value) <= c.Session.Tolerance.EqualPoint;
+
+        /// <summary>
+        /// Asks the base point of an array, or with Key point a point on one of the source objects, as AutoCAD 2021 asks it:
+        /// a key point off every source object writes "No valid constraint point found." and asks again.
+        /// </summary>
+        private static IEnumerable<CadPrompt> AskArrayBasePoint(
+            CadCommandContext c,
+            string offered,
+            Ref<GeoPoint2?> result
+        )
+        {
+            result.Value = null;
+            yield return CadPrompt.ForPoint("Specify base point", null, new[] { "Key point" }, offered);
+
+            if (c.Input.IsPoint)
+            {
+                result.Value = c.Input.Point;
+                yield break;
+            }
+
+            if (!c.Input.Is("Key point"))
+            {
+                yield break;
+            }
+
+            while (true)
+            {
+                yield return CadPrompt.ForPoint("Specify a key point on a source object as the base point");
+
+                if (!c.Input.IsPoint)
+                {
+                    yield break;
+                }
+
+                if (TryKeyPointOnSource(c, c.Input.Point, out GeoPoint2 keyPoint))
+                {
+                    result.Value = keyPoint;
+                    yield break;
+                }
+
+                c.Write("No valid constraint point found.");
+            }
+        }
+
+        /// <summary>
+        /// Whether a picked point lies on one of the array's source objects within the pick aperture, returning the closest
+        /// point on a curve or the point's own position as the key point.
+        /// </summary>
+        private static bool TryKeyPointOnSource(CadCommandContext c, GeoPoint2 pick, out GeoPoint2 keyPoint)
+        {
+            keyPoint = default;
+            double aperture = Math.Max(c.Session.PickAperture, c.Session.Tolerance.EqualPoint);
+
+            foreach (string handle in c.Document.GetPickIndex(c.Space).Pick(pick.X, pick.Y, aperture))
+            {
+                bool isSource = false;
+
+                foreach (string selected in c.Selected)
+                {
+                    if (string.Equals(selected, handle, StringComparison.OrdinalIgnoreCase))
+                    {
+                        isSource = true;
+                        break;
+                    }
+                }
+
+                if (!isSource)
+                {
+                    continue;
+                }
+
+                DxfEntity entity = c.Document.FindEntity(handle);
+
+                if (entity is DxfCurve curve)
+                {
+                    keyPoint = P2(curve.GetClosestPointTo(P3(pick), false));
+                    return true;
+                }
+
+                if (entity is DxfDBPoint point)
+                {
+                    keyPoint = P2(point.Position);
+                    return true;
+                }
+
+                if (entity != null)
+                {
+                    keyPoint = pick;
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Asks an expression for an array parameter (<c>Enter expression&lt;default&gt;:</c> or <c>Enter expression:</c>) and
+        /// evaluates it with <see cref="CadConstraintExpression.TryEvaluate"/> against the drawing's parameters, as AutoCAD 2021
+        /// asks it: syntax errors or unknown names ask again with AutoCAD's wording, as does a value refused by
+        /// <paramref name="validate"/>.
+        /// </summary>
+        private static IEnumerable<CadPrompt> AskArrayExpression(
+            CadCommandContext c,
+            string offered,
+            Func<double, string> validate,
+            Ref<double?> result
+        )
+        {
+            result.Value = null;
+
+            while (true)
+            {
+                yield return CadPrompt.ForString("Enter expression", offered).WithDefaultTight().AllowingSpaces();
+
+                if (c.Input.Kind != CadInputKind.Text)
+                {
+                    yield break;
+                }
+
+                if (!TryEvaluateArrayExpression(c, c.Input.Text, out double value))
+                {
+                    c.Write("The syntax is incorrect or a variable is not defined.  Reenter the expression or value.");
+                    continue;
+                }
+
+                string error = validate?.Invoke(value);
+
+                if (error != null)
+                {
+                    c.Write(error);
+                    continue;
+                }
+
+                result.Value = value;
+                yield break;
+            }
+        }
+
+        private static bool TryEvaluateArrayExpression(CadCommandContext c, string text, out double value)
+        {
+            IReadOnlyList<CadParameterRow> rows = CadParameters.Rows(c.Document);
+            Dictionary<string, double> lookup = null;
+
+            if (rows.Count > 0)
+            {
+                lookup = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+
+                foreach (CadParameterRow row in rows)
+                {
+                    lookup[row.Name] = row.Value;
+                }
+            }
+
+            return CadConstraintExpression.TryEvaluate(
+                text,
+                name => lookup != null && lookup.TryGetValue(name, out double v) ? v : (double?)null,
+                out value,
+                out _
+            );
+        }
+
+        private static string ValidateArrayCount(CadCommandContext c, double value)
+        {
+            if (IsNought(c, value))
+            {
+                return "The parameter cannot be set to 0.  Enter a non-zero number or expression.";
+            }
+
+            if (value < 1.0)
+            {
+                return "Value must be positive and nonzero.";
+            }
+
+            if (value > MostItems)
+            {
+                return "Requires an integer between 1 and 32767, or option keyword.";
+            }
+
+            if (Math.Abs(value - Math.Round(value)) > c.Session.Tolerance.EqualPoint)
+            {
+                return "Requires a positive nonzero integer or option keyword.";
+            }
+
+            return null;
+        }
+
+        /// <summary>Asks an angle of a polar array, or with EXpression an expression in degrees turned by ANGDIR.</summary>
+        private static IEnumerable<CadPrompt> AskArrayAngle(
+            CadCommandContext c,
+            string message,
+            double nowRad,
+            Ref<double?> result
+        )
+        {
+            result.Value = null;
+            string offered = Number(nowRad * 180.0 / Math.PI);
+            yield return CadPrompt.ForAngle(message, null, new[] { "EXpression" }, offered).Turning();
+
+            if (c.Input.Is("EXpression"))
+            {
+                var evaluated = new Ref<double?>();
+
+                foreach (
+                    CadPrompt prompt in AskArrayExpression(
+                        c,
+                        offered,
+                        v =>
+                            IsNought(c, v)
+                                ? "The parameter cannot be set to 0.  Enter a non-zero number or expression."
+                                : null,
+                        evaluated
+                    )
+                )
+                {
+                    yield return prompt;
+                }
+
+                if (evaluated.Value.HasValue)
+                {
+                    double radians = evaluated.Value.Value * Math.PI / 180.0;
+                    result.Value = c.Database.Angdir ? -radians : radians;
+                }
+
+                yield break;
+            }
+
+            if (c.Input.Kind == CadInputKind.Number)
+            {
+                result.Value = c.Input.Number;
+            }
+        }
+
+        /// <summary>Asks the incrementing elevation between rows of an array, or with Expression an expression for it.</summary>
+        private static IEnumerable<CadPrompt> AskArrayElevation(
+            CadCommandContext c,
+            double now,
+            Ref<double?> result,
+            bool warnPlanar
+        )
+        {
+            result.Value = null;
+            string offered = Length(now);
+            yield return CadPrompt.ForDistance(
+                "Specify the incrementing elevation between rows",
+                null,
+                new[] { "Expression" },
+                offered
+            );
+
+            if (c.Input.Is("Expression"))
+            {
+                foreach (CadPrompt prompt in AskArrayExpression(c, offered, null, result))
+                {
+                    yield return prompt;
+                }
+            }
+            else if (c.Input.Kind == CadInputKind.Number)
+            {
+                result.Value = c.Input.Number;
+            }
+
+            if (warnPlanar && result.Value.HasValue && Math.Abs(result.Value.Value) > c.Session.Tolerance.EqualPoint)
+            {
+                c.Write("Levels and elevations are of 3D: the array is made in the plan.");
+            }
+        }
 
         /// <summary>The box of the objects, those with none left out.</summary>
         private static GeoAabb3 Extents(CadCommandContext c, IReadOnlyList<string> handles)
