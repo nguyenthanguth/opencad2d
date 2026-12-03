@@ -42,6 +42,9 @@ namespace OpenCAD2D
             // Whether the segment that ends at each vertex is an arc, which LINE goes on from asking a length.
             var arcEnds = new List<bool> { false };
 
+            // What was drawn last before this PLINE, put back where U takes back every segment it drew.
+            Dictionary<string, double> before = KeepLastDrawn(c);
+
             // The bulge of the arc segment drawn last, which AutoCAD 2021 leaves on the polyline's last vertex too until Line,
             // Undo or a line segment takes it off: a polyline ended in arc mode keeps it there.
             double trailing = 0.0;
@@ -193,6 +196,10 @@ namespace OpenCAD2D
                             tangents[tangents.Count - 1],
                             arcEnds[arcEnds.Count - 1]
                         );
+                    }
+                    else
+                    {
+                        PutBackLastDrawn(c, before);
                     }
 
                     continue;
@@ -597,9 +604,8 @@ namespace OpenCAD2D
                     {
                         sweep = Around(c.Input.Point);
 
-                        if (double.IsNaN(sweep))
+                        if (NoArc(c, sweep))
                         {
-                            c.Write("*Invalid*");
                             yield break;
                         }
 
@@ -644,9 +650,8 @@ namespace OpenCAD2D
                             c.Input.Control
                         );
 
-                        if (double.IsNaN(sweep))
+                        if (NoArc(c, sweep))
                         {
-                            c.Write("*Invalid*");
                             yield break;
                         }
                     }
@@ -725,9 +730,8 @@ namespace OpenCAD2D
                     {
                         double sweep = Bent(c.Input.Point);
 
-                        if (double.IsNaN(sweep))
+                        if (NoArc(c, sweep))
                         {
-                            c.Write("*Invalid*");
                             yield break;
                         }
 

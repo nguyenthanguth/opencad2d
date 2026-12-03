@@ -87,6 +87,43 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void TanTanTan_TouchesThreeSidesOfARectangle()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Run(session, "RECTANG", P(0, 0), P(50, 30));
+
+            Run(session, "CIRCLE", "3P", "_tan", P(25, 0), "_tan", P(0, 15), "_tan", P(25, 30));
+
+            DxfCircle circle = All<DxfCircle>(document.ModelSpace).Single();
+            Near(new GeoPoint3(15, 15, 0), circle.Center, 1E-6);
+            Assert.Equal(15.0, circle.Radius, 6);
+        }
+
+        [Fact]
+        public void Ttr_TakesTheSideNearestThePick_WhereAnEarlierSegmentHasNoLength()
+        {
+            var database = new DxfDatabase("AC1027");
+
+            // The first two vertices are one point, so the sides count from the second: (0, 0) to (50, 0) is segment 1, and the
+            // corner at (50, 0) up to (50, 30) is segment 2.
+            var polyline = new DxfPolyline();
+            polyline.AddVertexAt(0, P(0, 0), 0.0, 0.0, 0.0);
+            polyline.AddVertexAt(1, P(0, 0), 0.0, 0.0, 0.0);
+            polyline.AddVertexAt(2, P(50, 0), 0.0, 0.0, 0.0);
+            polyline.AddVertexAt(3, P(50, 30), 0.0, 0.0, 0.0);
+            database.ModelSpace.AppendEntity(polyline);
+            CadDocument document = CadDocument.From(database, "gap.dxf");
+            CadCommandSession session = Session(document);
+
+            Run(session, "CIRCLE", "T", P(25, 0), P(50, 15), "5");
+
+            DxfCircle circle = All<DxfCircle>(document.ModelSpace).Single();
+            Near(new GeoPoint3(45, 5, 0), circle.Center, 1E-6);
+            Assert.Equal(5.0, circle.Radius, 6);
+        }
+
+        [Fact]
         public void Ttr_OnTwoLines_StillGivesTheCircleInTheirCorner()
         {
             CadDocument document = Blank();

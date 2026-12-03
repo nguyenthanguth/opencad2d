@@ -91,8 +91,7 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The line, arc or circle of the plan nearest a point within the pick aperture; null where there is none. The side of a
-        /// polyline of the plan is the line or arc it breaks into there (a RECTANG's four sides are four lines), the one nearest
-        /// the point, the first where two are as near.
+        /// polyline of the plan is its side nearest the point (<see cref="SideAt"/>: a RECTANG's four sides are four lines).
         /// </summary>
         private static DxfEntity TouchedAt(CadCommandContext c, GeoPoint2 at)
         {
@@ -102,7 +101,7 @@ namespace OpenCAD2D
 
                 if (entity is DxfPolyline polyline && Flat(polyline))
                 {
-                    DxfEntity side = NearestSide(polyline, at);
+                    DxfEntity side = SideAt(polyline, at);
 
                     if (side != null)
                     {
@@ -129,32 +128,33 @@ namespace OpenCAD2D
             return null;
         }
 
-        /// <summary>The line or arc of the pieces a polyline breaks into that lies nearest a point, the first of two as near; null where it has none.</summary>
-        private static DxfEntity NearestSide(DxfPolyline polyline, GeoPoint2 at)
+        /// <summary>
+        /// The side of a polyline nearest a point (<see cref="SegmentAt"/>, as FILLET takes it) as a line or arc of its own, in the
+        /// world; null where the side is none (a vertex alone, or two of one place).
+        /// </summary>
+        private static DxfEntity SideAt(DxfPolyline polyline, GeoPoint2 at)
         {
-            DxfEntity nearest = null;
-            double best = double.PositiveInfinity;
+            int count = polyline.NumberOfVertices;
 
-            foreach (DxfEntity piece in polyline.Explode())
+            if (count < 2)
             {
-                if (!(piece is DxfLine || piece is DxfArc))
-                {
-                    continue;
-                }
-
-                GeoPoint3 foot = piece is DxfLine line
-                    ? line.GetClosestPointTo(P3(at), false)
-                    : ((DxfArc)piece).GetClosestPointTo(P3(at), false);
-                double distance = (foot - P3(at)).Length;
-
-                if (distance < best)
-                {
-                    best = distance;
-                    nearest = piece;
-                }
+                return null;
             }
 
-            return nearest;
+            int side = SegmentAt(polyline, at, polyline.Closed ? count : count - 1);
+
+            switch (polyline.GetSegmentType(side))
+            {
+                case DxfSegmentType.Line:
+                    GeoLine3 line = polyline.GetLineSegmentAt(side);
+                    return new DxfLine(line.StartPoint, line.EndPoint);
+                case DxfSegmentType.Arc:
+                    var arc = new DxfArc();
+                    arc.SetFromGeCurve(polyline.GetArcSegmentAt(side));
+                    return arc;
+                default:
+                    return null;
+            }
         }
 
         /// <summary>

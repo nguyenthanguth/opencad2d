@@ -17,6 +17,9 @@ namespace OpenCAD2D
             var points = new List<GeoPoint2>();
             var made = new List<string>();
 
+            // What was drawn last before this LINE, put back where U takes back every line it drew.
+            Dictionary<string, double> before = KeepLastDrawn(c);
+
             // The line from a point to the next, added and remembered for ARC and the next LINE to go on from; false where none was.
             bool Draw(GeoPoint2 last, GeoPoint2 next)
             {
@@ -44,7 +47,7 @@ namespace OpenCAD2D
                 // On from the end of the line, arc or polyline drawn last, as AutoCAD 2021 goes on: from a line with the next point
                 // asked; from an arc with the length of the line asked, which leaves along the way the arc ended.
                 var from = new GeoPoint2(c.Remembered("draw.last.x", 0.0), c.Remembered("draw.last.y", 0.0));
-                var way = new GeoVector2(c.Remembered("draw.last.dx", 1.0), c.Remembered("draw.last.dy", 0.0));
+                GeoVector2 way = c.Session.LastSegment.Value;
                 points.Add(from);
                 c.Session.LastPoint = from;
 
@@ -104,6 +107,10 @@ namespace OpenCAD2D
                             points[points.Count - 1] - points[points.Count - 2],
                             false
                         );
+                    }
+                    else
+                    {
+                        PutBackLastDrawn(c, before);
                     }
                 }
                 else if (c.Input.Is("Close"))

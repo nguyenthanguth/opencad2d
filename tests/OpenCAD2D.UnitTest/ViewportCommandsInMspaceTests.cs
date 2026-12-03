@@ -100,6 +100,7 @@ namespace OpenCAD2D.UnitTest
             Run(session, "VPCLIP", new[] { handle });
 
             Assert.Contains("The object is on a locked layer.", session.History);
+            Assert.Contains("No object found.", session.History);
             Assert.True(session.IsRunning);
             Assert.Equal("Select viewport to clip:", session.PromptText);
 

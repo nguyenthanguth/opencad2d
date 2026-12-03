@@ -635,5 +635,50 @@ namespace OpenCAD2D
             c.Remember("draw.last.dy", way.Y / length);
             c.Remember("draw.last.arc", arc ? 1.0 : 0.0);
         }
+
+        private static readonly string[] LastDrawnKeys =
+        {
+            "draw.last",
+            "draw.last.x",
+            "draw.last.y",
+            "draw.last.dx",
+            "draw.last.dy",
+            "draw.last.arc",
+        };
+
+        /// <summary>The end and the way of the line, arc or polyline segment drawn last as they stand now, for <see cref="PutBackLastDrawn"/>; a key not set is left out.</summary>
+        private static Dictionary<string, double> KeepLastDrawn(CadCommandContext c)
+        {
+            var kept = new Dictionary<string, double>();
+
+            foreach (string key in LastDrawnKeys)
+            {
+                if (c.Session.Remembered.TryGetValue(key, out double value))
+                {
+                    kept[key] = value;
+                }
+            }
+
+            return kept;
+        }
+
+        /// <summary>
+        /// Puts back what <see cref="KeepLastDrawn"/> kept, where U took back every segment a command drew: the line, arc or
+        /// polyline segment drawn before it is the one a later LINE or ARC goes on from.
+        /// </summary>
+        private static void PutBackLastDrawn(CadCommandContext c, Dictionary<string, double> kept)
+        {
+            foreach (string key in LastDrawnKeys)
+            {
+                if (kept.TryGetValue(key, out double value))
+                {
+                    c.Session.Remembered[key] = value;
+                }
+                else
+                {
+                    c.Session.Remembered.Remove(key);
+                }
+            }
+        }
     }
 }

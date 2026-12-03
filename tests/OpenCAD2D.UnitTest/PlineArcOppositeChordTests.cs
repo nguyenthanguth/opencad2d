@@ -10,9 +10,10 @@ namespace OpenCAD2D.UnitTest
 {
     /// <summary>
     /// An arc segment whose end lies straight back along the way the polyline came (Close to a start behind the last vertex, a
-    /// point behind it, Direction pointing the same way as the chord) is no arc: AutoCAD 2021 says *Invalid* and asks the
-    /// endpoint again in PLINE, in the Polygonal of VPCLIP and MVIEW and in the draW boundary of HATCH, where OpenCAD2D wrote a
-    /// bulge of 1.6E16, an arc of 360 degrees of a radius of 8E16 mm (finding CMD-02, accoreconsole probe b_pline).
+    /// point behind it, Direction pointing the other way from the chord) is no arc: AutoCAD 2021 says *Invalid* and asks the
+    /// endpoint again in PLINE (accoreconsole probe b_pline), where OpenCAD2D wrote a bulge of 1.6E16, an arc of 360 degrees
+    /// of a radius of 8E16 mm (finding CMD-02). The Polygonal of VPCLIP and MVIEW and the draW boundary of HATCH share the code
+    /// and ask the same; AutoCAD's own words there were not measured.
     /// </summary>
     public class PlineArcOppositeChordTests
     {
@@ -77,7 +78,7 @@ namespace OpenCAD2D.UnitTest
             Run(session, P(-10, 1E-9));
             AssertAsksTheArcEndAgain(session);
 
-            // 10 mm off the way over 20 mm: a turn of 2 * atan2(1, -20) leaves the way on the left, a long thin arc.
+            // 1 mm off the way over 20 mm: a turn of 2 * atan2(1, -20) leaves the way on the left, a long thin arc.
             Run(session, P(-10, 1), Enter);
 
             DxfPolyline polyline = All<DxfPolyline>(document.ModelSpace).Single();
@@ -87,7 +88,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void PlineArc_DirectionAlongTheChord_IsInvalid_AndAsksTheArcEndAgain()
+        public void PlineArc_DirectionAgainstTheChord_IsInvalid_AndAsksTheArcEndAgain()
         {
             CadDocument document = Blank();
             CadCommandSession session = PlineArcAt10(document);

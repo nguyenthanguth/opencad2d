@@ -8,9 +8,12 @@ using static OpenCAD2D.UnitTest.EditingDrawings;
 namespace OpenCAD2D.UnitTest
 {
     /// <summary>
-    /// LINE, PLINE and the Polygonal of VPCLIP put the last point back at the vertex left where U takes a segment back, so that
-    /// @5,0 goes on from it; and Enter at the first prompt of LINE goes on from the end of the line, arc or polyline drawn last,
-    /// asking "Length of line:" after an arc, as AutoCAD 2021 does (finding CMD-05, accoreconsole probe k_line).
+    /// LINE and PLINE put the last point back at the vertex left where U takes a segment back, so that @5,0 goes on from it;
+    /// and Enter at the first prompt of LINE goes on from the end of the line or arc drawn last, asking "Length of line:" after
+    /// an arc, a point typed there a distance from the arc's end (finding CMD-05, accoreconsole probe k_line). Not measured in
+    /// AutoCAD: the same U in the Polygonal of VPCLIP and MVIEW, Enter at LINE after a PLINE (its arc segments ask the length
+    /// too here), and a negative or nought length. Where U takes every segment back the line or arc drawn before is the one a
+    /// later LINE goes on from.
     /// </summary>
     public class LineUndoLastPointAndContinueTests
     {
@@ -121,6 +124,67 @@ namespace OpenCAD2D.UnitTest
 
             Assert.True(document.CanUndo);
             Assert.Empty(All<DxfLine>(document.ModelSpace));
+        }
+
+        /// <summary>The arc (100, 0) through (110, 10) to (120, 0), which ends going straight down.</summary>
+        private static CadDocument AfterAnArc(out CadCommandSession session)
+        {
+            CadDocument document = Blank();
+            session = Session(document);
+            Run(session, "ARC", P(100, 0), P(110, 10), P(120, 0));
+            return document;
+        }
+
+        [Fact]
+        public void LineThatDrewAndTookBackEverySegment_LeavesTheNextLineGoingOnFromTheArcAsBefore()
+        {
+            CadDocument document = AfterAnArc(out CadCommandSession session);
+
+            Run(session, "LINE", P(0, 0), P(10, 0), "U", Enter);
+            Run(session, "LINE", Enter);
+
+            Assert.Equal("Length of line:", session.PromptText);
+            Run(session, "10");
+            DxfLine added = All<DxfLine>(document.ModelSpace).Single();
+            Near(new GeoPoint3(120, 0, 0), added.StartPoint);
+            Near(new GeoPoint3(120, -10, 0), added.EndPoint, 1E-6);
+        }
+
+        [Fact]
+        public void LineContinuedFromAnArc_ThenTakenBackWithU_LeavesTheNextLineGoingOnFromTheArcAsBefore()
+        {
+            CadDocument document = AfterAnArc(out CadCommandSession session);
+
+            Run(session, "LINE", Enter, "10", "U", Enter);
+            Assert.Empty(All<DxfLine>(document.ModelSpace));
+            Run(session, "LINE", Enter);
+
+            Assert.Equal("Length of line:", session.PromptText);
+        }
+
+        [Fact]
+        public void PlineThatDrewAndTookBackEverySegment_LeavesTheNextLineGoingOnFromTheArcAsBefore()
+        {
+            AfterAnArc(out CadCommandSession session);
+
+            Run(session, "PLINE", P(0, 0), P(10, 0), "U", Enter);
+            Run(session, "LINE", Enter);
+
+            Assert.Equal("Length of line:", session.PromptText);
+        }
+
+        [Fact]
+        public void LineThatTookBackOnlyItsLastSegment_GoesOnFromTheLineLeft()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+
+            Run(session, "LINE", P(0, 0), P(10, 0), P(10, 20), "U", Enter);
+            Run(session, "LINE", Enter);
+
+            Run(session, P(30, 30), Enter);
+            DxfLine added = All<DxfLine>(document.ModelSpace).Last();
+            Near(new GeoPoint3(10, 0, 0), added.StartPoint);
         }
     }
 }

@@ -190,6 +190,9 @@ namespace OpenCAD2D
                         bulges.RemoveAt(bulges.Count - 1);
                         bulges[bulges.Count - 1] = 0.0;
                         arcs = false;
+
+                        // The vertex left last is the last point again, so that a relative point goes on from it.
+                        c.Session.LastPoint = points[points.Count - 1];
                         continue;
                     }
 
@@ -252,11 +255,17 @@ namespace OpenCAD2D
 
                     GeoVector2 span = next - last;
 
-                    // An arc segment ending where the shape leaves its last point, or at it, is no arc: AutoCAD says "*Invalid*". A
-                    // line segment of no length is kept, as AutoCAD keeps it.
+                    if (arcs && NoArc(c, sweep))
+                    {
+                        continue;
+                    }
+
+                    // An arc segment ending straight back along the way the shape came is no arc (said above), nor is one ending where
+                    // the shape leaves its last point or at it: AutoCAD says "*Invalid*". A line segment of no length is kept, as
+                    // AutoCAD keeps it.
                     if (
                         span.Length <= c.Session.Tolerance.EqualPoint
-                        || (arcs && (double.IsNaN(sweep) || Math.Abs(sweep) <= c.Session.Tolerance.EqualAngleRad))
+                        || (arcs && Math.Abs(sweep) <= c.Session.Tolerance.EqualAngleRad)
                     )
                     {
                         if (arcs)
