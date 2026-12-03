@@ -4,6 +4,10 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Display: cancelling `CadDocument.PrepareDisplay` while drawing a block (including nested blocks) or at the last progress report no longer swallows `OperationCanceledException` in `DisplayBuilder.DrawRun`/`DrawBlock` or caches a partial display list; the next `GetDisplay` builds the complete list item for item.
+
+- **FIXED.** Display: `DisplayBuilder` now clears its per-build block, sampled-shape and hatch-pattern caches (`_orders`, `_sampled`, `_lastBlock`, `_lastContent`, `_patterns`, and external-reference child builders) in `finally` after `Build`/`Patch`, `BuildLoose` and `BuildTable`, releasing retained block-content memory (~19 MB at 50,000 blocks) and preventing `BuildLoose` from reading stale block content after a block edit before the next display rebuild.
+
 - **FIXED.** MCP: `set_properties` with a blank or unknown `linetype` (`"   "`, `"NOPE"`) is now refused with the drawing's own message (`The drawing has no linetype ...`) in both file mode and attached mode — whether or not `lineweight`, `linetype_scale` or `transparency` is also given — instead of setting `ByLayer`, masking the refusal behind `No group of edits is open.`, or committing an invalid name, while `ByLayer` and `ByBlock` remain accepted on R12 DXF drawings whose `LTYPE` table omits them.
 
 - **FIXED.** MCP: the tool descriptions of `open_drawing` and `new_drawing` now explain that when attached to a running OpenCAD2D, `open_drawing` opens in a new tab or the tab that already has the file, `new_drawing` opens a new tab, and `discard` is not used.

@@ -101,8 +101,11 @@ namespace OpenCAD2D
         private DxfBlockTableRecord _lastBlock;
         private BlockContent _lastContent;
 
+        /// <summary>The most entries a per-build cache keeps its backing table for after a build; past this a fresh table lets the large array go.</summary>
+        private const int KeptCacheEntries = 256;
+
         /// <summary>The entities of each block met in the <see cref="Build"/> running in the order they are drawn, by handle; looked up only, never listed.</summary>
-        private readonly Dictionary<string, BlockContent> _orders = new Dictionary<string, BlockContent>(
+        private Dictionary<string, BlockContent> _orders = new Dictionary<string, BlockContent>(
             StringComparer.OrdinalIgnoreCase
         );
 
@@ -504,6 +507,40 @@ namespace OpenCAD2D
             BuildLoose(entities, Affine2.Identity);
 
         /// <summary>
+        /// Clears the per-build caches (<see cref="_patterns"/>, <see cref="_orders"/>, <see cref="_sampled"/>,
+        /// <see cref="_lastBlock"/>, <see cref="_lastContent"/>) here and in the builders of external references, so
+        /// block contents are neither held after a build nor read stale after a block edit.
+        /// </summary>
+        private void ClearBuildCaches()
+        {
+            _patterns.Clear();
+
+            if (_orders.Count > KeptCacheEntries)
+            {
+                _orders = new Dictionary<string, BlockContent>(StringComparer.OrdinalIgnoreCase);
+            }
+            else
+            {
+                _orders.Clear();
+            }
+
+            _sampled.Clear();
+            _lastBlock = null;
+            _lastContent = null;
+
+            foreach (DisplayBuilder referenced in _referenced.Values)
+            {
+                referenced.ClearBuildCaches();
+            }
+        }
+
+        /// <summary>Whether an exception is the cancellation requested for the build running.</summary>
+        private bool IsBuildCancellation(Exception exception) =>
+            exception is OperationCanceledException canceled
+            && Cancellation.IsCancellationRequested
+            && canceled.CancellationToken == Cancellation;
+
+        /// <summary>
         /// Draws a table with other entities than its block holds, as the block is drawn at the table's point: the layer, colour
         /// and lineweight of the table for what the entities leave by block, and the table's handle on every item. A table
         /// previewed at other row heights is drawn so.
@@ -523,16 +560,23 @@ namespace OpenCAD2D
             inner.BlockColorIndex = style.ColorIndex;
             inner.BlockLineWeight = style.LineWeight;
 
-            foreach (DxfEntity entity in picture)
+            try
             {
-                try
+                foreach (DxfEntity entity in picture)
                 {
-                    Draw(entity, inner, list, null);
+                    try
+                    {
+                        Draw(entity, inner, list, null);
+                    }
+                    catch (Exception)
+                    {
+                        // One entity that cannot be drawn never stops the others.
+                    }
                 }
-                catch (Exception)
-                {
-                    // One entity that cannot be drawn never stops the others.
-                }
+            }
+            finally
+            {
+                ClearBuildCaches();
             }
 
             return list.Items;
@@ -544,16 +588,23 @@ namespace OpenCAD2D
             var list = new DisplayList2 { PointViewHeight = _pointViewHeight, FontFolder = _document?.FontFolder };
             var root = new Frame(under);
 
-            foreach (DxfEntity entity in entities)
+            try
             {
-                try
+                foreach (DxfEntity entity in entities)
                 {
-                    Draw(entity, root, list, null);
+                    try
+                    {
+                        Draw(entity, root, list, null);
+                    }
+                    catch (Exception)
+                    {
+                        // One entity that cannot be drawn never stops the others.
+                    }
                 }
-                catch (Exception)
-                {
-                    // One entity that cannot be drawn never stops the others.
-                }
+            }
+            finally
+            {
+                ClearBuildCaches();
             }
 
             return list.Items;
@@ -606,12 +657,8 @@ namespace OpenCAD2D
             };
             var root = new Frame(_rootMatrix);
 
-            // The patterns are kept for this build only: an edit between two builds may have changed a hatch.
-            _patterns.Clear();
-            _orders.Clear();
-            _sampled.Clear();
-            _lastBlock = null;
-            _lastContent = null;
+            // The per-build caches are kept for this build only: an edit between two builds may have changed a hatch or a block.
+            ClearBuildCaches();
             _lastNamed = null;
             _lastState = null;
             Array.Clear(_layerSlots, 0, _layerSlots.Length);
@@ -815,11 +862,13 @@ namespace OpenCAD2D
             {
                 _building = null;
                 _refHidden = null;
-                _patterns.Clear();
+                ClearBuildCaches();
 
                 // The groups of the last text, read ahead of its drawing, are not held by the thread.
                 DxfFile.ReleaseTextStash();
             }
+
+            Cancellation.ThrowIfCancellationRequested();
 
             list.AnnotativeSeen = _sawAnnotative || (older != null && older.AnnotativeSeen);
 
@@ -1028,7 +1077,7 @@ namespace OpenCAD2D
             {
                 Draw(entity ?? _glance.At(item), root, list, null, shown);
             }
-            catch (Exception)
+            catch (Exception exception) when (!IsBuildCancellation(exception))
             {
                 // One entity that cannot be drawn never stops the others.
             }
@@ -2842,7 +2891,7 @@ namespace OpenCAD2D
                         DrawSliced(frame.Slabs, entity, frame, list, false);
                     }
                 }
-                catch (Exception)
+                catch (Exception exception) when (!IsBuildCancellation(exception))
                 {
                     // One entity of a drawing referenced that cannot be drawn never stops the others.
                 }
@@ -3178,7 +3227,7 @@ namespace OpenCAD2D
                             DrawSliced(slabs, entity, inner, list, false);
                         }
                     }
-                    catch (Exception)
+                    catch (Exception exception) when (!IsBuildCancellation(exception))
                     {
                         // One entity of a block that cannot be drawn never stops the others.
                     }
@@ -3230,7 +3279,7 @@ namespace OpenCAD2D
                         }
                     }
                 }
-                catch (Exception)
+                catch (Exception exception) when (!IsBuildCancellation(exception))
                 {
                     // One entity of a block that cannot be drawn never stops the others.
                 }
