@@ -298,5 +298,57 @@ namespace OpenCAD2D.UnitTest
             // has nearest point outside [49, 51] while the aperture span crosses the visible top strip.
             Snapped(Snaps(CadSnapModes.Center).Snap(index, P(44, 119), 10.0), CadSnapKind.Center, 50, 100);
         }
+
+        [Fact]
+        public void InsertionSnapOnAClippedBlock_StillFindsTheBasePointFromHiddenLinesNearTheClipAndFromTheFrame()
+        {
+            var database = new DxfDatabase("AC1027");
+            var block = new DxfBlockTableRecord { Name = "B5", Origin = new GeoPoint3(50, 50, 0) };
+            database.BlockTable.Add(block);
+            block.AppendEntity(new DxfLine(new GeoPoint3(10, 80, 0), new GeoPoint3(96, 80, 0)));
+            block.AppendEntity(new DxfLine(new GeoPoint3(102, 50, 0), new GeoPoint3(102, 90, 0)));
+            block.AppendEntity(new DxfLine(new GeoPoint3(104, 100, 0), new GeoPoint3(104, 140, 0)));
+            block.AppendEntity(new DxfLine(new GeoPoint3(110, 160, 0), new GeoPoint3(110, 200, 0)));
+            var insert = new DxfBlockReference(new GeoPoint3(50, 50, 0), block);
+            database.ModelSpace.AppendEntity(insert);
+            CadDocument document = CadDocument.From(database, "xclip-ins-snap.dxf");
+            CadCommandSession session = Session(document);
+            Run(session, "XCLIP", new[] { insert.Handle }, Enter, "New boundary", "Rectangular", P(0, 0), P(100, 350));
+
+            // XCLIPFRAME=2 (default): INS succeeds on visible line, on hidden lines whose aperture meets the clip,
+            // and on the frame itself; fails when the aperture box misses the clip.
+            PickIndex index = document.GetPickIndex(document.ModelSpace);
+            Snapped(Snaps(CadSnapModes.Insertion).Snap(index, P(50, 80), Aperture), CadSnapKind.Insertion, 50, 50);
+            Snapped(Snaps(CadSnapModes.Insertion).Snap(index, P(102, 65), Aperture), CadSnapKind.Insertion, 50, 50);
+            Snapped(Snaps(CadSnapModes.Insertion).Snap(index, P(104, 120), Aperture), CadSnapKind.Insertion, 50, 50);
+            Snapped(Snaps(CadSnapModes.Insertion).Snap(index, P(100, 300), Aperture), CadSnapKind.Insertion, 50, 50);
+            Assert.Equal(CadSnapKind.None, Snaps(CadSnapModes.Insertion).Snap(index, P(110, 180), Aperture).Kind);
+
+            // XCLIPFRAME=0: INS still succeeds on hidden lines whose aperture meets the clip (probe4/probe5).
+            Run(session, "XCLIPFRAME", "0");
+            index = document.GetPickIndex(document.ModelSpace);
+            Snapped(Snaps(CadSnapModes.Insertion).Snap(index, P(102, 65), Aperture), CadSnapKind.Insertion, 50, 50);
+            Snapped(Snaps(CadSnapModes.Insertion).Snap(index, P(104, 120), Aperture), CadSnapKind.Insertion, 50, 50);
+            Assert.Equal(CadSnapKind.None, Snaps(CadSnapModes.Insertion).Snap(index, P(110, 180), Aperture).Kind);
+        }
+
+        [Fact]
+        public void AHiddenPolylineSegmentCloserThanACrossingSegment_DoesNotBeatTheCrossingSegment()
+        {
+            // Probe 5 polyline: (90,245)-(99,245)-(104,245)-(104,260), clip x <= 100.
+            // Cursor at (102, 249) is 2 units from the hidden vertical segment (104,245)-(104,260) and 4 units from the
+            // crossing segment (99,245)-(104,245): AutoCAD snaps to the crossing segment only.
+            var polyline = new DxfPolyline();
+            polyline.AddVertexAt(0, new GeoPoint2(90, 245), 0, 0, 0);
+            polyline.AddVertexAt(1, new GeoPoint2(99, 245), 0, 0, 0);
+            polyline.AddVertexAt(2, new GeoPoint2(104, 245), 0, 0, 0);
+            polyline.AddVertexAt(3, new GeoPoint2(104, 260), 0, 0, 0);
+            CadDocument document = ClippedBlock(out _, out _, polyline);
+            PickIndex index = document.GetPickIndex(document.ModelSpace);
+
+            Snapped(Snaps(CadSnapModes.Midpoint).Snap(index, P(102, 249), Aperture), CadSnapKind.Midpoint, 101.5, 245);
+            Snapped(Snaps(CadSnapModes.Endpoint).Snap(index, P(102, 249), Aperture), CadSnapKind.Endpoint, 104, 245);
+            Snapped(Snaps(CadSnapModes.Nearest).Snap(index, P(102, 249), Aperture), CadSnapKind.Nearest, 102, 245);
+        }
     }
 }
