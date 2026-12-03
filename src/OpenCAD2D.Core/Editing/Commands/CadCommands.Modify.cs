@@ -1548,14 +1548,13 @@ namespace OpenCAD2D
                             Length(c.Remembered("lengthen.percent", 100.0))
                         );
 
+                        if (NotPositive(c))
+                        {
+                            continue;
+                        }
+
                         if (c.Input.Kind == CadInputKind.Number)
                         {
-                            if (!(c.Input.Number > 0.0))
-                            {
-                                c.Write("Value must be positive and nonzero.");
-                                continue;
-                            }
-
                             c.Remember("lengthen.percent", c.Input.Number);
                         }
 
@@ -1590,6 +1589,7 @@ namespace OpenCAD2D
 
                                 if (c.Input.Kind == CadInputKind.Number)
                                 {
+                                    // Tolerance.EqualAngleRad defaults to 1 degree, too wide for valid small angles like 0.5 degrees.
                                     if (!(c.Input.Number > 1E-12 && c.Input.Number < 2.0 * Math.PI - 1E-12))
                                     {
                                         c.Write("Value must be greater than 0 and less than 360.");
@@ -1602,14 +1602,12 @@ namespace OpenCAD2D
                                 break;
                             }
                         }
+                        else if (NotPositive(c))
+                        {
+                            continue;
+                        }
                         else if (c.Input.Kind == CadInputKind.Number)
                         {
-                            if (!(c.Input.Number > 0.0))
-                            {
-                                c.Write("Value must be positive and nonzero.");
-                                continue;
-                            }
-
                             c.Remember("lengthen.total", c.Input.Number);
                         }
 

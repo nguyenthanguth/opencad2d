@@ -192,7 +192,49 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void Stretch_LockedLayerObjects_WritesSingleJoinedLockedMessage()
+        public void Stretch_LineInBothCrossingAndWindowBoxes_KeepsFirstSelectionMode_MatchingAutoCad()
+        {
+            // AutoCAD 2021 (accoreconsole str_w_and_c): a duplicate box keeps how the object was first selected.
+            CadDocument document = Drawing(
+                TestDrawings.Line(0, 0, 100, 0, handle: "B1"),
+                TestDrawings.Line(0, 30, 100, 30, handle: "B2")
+            );
+
+            Start(
+                document,
+                "STRETCH",
+                "C",
+                P(90, -10),
+                P(110, 10),
+                "W",
+                P(-10, -10),
+                P(110, 10),
+                Enter,
+                P(0, 0),
+                P(10, 0)
+            );
+            Near(new GeoPoint3(0, 0, 0), Entity<DxfLine>(document, "B1").StartPoint);
+            Near(new GeoPoint3(110, 0, 0), Entity<DxfLine>(document, "B1").EndPoint);
+
+            Start(
+                document,
+                "STRETCH",
+                "W",
+                P(-10, 20),
+                P(110, 40),
+                "C",
+                P(90, 20),
+                P(110, 40),
+                Enter,
+                P(0, 0),
+                P(10, 0)
+            );
+            Near(new GeoPoint3(10, 30, 0), Entity<DxfLine>(document, "B2").StartPoint);
+            Near(new GeoPoint3(110, 30, 0), Entity<DxfLine>(document, "B2").EndPoint);
+        }
+
+        [Fact]
+        public void Stretch_LockedLayerObjects_WritesJoinedLockedLineRightAfterFound()
         {
             DxfDatabase database = TestDrawings.Drawing(
                 TestDrawings.Layer("LK", 1),
@@ -203,12 +245,50 @@ namespace OpenCAD2D.UnitTest
             database.LayerTable["LK"].IsLocked = true;
             CadDocument document = CadDocument.From(database, "stretch-locked.dxf");
 
-            CadCommandSession session = Start(document, "STRETCH", "C", P(5, -2), P(15, 8), Enter);
+            CadCommandSession session = Start(document, "STRETCH", "C", P(5, -2), P(15, 8));
 
-            Assert.False(session.IsRunning);
-            Assert.Contains("2 found", session.History);
-            Assert.Contains("2 were on a locked layer.", session.History);
+            Assert.True(session.IsRunning);
+            Assert.Equal("Select objects:", session.PromptText);
+            int foundIndex = session.History.ToList().IndexOf("2 found");
+            Assert.True(foundIndex >= 0);
+            Assert.Equal("2 were on a locked layer.", session.History[foundIndex + 1]);
             Assert.DoesNotContain("1 was on a locked layer.", session.History);
+
+            int beforeEnter = session.History.Count;
+            Run(session, Enter);
+            Assert.False(session.IsRunning);
+            Assert.DoesNotContain("2 were on a locked layer.", session.History.Skip(beforeEnter));
+        }
+
+        [Fact]
+        public void Stretch_TwoLockedBoxes_WritesLockedLineAfterEachBox()
+        {
+            DxfDatabase database = TestDrawings.Drawing(
+                TestDrawings.Layer("LK", 1),
+                string.Empty,
+                TestDrawings.Line(0, 0, 10, 0, "LK", handle: "B1"),
+                TestDrawings.Line(0, 20, 10, 20, "LK", handle: "B2")
+            );
+            database.LayerTable["LK"].IsLocked = true;
+            CadDocument document = CadDocument.From(database, "stretch-two-locked.dxf");
+
+            CadCommandSession session = Start(document, "STRETCH", "C", P(5, -2), P(15, 2));
+            int firstFound = session.History.ToList().IndexOf("1 found");
+            Assert.True(firstFound >= 0);
+            Assert.Equal("1 was on a locked layer.", session.History[firstFound + 1]);
+
+            int beforeSecond = session.History.Count;
+            Run(session, "C", P(5, 18), P(15, 22));
+            List<string> secondLines = session.History.Skip(beforeSecond).ToList();
+            int secondFound = secondLines.FindIndex(l => l.StartsWith("1 found", StringComparison.Ordinal));
+            Assert.True(secondFound >= 0);
+            Assert.Equal("1 was on a locked layer.", secondLines[secondFound + 1]);
+
+            int beforeEnter = session.History.Count;
+            Run(session, Enter);
+            Assert.False(session.IsRunning);
+            Assert.Equal(2, session.History.Count(l => l == "1 was on a locked layer."));
+            Assert.DoesNotContain("2 were on a locked layer.", session.History.Skip(beforeEnter));
         }
 
         [Fact]

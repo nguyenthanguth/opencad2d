@@ -295,7 +295,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>"3 found", as AutoCAD counts the objects a selection took.</summary>
-        private static string Found(int count) => count.ToString(CultureInfo.InvariantCulture) + " found";
+        internal static string Found(int count) => count.ToString(CultureInfo.InvariantCulture) + " found";
 
         /// <summary>Writes a line into the history of the command line.</summary>
         /// <param name="line">The line.</param>
@@ -348,46 +348,50 @@ namespace OpenCAD2D
         private CadPrompt AskingObjects(string message = null)
         {
             _lockedSaid = false;
-            return CadPrompt
-                .ForSelection(message)
-                .WhenFound(found =>
+            return CadPrompt.ForSelection(message).WhenFound(ReportLocked);
+        }
+
+        /// <summary>
+        /// Says how many of the objects just found lie on a locked layer right after their "N found" line, as AutoCAD 2021
+        /// does, and remembers that it has been said so <see cref="Unlocked"/> does not say it again.
+        /// </summary>
+        internal void ReportLocked(IReadOnlyList<string> found)
+        {
+            int locked = 0;
+
+            // The objects outside the working set of a reference edited in place cannot be selected, as AutoCAD's REFEDIT locks them.
+            Func<string, bool> held = Document.RefEditLockTest();
+
+            foreach (string handle in found)
+            {
+                DxfEntity entity = Document.FindEntity(handle);
+
+                if (
+                    entity != null
+                    && (held == null || !held(handle))
+                    && CadLayerEditor.IsLocked(Database, entity.Layer)
+                )
                 {
-                    int locked = 0;
+                    locked++;
+                }
+            }
 
-                    // The objects outside the working set of a reference edited in place cannot be selected, as AutoCAD's REFEDIT locks them.
-                    Func<string, bool> held = Document.RefEditLockTest();
-
-                    foreach (string handle in found)
-                    {
-                        DxfEntity entity = Document.FindEntity(handle);
-
-                        if (
-                            entity != null
-                            && (held == null || !held(handle))
-                            && CadLayerEditor.IsLocked(Database, entity.Layer)
-                        )
-                        {
-                            locked++;
-                        }
-                    }
-
-                    if (locked > 0)
-                    {
-                        Write(LockedLine(locked));
-                        _lockedSaid = true;
-                    }
-                });
+            if (locked > 0)
+            {
+                Write(LockedLine(locked));
+                _lockedSaid = true;
+            }
         }
 
         // Whether AskingObjects' prompt has said the objects on a locked layer already, so that Unlocked does not say them again.
         private bool _lockedSaid;
 
         /// <summary>"1 was on a locked layer.", or "3 were on a locked layer.".</summary>
-        private static string LockedLine(int locked) =>
+        internal static string LockedLine(int locked) =>
             locked.ToString(CultureInfo.InvariantCulture) + (locked == 1 ? " was" : " were") + " on a locked layer.";
 
         /// <summary>The handles of entities not on a locked layer, saying how many were unless the selection said them as it took them.</summary>
-        private IReadOnlyList<string> Unlocked(IReadOnlyList<string> handles)
+        internal IReadOnlyList<string> Unlocked(IReadOnlyList<string> handles)
         {
             var kept = new List<string>();
             int locked = 0;

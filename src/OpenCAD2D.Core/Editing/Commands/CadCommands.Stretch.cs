@@ -123,7 +123,11 @@ namespace OpenCAD2D
 
                     if (hit.Count > 0)
                     {
-                        single.Add(hit[0]);
+                        if (!gathered.Contains(hit[0]))
+                        {
+                            single.Add(hit[0]);
+                        }
+
                         Found(c, gathered, new[] { hit[0] });
                         continue;
                     }
@@ -164,9 +168,13 @@ namespace OpenCAD2D
                 {
                     found = index.Window(box);
 
+                    // A duplicate keeps how it was first selected, as AutoCAD 2021 does (C then W stretches; W then C moves whole).
                     foreach (string handle in found)
                     {
-                        single.Add(handle);
+                        if (!gathered.Contains(handle))
+                        {
+                            single.Add(handle);
+                        }
                     }
                 }
 
@@ -181,7 +189,7 @@ namespace OpenCAD2D
                 c.Session.RememberSelection(selected);
             }
 
-            IReadOnlyList<string> handles = Unlocked(c, selected);
+            IReadOnlyList<string> handles = c.Unlocked(selected);
 
             if (handles.Count == 0)
             {
@@ -332,7 +340,7 @@ namespace OpenCAD2D
             });
         }
 
-        /// <summary>Adds what a selection found and says so as AutoCAD does: "2 found", with the total after the first.</summary>
+        /// <summary>Adds what a selection found and says so as AutoCAD does: "2 found", with the total after the first, and any on a locked layer right after.</summary>
         private static void Found(CadCommandContext c, SortedSet<string> gathered, IReadOnlyList<string> found)
         {
             int before = gathered.Count;
@@ -342,7 +350,7 @@ namespace OpenCAD2D
                 gathered.Add(handle);
             }
 
-            string line = found.Count.ToString(CultureInfo.InvariantCulture) + " found";
+            string line = CadCommandContext.Found(found.Count);
 
             if (before > 0)
             {
@@ -350,6 +358,7 @@ namespace OpenCAD2D
             }
 
             c.Write(line);
+            c.ReportLocked(found);
         }
 
         /// <summary>Whether a point lies inside one of the windows or the polygons of STRETCH.</summary>
