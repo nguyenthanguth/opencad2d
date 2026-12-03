@@ -48,6 +48,10 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 - **FIXED.** Display: the lists of the entities of the blocks drawn are no longer held after a display is made (19 MB at 50 000 blocks of 20 entities).
 
+- **FIXED.** Closing the last drawing while in the Block Editor (`BEDIT`) now hides and unselects the contextual Block Editor tab (and any open Table Cell tab) on the start screen, detaches the Parameters Manager palette (`PARAMETERS`) so it no longer shows or edits the closed drawing, and refreshes the ribbon's colour, linetype and lineweight boxes.
+
+- **FIXED.** Closing a drawing now clears cached references held by tiled model viewports (`CadTilesView`), Tool Palettes block previews (`ToolPalettesViewModel`), an abandoned Hatch origin pick (`Click to set new origin`), and the View tab's picked named view so the closed drawing can be collected immediately.
+
 - **FIXED.** MCP: `set_properties` with a blank or unknown `linetype` (`"   "`, `"NOPE"`) is now refused with the drawing's own message (`The drawing has no linetype ...`) in both file mode and attached mode — whether or not `lineweight`, `linetype_scale` or `transparency` is also given — instead of setting `ByLayer`, masking the refusal behind `No group of edits is open.`, or committing an invalid name, while `ByLayer` and `ByBlock` remain accepted on R12 DXF drawings whose `LTYPE` table omits them.
 
 - **FIXED.** MCP: the tool descriptions of `open_drawing` and `new_drawing` now explain that when attached to a running OpenCAD2D, `open_drawing` opens in a new tab or the tab that already has the file, `new_drawing` opens a new tab, and `discard` is not used.

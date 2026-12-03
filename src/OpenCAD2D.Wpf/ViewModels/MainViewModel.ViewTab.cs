@@ -91,6 +91,7 @@ namespace OpenCAD2D.Wpf
             {
                 string name = string.IsNullOrEmpty(value) ? UnsavedView : value;
                 _pickedViewBox = null;
+                _pickedViewSpace = null;
 
                 if (!Set(ref _selectedNamedView, name) || name == UnsavedView || _current == null)
                 {
@@ -273,6 +274,7 @@ namespace OpenCAD2D.Wpf
             }
 
             _pickedViewBox = null;
+            _pickedViewSpace = null;
             _selectedNamedView = UnsavedView;
             Raise(nameof(SelectedNamedView));
         }
@@ -346,6 +348,8 @@ namespace OpenCAD2D.Wpf
             // Another drawing, or a view the drawing no longer has, leaves the box on Unsaved View.
             if (_selectedNamedView != UnsavedView && (!sameDocument || !names.Contains(_selectedNamedView)))
             {
+                _pickedViewBox = null;
+                _pickedViewSpace = null;
                 _selectedNamedView = UnsavedView;
 
                 if (raise)

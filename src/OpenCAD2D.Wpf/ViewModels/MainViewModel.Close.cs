@@ -402,6 +402,7 @@ namespace OpenCAD2D.Wpf
             document.ActiveViewportChanged -= OnActiveViewportChanged;
             document.LayerFilterChanged -= OnLayerFilterChanged;
             document.RefEditChanged -= OnRefEditChanged;
+            ForgetHatchOrigin(document);
             StopWatchingReferences(document);
             document.Xrefs.Dispose();
 
@@ -457,6 +458,7 @@ namespace OpenCAD2D.Wpf
 
             // The start screen: no document shown.
             SyncInPlace();
+            SyncTableCell();
             SpaceTabs.Clear();
             Layers = Array.Empty<CadLayerInfo>();
             RebuildRows();
@@ -466,10 +468,11 @@ namespace OpenCAD2D.Wpf
             Raise(nameof(IsRefEditOpen));
             Raise(nameof(Document));
             Raise(nameof(Session));
+            FollowParametersDocument();
             Raise(nameof(Space));
             Raise(nameof(View));
             RaiseDrafting();
-            Raise(nameof(CurrentLayer));
+            RaiseSelectedGeneral();
             RaiseStyles();
             Raise(nameof(Prompt));
             Raise(nameof(IsCommandRunning));
@@ -480,6 +483,7 @@ namespace OpenCAD2D.Wpf
             RaiseDocumentCommands();
             Raise(nameof(IsGroupSelectionOn));
             Raise(nameof(IsPickAddOn));
+            SyncBlockEditor();
             Revision++;
         }
 

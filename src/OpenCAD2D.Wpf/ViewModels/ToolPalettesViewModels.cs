@@ -220,6 +220,12 @@ namespace OpenCAD2D.Wpf
 
         private void OnPalettesChanged(object sender, EventArgs e) => Reload();
 
+        private void ClearPictures()
+        {
+            _blockPictures.Clear();
+            _picturesOf = null;
+        }
+
         /// <summary>Gets the window's view model, whose drawing the tools run on.</summary>
         public MainViewModel Model => _model;
 
@@ -281,7 +287,7 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         public void Reload()
         {
-            _blockPictures.Clear();
+            ClearPictures();
             Tabs.Clear();
 
             foreach (CadToolPalette palette in ToolSet.Palettes)
@@ -682,7 +688,7 @@ namespace OpenCAD2D.Wpf
 
             if (!ReferenceEquals(_picturesOf, document))
             {
-                _blockPictures.Clear();
+                ClearPictures();
                 _picturesOf = document;
             }
 

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
@@ -205,8 +206,31 @@ namespace OpenCAD2D.Wpf
         /// <param name="options">The options the canvas draws with.</param>
         public void Attach(MainViewModel model, CanvasOptions options)
         {
+            if (_model != null)
+            {
+                PropertyChangedEventManager.RemoveHandler(
+                    _model,
+                    OnModelPropertyChanged,
+                    nameof(MainViewModel.Document)
+                );
+            }
+
             _model = model;
             _options = options;
+            ClearPictures();
+
+            if (_model != null)
+            {
+                PropertyChangedEventManager.AddHandler(_model, OnModelPropertyChanged, nameof(MainViewModel.Document));
+            }
+        }
+
+        private void OnModelPropertyChanged(object sender, PropertyChangedEventArgs e) => ClearPictures();
+
+        private void ClearPictures()
+        {
+            _pictures.Clear();
+            _settle?.Stop();
         }
 
         /// <summary>
