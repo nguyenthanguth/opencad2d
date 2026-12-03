@@ -547,7 +547,7 @@ namespace OpenCAD2D.Wpf
 
             // A small selection looks up each handle in the pick index; a large share of the list scans once without
             // allocating per-handle arrays or sorting every index.
-            if ((long)handles.Count * 16 < total)
+            if (PickIndex.LookUpByHandle(handles.Count, total))
             {
                 List<int> places = document.GetPickIndex(space).IndicesOfHandles(handles);
                 var small = new List<DisplayItem2>(places.Count);
