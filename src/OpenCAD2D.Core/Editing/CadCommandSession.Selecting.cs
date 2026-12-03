@@ -134,17 +134,47 @@ namespace OpenCAD2D
             return ordered;
         }
 
-        /// <summary>The handles of every object of the working space, in the order the space lists them, the first viewport of a layout left out: what ALL selects.</summary>
-        internal List<string> WorkingSpaceHandles()
+        /// <summary>The handles of every object of the working space, in the order the space lists them, the first viewport of a layout left out.</summary>
+        internal List<string> WorkingSpaceHandles() => WorkingSpaceHandles(skipFrozen: false);
+
+        /// <summary>
+        /// The handles of every object of the working space that ALL and SELECTALL take, in the order the space lists them:
+        /// the first viewport of a layout and objects on frozen layers (as AutoCAD 2021 does) and layers frozen in the active
+        /// viewport (matching <see cref="CadViewportSnap.FrozenIn"/>) left out; objects on layers turned off or hidden by
+        /// HIDEOBJECTS are taken, and objects on locked layers are found here so commands report and leave them out.
+        /// </summary>
+        internal List<string> SelectableWorkingSpaceHandles() => WorkingSpaceHandles(skipFrozen: true);
+
+        private List<string> WorkingSpaceHandles(bool skipFrozen)
         {
+            DxfLayerTable layers = skipFrozen ? Document.Database.LayerTable : null;
+            ISet<string> viewportFrozen = skipFrozen ? CadViewportSnap.FrozenIn(Document.ActiveViewport) : null;
             var all = new List<string>();
 
             foreach (DxfEntity entity in Document.WorkingSpace.Block)
             {
-                if (!string.IsNullOrEmpty(entity.Handle) && !(entity is DxfViewport viewport && viewport.Number == 1))
+                if (string.IsNullOrEmpty(entity.Handle) || (entity is DxfViewport viewport && viewport.Number == 1))
                 {
-                    all.Add(entity.Handle);
+                    continue;
                 }
+
+                if (skipFrozen)
+                {
+                    string layer = entity.Layer;
+
+                    if (
+                        !string.IsNullOrEmpty(layer)
+                        && (
+                            (layers.Has(layer) && layers[layer].IsFrozen)
+                            || (viewportFrozen != null && viewportFrozen.Contains(layer))
+                        )
+                    )
+                    {
+                        continue;
+                    }
+                }
+
+                all.Add(entity.Handle);
             }
 
             return all;
@@ -159,7 +189,7 @@ namespace OpenCAD2D
             {
                 case "ALL":
                     // The object made last comes first in the set, as AutoCAD counts the set of ALL (runs/hhh, runs/nnn).
-                    List<string> all = NewestFirst(WorkingSpaceHandles());
+                    List<string> all = NewestFirst(SelectableWorkingSpaceHandles());
 
                     if (!_removing)
                     {

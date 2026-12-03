@@ -4,6 +4,10 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Selection: `ALL` at `Select objects:` (for example `ERASE ALL`) now leaves out objects on frozen layers (as AutoCAD 2021 does) and on layers frozen in the active viewport; objects on layers turned off or hidden with `HIDEOBJECTS`/`ISOLATEOBJECTS` are still taken, objects on locked layers are found then left out with `"N was/were on a locked layer."`, and `(ssget "X")` is unchanged. `SELECTALL` (Ctrl+A) now also leaves out layers frozen in the active viewport.
+
+- **FIXED.** Transparent commands and AutoLISP at a prompt: every transparent command and every AutoLISP form typed at a command prompt (such as `(ssget)` during `MOVE`) now saves and restores the outer command's gathered selection (including its selection undo steps), clearing the gathering at the first selection or entity prompt rather than leaking or emptying the outer command's set; `'ZOOM` `Object` invoked transparently now answers `** Requires a regen, cannot be transparent.` without zooming and resumes the outer command, as AutoCAD 2021 does.
+
 - **FIXED.** MCP: `add_*` tools (`add_line`, `add_circle`, `add_polyline`, `add_arc`, `add_text`, `add_mtext`, `add_hatch`, `add_insert`, the five `add_*_dim` tools, `add_rectangle`, `add_polygon`, `add_ellipse`, `add_spline`, `add_point`, `add_donut`, `add_xline`, `add_ray`, `add_leader`, `add_attribute_definition`, and `hatchFromHandles` when attached to an app) now draw on the drawing's current layer (`CLAYER`, set by `set_current_layer` or `set_variable`) when `layer` is left out, instead of always landing on layer `"0"`. Explicit `layer` arguments (including explicit `"0"` while another layer is current) are preserved, and colour and linetype remain `BYLAYER` when left out as the tool descriptions promise.
 
 - **CHANGED.** Core / Remote: `CadMake.Run(document, "hatchFromHandles", args)` (and the Remote `make` kind `hatchFromHandles`) with no `layer` now places the hatch on the drawing's current layer (`CLAYER`) for any caller, where it previously used `"0"`.

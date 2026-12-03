@@ -166,15 +166,8 @@ namespace OpenCAD2D
             }
 
             Write(echo);
-            bool saveGathering = command.Name == "MATCHPROP";
-            _suspended.Push(new Suspended(this, saveGathering));
+            _suspended.Push(new Suspended(this, saveGathering: true));
             Clear();
-
-            if (saveGathering)
-            {
-                ClearGathering();
-                _steps.Clear();
-            }
             Current = command;
             _context = new CadCommandContext(this, command, Array.Empty<string>());
             RaiseCommandStarts(command);
@@ -350,6 +343,7 @@ namespace OpenCAD2D
             private readonly List<string> _unwindowed;
             private readonly bool _lockedSeen;
             private readonly List<KeyValuePair<List<string>, List<string>>> _steps;
+            private bool _outerGatheringCleared;
 
             /// <summary>Gets the command that was running.</summary>
             internal CadCommand Command => _command;
@@ -391,6 +385,21 @@ namespace OpenCAD2D
                     _lockedSeen = session._lockedSeen;
                     _steps = new List<KeyValuePair<List<string>, List<string>>>(session._steps);
                 }
+            }
+
+            /// <summary>
+            /// Returns true once when this frame saved the outer selection gathering and the inner command or AutoLISP wait is
+            /// asking its first selection or entity prompt, so the outer gathering is cleared once and restored on resume.
+            /// </summary>
+            internal bool TakeOuterGatheringClear()
+            {
+                if (!_saveGathering || _outerGatheringCleared)
+                {
+                    return false;
+                }
+
+                _outerGatheringCleared = true;
+                return true;
             }
 
             /// <summary>Gets whether the command had opened its undo step, which the transparent one then shares.</summary>

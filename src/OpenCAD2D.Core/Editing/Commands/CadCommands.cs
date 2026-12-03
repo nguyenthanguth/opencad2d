@@ -405,6 +405,13 @@ namespace OpenCAD2D
                     yield return prompt;
                 }
 
+                // AutoCAD 2021 lets Object selection run transparently, then refuses the regen and resumes the outer command.
+                if (c.Session.IsTransparent && !c.Session.IsNested)
+                {
+                    c.Write("** Requires a regen, cannot be transparent.");
+                    yield break;
+                }
+
                 // The box of what is selected, as the objects draw it; nothing selected leaves the view as it was.
                 DisplayBox box = CadZoom.ObjectsBox(c.Document, shown, c.Selected);
 

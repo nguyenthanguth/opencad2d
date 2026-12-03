@@ -14,6 +14,58 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
 
 ## Open
 
+- REVIEW BY GEMINI (the maintainer, 2026-12-03): five review streams (speed, commands, ui, api, robustness), reports in
+  .reports/gemini/review-<area>/REPORT.md, each verified by a Claude reviewer (VERIFY.md) before any fix.
+  - [ ] commands: VERIFIED (12 real, 8 partly, 1 needs a GUI check; AutoCAD probed in accoreconsole). Fix packages, no
+    shared source file: P-A draw/viewports (CMD-02 PLINE arc bulge 1.6e16 on CLose, 05 LASTPOINT after U and LINE Enter
+    continue, 08 MVIEW/VPORTS in MSPACE, 17 VPCLIP locked layer, 20 CIRCLE Ttr polylines); P-B selection (CMD-01 ALL
+    takes objects on frozen layers, 04 'ZOOM Object empties the outer selection); P-C edit/zoom (CMD-14 UNDO Back
+    "cancel" undoes all, 13 ZOOM in a viewport options, 12 MATCHPROP after a GUI check); P-D modify (CMD-03 OFFSET M after
+    U, 09 PEDIT M Join U, 10 STRETCH W box, 15 LENGTHEN angle range); P-E annotation/arrays (CMD-11 DIMLINEAR select
+    polyline/circle/arc, 16 "or or" prompts and Key point, 18 TEXT MC and height 0); P-F named objects (CMD-06
+    -OVERKILL Ignore keywords, 07 -PURGE Regapps, 21 LAYOUT names with spaces and -LAYER ?). Decision for the
+    maintainer: arrays following ARRAYASSOCIATIVITY.
+  - [ ] robustness: VERIFIED (R2 HIGH: Mcp.exe registers no code pages, Korean/Vietnamese text of an R2000-R2004 DXF/DWG
+    read and saved garbled; R1 a failed save over a read-only or held file loses the older .bak; R6 sheet set lock with a
+    non-ASCII user name; R7 xref relative path between UNC servers/shares; R4 DRAWINGRECOVERY finds nothing after a crash
+    (4A untitled drawings not autosaved: maintainer's decision); R3 PNG chunk length overflow; R5 cancelled
+    PrepareDisplay keeps a partial display list; R8-R13 partly real, low). Packages P1 CadDrawingFile, P2 Mcp Program,
+    P3 image/sheet-set lock/xref paths, P4 DisplayBuilder, P5 recovery, P6-P8 optional; installer (R12) maintainer's.
+  - [ ] api: VERIFIED, nothing serious (all LOW; Gemini's PLUG-1 "path traversal" runs only after the plugin is trusted;
+    LISP-1 autoload and LISP-2 match AutoCAD 2021, no fix). Packages: P-plugins (PLUG-1 cache folder containment check,
+    PLUG-2 a trusted folder itself counts as trusted), P-mcp (MCP-1 set_properties blank linetype, MCP-2 open/new_drawing
+    descriptions when attached, MCP-3 set_draw_order reference case, MCP-4 describe_kinds lists complete + test),
+    P-python optional (PY-1 add_text/add_mtext justify and rotation, keyword only).
+  - [ ] ui: VERIFIED (UI-01 HIGH: DelegateCommand ignores InvalidateRequerySuggested, so DesignCenter Back, the first
+    Visibility State and Paragraph Add/Modify/Remove stay grey; UI-02 closing the last drawing during BEDIT leaves the
+    Block Editor tab and the Parameters palette on the closed drawing; UI-03 caches keep the last closed drawing (not
+    growing); UI-04 status bar clipped with many layouts; UI-05 six NoResize dialogs taller than 1080p at 150 %; UI-08
+    user shortcuts for F3/F7-F11/Ctrl+Z/Y/S/O/N/Delete ignored; UI-09 QAT Undo always on; UI-10 Plot Preview monitor;
+    UI-12 tooltips on disabled combos/checkboxes; UI-14 automation names; UI-06/11/13 not real; UI-07 known U7 L5).
+    Packages UI-A CanExecute (decide: RaiseCanExecuteChanged per view model vs RequerySuggested in DelegateCommand),
+    UI-B closing the last drawing, UI-C workspace shell (design first for UI-04), UI-D dialogs (design first for UI-05).
+  - [ ] speed: VERIFIED (none HIGH: SPD-02 FindGrips copies+sorts the whole selection, 192 ms at 1M after every
+    redraw; SPD-03 a dash effect per item per render, 45-80 ms per 100k; SPD-05 highlight VisibleItems 177 ms / 46 MB at
+    1M; SPD-08 PDF hyperlinks 0.38 s and 568 MB per page with a viewport over 1M items; SPD-09 DWG save holds ~2.4 GB for
+    an 801 MB-as-text drawing; SPD-11 the 30 s spare keeps a closed document; SPD-04 DisplayBuilder keeps 19 MB; SPD-01,
+    06, 07, 10, 12 low). Packages F1 canvas/renderer, F2 PDF+spatial, F3 CadDocument.Editing, F4 into robustness P4,
+    F5 DWG save (GeometryHelper, L).
+- PLAN FIX-1 (from the five verified reviews; Gemini codes, a reviewer reviews each branch, full check, merge).
+  DECIDED (the maintainer, 2026-12-03): UI-01 fixed per view model (RaiseCanExecuteChanged) with a guard test, not in
+  DelegateCommand; untitled drawings get autosave as AutoCAD (wave 3); ARRAYASSOCIATIVITY later. Wave 1 STARTED.
+  - FIX-1 leftovers (C-A): ClipPolygon (Viewports.cs:278-486) and HATCH draW (HatchKeywords.cs:96-310) are near-copies (arc/line mode, Undo, Close, Length, PlineArc, NoArc): make one routine; Ttr/_tan do not take old-style DxfPolyline2d; unmeasured in AutoCAD: LINE Enter after a PLINE arc, a point/negative/zero at "Length of line:".
+  - FIX-1 leftovers to do later: C-B (1) probe AutoCAD: MOVE, pick A, type (ssget), pick B, Enter - does MOVE take A+B? (our LispAnswer drops a selection set; SelectionSessionFixTests.cs:215 pins A only); (2) CadCommands.cs:408 comment on the !IsNested guard is wrong and untested; (3) app.md:504-512 transparent section lacks the 'ZOOM Object refusal; (4) no test for Esc during (ssget) at MOVE's prompt.
+  - Wave 1 (parallel, disjoint files): C-A draw/viewports (CMD-02, 05, 08, 17, 20); C-B selection (CMD-01, 04);
+    R-A MCP code pages + .bak on a failed save (R2, R1); U-A CanExecute (UI-01); S-A canvas/renderer (SPD-02, 03, 05,
+    01, grid buffer); A-A MCP tools (MCP-1..4).
+  - Wave 2: C-C edit/zoom (CMD-14, 13); C-D modify (CMD-03, 09, 10, 15); C-E annotation/arrays (CMD-11, 16, 18 TEXT);
+    C-F named objects (CMD-06, 07, 21); R-B image/sheet-set lock/UNC xref (R3, R6, R7); R-C DisplayBuilder (R5, SPD-04);
+    R-D recovery after a crash (R4B); U-B closing the last drawing (UI-02, 03); S-B PDF links + spatial pages (SPD-08,
+    07); S-C undo spare/snapshot + SaveCopy (SPD-11, 09 SaveCopy); A-B plugins (PLUG-1, 2).
+  - Wave 3, after a design or a decision: U-C workspace shell and U-D dialogs (design first: UI-04, 05, 07, 08, 09, 10,
+    12, 14); R4A autosave of untitled drawings; ARRAYASSOCIATIVITY; DWG save memory (SPD-09, GeometryHelper); installer
+    (R12); MATCHPROP and BREAK after a GUI check of AutoCAD (CMD-12, 19); optional R6-R13 leftovers, PY-1, tests (SPD-12).
+
 - RELEASED 2.4.0 2026-12-03 (Plans H, N, P, B, L, E merged). RESUMED 2026-12-03 (the maintainer): HOLD lifted. Coder work goes to Gemini (gemini-4-neon-high) through agyp (agy-parallel, profiles nguyenthanguth1/2, one job each), every Gemini branch is reviewed by a reviewer agent before merge; when the Gemini quota runs low, Claude coder agents as before. Then release 2.4.0 when Plans H, N, P, B, L, E are all merged.
 - PLAN H + N (the maintainer, 2026-12-02; reviewed against this list). H: help for people and for AI agents, instead of
   a .chm (decided: no .chm; AI clients cannot read it, Windows blocks a downloaded one, AutoCAD 2021 itself uses HTML
