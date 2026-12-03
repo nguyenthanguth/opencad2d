@@ -88,7 +88,7 @@ namespace OpenCAD2D.Wpf.Plugins
         /// <param name="projectPath">The path of the plugin's .csproj; its folder holds the sources.</param>
         /// <returns>The assembly built or found in the cache, with the warnings about the project, or the errors that kept it from being built.</returns>
         /// <exception cref="ArgumentException">There is no name or no project.</exception>
-        /// <exception cref="CadPluginException">The plugin's packages are not in the cache and were not to be downloaded
+        /// <exception cref="CadPluginException">The plugin's name does not map to a folder inside the cache, the plugin's packages are not in the cache and were not to be downloaded
         /// (<c>Stairs was not loaded: its packages were not downloaded.</c>), or nuget.org could not be reached
         /// (<c>Stairs was not loaded: nuget.org could not be reached (...). Connect and run PLUGINRELOAD Stairs.</c>).</exception>
         public CadPluginBuild Compile(string name, string projectPath) => Compile(name, projectPath, out _);
@@ -108,6 +108,7 @@ namespace OpenCAD2D.Wpf.Plugins
                 throw new ArgumentException("A source plugin has a .csproj.", nameof(projectPath));
             }
 
+            string folder = CacheSubfolder(name);
             var errors = new List<CadPluginError>();
             var warnings = new List<string>();
             CadPluginProject project = CadPluginProject.Read(Path.GetFullPath(projectPath), errors, warnings);
@@ -117,7 +118,6 @@ namespace OpenCAD2D.Wpf.Plugins
                 return Failed(errors);
             }
 
-            string folder = Path.Combine(CacheFolder, Safe(name));
             packages = CadPackageSet.Obtain(
                 _restorer ?? (_restorer = CadPackageRestorer.Default()),
                 folder,
@@ -305,6 +305,26 @@ namespace OpenCAD2D.Wpf.Plugins
         {
             hash.AppendData(Encoding.UTF8.GetBytes(text));
             hash.AppendData(new byte[] { 0 });
+        }
+
+        /// <summary>
+        /// The plugin's cache folder, strictly below <see cref="CacheFolder"/>; refuses names such as <c>.</c>, <c>..</c> or
+        /// names Windows trims to the cache folder itself.
+        /// </summary>
+        private string CacheSubfolder(string name)
+        {
+            string folder = Path.GetFullPath(Path.Combine(CacheFolder, Safe(name)))
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+
+            if (!CadPluginManager.IsIn(folder, CacheFolder))
+            {
+                throw new CadPluginException(
+                    name,
+                    "Plugin " + name + " was not loaded: its name cannot be used as a cache folder."
+                );
+            }
+
+            return folder;
         }
 
         private static string Safe(string name)
