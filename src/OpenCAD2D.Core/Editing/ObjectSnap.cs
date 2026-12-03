@@ -1417,6 +1417,31 @@ namespace OpenCAD2D
                 }
             }
 
+            // With XCLIPFRAME 0 the clip frame is kept off Items in _hiddenClipFrames for picking; AutoCAD 2021 still
+            // answers INS (and no other snap mode) from that hidden frame.
+            if (Has(CadSnapModes.Insertion))
+            {
+                DisplayList2 list = index.List;
+                int hiddenFrames = list.HiddenClipFrameCount;
+
+                for (int f = 0; f < hiddenFrames; f++)
+                {
+                    DisplayPolyline2 frame = list.HiddenClipFrameAt(f);
+
+                    if (
+                        string.IsNullOrEmpty(frame.Handle)
+                        || (HiddenLayers != null && frame.Layer != null && HiddenLayers.Contains(frame.Layer))
+                        || !frame.Bounds.Intersects(box)
+                        || (frame.BlockClip != null && !frame.BlockClip.Meets(box))
+                    )
+                    {
+                        continue;
+                    }
+
+                    AddInsertion(list, frame, cursor, aperture, near, onObject);
+                }
+            }
+
             if (Has(CadSnapModes.Intersection))
             {
                 AddIntersections(curves, cursor, aperture, near);
