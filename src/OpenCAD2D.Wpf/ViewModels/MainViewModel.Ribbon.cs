@@ -326,28 +326,14 @@ namespace OpenCAD2D.Wpf
         /// Gets the command of the launcher of Home › Properties, as AutoCAD's macro: PROPERTIES where the palette is hidden,
         /// PROPERTIESCLOSE where it is shown.
         /// </summary>
-        public ICommand PropertiesLauncherCommand
-        {
-            get
-            {
-                if (_propertiesLauncherCommand == null)
-                {
-                    _propertiesLauncherCommand = new DelegateCommand(
-                        _ => StartCommand(IsPropertiesPanelShown ? "PROPERTIESCLOSE" : "PROPERTIES"),
-                        _ => HasDocument
-                    );
-                    PropertyChanged += (s, e) =>
-                    {
-                        if (e.PropertyName == nameof(HasDocument))
-                        {
-                            _propertiesLauncherCommand.RaiseCanExecuteChanged();
-                        }
-                    };
-                }
-
-                return _propertiesLauncherCommand;
-            }
-        }
+        public ICommand PropertiesLauncherCommand =>
+            _propertiesLauncherCommand
+            ?? (
+                _propertiesLauncherCommand = new DelegateCommand(
+                    _ => StartCommand(IsPropertiesPanelShown ? "PROPERTIESCLOSE" : "PROPERTIES"),
+                    _ => HasDocument
+                )
+            );
 
         /// <summary>
         /// Gets or sets whether a pick takes a selectable group whole (PICKSTYLE 1), as Home › Groups › Group Selection On/Off

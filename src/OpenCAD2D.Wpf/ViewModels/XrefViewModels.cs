@@ -421,10 +421,20 @@ namespace OpenCAD2D.Wpf
                 : Rows.FirstOrDefault(r =>
                     !r.IsCurrent && string.Equals(r.Name, selected, StringComparison.OrdinalIgnoreCase)
                 );
+            ReferenceRowViewModel next = keep ?? Rows.FirstOrDefault(r => !r.IsCurrent) ?? Rows.FirstOrDefault();
             _selected = null;
-            Selected = keep ?? Rows.FirstOrDefault(r => !r.IsCurrent) ?? Rows.FirstOrDefault();
-            Raise(nameof(Details));
-            RaiseCommands();
+
+            if (next != null)
+            {
+                Selected = next;
+            }
+            else
+            {
+                Raise(nameof(Details));
+                Raise(nameof(Preview));
+                Raise(nameof(IsReference));
+                RaiseCommands();
+            }
         }
 
         private void RaiseCommands() =>

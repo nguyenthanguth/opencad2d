@@ -477,9 +477,7 @@ namespace OpenCAD2D.Wpf
             Raise(nameof(SpaceLabel));
             Raise(nameof(ViewportLabel));
             RaiseModified();
-            ((DelegateCommand)StartCommandCommand).RaiseCanExecuteChanged();
-            _startCommandWithOptionCommand?.RaiseCanExecuteChanged();
-            _startRepeatedCommand?.RaiseCanExecuteChanged();
+            RaiseDocumentCommands();
             Raise(nameof(IsGroupSelectionOn));
             Raise(nameof(IsPickAddOn));
             Revision++;

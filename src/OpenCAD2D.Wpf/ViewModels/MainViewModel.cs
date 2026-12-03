@@ -3267,14 +3267,20 @@ namespace OpenCAD2D.Wpf
             Raise(nameof(IsCommandRunning));
             RaiseModified();
             RaiseSpace();
-            ((DelegateCommand)StartCommandCommand).RaiseCanExecuteChanged();
-            _startCommandWithOptionCommand?.RaiseCanExecuteChanged();
-            _startRepeatedCommand?.RaiseCanExecuteChanged();
+            RaiseDocumentCommands();
             Raise(nameof(IsGroupSelectionOn));
             SyncHistory();
             SyncInPlace();
             SyncBlockEditor();
         }
+
+        private void RaiseDocumentCommands() =>
+            DelegateCommand.RaiseCanExecuteChanged(
+                StartCommandCommand,
+                _startCommandWithOptionCommand,
+                _startRepeatedCommand,
+                _propertiesLauncherCommand
+            );
 
         /// <summary>Makes the tab of the space the document shows the active one, where another is: a LAYOUT Set, an undo or a redo of a switch showed another space.</summary>
         private void SyncActiveSpaceTab()

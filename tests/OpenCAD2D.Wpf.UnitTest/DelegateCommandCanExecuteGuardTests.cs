@@ -167,46 +167,34 @@ namespace OpenCAD2D.Wpf.UnitTest
                 return false;
             }
 
-            string namePattern = Regex.Escape(commandName);
-            var patterns = new List<string>
-            {
-                $@"\b{namePattern}\s*\??\.\s*RaiseCanExecuteChanged\s*\(",
-                $@"\(\s*\(\s*DelegateCommand\s*\)\s*{namePattern}\s*\)\s*\??\.\s*RaiseCanExecuteChanged\s*\(",
-                $@"\(\s*{namePattern}\s+as\s+DelegateCommand\s*\)\s*\??\.\s*RaiseCanExecuteChanged\s*\(",
-                $@"DelegateCommand\s*\.\s*RaiseCanExecuteChanged\s*\([^;]*\b{namePattern}\b",
-            };
+            var names = new List<string> { commandName };
 
             if (commandName.StartsWith("_", StringComparison.Ordinal) && commandName.Length > 1)
             {
-                string prop = char.ToUpperInvariant(commandName[1]) + commandName.Substring(2);
-                string propPat = Regex.Escape(prop);
-                patterns.Add($@"\b{propPat}\s*\??\.\s*RaiseCanExecuteChanged\s*\(");
-                patterns.Add($@"DelegateCommand\s*\.\s*RaiseCanExecuteChanged\s*\([^;]*\b{propPat}\b");
+                names.Add(char.ToUpperInvariant(commandName[1]) + commandName.Substring(2));
             }
             else if (char.IsUpper(commandName[0]))
             {
-                string field = "_" + char.ToLowerInvariant(commandName[0]) + commandName.Substring(1);
-                string fieldPat = Regex.Escape(field);
-                patterns.Add($@"\b{fieldPat}\s*\??\.\s*RaiseCanExecuteChanged\s*\(");
-                patterns.Add($@"DelegateCommand\s*\.\s*RaiseCanExecuteChanged\s*\([^;]*\b{fieldPat}\b");
+                names.Add("_" + char.ToLowerInvariant(commandName[0]) + commandName.Substring(1));
             }
 
-            foreach (string pattern in patterns)
+            foreach (string name in names)
             {
-                if (Regex.IsMatch(ownerSource, pattern))
-                {
-                    return true;
-                }
-            }
+                // Require a bare or `this.`-qualified reference so `other.X.RaiseCanExecuteChanged()` cannot satisfy the guard.
+                string selfRef = $@"(?<![.\w])(?:this\s*\.\s*)?{Regex.Escape(name)}(?!\w)";
 
-            var arrayLoop = new Regex(
-                @"new\s*(?:(?:ICommand|DelegateCommand)\s*)?\[\s*\]\s*\{(?<items>[^}]*)\}[^{]*\{[^}]*RaiseCanExecuteChanged\s*\(",
-                RegexOptions.Singleline
-            );
-
-            foreach (Match m in arrayLoop.Matches(ownerSource))
-            {
-                if (Regex.IsMatch(m.Groups["items"].Value, $@"\b{namePattern}\b"))
+                if (
+                    Regex.IsMatch(ownerSource, $@"{selfRef}\s*\??\.\s*RaiseCanExecuteChanged\s*\(")
+                    || Regex.IsMatch(
+                        ownerSource,
+                        $@"\(\s*\(\s*DelegateCommand\s*\)\s*{selfRef}\s*\)\s*\??\.\s*RaiseCanExecuteChanged\s*\("
+                    )
+                    || Regex.IsMatch(
+                        ownerSource,
+                        $@"\(\s*{selfRef}\s+as\s+DelegateCommand\s*\)\s*\??\.\s*RaiseCanExecuteChanged\s*\("
+                    )
+                    || Regex.IsMatch(ownerSource, $@"DelegateCommand\s*\.\s*RaiseCanExecuteChanged\s*\([^;]*{selfRef}")
+                )
                 {
                     return true;
                 }
