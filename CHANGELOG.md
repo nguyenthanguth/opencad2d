@@ -4,9 +4,9 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
-- **FIXED.** Closing a large drawing no longer keeps the document and its undo spare buffer (up to ~800 MB) reachable for up to 30 seconds: the delayed release holds a weak reference and a generation stamp instead of the document and array, so a closed document is collectable at once while an open idle document still reuses and releases its spare after 30 seconds.
+- **FIXED.** A large drawing that is closed now frees its memory at once. Before, its undo buffer (up to about 800 MB) stayed in memory for up to 30 seconds after the close. An open drawing still keeps the buffer between edits, as before.
 
-- **FIXED.** `DXFOUT` (`CadDocument.SaveCopy`) now streams the DXF directly to the temporary file inside `CadDrawingFile.WriteAtomically` instead of buffering the whole file in a `MemoryStream` and copying it with `ToArray()`, writing the exact same bytes while reducing managed allocations on an 80 000-entity (5.9 MB) drawing from 11.9 MB (unedited) and 23.7 MB (edited) to 3.6 KB and 7.8 KB.
+- **FIXED.** DXFOUT (and the save-as-a-copy of the MCP server and Remote) writes the file straight to disk instead of building it in memory first. The file is the same byte for byte. Measured on an 80 000-entity drawing (5.9 MB DXF): 11.9 MB allocated before, 3.6 KB after; 23.7 MB before, 7.8 KB after once the drawing has been edited.
 
 - **FIXED.** A PNG whose first chunk claims a length that, added to its offset, passes `int.MaxValue` (such as 2 147 483 627 bytes in a file of a few dozen bytes) no longer throws `IndexOutOfRangeException` (a crash dialog on the Image tab) from the size and resolution read: the walk through the chunks stops at a chunk that runs past the end of the file, and the size from the header is given.
 

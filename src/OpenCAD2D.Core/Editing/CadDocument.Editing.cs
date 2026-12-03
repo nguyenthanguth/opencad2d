@@ -1406,29 +1406,7 @@ namespace OpenCAD2D
             {
                 using (MinimizedForOutput())
                 {
-                    IReadOnlyList<string> said = Array.Empty<string>();
-
-                    CadDrawingFile.WriteAtomically(
-                        path,
-                        temporary =>
-                        {
-                            // Written through a stream, so that Filename of the database is not left naming the temporary file.
-                            using (
-                                var file = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None)
-                            )
-                            {
-                                if (version == null)
-                                {
-                                    Database.Save(file);
-                                }
-                                else
-                                {
-                                    said = Database.Save(file, version);
-                                }
-                            }
-                        },
-                        false
-                    );
+                    IReadOnlyList<string> said = CadDrawingFile.WriteDxf(Database, path, version, false);
                     GeometryHelperLog.Info("CadDocument: wrote a DXF copy " + path + ".");
                     return said;
                 }
