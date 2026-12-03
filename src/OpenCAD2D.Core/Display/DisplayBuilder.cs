@@ -541,6 +541,31 @@ namespace OpenCAD2D
             && canceled.CancellationToken == Cancellation;
 
         /// <summary>
+        /// Draws each entity into <paramref name="list"/> under <paramref name="frame"/> and clears the per-build caches afterwards.
+        /// </summary>
+        private void DrawEach(IEnumerable<DxfEntity> entities, Frame frame, DisplayList2 list)
+        {
+            try
+            {
+                foreach (DxfEntity entity in entities)
+                {
+                    try
+                    {
+                        Draw(entity, frame, list, null);
+                    }
+                    catch (Exception)
+                    {
+                        // One entity that cannot be drawn never stops the others.
+                    }
+                }
+            }
+            finally
+            {
+                ClearBuildCaches();
+            }
+        }
+
+        /// <summary>
         /// Draws a table with other entities than its block holds, as the block is drawn at the table's point: the layer, colour
         /// and lineweight of the table for what the entities leave by block, and the table's handle on every item. A table
         /// previewed at other row heights is drawn so.
@@ -560,24 +585,7 @@ namespace OpenCAD2D
             inner.BlockColorIndex = style.ColorIndex;
             inner.BlockLineWeight = style.LineWeight;
 
-            try
-            {
-                foreach (DxfEntity entity in picture)
-                {
-                    try
-                    {
-                        Draw(entity, inner, list, null);
-                    }
-                    catch (Exception)
-                    {
-                        // One entity that cannot be drawn never stops the others.
-                    }
-                }
-            }
-            finally
-            {
-                ClearBuildCaches();
-            }
+            DrawEach(picture, inner, list);
 
             return list.Items;
         }
@@ -588,24 +596,7 @@ namespace OpenCAD2D
             var list = new DisplayList2 { PointViewHeight = _pointViewHeight, FontFolder = _document?.FontFolder };
             var root = new Frame(under);
 
-            try
-            {
-                foreach (DxfEntity entity in entities)
-                {
-                    try
-                    {
-                        Draw(entity, root, list, null);
-                    }
-                    catch (Exception)
-                    {
-                        // One entity that cannot be drawn never stops the others.
-                    }
-                }
-            }
-            finally
-            {
-                ClearBuildCaches();
-            }
+            DrawEach(entities, root, list);
 
             return list.Items;
         }

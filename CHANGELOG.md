@@ -4,9 +4,9 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
-- **FIXED.** Display: cancelling `CadDocument.PrepareDisplay` while drawing a block (including nested blocks) or at the last progress report no longer swallows `OperationCanceledException` in `DisplayBuilder.DrawRun`/`DrawBlock` or caches a partial display list; the next `GetDisplay` builds the complete list item for item.
+- **FIXED.** Display: a `CadDocument.PrepareDisplay` cancelled while it draws a block, or after its last progress report, keeps nothing it drew: a drawing of 4 096 lines and an INSERT of a 5 000-line block, cancelled at 4 096, gave a `GetDisplay` of 4 096 items afterwards, and now gives all 9 096.
 
-- **FIXED.** Display: `DisplayBuilder` now clears its per-build block, sampled-shape and hatch-pattern caches (`_orders`, `_sampled`, `_lastBlock`, `_lastContent`, `_patterns`, and external-reference child builders) in `finally` after `Build`/`Patch`, `BuildLoose` and `BuildTable`, releasing retained block-content memory (~19 MB at 50,000 blocks) and preventing `BuildLoose` from reading stale block content after a block edit before the next display rebuild.
+- **FIXED.** Display: the lists of the entities of the blocks drawn are no longer held after a display is made (19 MB at 50 000 blocks of 20 entities).
 
 - **FIXED.** MCP: `set_properties` with a blank or unknown `linetype` (`"   "`, `"NOPE"`) is now refused with the drawing's own message (`The drawing has no linetype ...`) in both file mode and attached mode — whether or not `lineweight`, `linetype_scale` or `transparency` is also given — instead of setting `ByLayer`, masking the refusal behind `No group of edits is open.`, or committing an invalid name, while `ByLayer` and `ByBlock` remain accepted on R12 DXF drawings whose `LTYPE` table omits them.
 
