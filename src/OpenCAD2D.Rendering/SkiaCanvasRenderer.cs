@@ -527,30 +527,20 @@ namespace OpenCAD2D.Wpf
             }
 
             // A small selection looks up each handle in the pick index; a large share of the list scans once without
-            // allocating a per-handle int[] or sorting every index.
+            // allocating per-handle arrays or sorting every index.
             if ((long)handles.Count * 16 < total)
             {
-                PickIndex index = document.GetPickIndex(space);
-                var places = new List<int>();
-
-                foreach (string handle in handles)
-                {
-                    places.AddRange(index.IndicesOf(handle));
-                }
-
-                places.Sort();
+                List<int> places = document.GetPickIndex(space).IndicesOfHandles(handles);
                 var small = new List<DisplayItem2>(places.Count);
 
                 for (int k = 0; k < places.Count; k++)
                 {
                     DisplayItem2 item = all[places[k]];
 
-                    if ((k > 0 && places[k] == places[k - 1]) || !item.Bounds.Intersects(visible))
+                    if (item.Bounds.Intersects(visible))
                     {
-                        continue;
+                        small.Add(item);
                     }
-
-                    small.Add(item);
                 }
 
                 return small;
@@ -558,67 +548,58 @@ namespace OpenCAD2D.Wpf
 
             HashSet<string> wanted = HandleSet(handles);
             DisplayBox bounds = list.Bounds;
-
-            if (
+            bool zoomedIn =
                 !visible.Contains(bounds)
                 && bounds.Width > 0.0
                 && bounds.Height > 0.0
-                && visible.Width * visible.Height * 16.0 < bounds.Width * bounds.Height
-            )
+                && visible.Width * visible.Height * 16.0 < bounds.Width * bounds.Height;
+            IReadOnlyList<int> shown = zoomedIn ? document.GetPickIndex(space).IndicesIn(visible) : null;
+            var items = new List<DisplayItem2>(
+                shown != null ? shown.Count
+                : visible.Contains(bounds) ? Math.Min(total, handles.Count)
+                : 0
+            );
+            string lastHandle = null;
+            bool lastWanted = false;
+
+            void TakeIfWanted(DisplayItem2 item)
             {
-                IReadOnlyList<int> shown = document.GetPickIndex(space).IndicesIn(visible);
-                var zoomed = new List<DisplayItem2>(shown.Count);
-                string lastHandle = null;
-                bool lastWanted = false;
-
-                for (int k = 0; k < shown.Count; k++)
-                {
-                    DisplayItem2 item = all[shown[k]];
-                    string handle = item.Handle;
-
-                    if (string.IsNullOrEmpty(handle))
-                    {
-                        continue;
-                    }
-
-                    if (!ReferenceEquals(handle, lastHandle))
-                    {
-                        lastHandle = handle;
-                        lastWanted = wanted.Contains(handle);
-                    }
-
-                    if (lastWanted)
-                    {
-                        zoomed.Add(item);
-                    }
-                }
-
-                return zoomed;
-            }
-
-            var items = new List<DisplayItem2>(visible.Contains(bounds) ? Math.Min(total, handles.Count) : 0);
-            string previousHandle = null;
-            bool previousWanted = false;
-
-            for (int i = 0; i < total; i++)
-            {
-                DisplayItem2 item = all[i];
                 string handle = item.Handle;
 
-                if (string.IsNullOrEmpty(handle) || !item.Bounds.Intersects(visible))
+                if (string.IsNullOrEmpty(handle))
                 {
-                    continue;
+                    return;
                 }
 
-                if (!ReferenceEquals(handle, previousHandle))
+                if (!ReferenceEquals(handle, lastHandle))
                 {
-                    previousHandle = handle;
-                    previousWanted = wanted.Contains(handle);
+                    lastHandle = handle;
+                    lastWanted = wanted.Contains(handle);
                 }
 
-                if (previousWanted)
+                if (lastWanted)
                 {
                     items.Add(item);
+                }
+            }
+
+            if (shown != null)
+            {
+                for (int k = 0; k < shown.Count; k++)
+                {
+                    TakeIfWanted(all[shown[k]]);
+                }
+            }
+            else
+            {
+                for (int i = 0; i < total; i++)
+                {
+                    DisplayItem2 item = all[i];
+
+                    if (item.Bounds.Intersects(visible))
+                    {
+                        TakeIfWanted(item);
+                    }
                 }
             }
 

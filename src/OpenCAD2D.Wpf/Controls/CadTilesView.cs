@@ -391,12 +391,8 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>The grips of what is highlighted (the selection), as the canvas finds them for it: the first 100 entities in the order of their handles.</summary>
-        private List<KeyValuePair<string, CadGrip>> Grips(double unitsPerPixel)
-        {
-            var handles = new List<string>(_options.Selected);
-            handles.Sort(StringComparer.OrdinalIgnoreCase);
-            return CadCanvas.ShownGrips(_model.Document, handles, unitsPerPixel);
-        }
+        private List<KeyValuePair<string, CadGrip>> Grips(double unitsPerPixel) =>
+            CadCanvas.ShownGrips(_model.Document, CadCanvas.FirstHandles(_options.Selected), unitsPerPixel);
 
         /// <summary>
         /// Draws the grips of the selection in a tile, over its picture and within it: each a square of the grip colour edged in

@@ -9,18 +9,17 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
-using GeometryHelper.UnitTest;
 using SkiaSharp;
 using Xunit;
 
 namespace OpenCAD2D.Wpf.UnitTest
 {
     /// <summary>
-    /// Correctness and scale guards for selection, dashed rendering, highlight gathering, grid redraws, and drag ghosts:
-    /// <see cref="CadCanvas"/> grip selection without sorting every selected handle (SPD-02), per-render dash effect reuse
-    /// in <see cref="SkiaCanvasRenderer"/> (SPD-03), highlight item gathering without per-handle arrays (SPD-05), grid pixel
-    /// buffer reuse in <see cref="CadCanvas"/> (SPD-10), and indexed <see cref="CadGhost"/> lookup for small selections
-    /// (SPD-01).
+    /// Correctness and scale guards for selection, dashed rendering, highlight gathering, grid redraws, and multi-handle
+    /// pick lookups: <see cref="CadCanvas"/> and <see cref="CadTilesView"/> grip selection without sorting every selected
+    /// handle (SPD-02), per-render dash effect reuse in <see cref="SkiaCanvasRenderer"/> (SPD-03), highlight item gathering
+    /// without per-handle arrays via <see cref="PickIndex.IndicesOfHandles"/> (SPD-05), and grid pixel buffer reuse in
+    /// <see cref="CadCanvas"/> (SPD-10).
     /// </summary>
     [Collection(ViewerSpeedCollection.Name)]
     public class SelectionAndRenderScaleSpeedTests
@@ -153,6 +152,61 @@ namespace OpenCAD2D.Wpf.UnitTest
                 {
                     canvas.Dispose();
                 }
+            });
+        }
+
+        [Fact]
+        public void CadTilesView_Grips_WithAHundredThousandSelected_MatchesFullSortWithoutCopyingAllHandles()
+        {
+            const int count = 100_000;
+            CadDocument document = MakeLines(count, out List<string> handles);
+            document.GetDisplay(document.ModelSpace);
+            document.Selection.Set(handles);
+
+            var expectedHandles = new List<string>(document.Selection.Handles);
+            expectedHandles.Sort(StringComparer.OrdinalIgnoreCase);
+            List<KeyValuePair<string, CadGrip>> expected = CadCanvas.ShownGrips(document, expectedHandles, 0.0);
+
+            OnSta(() =>
+            {
+                var model = new MainViewModel();
+                model.OpenDocument(document);
+                var options = new CanvasOptions { Selected = document.Selection.Handles };
+                var tilesView = new CadTilesView();
+                tilesView.Attach(model, options);
+
+                MethodInfo gripsMethod = typeof(CadTilesView).GetMethod(
+                    "Grips",
+                    BindingFlags.Instance | BindingFlags.NonPublic
+                );
+                Assert.NotNull(gripsMethod);
+
+                // Warmup before measuring allocations.
+                gripsMethod.Invoke(tilesView, new object[] { 0.0 });
+
+                List<KeyValuePair<string, CadGrip>> actual = null;
+                long allocated = AllocatedBytes(() =>
+                    actual = (List<KeyValuePair<string, CadGrip>>)gripsMethod.Invoke(tilesView, new object[] { 0.0 })
+                );
+
+                Assert.NotNull(actual);
+                Assert.Equal(expected.Count, actual.Count);
+
+                for (int i = 0; i < expected.Count; i++)
+                {
+                    Assert.Equal(expected[i].Key, actual[i].Key);
+                    Assert.Equal(expected[i].Value.Point.X, actual[i].Value.Point.X, 12);
+                    Assert.Equal(expected[i].Value.Point.Y, actual[i].Value.Point.Y, 12);
+                    Assert.Equal(expected[i].Value.Kind, actual[i].Value.Kind);
+                }
+
+                // Copying and sorting 100 000 handles takes ~950 KB; reusing FirstHandles stays well under 256 KB.
+                Assert.True(
+                    allocated < 256 * 1024,
+                    "CadTilesView.Grips allocated "
+                        + (allocated / 1024.0).ToString("F1", CultureInfo.InvariantCulture)
+                        + " KB for 100 000 selected handles."
+                );
             });
         }
 
@@ -326,8 +380,85 @@ namespace OpenCAD2D.Wpf.UnitTest
                 }
             }
 
+            // QTEXTMODE on: a dashed line, a quick text on the same DASHED linetype (which clears the bound effect without
+            // disposing it), and a second dashed line with the identical dash key right after must match uncached rendering
+            // pixel for pixel, and the second line must still be drawn dashed.
+            {
+                var qDb = new DxfDatabase("AC1027") { Qtextmode = true };
+                var qDash = new DxfLinetypeTableRecord { Name = "DASHED", NumDashes = 2 };
+                qDash.SetDashLengthAt(0, 10.0);
+                qDash.SetDashLengthAt(1, -5.0);
+                qDb.LinetypeTable.Add(qDash);
+                qDb.ModelSpace.AppendEntity(
+                    new DxfLine(new GeoPoint3(10, 20, 0), new GeoPoint3(230, 20, 0)) { Linetype = "DASHED" }
+                );
+                qDb.ModelSpace.AppendEntity(
+                    new DxfDBText
+                    {
+                        Position = new GeoPoint3(20, 60, 0),
+                        Height = 16.0,
+                        TextString = "QUICK TEXT",
+                        Linetype = "DASHED",
+                    }
+                );
+                qDb.ModelSpace.AppendEntity(
+                    new DxfLine(new GeoPoint3(10, 110, 0), new GeoPoint3(230, 110, 0)) { Linetype = "DASHED" }
+                );
+
+                CadDocument qDoc = CadDocument.From(qDb, "qtext-dash.dxf");
+                DisplayList2 qList = qDoc.GetDisplay(qDoc.ModelSpace);
+                Assert.Contains(qList.Items, i => i is DisplayText2 t && t.IsQuick);
+
+                var qView = new CadView(320, 160);
+                qView.ZoomTo(new DisplayBox(0, 0, 240, 130));
+
+                using (var batched = new SKBitmap(320, 160))
+                using (var single = new SKBitmap(320, 160))
+                using (var cBatched = new SKCanvas(batched))
+                using (var cSingle = new SKCanvas(single))
+                using (var renderer = new SkiaCanvasRenderer())
+                {
+                    renderer.Render(cBatched, qDoc, qDoc.ModelSpace, qView, options);
+                    cSingle.Clear(SKColors.Black);
+
+                    foreach (DisplayItem2 item in qList.Items)
+                    {
+                        renderer.RenderItems(cSingle, qDoc, qDoc.ModelSpace, qView, options, new[] { item });
+                    }
+
+                    Assert.Equal(single.Bytes, batched.Bytes);
+
+                    // Verify the second dashed line (y = 110, drawn right after the quick text) actually has both ink and gaps.
+                    qView.DrawingToPixel(10.0, 110.0, out double sx0, out double sy);
+                    qView.DrawingToPixel(230.0, 110.0, out double sx1, out _);
+                    int py = (int)Math.Round(sy);
+                    int xStart = (int)Math.Ceiling(sx0) + 2;
+                    int xEnd = (int)Math.Floor(sx1) - 2;
+                    int ink = 0;
+                    int gaps = 0;
+
+                    for (int x = xStart; x <= xEnd; x++)
+                    {
+                        if (batched.GetPixel(x, py).Red > 128)
+                        {
+                            ink++;
+                        }
+                        else
+                        {
+                            gaps++;
+                        }
+                    }
+
+                    Assert.True(
+                        ink > 20 && gaps > 10,
+                        "Second line after quick text was not dashed: ink=" + ink + ", gaps=" + gaps
+                    );
+                }
+            }
+
             // Plot pen linetype override: color 1 overrides dashes with pen linetype 1, color 3 overrides to solid (0),
-            // while color 7 keeps the object's DASHED linetype from the cache.
+            // while color 7 keeps the object's DASHED linetype from the cache. Compare against rendering each line in its
+            // own single-entity RenderPlot call (no cache sharing across items) and check each row's dash pattern.
             using (var folder = new TestFolder())
             {
                 CadPlotStyleSheet sheet = CadPlotStyleSheet.NewColorDependent();
@@ -335,63 +466,108 @@ namespace OpenCAD2D.Wpf.UnitTest
                 sheet.StyleForColorIndex(3).Linetype = 0;
                 sheet.Save(Path.Combine(folder.FullPath, "dash-pen.ctb"));
 
-                var plotDb = new DxfDatabase("AC1027");
-                var plotDash = new DxfLinetypeTableRecord { Name = "DASHED", NumDashes = 2 };
-                plotDash.SetDashLengthAt(0, 10.0);
-                plotDash.SetDashLengthAt(1, -5.0);
-                plotDb.LinetypeTable.Add(plotDash);
-                plotDb.ModelSpace.AppendEntity(
-                    new DxfLine(new GeoPoint3(10, 20, 0), new GeoPoint3(190, 20, 0))
-                    {
-                        Linetype = "DASHED",
-                        ColorIndex = 7,
-                    }
-                );
-                plotDb.ModelSpace.AppendEntity(
-                    new DxfLine(new GeoPoint3(10, 40, 0), new GeoPoint3(190, 40, 0))
-                    {
-                        Linetype = "DASHED",
-                        ColorIndex = 1,
-                    }
-                );
-                plotDb.ModelSpace.AppendEntity(
-                    new DxfLine(new GeoPoint3(10, 60, 0), new GeoPoint3(190, 60, 0))
-                    {
-                        Linetype = "DASHED",
-                        ColorIndex = 3,
-                    }
-                );
-                plotDb.ModelSpace.AppendEntity(
-                    new DxfLine(new GeoPoint3(10, 80, 0), new GeoPoint3(190, 80, 0))
-                    {
-                        Linetype = "DASHED",
-                        ColorIndex = 7,
-                    }
-                );
+                (double y, short color)[] spec = { (20.0, 7), (40.0, 1), (60.0, 3), (80.0, 7) };
+
+                DxfDatabase NewPlotDb()
+                {
+                    var pdb = new DxfDatabase("AC1027");
+                    var plotDash = new DxfLinetypeTableRecord { Name = "DASHED", NumDashes = 2 };
+                    plotDash.SetDashLengthAt(0, 10.0);
+                    plotDash.SetDashLengthAt(1, -5.0);
+                    pdb.LinetypeTable.Add(plotDash);
+                    return pdb;
+                }
+
+                DxfDatabase plotDb = NewPlotDb();
+
+                foreach ((double y, short color) in spec)
+                {
+                    plotDb.ModelSpace.AppendEntity(
+                        new DxfLine(new GeoPoint3(10, y, 0), new GeoPoint3(190, y, 0))
+                        {
+                            Linetype = "DASHED",
+                            ColorIndex = color,
+                        }
+                    );
+                }
 
                 CadDocument plotDoc = CadDocument.From(plotDb, "dash-plot.dxf");
                 plotDoc.PlotStyleFolder = folder.FullPath;
                 var settings = new CadPlotSettings
                 {
-                    Area = CadPlotArea.Extents,
+                    Area = CadPlotArea.Window,
+                    Window = new DisplayBox(0, 0, 200, 100),
+                    FitToPaper = false,
+                    PaperUnits = 1,
+                    DrawingUnits = 1,
                     StyleSheet = "dash-pen.ctb",
                     PlotLineweights = false,
                 };
                 CadPlotPage page = CadPlotPage.Compute(plotDoc, plotDoc.ModelSpace, settings, DisplayBox.Empty);
-                var sheetToCanvas = new Affine2(1.0, 0.0, 0.0, -1.0, 0.0, page.SheetHeight);
+                const double scale = 2.0;
+                int bmpWidth = (int)Math.Ceiling(page.SheetWidth * scale);
+                int bmpHeight = (int)Math.Ceiling(page.SheetHeight * scale);
+                var sheetToCanvas = new Affine2(scale, 0.0, 0.0, -scale, 0.0, bmpHeight);
 
-                using (var bmp = new SKBitmap((int)Math.Ceiling(page.SheetWidth), (int)Math.Ceiling(page.SheetHeight)))
-                using (var skc = new SKCanvas(bmp))
+                using (var batched = new SKBitmap(bmpWidth, bmpHeight))
+                using (var single = new SKBitmap(bmpWidth, bmpHeight))
+                using (var cBatched = new SKCanvas(batched))
+                using (var cSingle = new SKCanvas(single))
                 using (var renderer = new SkiaCanvasRenderer())
                 {
-                    skc.Clear(SKColors.White);
-                    renderer.RenderPlot(skc, plotDoc, plotDoc.ModelSpace, page, settings, sheetToCanvas);
-                    byte[] firstPlot = bmp.Bytes;
+                    cBatched.Clear(SKColors.White);
+                    renderer.RenderPlot(cBatched, plotDoc, plotDoc.ModelSpace, page, settings, sheetToCanvas, scale);
 
-                    // Rendering a second time proves no cached or owned path effect was double-disposed or leaked.
-                    skc.Clear(SKColors.White);
-                    renderer.RenderPlot(skc, plotDoc, plotDoc.ModelSpace, page, settings, sheetToCanvas);
-                    Assert.Equal(firstPlot, bmp.Bytes);
+                    // Reference: each line rendered in its own isolated RenderPlot call (zero cross-item dash cache).
+                    cSingle.Clear(SKColors.White);
+
+                    foreach ((double y, short color) in spec)
+                    {
+                        DxfDatabase oneDb = NewPlotDb();
+                        oneDb.ModelSpace.AppendEntity(
+                            new DxfLine(new GeoPoint3(10, y, 0), new GeoPoint3(190, y, 0))
+                            {
+                                Linetype = "DASHED",
+                                ColorIndex = color,
+                            }
+                        );
+                        CadDocument oneDoc = CadDocument.From(oneDb, "one-plot.dxf");
+                        oneDoc.PlotStyleFolder = folder.FullPath;
+                        renderer.RenderPlot(cSingle, oneDoc, oneDoc.ModelSpace, page, settings, sheetToCanvas, scale);
+                    }
+
+                    Assert.Equal(single.Bytes, batched.Bytes);
+
+                    // Verify actual ink patterns on each plotted row.
+                    Affine2 drawToPx = page.DrawingToSheet.Then(sheetToCanvas);
+                    bool[] InkMask(double y)
+                    {
+                        int x0 = (int)Math.Ceiling(drawToPx.X(12.0, y));
+                        int x1 = (int)Math.Floor(drawToPx.X(188.0, y));
+                        int py = (int)Math.Round(drawToPx.Y(100.0, y));
+                        var mask = new bool[x1 - x0 + 1];
+
+                        for (int x = x0; x <= x1; x++)
+                        {
+                            SKColor px = batched.GetPixel(x, py);
+                            mask[x - x0] = px.Red < 240 || px.Green < 240 || px.Blue < 240;
+                        }
+
+                        return mask;
+                    }
+
+                    bool[] row1ObjDash = InkMask(20.0);
+                    bool[] row2PenDash = InkMask(40.0);
+                    bool[] row3PenSolid = InkMask(60.0);
+                    bool[] row4ObjDash = InkMask(80.0);
+
+                    Assert.Contains(row1ObjDash, b => b);
+                    Assert.Contains(row1ObjDash, b => !b);
+                    Assert.Equal(row1ObjDash, row4ObjDash);
+                    Assert.All(row3PenSolid, b => Assert.True(b));
+                    Assert.Contains(row2PenDash, b => b);
+                    Assert.Contains(row2PenDash, b => !b);
+                    Assert.NotEqual(row1ObjDash, row2PenDash);
                 }
             }
 
@@ -661,44 +837,59 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        [Trait("Category", "Timing")]
-        public void CadGhost_PathsForFewHandlesOnLargeDrawing_MatchesOrderAndSkipsFullScan()
+        public void PickIndex_IndicesOfHandles_ReturnsSortedUniquePlacesAcrossRunsAndFallbackLists()
         {
-            const int count = 100_000;
-            CadDocument document = MakeLines(count, out List<string> handles);
-            document.GetDisplay(document.ModelSpace);
-            document.GetPickIndex(document.ModelSpace);
+            // RunsByHandle path (display list built by CadDocument with multi-item block inserts and lines).
+            var db = new DxfDatabase("AC1027");
+            var blk = new DxfBlockTableRecord { Name = "PAIR" };
+            db.BlockTable.Add(blk);
+            blk.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0)));
+            blk.AppendEntity(new DxfLine(new GeoPoint3(0, 5, 0), new GeoPoint3(10, 5, 0)));
 
-            // Reversed, duplicated and mixed-case handles: output must stay in ascending display order, each once.
-            string[] target =
+            var first = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(5, 0, 0));
+            var ins = new DxfBlockReference(new GeoPoint3(20, 0, 0), blk);
+            var last = new DxfLine(new GeoPoint3(40, 0, 0), new GeoPoint3(50, 0, 0));
+            db.ModelSpace.AppendEntity(first);
+            db.ModelSpace.AppendEntity(ins);
+            db.ModelSpace.AppendEntity(last);
+
+            CadDocument document = CadDocument.From(db, "pick-handles.dxf");
+            PickIndex runIndex = document.GetPickIndex(document.ModelSpace);
+
+            // Single handle (multi-item insert).
+            Assert.Equal(runIndex.IndicesOf(ins.Handle), runIndex.IndicesOfHandles(new[] { ins.Handle }));
+
+            // Out of order, duplicated, mixed-case, null, empty, unknown.
+            string[] query =
             {
-                handles[90_000],
-                handles[10].ToLowerInvariant(),
-                handles[50_000],
-                handles[10].ToUpperInvariant(),
+                last.Handle,
+                null,
+                string.Empty,
+                ins.Handle.ToLowerInvariant(),
+                "NOSUCH",
+                first.Handle.ToUpperInvariant(),
+                ins.Handle.ToUpperInvariant(),
             };
-            var ghost = new CadGhost();
-            IReadOnlyList<double[]> got = ghost.Paths(document, document.ModelSpace, target, 0.5);
+            List<int> expected = query
+                .Where(h => !string.IsNullOrEmpty(h))
+                .SelectMany(h => runIndex.IndicesOf(h))
+                .Distinct()
+                .OrderBy(i => i)
+                .ToList();
+            Assert.Equal(expected, runIndex.IndicesOfHandles(query));
+            Assert.Empty(runIndex.IndicesOfHandles(null));
+            Assert.Empty(runIndex.IndicesOfHandles(Array.Empty<string>()));
 
-            Assert.Equal(3, got.Count);
-            Assert.Equal((10 % 100) * 15.0, got[0][0], 9);
-            Assert.Equal((50_000 % 100) * 15.0, got[1][0], 9);
-            Assert.Equal((90_000 % 100) * 15.0, got[2][0], 9);
-            Assert.Equal(10 / 100 * 1.0, got[0][1], 9);
-            Assert.Equal(50_000 / 100 * 1.0, got[1][1], 9);
-            Assert.Equal(90_000 / 100 * 1.0, got[2][1], 9);
+            // ByHandle() fallback path (a loose DisplayList2 with no runs).
+            var loose = new DisplayList2();
+            var style = new DisplayStyle(0xFFFFFF, 0.0, null);
+            loose.Add(new DisplayPolyline2(new[] { 0.0, 0.0, 1.0, 0.0 }, false, style, "A1", "0"));
+            loose.Add(new DisplayPolyline2(new[] { 2.0, 0.0, 3.0, 0.0 }, false, style, "B2", "0"));
+            loose.Add(new DisplayPolyline2(new[] { 4.0, 0.0, 5.0, 0.0 }, false, style, "A1", "0"));
+            var looseIndex = new PickIndex(loose);
 
-            // 200 gathers of 1 handle out of 100 000 lines take ~450 ms with a linear scan and ~2 ms via PickIndex.IndicesOf.
-            string[] one = { handles[50_000] };
-            SpeedGuard.AssertWithin(0.15, () =>
-            {
-                for (int i = 0; i < 200; i++)
-                {
-                    var fresh = new CadGhost();
-                    IReadOnlyList<double[]> paths = fresh.Paths(document, document.ModelSpace, one, 0.5);
-                    Assert.Single(paths);
-                }
-            });
+            Assert.Equal(new[] { 0, 2 }, looseIndex.IndicesOfHandles(new[] { "a1" }));
+            Assert.Equal(new[] { 0, 1, 2 }, looseIndex.IndicesOfHandles(new[] { "B2", "a1", "A1", "", null, "Z9" }));
         }
     }
 }

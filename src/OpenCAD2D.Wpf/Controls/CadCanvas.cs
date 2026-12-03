@@ -5273,7 +5273,7 @@ namespace OpenCAD2D.Wpf
         /// <see cref="StringComparer.OrdinalIgnoreCase"/>, kept in a bounded max-heap when the collection exceeds the limit so
         /// a large selection is neither copied nor sorted whole.
         /// </summary>
-        internal static IReadOnlyList<string> FirstHandles(IReadOnlyCollection<string> handles, int limit)
+        internal static IReadOnlyList<string> FirstHandles(IReadOnlyCollection<string> handles, int limit = GripLimit)
         {
             if (handles == null || handles.Count == 0 || limit <= 0)
             {
