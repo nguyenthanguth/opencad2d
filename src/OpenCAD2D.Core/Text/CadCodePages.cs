@@ -5,6 +5,9 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 
+// Core targets netstandard2.0, so this internal polyfill is always compiled in. A .NET 8 project that sees Core's
+// internals (OpenCAD2D.Mcp, OpenCAD2D.Remote.TestServer, OpenCAD2D.Wpf on net8.0-windows) then sees two types of this
+// name (CS0433): such a project must not write [ModuleInitializer] itself without an extern alias.
 #if !NET5_0_OR_GREATER
 namespace System.Runtime.CompilerServices
 {
