@@ -72105,7 +72105,7 @@
             <summary>Grows the extents by an entity's shapes as it stands: an INSERT's those it places, each cell of a MINSERT's array.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.GrowByShape(System.Object,System.Boolean)">
-            <summary>Grows the extents of model or paper space by a shape, as <see cref="T:GeometryHelper.Dxf.DxfWriter"/> writes it; not by one it does not write.</summary>
+            <summary>Grows the extents of model or paper space by a shape, as <see cref="T:GeometryHelper.Dxf.DxfWriter"/> writes it; returns its extents or null when not written.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.GrowLater(GeometryHelper.Dxf.DxfItem)">
             <summary>
@@ -72117,6 +72117,39 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.GrowPending">
             <summary>Grows the extents by each entity left to <see cref="M:GeometryHelper.Dxf.DxfFile.GrowLater(GeometryHelper.Dxf.DxfItem)"/>, in the order they were left, those erased since left out.</summary>
+        </member>
+        <member name="T:GeometryHelper.Dxf.DxfFile.BlockBounds">
+            <summary>
+            A guaranteed conservative local bounding box of a block at a given <see cref="F:GeometryHelper.Dxf.DxfFile._blockVersion"/>, used to decide
+            whether an INSERT already fits inside the header extents without placing its block.
+            </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.BlockBounds.ExactAtScaleAboveOne">
+            <summary>
+            Whether every entity of the block was bounded without tolerance-based skipping, so scaling the INSERT above 1
+            cannot reveal degenerate geometry outside <see cref="P:GeometryHelper.Dxf.DxfFile.BlockBounds.Box"/>.
+            </summary>
+        </member>
+        <member name="T:GeometryHelper.Dxf.DxfFile.PlacedExtents">
+            <summary>
+            The exact placed extents recorded the last time <see cref="M:GeometryHelper.Dxf.DxfFile.GrowNow(GeometryHelper.Dxf.DxfItem)"/> placed an INSERT, used to skip placing on
+            subsequent pure translations when the moved exact box still lies inside the header extents (for instance, a rotated
+            INSERT whose transformed local block AABB pokes outside while its actual rotated shapes stay inside).
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.InsertFitsInExtents(GeometryHelper.Dxf.DxfItem,System.String,GeometryHelper.Dxf.DxfReader.InsertPlacement@,System.Double[],System.Int32@)">
+            <summary>
+            Whether a conservative bounding box of an INSERT is guaranteed to lie inside <paramref name="current"/>, so that
+            growing the header extents by what the INSERT places is a no-op and placing can be skipped. Checks a pure
+            translation from the INSERT's previous exact placing first, then the block's cached local conservative box
+            transformed by the reader's exact placement matrices and grown by a small relative epsilon.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.GetBlockBounds(System.String,System.Collections.Generic.HashSet{System.String},System.Int32)">
+            <summary>
+            Gets or computes the conservative local bounding box of the named block at <see cref="F:GeometryHelper.Dxf.DxfFile._blockVersion"/>, scanning
+            the block's raw record bytes directly so moving an INSERT never has to parse the whole BLOCKS section.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.TypeWritten(System.Object)">
             <summary>The type a shape is written as in this file, checked as <see cref="P:GeometryHelper.Dxf.DxfItem.Shape"/> checks it.</summary>
@@ -73371,6 +73404,12 @@
             Whether the header holds extents to grow: both variables, each with its x, y and z. Each axis is grown on its own,
             so that extents left empty, the least above the most as the 1E+20 and -1E+20 ezdxf writes for a drawing it has not
             measured, become the box of the shapes written, as AutoCAD grows them from empty, and no axis is ever shrunk.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.TryReadCurrentExtents(System.Boolean,System.Double[]@)">
+            <summary>
+            Reads the header extents for model or paper space and folds in any pending growth accumulated since the header was
+            last flushed; false when the header does not hold both extent variables with finite x, y and z coordinates.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.Bound(System.Double[],System.Int32,System.Boolean)">
@@ -104798,6 +104837,30 @@
             </code>
             </remarks>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfReader.IsLayoutBlockName(System.String)">
+            <summary>Whether a block name is that of a layout (model space or paper space), which no INSERT places.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfReader.TryInsertPlacement(GeometryHelper.Dxf.DxfReader.Record,GeometryHelper.Dxf.DxfReader.InsertPlacement@)">
+            <summary>
+            Builds the exact placement matrices and MINSERT array grid of an INSERT record using the reader's own arbitrary
+            axis system and exact quarter-turn angles, for <see cref="T:GeometryHelper.Dxf.DxfFile"/> to bound an INSERT identically to
+            <see cref="T:GeometryHelper.Dxf.DxfReader.Reading"/>. Returns <c>false</c> when any number is unreadable/non-finite or the array exceeds 1 048 576 cells.
+            </summary>
+        </member>
+        <member name="T:GeometryHelper.Dxf.DxfReader.InsertPlacement">
+            <summary>
+            The affine placement and MINSERT array grid of an INSERT record, shared between <see cref="T:GeometryHelper.Dxf.DxfReader.Reading"/> and
+            <see cref="T:GeometryHelper.Dxf.DxfFile"/> so both build the exact same cell matrices.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfReader.InsertPlacement.TryTransformBox(GeometryHelper.Geometry.GeoAabb3,GeometryHelper.Geometry.GeoPoint3,System.Double[]@,System.Int32@)">
+            <summary>
+            Transforms <paramref name="localBox"/> (in the block's coordinates relative to <paramref name="basePoint"/>)
+            across the INSERT's cell matrix (or the 4 extreme corners of its MINSERT array). Sets bit <c>a</c> of
+            <paramref name="exactMask"/> only where every placed coordinate on axis <c>a</c> is guaranteed to be bit for
+            bit equal to the cell shift across every point of <paramref name="localBox"/> and every cell.
+            </summary>
+        </member>
         <member name="T:GeometryHelper.Dxf.DxfReader.Reading">
             <summary>
             One reading of a file: the sections walked, the layers and the header taken, the entities made shapes.
@@ -105138,6 +105201,9 @@
             metres is 1E310 millimetres) leaves its entity out, counted as one with a number that is not finite.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfReader.Reading.Scaled(System.Double,System.Double)">
+            <summary>Scales a coordinate or size by <paramref name="scale"/>, throwing <see cref="T:GeometryHelper.Dxf.DxfReader.Reading.NotFinite"/> on overflow.</summary>
+        </member>
         <member name="T:GeometryHelper.Dxf.DxfReader.Reading.NotFinite">
             <summary>A number the scaling to millimetres took past the largest double.</summary>
         </member>
@@ -105416,6 +105482,15 @@
         <member name="M:GeometryHelper.Dxf.DxfReader.Reading.FastLine(System.Byte[],System.Int32,System.Int32,GeometryHelper.Tolerance,System.Object@)">
             <summary>A LINE: its two points, the segment of space between them.</summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfReader.Reading.FastLineBounds(System.Byte[],System.Int32,System.Int32,GeometryHelper.Geometry.GeoAabb3@,System.Boolean@)">
+            <summary>Conservative box of a LINE directly from its bytes, keeping zero-length lines so scaling up stays bounded.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfReader.Reading.FastPointBounds(System.Byte[],System.Int32,System.Int32,GeometryHelper.Geometry.GeoAabb3@,System.Boolean@)">
+            <summary>Conservative box of a POINT, RAY or XLINE directly from its bytes (its origin point).</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfReader.Reading.FastRoundBounds(System.Byte[],System.Int32,System.Int32,System.Boolean,GeometryHelper.Geometry.GeoAabb3@,System.Boolean@)">
+            <summary>Conservative box of a CIRCLE or ARC directly from its bytes.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfReader.Reading.FastCircle(System.Byte[],System.Int32,System.Int32,GeometryHelper.Tolerance,System.Object@)">
             <summary>A CIRCLE: its centre, radius and extrusion, the circle of space about that normal.</summary>
         </member>
@@ -105435,6 +105510,9 @@
             <see cref="M:GeometryHelper.Dxf.DxfReader.Reading.ReadLightweight(GeometryHelper.Dxf.DxfReader.Record)"/> makes it.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfReader.Reading.FastLightweightBounds(System.Byte[],System.Int32,System.Int32,GeometryHelper.Geometry.GeoAabb3@,System.Boolean@)">
+            <summary>Conservative box of a LWPOLYLINE (vertices and any bulge arcs) directly from its bytes.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfReader.Reading.FastText(System.Byte[],System.Int32,System.Int32,System.Boolean,GeometryHelper.Dxf.DxfReader.TextDecoding,System.Object@)">
             <summary>
             A TEXT or an MTEXT: where it stands, how tall, turned and wide, and its words, as <see cref="M:GeometryHelper.Dxf.DxfReader.Reading.ReadText(GeometryHelper.Dxf.DxfReader.Record)"/> reads it
@@ -105442,6 +105520,15 @@
             groups after it are checked for a number and no more. The words are made of the bytes as the file's decoding
             reads the text of a group, then taken through the reader's own functions.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfReader.Reading.FastTextBounds(System.Byte[],System.Int32,System.Int32,System.Boolean,GeometryHelper.Geometry.GeoAabb3@,System.Boolean@)">
+            <summary>Conservative box of a TEXT or MTEXT directly from its bytes, without decoding its words.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfReader.Reading.FastQuadBounds(System.Byte[],System.Int32,System.Int32,System.Boolean,GeometryHelper.Geometry.GeoAabb3@,System.Boolean@)">
+            <summary>Conservative box of a SOLID, TRACE (in OCS) or 3DFACE (in world coordinates) directly from its bytes.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfReader.Reading.FastEllipseBounds(System.Byte[],System.Int32,System.Int32,GeometryHelper.Geometry.GeoAabb3@,System.Boolean@)">
+            <summary>Conservative box of an ELLIPSE (whole or partial) directly from its bytes.</summary>
         </member>
         <member name="F:GeometryHelper.Dxf.DxfReader.Reading.MostScratch">
             <summary>The most vertices a thread keeps room for between two polylines: a polyline of more than that gives its room back.</summary>
@@ -105805,6 +105892,22 @@
             read the long way, which gives the shapes, or none, and the reasons.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfReader.IsReadEntityType(System.String)">
+            <summary>
+            Whether an entity type is one <see cref="T:GeometryHelper.Dxf.DxfReader"/> reads into shapes (other than an INSERT, which places its
+            block): any other type (HATCH, DIMENSION, ATTDEF, ATTRIB, VIEWPORT, REGION and the rest) produces no shapes when an
+            INSERT is placed.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfReader.TryFastBounds(System.Byte[],System.Int32,System.Int32,System.String,GeometryHelper.Geometry.GeoAabb3@,System.Boolean@)">
+            <summary>
+            A guaranteed conservative axis-aligned bounding box in the record's own coordinates, read straight from its bytes
+            without constructing shapes or decoding text strings, for <see cref="T:GeometryHelper.Dxf.DxfFile"/> to bound a block without placing it.
+            Includes degenerate curves (such as a zero-length LINE or tiny CIRCLE) so scaling an INSERT up cannot reveal geometry
+            outside the returned box. Returns <c>false</c> when the entity type is not handled by the fast path or any number or
+            group code cannot be read cleanly, in which case the caller falls back to reading the record the long way.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfReader.ShapesOf(GeometryHelper.Dxf.DxfReader.Record,GeometryHelper.Tolerance)">
             <summary>
             The shapes the reader makes of one entity of a file read on its own, for <see cref="T:GeometryHelper.Dxf.DxfFile"/>: as it reads an
@@ -105849,6 +105952,12 @@
         </member>
         <member name="P:GeometryHelper.Dxf.DxfReader.Placing.Failure">
             <summary>The first exception an entity of the block threw, which left it out; null where none did.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfReader.Placing.SkippedReadable">
+            <summary>
+            Whether anything other than an unread entity type (<see cref="F:GeometryHelper.Dxf.DxfReader.Reading.NotReadType"/>) was warned about or
+            skipped during placing (such as a degenerate shape, missing/cyclic block, budget limit, or failure).
+            </summary>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfReader.Placer">
             <summary>
