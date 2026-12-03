@@ -4,6 +4,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **CHANGED.** Moving, copying or otherwise editing one INSERT of a block (or a bound XREF) that holds dimensions draws only that INSERT again, not every other INSERT of the same block. A dimension that is edited still redraws every block that shows it. Measured on a drawing of 2.45 million display items with ten XREF INSERTs: the display patch after moving one XREF INSERT now takes 513 ms and 609 MB of allocation instead of 4 104 ms and 3 883 MB (second move 455 ms / 610 MB instead of 3 692 ms / 3 886 MB; undo patch 724 ms / 872 MB instead of 4 054 ms / 4 145 MB; redo patch 683 ms / 639 MB instead of 3 905 ms / 3 912 MB); the patched list equals a full REGEN item for item.
+
 - **CHANGED.** A PDF with hyperlinks (EXPORTPDF's Include hyperlinks, which is on by default, and PUBLISH) reads the address of each object once for the whole file instead of again on every page, and asks for it only after the object is found to lie inside the viewport's frame. For a layout whose viewport shows 1 000 000 lines, each page after the first now takes 99 ms and 53 MB of allocation in this step instead of 740 ms and 652 MB (the first page still reads every address that its viewport shows: 0.95 s and 0.8 GB); at 100 000 lines 11 ms and 5 MB instead of 47 ms and 66 MB. The PDF written is the same, byte for byte, apart from its creation date and file ID.
 
 - **CHANGED.** The boxes of a space (`CadSpatial.Bounds`, and the remote `bounds` request that `drawing.bounds()` of the Python package sends) are made in arrays of their own size, counted first, and not in lists that grow and are copied: a drawing of 500 000 entities allocates 19 MB per call, the table itself, instead of 38 MB, and takes 8.5 ms instead of 10.1 ms. The remote reply builds its list of numbers at its size (61 MB instead of 78 MB for 500 000 rows), and a page of rows (`skip` and `take`) is copied out directly. The rows and their order are the same.
@@ -21,6 +23,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 - **FIXED.** A C# source plugin whose `plugin.json` gives a name such as `..`, `.` or `...` is refused with `Plugin .. was not loaded: its name cannot be used as a cache folder.` before anything is built; it used to write its .dll and .pdb beside the plugin cache and delete the other files there.
 
 - **FIXED.** A folder in the trusted folders is trusted itself, not only what lies inside it, so loading that folder as a plugin no longer asks or is refused as untrusted.
+
+- **CHANGED.** Picking where two large objects overlap (external references, big blocks) is faster on the first pick after opening or editing a drawing: across two objects of 200 000 items each, from about 8.6 ms to about 2.6 ms. Which object is picked first is unchanged, with `SORTENTS` on and off.
 
 - **FIXED.** A PNG whose first chunk claims a length that, added to its offset, passes `int.MaxValue` (such as 2 147 483 627 bytes in a file of a few dozen bytes) no longer throws `IndexOutOfRangeException` (a crash dialog on the Image tab) from the size and resolution read: the walk through the chunks stops at a chunk that runs past the end of the file, and the size from the header is given.
 
