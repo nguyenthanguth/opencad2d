@@ -210,7 +210,11 @@ namespace OpenCAD2D
                         // The arc that leaves along the way the shape came and ends at the point; Ctrl held takes the other way.
                         if (arcs)
                         {
-                            sweep = SweepLeaving(c.Input.Control ? along * -1.0 : along, next - last);
+                            sweep = SweepLeaving(
+                                c.Session.Tolerance,
+                                c.Input.Control ? along * -1.0 : along,
+                                next - last
+                            );
                         }
                     }
                     else if (!arcs && c.Input.Is("Length"))
@@ -252,7 +256,7 @@ namespace OpenCAD2D
                     // line segment of no length is kept, as AutoCAD keeps it.
                     if (
                         span.Length <= c.Session.Tolerance.EqualPoint
-                        || (arcs && Math.Abs(sweep) <= c.Session.Tolerance.EqualAngleRad)
+                        || (arcs && (double.IsNaN(sweep) || Math.Abs(sweep) <= c.Session.Tolerance.EqualAngleRad))
                     )
                     {
                         if (arcs)

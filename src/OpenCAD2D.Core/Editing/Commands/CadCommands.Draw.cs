@@ -14,13 +14,61 @@ namespace OpenCAD2D
         {
             yield return CadPrompt.ForPoint("Specify first point");
 
-            if (!c.Input.IsPoint)
+            var points = new List<GeoPoint2>();
+            var made = new List<string>();
+
+            // The line from a point to the next, added and remembered for ARC and the next LINE to go on from; false where none was.
+            bool Draw(GeoPoint2 last, GeoPoint2 next)
+            {
+                string handle = AddedHandle(
+                    c.Apply(null, s => s.Append(c.Space, Current(c, new DxfLine(P3(last), P3(next)))))
+                );
+
+                if (handle == null)
+                {
+                    return false;
+                }
+
+                made.Add(handle);
+                points.Add(next);
+                RememberLast(c, next, next - last, false);
+                return true;
+            }
+
+            if (c.Input.IsPoint)
+            {
+                points.Add(c.Input.Point);
+            }
+            else if (c.Input.IsNone && c.Remembered("draw.last", 0.0) != 0.0)
+            {
+                // On from the end of the line, arc or polyline drawn last, as AutoCAD 2021 goes on: from a line with the next point
+                // asked; from an arc with the length of the line asked, which leaves along the way the arc ended.
+                var from = new GeoPoint2(c.Remembered("draw.last.x", 0.0), c.Remembered("draw.last.y", 0.0));
+                var way = new GeoVector2(c.Remembered("draw.last.dx", 1.0), c.Remembered("draw.last.dy", 0.0));
+                points.Add(from);
+                c.Session.LastPoint = from;
+
+                if (c.Remembered("draw.last.arc", 0.0) != 0.0)
+                {
+                    yield return CadPrompt.ForDistance("Length of line", from);
+
+                    if (c.Input.Kind != CadInputKind.Number)
+                    {
+                        yield break;
+                    }
+
+                    GeoPoint2 reached = from + way * c.Input.Number;
+
+                    if (Draw(from, reached))
+                    {
+                        c.Session.LastPoint = reached;
+                    }
+                }
+            }
+            else
             {
                 yield break;
             }
-
-            var points = new List<GeoPoint2> { c.Input.Point };
-            var made = new List<string>();
 
             while (true)
             {
@@ -30,17 +78,7 @@ namespace OpenCAD2D
 
                 if (c.Input.IsPoint)
                 {
-                    GeoPoint2 next = c.Input.Point;
-                    string handle = AddedHandle(
-                        c.Apply(null, s => s.Append(c.Space, Current(c, new DxfLine(P3(last), P3(next)))))
-                    );
-
-                    if (handle != null)
-                    {
-                        made.Add(handle);
-                        points.Add(next);
-                        RememberLast(c, next, next - last);
-                    }
+                    Draw(last, c.Input.Point);
                 }
                 else if (c.Input.Is("Undo"))
                 {
@@ -53,6 +91,20 @@ namespace OpenCAD2D
                     EraseAll(c, new[] { made[made.Count - 1] });
                     made.RemoveAt(made.Count - 1);
                     points.RemoveAt(points.Count - 1);
+
+                    // The vertex left last is the last point again, as AutoCAD 2021 measures @5,0 from it, and the line left last the
+                    // one the next LINE goes on from.
+                    c.Session.LastPoint = points[points.Count - 1];
+
+                    if (made.Count >= 1)
+                    {
+                        RememberLast(
+                            c,
+                            points[points.Count - 1],
+                            points[points.Count - 1] - points[points.Count - 2],
+                            false
+                        );
+                    }
                 }
                 else if (c.Input.Is("Close"))
                 {
@@ -63,7 +115,7 @@ namespace OpenCAD2D
                         != null
                     )
                     {
-                        RememberLast(c, first, first - last);
+                        RememberLast(c, first, first - last, false);
                     }
 
                     yield break;
@@ -125,18 +177,18 @@ namespace OpenCAD2D
                         out _
                     );
 
-                yield return CadPrompt
-                    .ForDistance("Specify radius of circle", touches[1].Pick, null, last > 0.0 ? Length(last) : null)
-                    .Previewing(
-                        CadPreview.MakingOne(
-                            c,
-                            input =>
-                                input.Number > 0.0 && Touching(input.Number, out GeoPoint2 at)
-                                    ? MakeCircle(c, at, input.Number)
-                                    : null,
-                            true
-                        )
+                // No base point: a point answered asks "Specify second point:" and the two are the radius apart, as AutoCAD 2021 asks
+                // it, and so there is no circle to preview at the cursor; a radius of nought or less is refused and asked again.
+                do
+                {
+                    yield return CadPrompt.ForDistance(
+                        "Specify radius of circle",
+                        null,
+                        null,
+                        last > 0.0 ? Length(last) : null
                     );
+                } while (NotPositive(c));
+
                 radius = c.Input.Kind == CadInputKind.Number ? c.Input.Number : last;
 
                 if (radius <= 0.0)
@@ -851,9 +903,15 @@ namespace OpenCAD2D
             yield break;
         }
 
-        private static IEnumerable<CadPrompt> MView(CadCommandContext c)
+        /// <summary>
+        /// MVIEW: the viewport of a corner and its opposite, Fit, an Object or a Polygonal, made in the layout shown; worked
+        /// through a viewport (MSPACE) it asks on the paper, as <see cref="OnThePaper"/> says. Refused on the Model tab.
+        /// </summary>
+        private static IEnumerable<CadPrompt> MView(CadCommandContext c) => OnThePaper(c, MViewOnPaper(c));
+
+        private static IEnumerable<CadPrompt> MViewOnPaper(CadCommandContext c)
         {
-            if (c.Space.IsModel)
+            if (c.Document.CurrentSpace.IsModel)
             {
                 c.Write("** Command not allowed in Model Tab **");
                 yield break;

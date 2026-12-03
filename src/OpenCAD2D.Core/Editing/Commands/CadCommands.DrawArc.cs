@@ -121,7 +121,8 @@ namespace OpenCAD2D
                                 RememberLast(
                                     c,
                                     last,
-                                    ccw ? new GeoVector2(-outward.Y, outward.X) : new GeoVector2(outward.Y, -outward.X)
+                                    ccw ? new GeoVector2(-outward.Y, outward.X) : new GeoVector2(outward.Y, -outward.X),
+                                    true
                                 );
                             }
 
@@ -609,15 +610,16 @@ namespace OpenCAD2D
                     sweep >= 0.0
                         ? new GeoVector2(-Math.Sin(at), Math.Cos(at))
                         : new GeoVector2(Math.Sin(at), -Math.Cos(at));
-                RememberLast(c, point, way);
+                RememberLast(c, point, way, true);
             }
         }
 
         /// <summary>
         /// Keeps the end of the line, arc or polyline segment drawn last and the way it left it, which ARC goes on from at Enter
-        /// and the first arc segment of PLINE starts along, as AutoCAD 2021 starts it.
+        /// and the first arc segment of PLINE starts along, as AutoCAD 2021 starts it; and whether it was an arc, after which LINE
+        /// asks the length of the line it goes on with along it.
         /// </summary>
-        private static void RememberLast(CadCommandContext c, GeoPoint2 end, GeoVector2 way)
+        private static void RememberLast(CadCommandContext c, GeoPoint2 end, GeoVector2 way, bool arc)
         {
             double length = way.Length;
 
@@ -631,6 +633,7 @@ namespace OpenCAD2D
             c.Remember("draw.last.y", end.Y);
             c.Remember("draw.last.dx", way.X / length);
             c.Remember("draw.last.dy", way.Y / length);
+            c.Remember("draw.last.arc", arc ? 1.0 : 0.0);
         }
     }
 }

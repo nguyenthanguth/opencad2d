@@ -1,0 +1,102 @@
+using System.Linq;
+using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
+using Xunit;
+using static OpenCAD2D.UnitTest.EditingDrawings;
+
+namespace OpenCAD2D.UnitTest
+{
+    /// <summary>
+    /// CIRCLE Ttr touches the sides of a polyline as it touches lines (a circle of radius 5 in the corner of a RECTANG 50 by
+    /// 30 has its centre at 5, 5); the radius prompt has no base point, so a point there asks "Specify second point:" and the
+    /// distance between the two is the radius; a radius of nought or less says "Value must be positive and nonzero." and asks
+    /// again (finding CMD-20, accoreconsole probes v3_ttr and ttr0).
+    /// </summary>
+    public class CircleTtrPolylineAndRadiusTests
+    {
+        private static CadCommandSession TouchingTwoSidesOfARectangle(CadDocument document)
+        {
+            CadCommandSession session = Session(document);
+            Run(session, "RECTANG", P(0, 0), P(50, 30));
+            return Run(session, "CIRCLE", "T", P(25, 0), P(0, 15));
+        }
+
+        [Fact]
+        public void Ttr_TouchesTwoSidesOfARectangle()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = TouchingTwoSidesOfARectangle(document);
+            Assert.StartsWith("Specify radius of circle", session.PromptText);
+
+            Run(session, "5");
+
+            DxfCircle circle = All<DxfCircle>(document.ModelSpace).Single();
+            Near(new GeoPoint3(5, 5, 0), circle.Center, 1E-9);
+            Assert.Equal(5.0, circle.Radius, 9);
+        }
+
+        [Fact]
+        public void Ttr_TouchesAnArcSegmentOfAPolyline_AndALine()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+
+            // A half circle of radius 10 about the origin, over the top, and a line 20 above its top.
+            Run(session, "PLINE", P(10, 0), "A", "CE", P(0, 0), P(-10, 0), Enter);
+            Run(session, "LINE", P(-20, 20), P(30, 20), Enter);
+            Run(session, "CIRCLE", "T", P(0, 10), P(0, 20), "5");
+
+            DxfCircle circle = All<DxfCircle>(document.ModelSpace).Single();
+            Near(new GeoPoint3(0, 15, 0), circle.Center, 1E-6);
+            Assert.Equal(5.0, circle.Radius, 6);
+        }
+
+        [Fact]
+        public void Ttr_APointAtTheRadiusPrompt_AsksTheSecondPoint_AndTheDistanceIsTheRadius()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = TouchingTwoSidesOfARectangle(document);
+
+            Run(session, P(10, 10));
+            Assert.Equal("Specify second point:", session.PromptText);
+            Run(session, P(13, 14));
+
+            // The two points are 5 apart, wherever the second tangent was picked.
+            DxfCircle circle = All<DxfCircle>(document.ModelSpace).Single();
+            Assert.Equal(5.0, circle.Radius, 9);
+            Near(new GeoPoint3(5, 5, 0), circle.Center, 1E-9);
+        }
+
+        [Fact]
+        public void Ttr_ARadiusOfNoughtOrLess_SaysSo_AndAsksTheRadiusAgain()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = TouchingTwoSidesOfARectangle(document);
+
+            Run(session, "0");
+            Assert.Equal("Value must be positive and nonzero.", session.History.Last());
+            Assert.True(session.IsRunning);
+            Assert.StartsWith("Specify radius of circle", session.PromptText);
+
+            Run(session, "-3");
+            Assert.Equal("Value must be positive and nonzero.", session.History.Last());
+            Assert.True(session.IsRunning);
+
+            Run(session, "5");
+            Assert.Equal(5.0, All<DxfCircle>(document.ModelSpace).Single().Radius, 9);
+        }
+
+        [Fact]
+        public void Ttr_OnTwoLines_StillGivesTheCircleInTheirCorner()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Run(session, "LINE", P(0, 0), P(100, 0), Enter, "LINE", P(0, 0), P(0, 100), Enter);
+
+            Run(session, "CIRCLE", "T", P(30, 0), P(0, 30), "15");
+
+            DxfCircle circle = All<DxfCircle>(document.ModelSpace).Single();
+            Near(new GeoPoint3(15, 15, 0), circle.Center, 1E-9);
+        }
+    }
+}

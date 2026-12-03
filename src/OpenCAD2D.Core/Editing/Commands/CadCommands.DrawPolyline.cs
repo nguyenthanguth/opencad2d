@@ -39,6 +39,9 @@ namespace OpenCAD2D
             string handle = null;
             bool arcs = false;
 
+            // Whether the segment that ends at each vertex is an arc, which LINE goes on from asking a length.
+            var arcEnds = new List<bool> { false };
+
             // The bulge of the arc segment drawn last, which AutoCAD 2021 leaves on the polyline's last vertex too until Line,
             // Undo or a line segment takes it off: a polyline ended in arc mode keeps it there.
             double trailing = 0.0;
@@ -89,7 +92,13 @@ namespace OpenCAD2D
                         .BreakingBeforeKeywords()
                         .Previewing(
                             CadPreview.MakingOne(c, input =>
-                                PlineSegment(c, last, input.Point, SweepLeaving(along, input.Point - last), drawn)
+                                PlineSegment(
+                                    c,
+                                    last,
+                                    input.Point,
+                                    SweepLeaving(c.Session.Tolerance, along, input.Point - last),
+                                    drawn
+                                )
                             )
                         );
                 }
@@ -169,12 +178,21 @@ namespace OpenCAD2D
 
                     points.RemoveAt(points.Count - 1);
                     tangents.RemoveAt(tangents.Count - 1);
+                    arcEnds.RemoveAt(arcEnds.Count - 1);
                     trailing = 0.0;
 
-                    // The segment left last is the one drawn last, as AutoCAD 2021 goes on from it.
+                    // The vertex left last is the last point again, as AutoCAD 2021 measures @5,0 from it, and the segment left last
+                    // is the one drawn last, as it goes on from it.
+                    c.Session.LastPoint = points[points.Count - 1];
+
                     if (points.Count >= 2)
                     {
-                        RememberLast(c, points[points.Count - 1], tangents[tangents.Count - 1]);
+                        RememberLast(
+                            c,
+                            points[points.Count - 1],
+                            tangents[tangents.Count - 1],
+                            arcEnds[arcEnds.Count - 1]
+                        );
                     }
 
                     continue;
@@ -192,7 +210,7 @@ namespace OpenCAD2D
                     // the angle between that way and the chord. Ctrl held takes it leaving the other way.
                     if (arcs)
                     {
-                        sweep = SweepLeaving(c.Input.Control ? along * -1.0 : along, next - last);
+                        sweep = SweepLeaving(c.Session.Tolerance, c.Input.Control ? along * -1.0 : along, next - last);
                     }
                 }
                 else if (!arcs && c.Input.Is("Length"))
@@ -241,6 +259,11 @@ namespace OpenCAD2D
                 if (span.Length <= c.Session.Tolerance.EqualPoint)
                 {
                     c.Write("Invalid point: a segment needs two points apart.");
+                    continue;
+                }
+
+                if (arcs && NoArc(c, sweep))
+                {
                     continue;
                 }
 
@@ -295,7 +318,7 @@ namespace OpenCAD2D
 
                 widths[0] = w1;
                 trailing = bulge;
-                RememberLast(c, next, leaving);
+                RememberLast(c, next, leaving, arcs);
 
                 if (close)
                 {
@@ -304,6 +327,7 @@ namespace OpenCAD2D
 
                 points.Add(next);
                 tangents.Add(leaving);
+                arcEnds.Add(arcs);
             }
         }
 
@@ -360,9 +384,30 @@ namespace OpenCAD2D
             s.Record(new CadEditRecord(CadEditRecordKind.Added, handle) { Space = space });
         }
 
-        /// <summary>The sweep of the arc that leaves a point a way and ends along a chord from it: twice the angle between the two.</summary>
-        private static double SweepLeaving(GeoVector2 way, GeoVector2 chord) =>
-            2.0 * Math.Atan2(way.X * chord.Y - way.Y * chord.X, way.X * chord.X + way.Y * chord.Y);
+        /// <summary>
+        /// The sweep of the arc that leaves a point a way and ends along a chord from it: twice the angle between the two. NaN
+        /// where the chord runs straight back along the way, within the point tolerance across it (a way along +X and a chord
+        /// from 0, 0 to -10, 0), which no arc leaves by: its sweep would be a whole turn of an endless radius.
+        /// </summary>
+        private static double SweepLeaving(Tolerance tolerance, GeoVector2 way, GeoVector2 chord)
+        {
+            double turn = Math.Atan2(way.X * chord.Y - way.Y * chord.X, Dot(way, chord));
+            return Dot(way, chord) < 0.0 && Math.Abs(Math.Sin(turn)) * chord.Length <= tolerance.EqualPoint
+                ? double.NaN
+                : 2.0 * turn;
+        }
+
+        /// <summary>Says "*Invalid*", as AutoCAD 2021 does of an arc segment that has no sweep (<see cref="SweepLeaving"/>), and gives true.</summary>
+        private static bool NoArc(CadCommandContext c, double sweep)
+        {
+            if (!double.IsNaN(sweep))
+            {
+                return false;
+            }
+
+            c.Write("*Invalid*");
+            return true;
+        }
 
         /// <summary>Gives a vertex the widths of the segment leaving it, writing only those that change.</summary>
         private static void SetWidths(DxfPolyline polyline, int index, double start, double end)
@@ -625,19 +670,24 @@ namespace OpenCAD2D
 
                     double angle = c.Session.Ucs.AngleToWorld(c.Input.Number);
                     var way = new GeoVector2(Math.Cos(angle), Math.Sin(angle));
-                    double Turned(GeoPoint2 end) =>
-                        Math.Atan2(way.X * (end - from).Y - way.Y * (end - from).X, Dot(way, end - from));
                     yield return CadPrompt
                         .ForPoint("Specify endpoint of the arc" + HoldCtrl, from)
-                        .Previewing(Shown(input => input.Point, input => 2.0 * Turned(input.Point)));
+                        .Previewing(
+                            Shown(input => input.Point, input => SweepLeaving(tolerance, way, input.Point - from))
+                        );
 
                     if (!c.Input.IsPoint)
                     {
                         yield break;
                     }
 
-                    double turn = Turned(c.Input.Point);
-                    Finish(result, c.Input.Point, c.Input.Control ? -2.0 * turn : 2.0 * turn);
+                    double turned = SweepLeaving(tolerance, way, c.Input.Point - from);
+
+                    if (!NoArc(c, turned))
+                    {
+                        Finish(result, c.Input.Point, c.Input.Control ? -turned : turned);
+                    }
+
                     yield break;
                 }
 

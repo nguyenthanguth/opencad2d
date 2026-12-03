@@ -113,10 +113,15 @@ namespace OpenCAD2D
         /// Length and Undo, Enter or Close ending it, and makes a closed polyline on the current layer; Delete, taken for a
         /// viewport that is clipped, erases the boundary and leaves the frame. One undo step.
         /// </summary>
-        private static IEnumerable<CadPrompt> ViewportClip(CadCommandContext c)
+        private static IEnumerable<CadPrompt> ViewportClip(CadCommandContext c) => OnThePaper(c, ClipViewport(c));
+
+        /// <summary>
+        /// The prompts of a command that works on the paper of a layout: worked through a viewport (MSPACE), AutoCAD says
+        /// "Switching to Paper space.", asks on the paper, and goes back into the viewport where it ends, however it ends, saying
+        /// "Switching to Model space.". VPCLIP, MVIEW, VPORTS and -VPORTS work so.
+        /// </summary>
+        private static IEnumerable<CadPrompt> OnThePaper(CadCommandContext c, IEnumerable<CadPrompt> prompts)
         {
-            // Worked through a viewport (MSPACE), AutoCAD says "Switching to Paper space.", asks on the paper, and goes back into
-            // the viewport where it ends, however it ends.
             string back = c.Document.ActiveViewport?.Handle;
 
             if (back != null)
@@ -127,7 +132,7 @@ namespace OpenCAD2D
 
             try
             {
-                foreach (CadPrompt prompt in ClipViewport(c))
+                foreach (CadPrompt prompt in prompts)
                 {
                     yield return prompt;
                 }
@@ -169,6 +174,13 @@ namespace OpenCAD2D
                 if (viewport == null)
                 {
                     c.Write("Object selected was not a viewport.");
+                }
+                else if (CadLayerEditor.IsLocked(c.Database, viewport.Layer))
+                {
+                    // AutoCAD 2021 refuses it with these two lines and asks the viewport again.
+                    c.Write("The object is on a locked layer.");
+                    c.Write("No object found.");
+                    viewport = null;
                 }
             }
 
@@ -334,7 +346,9 @@ namespace OpenCAD2D
                                 : new[] { "Angle", "CEnter", "Direction", "Line", "Radius", "Second pt", "Undo" }
                         )
                         .Previewing(
-                            CadPreview.MakingOne(c, input => Band(input.Point, SweepLeaving(along, input.Point - last)))
+                            CadPreview.MakingOne(c, input =>
+                                Band(input.Point, SweepLeaving(c.Session.Tolerance, along, input.Point - last))
+                            )
                         );
                 }
                 else
@@ -375,6 +389,9 @@ namespace OpenCAD2D
                     bulges.RemoveAt(bulges.Count - 1);
                     tangents.RemoveAt(tangents.Count - 1);
                     bulges[bulges.Count - 1] = 0.0;
+
+                    // The vertex left last is the last point again, as AutoCAD 2021 measures @5,0 from it.
+                    c.Session.LastPoint = points[points.Count - 1];
                     continue;
                 }
 
@@ -388,7 +405,7 @@ namespace OpenCAD2D
 
                     if (arcs)
                     {
-                        sweep = SweepLeaving(c.Input.Control ? along * -1.0 : along, next - last);
+                        sweep = SweepLeaving(c.Session.Tolerance, c.Input.Control ? along * -1.0 : along, next - last);
                     }
                 }
                 else if (!arcs && c.Input.Is("Length"))
@@ -439,6 +456,11 @@ namespace OpenCAD2D
                 if (span.Length <= c.Session.Tolerance.EqualPoint)
                 {
                     c.Write("Invalid point: a segment needs two points apart.");
+                    continue;
+                }
+
+                if (arcs && NoArc(c, sweep))
+                {
                     continue;
                 }
 

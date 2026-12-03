@@ -89,12 +89,28 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>The line, arc or circle of the plan nearest a point within the pick aperture; null where there is none.</summary>
+        /// <summary>
+        /// The line, arc or circle of the plan nearest a point within the pick aperture; null where there is none. The side of a
+        /// polyline of the plan is the line or arc it breaks into there (a RECTANG's four sides are four lines), the one nearest
+        /// the point, the first where two are as near.
+        /// </summary>
         private static DxfEntity TouchedAt(CadCommandContext c, GeoPoint2 at)
         {
             foreach (string handle in c.Document.GetPickIndex(c.Space).Pick(at.X, at.Y, c.Session.PickAperture))
             {
                 DxfEntity entity = c.Document.FindEntity(handle);
+
+                if (entity is DxfPolyline polyline && Flat(polyline))
+                {
+                    DxfEntity side = NearestSide(polyline, at);
+
+                    if (side != null)
+                    {
+                        return side;
+                    }
+
+                    continue;
+                }
 
                 if (
                     entity is DxfLine line
@@ -111,6 +127,34 @@ namespace OpenCAD2D
             }
 
             return null;
+        }
+
+        /// <summary>The line or arc of the pieces a polyline breaks into that lies nearest a point, the first of two as near; null where it has none.</summary>
+        private static DxfEntity NearestSide(DxfPolyline polyline, GeoPoint2 at)
+        {
+            DxfEntity nearest = null;
+            double best = double.PositiveInfinity;
+
+            foreach (DxfEntity piece in polyline.Explode())
+            {
+                if (!(piece is DxfLine || piece is DxfArc))
+                {
+                    continue;
+                }
+
+                GeoPoint3 foot = piece is DxfLine line
+                    ? line.GetClosestPointTo(P3(at), false)
+                    : ((DxfArc)piece).GetClosestPointTo(P3(at), false);
+                double distance = (foot - P3(at)).Length;
+
+                if (distance < best)
+                {
+                    best = distance;
+                    nearest = piece;
+                }
+            }
+
+            return nearest;
         }
 
         /// <summary>

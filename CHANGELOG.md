@@ -4,6 +4,18 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** PLINE (and the Polygonal of VPCLIP and MVIEW, and the draW boundary of HATCH): an arc segment whose end lies straight back along the way the polyline came (Close to a start behind the last vertex, a point there, or Direction pointing along the chord) now says `*Invalid*` and asks the end again, as AutoCAD 2021 does; it wrote a bulge of 1.6E16, an arc of 360 degrees of a radius of 8E16 mm, which broke the extents, the display and the DXF. A point off the way by less than the point tolerance counts as on it; one 1 mm off over 20 mm is still an arc.
+
+- **FIXED.** LINE, PLINE and the Polygonal of VPCLIP and MVIEW: U now puts the last point back at the vertex left, so `@5,0` after `0,0`, `10,0`, `10,20`, U goes to (15, 0), not (15, 20). Enter at LINE's first point goes on from the end of the line, arc or polyline segment drawn last, asking `Length of line:` after an arc (a point typed there is a distance from the end) and leaving along the way the arc ended; it used to end the command. After U the next LINE goes on from the line left last, not from the one taken back.
+
+- **FIXED.** MVIEW, VPORTS and -VPORTS worked through a viewport (MSPACE) test the layout, not the model space they work in: they write `Switching to Paper space.`, ask MVIEW's prompt on the paper and write `Switching to Model space.` into the same viewport where they end, as AutoCAD 2021 does; MVIEW refused with `** Command not allowed in Model Tab **` there, and VPORTS and -VPORTS asked the tiled-viewport options of the Model tab on a layout.
+
+- **FIXED.** VPCLIP of a viewport on a locked layer says `The object is on a locked layer.` and `No object found.` and asks `Select viewport to clip:` again, as AutoCAD 2021 does; it clipped it, or deleted its clip.
+
+- **FIXED.** CIRCLE Ttr touches the sides of a polyline (the four sides of a RECTANG, the line and arc segments of a PLINE) as it touches lines and arcs: in the corner of a RECTANG 50 by 30 it makes the circle of radius 5 about (5, 5). Its radius prompt has no base point, as AutoCAD 2021's: a point typed or picked there asks `Specify second point:` and the distance between the two is the radius, and a radius of nought or less says `Value must be positive and nonzero.` and asks again, where it ended the command.
+
+- **CHANGED.** CIRCLE Ttr no longer previews the circle at the cursor at its radius prompt: with no base point, as AutoCAD 2021's, a point there starts the two points of the radius instead of giving it.
+
 - **FIXED.** MCP: `add_*` tools (`add_line`, `add_circle`, `add_polyline`, `add_arc`, `add_text`, `add_mtext`, `add_hatch`, `add_insert`, the five `add_*_dim` tools, `add_rectangle`, `add_polygon`, `add_ellipse`, `add_spline`, `add_point`, `add_donut`, `add_xline`, `add_ray`, `add_leader`, `add_attribute_definition`, and `hatchFromHandles` when attached to an app) now draw on the drawing's current layer (`CLAYER`, set by `set_current_layer` or `set_variable`) when `layer` is left out, instead of always landing on layer `"0"`. Explicit `layer` arguments (including explicit `"0"` while another layer is current) are preserved, and colour and linetype remain `BYLAYER` when left out as the tool descriptions promise.
 
 - **CHANGED.** Core / Remote: `CadMake.Run(document, "hatchFromHandles", args)` (and the Remote `make` kind `hatchFromHandles`) with no `layer` now places the hatch on the drawing's current layer (`CLAYER`) for any caller, where it previously used `"0"`.
