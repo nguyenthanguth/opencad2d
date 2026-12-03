@@ -238,17 +238,7 @@ namespace OpenCAD2D.Wpf
         /// changed since it was made (the drawing, the view, its size or what is drawn highlighted), so that panning or zooming
         /// the current tile, which changes none of them, makes none.
         /// </summary>
-        public void Refresh()
-        {
-            CadTiledViewports tiles = _model?.ModelTiles;
-
-            if (tiles == null || !tiles.IsTiled)
-            {
-                ClearPictures();
-            }
-
-            InvalidateVisual();
-        }
+        public void Refresh() => InvalidateVisual();
 
         /// <summary>
         /// Draws the tiles again where a tile shows something other than its picture does: the drawing, its view or the highlight
@@ -262,11 +252,6 @@ namespace OpenCAD2D.Wpf
 
             if (tiles == null || !tiles.IsTiled || ActualWidth <= 0 || ActualHeight <= 0)
             {
-                if (tiles == null || !tiles.IsTiled)
-                {
-                    ClearPictures();
-                }
-
                 return;
             }
 
@@ -376,11 +361,6 @@ namespace OpenCAD2D.Wpf
 
             if (tiles == null || !tiles.IsTiled || ActualWidth <= 0 || ActualHeight <= 0)
             {
-                if (tiles == null || !tiles.IsTiled)
-                {
-                    ClearPictures();
-                }
-
                 return;
             }
 

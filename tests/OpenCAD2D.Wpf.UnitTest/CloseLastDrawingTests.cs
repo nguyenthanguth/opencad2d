@@ -227,6 +227,9 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.NotNull(item.Picture);
 
             Assert.True(model.CloseDocument());
+
+            // ToolPalettesWindow.OnMainChanged calls Model.Reload() whenever MainViewModel.Document changes.
+            palettes.Reload();
             return weak;
         }
 
