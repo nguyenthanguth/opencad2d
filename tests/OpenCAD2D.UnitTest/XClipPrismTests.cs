@@ -23,7 +23,6 @@ namespace OpenCAD2D.UnitTest
         );
 
         /// <summary>The block GHP the caller fills, its origin as given (the world's by default), inserted at the origin and clipped to the rectangle (-50, -40) to (250, 40) of the tilted system.</summary>
-        /// <summary>The block GHP the caller fills, inserted at the origin and clipped to the rectangle (-50, -40) to (250, 40) of the tilted system.</summary>
         private static CadDocument Clipped(
             Action<DxfBlockTableRecord> fill,
             out string handle,
