@@ -1589,6 +1589,12 @@ namespace OpenCAD2D
 
             /// <summary>Per-entity cached conservative local 2D box, allocated alongside <see cref="EntityBoundsState"/>.</summary>
             public DisplayBox[] EntityBounds;
+
+            /// <summary>
+            /// Handles of anonymous blocks referenced directly or nested inside this block (including itself if anonymous),
+            /// populated alongside bounded whole-block bounds so culling this block still records its nested reads; null for none.
+            /// </summary>
+            public string[] AnonymousReads;
         }
 
         private sealed class LayerState
@@ -2650,17 +2656,7 @@ namespace OpenCAD2D
                             && ShouldCullBlock(block, placed.Then(frame.Matrix), activeClip)
                         )
                         {
-                            if (IsAnonymous(block))
-                            {
-                                if (frame.Depth == 0 && _building != null)
-                                {
-                                    Read(block.Handle, own: true);
-                                }
-                                else
-                                {
-                                    RecordNestedRead(block.Handle);
-                                }
-                            }
+                            RecordBlockAnonymousReads(block, own: frame.Depth == 0);
                         }
                         else
                         {

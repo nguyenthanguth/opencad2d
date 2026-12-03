@@ -585,5 +585,87 @@ namespace OpenCAD2D.UnitTest
                 Assert.Contains("LINE1", keptText.Text);
             }
         }
+
+        [Fact]
+        public void MovingTopLevelOwnerOfAnonymousBlockNestedInCulledBlock_RedrawsClippedInsertIntoView()
+        {
+            var database = new DxfDatabase("AC1027");
+            database.XclipFrame = 0;
+            DxfBlockTableRecord picture = DisplayPatchTests.AddDimensionPicture(database);
+            DxfRotatedDimension dimension = DisplayPatchTests.NewRotatedDimension(picture);
+            database.ModelSpace.AppendEntity(dimension);
+
+            // INNER references the anonymous *D picture; OUTER inserts INNER and is clipped to x=100..200,
+            // so INNER (at x=0..20) is culled whole on the initial display build.
+            var inner = new DxfBlockTableRecord { Name = "INNER_ANON" };
+            database.BlockTable.Add(inner);
+            inner.AppendEntity(new DxfBlockReference(new GeoPoint3(0, 0, 0), picture));
+
+            var outer = new DxfBlockTableRecord { Name = "OUTER_ANON" };
+            database.BlockTable.Add(outer);
+            outer.AppendEntity(new DxfBlockReference(new GeoPoint3(0, 0, 0), inner));
+
+            var outerInsert = new DxfBlockReference(new GeoPoint3(0, 0, 0), outer);
+            database.ModelSpace.AppendEntity(outerInsert);
+            outerInsert.ClipTo(new[] { new GeoPoint2(100, -10), new GeoPoint2(200, 30) }, GeoTransform3.Identity);
+
+            // Mark the dimension's picture as owned (flag 32) without group 12/22/32, as AutoCAD writes it.
+            string[] lines = database.ToText().Replace("\r\n", "\n").Split('\n');
+            bool inDim = false;
+            var rewritten = new List<string>(lines.Length);
+
+            for (int i = 0; i + 1 < lines.Length; i += 2)
+            {
+                string code = lines[i].Trim();
+                string value = lines[i + 1].Trim();
+
+                if (code == "0")
+                {
+                    inDim = value == "DIMENSION";
+                }
+
+                if (inDim && code == "70")
+                {
+                    rewritten.Add(lines[i]);
+                    rewritten.Add(
+                        (int.Parse(value, System.Globalization.CultureInfo.InvariantCulture) | 32).ToString(
+                            System.Globalization.CultureInfo.InvariantCulture
+                        )
+                    );
+                    continue;
+                }
+
+                if (inDim && (code == "12" || code == "22" || code == "32"))
+                {
+                    continue;
+                }
+
+                rewritten.Add(lines[i]);
+                rewritten.Add(lines[i + 1]);
+            }
+
+            DxfDatabase parsed = DxfDatabase.Parse(string.Join("\n", rewritten));
+            string dimHandle = parsed.ModelSpace.OfType<DxfRotatedDimension>().Single().Handle;
+            string insertHandle = parsed.ModelSpace.OfType<DxfBlockReference>().Single().Handle;
+            CadDocument document = CadDocument.From(parsed, "culled-anon.dxf");
+
+            DisplayList2 before = document.GetDisplay(document.ModelSpace);
+            Assert.DoesNotContain(before.Items, i => i.Handle == insertHandle);
+
+            // Move the top-level dimension by +150 along X so its *D picture enters OUTER's clip (100..200).
+            Assert.True(
+                document
+                    .ApplyEdit("MOVE", new[] { new CadEditRecord(CadEditRecordKind.Transformed, dimHandle) }, s =>
+                        s.Document.FindEntity(dimHandle)
+                            .TransformBy(GeoTransform3.Translation(new GeoVector3(150, 0, 0)))
+                    )
+                    .Succeeded
+            );
+
+            DisplayList2 patched = document.GetDisplay(document.ModelSpace);
+            List<DisplayItem2> patchedItems = patched.Items.Where(i => i.Handle == insertHandle).ToList();
+            Assert.Equal(3, patchedItems.Count);
+            Assert.All(patchedItems, i => Assert.InRange(i.Bounds.MinX, 149.0, 171.0));
+        }
     }
 }

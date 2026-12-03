@@ -160,7 +160,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                     .ToList();
                 IReadOnlyList<double[]> paths = Ghost(document, new[] { handle });
 
-                Assert.Equal(4, items.Count);
+                Assert.Equal(3, items.Count);
                 Assert.Equal(items.Count(i => i.BlockClip == null || i.BlockClip.Meets(i.Bounds)), paths.Count);
                 Assert.Equal(3, paths.Count);
                 Assert.Equal(new[] { 0.0, 0.0, 10.0, 0.0 }, paths[0]);

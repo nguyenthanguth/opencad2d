@@ -155,7 +155,7 @@ namespace OpenCAD2D.UnitTest
             var database = new DxfDatabase("AC1027");
             var block = new DxfBlockTableRecord { Name = "GHS" };
             database.BlockTable.Add(block);
-            block.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(100, 0, 0)));
+            block.AppendEntity(new DxfLine(new GeoPoint3(0, 30, 0), new GeoPoint3(100, 30, 0)));
             var insert = new DxfBlockReference(new GeoPoint3(0, 0, 40), block);
             database.ModelSpace.AppendEntity(insert);
             insert.ClipTo(

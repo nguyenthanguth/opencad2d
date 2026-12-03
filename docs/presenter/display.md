@@ -703,8 +703,13 @@ region rather than owning one each. During a build, `DisplayBuilder` also caches
 local 2D box (cleared with the per-build caches) so nested blocks, MINSERT cells and entities whose transformed world box
 does not meet the active clip are skipped before drawing: on a 7.9 MB drawing of ten clipped XREF sheets, kept items drop
 from 2 451 117 to 270 241, first `GetDisplay` drops from 5 661 ms / 4 130 MB allocated (+1 120 MB heap) to 3 302 ms /
-856 MB (+186 MB heap), `REGEN` `GetDisplay` drops from 3 638 ms to 787 ms, and `GetPickIndex` drops from 150 ms to 20 ms,
-with identical rendered pixels. The box of the display list is the box of what is shown, and the canvas, a
+856 MB (+186 MB heap), `REGEN` `GetDisplay` drops from 3 638 ms to 787 ms, and `GetPickIndex` drops from 150 ms to 20 ms.
+Rendered pixels are identical for rectangular clips; concave or inverted clips can differ by a single boundary pixel because
+items wholly outside the clip ring no longer leak antialiasing across the edge. Because wholly clipped-away items are not
+kept, picks within a pickbox of a cut edge and object snaps whose aperture overlaps the clip box no longer reach hidden
+geometry outside the boundary (on that drawing, snapping near clipped XREF item `16164F` no longer returns the hidden
+endpoint `(26887409.79, -4422652.42)` outside its clip box starting at `x = 26887517.52`, returning the visible endpoint
+`(26887944.61, -4422456.76)` instead). The box of the display list is the box of what is shown, and the canvas, a
 plot and the images written clip every item to its region, an item too small to see (under half a pixel, drawn as one dot) as
 the others: its dot is left out where its middle is outside the region, and an item whose region's box lies off the view is not
 visited. A highlight (a hover or a selection laid over the scene) follows the same rule: it visits only the items whose part inside the clip is in the view, and draws one under half a pixel as one pixel of the highlight's colour (a wipeout or a text that small draws nothing). The canvas, the highlight and its threads put a block's clip on once for each run of consecutive items that share it, drawing the same pixels as a clip put on item by item. The boundary is read from the block's own coordinates, the origin of the block included, as AutoCAD 2021 keeps it: a

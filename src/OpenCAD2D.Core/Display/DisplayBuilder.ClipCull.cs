@@ -34,6 +34,7 @@ namespace OpenCAD2D
 
             if (state == BoundsEmpty)
             {
+                NoteCulledAnonymousRead(content.Entities[index]);
                 return true;
             }
 
@@ -83,50 +84,58 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Preserves depth &gt; 0 anonymous block read tracking when a nested dimension or table is culled, so edits
-        /// to a top-level entity sharing that anonymous block still redraw this run.
+        /// Preserves depth &gt; 0 anonymous block read tracking when a nested block, dimension or table is culled, so edits
+        /// to a top-level entity sharing that anonymous block still redraw this run. Only records in the host builder
+        /// (<see cref="_building"/> != null), matching <see cref="DrawBlock"/> so XREF-database handles never leak into host runs.
         /// </summary>
         private void NoteCulledAnonymousRead(DxfEntity entity)
         {
-            if (entity is DxfDimension dimension)
+            if (_building == null || entity == null)
             {
-                DxfBlockTableRecord picture = dimension.DimBlock;
+                return;
+            }
 
-                if (picture != null && IsAnonymous(picture))
-                {
-                    RecordNestedRead(picture.Handle);
-                }
+            if (entity is DxfBlockReference reference)
+            {
+                bool read = reference.TryReadForDisplay(out DxfBlockReference.DisplayRead placing);
+                RecordBlockAnonymousReads(read ? placing.Block : reference.BlockTableRecord, own: false);
+            }
+            else if (entity is DxfDimension dimension)
+            {
+                RecordBlockAnonymousReads(dimension.DimBlock, own: false);
             }
             else if (entity is DxfTable table)
             {
-                DxfBlockTableRecord picture = table.BlockTableRecord;
-
-                if (picture != null && IsAnonymous(picture))
-                {
-                    RecordNestedRead(picture.Handle);
-                }
+                RecordBlockAnonymousReads(table.BlockTableRecord, own: false);
             }
         }
 
-        private void RecordNestedRead(string blockHandle)
+        private void RecordBlockAnonymousReads(DxfBlockTableRecord block, bool own)
         {
-            if (_building != null)
+            if (_building == null || block == null)
             {
-                Read(blockHandle, own: false);
+                return;
             }
-            else if (_host != null)
+
+            BlockContent content = ContentOf(block);
+            string[] reads = content?.AnonymousReads;
+
+            if (reads == null)
             {
-                DisplayBuilder root = _host;
-
-                while (root._host != null)
+                if (content?.IsAnonymous ?? IsAnonymous(block))
                 {
-                    root = root._host;
+                    Read(block.Handle, own: own);
                 }
 
-                if (root._building != null)
-                {
-                    root.Read(blockHandle, own: false);
-                }
+                return;
+            }
+
+            string selfHandle = own ? block.Handle : null;
+
+            for (int i = 0; i < reads.Length; i++)
+            {
+                string h = reads[i];
+                Read(h, own: selfHandle != null && string.Equals(h, selfHandle, StringComparison.OrdinalIgnoreCase));
             }
         }
 
@@ -159,6 +168,12 @@ namespace OpenCAD2D
             IReadOnlyList<DxfEntity> entities = content.Entities;
             DisplayBox union = DisplayBox.Empty;
             bool hasText = false;
+            List<string> anonymousReads = null;
+
+            if (content.IsAnonymous)
+            {
+                AddAnonymousRead(ref anonymousReads, block.Handle);
+            }
 
             for (int i = 0; i < entities.Count; i++)
             {
@@ -168,6 +183,8 @@ namespace OpenCAD2D
                 {
                     return BoundsUnbounded;
                 }
+
+                CollectEntityAnonymousReads(entities[i], ref anonymousReads);
 
                 if (state == BoundsEmpty)
                 {
@@ -181,6 +198,8 @@ namespace OpenCAD2D
 
                 union = union.Union(child);
             }
+
+            content.AnonymousReads = anonymousReads?.ToArray();
 
             if (union.IsEmpty)
             {
@@ -197,6 +216,69 @@ namespace OpenCAD2D
             content.BlockBoundsState = hasText ? BoundsText : BoundsFinite;
             box = union;
             return content.BlockBoundsState;
+        }
+
+        private void CollectEntityAnonymousReads(DxfEntity entity, ref List<string> into)
+        {
+            DxfBlockTableRecord childBlock = null;
+
+            if (entity is DxfBlockReference reference)
+            {
+                bool read = reference.TryReadForDisplay(out DxfBlockReference.DisplayRead placing);
+                childBlock = read ? placing.Block : reference.BlockTableRecord;
+            }
+            else if (entity is DxfDimension dimension)
+            {
+                childBlock = dimension.DimBlock;
+            }
+            else if (entity is DxfTable table)
+            {
+                childBlock = table.BlockTableRecord;
+            }
+
+            if (childBlock == null)
+            {
+                return;
+            }
+
+            BlockContent childContent = ContentOf(childBlock);
+            string[] reads = childContent?.AnonymousReads;
+
+            if (reads != null)
+            {
+                for (int i = 0; i < reads.Length; i++)
+                {
+                    AddAnonymousRead(ref into, reads[i]);
+                }
+            }
+            else if (childContent?.IsAnonymous ?? IsAnonymous(childBlock))
+            {
+                AddAnonymousRead(ref into, childBlock.Handle);
+            }
+        }
+
+        private static void AddAnonymousRead(ref List<string> into, string handle)
+        {
+            if (string.IsNullOrEmpty(handle))
+            {
+                return;
+            }
+
+            if (into == null)
+            {
+                into = new List<string>(2) { handle };
+                return;
+            }
+
+            for (int i = 0; i < into.Count; i++)
+            {
+                if (string.Equals(into[i], handle, StringComparison.OrdinalIgnoreCase))
+                {
+                    return;
+                }
+            }
+
+            into.Add(handle);
         }
 
         private sbyte GetEntityLocalBox(BlockContent content, int index, int depth, out DisplayBox box)
