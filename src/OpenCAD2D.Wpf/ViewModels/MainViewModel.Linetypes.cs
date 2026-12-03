@@ -261,6 +261,16 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        /// <summary>Lets go of a Hatch dialog paused at Click to set new origin for a document that is closing or reloading.</summary>
+        private void ForgetHatchOrigin(CadDocument document)
+        {
+            if (ReferenceEquals(_hatchPickingOriginOf, document))
+            {
+                _hatchPickingOrigin = null;
+                _hatchPickingOriginOf = null;
+            }
+        }
+
         private void RaiseCurrentLinetype()
         {
             Raise(nameof(CurrentLinetype));

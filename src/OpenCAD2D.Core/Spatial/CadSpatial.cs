@@ -32,15 +32,32 @@ namespace OpenCAD2D
         {
             Check(document, space);
             CadSpatialIndex index = CadSpatialIndex.Of(document.GetDisplay(space));
-            var handles = new List<string>(index.HandleCount);
-            var boxes = new List<double>(index.HandleCount * 4);
+            int rows = 0;
+
+            // The rows are counted first, so that the arrays of the table are made at their size and not grown and copied.
+            for (int i = 0; i < index.HandleCount; i++)
+            {
+                if (HasBox(index, i))
+                {
+                    rows++;
+                }
+            }
+
+            var handles = new string[rows];
+            var boxes = new double[4 * rows];
+            int row = 0;
 
             for (int i = 0; i < index.HandleCount; i++)
             {
-                AddRow(index, i, handles, boxes);
+                if (HasBox(index, i))
+                {
+                    handles[row] = index.Handles[i];
+                    Array.Copy(index.HandleBox, 4 * i, boxes, 4 * row, 4);
+                    row++;
+                }
             }
 
-            return new CadBoundsTable(handles.ToArray(), boxes.ToArray());
+            return new CadBoundsTable(handles, boxes);
         }
 
         /// <summary>
@@ -87,15 +104,21 @@ namespace OpenCAD2D
             return new CadBoundsTable(found.ToArray(), boxes.ToArray());
         }
 
-        private static void AddRow(CadSpatialIndex index, int slot, List<string> handles, List<double> boxes)
+        /// <summary>Whether the entity of a slot has a box: one that draws nothing has the empty box, and no row.</summary>
+        private static bool HasBox(CadSpatialIndex index, int slot)
         {
             double[] box = index.HandleBox;
+            return !(box[4 * slot] > box[4 * slot + 2] || box[4 * slot + 1] > box[4 * slot + 3]);
+        }
 
-            if (box[4 * slot] > box[4 * slot + 2] || box[4 * slot + 1] > box[4 * slot + 3])
+        private static void AddRow(CadSpatialIndex index, int slot, List<string> handles, List<double> boxes)
+        {
+            if (!HasBox(index, slot))
             {
                 return;
             }
 
+            double[] box = index.HandleBox;
             handles.Add(index.Handles[slot]);
             boxes.Add(box[4 * slot]);
             boxes.Add(box[4 * slot + 1]);

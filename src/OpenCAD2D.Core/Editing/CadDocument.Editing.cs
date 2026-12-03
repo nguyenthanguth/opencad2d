@@ -1404,25 +1404,9 @@ namespace OpenCAD2D
 
             try
             {
-                using (var stream = new MemoryStream())
                 using (MinimizedForOutput())
                 {
-                    IReadOnlyList<string> said = Array.Empty<string>();
-
-                    if (version == null)
-                    {
-                        Database.Save(stream);
-                    }
-                    else
-                    {
-                        said = Database.Save(stream, version);
-                    }
-
-                    CadDrawingFile.WriteAtomically(
-                        path,
-                        temporary => File.WriteAllBytes(temporary, stream.ToArray()),
-                        false
-                    );
+                    IReadOnlyList<string> said = CadDrawingFile.WriteDxf(Database, path, version, false);
                     GeometryHelperLog.Info("CadDocument: wrote a DXF copy " + path + ".");
                     return said;
                 }
@@ -1732,7 +1716,7 @@ namespace OpenCAD2D
             // A large drawing is saved into the buffer an earlier state was packed from, once that is done with it, where the last
             // save and a sixty-fourth fit: 801 MB allocated, and collected, at every edit of the maintainer's DWG is 0.8 GB of the
             // 1.0 GB an edit allocates with nothing read ahead (0.22 GB with this).
-            byte[] spare = _savedLength > LargeDrawingLimit ? Interlocked.Exchange(ref _spare, null) : null;
+            byte[] spare = _savedLength > LargeDrawingLimit ? TakeSpare() : null;
             MemoryStream raw = null;
 
             if (
@@ -1766,7 +1750,7 @@ namespace OpenCAD2D
 
             if (!large)
             {
-                Volatile.Write(ref _spare, null);
+                TakeSpare();
             }
 
             return new KeptState(raw.GetBuffer(), _savedLength, raw.Capacity, large, large ? Reuse : null);
@@ -1774,22 +1758,65 @@ namespace OpenCAD2D
 
         // The array the last state of a large drawing was saved into, packed now, for the next save; null for none.
         private byte[] _spare;
+        private readonly object _spareLock = new object();
+        private long _spareStamp;
+
+        private byte[] TakeSpare()
+        {
+            lock (_spareLock)
+            {
+                byte[] spare = _spare;
+                _spare = null;
+                _spareStamp++;
+                return spare;
+            }
+        }
 
         /// <summary>
         /// Keeps the array of a state that is packed, for the next state to be saved into, and lets go of it once
         /// <see cref="SpareLife"/> has passed without another state taking it, so that an idle document does not hold 801 MB for
-        /// nothing.
+        /// nothing. The delayed release holds a weak reference and a stamp rather than the document or array, so a closed document
+        /// and its spare are collectable at once.
         /// </summary>
         private void Reuse(byte[] array)
         {
-            Volatile.Write(ref _spare, array);
-            Task.Delay(SpareLife)
+            long stamp;
+
+            lock (_spareLock)
+            {
+                _spare = array;
+                stamp = ++_spareStamp;
+            }
+
+            ScheduleSpareRelease(new WeakReference<CadDocument>(this), stamp, SpareLife);
+        }
+
+        private static void ScheduleSpareRelease(WeakReference<CadDocument> owner, long stamp, TimeSpan life)
+        {
+            Task.Delay(life)
                 .ContinueWith(
-                    _ => Interlocked.CompareExchange(ref _spare, null, array),
+                    _ =>
+                    {
+                        if (owner.TryGetTarget(out CadDocument document))
+                        {
+                            document.ReleaseSpare(stamp);
+                        }
+                    },
                     CancellationToken.None,
                     TaskContinuationOptions.None,
                     TaskScheduler.Default
                 );
+        }
+
+        private void ReleaseSpare(long stamp)
+        {
+            lock (_spareLock)
+            {
+                if (_spareStamp == stamp)
+                {
+                    _spare = null;
+                }
+            }
         }
 
         /// <summary>Gets or sets how long the array of a state packed waits for the next state to be saved into it: 30 s, longer than the pause between two edits of a person; a test shortens it.</summary>

@@ -190,28 +190,10 @@ namespace OpenCAD2D
 
             if (!IsDwgName(path) && !IsTemplateName(path) && !IsStandardsName(path))
             {
-                WriteAtomically(
-                    path,
-                    temporary =>
-                    {
-                        // Written through a stream, so that Filename of the database is not left naming the temporary file.
-                        using (var file = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
-                        {
-                            if (version == null)
-                            {
-                                database.Save(file);
-                            }
-                            else
-                            {
-                                foreach (string sentence in database.Save(file, version))
-                                {
-                                    told?.Add(sentence);
-                                }
-                            }
-                        }
-                    },
-                    keepBackup
-                );
+                foreach (string sentence in WriteDxf(database, path, version, keepBackup))
+                {
+                    told?.Add(sentence);
+                }
 
                 progress?.Report(1.0);
                 return string.Empty;
@@ -263,6 +245,42 @@ namespace OpenCAD2D
             }
 
             return said.ToString();
+        }
+
+        /// <summary>
+        /// Writes a database as a DXF straight to a temporary file beside <paramref name="path"/> and puts it in place
+        /// atomically (<see cref="WriteAtomically"/>), leaving <see cref="DxfDatabase.Filename"/> untouched.
+        /// </summary>
+        internal static IReadOnlyList<string> WriteDxf(
+            DxfDatabase database,
+            string path,
+            string version,
+            bool keepBackup
+        )
+        {
+            IReadOnlyList<string> said = Array.Empty<string>();
+
+            WriteAtomically(
+                path,
+                temporary =>
+                {
+                    // Written through a stream, so that Filename of the database is not left naming the temporary file.
+                    using (var file = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
+                    {
+                        if (version == null)
+                        {
+                            database.Save(file);
+                        }
+                        else
+                        {
+                            said = database.Save(file, version);
+                        }
+                    }
+                },
+                keepBackup
+            );
+
+            return said;
         }
 
         /// <summary>

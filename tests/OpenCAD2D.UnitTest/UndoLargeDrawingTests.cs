@@ -314,6 +314,60 @@ namespace OpenCAD2D.UnitTest
             Assert.NotNull(fresh.Bytes);
         }
 
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static (WeakReference Document, WeakReference Spare) EditLargeDocumentAndLetGo()
+        {
+            CadDocument document = Large();
+            Assert.Equal(TimeSpan.FromSeconds(30), document.SpareLife);
+
+            AddCircleAndPack(document, 10);
+            AddCircleAndPack(document, 20);
+            WaitForReadAhead(document);
+
+            object spare = Field(document, "_spare");
+            Assert.NotNull(spare);
+
+            return (new WeakReference(document), new WeakReference(spare));
+        }
+
+        [Fact]
+        public void AClosedLargeDocument_AndItsUndoSpareArray_AreCollectableWithoutWaitingForSpareLife()
+        {
+            (WeakReference document, WeakReference spare) = EditLargeDocumentAndLetGo();
+
+            for (int i = 0; i < 5 && (document.IsAlive || spare.IsAlive); i++)
+            {
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                GC.Collect();
+            }
+
+            Assert.False(document.IsAlive, "closed document is still reachable while SpareLife has not elapsed");
+            Assert.False(spare.IsAlive, "undo spare array is still reachable after the document was closed");
+        }
+
+        [Fact]
+        public void ReusingTheUndoSpareBeforeSpareLifeExpires_IsNotClearedByTheEarlierTimer()
+        {
+            CadDocument document = Large();
+            AddCircleAndPack(document, 10);
+
+            document.SpareLife = TimeSpan.FromSeconds(1);
+            AddCircleAndPack(document, 20);
+            object firstSpare = Field(document, "_spare");
+            Assert.NotNull(firstSpare);
+
+            // The next edit reuses the exact same array and puts it back with a long SpareLife.
+            document.SpareLife = TimeSpan.FromSeconds(10);
+            AddCircleAndPack(document, 30);
+            object reusedSpare = Field(document, "_spare");
+            Assert.Same(firstSpare, reusedSpare);
+
+            // Once the first edit's 1 s timer has fired, the reused array must still be kept for the next edit.
+            Thread.Sleep(1500);
+            Assert.Same(firstSpare, Field(document, "_spare"));
+        }
+
         [Fact]
         public void AnArrayMoreThanTwiceTheDrawingAnd64KB_IsNotUsedAgain()
         {

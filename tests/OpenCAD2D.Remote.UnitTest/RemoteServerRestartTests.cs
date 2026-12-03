@@ -151,43 +151,94 @@ namespace OpenCAD2D.Remote.UnitTest
             // request in flight as the app closes), has nothing pending on its pipe: Stop must not wait for it.
             using (var harness = new Harness())
             {
-                var host = new TestHost();
-                var dispatcher = new StuckDispatcher();
-                var server = new CadRemoteServer(host, dispatcher, harness.Folder, "again4");
-                server.Start();
-                var client = new Thread(() =>
-                {
-                    try
-                    {
-                        using (var app = new CadApplication(harness.Folder))
-                        {
-                            Assert.NotNull(app.Documents);
-                        }
-                    }
-                    catch (CadRemoteException) { }
-                    catch (IOException) { }
-                })
-                {
-                    IsBackground = true,
-                };
-                client.Start();
+                long took = StopWithAClientInAStuckDispatch(harness, new TestHost(), "again4");
 
+                Assert.True(took < 1000, "Stop took " + took + " ms.");
+            }
+        }
+
+        [Fact]
+        [Trait("Category", "Timing")]
+        public void AServerStoppedAsSoonAsItsFirstClientIsServed_OnABusyMachine_DoesNotWaitToWakeItsListener()
+        {
+            // The listener makes the pipe for the next client after it has handed the first one to its thread. A Stop that comes
+            // before that finds no instance of the name to connect to, and a wake-up connection that waits for one waits its whole
+            // timeout: with every core busy this was the order in nearly every round (a Stop of 1000 ms against about 20 ms).
+            long slowest = 0;
+            bool done = false;
+
+            try
+            {
+                for (int busy = 0; busy < Environment.ProcessorCount; busy++)
+                {
+                    new Thread(() =>
+                    {
+                        while (!Volatile.Read(ref done)) { }
+                    })
+                    {
+                        IsBackground = true,
+                    }.Start();
+                }
+
+                using (var harness = new Harness())
+                {
+                    var host = new TestHost();
+
+                    for (int i = 0; i < 3; i++)
+                    {
+                        slowest = Math.Max(slowest, StopWithAClientInAStuckDispatch(harness, host, "again5"));
+                    }
+                }
+            }
+            finally
+            {
+                Volatile.Write(ref done, true);
+            }
+
+            Assert.True(slowest < 500, "The slowest Stop took " + slowest + " ms.");
+        }
+
+        /// <summary>
+        /// Starts a server whose dispatcher never runs what it is given, has a client's thread send it a request, stops the server
+        /// once the request is in the dispatcher and checks that the pipe name is free. Returns how long Stop took, in milliseconds.
+        /// </summary>
+        private static long StopWithAClientInAStuckDispatch(Harness harness, TestHost host, string name)
+        {
+            var dispatcher = new StuckDispatcher();
+            var server = new CadRemoteServer(host, dispatcher, harness.Folder, name);
+            server.Start();
+            var client = new Thread(() =>
+            {
                 try
                 {
-                    Assert.True(dispatcher.Entered.Wait(10000), "No request reached the dispatcher.");
-
-                    var watch = Stopwatch.StartNew();
-                    server.Stop();
-                    watch.Stop();
-
-                    Assert.True(watch.ElapsedMilliseconds < 1000, "Stop took " + watch.ElapsedMilliseconds + " ms.");
-                    CadRemotePipe.Create(server.PipeName, true).Dispose();
+                    using (var app = new CadApplication(harness.Folder))
+                    {
+                        Assert.NotNull(app.Documents);
+                    }
                 }
-                finally
-                {
-                    dispatcher.Release.Set();
-                    client.Join(10000);
-                }
+                catch (CadRemoteException) { }
+                catch (IOException) { }
+            })
+            {
+                IsBackground = true,
+            };
+            client.Start();
+
+            try
+            {
+                Assert.True(dispatcher.Entered.Wait(10000), "No request reached the dispatcher.");
+
+                var watch = Stopwatch.StartNew();
+                server.Stop();
+                watch.Stop();
+
+                CadRemotePipe.Create(server.PipeName, true).Dispose();
+                return watch.ElapsedMilliseconds;
+            }
+            finally
+            {
+                dispatcher.Release.Set();
+                client.Join(10000);
             }
         }
 
