@@ -376,9 +376,9 @@ namespace OpenCAD2D
             return yes & ~no;
         }
 
-        /// <summary>Closes the run of an entity drawn: the items added since <paramref name="start"/>, the layers it read, and the other entities and anonymous blocks it read (null for none).</summary>
-        internal void AddRun(string handle, int start, ulong layers, string[] reads) =>
-            AddRecord(handle, start, _count - start, layers, reads, _runInserted);
+        /// <summary>Closes the run of an entity drawn: the items added since <paramref name="start"/>, the layers it read, and the other entities and anonymous blocks it read (null for none), the first <paramref name="ownReads"/> drawn directly at depth 0.</summary>
+        internal void AddRun(string handle, int start, ulong layers, string[] reads, int ownReads = 0) =>
+            AddRecord(handle, start, _count - start, layers, reads, ownReads, _runInserted);
 
         /// <summary>
         /// Takes the run of an entity from an older list of the same space as it was drawn there: its items and its layers; its
@@ -394,7 +394,7 @@ namespace OpenCAD2D
                 Add(from._items[i]);
             }
 
-            AddRecord(run.Handle, start, run.Count, run.Layers, run.Reads, run.Inserted);
+            AddRecord(run.Handle, start, run.Count, run.Layers, run.Reads, run.OwnReads, run.Inserted);
         }
 
         /// <summary>
@@ -442,7 +442,8 @@ namespace OpenCAD2D
             {
                 for (int e = from.FirstRead(first); e < from._reads.Count && from._reads[e].Run <= last; e++)
                 {
-                    EnsureReads().Add(new ReadEntry(_runCount + from._reads[e].Run - first, from._reads[e].Reads));
+                    ReadEntry entry = from._reads[e];
+                    EnsureReads().Add(new ReadEntry(_runCount + entry.Run - first, entry.Reads, entry.OwnCount));
                 }
             }
 
@@ -607,11 +608,12 @@ namespace OpenCAD2D
             {
                 for (int e = from.FirstRead(first); e < from._reads.Count && from._reads[e].Run <= last; e++)
                 {
-                    ulong read = fromRuns[from._reads[e].Run].Layers;
+                    ReadEntry entry = from._reads[e];
+                    ulong read = fromRuns[entry.Run].Layers;
 
                     if ((read & hiding) == 0 || (read & (read - 1)) != 0)
                     {
-                        EnsureReads().Add(new ReadEntry(_runCount + from._reads[e].Run - first, from._reads[e].Reads));
+                        EnsureReads().Add(new ReadEntry(_runCount + entry.Run - first, entry.Reads, entry.OwnCount));
                     }
                 }
             }
@@ -779,11 +781,15 @@ namespace OpenCAD2D
         /// <summary>What the run of the entry at a place read.</summary>
         internal string[] ReadOf(int entry) => _reads[entry].Reads;
 
+        /// <summary>How many of the leading handles in <see cref="ReadOf"/> were drawn directly at depth 0.</summary>
+        internal int OwnReadCount(int entry) => _reads[entry].OwnCount;
+
         /// <summary>The run of a number as <see cref="Runs"/> gives it.</summary>
         internal DisplayRun RunAt(int run)
         {
             RunRecord record = _runs[run];
             string[] reads = null;
+            int ownReads = 0;
 
             if (_reads != null)
             {
@@ -792,10 +798,19 @@ namespace OpenCAD2D
                 if (entry < _reads.Count && _reads[entry].Run == run)
                 {
                     reads = _reads[entry].Reads;
+                    ownReads = _reads[entry].OwnCount;
                 }
             }
 
-            return new DisplayRun(record.Handle, record.Start, record.Count, record.Layers, reads, record.Inserted);
+            return new DisplayRun(
+                record.Handle,
+                record.Start,
+                record.Count,
+                record.Layers,
+                reads,
+                record.Inserted,
+                ownReads
+            );
         }
 
         /// <summary>
@@ -966,13 +981,21 @@ namespace OpenCAD2D
             }
         }
 
-        private void AddRecord(string handle, int start, int count, ulong layers, string[] reads, bool inserted)
+        private void AddRecord(
+            string handle,
+            int start,
+            int count,
+            ulong layers,
+            string[] reads,
+            int ownReads,
+            bool inserted
+        )
         {
             _runInserted = false;
 
             if (reads != null)
             {
-                EnsureReads().Add(new ReadEntry(_runCount, reads));
+                EnsureReads().Add(new ReadEntry(_runCount, reads, ownReads));
             }
 
             if (string.IsNullOrEmpty(handle))
@@ -989,18 +1012,21 @@ namespace OpenCAD2D
             _runs[_runCount++] = new RunRecord(handle, start, count, layers, inserted);
         }
 
-        /// <summary>What a run read, with the number of the run.</summary>
+        /// <summary>What a run read, with the number of the run and how many leading handles are the entity's own depth-0 pictures.</summary>
         private readonly struct ReadEntry
         {
-            public ReadEntry(int run, string[] reads)
+            public ReadEntry(int run, string[] reads, int ownCount)
             {
                 Run = run;
                 Reads = reads;
+                OwnCount = ownCount;
             }
 
             public int Run { get; }
 
             public string[] Reads { get; }
+
+            public int OwnCount { get; }
         }
 
         /// <summary>The items as the read-only list <see cref="Items"/> gives: those of the list at the moment they are read.</summary>
@@ -1111,7 +1137,15 @@ namespace OpenCAD2D
     /// </summary>
     internal readonly struct DisplayRun
     {
-        public DisplayRun(string handle, int start, int count, ulong layers, string[] reads, bool inserted)
+        public DisplayRun(
+            string handle,
+            int start,
+            int count,
+            ulong layers,
+            string[] reads,
+            bool inserted,
+            int ownReads = 0
+        )
         {
             Handle = handle;
             Start = start;
@@ -1119,6 +1153,7 @@ namespace OpenCAD2D
             Layers = layers;
             Reads = reads;
             Inserted = inserted;
+            OwnReads = ownReads;
         }
 
         public string Handle { get; }
@@ -1130,6 +1165,9 @@ namespace OpenCAD2D
         public ulong Layers { get; }
 
         public string[] Reads { get; }
+
+        /// <summary>How many leading handles in <see cref="Reads"/> are the entity's own depth-0 anonymous pictures.</summary>
+        public int OwnReads { get; }
 
         /// <summary>Whether the entity kept an insertion point of its own when it was drawn.</summary>
         public bool Inserted { get; }

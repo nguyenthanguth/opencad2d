@@ -217,30 +217,10 @@ namespace OpenCAD2D.UnitTest
         {
             // The original keeps its picture as its own (flag 32) and moves it; the copy, which draws the same block, shows the
             // block where the move left it, as a REGEN draws it.
-            var database = new DxfDatabase("AC1027");
-            var picture = new DxfBlockTableRecord { Name = "*D" };
-            database.BlockTable.Add(picture);
-            picture.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(0, 12, 0)));
-            picture.AppendEntity(new DxfLine(new GeoPoint3(20, 0, 0), new GeoPoint3(20, 12, 0)));
-            picture.AppendEntity(new DxfLine(new GeoPoint3(0, 10, 0), new GeoPoint3(20, 10, 0)));
-            var dimension = new DxfRotatedDimension(
-                0.0,
-                new GeoPoint3(0, 0, 0),
-                new GeoPoint3(20, 0, 0),
-                new GeoPoint3(20, 10, 0),
-                string.Empty,
-                null
-            )
-            {
-                DimBlock = picture,
-            };
-            database.ModelSpace.AppendEntity(dimension);
+            DxfDatabase database = NewDimensionDatabase(out DxfBlockTableRecord _, out DxfRotatedDimension dimension);
 
             // As AutoCAD writes one: its block its own (flag 32) and placed at no point of its own (no group 12).
-            DxfDatabase written = Rewritten(database, "DIMENSION", (code, value) => code == "70"
-                    ? (int.Parse(value, CultureInfo.InvariantCulture) | 32).ToString(CultureInfo.InvariantCulture)
-                : code == "12" || code == "22" || code == "32" ? null
-                : value);
+            DxfDatabase written = WithOwnedDimensionPicture(database);
             CadDocument document = CadDocument.From(written, "dimensions.dxf");
             string original = dimension.Handle;
             document.GetDisplay(document.ModelSpace);
@@ -263,6 +243,135 @@ namespace OpenCAD2D.UnitTest
             Assert.True(Move(document, copy).Succeeded);
             AssertSameAsRegen(document);
         }
+
+        [Fact]
+        public void TwoInsertsOfANamedBlockHoldingADimension_MovingOneKeepsTheOthersItems()
+        {
+            // Two INSERTs of a named block that holds a dimension both read its *D picture at depth 1: moving one INSERT
+            // cannot change that picture, so the other INSERT keeps its items from the older list.
+            var database = new DxfDatabase("AC1027");
+            DxfBlockTableRecord picture = AddDimensionPicture(database);
+            var block = new DxfBlockTableRecord { Name = "PLAN" };
+            database.BlockTable.Add(block);
+            block.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(40, 0, 0)));
+            block.AppendEntity(NewRotatedDimension(picture));
+
+            var first = new DxfBlockReference(new GeoPoint3(0, 0, 0), block);
+            var second = new DxfBlockReference(new GeoPoint3(100, 0, 0), block);
+            database.ModelSpace.AppendEntity(first);
+            database.ModelSpace.AppendEntity(second);
+
+            CadDocument document = CadDocument.From(database, "two-inserts-dim.dxf");
+            DisplayList2 before = document.GetDisplay(document.ModelSpace);
+            DisplayItem2[] firstBefore = before.Items.Where(i => i.Handle == first.Handle).ToArray();
+            DisplayItem2[] secondBefore = before.Items.Where(i => i.Handle == second.Handle).ToArray();
+            Assert.NotEmpty(firstBefore);
+            Assert.NotEmpty(secondBefore);
+
+            Assert.True(Move(document, first.Handle).Succeeded);
+            DisplayList2 after = AssertSameAsRegen(document);
+            DisplayItem2[] firstAfter = after.Items.Where(i => i.Handle == first.Handle).ToArray();
+            DisplayItem2[] secondAfter = after.Items.Where(i => i.Handle == second.Handle).ToArray();
+
+            Assert.Equal(firstBefore.Length, firstAfter.Length);
+            Assert.NotSame(firstBefore[0], firstAfter[0]);
+            Assert.Equal(secondBefore.Length, secondAfter.Length);
+
+            for (int i = 0; i < secondBefore.Length; i++)
+            {
+                Assert.Same(secondBefore[i], secondAfter[i]);
+            }
+        }
+
+        [Fact]
+        public void ATopLevelDimensionWhosePictureANamedBlockAlsoDraws_MovingTheDimensionRedrawsTheInsert()
+        {
+            // A top-level dimension owns its *D picture (depth 0) and moves it in place: a named block whose INSERT also
+            // draws that *D block at depth 1 is drawn again when the dimension moves, while moving the INSERT leaves the
+            // dimension's items untouched.
+            DxfDatabase database = NewDimensionDatabase(
+                out DxfBlockTableRecord picture,
+                out DxfRotatedDimension dimension
+            );
+            var holder = new DxfBlockTableRecord { Name = "HOLDER" };
+            database.BlockTable.Add(holder);
+            holder.AppendEntity(new DxfBlockReference(GeoPoint3.Origin, picture));
+            var insert = new DxfBlockReference(new GeoPoint3(100, 0, 0), holder);
+            database.ModelSpace.AppendEntity(insert);
+
+            DxfDatabase written = WithOwnedDimensionPicture(database);
+            CadDocument document = CadDocument.From(written, "shared-dim-block.dxf");
+            string dimHandle = dimension.Handle;
+            string insertHandle = insert.Handle;
+
+            DisplayList2 before = document.GetDisplay(document.ModelSpace);
+            DisplayItem2[] dimBefore = before.Items.Where(i => i.Handle == dimHandle).ToArray();
+            DisplayItem2[] insertBefore = before.Items.Where(i => i.Handle == insertHandle).ToArray();
+            Assert.NotEmpty(dimBefore);
+            Assert.NotEmpty(insertBefore);
+
+            // Moving the INSERT first leaves the dimension's items untouched and copies its run (with its own-read count)
+            // into the patched list; moving the dimension next must still redraw the INSERT from that patched list.
+            Assert.True(Move(document, insertHandle).Succeeded);
+            DisplayList2 afterInsertMove = document.GetDisplay(document.ModelSpace);
+            DisplayItem2[] dimAfterInsertMove = afterInsertMove.Items.Where(i => i.Handle == dimHandle).ToArray();
+            DisplayItem2[] insertAfterInsertMove = afterInsertMove.Items.Where(i => i.Handle == insertHandle).ToArray();
+
+            Assert.Equal(dimBefore.Length, dimAfterInsertMove.Length);
+
+            for (int i = 0; i < dimBefore.Length; i++)
+            {
+                Assert.Same(dimBefore[i], dimAfterInsertMove[i]);
+            }
+
+            Assert.True(Move(document, dimHandle).Succeeded);
+            DisplayList2 afterDimMove = AssertSameAsRegen(document);
+            DisplayItem2[] insertAfterDimMove = afterDimMove.Items.Where(i => i.Handle == insertHandle).ToArray();
+
+            Assert.Equal(insertAfterInsertMove.Length, insertAfterDimMove.Length);
+            Assert.NotSame(insertAfterInsertMove[0], insertAfterDimMove[0]);
+        }
+
+        internal static DxfBlockTableRecord AddDimensionPicture(DxfDatabase database)
+        {
+            var picture = new DxfBlockTableRecord { Name = "*D" };
+            database.BlockTable.Add(picture);
+            picture.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(0, 12, 0)));
+            picture.AppendEntity(new DxfLine(new GeoPoint3(20, 0, 0), new GeoPoint3(20, 12, 0)));
+            picture.AppendEntity(new DxfLine(new GeoPoint3(0, 10, 0), new GeoPoint3(20, 10, 0)));
+            return picture;
+        }
+
+        internal static DxfRotatedDimension NewRotatedDimension(DxfBlockTableRecord picture) =>
+            new DxfRotatedDimension(
+                0.0,
+                new GeoPoint3(0, 0, 0),
+                new GeoPoint3(20, 0, 0),
+                new GeoPoint3(20, 10, 0),
+                string.Empty,
+                null
+            )
+            {
+                DimBlock = picture,
+            };
+
+        private static DxfDatabase NewDimensionDatabase(
+            out DxfBlockTableRecord picture,
+            out DxfRotatedDimension dimension
+        )
+        {
+            var database = new DxfDatabase("AC1027");
+            picture = AddDimensionPicture(database);
+            dimension = NewRotatedDimension(picture);
+            database.ModelSpace.AppendEntity(dimension);
+            return database;
+        }
+
+        private static DxfDatabase WithOwnedDimensionPicture(DxfDatabase database) =>
+            Rewritten(database, "DIMENSION", (code, value) => code == "70"
+                    ? (int.Parse(value, CultureInfo.InvariantCulture) | 32).ToString(CultureInfo.InvariantCulture)
+                : code == "12" || code == "22" || code == "32" ? null
+                : value);
 
         [Fact]
         public void ALeaderOfWordsAboveItsLine_IsDrawnAgainWhenItsWordsMove_ItsHookRunningOnToTheirFarEnd()
