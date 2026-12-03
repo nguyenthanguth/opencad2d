@@ -1354,12 +1354,13 @@ arrowheads (words moved to (1192, 15): up to 5, across, up 5 more).
 Under DIMTMOVE 2 the leader stays where it ends and does not run on under the words.
 
 DIMLINEAR asks `Specify dimension line location or [Mtext/Text/Angle/Horizontal/Vertical/Rotated]:` and DIMALIGNED
-`[Mtext/Text/Angle]`, as AutoCAD 2021: `<select object>` (Enter at the first origin prompt) takes a line, the picked segment
-of a light polyline (straight or arc), a circle (measuring its diameter along the chosen horizontal, vertical or rotated
-direction for DIMLINEAR, or through the pick point for DIMALIGNED) or an arc (its chord ends), refusing any other object
-with `Object selected is not a line, arc or circle.` and asking `Select object to dimension:` again. Mtext and Text ask for the words, Angle turns them (`Specify angle of dimension
-text:`), and Rotated sets the line's angle (`Specify angle of dimension line <0>:`): 0,0 to 100,0 rotated 30 measures
-86.6025. Two origins typed or picked with no snap that holds on to an object make a dimension nothing follows, and DIMLINEAR says `Non-associative dimension created.` before it asks the line's place (DIMASSOC 2). Words turned by Angle stand centred on the line whatever DIMTAD says, the line broken where their turned box
+`[Mtext/Text/Angle]`, as AutoCAD 2021: `<select object>` (Enter at the first origin prompt) takes a line, the picked
+segment of a light polyline (straight or arc, tied directly to the picked segment's ends), a circle (measuring its
+diameter along the chosen horizontal, vertical or rotated direction for DIMLINEAR, or through the pick point for
+DIMALIGNED, tied as Quadrant at each end's angle) or an arc (its chord ends), refusing any other object with
+`Object selected is not a line, arc or circle.` and asking `Select object to dimension:` again. Mtext and Text ask for
+the words, Angle turns them (`Specify angle of dimension text:`), and Rotated sets the line's angle (`Specify angle of
+dimension line <0>:`): 0,0 to 100,0 rotated 30 measures 86.6025. Two origins typed or picked with no snap that holds on to an object make a dimension nothing follows, and DIMLINEAR says `Non-associative dimension created.` before it asks the line's place (DIMASSOC 2). Words turned by Angle stand centred on the line whatever DIMTAD says, the line broken where their turned box
 and the gap cross it: "100" 5.25 wide and 2.5 high turned 45 breaks it 2.65 each side of the middle. Turned words
 fit between the extension lines by the reach of their box, grown by DIMGAP, along the line (its width over the cosine of
 the turn and its height over the sine: "100" turned 30 needs 7.55, turned 60 6.56, turned 90 3.8), more than the chord the
@@ -3363,7 +3364,14 @@ objects selected are taken into it: model space holds one INSERT of an anonymous
 block (`*U1`) for each item, and the source block holds the objects as they lie from the base point. A rectangular array of a
 circle of radius 5 at (10, 10), 3 columns 20 apart and 4 rows 30 apart, is one INSERT at (10, 10) over 12 item INSERTs, the second
 at (0, 30) and the last at (40, 90), and the circle in `*U1` at (0, 0). The base point is the middle of the box of the objects (the
-INSERT of a rectangular array stands on it, a polar array's on its centre, a path array's at the origin of the drawing); the Base point option of the array's prompt (`Specify base point or [Key point] <centroid>:`) names another, and `Key point` picks a point on one of the source objects (`Specify a key point on a source object as the base point:`, refusing points off the source objects with `No valid constraint point found.`). Every count, spacing, angle and elevation prompt offering `[Expression]` or `[EXpression]` asks `Enter expression<default>:` (or `Enter expression:` for spacing) and evaluates arithmetic expressions and drawing parameters, refusing invalid syntax or disallowed zero values with AutoCAD 2021's messages. The parameters live in the drawing's associative network, in an
+INSERT of a rectangular array stands on it, a polar array's on its centre, a path array's at the origin of the drawing);
+the Base point option of ARRAYRECT, ARRAYPOLAR and ARRAYPATH (`Specify base point or [Key point] <centroid>:`) names
+another, and `Key point` picks the nearest constraint point (end, middle or centre) on one of the source objects
+(`Specify a key point on a source object as the base point:`, refusing picks off the source objects with
+`No valid constraint point found.`). Every count, spacing, angle and elevation prompt of ARRAYRECT, ARRAYPOLAR and
+ARRAYPATH offering `[Expression]` or `[EXpression]` asks `Enter expression<default>:` (or `Enter expression:` for
+spacing) and evaluates arithmetic expressions and drawing parameters, refusing invalid syntax, out-of-range counts or
+disallowed zero values with AutoCAD 2021's messages. The parameters live in the drawing's associative network, in an
 `ACDBASSOCACTION` with an `ACDBASSOCARRAYACTIONBODY` (the parameters' class, each item's index, matrix and INSERT, and the INSERT's
 own matrix), the values of the parameters by name (`Items`, `ItemSpacing`, `Rows`, `RowSpacing`, `RowElevation`, `Levels`,
 `LevelSpacing`; `AxesAngle` for a rectangular array, `FillAngle`, `Radius` and `StartAngle` for a polar one, `Direction` and

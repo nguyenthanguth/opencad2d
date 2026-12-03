@@ -350,37 +350,73 @@ namespace OpenCAD2D
             {
                 GeoPoint2 at = pickedAt
                     ?? (polyline.NumberOfVertices > 0 ? polyline.GetPoint2dAt(0) : GeoPoint2.Origin);
-                DxfEntity side = SideAt(polyline, at, c.Session.Tolerance);
+                DxfEntity side = SideAt(polyline, at, c.Session.Tolerance, out int segment);
 
                 if (side is DxfLine segLine)
                 {
                     p1 = P2(segLine.StartPoint);
                     p2 = P2(segLine.EndPoint);
+                    int marker = segment + 1;
+                    tied = new[]
+                    {
+                        new DxfOsnapPointRef(
+                            0,
+                            DxfOsnapType.StartPoint,
+                            polyline.Handle,
+                            marker,
+                            0.0,
+                            segLine.StartPoint,
+                            null
+                        ),
+                        new DxfOsnapPointRef(
+                            1,
+                            DxfOsnapType.Endpoint,
+                            polyline.Handle,
+                            marker,
+                            1.0,
+                            segLine.EndPoint,
+                            null
+                        ),
+                    };
+                    return true;
                 }
-                else if (side is DxfArc segArc)
+
+                if (side is DxfArc segArc)
                 {
                     p1 = P2(segArc.StartPoint);
                     p2 = P2(segArc.EndPoint);
-                }
-                else
-                {
-                    return false;
+                    int marker = segment + 1;
+                    double turn = 2.0 * Math.PI;
+                    double start = segArc.StartAngle % turn;
+                    start = start < 0.0 ? start + turn : start;
+                    double sweep = (segArc.EndAngle - segArc.StartAngle) % turn;
+                    sweep = sweep <= 0.0 ? sweep + turn : sweep;
+                    bool counter = polyline.GetBulgeAt(segment) > 0.0;
+                    tied = new[]
+                    {
+                        new DxfOsnapPointRef(
+                            0,
+                            counter ? DxfOsnapType.StartPoint : DxfOsnapType.Endpoint,
+                            polyline.Handle,
+                            marker,
+                            start,
+                            segArc.StartPoint,
+                            null
+                        ),
+                        new DxfOsnapPointRef(
+                            1,
+                            counter ? DxfOsnapType.Endpoint : DxfOsnapType.StartPoint,
+                            polyline.Handle,
+                            marker,
+                            start + sweep,
+                            segArc.EndPoint,
+                            null
+                        ),
+                    };
+                    return true;
                 }
 
-                tied = new[]
-                {
-                    CadDimAssociation.FromSnap(
-                        c.Document,
-                        0,
-                        new CadSnapResult(CadSnapKind.Endpoint, p1, polyline.Handle)
-                    ),
-                    CadDimAssociation.FromSnap(
-                        c.Document,
-                        1,
-                        new CadSnapResult(CadSnapKind.Endpoint, p2, polyline.Handle)
-                    ),
-                };
-                return true;
+                return false;
             }
 
             if (entity is DxfArc arc && Flat(arc))
@@ -394,11 +430,7 @@ namespace OpenCAD2D
 
             if (entity is DxfCircle circle && Flat(circle) && circle.Radius > c.Session.Tolerance.EqualPoint)
             {
-                GeoPoint2 center = P2(circle.Center);
-                GeoVector2 way = pickedAt.HasValue ? pickedAt.Value - center : new GeoVector2(1.0, 0.0);
-                way = way.Length > c.Session.Tolerance.EqualPoint ? way / way.Length : new GeoVector2(1.0, 0.0);
-                p1 = center + way * circle.Radius;
-                p2 = center - way * circle.Radius;
+                CircleDiameter(circle, pickedAt ?? P2(circle.Center), out p1, out p2);
 
                 if (!aligned)
                 {
@@ -413,6 +445,17 @@ namespace OpenCAD2D
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// Two opposite ends of a circle's diameter: the first brought onto the circle towards <paramref name="towards"/>
+        /// (<see cref="OnCircle"/>), the second mirrored through the centre.
+        /// </summary>
+        private static void CircleDiameter(DxfCircle circle, GeoPoint2 towards, out GeoPoint2 p1, out GeoPoint2 p2)
+        {
+            GeoPoint2 center = P2(circle.Center);
+            p1 = OnCircle(center, circle.Radius, towards);
+            p2 = center + (center - p1);
         }
 
         /// <summary>
@@ -435,9 +478,7 @@ namespace OpenCAD2D
             double ucsAngle = fixedAngle
                 ?? (Math.Abs(uLocation.X - uCenter.X) > Math.Abs(uLocation.Y - uCenter.Y) ? Math.PI / 2.0 : 0.0);
             double worldAngle = ucs.AngleToWorld(ucsAngle);
-            var way = new GeoVector2(Math.Cos(worldAngle), Math.Sin(worldAngle));
-            p1 = center + way * circle.Radius;
-            p2 = center - way * circle.Radius;
+            CircleDiameter(circle, center + new GeoVector2(Math.Cos(worldAngle), Math.Sin(worldAngle)), out p1, out p2);
         }
 
         private static DxfOsnapPointRef[] CircleTies(
@@ -448,8 +489,8 @@ namespace OpenCAD2D
         ) =>
             new[]
             {
-                CadDimAssociation.FromSnap(c.Document, 0, new CadSnapResult(CadSnapKind.Nearest, p1, circle.Handle)),
-                CadDimAssociation.FromSnap(c.Document, 1, new CadSnapResult(CadSnapKind.Nearest, p2, circle.Handle)),
+                CadDimAssociation.FromSnap(c.Document, 0, new CadSnapResult(CadSnapKind.Quadrant, p1, circle.Handle)),
+                CadDimAssociation.FromSnap(c.Document, 1, new CadSnapResult(CadSnapKind.Quadrant, p2, circle.Handle)),
             };
 
         /// <summary>

@@ -1279,8 +1279,9 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Whether a picked point lies on one of the array's source objects within the pick aperture, returning the closest
-        /// point on a curve or the point's own position as the key point.
+        /// Whether a picked point lies on one of the array's source objects within the pick aperture, returning the nearest
+        /// constraint point (end, middle or centre, via <see cref="CadConstraintShapes"/> and <see cref="SegmentNear"/>) as
+        /// AutoCAD 2021's Key point takes it.
         /// </summary>
         private static bool TryKeyPointOnSource(CadCommandContext c, GeoPoint2 pick, out GeoPoint2 keyPoint)
         {
@@ -1306,22 +1307,44 @@ namespace OpenCAD2D
                 }
 
                 DxfEntity entity = c.Document.FindEntity(handle);
+                CadShape shape = CadConstraintShapes.Of(entity);
 
-                if (entity is DxfCurve curve)
+                if (shape == null && entity is DxfPolyline polyline && Flat(polyline))
                 {
-                    keyPoint = P2(curve.GetClosestPointTo(P3(pick), false));
+                    shape = CadConstraintShapes.Of(SideAt(polyline, pick, c.Session.Tolerance, out _));
+                }
+
+                if (shape != null)
+                {
+                    int segment = shape.Kind == CadShapeKind.Polyline ? SegmentNear(shape, pick) : -1;
+                    List<KeyValuePair<CadPart, GeoPoint2>> parts = CadConstraintShapes.PartsOf(shape, segment);
+
+                    if (parts.Count == 0)
+                    {
+                        continue;
+                    }
+
+                    GeoPoint2 best = parts[0].Value;
+                    double least = (best - pick).Length;
+
+                    for (int i = 1; i < parts.Count; i++)
+                    {
+                        double d = (parts[i].Value - pick).Length;
+
+                        if (d < least)
+                        {
+                            least = d;
+                            best = parts[i].Value;
+                        }
+                    }
+
+                    keyPoint = best;
                     return true;
                 }
 
                 if (entity is DxfDBPoint point)
                 {
                     keyPoint = P2(point.Position);
-                    return true;
-                }
-
-                if (entity != null)
-                {
-                    keyPoint = pick;
                     return true;
                 }
             }
@@ -1395,30 +1418,11 @@ namespace OpenCAD2D
             );
         }
 
-        private static string ValidateArrayCount(CadCommandContext c, double value)
-        {
-            if (IsNought(c, value))
-            {
-                return "The parameter cannot be set to 0.  Enter a non-zero number or expression.";
-            }
-
-            if (value < 1.0)
-            {
-                return "Value must be positive and nonzero.";
-            }
-
-            if (value > MostItems)
-            {
-                return "Requires an integer between 1 and 32767, or option keyword.";
-            }
-
-            if (Math.Abs(value - Math.Round(value)) > c.Session.Tolerance.EqualPoint)
-            {
-                return "Requires a positive nonzero integer or option keyword.";
-            }
-
-            return null;
-        }
+        // AutoCAD 2021 writes "an" (missing "d") for any out-of-range or non-integer count expression (0, -1, 2.5, 40000).
+        private static string ValidateArrayCount(CadCommandContext c, double value) =>
+            value >= 1.0 && value <= MostItems && Math.Abs(value - Math.Round(value)) <= c.Session.Tolerance.EqualPoint
+                ? null
+                : "Requires an integer between 1 an 32767, or option keyword.";
 
         /// <summary>Asks an angle of a polar array, or with EXpression an expression in degrees turned by ANGDIR.</summary>
         private static IEnumerable<CadPrompt> AskArrayAngle(
