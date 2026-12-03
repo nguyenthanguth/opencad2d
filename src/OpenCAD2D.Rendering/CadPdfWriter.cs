@@ -396,6 +396,8 @@ namespace OpenCAD2D.Wpf
                     using (SKDocument pdf = SKDocument.CreatePdf(memory, metadata))
                     using (var renderer = new SkiaCanvasRenderer())
                     {
+                        var addresses = new Dictionary<CadDocument, Dictionary<string, string>>();
+
                         for (int i = 0; i < jobs.Count; i++)
                         {
                             beforePage?.Invoke(i);
@@ -421,7 +423,14 @@ namespace OpenCAD2D.Wpf
 
                             if (settings.PdfHyperlinks)
                             {
-                                DrawHyperlinks(canvas, document, jobs[i].Space, page);
+                                // The addresses are kept for the whole PDF: each object is asked once, however many pages show it.
+                                if (!addresses.TryGetValue(document, out Dictionary<string, string> kept))
+                                {
+                                    kept = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                                    addresses.Add(document, kept);
+                                }
+
+                                DrawHyperlinks(canvas, document, jobs[i].Space, page, kept);
                             }
 
                             if (settings.PlotStamp != null)
@@ -465,11 +474,16 @@ namespace OpenCAD2D.Wpf
         /// viewport. A file's address is written as a file URI (D:\Docs\B-12.pdf as file:///D:/Docs/B-12.pdf), any other as it
         /// is.
         /// </summary>
-        private static void DrawHyperlinks(SKCanvas canvas, CadDocument document, CadSpace space, CadPlotPage page)
+        private static void DrawHyperlinks(
+            SKCanvas canvas,
+            CadDocument document,
+            CadSpace space,
+            CadPlotPage page,
+            Dictionary<string, string> addresses
+        )
         {
             var boxes = new Dictionary<string, DisplayBox>(StringComparer.OrdinalIgnoreCase);
             var order = new List<string>();
-            var addresses = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             IReadOnlyList<DisplayItem2> items = document.GetDisplay(space).Items;
 
             foreach (DisplayItem2 item in items)
@@ -548,7 +562,6 @@ namespace OpenCAD2D.Wpf
                     || item.IsNotPlotted
                     || item.Bounds.IsEmpty
                     || viewport.FrozenLayers.Contains(item.Layer ?? string.Empty)
-                    || AddressOf(document, item.Handle, addresses) == null
                 )
                 {
                     continue;
@@ -558,6 +571,13 @@ namespace OpenCAD2D.Wpf
 
                 // Where the viewport is clipped, an object inside the box of the outline but outside the outline is not seen.
                 if (shown.IsEmpty || (outline != null && !outline.Meets(shown)))
+                {
+                    continue;
+                }
+
+                // The address is asked last: it is read from the object's extended data, and most objects the viewport holds
+                // are outside its frame or its outline.
+                if (AddressOf(document, item.Handle, addresses) == null)
                 {
                     continue;
                 }
@@ -626,7 +646,7 @@ namespace OpenCAD2D.Wpf
             return box;
         }
 
-        /// <summary>The address of the first hyperlink of an object that has one, as a PDF link takes it; null for none. Kept once for each object.</summary>
+        /// <summary>The address of the first hyperlink of an object that has one, as a PDF link takes it; null for none. Kept once for each object, in the PDF's cache.</summary>
         private static string AddressOf(CadDocument document, string handle, Dictionary<string, string> kept)
         {
             if (kept.TryGetValue(handle, out string known))
@@ -635,12 +655,22 @@ namespace OpenCAD2D.Wpf
             }
 
             DxfEntity entity = document.FindEntity(handle);
+            DxfHyperLinkCollection links = entity?.Hyperlinks;
             string url = null;
 
-            for (int i = 0; entity != null && i < entity.Hyperlinks.Count && url == null; i++)
+            // Each read of the collection parses the extended data again: once for an object with no link, twice for one with.
+            if (links != null && links.Count > 0)
             {
-                string name = entity.Hyperlinks[i].Name.Trim();
-                url = name.Length == 0 ? null : Address(name);
+                foreach (DxfHyperLink link in links)
+                {
+                    string name = link.Name.Trim();
+                    url = name.Length == 0 ? null : Address(name);
+
+                    if (url != null)
+                    {
+                        break;
+                    }
+                }
             }
 
             kept[handle] = url;
