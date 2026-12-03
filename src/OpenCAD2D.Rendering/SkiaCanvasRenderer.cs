@@ -111,7 +111,8 @@ namespace OpenCAD2D.Wpf
     /// <see cref="PickIndex"/>, and spares the detail no eye could see: an item under half a pixel is one pixel of its colour,
     /// a text under 5 pixels high is drawn as a bar of its colour (<see cref="CanvasOptions.SmallTextAsBars"/>; off, a text
     /// under 3 pixels high is left out), and a hatch whose lines come closer than 2 pixels is filled with a tint of
-    /// its colour. A selected or hovered entity is always drawn whole.
+    /// its colour. A selected or hovered entity drawn by <see cref="Render"/> (<see cref="CanvasOptions.Selected"/>, <see cref="CanvasOptions.Hover"/>) is
+    /// always drawn whole; the highlight laid over the scene (<c>RenderHighlight</c>) draws an item under half a pixel as one pixel.
     /// </summary>
     public sealed class SkiaCanvasRenderer : IDisposable
     {
@@ -313,7 +314,9 @@ namespace OpenCAD2D.Wpf
         /// <summary>
         /// Draws entities highlighted over what the canvas holds, as <see cref="Render"/> draws them selected or hovered: only
         /// their items, in the order of the drawing. A viewport is drawn by its frame and a wipeout by its outline, so that
-        /// neither covers what was drawn over it.
+        /// neither covers what was drawn over it. An item under half a pixel across is not drawn whole, as <see cref="Render"/> draws
+        /// a selected one, but as one pixel of the highlight's colour (none where its middle is outside its block's clip); a
+        /// wipeout or a text that small draws nothing. An item whose part inside its clip is off the view is left out.
         /// </summary>
         /// <param name="canvas">The canvas holding the scene.</param>
         /// <param name="document">The document.</param>
@@ -365,12 +368,28 @@ namespace OpenCAD2D.Wpf
 
             using (var stroke = NewStroke())
             using (var fill = NewFill())
+            using (var dots = new Dots(new ClipRun(canvas, m, options.IdOf == null)))
             using (var dashes = new DashCache(stroke))
             {
                 foreach (DisplayItem2 item in items)
                 {
-                    DrawHighlighted(canvas, document, item, m, zoom, options, stroke, fill, hover, background, dashes);
+                    DrawHighlighted(
+                        canvas,
+                        document,
+                        item,
+                        m,
+                        zoom,
+                        options,
+                        stroke,
+                        fill,
+                        dots,
+                        hover,
+                        background,
+                        dashes
+                    );
                 }
+
+                dots.Flush(canvas);
             }
         }
 
@@ -502,8 +521,8 @@ namespace OpenCAD2D.Wpf
                 ? set
                 : new HashSet<string>(handles, StringComparer.OrdinalIgnoreCase);
 
-        /// <summary>The display items of entities that the view shows, in the order of the drawing, each once.</summary>
-        private static List<DisplayItem2> VisibleItems(
+        /// <summary>The display items of entities that the view shows, in the order of the drawing, each once; of a clipped one, those whose part inside the clip is in the view.</summary>
+        internal static List<DisplayItem2> VisibleItems(
             CadDocument document,
             CadSpace space,
             CadView view,
@@ -528,7 +547,7 @@ namespace OpenCAD2D.Wpf
 
             // A small selection looks up each handle in the pick index; a large share of the list scans once without
             // allocating per-handle arrays or sorting every index.
-            if ((long)handles.Count * 16 < total)
+            if (PickIndex.LookUpByHandle(handles.Count, total))
             {
                 List<int> places = document.GetPickIndex(space).IndicesOfHandles(handles);
                 var small = new List<DisplayItem2>(places.Count);
@@ -537,7 +556,7 @@ namespace OpenCAD2D.Wpf
                 {
                     DisplayItem2 item = all[places[k]];
 
-                    if (item.Bounds.Intersects(visible))
+                    if (item.VisibleBounds.Intersects(visible))
                     {
                         small.Add(item);
                     }
@@ -587,7 +606,13 @@ namespace OpenCAD2D.Wpf
             {
                 for (int k = 0; k < shown.Count; k++)
                 {
-                    TakeIfWanted(all[shown[k]]);
+                    DisplayItem2 item = all[shown[k]];
+
+                    // What is shown of a clipped item is within its clip's box.
+                    if (item.BlockClip == null || item.VisibleBounds.Intersects(visible))
+                    {
+                        TakeIfWanted(item);
+                    }
                 }
             }
             else
@@ -596,7 +621,7 @@ namespace OpenCAD2D.Wpf
                 {
                     DisplayItem2 item = all[i];
 
-                    if (item.Bounds.Intersects(visible))
+                    if (item.VisibleBounds.Intersects(visible))
                     {
                         TakeIfWanted(item);
                     }
@@ -620,7 +645,11 @@ namespace OpenCAD2D.Wpf
 
         private static SKPaint NewFill() => new SKPaint { IsStroke = false, IsAntialias = true };
 
-        /// <summary>One item drawn highlighted: a viewport by its frame and a wipeout by its outline, anything else as selected or hovered.</summary>
+        /// <summary>
+        /// One item drawn highlighted: a viewport by its frame and a wipeout by its outline, one under half a pixel as a dot of the
+        /// highlight's colour, anything else as selected or hovered, under the clip of its block where it has one. The clip is put
+        /// on by the run of <paramref name="dots"/>, once for the items that follow with the same.
+        /// </summary>
         private void DrawHighlighted(
             SKCanvas canvas,
             CadDocument document,
@@ -630,13 +659,23 @@ namespace OpenCAD2D.Wpf
             CanvasOptions options,
             SKPaint stroke,
             SKPaint fill,
+            Dots dots,
             bool hover,
             int background,
             DashCache dashes
         )
         {
+            if (IsDot(item, options, zoom))
+            {
+                AddDot(dots, canvas, item, m, options, !hover, hover, background);
+                return;
+            }
+
+            dots.Flush(canvas);
+
             if (item is DisplayViewport2 || (item is DisplayFill2 area && area.IsMask))
             {
+                dots.Clip.Enter(null);
                 dashes.Clear();
                 stroke.Color = ColorOf(item, options, !hover, hover, background);
                 stroke.StrokeWidth = 2f;
@@ -654,7 +693,8 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            DrawItem(canvas, document, item, m, zoom, options, stroke, fill, !hover, hover, background, dashes);
+            dots.Clip.Enter(item.BlockClip);
+            DrawWhole(canvas, document, item, m, zoom, options, stroke, fill, !hover, hover, background, dashes);
         }
 
         /// <summary>
@@ -823,10 +863,19 @@ namespace OpenCAD2D.Wpf
                             using (SKSurface surface = SKSurface.Create(info, address, rowBytes))
                             using (SKPaint stroke = NewStroke())
                             using (SKPaint fill = NewFill())
+                            using (var dots = new Dots(new ClipRun(surface.Canvas, m, options.IdOf == null)))
                             using (var dashes = new DashCache(stroke))
                             {
                                 foreach (int i in queue)
                                 {
+                                    // What this thread has put off is drawn before another may draw an item they share.
+                                    bool shared = (masks[i] & (masks[i] - 1)) != 0;
+
+                                    if (shared)
+                                    {
+                                        dots.Flush(surface.Canvas);
+                                    }
+
                                     if (Interlocked.Decrement(ref waiting[i]) > 0)
                                     {
                                         // Another of its tiles draws it, once that one gets there.
@@ -852,13 +901,21 @@ namespace OpenCAD2D.Wpf
                                         options,
                                         stroke,
                                         fill,
+                                        dots,
                                         hover,
                                         background,
                                         dashes
                                     );
+
+                                    if (shared)
+                                    {
+                                        dots.Flush(surface.Canvas);
+                                    }
+
                                     Volatile.Write(ref drawn[i], 1);
                                 }
 
+                                dots.Flush(surface.Canvas);
                                 surface.Canvas.Flush();
                             }
                         }
@@ -1204,7 +1261,7 @@ namespace OpenCAD2D.Wpf
                 }
             )
             using (var fill = new SKPaint { IsStroke = false, IsAntialias = smooth })
-            using (var dots = new Dots())
+            using (var dots = new Dots(new ClipRun(canvas, m, smooth)))
             using (var dashes = new DashCache(stroke))
             {
                 for (int k = 0; k < count; k++)
@@ -1237,44 +1294,15 @@ namespace OpenCAD2D.Wpf
                     bool isHover =
                         hover != null && string.Equals(item.Handle, hover, StringComparison.OrdinalIgnoreCase);
 
-                    if (
-                        _plot == null
-                        && !isSelected
-                        && !isHover
-                        && !(options.EveryTextInLetters && item is DisplayText2)
-                        && IsTiny(item, zoom)
-                    )
+                    if (!isSelected && !isHover && IsDot(item, options, zoom))
                     {
-                        // A wipeout that small shows nothing, and nor does a text of spaces alone or, where small texts are not
-                        // bars, any text; anything else one pixel of its colour.
-                        if (
-                            !(
-                                item is DisplayText2 words
-                                && (!options.SmallTextAsBars || string.IsNullOrWhiteSpace(words.Text))
-                            ) && !(item is DisplayFill2 area && area.IsMask)
-                        )
-                        {
-                            DisplayBox b = item.Bounds;
-                            double cx = (b.MinX + b.MaxX) / 2.0;
-                            double cy = (b.MinY + b.MaxY) / 2.0;
-
-                            // Where the block is clipped (XCLIP) the item is shown inside the clip alone, so its dot is too.
-                            if (item.BlockClip == null || item.BlockClip.Contains(cx, cy))
-                            {
-                                dots.Add(
-                                    canvas,
-                                    (float)m.X(cx, cy),
-                                    (float)m.Y(cx, cy),
-                                    ColorOf(item, options, false, false, background)
-                                );
-                            }
-                        }
-
+                        AddDot(dots, canvas, item, m, options, false, false, background);
                         continue;
                     }
 
                     dots.Flush(canvas);
-                    DrawItem(
+                    dots.Clip.Enter(item.BlockClip);
+                    DrawWhole(
                         canvas,
                         document,
                         item,
@@ -1316,6 +1344,52 @@ namespace OpenCAD2D.Wpf
 
             DisplayBox b = item.Bounds;
             return Math.Max(b.Width, b.Height) * zoom < TinyPixels;
+        }
+
+        /// <summary>
+        /// Whether an item is drawn as a dot, not as itself: one under half a pixel each way on the screen, where letters are not
+        /// asked for whatever the size. A plot draws everything as it is.
+        /// </summary>
+        private bool IsDot(DisplayItem2 item, CanvasOptions options, double zoom) =>
+            _plot == null && !(options.EveryTextInLetters && item is DisplayText2) && IsTiny(item, zoom);
+
+        /// <summary>
+        /// Adds the dot of an item <see cref="IsDot"/> says is one: a pixel of its colour at the middle of its box. A wipeout that
+        /// small shows nothing, and nor does a text of spaces alone or, where small texts are not bars, any text. Where the block
+        /// is clipped (XCLIP) the item is shown inside the clip alone, so its dot is too.
+        /// </summary>
+        private void AddDot(
+            Dots dots,
+            SKCanvas canvas,
+            DisplayItem2 item,
+            Affine2 m,
+            CanvasOptions options,
+            bool isSelected,
+            bool isHover,
+            int background
+        )
+        {
+            if (
+                (item is DisplayText2 words && (!options.SmallTextAsBars || string.IsNullOrWhiteSpace(words.Text)))
+                || (item is DisplayFill2 area && area.IsMask)
+            )
+            {
+                return;
+            }
+
+            DisplayBox b = item.Bounds;
+            double cx = (b.MinX + b.MaxX) / 2.0;
+            double cy = (b.MinY + b.MaxY) / 2.0;
+
+            if (item.BlockClip == null || item.BlockClip.Contains(cx, cy))
+            {
+                dots.Add(
+                    canvas,
+                    (float)m.X(cx, cy),
+                    (float)m.Y(cx, cy),
+                    ColorOf(item, options, isSelected, isHover, background)
+                );
+            }
         }
 
         /// <summary>
@@ -1405,18 +1479,11 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            int saved = canvas.Save();
+            var clip = new ClipRun(canvas, m, options.IdOf == null);
 
             try
             {
-                for (DisplayClipRegion region = item.BlockClip; region != null; region = region.Parent)
-                {
-                    using (SKPath ring = RingsPath(new[] { region.Ring }, m))
-                    {
-                        canvas.ClipPath(ring, SKClipOperation.Intersect, options.IdOf == null);
-                    }
-                }
-
+                clip.Enter(item.BlockClip);
                 DrawWhole(
                     canvas,
                     document,
@@ -1434,7 +1501,7 @@ namespace OpenCAD2D.Wpf
             }
             finally
             {
-                canvas.RestoreToCount(saved);
+                clip.Leave();
             }
         }
 
@@ -3294,6 +3361,15 @@ namespace OpenCAD2D.Wpf
             };
             private SKColor _color;
 
+            /// <summary>Initializes dots drawn on the canvas of <paramref name="clip"/>, which they take off before they are drawn, as they are drawn whole.</summary>
+            public Dots(ClipRun clip)
+            {
+                Clip = clip;
+            }
+
+            /// <summary>Gets the clip of the run of items the dots are drawn among.</summary>
+            public ClipRun Clip { get; }
+
             public void Add(SKCanvas canvas, float x, float y, SKColor color)
             {
                 if (_points.Count > 0 && color != _color)
@@ -3312,12 +3388,77 @@ namespace OpenCAD2D.Wpf
                     return;
                 }
 
+                Clip.Leave();
                 _paint.Color = _color;
                 canvas.DrawPoints(SKPointMode.Points, _points.ToArray(), _paint);
                 _points.Clear();
             }
 
-            public void Dispose() => _paint.Dispose();
+            public void Dispose()
+            {
+                Clip.Leave();
+                _paint.Dispose();
+            }
+        }
+
+        /// <summary>
+        /// The clip of a block reference (XCLIP) on a canvas, put on once for a run of items that share it: the canvas is saved and
+        /// clipped to the ring of the region and of each region it stands in, and restored where an item under another clip, or
+        /// none, comes, or the run ends. Each item then draws the same pixels as under a clip of its own: the clip is the state the
+        /// item is drawn in, and put on once is what put on again and again is.
+        /// </summary>
+        private sealed class ClipRun
+        {
+            private readonly SKCanvas _canvas;
+            private readonly Affine2 _m;
+            private readonly bool _smooth;
+            private DisplayClipRegion _active;
+            private int _saved;
+
+            /// <summary>Initializes a run on a canvas, the rings drawn through <paramref name="m"/>, the edge of the clip antialiased where <paramref name="smooth"/> is true.</summary>
+            public ClipRun(SKCanvas canvas, Affine2 m, bool smooth)
+            {
+                _canvas = canvas;
+                _m = m;
+                _smooth = smooth;
+            }
+
+            /// <summary>Puts on the clip of <paramref name="region"/>, taking off the one that is on if it is another; null leaves the canvas unclipped.</summary>
+            public void Enter(DisplayClipRegion region)
+            {
+                if (ReferenceEquals(region, _active))
+                {
+                    return;
+                }
+
+                Leave();
+
+                if (region == null)
+                {
+                    return;
+                }
+
+                _saved = _canvas.Save();
+                _active = region;
+
+                for (; region != null; region = region.Parent)
+                {
+                    using (SKPath ring = RingsPath(new[] { region.Ring }, _m))
+                    {
+                        _canvas.ClipPath(ring, SKClipOperation.Intersect, _smooth);
+                    }
+                }
+            }
+
+            /// <summary>Takes off the clip that is on, if any.</summary>
+            public void Leave()
+            {
+                if (_active != null)
+                {
+                    _active = null;
+                    _canvas.RestoreToCount(_saved);
+                }
+            }
         }
     }
 }
