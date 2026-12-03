@@ -17,8 +17,10 @@ namespace OpenCAD2D
             var points = new List<GeoPoint2>();
             var made = new List<string>();
 
-            // What was drawn last before this LINE, put back where U takes back every line it drew.
+            // What was drawn last before this LINE and after each line of it, put back where U takes a line back: a line of no length
+            // leaves what it found, so that it is not read from the lines.
             Dictionary<string, double> before = KeepLastDrawn(c);
+            var after = new List<Dictionary<string, double>>();
 
             // The line from a point to the next, added and remembered for ARC and the next LINE to go on from; false where none was.
             bool Draw(GeoPoint2 last, GeoPoint2 next)
@@ -35,6 +37,7 @@ namespace OpenCAD2D
                 made.Add(handle);
                 points.Add(next);
                 RememberLast(c, next, next - last, false);
+                after.Add(KeepLastDrawn(c));
                 return true;
             }
 
@@ -93,25 +96,13 @@ namespace OpenCAD2D
 
                     EraseAll(c, new[] { made[made.Count - 1] });
                     made.RemoveAt(made.Count - 1);
+                    after.RemoveAt(after.Count - 1);
                     points.RemoveAt(points.Count - 1);
 
                     // The vertex left last is the last point again, as AutoCAD 2021 measures @5,0 from it, and the line left last the
                     // one the next LINE goes on from.
                     c.Session.LastPoint = points[points.Count - 1];
-
-                    if (made.Count >= 1)
-                    {
-                        RememberLast(
-                            c,
-                            points[points.Count - 1],
-                            points[points.Count - 1] - points[points.Count - 2],
-                            false
-                        );
-                    }
-                    else
-                    {
-                        PutBackLastDrawn(c, before);
-                    }
+                    PutBackLastDrawn(c, made.Count >= 1 ? after[after.Count - 1] : before);
                 }
                 else if (c.Input.Is("Close"))
                 {

@@ -104,12 +104,7 @@ namespace OpenCAD2D
 
                 // The way the shape leaves each point, which an arc segment drawn next starts along: east at the first point, or the
                 // way the line, arc or polyline drawn last left its end, as AutoCAD 2021 starts a first arc segment along it.
-                var tangents = new List<GeoVector2>
-                {
-                    c.Remembered("draw.last", 0.0) == 0.0
-                        ? new GeoVector2(1.0, 0.0)
-                        : new GeoVector2(c.Remembered("draw.last.dx", 1.0), c.Remembered("draw.last.dy", 0.0)),
-                };
+                var tangents = new List<GeoVector2> { c.Session.LastSegment ?? new GeoVector2(1.0, 0.0) };
                 bool closed = false;
                 bool arcs = false;
 

@@ -23,14 +23,16 @@ namespace OpenCAD2D
             if (c.Input.IsNone)
             {
                 // On from the end of the line or arc drawn last, leaving it the way that one ended.
-                if (c.Remembered("draw.last", 0.0) == 0.0)
+                GeoVector2? going = c.Session.LastSegment;
+
+                if (going == null)
                 {
                     c.Write("No line or arc to continue.");
                     yield break;
                 }
 
                 var from = new GeoPoint2(c.Remembered("draw.last.x", 0.0), c.Remembered("draw.last.y", 0.0));
-                var way = new GeoVector2(c.Remembered("draw.last.dx", 1.0), c.Remembered("draw.last.dy", 0.0));
+                GeoVector2 way = going.Value;
                 yield return CadPrompt
                     .ForPoint("Specify end point of arc" + HoldCtrl, from)
                     .Previewing(CadPreview.MakingOne(c, input => ArcLeavingOf(c, from, way, input.Point)));
@@ -199,9 +201,8 @@ namespace OpenCAD2D
             {
                 sweep = SweepTo(c, center, a0, c.Input.Point, c.Input.Control);
 
-                if (double.IsNaN(sweep))
+                if (NoArc(c, sweep))
                 {
-                    c.Write("*Invalid*");
                     yield break;
                 }
             }
@@ -242,9 +243,8 @@ namespace OpenCAD2D
 
                 sweep = ChordSweep(c, radius, c.Input.Number, c.Input.Control);
 
-                if (double.IsNaN(sweep))
+                if (NoArc(c, sweep))
                 {
-                    c.Write("*Invalid*");
                     yield break;
                 }
             }
@@ -392,9 +392,8 @@ namespace OpenCAD2D
 
                 sweep = RadiusSweep(c, length, c.Input.Number, c.Input.Control);
 
-                if (double.IsNaN(sweep))
+                if (NoArc(c, sweep))
                 {
-                    c.Write("*Invalid*");
                     yield break;
                 }
             }
@@ -499,9 +498,8 @@ namespace OpenCAD2D
         {
             sweep = Included(c, c.Input.Number, c.Input.Control);
 
-            if (double.IsNaN(sweep))
+            if (NoArc(c, sweep))
             {
-                c.Write("*Invalid*");
                 return false;
             }
 

@@ -123,6 +123,79 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(5.0, circle.Radius, 6);
         }
 
+        private static CadDocument WithPolyline(params GeoPoint2[] vertices) => WithPolyline(false, vertices);
+
+        private static CadDocument WithPolyline(bool closed, params GeoPoint2[] vertices)
+        {
+            var database = new DxfDatabase("AC1027");
+            var polyline = new DxfPolyline();
+
+            for (int i = 0; i < vertices.Length; i++)
+            {
+                polyline.AddVertexAt(i, vertices[i], 0.0, 0.0, 0.0);
+            }
+
+            polyline.Closed = closed;
+            database.ModelSpace.AppendEntity(polyline);
+            return CadDocument.From(database, "sides.dxf");
+        }
+
+        private static void AssertCircleInTheBottomRightCorner(CadDocument document)
+        {
+            DxfCircle circle = All<DxfCircle>(document.ModelSpace).Single();
+            Near(new GeoPoint3(45, 5, 0), circle.Center, 1E-6);
+            Assert.Equal(5.0, circle.Radius, 6);
+        }
+
+        [Theory]
+        [InlineData(0.0, 0.0)]
+        [InlineData(-0.3, 0.0)]
+        public void Ttr_PickedAtAVertexGivenTwiceAtTheStart_TakesTheSideThatHasLength(double x, double y)
+        {
+            CadDocument document = WithPolyline(P(0, 0), P(0, 0), P(50, 0), P(50, 30));
+            CadCommandSession session = Session(document);
+
+            Run(session, "CIRCLE", "T", P(x, y), P(50, 15), "5");
+
+            AssertCircleInTheBottomRightCorner(document);
+        }
+
+        [Theory]
+        [InlineData(50.0, 0.0, 45.0)]
+        [InlineData(50.4, -0.4, 55.0)]
+        public void Ttr_PickedAtAVertexGivenTwiceInTheMiddle_TakesTheSideThatArrivesAtIt(
+            double x,
+            double y,
+            double centreX
+        )
+        {
+            CadDocument document = WithPolyline(P(0, 0), P(50, 0), P(50, 0), P(50, 30));
+            CadCommandSession session = Session(document);
+
+            // The bottom side and the right one, a circle of radius 5 between them: the one of the two nearest the pick.
+            Run(session, "CIRCLE", "T", P(x, y), P(50, 15), "5");
+
+            DxfCircle circle = All<DxfCircle>(document.ModelSpace).Single();
+            Near(new GeoPoint3(centreX, 5, 0), circle.Center, 1E-6);
+            Assert.Equal(5.0, circle.Radius, 6);
+        }
+
+        [Fact]
+        public void Ttr_PickedAtACornerOfARectangle_TakesTheSideThatArrivesAtIt_AndAtTheFirstCornerTheOneThatLeaves()
+        {
+            // At (50, 0) the arriving side is the bottom one: with the left side it makes the circle about (5, 5).
+            CadDocument document = WithPolyline(true, P(0, 0), P(50, 0), P(50, 30), P(0, 30));
+            CadCommandSession session = Session(document);
+            Run(session, "CIRCLE", "T", P(50, 0), P(0, 15), "5");
+            Near(new GeoPoint3(5, 5, 0), All<DxfCircle>(document.ModelSpace).Single().Center, 1E-6);
+
+            // At (0, 0) the leaving side is the bottom one, the first in order: with the right side the circle is about (45, 5).
+            document = WithPolyline(true, P(0, 0), P(50, 0), P(50, 30), P(0, 30));
+            session = Session(document);
+            Run(session, "CIRCLE", "T", P(0, 0), P(50, 15), "5");
+            AssertCircleInTheBottomRightCorner(document);
+        }
+
         [Fact]
         public void Ttr_OnTwoLines_StillGivesTheCircleInTheirCorner()
         {

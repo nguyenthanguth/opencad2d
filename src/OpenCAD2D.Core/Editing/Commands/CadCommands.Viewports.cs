@@ -390,7 +390,8 @@ namespace OpenCAD2D
                     tangents.RemoveAt(tangents.Count - 1);
                     bulges[bulges.Count - 1] = 0.0;
 
-                    // The vertex left last is the last point again, as AutoCAD 2021 measures @5,0 from it.
+                    // The vertex left last is the last point again, so that a relative point goes on from it as it does in PLINE (not
+                    // measured in AutoCAD for VPCLIP).
                     c.Session.LastPoint = points[points.Count - 1];
                     continue;
                 }

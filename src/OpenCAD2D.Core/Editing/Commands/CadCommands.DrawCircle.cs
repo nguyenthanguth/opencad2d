@@ -101,7 +101,7 @@ namespace OpenCAD2D
 
                 if (entity is DxfPolyline polyline && Flat(polyline))
                 {
-                    DxfEntity side = SideAt(polyline, at);
+                    DxfEntity side = SideAt(polyline, at, c.Session.Tolerance);
 
                     if (side != null)
                     {
@@ -130,9 +130,11 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The side of a polyline nearest a point (<see cref="SegmentAt"/>, as FILLET takes it) as a line or arc of its own, in the
-        /// world; null where the side is none (a vertex alone, or two of one place).
+        /// world; null where the polyline has no side of any length. Where the nearest point is a vertex, the side that arrives
+        /// at it is taken, the first in order, but for the first vertex, where it is the side that leaves it; a side of no length
+        /// (a vertex given twice) is stepped over to the next one that has length, the way the pick lay.
         /// </summary>
-        private static DxfEntity SideAt(DxfPolyline polyline, GeoPoint2 at)
+        private static DxfEntity SideAt(DxfPolyline polyline, GeoPoint2 at, Tolerance tolerance)
         {
             int count = polyline.NumberOfVertices;
 
@@ -141,20 +143,47 @@ namespace OpenCAD2D
                 return null;
             }
 
-            int side = SegmentAt(polyline, at, polyline.Closed ? count : count - 1);
+            int segments = polyline.Closed ? count : count - 1;
+            int side = SegmentAt(polyline, at, segments);
+            GeoPoint3 foot = polyline.GetClosestPointTo(P3(at), false);
+            int vertex = -1;
 
-            switch (polyline.GetSegmentType(side))
+            for (int v = side; v <= side + 1 && vertex < 0; v++)
             {
-                case DxfSegmentType.Line:
-                    GeoLine3 line = polyline.GetLineSegmentAt(side);
-                    return new DxfLine(line.StartPoint, line.EndPoint);
-                case DxfSegmentType.Arc:
-                    var arc = new DxfArc();
-                    arc.SetFromGeCurve(polyline.GetArcSegmentAt(side));
-                    return arc;
-                default:
-                    return null;
+                if ((foot - polyline.GetPoint3dAt(v % count)).Length <= tolerance.EqualPoint)
+                {
+                    vertex = v % count;
+                }
             }
+
+            if (vertex < 0)
+            {
+                return SideRun(polyline, side, 1, segments) ?? SideRun(polyline, side - 1, -1, segments);
+            }
+
+            return vertex == 0
+                ? SideRun(polyline, 0, 1, segments) ?? SideRun(polyline, segments - 1, -1, segments)
+                : SideRun(polyline, vertex - 1, -1, segments) ?? SideRun(polyline, vertex, 1, segments);
+        }
+
+        /// <summary>The first side that has length (a line or an arc) from a segment on, going by a step, as a line or an arc of its own; null where there is none.</summary>
+        private static DxfEntity SideRun(DxfPolyline polyline, int from, int step, int segments)
+        {
+            for (int side = from; side >= 0 && side < segments; side += step)
+            {
+                switch (polyline.GetSegmentType(side))
+                {
+                    case DxfSegmentType.Line:
+                        GeoLine3 line = polyline.GetLineSegmentAt(side);
+                        return new DxfLine(line.StartPoint, line.EndPoint);
+                    case DxfSegmentType.Arc:
+                        var arc = new DxfArc();
+                        arc.SetFromGeCurve(polyline.GetArcSegmentAt(side));
+                        return arc;
+                }
+            }
+
+            return null;
         }
 
         /// <summary>

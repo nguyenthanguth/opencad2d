@@ -174,6 +174,33 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void LineWithAFirstSegmentOfNoLength_ThenU_PutsBackWhatWasDrawnBefore()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+
+            Run(session, "LINE", P(0, 0), P(0, 0), P(10, 5), "U", Enter);
+            Run(session, "LINE", Enter);
+
+            // Nothing was drawn before and the line of no length left nothing to go on from: Enter ends the command.
+            Assert.False(session.IsRunning);
+        }
+
+        [Fact]
+        public void LineWithASecondSegmentOfNoLength_ThenU_GoesOnFromTheLineBeforeIt()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+
+            Run(session, "LINE", P(0, 0), P(10, 0), P(10, 0), P(20, 5), "U", Enter);
+            Run(session, "LINE", Enter, P(30, 30), Enter);
+
+            DxfLine added = All<DxfLine>(document.ModelSpace).Last();
+            Near(new GeoPoint3(10, 0, 0), added.StartPoint);
+            Near(new GeoPoint3(30, 30, 0), added.EndPoint);
+        }
+
+        [Fact]
         public void LineThatTookBackOnlyItsLastSegment_GoesOnFromTheLineLeft()
         {
             CadDocument document = Blank();
