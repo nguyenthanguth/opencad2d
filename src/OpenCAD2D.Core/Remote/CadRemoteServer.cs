@@ -39,6 +39,9 @@ namespace OpenCAD2D
 
         // How long Stop waits for the clients' threads to let go of their pipes, all together, in milliseconds.
         private const int ConnectionsEndWithin = 2000;
+
+        // How long Stop wakes the listener and waits for it to end, in milliseconds.
+        private const int ListenerEndsWithin = 2000;
         private readonly List<Connection> _connections = new List<Connection>();
         private Thread _listener;
         private RemoteInstance _announced;
@@ -207,21 +210,26 @@ namespace OpenCAD2D
 
             if (listener != null)
             {
-                // The listener waits in a blocking call for the next client: one that connects and leaves wakes it.
-                try
+                // The listener waits in a blocking call for the next client: one that connects and leaves wakes it. It may not have
+                // made the pipe for the next client yet, or may be on its way out and make none: a connection waits a short time, and
+                // is tried again for as long as the listener is there, instead of waiting a long time for a pipe that may never come.
+                var waking = Stopwatch.StartNew();
+
+                while (!listener.Join(20) && waking.ElapsedMilliseconds < ListenerEndsWithin)
                 {
-                    using (var wake = new NamedPipeClientStream(".", PipeName, PipeDirection.InOut))
+                    try
                     {
-                        wake.Connect(1000);
+                        using (var wake = new NamedPipeClientStream(".", PipeName, PipeDirection.InOut))
+                        {
+                            wake.Connect(50);
+                        }
+                    }
+                    catch (Exception ex)
+                        when (ex is TimeoutException || ex is IOException || ex is UnauthorizedAccessException)
+                    {
+                        GeometryHelperLog.Debug("CadRemoteServer: the listener was not woken: " + ex.Message);
                     }
                 }
-                catch (Exception ex)
-                    when (ex is TimeoutException || ex is IOException || ex is UnauthorizedAccessException)
-                {
-                    GeometryHelperLog.Debug("CadRemoteServer: the listener was not woken: " + ex.Message);
-                }
-
-                listener.Join(2000);
             }
 
             // The connections are copied only now: one the listener took while it was being woken is in the list, and the
