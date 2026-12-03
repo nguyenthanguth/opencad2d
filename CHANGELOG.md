@@ -4,6 +4,10 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Selection: `ALL` at `Select objects:` (for example `ERASE ALL`) now leaves out objects on frozen layers and on layers frozen in the active viewport, as AutoCAD 2021 does; objects on layers turned off, on locked layers (found then reported as on a locked layer), or hidden with `HIDEOBJECTS`/`ISOLATEOBJECTS` are still taken, and `(ssget "X")` is unchanged. `SELECTALL` (Ctrl+A) now also leaves out layers frozen in the active viewport.
+
+- **FIXED.** Transparent commands: every transparent command now saves and restores the outer command's gathered selection (including its selection undo steps), and a transparent command that enters its own `Select objects:` prompt (such as `'ZOOM` `Object` during `MOVE`) starts with an empty gathering rather than leaking or clearing the outer command's set.
+
 - **FIXED.** MCP: `add_*` tools (`add_line`, `add_circle`, `add_polyline`, `add_arc`, `add_text`, `add_mtext`, `add_hatch`, `add_insert`, the five `add_*_dim` tools, `add_rectangle`, `add_polygon`, `add_ellipse`, `add_spline`, `add_point`, `add_donut`, `add_xline`, `add_ray`, `add_leader`, `add_attribute_definition`, and `hatchFromHandles` when attached to an app) now draw on the drawing's current layer (`CLAYER`, set by `set_current_layer` or `set_variable`) when `layer` is left out, instead of always landing on layer `"0"`. Explicit `layer` arguments (including explicit `"0"` while another layer is current) are preserved, and colour and linetype remain `BYLAYER` when left out as the tool descriptions promise.
 
 - **CHANGED.** Core / Remote: `CadMake.Run(document, "hatchFromHandles", args)` (and the Remote `make` kind `hatchFromHandles`) with no `layer` now places the hatch on the drawing's current layer (`CLAYER`) for any caller, where it previously used `"0"`.

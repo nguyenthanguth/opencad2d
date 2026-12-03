@@ -44,25 +44,10 @@ namespace OpenCAD2D
             "        South  6 o'clock  =  270",
         };
 
-        /// <summary>SELECTALL (Ctrl+A): every object of the space shown selected, those on frozen layers left out.</summary>
+        /// <summary>SELECTALL (Ctrl+A): every object of the space shown selected, those on frozen or active-viewport-frozen layers left out.</summary>
         private static IEnumerable<CadPrompt> SelectAll(CadCommandContext c)
         {
-            var all = new List<string>();
-
-            foreach (DxfEntity entity in c.Space.Block)
-            {
-                bool frozen = c.Database.LayerTable.Has(entity.Layer) && c.Database.LayerTable[entity.Layer].IsFrozen;
-
-                if (
-                    !string.IsNullOrEmpty(entity.Handle)
-                    && !frozen
-                    && !(entity is DxfViewport viewport && viewport.Number == 1)
-                )
-                {
-                    all.Add(entity.Handle);
-                }
-            }
-
+            List<string> all = c.Session.SelectableWorkingSpaceHandles();
             c.Document.Selection.Set(all);
             c.Write(all.Count.ToString(CultureInfo.InvariantCulture) + " found");
             yield break;

@@ -166,11 +166,10 @@ namespace OpenCAD2D
             }
 
             Write(echo);
-            bool saveGathering = command.Name == "MATCHPROP";
-            _suspended.Push(new Suspended(this, saveGathering));
+            _suspended.Push(new Suspended(this, saveGathering: true));
             Clear();
 
-            if (saveGathering)
+            if (command.Name == "MATCHPROP")
             {
                 ClearGathering();
                 _steps.Clear();
@@ -392,6 +391,9 @@ namespace OpenCAD2D
                     _steps = new List<KeyValuePair<List<string>, List<string>>>(session._steps);
                 }
             }
+
+            /// <summary>Gets whether this suspended frame saved the outer selection gathering to restore on resume.</summary>
+            internal bool SavesGathering => _saveGathering;
 
             /// <summary>Gets whether the command had opened its undo step, which the transparent one then shares.</summary>
             internal bool Grouped { get; }
