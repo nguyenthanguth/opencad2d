@@ -44,6 +44,10 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 - **FIXED.** -LAYER `?` now prompts `Enter layer name(s) to list <*>:`, matches comma-separated wildcard patterns, and prints AutoCAD 2021's five-column layer table (`Layer name`, `State`, `Color`, `Linetype`, `Lineweight`) sorted alphabetically followed by `Current layer: "..."` (or `No matching layer names found.`), instead of reporting that `-LAYER ?` is not available. `LAYMRG ?` and `-COPYTOLAYER ?` now list in the same order.
 
+- **FIXED.** Display: a `CadDocument.PrepareDisplay` cancelled while it draws a block, or after its last progress report, keeps nothing it drew: a drawing of 4 096 lines and an INSERT of a 5 000-line block, cancelled at 4 096, gave a `GetDisplay` of 4 096 items afterwards, and now gives all 9 096.
+
+- **FIXED.** Display: the lists of the entities of the blocks drawn are no longer held after a display is made (19 MB at 50 000 blocks of 20 entities).
+
 - **FIXED.** MCP: `set_properties` with a blank or unknown `linetype` (`"   "`, `"NOPE"`) is now refused with the drawing's own message (`The drawing has no linetype ...`) in both file mode and attached mode — whether or not `lineweight`, `linetype_scale` or `transparency` is also given — instead of setting `ByLayer`, masking the refusal behind `No group of edits is open.`, or committing an invalid name, while `ByLayer` and `ByBlock` remain accepted on R12 DXF drawings whose `LTYPE` table omits them.
 
 - **FIXED.** MCP: the tool descriptions of `open_drawing` and `new_drawing` now explain that when attached to a running OpenCAD2D, `open_drawing` opens in a new tab or the tab that already has the file, `new_drawing` opens a new tab, and `discard` is not used.
