@@ -1086,11 +1086,7 @@ namespace OpenCAD2D
 
                 if (option == "OFF" && listed.Exists(n => string.Equals(n, clayer, StringComparison.OrdinalIgnoreCase)))
                 {
-                    yield return CadPrompt
-                        .ForKeyword("Really want layer \"" + clayer + "\" (the CURRENT layer) off?", new string[0], "N")
-                        .Hiding("Yes", "No")
-                        .WithoutColon()
-                        .Refusing("Yes or No, please.");
+                    yield return ConfirmYesNo("Really want layer \"" + clayer + "\" (the CURRENT layer) off?", "N");
 
                     if (!c.Input.Is("Yes"))
                     {
@@ -1214,6 +1210,14 @@ namespace OpenCAD2D
 
             return escaped.ToString();
         }
+
+        /// <summary>A confirmation prompt with hidden Yes and No keywords, no colon, and AutoCAD's "Yes or No, please." refusal.</summary>
+        private static CadPrompt ConfirmYesNo(string question, string defaultAnswer) =>
+            CadPrompt
+                .ForKeyword(question, Array.Empty<string>(), defaultAnswer)
+                .Hiding("Yes", "No")
+                .WithoutColon()
+                .Refusing("Yes or No, please.");
 
         /// <summary>"Current settings: Auto = On, Control = All, Combine = No, Layer = No", written by UNDO before it asks (Yes and Yes once UNDO Control Combine and Layer have been set).</summary>
         private static string UndoSettings(CadDocument document) =>
@@ -1362,12 +1366,9 @@ namespace OpenCAD2D
 
                 if (!marked)
                 {
-                    yield return CadPrompt.ForString("This will undo everything. OK?", "Y").WithoutColon();
+                    yield return ConfirmYesNo("This will undo everything. OK?", "Y");
 
-                    if (
-                        c.Input.Kind == CadInputKind.Text
-                        && c.Input.Text.StartsWith("N", StringComparison.OrdinalIgnoreCase)
-                    )
+                    if (!c.Input.Is("Yes"))
                     {
                         yield break;
                     }
