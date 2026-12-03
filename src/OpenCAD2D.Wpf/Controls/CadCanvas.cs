@@ -1768,6 +1768,8 @@ namespace OpenCAD2D.Wpf
                 DrawMark(drawingContext, work, scale);
                 _viewportDrawn = false;
                 _copiesDrawn = false;
+                LastGhostFiguresDrawn = 0;
+                LastGhostPathsDrawn = 0;
                 DrawPrompt(drawingContext, work, scale);
 
                 // The geometry of a drag is kept only while a drag is drawn.
@@ -3368,8 +3370,9 @@ namespace OpenCAD2D.Wpf
         /// The copies of objects a command drags, as AutoCAD 2021 drags them: each outline in its object's colour as the drawing
         /// shows it, one pixel wide, the letters of a text filled as the canvas fills them, under each transformation given,
         /// with the XLINEs and RAYs the transformation places; a red line moved by MOVE is drawn red at the cursor. The outlines
-        /// are made into geometry once, at the screen as it stands, and each move of the cursor draws that under the
-        /// transformation: a drag of 300 texts costs the drawing of their letters, not the making of them.
+        /// are grouped spatially once per colour with a precomputed box per group, and each move of the cursor draws only the
+        /// groups whose transformed box meets the visible view, building each group's geometry once the first time it enters the
+        /// view: a drag of 300 texts costs the drawing of their letters, and figures off screen cost nothing.
         /// </summary>
         private void DrawCopies(
             DrawingContext dc,
@@ -3382,6 +3385,7 @@ namespace OpenCAD2D.Wpf
         {
             int background = Options.BackgroundOf(WorkSpace);
             Affine2 screen = ScreenOf(view, scale);
+            DisplayBox visible = view.VisibleBox.Inflate(4.0 * scale / view.PixelsPerUnit);
             int stamp = _ghost.StampOf(paths);
             _copiesDrawn = true;
 
@@ -3395,10 +3399,10 @@ namespace OpenCAD2D.Wpf
 
                 CopiesKept kept = _copiesKept;
 
-                // The geometry is made at the screen under the first move, so that it lies where the copy does (a block placed
-                // at 10 million millimetres from the origin is not drawn in WPF's single-precision transformation from the
-                // block's own units), and kept while the objects, the zoom and the background stay and each move carries
-                // it, turned, scaled and panned, by a factor of 4 at most and a million pixels at most.
+                // The groups and their boxes are built once under the first move, so that geometry lies where the copy does
+                // (a block placed at 10 million millimetres from the origin is not drawn in WPF's single-precision
+                // transformation from the block's own units), and kept while the objects, the zoom and the background stay
+                // and each move carries it, turned, scaled and panned, by a factor of 4 at most and a million pixels at most.
                 if (
                     kept == null
                     || !ReferenceEquals(kept.Paths, paths)
@@ -3408,36 +3412,50 @@ namespace OpenCAD2D.Wpf
                     || !Alike(kept.Screen.B, screen.B)
                     || !Alike(kept.Screen.C, screen.C)
                     || !Alike(kept.Screen.D, screen.D)
-                    || !Carries(Inverse(kept.Screen).Then(Inverse(kept.Base)).Then(m).Then(screen))
                 )
                 {
-                    kept = new CopiesKept
-                    {
-                        Paths = paths,
-                        Stamp = stamp,
-                        Background = background,
-                        Screen = screen,
-                        Base = m,
-                        Figures = CopyFigures(
-                            view,
-                            scale,
-                            paths,
-                            _ghost.ColoursOf(paths),
-                            _ghost.FilledOf(paths),
-                            m,
-                            background
-                        ),
-                    };
+                    kept = BuildCopies(
+                        view,
+                        scale,
+                        paths,
+                        _ghost.ColoursOf(paths),
+                        _ghost.FilledOf(paths),
+                        m,
+                        background,
+                        stamp,
+                        screen
+                    );
                     _copiesKept = kept;
+                }
+
+                if (!TransformBox(kept.Bounds, m).Intersects(visible))
+                {
+                    continue;
                 }
 
                 // The geometry kept is drawn under the move from where it was made, carried from the screen it was made at to
                 // the screen now (so that a pan carries it too, however far from the origin the view is); the pen takes back
                 // the scale it is drawn under, so that a line stays a pixel wide.
                 Affine2 carried = Inverse(kept.Screen).Then(Inverse(kept.Base)).Then(m).Then(screen);
-                dc.PushTransform(new MatrixTransform(carried.A, carried.B, carried.C, carried.D, carried.E, carried.F));
-                DrawFigures(dc, kept.Figures, 1.0 / carried.Scale);
-                dc.Pop();
+
+                if (!Carries(carried))
+                {
+                    kept = BuildCopies(
+                        view,
+                        scale,
+                        paths,
+                        _ghost.ColoursOf(paths),
+                        _ghost.FilledOf(paths),
+                        m,
+                        background,
+                        stamp,
+                        screen
+                    );
+                    _copiesKept = kept;
+                    carried = Affine2.Identity;
+                }
+
+                DrawFigures(dc, kept, m, visible, carried);
             }
 
             foreach (Affine2 m in moves)
@@ -3447,11 +3465,7 @@ namespace OpenCAD2D.Wpf
 
                 if (parts.Count > 0)
                 {
-                    DrawFigures(
-                        dc,
-                        CopyFigures(view, scale, parts, rayColours, Array.Empty<bool>(), Affine2.Identity, background),
-                        1.0
-                    );
+                    DrawRayFigures(dc, view, scale, parts, rayColours, background);
                 }
             }
         }
@@ -3461,6 +3475,12 @@ namespace OpenCAD2D.Wpf
             carried.Scale >= 0.25 && carried.Scale <= 4.0 && Math.Abs(carried.E) <= 1E6 && Math.Abs(carried.F) <= 1E6;
 
         private bool _copiesDrawn;
+
+        /// <summary>Gets how many ghost figure groups the last render drew, which a test reads.</summary>
+        internal int LastGhostFiguresDrawn { get; private set; }
+
+        /// <summary>Gets how many ghost outlines the last render drew, which a test reads.</summary>
+        internal int LastGhostPathsDrawn { get; private set; }
 
         /// <summary>The geometry of the copies a drag draws, as it was made, and what it was made from and for.</summary>
         private sealed class CopiesKept
@@ -3474,33 +3494,54 @@ namespace OpenCAD2D.Wpf
             /// <summary>The background the colours were shown against.</summary>
             public int Background { get; set; }
 
+            /// <summary>A snapshot of the view the geometry is built in.</summary>
+            public CadView View { get; set; }
+
+            /// <summary>The pixel scale of the view the geometry is built in.</summary>
+            public double Scale { get; set; }
+
             /// <summary>The transformation of the drawing to the canvas it was made for.</summary>
             public Affine2 Screen { get; set; }
 
             /// <summary>The move the geometry was made under.</summary>
             public Affine2 Base { get; set; }
 
-            /// <summary>The geometry of each colour.</summary>
+            /// <summary>The union of all figure boxes in original drawing units.</summary>
+            public DisplayBox Bounds { get; set; }
+
+            /// <summary>Path indices partitioned per figure group, each group's slice sorted in original order.</summary>
+            public int[] Order { get; set; }
+
+            /// <summary>The spatial figure groups, ordered by first-appearance colour with filled rings before lines.</summary>
             public List<CopyFigure> Figures { get; set; }
         }
 
-        /// <summary>The lines and the filled letters of one colour of the copies a drag draws.</summary>
+        /// <summary>One spatially grouped set of lines or filled letter rings of a single colour of the copies a drag draws.</summary>
         private sealed class CopyFigure
         {
             /// <summary>The colour, as 0xRRGGBB.</summary>
             public int Rgb { get; set; }
 
-            /// <summary>The lines, a pixel wide.</summary>
-            public StreamGeometry Lines { get; set; }
+            /// <summary>Whether this group holds filled letter rings (non-zero rule) rather than stroked lines.</summary>
+            public bool IsRing { get; set; }
 
-            /// <summary>The rings filled, by the non-zero rule: letters laid over one another, as two texts at one place, stay filled.</summary>
-            public StreamGeometry Rings { get; set; }
+            /// <summary>Start index into <see cref="CopiesKept.Order"/>.</summary>
+            public int Start { get; set; }
 
-            /// <summary>Whether <see cref="Lines"/> hold a line.</summary>
-            public bool HasLines { get; set; }
+            /// <summary>Number of outlines in this group.</summary>
+            public int Count { get; set; }
 
-            /// <summary>Whether <see cref="Rings"/> hold a ring.</summary>
-            public bool HasRings { get; set; }
+            /// <summary>The tight box of this group's outlines in original drawing units.</summary>
+            public DisplayBox Box { get; set; }
+
+            /// <summary>The frozen WPF geometry, built once the first time this group meets the visible view.</summary>
+            public StreamGeometry Geometry { get; set; }
+        }
+
+        private sealed class RingCluster
+        {
+            public DisplayBox Box;
+            public List<int> Members;
         }
 
         private CopiesKept _copiesKept;
@@ -3509,76 +3550,551 @@ namespace OpenCAD2D.Wpf
         internal bool HoldsDragGeometry => _copiesKept != null || _ghost.HoldsOutlines;
 
         /// <summary>
-        /// The outlines made into one geometry of lines and one of filled rings for each colour, in the order the colours first
-        /// come, under a transformation; the colours shown as a preview shows them against the background.
+        /// Groups the outlines spatially by colour (in first-appearance colour order, filled rings before lines) with a
+        /// precomputed <see cref="DisplayBox"/> per group in original drawing units; each group's <see cref="StreamGeometry"/>
+        /// is built lazily the first time its transformed box meets the visible view.
         /// </summary>
-        private List<CopyFigure> CopyFigures(
+        private static CopiesKept BuildCopies(
             CadView view,
             double scale,
             IReadOnlyList<double[]> paths,
             IReadOnlyList<int> colours,
             IReadOnlyList<bool> rings,
-            Affine2 m,
-            int background
+            Affine2 baseMove,
+            int background,
+            int stamp,
+            Affine2 screen
         )
         {
-            var figures = new List<CopyFigure>();
-            var lineContexts = new Dictionary<int, StreamGeometryContext>();
-            var ringContexts = new Dictionary<int, StreamGeometryContext>();
-            var made = new Dictionary<int, CopyFigure>();
+            var baseView = new CadView(view.Width, view.Height);
+            baseView.Set(view.CenterX, view.CenterY, view.PixelsPerUnit, view.Twist);
+
+            var colourOrder = new List<int>();
+            var ringLists = new Dictionary<int, List<int>>();
+            var lineLists = new Dictionary<int, List<int>>();
+            var boxes = new DisplayBox[paths.Count];
+            DisplayBox total = DisplayBox.Empty;
+            int nonEmpty = 0;
 
             for (int k = 0; k < paths.Count; k++)
             {
+                DisplayBox box = PathBox(paths[k]);
+                boxes[k] = box;
+
+                if (box.IsEmpty)
+                {
+                    continue;
+                }
+
+                nonEmpty++;
+                total = total.Union(box);
                 int shown = PreviewColor(k < colours.Count ? colours[k] : 0xFFFFFF, background);
 
-                if (!made.TryGetValue(shown, out CopyFigure figure))
+                if (!lineLists.TryGetValue(shown, out List<int> lines))
                 {
-                    figure = new CopyFigure
-                    {
-                        Rgb = shown,
-                        Lines = new StreamGeometry(),
-                        Rings = new StreamGeometry { FillRule = FillRule.Nonzero },
-                    };
-                    made[shown] = figure;
-                    figures.Add(figure);
-                    lineContexts[shown] = figure.Lines.Open();
-                    ringContexts[shown] = figure.Rings.Open();
+                    colourOrder.Add(shown);
+                    lines = new List<int>();
+                    lineLists[shown] = lines;
+                    ringLists[shown] = new List<int>();
                 }
 
-                bool ring = k < rings.Count && rings[k];
-                figure.HasRings |= ring;
-                figure.HasLines |= !ring;
-                Trace(ring ? ringContexts[shown] : lineContexts[shown], view, scale, paths[k], m, ring);
+                if (k < rings.Count && rings[k])
+                {
+                    ringLists[shown].Add(k);
+                }
+                else
+                {
+                    lines.Add(k);
+                }
             }
 
-            foreach (CopyFigure figure in figures)
+            var order = nonEmpty > 0 ? new int[nonEmpty] : Array.Empty<int>();
+            var figures = new List<CopyFigure>();
+            int cursor = 0;
+            int leafSize = Math.Max(32, Math.Min(256, nonEmpty / 256));
+
+            foreach (int rgb in colourOrder)
             {
-                lineContexts[figure.Rgb].Close();
-                ringContexts[figure.Rgb].Close();
-                figure.Lines.Freeze();
-                figure.Rings.Freeze();
+                List<int> colourRings = ringLists[rgb];
+
+                if (colourRings.Count > 0)
+                {
+                    AddRingFigures(colourRings, boxes, rgb, leafSize, order, ref cursor, figures);
+                }
+
+                List<int> colourLines = lineLists[rgb];
+
+                if (colourLines.Count > 0)
+                {
+                    int start = cursor;
+
+                    for (int i = 0; i < colourLines.Count; i++)
+                    {
+                        order[cursor++] = colourLines[i];
+                    }
+
+                    SplitChunks(
+                        order,
+                        boxes,
+                        null,
+                        start,
+                        colourLines.Count,
+                        leafSize,
+                        0,
+                        (leafStart, leafCount, leafBox) =>
+                        {
+                            Array.Sort(order, leafStart, leafCount);
+                            figures.Add(
+                                new CopyFigure
+                                {
+                                    Rgb = rgb,
+                                    IsRing = false,
+                                    Start = leafStart,
+                                    Count = leafCount,
+                                    Box = leafBox,
+                                }
+                            );
+                        }
+                    );
+                }
             }
 
-            return figures;
+            return new CopiesKept
+            {
+                Paths = paths,
+                Stamp = stamp,
+                Background = background,
+                View = baseView,
+                Scale = scale,
+                Screen = screen,
+                Base = baseMove,
+                Bounds = total,
+                Order = order,
+                Figures = figures,
+            };
         }
 
-        /// <summary>Draws the geometry of copies: each colour's rings filled, then its lines in a pen of the width given.</summary>
-        private static void DrawFigures(DrawingContext dc, IReadOnlyList<CopyFigure> figures, double thickness)
+        /// <summary>
+        /// Groups filled letter rings of one colour into spatial figures while keeping overlapping rings (such as a glyph's
+        /// outer contour and its holes, or overlapping texts under the non-zero rule) together in the same geometry.
+        /// </summary>
+        private static void AddRingFigures(
+            List<int> ringIndices,
+            DisplayBox[] boxes,
+            int rgb,
+            int leafSize,
+            int[] order,
+            ref int cursor,
+            List<CopyFigure> figures
+        )
         {
-            foreach (CopyFigure figure in figures)
-            {
-                if (figure.HasRings)
+            ringIndices.Sort(
+                (a, b) =>
                 {
-                    dc.DrawGeometry(Solid(figure.Rgb), null, figure.Rings);
+                    int byMinX = boxes[a].MinX.CompareTo(boxes[b].MinX);
+
+                    if (byMinX != 0)
+                    {
+                        return byMinX;
+                    }
+
+                    int byMaxX = boxes[b].MaxX.CompareTo(boxes[a].MaxX);
+                    return byMaxX != 0 ? byMaxX : a.CompareTo(b);
+                }
+            );
+
+            var allClusters = new List<RingCluster>();
+            var active = new List<RingCluster>();
+
+            foreach (int idx in ringIndices)
+            {
+                DisplayBox box = boxes[idx];
+                RingCluster merged = null;
+
+                for (int i = active.Count - 1; i >= 0; i--)
+                {
+                    RingCluster candidate = active[i];
+
+                    if (candidate.Box.MaxX < box.MinX)
+                    {
+                        active.RemoveAt(i);
+                        continue;
+                    }
+
+                    if (candidate.Box.Intersects(box))
+                    {
+                        if (merged == null)
+                        {
+                            merged = candidate;
+                            merged.Box = merged.Box.Union(box);
+                            merged.Members.Add(idx);
+                        }
+                        else
+                        {
+                            merged.Box = merged.Box.Union(candidate.Box);
+                            merged.Members.AddRange(candidate.Members);
+                            candidate.Members = null;
+                            active.RemoveAt(i);
+                        }
+                    }
                 }
 
-                if (figure.HasLines)
+                if (merged == null)
                 {
-                    var pen = new Pen(Solid(figure.Rgb), thickness);
-                    pen.Freeze();
-                    dc.DrawGeometry(null, pen, figure.Lines);
+                    var created = new RingCluster
+                    {
+                        Box = box,
+                        Members = new List<int> { idx },
+                    };
+                    allClusters.Add(created);
+                    active.Add(created);
                 }
             }
+
+            var clusters = new List<RingCluster>(allClusters.Count);
+
+            foreach (RingCluster cluster in allClusters)
+            {
+                if (cluster.Members != null)
+                {
+                    clusters.Add(cluster);
+                }
+            }
+
+            var clusterOrder = new int[clusters.Count];
+            var clusterBoxes = new DisplayBox[clusters.Count];
+            var clusterWeights = new int[clusters.Count];
+
+            for (int i = 0; i < clusters.Count; i++)
+            {
+                clusterOrder[i] = i;
+                clusterBoxes[i] = clusters[i].Box;
+                clusterWeights[i] = clusters[i].Members.Count;
+            }
+
+            int writeCursor = cursor;
+            SplitChunks(
+                clusterOrder,
+                clusterBoxes,
+                clusterWeights,
+                0,
+                clusters.Count,
+                leafSize,
+                0,
+                (leafStart, leafCount, leafBox) =>
+                {
+                    int groupStart = writeCursor;
+
+                    for (int i = leafStart; i < leafStart + leafCount; i++)
+                    {
+                        List<int> members = clusters[clusterOrder[i]].Members;
+
+                        for (int j = 0; j < members.Count; j++)
+                        {
+                            order[writeCursor++] = members[j];
+                        }
+                    }
+
+                    int groupCount = writeCursor - groupStart;
+                    Array.Sort(order, groupStart, groupCount);
+                    figures.Add(
+                        new CopyFigure
+                        {
+                            Rgb = rgb,
+                            IsRing = true,
+                            Start = groupStart,
+                            Count = groupCount,
+                            Box = leafBox,
+                        }
+                    );
+                }
+            );
+            cursor = writeCursor;
+        }
+
+        /// <summary>
+        /// Partitions indexed items spatially by the longer axis of their box midpoints until each leaf holds at most
+        /// <paramref name="leafSize"/> weighted outlines (or cannot be split further), then invokes <paramref name="emitLeaf"/>.
+        /// </summary>
+        private static void SplitChunks(
+            int[] items,
+            DisplayBox[] itemBoxes,
+            int[] itemWeights,
+            int start,
+            int count,
+            int leafSize,
+            int depth,
+            Action<int, int, DisplayBox> emitLeaf
+        )
+        {
+            DisplayBox bounds = DisplayBox.Empty;
+            double minMidX = double.PositiveInfinity;
+            double minMidY = double.PositiveInfinity;
+            double maxMidX = double.NegativeInfinity;
+            double maxMidY = double.NegativeInfinity;
+            int totalWeight = 0;
+
+            for (int i = start; i < start + count; i++)
+            {
+                int idx = items[i];
+                DisplayBox b = itemBoxes[idx];
+                bounds = bounds.Union(b);
+                totalWeight += itemWeights != null ? itemWeights[idx] : 1;
+                double mx = 0.5 * (b.MinX + b.MaxX);
+                double my = 0.5 * (b.MinY + b.MaxY);
+
+                if (mx < minMidX)
+                {
+                    minMidX = mx;
+                }
+
+                if (mx > maxMidX)
+                {
+                    maxMidX = mx;
+                }
+
+                if (my < minMidY)
+                {
+                    minMidY = my;
+                }
+
+                if (my > maxMidY)
+                {
+                    maxMidY = my;
+                }
+            }
+
+            double spanX = maxMidX - minMidX;
+            double spanY = maxMidY - minMidY;
+
+            if (count <= 1 || totalWeight <= leafSize || depth >= 24 || (spanX <= 1E-12 && spanY <= 1E-12))
+            {
+                emitLeaf(start, count, bounds);
+                return;
+            }
+
+            bool splitX = spanX >= spanY;
+            double pivot = splitX ? minMidX + 0.5 * spanX : minMidY + 0.5 * spanY;
+            int left = start;
+            int right = start + count - 1;
+
+            while (left <= right)
+            {
+                DisplayBox b = itemBoxes[items[left]];
+                double mid = splitX ? 0.5 * (b.MinX + b.MaxX) : 0.5 * (b.MinY + b.MaxY);
+
+                if (mid < pivot)
+                {
+                    left++;
+                }
+                else
+                {
+                    int tmp = items[left];
+                    items[left] = items[right];
+                    items[right] = tmp;
+                    right--;
+                }
+            }
+
+            int leftCount = left - start;
+
+            if (leftCount == 0 || leftCount == count)
+            {
+                emitLeaf(start, count, bounds);
+                return;
+            }
+
+            SplitChunks(items, itemBoxes, itemWeights, start, leftCount, leafSize, depth + 1, emitLeaf);
+            SplitChunks(items, itemBoxes, itemWeights, left, count - leftCount, leafSize, depth + 1, emitLeaf);
+        }
+
+        /// <summary>The tight axis-aligned box of an XY coordinate run, or <see cref="DisplayBox.Empty"/> when it holds no point.</summary>
+        private static DisplayBox PathBox(double[] xy)
+        {
+            if (xy == null || xy.Length < 2)
+            {
+                return DisplayBox.Empty;
+            }
+
+            double minX = xy[0];
+            double minY = xy[1];
+            double maxX = minX;
+            double maxY = minY;
+
+            for (int i = 2; i + 1 < xy.Length; i += 2)
+            {
+                double x = xy[i];
+                double y = xy[i + 1];
+
+                if (x < minX)
+                {
+                    minX = x;
+                }
+                else if (x > maxX)
+                {
+                    maxX = x;
+                }
+
+                if (y < minY)
+                {
+                    minY = y;
+                }
+                else if (y > maxY)
+                {
+                    maxY = y;
+                }
+            }
+
+            return new DisplayBox(minX, minY, maxX, maxY);
+        }
+
+        /// <summary>The axis-aligned box enclosing the four corners of <paramref name="box"/> after <paramref name="m"/>.</summary>
+        private static DisplayBox TransformBox(DisplayBox box, Affine2 m)
+        {
+            if (box.IsEmpty)
+            {
+                return box;
+            }
+
+            if (m.A == 1.0 && m.B == 0.0 && m.C == 0.0 && m.D == 1.0)
+            {
+                return new DisplayBox(box.MinX + m.E, box.MinY + m.F, box.MaxX + m.E, box.MaxY + m.F);
+            }
+
+            double ax0 = m.A * box.MinX;
+            double ax1 = m.A * box.MaxX;
+            double cy0 = m.C * box.MinY;
+            double cy1 = m.C * box.MaxY;
+            double bx0 = m.B * box.MinX;
+            double bx1 = m.B * box.MaxX;
+            double dy0 = m.D * box.MinY;
+            double dy1 = m.D * box.MaxY;
+            return new DisplayBox(
+                Math.Min(ax0, ax1) + Math.Min(cy0, cy1) + m.E,
+                Math.Min(bx0, bx1) + Math.Min(dy0, dy1) + m.F,
+                Math.Max(ax0, ax1) + Math.Max(cy0, cy1) + m.E,
+                Math.Max(bx0, bx1) + Math.Max(dy0, dy1) + m.F
+            );
+        }
+
+        /// <summary>Builds and freezes the WPF geometry of one figure group in the base view and move of <paramref name="kept"/>.</summary>
+        private StreamGeometry BuildFigureGeometry(CopiesKept kept, CopyFigure figure)
+        {
+            var geometry = figure.IsRing ? new StreamGeometry { FillRule = FillRule.Nonzero } : new StreamGeometry();
+
+            using (StreamGeometryContext context = geometry.Open())
+            {
+                int end = figure.Start + figure.Count;
+
+                for (int i = figure.Start; i < end; i++)
+                {
+                    Trace(context, kept.View, kept.Scale, kept.Paths[kept.Order[i]], kept.Base, figure.IsRing);
+                }
+            }
+
+            geometry.Freeze();
+            return geometry;
+        }
+
+        /// <summary>Draws only the figure groups whose transformed box meets <paramref name="visible"/>, in colour and figure order.</summary>
+        private void DrawFigures(DrawingContext dc, CopiesKept kept, Affine2 move, DisplayBox visible, Affine2 carried)
+        {
+            bool pushed = false;
+            double thickness = 1.0 / carried.Scale;
+            int penRgb = -1;
+            Pen pen = null;
+
+            foreach (CopyFigure figure in kept.Figures)
+            {
+                if (!TransformBox(figure.Box, move).Intersects(visible))
+                {
+                    continue;
+                }
+
+                StreamGeometry geometry = figure.Geometry;
+
+                if (geometry == null)
+                {
+                    geometry = BuildFigureGeometry(kept, figure);
+                    figure.Geometry = geometry;
+                }
+
+                if (!pushed)
+                {
+                    dc.PushTransform(
+                        new MatrixTransform(carried.A, carried.B, carried.C, carried.D, carried.E, carried.F)
+                    );
+                    pushed = true;
+                }
+
+                if (figure.IsRing)
+                {
+                    dc.DrawGeometry(Solid(figure.Rgb), null, geometry);
+                }
+                else
+                {
+                    if (pen == null || penRgb != figure.Rgb)
+                    {
+                        penRgb = figure.Rgb;
+                        pen = new Pen(Solid(penRgb), thickness);
+                        pen.Freeze();
+                    }
+
+                    dc.DrawGeometry(null, pen, geometry);
+                }
+
+                LastGhostFiguresDrawn++;
+                LastGhostPathsDrawn += figure.Count;
+            }
+
+            if (pushed)
+            {
+                dc.Pop();
+            }
+        }
+
+        /// <summary>Draws clipped XLINE and RAY segments already cut to the visible view, grouped by colour.</summary>
+        private void DrawRayFigures(
+            DrawingContext dc,
+            CadView view,
+            double scale,
+            IReadOnlyList<double[]> parts,
+            IReadOnlyList<int> colours,
+            int background
+        )
+        {
+            var order = new List<int>();
+            var geometries = new Dictionary<int, StreamGeometry>();
+            var contexts = new Dictionary<int, StreamGeometryContext>();
+
+            for (int k = 0; k < parts.Count; k++)
+            {
+                int shown = PreviewColor(k < colours.Count ? colours[k] : 0xFFFFFF, background);
+
+                if (!contexts.TryGetValue(shown, out StreamGeometryContext context))
+                {
+                    order.Add(shown);
+                    var geometry = new StreamGeometry();
+                    geometries[shown] = geometry;
+                    context = geometry.Open();
+                    contexts[shown] = context;
+                }
+
+                Trace(context, view, scale, parts[k], Affine2.Identity, false);
+            }
+
+            foreach (int rgb in order)
+            {
+                contexts[rgb].Close();
+                StreamGeometry geometry = geometries[rgb];
+                geometry.Freeze();
+                var pen = new Pen(Solid(rgb), 1.0);
+                pen.Freeze();
+                dc.DrawGeometry(null, pen, geometry);
+                LastGhostFiguresDrawn++;
+            }
+
+            LastGhostPathsDrawn += parts.Count;
         }
 
         /// <summary>
