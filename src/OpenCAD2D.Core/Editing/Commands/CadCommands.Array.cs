@@ -1324,21 +1324,7 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    GeoPoint2 best = parts[0].Value;
-                    double least = (best - pick).Length;
-
-                    for (int i = 1; i < parts.Count; i++)
-                    {
-                        double d = (parts[i].Value - pick).Length;
-
-                        if (d < least)
-                        {
-                            least = d;
-                            best = parts[i].Value;
-                        }
-                    }
-
-                    keyPoint = best;
+                    keyPoint = CadConstraintShapes.NearestPart(parts, pick).Value;
                     return true;
                 }
 

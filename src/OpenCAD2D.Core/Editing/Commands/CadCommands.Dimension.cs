@@ -385,34 +385,7 @@ namespace OpenCAD2D
                 {
                     p1 = P2(segArc.StartPoint);
                     p2 = P2(segArc.EndPoint);
-                    int marker = segment + 1;
-                    double turn = 2.0 * Math.PI;
-                    double start = segArc.StartAngle % turn;
-                    start = start < 0.0 ? start + turn : start;
-                    double sweep = (segArc.EndAngle - segArc.StartAngle) % turn;
-                    sweep = sweep <= 0.0 ? sweep + turn : sweep;
-                    bool counter = polyline.GetBulgeAt(segment) > 0.0;
-                    tied = new[]
-                    {
-                        new DxfOsnapPointRef(
-                            0,
-                            counter ? DxfOsnapType.StartPoint : DxfOsnapType.Endpoint,
-                            polyline.Handle,
-                            marker,
-                            start,
-                            segArc.StartPoint,
-                            null
-                        ),
-                        new DxfOsnapPointRef(
-                            1,
-                            counter ? DxfOsnapType.Endpoint : DxfOsnapType.StartPoint,
-                            polyline.Handle,
-                            marker,
-                            start + sweep,
-                            segArc.EndPoint,
-                            null
-                        ),
-                    };
+                    tied = CadDimAssociation.PolylineArcEnds(polyline, segment + 1);
                     return true;
                 }
 

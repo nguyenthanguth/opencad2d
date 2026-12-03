@@ -228,5 +228,30 @@ namespace OpenCAD2D
 
             return parts;
         }
+
+        /// <summary>
+        /// The part of <paramref name="parts"/> nearest <paramref name="at"/>; ties keep the earlier part in the list.
+        /// </summary>
+        internal static KeyValuePair<CadPart, GeoPoint2> NearestPart(
+            List<KeyValuePair<CadPart, GeoPoint2>> parts,
+            GeoPoint2 at
+        )
+        {
+            KeyValuePair<CadPart, GeoPoint2> best = parts[0];
+            double least = (best.Value - at).Length;
+
+            for (int i = 1; i < parts.Count; i++)
+            {
+                double d = (parts[i].Value - at).Length;
+
+                if (d < least)
+                {
+                    least = d;
+                    best = parts[i];
+                }
+            }
+
+            return best;
+        }
     }
 }
