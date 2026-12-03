@@ -348,45 +348,119 @@ namespace OpenCAD2D
         private const string ZoomPaperScaleNote =
             "nXP scales the view of a viewport to paper space, which needs a viewport's model space (MSPACE): the view is as it was.";
 
-        /// <summary>A number above nought that is not infinite, as ZOOM takes a scale factor, a height or the number of an nX.</summary>
-        private static bool TryZoomNumber(string text, out double number) =>
-            double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out number)
-            && number > 0.0
-            && !double.IsInfinity(number);
+        /// <summary>AutoCAD 2021's refusal for non-numeric text (or a nested 'ZOOM) at ZOOM's main prompt.</summary>
+        internal const string ZoomRefusal = "Requires a distance, numberX, or option keyword.";
+
+        private const string ZoomSubRefusal = "Requires a distance (or numberX).";
+
+        private const string PositiveNonZero = "Value must be positive and nonzero.";
+
+        /// <summary>
+        /// Reads a ZOOM scale answer: a positive finite factor (or fraction such as <c>1/50</c>), optionally followed by
+        /// <c>X</c> (relative to the current view) or, when <paramref name="parsePaper"/> is true, <c>XP</c> (paper-space
+        /// scale through an unlocked viewport). Sets <paramref name="nonPositive"/> for a valid number that is nought or
+        /// negative, and <paramref name="paperOutside"/> when a positive <c>nXP</c> is typed with <paramref name="allowPaper"/>
+        /// false.
+        /// </summary>
+        private static bool TryZoomScale(
+            string text,
+            bool parsePaper,
+            bool allowPaper,
+            out double factor,
+            out bool paper,
+            out bool relative,
+            out bool nonPositive,
+            out bool paperOutside
+        )
+        {
+            string typed = text.Trim();
+            paper = parsePaper && typed.EndsWith("XP", StringComparison.OrdinalIgnoreCase);
+            relative = !paper && typed.EndsWith("X", StringComparison.OrdinalIgnoreCase);
+            paperOutside = false;
+            string number = typed.Substring(
+                0,
+                typed.Length
+                    - (
+                        paper ? 2
+                        : relative ? 1
+                        : 0
+                    )
+            );
+
+            if (!TryFactor(number, out factor, out nonPositive))
+            {
+                paper = false;
+                relative = false;
+                return false;
+            }
+
+            if (paper && !allowPaper)
+            {
+                paperOutside = true;
+                return false;
+            }
+
+            return true;
+        }
 
         private static IEnumerable<CadPrompt> Zoom(CadCommandContext c)
         {
-            // Through a viewport the viewport's view is zoomed; through one whose display is locked, the paper, as AutoCAD's.
+            // Through an unlocked viewport the viewport's view is zoomed; through one whose display is locked, the paper, as AutoCAD's.
             DxfViewport through = c.Document.ActiveViewport;
+            bool intoViewport = through != null && !through.Locked;
+            string viewportHandle = intoViewport ? through.Handle : null;
 
-            if (through != null && !through.Locked)
+            bool TryViewport(out DxfViewport current)
             {
-                foreach (CadPrompt prompt in ZoomThrough(c, through.Handle))
-                {
-                    yield return prompt;
-                }
-
-                yield break;
+                current = c.Document.FindEntity(viewportHandle) as DxfViewport;
+                return current != null;
             }
 
-            // The window's view, or the session's own where there is no window, as the console has one.
-            CadView view = c.Session.CommandView;
+            double typedFactor = 0.0;
+            bool typedPaper = false;
+            bool typedRelative = false;
 
-            // AutoCAD 2021 writes a comma before the "or" and breaks the line there, the options on the second.
-            yield return CadPrompt
-                .ForPoint(
-                    "Specify corner of window, enter a scale factor (nX or nXP),",
-                    null,
-                    ZoomOptions,
-                    "real time",
-                    true
-                )
-                .BreakingBeforeKeywords();
-            DisplayBox before = view.VisibleBox;
-            CadSpace shown = c.Document.CurrentSpace;
+            while (true)
+            {
+                // AutoCAD 2021 writes a comma before the "or" and breaks the line there, the options on the second.
+                yield return CadPrompt
+                    .ForPoint(
+                        "Specify corner of window, enter a scale factor (nX or nXP),",
+                        null,
+                        ZoomOptions,
+                        "real time",
+                        true
+                    )
+                    .BreakingBeforeKeywords();
 
-            // What the space draws and, in a layout, its sheet, as a double click of the middle button shows them.
-            DisplayBox extents = CadZoom.Extents(c.Document, shown);
+                if (c.Input.Kind == CadInputKind.Text)
+                {
+                    if (
+                        !TryZoomScale(
+                            c.Input.Text,
+                            parsePaper: true,
+                            allowPaper: intoViewport,
+                            out typedFactor,
+                            out typedPaper,
+                            out typedRelative,
+                            out bool nonPositive,
+                            out bool paperOutside
+                        )
+                    )
+                    {
+                        if (paperOutside)
+                        {
+                            c.Write(ZoomPaperScaleNote);
+                            yield break;
+                        }
+
+                        c.Write(nonPositive ? PositiveNonZero : ZoomRefusal);
+                        continue;
+                    }
+                }
+
+                break;
+            }
 
             if (c.Input.IsNone)
             {
@@ -394,9 +468,41 @@ namespace OpenCAD2D
                 yield break;
             }
 
+            if (c.Input.Is("Dynamic"))
+            {
+                c.Write("Dynamic zoom is the window's rubber-band frame: use Window. The view is as it was.");
+                yield break;
+            }
+
+            // The window's view, or the session's own where there is no window, as the console has one.
+            CadView view = intoViewport ? null : c.Session.CommandView;
+            DisplayBox before = intoViewport ? DisplayBox.Empty : view.VisibleBox;
+            CadSpace shown = c.Document.CurrentSpace;
+            DxfViewport viewport = null;
+
+            if (intoViewport && !TryViewport(out viewport))
+            {
+                yield break;
+            }
+
+            GeoPoint2 wasCenter = intoViewport ? viewport.ViewCenter : default;
+            double wasHeight = intoViewport ? viewport.ViewHeight : 0.0;
+            GeoPoint2 center = wasCenter;
+            double height = wasHeight;
+
+            // What the space draws and, in a layout, its sheet; through a viewport, model space's extents.
+            DisplayBox extents = intoViewport ? CadZoom.ModelExtents(c.Document) : CadZoom.Extents(c.Document, shown);
+
             if (c.Input.Is("All") || c.Input.Is("Extents"))
             {
-                view.ZoomTo(extents);
+                if (intoViewport)
+                {
+                    CadZoom.FitViewport(viewport, extents, ref center, ref height);
+                }
+                else
+                {
+                    view.ZoomTo(extents);
+                }
             }
             else if (c.Input.Is("Object"))
             {
@@ -413,14 +519,30 @@ namespace OpenCAD2D
                 }
 
                 // The box of what is selected, as the objects draw it; nothing selected leaves the view as it was.
-                DisplayBox box = CadZoom.ObjectsBox(c.Document, shown, c.Selected);
+                DisplayBox box = CadZoom.ObjectsBox(
+                    c.Document,
+                    intoViewport ? c.Document.ModelSpace : shown,
+                    c.Selected
+                );
 
                 if (box.IsEmpty)
                 {
                     yield break;
                 }
 
-                view.ZoomTo(box);
+                if (intoViewport)
+                {
+                    if (!TryViewport(out viewport))
+                    {
+                        yield break;
+                    }
+
+                    CadViewports.Fit(viewport, box, out center, out height);
+                }
+                else
+                {
+                    view.ZoomTo(box);
+                }
             }
             else if (c.Input.Is("Center"))
             {
@@ -432,7 +554,20 @@ namespace OpenCAD2D
                 }
 
                 GeoPoint2 centre = c.Input.Point;
-                double height = view.Height / view.PixelsPerUnit;
+
+                if (intoViewport)
+                {
+                    if (!TryViewport(out viewport))
+                    {
+                        yield break;
+                    }
+
+                    height = viewport.ViewHeight;
+                }
+                else
+                {
+                    height = view.Height / view.PixelsPerUnit;
+                }
 
                 while (true)
                 {
@@ -449,24 +584,43 @@ namespace OpenCAD2D
                         break;
                     }
 
-                    // A number is the height of the view; nX is the height now, over n (3X from 30 is 10), as AutoCAD's does.
-                    string typed = c.Input.Text.Trim();
-                    bool relative = typed.EndsWith("X", StringComparison.OrdinalIgnoreCase);
-
-                    if (TryZoomNumber(relative ? typed.Substring(0, typed.Length - 1) : typed, out double number))
+                    // A number is the height of the view; nX is the height now, over n (3X from 30 is 10); nXP in a viewport sets its paper scale.
+                    if (
+                        TryZoomScale(
+                            c.Input.Text,
+                            parsePaper: intoViewport,
+                            allowPaper: intoViewport,
+                            out double factor,
+                            out bool paper,
+                            out bool relative,
+                            out bool nonPositive,
+                            out _
+                        )
+                    )
                     {
-                        height = relative ? height / number : number;
+                        height =
+                            paper ? viewport.Height / factor
+                            : relative ? height / factor
+                            : factor;
                         break;
                     }
 
-                    c.Write("Requires a distance (or numberX).");
+                    c.Write(nonPositive ? PositiveNonZero : ZoomSubRefusal);
                 }
 
-                view.ZoomToHeight(centre.X, centre.Y, height);
+                if (intoViewport)
+                {
+                    center = CadViewports.ToView(viewport, centre);
+                }
+                else
+                {
+                    view.ZoomToHeight(centre.X, centre.Y, height);
+                }
             }
             else if (c.Input.Is("Scale"))
             {
                 double factor;
+                bool paper;
                 bool relative;
 
                 while (true)
@@ -478,57 +632,66 @@ namespace OpenCAD2D
                         yield break;
                     }
 
-                    string typed = c.Input.Text.Trim();
-                    relative =
-                        typed.EndsWith("X", StringComparison.OrdinalIgnoreCase)
-                        && !typed.EndsWith("XP", StringComparison.OrdinalIgnoreCase);
+                    if (
+                        TryZoomScale(
+                            c.Input.Text,
+                            parsePaper: true,
+                            allowPaper: intoViewport,
+                            out factor,
+                            out paper,
+                            out relative,
+                            out bool nonPositive,
+                            out bool paperOutside
+                        )
+                    )
+                    {
+                        break;
+                    }
 
-                    if (typed.EndsWith("XP", StringComparison.OrdinalIgnoreCase))
+                    if (paperOutside)
                     {
                         c.Write(ZoomPaperScaleNote);
                         yield break;
                     }
 
-                    if (TryZoomNumber(relative ? typed.Substring(0, typed.Length - 1) : typed, out factor))
-                    {
-                        break;
-                    }
-
-                    c.Write("Requires a distance (or numberX).");
+                    c.Write(nonPositive ? PositiveNonZero : ZoomSubRefusal);
                 }
 
-                CadZoom.Scaled(view, extents, factor, relative);
-            }
-            else if (c.Input.Is("Dynamic"))
-            {
-                c.Write("Dynamic zoom is the window's rubber-band frame: use Window. The view is as it was.");
-                yield break;
+                if (intoViewport)
+                {
+                    CadZoom.ScaleViewport(viewport, extents, factor, paper, relative, ref center, ref height);
+                }
+                else
+                {
+                    CadZoom.Scaled(view, extents, factor, relative);
+                }
             }
             else if (c.Input.Kind == CadInputKind.Text)
             {
-                string typed = c.Input.Text.Trim();
-                bool relative =
-                    typed.EndsWith("X", StringComparison.OrdinalIgnoreCase)
-                    && !typed.EndsWith("XP", StringComparison.OrdinalIgnoreCase);
-                string number = relative ? typed.Substring(0, typed.Length - 1) : typed;
-
-                if (typed.EndsWith("XP", StringComparison.OrdinalIgnoreCase))
+                if (intoViewport)
                 {
-                    c.Write(ZoomPaperScaleNote);
-                    yield break;
+                    CadZoom.ScaleViewport(
+                        viewport,
+                        extents,
+                        typedFactor,
+                        typedPaper,
+                        typedRelative,
+                        ref center,
+                        ref height
+                    );
                 }
-
-                if (!TryZoomNumber(number, out double factor))
+                else
                 {
-                    c.Write("Requires a point, a scale factor above nought (nX or nXP), or an option keyword.");
-                    yield break;
+                    CadZoom.Scaled(view, extents, typedFactor, typedRelative);
                 }
-
-                CadZoom.Scaled(view, extents, factor, relative);
             }
             else if (c.Input.Is("Previous"))
             {
-                if (!CadZoom.PreviousOfSpace(c.Session, shown, view, before))
+                bool restored = intoViewport
+                    ? CadZoom.PreviousOfViewport(c.Session, c.Command.Name, viewportHandle)
+                    : CadZoom.PreviousOfSpace(c.Session, shown, view, before);
+
+                if (!restored)
                 {
                     c.Write("No previous view saved.");
                 }
@@ -565,7 +728,7 @@ namespace OpenCAD2D
                 GeoPoint2 second = c.Input.Point;
 
                 // Corners picked through a locked viewport are points of model space, shown on the paper where it zooms.
-                if (through != null)
+                if (!intoViewport && through != null)
                 {
                     first = CadViewports.ToPaper(through, first);
                     second = CadViewports.ToPaper(through, second);
@@ -579,136 +742,43 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                view.ZoomTo(box, 0.0);
-            }
-            else
-            {
-                yield break;
-            }
-
-            c.Document.RecordSpaceView(shown, view, before, "ZOOM", false);
-        }
-
-        /// <summary>
-        /// ZOOM through a viewport: its view zoomed, the paper as it is, one undo step. All and Extents fit model space's
-        /// extents to the frame; nX scales the view as it is, n that of the extents; nXP sets the viewport's scale, n paper
-        /// units to the model unit, so 1/50XP shows model space at 1:50; Window fits the window picked; Previous goes back.
-        /// </summary>
-        private static IEnumerable<CadPrompt> ZoomThrough(CadCommandContext c, string handle)
-        {
-            yield return CadPrompt.ForPoint(
-                "Specify corner of window, enter a scale factor (nX or nXP)",
-                null,
-                new[] { "All", "Extents", "Previous", "Window" },
-                "real time",
-                true
-            );
-            var viewport = (DxfViewport)c.Document.FindEntity(handle);
-
-            if (viewport == null)
-            {
-                yield break;
-            }
-
-            GeoPoint2 wasCenter = viewport.ViewCenter;
-            double wasHeight = viewport.ViewHeight;
-            DisplayBox extents = c.Document.GetDisplay(c.Document.ModelSpace).Bounds;
-            GeoPoint2 center = viewport.ViewCenter;
-            double height = viewport.ViewHeight;
-
-            if (c.Input.IsNone)
-            {
-                c.Write("Real-time zoom is the mouse wheel's: the view is as it was.");
-                yield break;
-            }
-
-            if (c.Input.Is("All") || c.Input.Is("Extents"))
-            {
-                CadZoom.FitViewport(viewport, extents, ref center, ref height);
-            }
-            else if (c.Input.Kind == CadInputKind.Text)
-            {
-                string typed = c.Input.Text.Trim();
-                bool paper = typed.EndsWith("XP", StringComparison.OrdinalIgnoreCase);
-                bool relative = !paper && typed.EndsWith("X", StringComparison.OrdinalIgnoreCase);
-                string number = typed.Substring(
-                    0,
-                    typed.Length
-                        - (
-                            paper ? 2
-                            : relative ? 1
-                            : 0
-                        )
-                );
-
-                if (!TryFactor(number, out double factor))
+                if (intoViewport)
                 {
-                    c.Write("Requires a point, a scale factor above nought (nX or nXP), or an option keyword.");
-                    yield break;
-                }
-
-                CadZoom.ScaleViewport(viewport, extents, factor, paper, relative, ref center, ref height);
-            }
-            else if (c.Input.Is("Previous"))
-            {
-                // Each viewport goes back through views of its own, as AutoCAD's.
-                if (!CadZoom.PreviousOfViewport(c.Session, c.Command.Name, handle))
-                {
-                    c.Write("No previous view saved.");
-                }
-
-                yield break;
-            }
-            else if (c.Input.IsPoint || c.Input.Is("Window"))
-            {
-                GeoPoint2 first;
-
-                if (c.Input.IsPoint)
-                {
-                    first = c.Input.Point;
-                }
-                else
-                {
-                    yield return CadPrompt.ForPoint("Specify first corner");
-
-                    if (!c.Input.IsPoint)
+                    if (!TryViewport(out viewport))
                     {
                         yield break;
                     }
 
-                    first = c.Input.Point;
+                    CadViewports.Fit(viewport, box, out center, out height);
                 }
-
-                yield return CadPrompt.ForPoint("Specify opposite corner", first);
-
-                if (!c.Input.IsPoint)
+                else
                 {
-                    yield break;
+                    view.ZoomTo(box, 0.0);
                 }
-
-                GeoPoint2 second = c.Input.Point;
-                DisplayBox box = CadZoom.Window(first, second);
-
-                if (CadZoom.IsFlat(box))
-                {
-                    c.Write("*Invalid window*");
-                    yield break;
-                }
-
-                CadViewports.Fit(viewport, box, out center, out height);
             }
             else
             {
                 yield break;
             }
 
-            CadZoom.SetViewport(c.Session, c.Command.Name, handle, center, height, wasCenter, wasHeight);
+            if (intoViewport)
+            {
+                CadZoom.SetViewport(c.Session, c.Command.Name, viewportHandle, center, height, wasCenter, wasHeight);
+            }
+            else
+            {
+                c.Document.RecordSpaceView(shown, view, before, "ZOOM", false);
+            }
         }
 
-        /// <summary>A scale factor typed, as 2, 0.5 or 1/50: a finite number above nought.</summary>
-        private static bool TryFactor(string text, out double factor)
+        /// <summary>
+        /// A scale factor typed, as 2, 0.5 or 1/50: a finite number above nought. Sets <paramref name="nonPositive"/> when
+        /// the text is a finite number (or fraction with a positive denominator) that is nought or negative.
+        /// </summary>
+        private static bool TryFactor(string text, out double factor, out bool nonPositive)
         {
             factor = 0.0;
+            nonPositive = false;
             int slash = text.IndexOf('/');
 
             if (slash > 0)
@@ -726,7 +796,10 @@ namespace OpenCAD2D
                         CultureInfo.InvariantCulture,
                         out double under
                     )
-                    || under == 0.0
+                    || double.IsNaN(over)
+                    || double.IsInfinity(over)
+                    || !(under > 0.0)
+                    || double.IsInfinity(under)
                 )
                 {
                     return false;
@@ -734,12 +807,27 @@ namespace OpenCAD2D
 
                 factor = over / under;
             }
-            else if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out factor))
+            else if (
+                !double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out factor)
+                || double.IsNaN(factor)
+                || double.IsInfinity(factor)
+            )
             {
                 return false;
             }
 
-            return factor > 0.0 && !double.IsInfinity(factor);
+            if (double.IsNaN(factor) || double.IsInfinity(factor))
+            {
+                return false;
+            }
+
+            if (factor <= 0.0)
+            {
+                nonPositive = true;
+                return false;
+            }
+
+            return true;
         }
 
         private static IEnumerable<CadPrompt> Pan(CadCommandContext c) => PanBody(c, false);
