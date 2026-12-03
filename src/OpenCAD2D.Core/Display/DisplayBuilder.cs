@@ -2731,19 +2731,22 @@ namespace OpenCAD2D
                 shown = 0;
             }
 
+            double[] xy = ring.Flatten(1.0);
+            var frame = new DisplayPolyline2(xy, true, style, handle, layerName)
+            {
+                IsClipFrame = true,
+                IsNotPlotted = shown != 1,
+            };
+
             if (shown == 0)
             {
+                // AutoCAD 2021 hides the boundary at XCLIPFRAME 0 without plotting it, yet still allows selecting the
+                // reference by its frame even when the clip hides all of the block's geometry.
+                list.AddHiddenClipFrame(frame);
                 return;
             }
 
-            double[] xy = ring.Flatten(1.0);
-            list.Add(
-                new DisplayPolyline2(xy, true, style, handle, layerName)
-                {
-                    IsClipFrame = true,
-                    IsNotPlotted = shown == 2,
-                }
-            );
+            list.Add(frame);
         }
 
         /// <summary>

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace OpenCAD2D
 {
@@ -12,6 +13,13 @@ namespace OpenCAD2D
     public sealed class DisplayClipRegion
     {
         private readonly double[] _ring;
+        private readonly bool _isRect;
+
+        // Shared clipped looks keyed by the unclipped shared look they derive from, so every item of one style, layer and
+        // chain flags inside this clip shares one DisplayLook rather than owning one each. Lifetime matches this region.
+        private DisplayLook _lastBase;
+        private DisplayLook _lastClipped;
+        private Dictionary<DisplayLook, DisplayLook> _looks;
 
         /// <summary>Makes a region.</summary>
         /// <param name="outline">The ring, in drawing units, its edges straight.</param>
@@ -36,6 +44,7 @@ namespace OpenCAD2D
             }
 
             var own = new DisplayBox(minX, minY, maxX, maxY);
+            _isRect = IsAxisAlignedRectangle(_ring, own);
 
             if (parent != null)
             {
@@ -100,6 +109,12 @@ namespace OpenCAD2D
 
         private bool RingMeets(DisplayBox box)
         {
+            if (_isRect)
+            {
+                // Bounds already intersects box (checked by Meets) and Bounds is inside this axis-aligned rectangle.
+                return true;
+            }
+
             int n = _ring.Length / 2;
 
             for (int i = 0; i < n; i++)
@@ -138,39 +153,108 @@ namespace OpenCAD2D
             double t1 = 1.0;
             double dx = x1 - x0;
             double dy = y1 - y0;
-            double[] p = { -dx, dx, -dy, dy };
-            double[] q = { x0 - box.MinX, box.MaxX - x0, y0 - box.MinY, box.MaxY - y0 };
+            return ClipAxis(-dx, x0 - box.MinX, ref t0, ref t1)
+                && ClipAxis(dx, box.MaxX - x0, ref t0, ref t1)
+                && ClipAxis(-dy, y0 - box.MinY, ref t0, ref t1)
+                && ClipAxis(dy, box.MaxY - y0, ref t0, ref t1);
+        }
 
-            for (int k = 0; k < 4; k++)
+        private static bool ClipAxis(double p, double q, ref double t0, ref double t1)
+        {
+            if (p == 0.0)
             {
-                if (p[k] == 0.0)
-                {
-                    if (q[k] < 0.0)
-                    {
-                        return false;
-                    }
+                return q >= 0.0;
+            }
 
-                    continue;
+            double t = q / p;
+
+            if (p < 0.0)
+            {
+                if (t > t1)
+                {
+                    return false;
                 }
 
-                double t = q[k] / p[k];
-
-                if (p[k] < 0.0)
+                if (t > t0)
                 {
-                    t0 = Math.Max(t0, t);
+                    t0 = t;
                 }
-                else
+            }
+            else
+            {
+                if (t < t0)
                 {
-                    t1 = Math.Min(t1, t);
+                    return false;
                 }
 
-                if (t0 > t1)
+                if (t < t1)
+                {
+                    t1 = t;
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>Whether a flattened ring is the exact four-corner boundary of its axis-aligned box.</summary>
+        private static bool IsAxisAlignedRectangle(double[] ring, DisplayBox own)
+        {
+            if (ring.Length != 8 || !(own.Width > 0.0) || !(own.Height > 0.0))
+            {
+                return false;
+            }
+
+            for (int i = 0; i < 4; i++)
+            {
+                double x = ring[2 * i];
+                double y = ring[2 * i + 1];
+
+                if ((x != own.MinX && x != own.MaxX) || (y != own.MinY && y != own.MaxY))
+                {
+                    return false;
+                }
+
+                int next = (i + 1) & 3;
+
+                if (x != ring[2 * next] && y != ring[2 * next + 1])
                 {
                     return false;
                 }
             }
 
-            return true;
+            return ring[0] != ring[4] && ring[1] != ring[5] && ring[2] != ring[6] && ring[3] != ring[7];
+        }
+
+        /// <summary>
+        /// Gets the shared <see cref="DisplayLook"/> for an unclipped shared look clipped by this region, creating it once per
+        /// distinct base look so clipped items share looks instead of owning one each.
+        /// </summary>
+        internal DisplayLook LookFor(DisplayLook baseLook)
+        {
+            lock (this)
+            {
+                if (ReferenceEquals(_lastBase, baseLook))
+                {
+                    return _lastClipped;
+                }
+
+                if (_looks == null)
+                {
+                    _looks = new Dictionary<DisplayLook, DisplayLook>();
+                }
+                else if (_looks.TryGetValue(baseLook, out DisplayLook found))
+                {
+                    _lastBase = baseLook;
+                    _lastClipped = found;
+                    return found;
+                }
+
+                DisplayLook created = baseLook.WithClip(this);
+                _looks[baseLook] = created;
+                _lastBase = baseLook;
+                _lastClipped = created;
+                return created;
+            }
         }
 
         /// <summary>Gets a region moved along X and Y, as the reference's items are moved by a paste's preview.</summary>
