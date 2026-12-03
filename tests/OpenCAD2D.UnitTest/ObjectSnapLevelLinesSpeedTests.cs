@@ -10,9 +10,8 @@ using static OpenCAD2D.UnitTest.EditingDrawings;
 namespace OpenCAD2D.UnitTest
 {
     /// <summary>
-    /// The intersection snap on parallel level lines (side by side) and collinear short pieces (end to end — a 6 000-vertex
-    /// polyline and 6 000 collinear dashes) across 0, 30, 45 and 90 degrees. Picking the sweep axis by counted box-overlap
-    /// cost keeps both side-by-side level lines and end-to-end collinear pieces fast at every angle.
+    /// The intersection snap on parallel level lines (side by side), collinear short pieces (end to end — a 6 000-vertex
+    /// polyline and 6 000 collinear dashes), and two perpendicular rows of short pieces rotated off the axes.
     /// </summary>
     [Collection(ViewerSpeedCollection.Name)]
     public sealed class ObjectSnapLevelLinesSpeedTests
@@ -204,6 +203,110 @@ namespace OpenCAD2D.UnitTest
             Near(expected, result.Point, 1E-9);
             Assert.Equal("C1", result.Handle);
             Assert.True(median < 20.0, $"dashes {angleDegrees:F0} deg median {median:F1} ms");
+        }
+
+        [Theory]
+        [Trait("Category", "Timing")]
+        [InlineData(30.0)]
+        [InlineData(45.0)]
+        public void TwoPerpendicularThreeThousandVertexPolylines_AtThirtyAndFortyFiveDegrees_SnapInMilliseconds(
+            double angleDegrees
+        )
+        {
+            const int vertices = 3000;
+            const double pitch = 0.25;
+            const double aperture = 700.0;
+
+            double radians = angleDegrees * Math.PI / 180.0;
+            double cos = Math.Cos(radians);
+            double sin = Math.Sin(radians);
+            var random = new Random(3000);
+            var horiz = new double[vertices * 3];
+            var vert = new double[vertices * 3];
+
+            for (int i = 0; i < vertices; i++)
+            {
+                double along = (i - vertices / 2) * pitch;
+                double noiseA = i == vertices / 2 ? 0.0 : (random.NextDouble() * 2.0 - 1.0) * 0.01;
+                double noiseB = i == vertices / 2 ? 0.0 : (random.NextDouble() * 2.0 - 1.0) * 0.01;
+                GeoPoint2 pH = Turn(along, noiseA, cos, sin);
+                horiz[i * 3] = pH.X;
+                horiz[i * 3 + 1] = pH.Y;
+                GeoPoint2 pV = Turn(noiseB, along, cos, sin);
+                vert[i * 3] = pV.X;
+                vert[i * 3 + 1] = pV.Y;
+            }
+
+            CadDocument document = CadDocument.From(
+                TestDrawings.Drawing(
+                    null,
+                    null,
+                    TestDrawings.Polyline("0", "P1", false, horiz),
+                    TestDrawings.Polyline("0", "P2", false, vert)
+                ),
+                "perp-polylines-" + angleDegrees + ".dxf"
+            );
+            PickIndex index = document.GetPickIndex(document.ModelSpace);
+            GeoPoint2 cursor = Turn(0.02, 0.03, cos, sin);
+            GeoPoint2 expected = Turn(0.0, 0.0, cos, sin);
+
+            double median = MeasureMedian(index, cursor, aperture, out CadSnapResult result, out double worst);
+            _output.WriteLine(
+                $"two 3 000-vertex perpendicular polylines at {angleDegrees:F0} deg: median {median:F1} ms, worst {worst:F1} ms"
+            );
+            Assert.Equal(CadSnapKind.Intersection, result.Kind);
+            Near(expected, result.Point, 1E-9);
+            Assert.Equal("P1", result.Handle);
+            Assert.True(median < 10.0, $"perp polylines {angleDegrees:F0} deg median {median:F1} ms");
+        }
+
+        [Theory]
+        [Trait("Category", "Timing")]
+        [InlineData(30.0)]
+        [InlineData(45.0)]
+        public void TwoPerpendicularRowsOfThreeThousandDashes_AtThirtyAndFortyFiveDegrees_SnapInMilliseconds(
+            double angleDegrees
+        )
+        {
+            const int dashes = 3000;
+            const double pitch = 0.25;
+            const double dashLength = 0.12;
+            const double aperture = 700.0;
+
+            double radians = angleDegrees * Math.PI / 180.0;
+            double cos = Math.Cos(radians);
+            double sin = Math.Sin(radians);
+            var entities = new List<string>(dashes * 2);
+
+            for (int i = 0; i < dashes; i++)
+            {
+                double x = (i - dashes / 2) * pitch;
+                GeoPoint2 a = Turn(x, 0.0, cos, sin);
+                GeoPoint2 b = Turn(x + dashLength, 0.0, cos, sin);
+                entities.Add(TestDrawings.Line(a.X, a.Y, b.X, b.Y, handle: "A" + i));
+
+                double y = (i - dashes / 2) * pitch - 0.5 * dashLength;
+                GeoPoint2 c = Turn(0.5 * dashLength, y, cos, sin);
+                GeoPoint2 d = Turn(0.5 * dashLength, y + dashLength, cos, sin);
+                entities.Add(TestDrawings.Line(c.X, c.Y, d.X, d.Y, handle: "B" + i));
+            }
+
+            CadDocument document = CadDocument.From(
+                TestDrawings.Drawing(null, null, entities.ToArray()),
+                "perp-dashes-" + angleDegrees + ".dxf"
+            );
+            PickIndex index = document.GetPickIndex(document.ModelSpace);
+            GeoPoint2 cursor = Turn(0.05, 0.02, cos, sin);
+            GeoPoint2 expected = Turn(0.5 * dashLength, 0.0, cos, sin);
+
+            double median = MeasureMedian(index, cursor, aperture, out CadSnapResult result, out double worst);
+            _output.WriteLine(
+                $"two 3 000-dash perpendicular rows at {angleDegrees:F0} deg: median {median:F1} ms, worst {worst:F1} ms"
+            );
+            Assert.Equal(CadSnapKind.Intersection, result.Kind);
+            Near(expected, result.Point, 1E-9);
+            Assert.Equal("A1500", result.Handle);
+            Assert.True(median < 10.0, $"perp dashes {angleDegrees:F0} deg median {median:F1} ms");
         }
     }
 }

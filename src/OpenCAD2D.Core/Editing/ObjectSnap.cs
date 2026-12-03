@@ -1882,41 +1882,87 @@ namespace OpenCAD2D
 
             // Only the crossings within the aperture are kept, so a curve is boxed where it meets the aperture, grown by what
             // Cross allows beyond a curve (the point tolerance on either side, and a rounding error grown with the
-            // coordinates), and two curves whose boxes are apart are not crossed. Boxes are built in the orthonormal frame
-            // aligned with the dominant straight-curve direction, and the cheaper of its two axes (counted by binary search)
-            // is swept so both side-by-side level lines and end-to-end collinear pieces separate cleanly at any angle.
-            DominantAxis(curves, aperture, out double axisX, out double axisY);
+            // coordinates), and two curves whose boxes are apart are not crossed. Start with world X; when that sweep would
+            // visit more than 8 * count pairs, also count the two orthonormal axes of the dominant straight-curve direction
+            // and sweep the cheapest of the three, breaking ties to world X.
             double slack = 2.0 * Tolerance.EqualPoint + 1E-9 * (Math.Abs(cursor.X) + Math.Abs(cursor.Y));
-            var boxes = new DisplayBox[count];
-
-            for (int i = 0; i < count; i++)
-            {
-                boxes[i] = BoxOf(curves[i], cursor, aperture, slack, axisX, axisY);
-            }
-
-            long pairsX = SortAndCount(boxes, false, out int[] order);
+            DisplayBox[] boxes = BoxesIn(curves, cursor, aperture, slack, 1.0, 0.0);
+            long pairsX = SortAndCount(boxes, false, out SweepKey[] order);
 
             if (pairsX == 0)
             {
                 return;
             }
 
-            long pairsY = SortAndCount(boxes, true, out int[] orderY);
+            bool byY = false;
 
-            if (pairsY == 0)
+            if (pairsX > 8L * count)
             {
-                return;
+                DominantAxis(curves, aperture, out double axisX, out double axisY);
+
+                if (axisX == 1.0 && axisY == 0.0)
+                {
+                    long pairsY = SortAndCount(boxes, true, out SweepKey[] orderY);
+
+                    if (pairsY == 0)
+                    {
+                        return;
+                    }
+
+                    if (pairsY < pairsX)
+                    {
+                        order = orderY;
+                        byY = true;
+                    }
+                }
+                else
+                {
+                    DisplayBox[] framed = BoxesIn(curves, cursor, aperture, slack, axisX, axisY);
+                    long pairsU = SortAndCount(framed, false, out SweepKey[] orderU);
+
+                    if (pairsU == 0)
+                    {
+                        return;
+                    }
+
+                    long pairsV = SortAndCount(framed, true, out SweepKey[] orderV);
+
+                    if (pairsV == 0)
+                    {
+                        return;
+                    }
+
+                    if (pairsU < pairsX && pairsU <= pairsV)
+                    {
+                        boxes = framed;
+                        order = orderU;
+                    }
+                    else if (pairsV < pairsX)
+                    {
+                        boxes = framed;
+                        order = orderV;
+                        byY = true;
+                    }
+                }
             }
 
-            if (pairsY < pairsX)
-            {
-                for (int i = 0; i < count; i++)
-                {
-                    DisplayBox box = boxes[i];
-                    boxes[i] = new DisplayBox(box.MinY, box.MinX, box.MaxY, box.MaxX);
-                }
+            // Lay the chosen boxes out in sweep order (with the sweep axis in X) so the inner loop scans sequentially.
+            var sorted = new DisplayBox[count];
 
-                order = orderY;
+            if (byY)
+            {
+                for (int p = 0; p < count; p++)
+                {
+                    DisplayBox box = boxes[order[p].Index];
+                    sorted[p] = new DisplayBox(box.MinY, box.MinX, box.MaxY, box.MaxX);
+                }
+            }
+            else
+            {
+                for (int p = 0; p < count; p++)
+                {
+                    sorted[p] = boxes[order[p].Index];
+                }
             }
 
             // Of the crossings only the best is kept: the candidates of the built-in snaps are ordered by reach, kind, handle, X
@@ -1926,20 +1972,21 @@ namespace OpenCAD2D
 
             for (int p = 0; p < count; p++)
             {
-                DisplayBox box = boxes[order[p]];
+                int i = order[p].Index;
+                DisplayBox box = sorted[p];
 
-                for (int q = p + 1; q < count && boxes[order[q]].MinX <= box.MaxX; q++)
+                for (int q = p + 1; q < count && sorted[q].MinX <= box.MaxX; q++)
                 {
-                    DisplayBox other = boxes[order[q]];
-
-                    if (!box.Intersects(other))
+                    if (sorted[q].MaxY < box.MinY || sorted[q].MinY > box.MaxY)
                     {
                         continue;
                     }
 
+                    int j = order[q].Index;
+
                     // The pair as it would be tried from the first of the list on: the lower place first.
-                    Curve a = curves[Math.Min(order[p], order[q])];
-                    Curve b = curves[Math.Max(order[p], order[q])];
+                    Curve a = curves[Math.Min(i, j)];
+                    Curve b = curves[Math.Max(i, j)];
 
                     if (NeighbourPieces(a, b))
                     {
@@ -1980,7 +2027,7 @@ namespace OpenCAD2D
         /// <summary>
         /// Picks a unit axis along the dominant direction of the straight curves for <see cref="AddIntersections"/> so its
         /// two orthonormal axes separate both end-to-end collinear pieces and side-by-side parallel lines; cardinal directions
-        /// and scenes with no straight curves return the X axis.
+        /// and scenes without a dominant straight direction return the X axis.
         /// </summary>
         private static void DominantAxis(List<Curve> curves, double aperture, out double axisX, out double axisY)
         {
@@ -1988,6 +2035,7 @@ namespace OpenCAD2D
             var weight = new double[bins];
             var sumCos = new double[bins];
             var sumSin = new double[bins];
+            double totalWeight = 0.0;
             double cap = 2.0 * aperture;
             double cap2 = cap * cap;
 
@@ -2027,6 +2075,7 @@ namespace OpenCAD2D
                     bin = 0;
                 }
 
+                totalWeight += w;
                 weight[bin] += w;
                 sumCos[bin] += w * cos2;
                 sumSin[bin] += w * sin2;
@@ -2047,7 +2096,7 @@ namespace OpenCAD2D
                 }
             }
 
-            if (best >= 0)
+            if (best >= 0 && bestWeight >= 0.25 * totalWeight)
             {
                 int next = best + 1 == bins ? 0 : best + 1;
                 double c2 = sumCos[best] + sumCos[next];
@@ -2073,51 +2122,72 @@ namespace OpenCAD2D
             axisY = 0.0;
         }
 
+        private readonly struct SweepKey : IComparable<SweepKey>
+        {
+            public readonly double Min;
+            public readonly int Index;
+
+            public SweepKey(double min, int index)
+            {
+                Min = min;
+                Index = index;
+            }
+
+            public int CompareTo(SweepKey other)
+            {
+                int c = Min.CompareTo(other.Min);
+                return c != 0 ? c : Index.CompareTo(other.Index);
+            }
+        }
+
+        private static DisplayBox[] BoxesIn(
+            List<Curve> curves,
+            GeoPoint2 cursor,
+            double aperture,
+            double slack,
+            double axisX,
+            double axisY
+        )
+        {
+            var boxes = new DisplayBox[curves.Count];
+
+            for (int i = 0; i < boxes.Length; i++)
+            {
+                boxes[i] = BoxOf(curves[i], cursor, aperture, slack, axisX, axisY);
+            }
+
+            return boxes;
+        }
+
         /// <summary>
         /// Sorts box indices by <c>MinX</c> (or <c>MinY</c> when <paramref name="byY"/> is set) with index tie-break, and
         /// counts the candidate pairs whose sweep intervals overlap by binary search.
         /// </summary>
-        private static long SortAndCount(DisplayBox[] boxes, bool byY, out int[] order)
+        private static long SortAndCount(DisplayBox[] boxes, bool byY, out SweepKey[] order)
         {
             int count = boxes.Length;
-            order = new int[count];
+            order = new SweepKey[count];
 
             for (int i = 0; i < count; i++)
             {
-                order[i] = i;
+                order[i] = new SweepKey(byY ? boxes[i].MinY : boxes[i].MinX, i);
             }
 
-            if (byY)
-            {
-                Array.Sort(order, (a, b) =>
-                {
-                    int c = boxes[a].MinY.CompareTo(boxes[b].MinY);
-                    return c != 0 ? c : a.CompareTo(b);
-                });
-            }
-            else
-            {
-                Array.Sort(order, (a, b) =>
-                {
-                    int c = boxes[a].MinX.CompareTo(boxes[b].MinX);
-                    return c != 0 ? c : a.CompareTo(b);
-                });
-            }
-
+            Array.Sort(order);
             long pairs = 0;
 
             for (int p = 0; p < count; p++)
             {
-                double max = byY ? boxes[order[p]].MaxY : boxes[order[p]].MaxX;
+                int index = order[p].Index;
+                double max = byY ? boxes[index].MaxY : boxes[index].MaxX;
                 int lo = p + 1;
                 int hi = count;
 
                 while (lo < hi)
                 {
                     int mid = lo + ((hi - lo) >> 1);
-                    double min = byY ? boxes[order[mid]].MinY : boxes[order[mid]].MinX;
 
-                    if (min <= max)
+                    if (order[mid].Min <= max)
                     {
                         lo = mid + 1;
                     }
