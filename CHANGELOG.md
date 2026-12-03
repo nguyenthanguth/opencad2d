@@ -4,6 +4,10 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Plugins: `CadPluginCompiler.Compile` now refuses any plugin name whose resolved cache folder is not strictly inside `CacheFolder` (such as `"."`, `".."`, `"..."`, whitespace-only names or Windows device names), so a source plugin cannot write `.dll`/`.pdb` files or prune existing files in `PluginCache` itself or its parent folder.
+
+- **FIXED.** Plugins: `CadPluginManager.IsTrusted` now returns `true` for a trusted folder itself as well as files and subfolders inside it, so loading a plugin folder added directly via `AddTrustedFolder` (or its `.csproj`) succeeds without asking `ConfirmUntrusted` or refusing the load.
+
 - **FIXED.** A PNG whose first chunk claims a length that, added to its offset, passes `int.MaxValue` (such as 2 147 483 627 bytes in a file of a few dozen bytes) no longer throws `IndexOutOfRangeException` (a crash dialog on the Image tab) from the size and resolution read: the walk through the chunks stops at a chunk that runs past the end of the file, and the size from the header is given.
 
 - **FIXED.** The lock file of a sheet set (`.DBL`) is written and read in UTF-8, so a user named `Thắng` no longer leaves `UserName=Th?ng` that closing the set cannot recognise as their own (the set stayed locked and every later open was read-only); a lock an older version wrote with `?` in place of those letters is still recognised as that user's own (only where the whole file is ASCII and the stored name has a `?`, so another user's `Th?ng` is not taken for `Thắng` when the file holds other letters), the names are compared in normalization form C (a letter stored as base and marks is the composed one), a `.DBL` that starts with a UTF-8 mark and has a bad byte after it is read with the byte replaced instead of stopping the set from opening, and an ASCII name is written byte for byte as before.

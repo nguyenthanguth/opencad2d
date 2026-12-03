@@ -488,7 +488,7 @@ namespace OpenCAD2D.Plugins
             return true;
         }
 
-        /// <summary>Gets whether a file or folder lies in one of the trusted folders.</summary>
+        /// <summary>Gets whether a file or folder is one of the trusted folders or lies inside one.</summary>
         /// <param name="path">The path.</param>
         /// <returns>Whether it is trusted.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the path is null.</exception>
@@ -503,9 +503,7 @@ namespace OpenCAD2D.Plugins
 
             foreach (string folder in TrustedFolders)
             {
-                string inside = folder.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-
-                if (full.StartsWith(inside, StringComparison.OrdinalIgnoreCase))
+                if (SamePath(full, folder) || IsIn(full, folder))
                 {
                     return true;
                 }
@@ -1493,7 +1491,8 @@ namespace OpenCAD2D.Plugins
         private static bool IsIn(string path, string folder) =>
             !string.IsNullOrEmpty(path)
             && path.StartsWith(
-                folder.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar,
+                folder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                    + Path.DirectorySeparatorChar,
                 StringComparison.OrdinalIgnoreCase
             );
 
