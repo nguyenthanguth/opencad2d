@@ -89,12 +89,27 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>The line, arc or circle of the plan nearest a point within the pick aperture; null where there is none.</summary>
+        /// <summary>
+        /// The line, arc or circle of the plan nearest a point within the pick aperture; null where there is none. The side of a
+        /// polyline of the plan is its side nearest the point (<see cref="SideAt"/>: a RECTANG's four sides are four lines).
+        /// </summary>
         private static DxfEntity TouchedAt(CadCommandContext c, GeoPoint2 at)
         {
             foreach (string handle in c.Document.GetPickIndex(c.Space).Pick(at.X, at.Y, c.Session.PickAperture))
             {
                 DxfEntity entity = c.Document.FindEntity(handle);
+
+                if (entity is DxfPolyline polyline && Flat(polyline))
+                {
+                    DxfEntity side = SideAt(polyline, at, c.Session.Tolerance);
+
+                    if (side != null)
+                    {
+                        return side;
+                    }
+
+                    continue;
+                }
 
                 if (
                     entity is DxfLine line
@@ -107,6 +122,64 @@ namespace OpenCAD2D
                 if ((entity is DxfArc || entity is DxfCircle) && Flat(entity))
                 {
                     return entity;
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// The side of a polyline nearest a point (<see cref="SegmentAt"/>, as FILLET takes it) as a line or arc of its own, in the
+        /// world; null where the polyline has no side of any length. Where the nearest point is a vertex, the side that arrives
+        /// at it is taken, the first in order, but for the first vertex, where it is the side that leaves it; a side of no length
+        /// (a vertex given twice) is stepped over to the next one that has length, the way the pick lay.
+        /// </summary>
+        private static DxfEntity SideAt(DxfPolyline polyline, GeoPoint2 at, Tolerance tolerance)
+        {
+            int count = polyline.NumberOfVertices;
+
+            if (count < 2)
+            {
+                return null;
+            }
+
+            int segments = polyline.Closed ? count : count - 1;
+            int side = SegmentAt(polyline, at, segments);
+            GeoPoint3 foot = polyline.GetClosestPointTo(P3(at), false);
+            int vertex = -1;
+
+            for (int v = side; v <= side + 1 && vertex < 0; v++)
+            {
+                if ((foot - polyline.GetPoint3dAt(v % count)).Length <= tolerance.EqualPoint)
+                {
+                    vertex = v % count;
+                }
+            }
+
+            if (vertex < 0)
+            {
+                return SideRun(polyline, side, 1, segments) ?? SideRun(polyline, side - 1, -1, segments);
+            }
+
+            return vertex == 0
+                ? SideRun(polyline, 0, 1, segments) ?? SideRun(polyline, segments - 1, -1, segments)
+                : SideRun(polyline, vertex - 1, -1, segments) ?? SideRun(polyline, vertex, 1, segments);
+        }
+
+        /// <summary>The first side that has length (a line or an arc) from a segment on, going by a step, as a line or an arc of its own; null where there is none.</summary>
+        private static DxfEntity SideRun(DxfPolyline polyline, int from, int step, int segments)
+        {
+            for (int side = from; side >= 0 && side < segments; side += step)
+            {
+                switch (polyline.GetSegmentType(side))
+                {
+                    case DxfSegmentType.Line:
+                        GeoLine3 line = polyline.GetLineSegmentAt(side);
+                        return new DxfLine(line.StartPoint, line.EndPoint);
+                    case DxfSegmentType.Arc:
+                        var arc = new DxfArc();
+                        arc.SetFromGeCurve(polyline.GetArcSegmentAt(side));
+                        return arc;
                 }
             }
 

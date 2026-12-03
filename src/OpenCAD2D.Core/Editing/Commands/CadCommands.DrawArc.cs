@@ -23,14 +23,16 @@ namespace OpenCAD2D
             if (c.Input.IsNone)
             {
                 // On from the end of the line or arc drawn last, leaving it the way that one ended.
-                if (c.Remembered("draw.last", 0.0) == 0.0)
+                GeoVector2? going = c.Session.LastSegment;
+
+                if (going == null)
                 {
                     c.Write("No line or arc to continue.");
                     yield break;
                 }
 
                 var from = new GeoPoint2(c.Remembered("draw.last.x", 0.0), c.Remembered("draw.last.y", 0.0));
-                var way = new GeoVector2(c.Remembered("draw.last.dx", 1.0), c.Remembered("draw.last.dy", 0.0));
+                GeoVector2 way = going.Value;
                 yield return CadPrompt
                     .ForPoint("Specify end point of arc" + HoldCtrl, from)
                     .Previewing(CadPreview.MakingOne(c, input => ArcLeavingOf(c, from, way, input.Point)));
@@ -121,7 +123,8 @@ namespace OpenCAD2D
                                 RememberLast(
                                     c,
                                     last,
-                                    ccw ? new GeoVector2(-outward.Y, outward.X) : new GeoVector2(outward.Y, -outward.X)
+                                    ccw ? new GeoVector2(-outward.Y, outward.X) : new GeoVector2(outward.Y, -outward.X),
+                                    true
                                 );
                             }
 
@@ -198,9 +201,8 @@ namespace OpenCAD2D
             {
                 sweep = SweepTo(c, center, a0, c.Input.Point, c.Input.Control);
 
-                if (double.IsNaN(sweep))
+                if (NoArc(c, sweep))
                 {
-                    c.Write("*Invalid*");
                     yield break;
                 }
             }
@@ -241,9 +243,8 @@ namespace OpenCAD2D
 
                 sweep = ChordSweep(c, radius, c.Input.Number, c.Input.Control);
 
-                if (double.IsNaN(sweep))
+                if (NoArc(c, sweep))
                 {
-                    c.Write("*Invalid*");
                     yield break;
                 }
             }
@@ -391,9 +392,8 @@ namespace OpenCAD2D
 
                 sweep = RadiusSweep(c, length, c.Input.Number, c.Input.Control);
 
-                if (double.IsNaN(sweep))
+                if (NoArc(c, sweep))
                 {
-                    c.Write("*Invalid*");
                     yield break;
                 }
             }
@@ -498,9 +498,8 @@ namespace OpenCAD2D
         {
             sweep = Included(c, c.Input.Number, c.Input.Control);
 
-            if (double.IsNaN(sweep))
+            if (NoArc(c, sweep))
             {
-                c.Write("*Invalid*");
                 return false;
             }
 
@@ -609,15 +608,16 @@ namespace OpenCAD2D
                     sweep >= 0.0
                         ? new GeoVector2(-Math.Sin(at), Math.Cos(at))
                         : new GeoVector2(Math.Sin(at), -Math.Cos(at));
-                RememberLast(c, point, way);
+                RememberLast(c, point, way, true);
             }
         }
 
         /// <summary>
         /// Keeps the end of the line, arc or polyline segment drawn last and the way it left it, which ARC goes on from at Enter
-        /// and the first arc segment of PLINE starts along, as AutoCAD 2021 starts it.
+        /// and the first arc segment of PLINE starts along, as AutoCAD 2021 starts it; and whether it was an arc, after which LINE
+        /// asks the length of the line it goes on with along it.
         /// </summary>
-        private static void RememberLast(CadCommandContext c, GeoPoint2 end, GeoVector2 way)
+        private static void RememberLast(CadCommandContext c, GeoPoint2 end, GeoVector2 way, bool arc)
         {
             double length = way.Length;
 
@@ -631,6 +631,52 @@ namespace OpenCAD2D
             c.Remember("draw.last.y", end.Y);
             c.Remember("draw.last.dx", way.X / length);
             c.Remember("draw.last.dy", way.Y / length);
+            c.Remember("draw.last.arc", arc ? 1.0 : 0.0);
+        }
+
+        private static readonly string[] LastDrawnKeys =
+        {
+            "draw.last",
+            "draw.last.x",
+            "draw.last.y",
+            "draw.last.dx",
+            "draw.last.dy",
+            "draw.last.arc",
+        };
+
+        /// <summary>The end and the way of the line, arc or polyline segment drawn last as they stand now, for <see cref="PutBackLastDrawn"/>; a key not set is left out.</summary>
+        private static Dictionary<string, double> KeepLastDrawn(CadCommandContext c)
+        {
+            var kept = new Dictionary<string, double>();
+
+            foreach (string key in LastDrawnKeys)
+            {
+                if (c.Session.Remembered.TryGetValue(key, out double value))
+                {
+                    kept[key] = value;
+                }
+            }
+
+            return kept;
+        }
+
+        /// <summary>
+        /// Puts back what <see cref="KeepLastDrawn"/> kept, where U took back every segment a command drew: the line, arc or
+        /// polyline segment drawn before it is the one a later LINE or ARC goes on from.
+        /// </summary>
+        private static void PutBackLastDrawn(CadCommandContext c, Dictionary<string, double> kept)
+        {
+            foreach (string key in LastDrawnKeys)
+            {
+                if (kept.TryGetValue(key, out double value))
+                {
+                    c.Session.Remembered[key] = value;
+                }
+                else
+                {
+                    c.Session.Remembered.Remove(key);
+                }
+            }
         }
     }
 }
