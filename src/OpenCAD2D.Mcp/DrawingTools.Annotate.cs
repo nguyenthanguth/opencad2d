@@ -206,6 +206,11 @@ namespace OpenCAD2D.Mcp
 
             if (!string.IsNullOrEmpty(linetype))
             {
+                if (string.IsNullOrWhiteSpace(linetype))
+                {
+                    throw new ArgumentException("The drawing has no linetype \"\".");
+                }
+
                 rows.Add(new[] { "Linetype", LinetypeRow(linetype.Trim()) });
             }
 

@@ -43,11 +43,14 @@ namespace OpenCAD2D.Mcp
             OpenWorld = false
         )]
         [Description(
-            "Opens a DXF or DWG file and makes it the drawing every other tool works on (in the app, for a server attached to a running OpenCAD2D). Refused while the open drawing has unsaved changes unless discard is true."
+            "Opens a DXF or DWG file and makes it the drawing every other tool works on. On a file server, refused while the open drawing has unsaved changes unless discard is true; attached to an app, the file opens in a new tab of the app, and discard is not used."
         )]
         public DrawingResult OpenDrawing(
             [Description("The path of a .dxf or .dwg file.")] string path,
-            [Description("True to throw away unsaved changes of the drawing open now.")] bool discard = false
+            [Description(
+                "True to throw away unsaved changes of the drawing open now (file mode only; attached opens a new tab)."
+            )]
+                bool discard = false
         ) => _session.RunReplacing("open_drawing", () =>
             {
                 _session.Open(path, discard);
@@ -62,10 +65,13 @@ namespace OpenCAD2D.Mcp
             OpenWorld = false
         )]
         [Description(
-            "Makes a blank drawing (AutoCAD 2013 format, layer 0 only, no file yet) and makes it the drawing every other tool works on. Give save a path to write it."
+            "Makes a blank drawing (AutoCAD 2013 format, layer 0 only, no file yet) and makes it the drawing every other tool works on; give save a path to write it. On a file server, refused while the open drawing has unsaved changes unless discard is true; attached to an app, the blank drawing is made in a new tab of the app, and discard is not used."
         )]
         public DrawingResult NewDrawing(
-            [Description("True to throw away unsaved changes of the drawing open now.")] bool discard = false
+            [Description(
+                "True to throw away unsaved changes of the drawing open now (file mode only; attached opens a new tab)."
+            )]
+                bool discard = false
         ) => _session.RunReplacing("new_drawing", () =>
             {
                 _session.New(discard);

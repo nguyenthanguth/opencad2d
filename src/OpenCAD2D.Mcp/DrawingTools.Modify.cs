@@ -833,7 +833,10 @@ namespace OpenCAD2D.Mcp
                         return script.Word("B");
                     case "above":
                     case "under":
-                        if (string.IsNullOrWhiteSpace(reference) || list.Contains(reference.Trim()))
+                        if (
+                            string.IsNullOrWhiteSpace(reference)
+                            || list.Contains(reference.Trim(), StringComparer.OrdinalIgnoreCase)
+                        )
                         {
                             throw new ArgumentException(
                                 "above and under need the handle of a reference object not among handles."

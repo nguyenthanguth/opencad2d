@@ -67,5 +67,68 @@ namespace OpenCAD2D.Mcp.UnitTest
             Assert.Empty(wrong);
             Assert.True(checkedKinds > 10);
         }
+
+        [Fact]
+        public async Task Every_add_tool_and_its_arguments_are_listed_by_describe_kinds()
+        {
+            await using McpHarness harness = await McpHarness.StartAsync(new McpOptions());
+            JsonNode kinds = await harness.CallAsync("describe_kinds");
+            var tools = (await harness.Client.ListToolsAsync()).ToDictionary(t => t.Name, StringComparer.Ordinal);
+            var writtenTools = new HashSet<string>(StringComparer.Ordinal);
+            var missing = new List<string>();
+
+            foreach (JsonNode row in kinds.AsArray())
+            {
+                string written = (string)row["written"];
+
+                if (written == null)
+                {
+                    continue;
+                }
+
+                string[] names = written.Split(',').Select(n => n.Trim()).ToArray();
+
+                foreach (string name in names)
+                {
+                    writtenTools.Add(name);
+                }
+
+                if (row["arguments"] == null)
+                {
+                    continue;
+                }
+
+                var listed = row["arguments"].AsArray().Select(a => (string)a).ToHashSet(StringComparer.Ordinal);
+
+                foreach (string name in names)
+                {
+                    foreach (
+                        JsonProperty property in tools[name].JsonSchema.GetProperty("properties").EnumerateObject()
+                    )
+                    {
+                        if (!listed.Contains(property.Name))
+                        {
+                            missing.Add(
+                                (string)row["kind"] + " misses the argument " + property.Name + " of " + name + "."
+                            );
+                        }
+                    }
+                }
+            }
+
+            foreach (
+                string addTool in tools
+                    .Keys.Where(n => n.StartsWith("add_", StringComparison.Ordinal))
+                    .OrderBy(n => n, StringComparer.Ordinal)
+            )
+            {
+                if (!writtenTools.Contains(addTool))
+                {
+                    missing.Add("describe_kinds does not name " + addTool + ".");
+                }
+            }
+
+            Assert.Empty(missing);
+        }
     }
 }
