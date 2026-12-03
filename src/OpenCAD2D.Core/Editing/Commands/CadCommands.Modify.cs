@@ -1548,14 +1548,13 @@ namespace OpenCAD2D
                             Length(c.Remembered("lengthen.percent", 100.0))
                         );
 
+                        if (NotPositive(c))
+                        {
+                            continue;
+                        }
+
                         if (c.Input.Kind == CadInputKind.Number)
                         {
-                            if (!(c.Input.Number > 0.0))
-                            {
-                                c.Write("Value must be positive and nonzero.");
-                                continue;
-                            }
-
                             c.Remember("lengthen.percent", c.Input.Number);
                         }
 
@@ -1575,29 +1574,40 @@ namespace OpenCAD2D
 
                         if (c.Input.Is("Angle"))
                         {
-                            yield return CadPrompt
-                                .ForAngle(
-                                    "Specify total angle",
-                                    null,
-                                    null,
-                                    Number(c.Remembered("lengthen.totalAngle", 1.0) * 180.0 / Math.PI)
-                                )
-                                .Turning();
                             angle = true;
 
-                            if (c.Input.Kind == CadInputKind.Number)
+                            while (true)
                             {
-                                c.Remember("lengthen.totalAngle", c.Input.Number);
+                                yield return CadPrompt
+                                    .ForAngle(
+                                        "Specify total angle",
+                                        null,
+                                        null,
+                                        Number(c.Remembered("lengthen.totalAngle", 1.0) * 180.0 / Math.PI)
+                                    )
+                                    .Turning();
+
+                                if (c.Input.Kind == CadInputKind.Number)
+                                {
+                                    // Tolerance.EqualAngleRad defaults to 1 degree, too wide for valid small angles like 0.5 degrees.
+                                    if (!(c.Input.Number > 1E-12 && c.Input.Number < 2.0 * Math.PI - 1E-12))
+                                    {
+                                        c.Write("Value must be greater than 0 and less than 360.");
+                                        continue;
+                                    }
+
+                                    c.Remember("lengthen.totalAngle", c.Input.Number);
+                                }
+
+                                break;
                             }
+                        }
+                        else if (NotPositive(c))
+                        {
+                            continue;
                         }
                         else if (c.Input.Kind == CadInputKind.Number)
                         {
-                            if (!(c.Input.Number > 0.0))
-                            {
-                                c.Write("Value must be positive and nonzero.");
-                                continue;
-                            }
-
                             c.Remember("lengthen.total", c.Input.Number);
                         }
 
