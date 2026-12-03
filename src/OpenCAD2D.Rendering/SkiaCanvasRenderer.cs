@@ -111,7 +111,8 @@ namespace OpenCAD2D.Wpf
     /// <see cref="PickIndex"/>, and spares the detail no eye could see: an item under half a pixel is one pixel of its colour,
     /// a text under 5 pixels high is drawn as a bar of its colour (<see cref="CanvasOptions.SmallTextAsBars"/>; off, a text
     /// under 3 pixels high is left out), and a hatch whose lines come closer than 2 pixels is filled with a tint of
-    /// its colour. A selected or hovered entity is always drawn whole.
+    /// its colour. A selected or hovered entity drawn by <see cref="Render"/> (<see cref="CanvasOptions.Selected"/>, <see cref="CanvasOptions.Hover"/>) is
+    /// always drawn whole; the highlight laid over the scene (<c>RenderHighlight</c>) draws an item under half a pixel as one pixel.
     /// </summary>
     public sealed class SkiaCanvasRenderer : IDisposable
     {
@@ -322,7 +323,9 @@ namespace OpenCAD2D.Wpf
         /// <summary>
         /// Draws entities highlighted over what the canvas holds, as <see cref="Render"/> draws them selected or hovered: only
         /// their items, in the order of the drawing. A viewport is drawn by its frame and a wipeout by its outline, so that
-        /// neither covers what was drawn over it.
+        /// neither covers what was drawn over it. An item under half a pixel across is not drawn whole, as <see cref="Render"/> draws
+        /// a selected one, but as one pixel of the highlight's colour (none where its middle is outside its block's clip); a
+        /// wipeout or a text that small draws nothing. An item whose part inside its clip is off the view is left out.
         /// </summary>
         /// <param name="canvas">The canvas holding the scene.</param>
         /// <param name="document">The document.</param>

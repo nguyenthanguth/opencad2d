@@ -190,8 +190,8 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(PerItem(document, Plain()), Pixels(bitmap));
         }
 
-        /// <summary>A block of 3 828 short lines, 66 columns 3 apart by 58 rows 2.5 apart, inserted twice, each clipped to its own rectangle, a long line between. The rectangles' edges run through the middle of the gaps between the lines, more than a pixel from any: an item wholly outside a clip's box is left out, and its half line width reaching in is a shade the clip alone would keep.</summary>
-        private static CadDocument Thousands(out List<string> handles)
+        /// <summary>A block of 3 828 short lines, 66 columns 3 apart by 58 rows 2.5 apart, inserted twice, each clipped to its own rectangle, a long line between. With withDots, a circle too small to see on each line, in the block between the lines. The rectangles' edges run through the middle of the gaps between the lines, more than a pixel from any: an item wholly outside a clip's box is left out, and its half line width reaching in is a shade the clip alone would keep.</summary>
+        private static CadDocument Thousands(out List<string> handles, bool withDots = false)
         {
             var database = new DxfDatabase("AC1027");
             database.XclipFrame = 0;
@@ -205,6 +205,13 @@ namespace OpenCAD2D.UnitTest
                     double x = 1.1 + 3.0 * column;
                     double y = 1.3 + 2.5 * row;
                     block.AppendEntity(Red_(new DxfLine(new GeoPoint3(x, y, 0), new GeoPoint3(x + 1.0, y + 0.8, 0))));
+
+                    if (withDots)
+                    {
+                        block.AppendEntity(
+                            Red_(new DxfCircle(new GeoPoint3(x + 0.5, y + 0.4, 0), new GeoVector3(0, 0, 1), 0.1))
+                        );
+                    }
                 }
             }
 
@@ -247,6 +254,41 @@ namespace OpenCAD2D.UnitTest
             }
 
             Assert.Equal(expected, Pixels(bitmap));
+        }
+
+        [Fact]
+        public void TheHighlightOfThousandsOfItemsWithDots_DrawnBySeveralThreads_IsPixelForPixelThatOfOneThread()
+        {
+            CadDocument document = Thousands(out List<string> handles, true);
+            byte[] expected = Highlight(document, handles, false);
+            Assert.Equal(expected, Highlight(document, handles, true));
+
+            // The dots are there: a circle of the first block, 0.2 pixel across, is one pixel of the colour.
+            Assert.True(Lit(expected, 0, 0, 199, 149) > 3000);
+        }
+
+        private static byte[] Highlight(CadDocument document, List<string> handles, bool threads)
+        {
+            var bitmap = new SKBitmap(200, 150, SKColorType.Rgba8888, SKAlphaType.Premul);
+
+            using (var canvas = new SKCanvas(bitmap))
+            using (SKPixmap pixels = bitmap.PeekPixels())
+            using (var renderer = new SkiaCanvasRenderer())
+            {
+                canvas.Clear(SKColors.Black);
+                renderer.RenderHighlight(
+                    canvas,
+                    document,
+                    document.ModelSpace,
+                    PixelView(),
+                    Plain(),
+                    handles,
+                    false,
+                    threads ? pixels : null
+                );
+            }
+
+            return Pixels(bitmap);
         }
 
         /// <summary>A block of three circles of radius 1 at (30, 30), (150, 100) and (170, 20), 0.2 pixel across at 1 pixel to the unit, clipped to (20, 20) to (100, 80) or not.</summary>
