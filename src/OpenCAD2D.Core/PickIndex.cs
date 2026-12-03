@@ -958,29 +958,8 @@ namespace OpenCAD2D
 
             public IReadOnlyList<int> PlacesOf(string handle)
             {
-                if (!_first.TryGetValue(handle, out int r))
-                {
-                    return Array.Empty<int>();
-                }
-
-                int count = 0;
-
-                for (int k = r; k >= 0; k = _next[k])
-                {
-                    count += _runs[k].Count;
-                }
-
-                var places = new int[count];
-                int at = 0;
-
-                for (int k = r; k >= 0; k = _next[k])
-                {
-                    for (int i = 0; i < _runs[k].Count; i++)
-                    {
-                        places[at++] = _runs[k].Start + i;
-                    }
-                }
-
+                var places = new List<int>();
+                AddPlacesOf(handle, places);
                 return places;
             }
 

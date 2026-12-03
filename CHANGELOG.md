@@ -4,13 +4,13 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
-- **CHANGED.** Selecting many or all objects on a large drawing (`SELECTALL`) now chooses the first 100 handles for selection grips (on both the main canvas and tiled model viewports) with a bounded top-100 selection instead of copying and sorting every selected handle on each zoom/pan redraw and selection change — cutting grip updates from 18.9 ms / 0.93 MB to 2.5 ms / 0.17 MB at 100 000 selected entities and from 209.8 ms / 7.80 MB to 16.8 ms / 0.17 MB at 1 000 000 selected entities, with identical grips and layout viewport tags.
+- **CHANGED.** Grips show faster when many objects are selected on a large drawing: with 100 000 objects selected (`SELECTALL`), finding the grips after a zoom, a pan or a change of selection takes 2.5 ms instead of 18.9 ms (16.8 ms instead of 209.8 ms with 1 000 000), on the canvas and in tiled model viewports; the grips and layout viewport tags shown are the same.
 
-- **CHANGED.** Panning and zooming drawings with many dashed entities now reuses dash path effects within each render pass (keeping plot-style pen overrides separate) — cutting a 100 000-line dashed frame from 159.6 ms / 13.97 MB to 116.7 ms / 1.00 MB with pixel-for-pixel identical output.
+- **CHANGED.** Drawings with many dashed lines pan and zoom faster: a view of 100 000 dashed lines draws in 116.7 ms instead of 159.6 ms and allocates 1.0 MB instead of 14.0 MB; the picture is the same, plot-style linetypes included.
 
-- **CHANGED.** Highlighting large selections now gathers visible entities in a single pass (or through the pick index when zoomed in) without per-handle arrays and full index sorting — cutting visible-item gathering at 1 000 000 selected entities from 105.7 ms / 46.15 MB to 43.4 ms / 7.63 MB zoomed to extents (0.97 ms / 0.16 MB at 20× zoom) and cutting a 100 000-line dashed highlight frame from 175.9 ms / 10.54 MB to 51.9 ms / 6.49 MB with pixel-for-pixel identical output.
+- **CHANGED.** Highlighting a large selection is faster: with 100 000 dashed lines selected the highlight draws in 51.9 ms instead of 175.9 ms; with 1 000 000 objects selected, finding what to highlight takes 43.4 ms instead of 105.7 ms zoomed to extents (7.6 MB instead of 46.1 MB) and 0.97 ms zoomed in 20 times; the highlight is the same.
 
-- **CHANGED.** Panning and zooming with the grid on now reuses the grid pixel buffers across redraws instead of allocating 7.3 MB (14.6 MB with limits or through a viewport) on the large object heap every frame at 1600×1200 — dropping steady-state redraw allocations to 0 MB and cutting grid redraw time from 3.1 ms to 2.2 ms (5.4 ms to 3.8 ms with limits) with identical pixels.
+- **CHANGED.** Panning and zooming with the grid on no longer allocates 7.3 MB a redraw at 1600 × 1200 (14.6 MB with grid limits or through a viewport); a grid redraw takes 2.2 ms instead of 3.1 ms (3.8 ms instead of 5.4 ms with limits), and the grid looks the same.
 
 - **FIXED.** MCP: `set_properties` with a blank or unknown `linetype` (`"   "`, `"NOPE"`) is now refused with the drawing's own message (`The drawing has no linetype ...`) in both file mode and attached mode — whether or not `lineweight`, `linetype_scale` or `transparency` is also given — instead of setting `ByLayer`, masking the refusal behind `No group of edits is open.`, or committing an invalid name, while `ByLayer` and `ByBlock` remain accepted on R12 DXF drawings whose `LTYPE` table omits them.
 
