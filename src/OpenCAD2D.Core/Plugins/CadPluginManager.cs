@@ -1488,7 +1488,8 @@ namespace OpenCAD2D.Plugins
             return order != 0 ? order : string.CompareOrdinal(a.Path, b.Path);
         }
 
-        private static bool IsIn(string path, string folder) =>
+        /// <summary>Gets whether a full path lies strictly inside a folder.</summary>
+        internal static bool IsIn(string path, string folder) =>
             !string.IsNullOrEmpty(path)
             && path.StartsWith(
                 folder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)

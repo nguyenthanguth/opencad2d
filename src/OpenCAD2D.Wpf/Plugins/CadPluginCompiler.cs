@@ -313,13 +313,10 @@ namespace OpenCAD2D.Wpf.Plugins
         /// </summary>
         private string CacheSubfolder(string name)
         {
-            string prefix =
-                Path.GetFullPath(CacheFolder).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
-                + Path.DirectorySeparatorChar;
-            string folder = Path.GetFullPath(Path.Combine(prefix, Safe(name)))
+            string folder = Path.GetFullPath(Path.Combine(CacheFolder, Safe(name)))
                 .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
 
-            if (!folder.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            if (!CadPluginManager.IsIn(folder, CacheFolder))
             {
                 throw new CadPluginException(
                     name,

@@ -4,9 +4,9 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
-- **FIXED.** Plugins: `CadPluginCompiler.Compile` now refuses any plugin name whose resolved cache folder is not strictly inside `CacheFolder` (such as `"."`, `".."`, `"..."`, whitespace-only names or Windows device names), so a source plugin cannot write `.dll`/`.pdb` files or prune existing files in `PluginCache` itself or its parent folder.
+- **FIXED.** A C# source plugin whose `plugin.json` gives a name such as `..`, `.` or `...` is refused with `Plugin .. was not loaded: its name cannot be used as a cache folder.` before anything is built; it used to write its .dll and .pdb beside the plugin cache and delete the other files there.
 
-- **FIXED.** Plugins: `CadPluginManager.IsTrusted` now returns `true` for a trusted folder itself as well as files and subfolders inside it, so loading a plugin folder added directly via `AddTrustedFolder` (or its `.csproj`) succeeds without asking `ConfirmUntrusted` or refusing the load.
+- **FIXED.** A folder in the trusted folders is trusted itself, not only what lies inside it, so loading that folder as a plugin no longer asks or is refused as untrusted.
 
 - **FIXED.** A PNG whose first chunk claims a length that, added to its offset, passes `int.MaxValue` (such as 2 147 483 627 bytes in a file of a few dozen bytes) no longer throws `IndexOutOfRangeException` (a crash dialog on the Image tab) from the size and resolution read: the walk through the chunks stops at a chunk that runs past the end of the file, and the size from the header is given.
 
