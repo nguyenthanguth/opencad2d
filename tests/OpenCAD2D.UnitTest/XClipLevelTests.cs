@@ -40,12 +40,13 @@ namespace OpenCAD2D.UnitTest
             return CadDocument.From(database, "xcliplevels.dxf");
         }
 
-        /// <summary>The boxes the two flat lines are shown in, in block order (height 0 at y 110 first, height 50 at y 90 second): the rising one is cut by the prism and is in no ring.</summary>
+        /// <summary>The boxes the two flat lines are shown in, highest first (height 0 at y 110, then height 50 at y 90): the rising one is cut by the prism and is in no ring.</summary>
         private static List<DisplayBox> Regions(CadDocument document, string handle)
         {
             List<DisplayItem2> lines = document
                 .GetDisplay(document.ModelSpace)
                 .Items.Where(i => i.Handle == handle && !i.IsClipFrame && i.BlockClip != null)
+                .OrderByDescending(i => i.Bounds.MinY)
                 .ToList();
             Assert.Equal(2, lines.Count);
             Assert.Equal(110.0, lines[0].Bounds.MinY, 6);

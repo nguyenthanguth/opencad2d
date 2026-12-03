@@ -704,8 +704,9 @@ local 2D box (cleared with the per-build caches) so nested blocks, MINSERT cells
 does not meet the active clip are skipped before drawing: on a 7.9 MB drawing of ten clipped XREF sheets, kept items drop
 from 2 451 117 to 270 241, first `GetDisplay` drops from 5 661 ms / 4 130 MB allocated (+1 120 MB heap) to 3 302 ms /
 856 MB (+186 MB heap), `REGEN` `GetDisplay` drops from 3 638 ms to 787 ms, and `GetPickIndex` drops from 150 ms to 20 ms.
-Rendered pixels are identical for rectangular clips; concave or inverted clips can differ by a single boundary pixel because
-items wholly outside the clip ring no longer leak antialiasing across the edge. Because wholly clipped-away items are not
+Rendered pixels are identical for rectangular clips; concave or inverted clips can differ along the clip edge, one pixel
+wide, because items the clip hides entirely no longer leak antialiasing across the edge (measured: 9 pixels on an inverted
+four-sided clip at 400 x 300). Because wholly clipped-away items are not
 kept, picks within a pickbox of a cut edge and object snaps whose aperture overlaps the clip box no longer reach hidden
 geometry outside the boundary (on that drawing, snapping near clipped XREF item `16164F` no longer returns the hidden
 endpoint `(26887409.79, -4422652.42)` outside its clip box starting at `x = 26887517.52`, returning the visible endpoint
