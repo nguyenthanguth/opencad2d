@@ -56,7 +56,18 @@ namespace OpenCAD2D.Mcp
                     "area",
                 },
                 "points",
-                "closed"
+                "closed",
+                "corner1",
+                "corner2",
+                "fillet",
+                "chamfer",
+                "center",
+                "radius",
+                "sides",
+                "inscribed",
+                "rotation",
+                "inner_diameter",
+                "outer_diameter"
             ),
             Kind(
                 "TEXT",
@@ -111,6 +122,10 @@ namespace OpenCAD2D.Mcp
                 "first",
                 "second",
                 "location",
+                "angle",
+                "center",
+                "radius",
+                "vertex",
                 "text",
                 "dim_style"
             ),
@@ -120,7 +135,9 @@ namespace OpenCAD2D.Mcp
                 "add_insert",
                 new[] { "block", "at", "scale", "rotation", "attributes (tag, value)" },
                 "name",
-                "at"
+                "at",
+                "scale",
+                "rotation"
             ),
             Kind(
                 "HATCH",
@@ -191,6 +208,7 @@ namespace OpenCAD2D.Mcp
                     "arrow",
                     "landing",
                     "text",
+                    "style",
                     "scale"
                 ),
                 "linetype"
@@ -204,7 +222,10 @@ namespace OpenCAD2D.Mcp
                     "at",
                     "columns",
                     "rows",
-                    "cells"
+                    "cells",
+                    "column_width",
+                    "row_lines",
+                    "style"
                 ),
                 "linetype"
             ),
@@ -226,6 +247,8 @@ namespace OpenCAD2D.Mcp
                     "prompt",
                     "default_value",
                     "text_style",
+                    "rotation",
+                    "justify",
                     "invisible",
                     "constant"
                 ),

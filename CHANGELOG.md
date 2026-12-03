@@ -4,6 +4,14 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** MCP: `set_properties` with a blank or unknown `linetype` (`"   "`, `"NOPE"`) is now refused with the drawing's own message (`The drawing has no linetype ...`) in both file mode and attached mode — whether or not `lineweight`, `linetype_scale` or `transparency` is also given — instead of setting `ByLayer`, masking the refusal behind `No group of edits is open.`, or committing an invalid name, while `ByLayer` and `ByBlock` remain accepted on R12 DXF drawings whose `LTYPE` table omits them.
+
+- **FIXED.** MCP: the tool descriptions of `open_drawing` and `new_drawing` now explain that when attached to a running OpenCAD2D, `open_drawing` opens in a new tab or the tab that already has the file, `new_drawing` opens a new tab, and `discard` is not used.
+
+- **FIXED.** MCP: `set_draw_order` with `above` or `under` now compares `reference` against `handles` ignoring case, so a reference differing only in hex case is refused instead of failing `DRAWORDER` silently.
+
+- **FIXED.** MCP: `describe_kinds` now lists every argument of every entity `add_*` tool (`LWPOLYLINE`, `DIMENSION`, `INSERT`, `MULTILEADER`, `ACAD_TABLE`, `ATTDEF`).
+
 - **FIXED.** MCP: `add_*` tools (`add_line`, `add_circle`, `add_polyline`, `add_arc`, `add_text`, `add_mtext`, `add_hatch`, `add_insert`, the five `add_*_dim` tools, `add_rectangle`, `add_polygon`, `add_ellipse`, `add_spline`, `add_point`, `add_donut`, `add_xline`, `add_ray`, `add_leader`, `add_attribute_definition`, and `hatchFromHandles` when attached to an app) now draw on the drawing's current layer (`CLAYER`, set by `set_current_layer` or `set_variable`) when `layer` is left out, instead of always landing on layer `"0"`. Explicit `layer` arguments (including explicit `"0"` while another layer is current) are preserved, and colour and linetype remain `BYLAYER` when left out as the tool descriptions promise.
 
 - **CHANGED.** Core / Remote: `CadMake.Run(document, "hatchFromHandles", args)` (and the Remote `make` kind `hatchFromHandles`) with no `layer` now places the hatch on the drawing's current layer (`CLAYER`) for any caller, where it previously used `"0"`.

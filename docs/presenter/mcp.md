@@ -142,8 +142,9 @@ that process alone and says so when it is gone.
   sentence for all of them, naming the command and what was not done: `The app is busy with a command of the user: LINE. A command is
   running in the app: end it (answer it or press Esc) and try again. Nothing was undone.` (`Nothing was typed.`, `Nothing was typed or changed: the plan was not run.`, `Nothing was redone.`,
   `Nothing was changed.`). Where the command is a program's own run it reads `The app is busy with a command: NAME.`, and where a group of edits is open with no command current, `The app is busy: the drawing is in the middle of an edit group.`; the rest is the same. Nothing cancels the user's command, and their selection is left alone.
-- `open_drawing` and `new_drawing` refuse to replace a drawing that has changes not saved, unless the call says
-  `discard: true`.
+- In file mode, `open_drawing` and `new_drawing` refuse to replace a drawing that has changes not saved, unless the call says
+  `discard: true` (attached to an app, `open_drawing` opens the file in the app — in a new tab, or the tab that already
+  has it — and `new_drawing` opens a new tab, so nothing is thrown away and `discard` is not used).
 - The server listens on no port. It speaks only on its standard input and output, and writes nothing else on standard output.
 - A text or INSERT that names a text style, linetype or block the drawing has not is refused with the names it has; a layer
   the drawing has not is made with the default look, as DXF does it, so make it first with `add_layer` for a look of your own.

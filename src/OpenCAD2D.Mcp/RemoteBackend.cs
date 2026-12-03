@@ -456,27 +456,51 @@ namespace OpenCAD2D.Mcp
 
         public void SetProperties(IReadOnlyList<string> handles, string layer, int? color, string linetype)
         {
-            foreach (DxfEntity entity in Found(handles))
+            void ApplyEntityChanges()
             {
-                if (!string.IsNullOrEmpty(layer))
+                foreach (DxfEntity entity in Found(handles))
                 {
-                    entity.Layer = layer;
+                    if (!string.IsNullOrEmpty(layer))
+                    {
+                        entity.Layer = layer;
+                    }
+
+                    if (color.HasValue)
+                    {
+                        entity.ColorIndex = color.Value;
+                    }
+
+                    Document.Modify(entity);
                 }
 
-                if (color.HasValue)
-                {
-                    entity.ColorIndex = color.Value;
-                }
-
-                if (!string.IsNullOrEmpty(linetype))
-                {
-                    entity.Linetype = linetype;
-                }
-
-                Document.Modify(entity);
+                Document.CommitChanges();
             }
 
-            Document.CommitChanges();
+            if (string.IsNullOrEmpty(linetype))
+            {
+                ApplyEntityChanges();
+                return;
+            }
+
+            void ApplyLinetype() =>
+                Make(
+                    "set_rows",
+                    new CadMakeArgs()
+                        .Set("handles", handles.ToArray())
+                        .Set("rows", new[] { new[] { "Linetype", linetype.Trim() } })
+                );
+
+            if (string.IsNullOrEmpty(layer) && !color.HasValue)
+            {
+                ApplyLinetype();
+                return;
+            }
+
+            Group(() =>
+            {
+                ApplyLinetype();
+                ApplyEntityChanges();
+            });
         }
 
         public bool Undo()
