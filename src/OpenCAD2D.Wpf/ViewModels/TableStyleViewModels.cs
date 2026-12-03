@@ -623,6 +623,7 @@ namespace OpenCAD2D.Wpf
         private string _hovered;
         private string _focused;
         private TableStylePreviewViewModel _preview;
+        private Func<DataFormatViewModel, bool> _showDataFormat;
 
         /// <summary>Makes the dialog over a style.</summary>
         /// <param name="document">The document.</param>
@@ -888,7 +889,18 @@ namespace OpenCAD2D.Wpf
         /// Gets or sets how the window shows the Table Cell Format dialog over the format of the cell style shown (the … button
         /// of Format); true where it was closed with OK. With none set the button is grey.
         /// </summary>
-        public Func<DataFormatViewModel, bool> ShowDataFormat { get; set; }
+        public Func<DataFormatViewModel, bool> ShowDataFormat
+        {
+            get => _showDataFormat;
+            set
+            {
+                if (_showDataFormat != value)
+                {
+                    _showDataFormat = value;
+                    FormatCommand.RaiseCanExecuteChanged();
+                }
+            }
+        }
 
         /// <summary>Gets what the Format box shows: the kind of data of the cell style shown, General for none, with the format string after it where it has one.</summary>
         public string FormatText

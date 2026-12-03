@@ -148,6 +148,7 @@ namespace OpenCAD2D.Wpf
                 {
                     Clear("Position");
                     Raise(nameof(CanAdd));
+                    DelegateCommand.RaiseCanExecuteChanged(AddCommand);
                 }
             }
         }
@@ -167,17 +168,23 @@ namespace OpenCAD2D.Wpf
             get => _selectedStop;
             set
             {
-                if (Set(ref _selectedStop, value) && value != null)
+                if (Set(ref _selectedStop, value))
                 {
-                    TabType = TypeName(value.Stop.Kind);
-                    _positionText = value.Position;
-                    Raise(nameof(PositionText));
-                    Raise(nameof(CanAdd));
-
-                    if (value.Stop.Kind == 'd')
+                    if (value != null)
                     {
-                        DecimalStyle = StyleName(value.Stop.DecimalSeparator);
+                        TabType = TypeName(value.Stop.Kind);
+                        _positionText = value.Position;
+                        Raise(nameof(PositionText));
+                        Raise(nameof(CanAdd));
+                        DelegateCommand.RaiseCanExecuteChanged(AddCommand);
+
+                        if (value.Stop.Kind == 'd')
+                        {
+                            DecimalStyle = StyleName(value.Stop.DecimalSeparator);
+                        }
                     }
+
+                    DelegateCommand.RaiseCanExecuteChanged(ModifyCommand, RemoveCommand);
                 }
 
                 Raise(nameof(IsDecimalStyleEnabled));
@@ -622,6 +629,7 @@ namespace OpenCAD2D.Wpf
             _selectedStop = row;
             Raise(nameof(SelectedStop));
             Raise(nameof(HasNoStops));
+            DelegateCommand.RaiseCanExecuteChanged(ModifyCommand, RemoveCommand);
         }
     }
 

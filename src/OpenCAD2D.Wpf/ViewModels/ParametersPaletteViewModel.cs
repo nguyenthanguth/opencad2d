@@ -118,6 +118,7 @@ namespace OpenCAD2D.Wpf
 
                 Raise(nameof(HasDocument));
                 Refresh();
+                DelegateCommand.RaiseCanExecuteChanged(NewCommand, DeleteCommand);
             }
         }
 
@@ -203,6 +204,11 @@ namespace OpenCAD2D.Wpf
 
         private void AddUserParameter()
         {
+            if (_document == null)
+            {
+                return;
+            }
+
             string name = "user1";
 
             for (int i = 2; Rows.Any(r => string.Equals(r.Name, name, StringComparison.OrdinalIgnoreCase)); i++)

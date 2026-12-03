@@ -367,6 +367,7 @@ namespace OpenCAD2D.Wpf
                     Items.Clear();
                     Refill();
                     Raise(nameof(Location));
+                    RaiseNavigationCommands();
                 }
             }
         }
@@ -614,7 +615,7 @@ namespace OpenCAD2D.Wpf
             SetSelectedItems(Array.Empty<DesignCenterItemViewModel>());
             Raise(nameof(Selected));
             Raise(nameof(Location));
-            System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+            RaiseNavigationCommands();
         }
 
         /// <summary>The picture of a row: a block drawn, a drawing's model space; null for a row with none, or one that cannot be drawn.</summary>
@@ -1234,8 +1235,11 @@ namespace OpenCAD2D.Wpf
                 _walking = false;
             }
 
-            System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+            RaiseNavigationCommands();
         }
+
+        private void RaiseNavigationCommands() =>
+            DelegateCommand.RaiseCanExecuteChanged(BackCommand, ForwardCommand, UpCommand);
 
         private void Note(string path)
         {
