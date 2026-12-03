@@ -693,17 +693,27 @@ place of the frame (arcs kept to a tenth of a pixel), draws no frame of its own,
 is drawn as itself, and a pick finds the viewport by the distance to the outline. [`CadViewportClips.OutlineOf(viewport)`](xref:OpenCAD2D.CadViewportClips)
 makes the outline from the viewport. A viewport that is not clipped is drawn as it was, its frame a rectangle.
 
-A block reference or external reference clipped by XCLIP is drawn inside its boundary alone. Each item it draws has a
+A block reference or external reference clipped by XCLIP is drawn inside its boundary alone. Each item it keeps has a
 `BlockClip`, a [`DisplayClipRegion`](xref:OpenCAD2D.DisplayClipRegion): the boundary as a ring in drawing
 units (`Ring`, `Outline`), within the region of the clipped block the reference stands in (`Parent`), with the box of
 what is shown (`Bounds`) and `Contains`, `Reaches` (inside, or within a distance, as a pick asks) and `Meets` (a box, as a
-crossing asks) answering for a point or a box. The box of the display list is the box of what is shown, and the canvas, a
+crossing asks) answering for a point or a box. Items whose bounds do not meet their final `BlockClip` are dropped at
+`DisplayList2.Add` rather than stored, and clipped items of the same style, layer and chain flags share one look per clip
+region rather than owning one each. During a build, `DisplayBuilder` also caches each block's and entity's conservative
+local 2D box (cleared with the per-build caches) so nested blocks, MINSERT cells and entities whose transformed world box
+does not meet the active clip are skipped before drawing: on a 7.9 MB drawing of ten clipped XREF sheets, kept items drop
+from 2 451 117 to 270 241, first `GetDisplay` drops from 5 661 ms / 4 130 MB allocated (+1 120 MB heap) to 3 302 ms /
+856 MB (+186 MB heap), `REGEN` `GetDisplay` drops from 3 638 ms to 787 ms, and `GetPickIndex` drops from 150 ms to 20 ms,
+with identical rendered pixels. The box of the display list is the box of what is shown, and the canvas, a
 plot and the images written clip every item to its region, an item too small to see (under half a pixel, drawn as one dot) as
 the others: its dot is left out where its middle is outside the region, and an item whose region's box lies off the view is not
 visited. A highlight (a hover or a selection laid over the scene) follows the same rule: it visits only the items whose part inside the clip is in the view, and draws one under half a pixel as one pixel of the highlight's colour (a wipeout or a text that small draws nothing). The canvas, the highlight and its threads put a block's clip on once for each run of consecutive items that share it, drawing the same pixels as a clip put on item by item. The boundary is read from the block's own coordinates, the origin of the block included, as AutoCAD 2021 keeps it: a
 block of origin (1000, 500) inserted at (5000, 2000) and clipped to the world (5020, 2020) to (5080, 2080) has the region
 (5020, 2020) to (5080, 2080), whatever the origin. The frame of the boundary is a closed chain of its own
-(`IsClipFrame`, left out of a plot where XCLIPFRAME is 2, `IsNotPlotted`) that no clip touches. A [`PickIndex`](xref:OpenCAD2D.PickIndex)
+(`IsClipFrame`, left out of a plot where XCLIPFRAME is 2, `IsNotPlotted`) that no clip touches; where XCLIPFRAME is 0, the
+frame is left out of `Items` (not drawn and not plotted) but kept aside for [`PickIndex`](xref:OpenCAD2D.PickIndex) so a
+pick, window, crossing, polygon or fence still selects the clipped reference by its boundary even when the clip hides all of
+its content, matching AutoCAD 2021. A [`PickIndex`](xref:OpenCAD2D.PickIndex)
 finds a clipped item only where its region does, a window takes the reference by the box of what is shown, and a crossing and
 the aperture of a snap meet only the part inside. Each cell of a MINSERT is clipped by its own place, and a clip that is
 switched off draws the block whole. A clip made in a system tilted out of the plan has the region where its prism cuts the plane
