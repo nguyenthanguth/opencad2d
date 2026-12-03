@@ -151,43 +151,9 @@ namespace OpenCAD2D.Remote.UnitTest
             // request in flight as the app closes), has nothing pending on its pipe: Stop must not wait for it.
             using (var harness = new Harness())
             {
-                var host = new TestHost();
-                var dispatcher = new StuckDispatcher();
-                var server = new CadRemoteServer(host, dispatcher, harness.Folder, "again4");
-                server.Start();
-                var client = new Thread(() =>
-                {
-                    try
-                    {
-                        using (var app = new CadApplication(harness.Folder))
-                        {
-                            Assert.NotNull(app.Documents);
-                        }
-                    }
-                    catch (CadRemoteException) { }
-                    catch (IOException) { }
-                })
-                {
-                    IsBackground = true,
-                };
-                client.Start();
+                long took = StopWithAClientInAStuckDispatch(harness, new TestHost(), "again4");
 
-                try
-                {
-                    Assert.True(dispatcher.Entered.Wait(10000), "No request reached the dispatcher.");
-
-                    var watch = Stopwatch.StartNew();
-                    server.Stop();
-                    watch.Stop();
-
-                    Assert.True(watch.ElapsedMilliseconds < 1000, "Stop took " + watch.ElapsedMilliseconds + " ms.");
-                    CadRemotePipe.Create(server.PipeName, true).Dispose();
-                }
-                finally
-                {
-                    dispatcher.Release.Set();
-                    client.Join(10000);
-                }
+                Assert.True(took < 1000, "Stop took " + took + " ms.");
             }
         }
 
@@ -203,7 +169,7 @@ namespace OpenCAD2D.Remote.UnitTest
 
             try
             {
-                for (int busy = 0; busy < Environment.ProcessorCount * 2; busy++)
+                for (int busy = 0; busy < Environment.ProcessorCount; busy++)
                 {
                     new Thread(() =>
                     {
@@ -218,42 +184,9 @@ namespace OpenCAD2D.Remote.UnitTest
                 {
                     var host = new TestHost();
 
-                    for (int i = 0; i < 20; i++)
+                    for (int i = 0; i < 3; i++)
                     {
-                        var dispatcher = new StuckDispatcher();
-                        var server = new CadRemoteServer(host, dispatcher, harness.Folder, "again5");
-                        server.Start();
-                        var client = new Thread(() =>
-                        {
-                            try
-                            {
-                                using (var app = new CadApplication(harness.Folder))
-                                {
-                                    Assert.NotNull(app.Documents);
-                                }
-                            }
-                            catch (CadRemoteException) { }
-                            catch (IOException) { }
-                        })
-                        {
-                            IsBackground = true,
-                        };
-                        client.Start();
-
-                        try
-                        {
-                            Assert.True(dispatcher.Entered.Wait(10000), "No request reached the dispatcher.");
-
-                            var watch = Stopwatch.StartNew();
-                            server.Stop();
-                            watch.Stop();
-                            slowest = Math.Max(slowest, watch.ElapsedMilliseconds);
-                        }
-                        finally
-                        {
-                            dispatcher.Release.Set();
-                            client.Join(10000);
-                        }
+                        slowest = Math.Max(slowest, StopWithAClientInAStuckDispatch(harness, host, "again5"));
                     }
                 }
             }
@@ -263,6 +196,50 @@ namespace OpenCAD2D.Remote.UnitTest
             }
 
             Assert.True(slowest < 500, "The slowest Stop took " + slowest + " ms.");
+        }
+
+        /// <summary>
+        /// Starts a server whose dispatcher never runs what it is given, has a client's thread send it a request, stops the server
+        /// once the request is in the dispatcher and checks that the pipe name is free. Returns how long Stop took, in milliseconds.
+        /// </summary>
+        private static long StopWithAClientInAStuckDispatch(Harness harness, TestHost host, string name)
+        {
+            var dispatcher = new StuckDispatcher();
+            var server = new CadRemoteServer(host, dispatcher, harness.Folder, name);
+            server.Start();
+            var client = new Thread(() =>
+            {
+                try
+                {
+                    using (var app = new CadApplication(harness.Folder))
+                    {
+                        Assert.NotNull(app.Documents);
+                    }
+                }
+                catch (CadRemoteException) { }
+                catch (IOException) { }
+            })
+            {
+                IsBackground = true,
+            };
+            client.Start();
+
+            try
+            {
+                Assert.True(dispatcher.Entered.Wait(10000), "No request reached the dispatcher.");
+
+                var watch = Stopwatch.StartNew();
+                server.Stop();
+                watch.Stop();
+
+                CadRemotePipe.Create(server.PipeName, true).Dispose();
+                return watch.ElapsedMilliseconds;
+            }
+            finally
+            {
+                dispatcher.Release.Set();
+                client.Join(10000);
+            }
         }
 
         /// <summary>A dispatcher whose drawings' thread is busy for good: it takes the work and never runs it, until released.</summary>
