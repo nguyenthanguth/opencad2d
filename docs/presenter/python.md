@@ -388,7 +388,7 @@ drawing.delete_view("Plan")                         # -VIEW Delete
 
 inside = drawing.select_window((-1, 5), (101, 35))  # Select objects: Window
 across = drawing.select_crossing((50, 15), (60, 25))  # Select objects: Crossing
-everything = drawing.select_all()                   # Select objects: All; copies, as entities() gives them
+everything = drawing.select_all()                   # every object of the working space, frozen layers included (unlike ALL at Select objects:); copies, as entities() gives them
 
 drawing.set_variable("LTSCALE", 2.5)                # setvar; one undo step, SETVAR, for a variable the drawing keeps
 drawing.get_variable("LTSCALE")                     # getvar: an int, a float, a str or a tuple of 2 or 3 numbers
@@ -401,9 +401,10 @@ In a drawing with a line from (0, 0) to (100, 0) and a circle about (50, 50) of 
 the drawing in a window: False there, True in the app, where the canvas has a shape of its own. `view` is the whole canvas, so
 wider or taller than a box given to it where the shape differs.
 
-- **Selection** takes what the command takes and leaves the user's selection as it was: `select(items)` changes that one. With a
-  window, `select_window` and `select_crossing` keep only what the view shows, as the command does; with none, everything in
-  the area. Narrow `select_all` by layer or type with `entities(...)`.
+- **Selection** leaves the user's selection as it was (`select(items)` changes that one). `select_all` returns every object of
+  the working space, frozen and locked layers included (unlike `ALL` at `Select objects:`, which leaves frozen layers out);
+  with a window, `select_window` and `select_crossing` keep only what the view shows, as the command does, and with none
+  everything in the area. Narrow `select_all` by layer or type with `entities(...)`.
 - **A drawing of a file** (`open_file`, `new_file`) has no view: `zoom_*`, `pan`, `view` and the named views raise
   `RuntimeError("zoom_extents works on a drawing of the app: a drawing file has no view.")`, with the name of the call, and
   `has_window` is False. The selections by area (no view holds them), the variables and `regen` work. A refusal of the editor

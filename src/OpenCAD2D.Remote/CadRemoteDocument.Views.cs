@@ -257,8 +257,9 @@ namespace OpenCAD2D.Remote
         }
 
         /// <summary>
-        /// Takes every object of the space the drawing works in, as the All option of "Select objects:" does, the first viewport
-        /// of a layout left out. The objects the user has selected stay selected: <see cref="Select"/> changes them.
+        /// Takes every object of the space the drawing works in, frozen and locked layers included, with the first viewport of a
+        /// layout left out (unlike the All option of "Select objects:", which leaves frozen layers out). The objects the user
+        /// has selected stay selected: <see cref="Select"/> changes them.
         /// </summary>
         /// <returns>Copies of the objects as <see cref="GetObjects"/> gives them, in the order the space lists them.</returns>
         /// <exception cref="CadRemoteException">Thrown when the drawing is closed.</exception>

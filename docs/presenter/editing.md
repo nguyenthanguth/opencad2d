@@ -215,7 +215,7 @@ where QTEXTMODE is 1.
 | `BOX` | two corners, a window drawn left to right and a crossing right to left |
 | `F` | what a fence crosses, by points (`Specify first fence point or pick/drag cursor:`, `Specify next fence point or [Undo]:`) until Enter |
 | `WP`, `CP` | what lies inside a polygon or what it touches, by points (`First polygon point or pick/drag cursor:`, `Specify endpoint of line or [Undo]:`) until Enter |
-| `ALL`, `L`, `P` | every object of the space not on a frozen layer (nor on a layer frozen in the active viewport; objects on off layers, locked layers, or hidden by HIDEOBJECTS stay in), the newest first, as AutoCAD 2021 counts them (a command that copies them, or an AutoLISP routine that walks the set, meets the last object made first); the last object made that the space shows; the objects the command before took |
+| `ALL`, `L`, `P` | every object of the space not on a frozen layer (nor on a layer frozen in the active viewport; objects on off layers or hidden by HIDEOBJECTS are taken, and objects on locked layers are found then left out by editing commands with "N was/were on a locked layer."), the newest first, as AutoCAD 2021 counts them (a command that copies them, or an AutoLISP routine that walks the set, meets the last object made first); the last object made that the space shows; the objects the command before took |
 | `G` | the members of a group by name (`Enter group name:`) |
 | `R`, `A` | from `R` on, what is picked is taken out (`Remove objects:`) until `A` |
 | `U` | takes back the last change of the selection |
@@ -5270,7 +5270,10 @@ or spacing and double, or its gradient (name, angle, shift, tint and colours), t
 viewport's scale, display lock and frozen layers, a table's table style and a multileader's style. Material, Shadow display
 and Center object are greyed; Plot style is copied in a drawing of named plot styles and greyed where plot styles follow
 the colour. MATCHPROP, STYLE (`-STYLE`), DIMSTYLE, PTYPE and BASE can also run transparently (`'MATCHPROP`, `'STYLE`,
-`'DIMSTYLE`, `'PTYPE`, `'BASE`) while another command waits at a non-text prompt; every transparent command (including `'ZOOM` `Object`) saves and restores any selection the outer command had gathered and its selection undo steps.
+`'DIMSTYLE`, `'PTYPE`, `'BASE`) while another command waits at a non-text prompt; every transparent command (and any AutoLISP
+form typed at a prompt) saves and restores any selection the outer command had gathered and its selection undo steps, and `'ZOOM`
+`Object` lets the selection run then answers `** Requires a regen, cannot be transparent.` without zooming before resuming the
+outer command, as AutoCAD 2021 does.
 
 ## Layers
 

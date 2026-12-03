@@ -13,8 +13,10 @@ namespace OpenCAD2D.UnitTest
     /// viewport-frozen layers while keeping off, locked and HIDEOBJECTS entities as AutoCAD 2021 does, and every transparent
     /// command saving and restoring the outer selection gathering cleanly.
     /// </summary>
-    public sealed class SelectionSessionFixTests
+    public sealed class SelectionSessionFixTests : IDisposable
     {
+        public void Dispose() => WaitingRoutines.EndAll();
+
         [Fact]
         public void EraseAll_SkipsFrozenLayer_TakesOffAndHidden_AndLeavesLockedWithMessage()
         {
@@ -160,6 +162,8 @@ namespace OpenCAD2D.UnitTest
             session.FeedSelection(new[] { a });
             Assert.Equal(new[] { a }, session.Gathering);
 
+            DisplayBox beforeZoom = view.VisibleBox;
+
             // Start transparent 'ZOOM Object while MOVE is gathering objects.
             Run(session, "'ZOOM", "O");
             Assert.True(session.IsTransparent);
@@ -167,16 +171,16 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(">>Select objects:", session.PromptText);
             Assert.Empty(session.Gathering);
 
-            // Select only B for ZOOM Object and finish 'ZOOM.
+            // Select only B for ZOOM Object and finish 'ZOOM: AutoCAD refuses transparent ZOOM Object without zooming.
             session.FeedSelection(new[] { b });
             Assert.Equal("1 found", session.History.Last());
             session.Enter();
 
-            // View zoomed to B alone (y = 100), not A + B (y = 50), and MOVE resumes with A still gathered.
-            Assert.Equal(100.0, view.CenterY, 4);
+            Assert.Equal("** Requires a regen, cannot be transparent.", session.History[session.History.Count - 2]);
+            Assert.Equal("Resuming MOVE command.", session.History.Last());
+            Assert.Equal(beforeZoom, view.VisibleBox);
             Assert.False(session.IsTransparent);
             Assert.Equal("MOVE", session.Current.Name);
-            Assert.Equal("Resuming MOVE command.", session.History.Last());
             Assert.Equal("Select objects:", session.PromptText);
             Assert.Equal(new[] { a }, session.Gathering);
 
@@ -185,6 +189,44 @@ namespace OpenCAD2D.UnitTest
             Assert.False(session.IsRunning);
             Near(new GeoPoint3(0, 25, 0), Entity<DxfLine>(document, a).StartPoint);
             Near(new GeoPoint3(0, 100, 0), Entity<DxfLine>(document, b).StartPoint);
+        }
+
+        [Fact]
+        public void LispSsget_TypedAtMoveSelectObjects_DoesNotLeakOrEmptyOuterGathering()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+
+            Run(session, "LINE", P(0, 0), P(20, 0), Enter);
+            string a = All<DxfLine>(document.ModelSpace).Last().Handle;
+            Run(session, "LINE", P(0, 100), P(20, 100), Enter);
+            string b = All<DxfLine>(document.ModelSpace).Last().Handle;
+
+            Run(session, "MOVE");
+            session.FeedSelection(new[] { a });
+            Assert.Equal(new[] { a }, session.Gathering);
+
+            // Type an AutoLISP (ssget) form while MOVE is gathering objects.
+            Run(session, "(setq picked (ssget))");
+            Assert.Empty(session.Gathering);
+            session.FeedSelection(new[] { b });
+            session.Enter();
+
+            // MOVE resumes with only A gathered.
+            Assert.Equal("MOVE", session.Current.Name);
+            Assert.Equal("Select objects:", session.PromptText);
+            Assert.Equal(new[] { a }, session.Gathering);
+
+            // Completing MOVE shifts A by (0, 25) and leaves B untouched.
+            Run(session, Enter, "0,0", "0,25");
+            Assert.False(session.IsRunning);
+            Near(new GeoPoint3(0, 25, 0), Entity<DxfLine>(document, a).StartPoint);
+            Near(new GeoPoint3(0, 100, 0), Entity<DxfLine>(document, b).StartPoint);
+
+            // The LISP selection holds only B (not A).
+            Assert.Equal("1", LispEntityTests.Value(session, "(sslength picked)"));
+            Assert.Equal("\"" + b + "\"", LispEntityTests.Value(session, "(cdr (assoc 5 (entget (ssname picked 0))))"));
         }
 
         [Fact]

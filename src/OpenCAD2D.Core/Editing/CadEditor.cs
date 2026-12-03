@@ -383,9 +383,10 @@ namespace OpenCAD2D
         // ---- Selection ----
 
         /// <summary>
-        /// Gives the objects of the working space (model space while a viewport is worked through, else the space shown), as
-        /// the All option of "Select objects:" takes them: the first viewport of a layout left out, objects on locked layers
-        /// in. The pickfirst selection of the drawing is not changed: set it with <see cref="CadDocument.Selection"/>.
+        /// Gives every object of the working space (model space while a viewport is worked through, else the space shown),
+        /// frozen and locked layers included, with the first viewport of a layout left out (unlike the All option of "Select
+        /// objects:", which leaves frozen layers out). The pickfirst selection of the drawing is not changed: set it with
+        /// <see cref="CadDocument.Selection"/>.
         /// </summary>
         /// <param name="filter">Keeps the objects it says true of; null keeps all.</param>
         /// <returns>The handles, in the order the space lists its objects.</returns>

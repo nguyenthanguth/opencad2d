@@ -691,7 +691,7 @@ code the command runs, so what it shows is what the typed command shows and U ta
 | `Editor.Regen()` | `Regen()` | REGEN without its line |
 | `Editor.GetCurrentView()`, `SetCurrentView` | `DisplayBox GetCurrentView()`, `SetCurrentView(DisplayBox)` | the box the canvas shows; ZOOM Window with no margin |
 | `ViewTable`, -VIEW | `NamedViews`, `SaveView`, `RestoreView`, `DeleteView` | -VIEW ?, Save, Restore, Delete |
-| `Editor.SelectAll` | `SelectAll(Func<DxfEntity, bool> filter = null)` | "Select objects:" All |
+| `Editor.SelectAll` | `SelectAll(Func<DxfEntity, bool> filter = null)` | every object of the working space, frozen layers included (unlike "Select objects:" All) |
 | `Editor.SelectWindow`, `SelectCrossingWindow` | `SelectWindow(p1, p2)`, `SelectCrossingWindow(p1, p2)` | "Select objects:" Window, Crossing |
 | `GetSystemVariable`, `SetSystemVariable` | `GetVariable(name)`, `SetVariable(name, value)` | getvar, setvar |
 
@@ -722,9 +722,10 @@ public IEnumerable<CadPrompt> ZoomToPlan(CadCommandContext c)
   viewport's view, as ZOOM and -PAN do there; `ZoomCenter` and `ZoomObjects` throw `InvalidOperationException`, as ZOOM does
   not offer them there. `ZoomObjects` is ZOOM Object (a margin of 5 %, the space shown only), not the Find dialog's zoom.
 - **Selection** gives handles in the order the space lists its objects and leaves the pickfirst selection as it was:
-  `c.Document.Selection.Set(handles)` makes the result the selection. `SelectAll` takes the working space's objects, the
-  first viewport of a layout left out; `SelectWindow` the objects wholly inside and `SelectCrossingWindow` those it crosses,
-  held to the view where the session has a window, as the same options are. Objects on locked layers are included. Five lines
+  `c.Document.Selection.Set(handles)` makes the result the selection. `SelectAll` takes every object of the working space
+  (frozen and locked layers included, unlike `ALL` at `Select objects:` which leaves frozen layers out), the first viewport
+  of a layout left out; `SelectWindow` the objects wholly inside and `SelectCrossingWindow` those it crosses, held to the
+  view where the session has a window, as the same options are. Objects on locked layers are included. Five lines
   at y 0, 10, 20, 30 and 40 give 10, 20 and 30 for the window (-1, 5) to (101, 35), and 20 for the crossing (50, 15) to (60, 25).
 - **Variables** are `getvar` and `setvar`: an `int`, a `double` (an angle in radians), a `string` or a `double[]` of two or
   three coordinates. An unknown name, a read only variable or a value the variable refuses throws `ArgumentException`:

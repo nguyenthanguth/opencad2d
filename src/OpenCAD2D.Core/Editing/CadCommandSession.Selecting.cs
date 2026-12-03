@@ -82,12 +82,6 @@ namespace OpenCAD2D
         /// <summary>Forgets the options of a "Select objects:" a command asks anew.</summary>
         private void ResetOptions()
         {
-            // A transparent command entering its own "Select objects:" starts clean; outer gathering is restored on resume.
-            if (_suspended.Count > 0 && _suspended.Peek().SavesGathering)
-            {
-                ClearGathering();
-            }
-
             _band.Clear();
             _steps.Clear();
             _asked = null;
@@ -141,30 +135,20 @@ namespace OpenCAD2D
         }
 
         /// <summary>The handles of every object of the working space, in the order the space lists them, the first viewport of a layout left out.</summary>
-        internal List<string> WorkingSpaceHandles()
-        {
-            var all = new List<string>();
-
-            foreach (DxfEntity entity in Document.WorkingSpace.Block)
-            {
-                if (!string.IsNullOrEmpty(entity.Handle) && !(entity is DxfViewport viewport && viewport.Number == 1))
-                {
-                    all.Add(entity.Handle);
-                }
-            }
-
-            return all;
-        }
+        internal List<string> WorkingSpaceHandles() => WorkingSpaceHandles(skipFrozen: false);
 
         /// <summary>
         /// The handles of every object of the working space that ALL and SELECTALL take, in the order the space lists them:
-        /// the first viewport of a layout and objects on frozen layers (including layers frozen in the active viewport) left
-        /// out; objects on layers turned off, on locked layers, or hidden by HIDEOBJECTS kept, as AutoCAD 2021 takes them.
+        /// the first viewport of a layout and objects on frozen layers (as AutoCAD 2021 does) and layers frozen in the active
+        /// viewport (matching <see cref="CadViewportSnap.FrozenIn"/>) left out; objects on layers turned off or hidden by
+        /// HIDEOBJECTS are taken, and objects on locked layers are found here so commands report and leave them out.
         /// </summary>
-        internal List<string> SelectableWorkingSpaceHandles()
+        internal List<string> SelectableWorkingSpaceHandles() => WorkingSpaceHandles(skipFrozen: true);
+
+        private List<string> WorkingSpaceHandles(bool skipFrozen)
         {
-            DxfLayerTable layers = Document.Database.LayerTable;
-            ISet<string> viewportFrozen = CadViewportSnap.FrozenIn(Document.ActiveViewport);
+            DxfLayerTable layers = skipFrozen ? Document.Database.LayerTable : null;
+            ISet<string> viewportFrozen = skipFrozen ? CadViewportSnap.FrozenIn(Document.ActiveViewport) : null;
             var all = new List<string>();
 
             foreach (DxfEntity entity in Document.WorkingSpace.Block)
@@ -174,17 +158,20 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                string layer = entity.Layer;
-
-                if (
-                    !string.IsNullOrEmpty(layer)
-                    && (
-                        (layers.Has(layer) && layers[layer].IsFrozen)
-                        || (viewportFrozen != null && viewportFrozen.Contains(layer))
-                    )
-                )
+                if (skipFrozen)
                 {
-                    continue;
+                    string layer = entity.Layer;
+
+                    if (
+                        !string.IsNullOrEmpty(layer)
+                        && (
+                            (layers.Has(layer) && layers[layer].IsFrozen)
+                            || (viewportFrozen != null && viewportFrozen.Contains(layer))
+                        )
+                    )
+                    {
+                        continue;
+                    }
                 }
 
                 all.Add(entity.Handle);

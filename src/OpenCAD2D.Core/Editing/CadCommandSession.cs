@@ -1939,6 +1939,16 @@ namespace OpenCAD2D
                 Prompt.Transparently();
             }
 
+            if (
+                (Prompt.Kind == CadPromptKind.Selection || Prompt.Kind == CadPromptKind.Entity)
+                && _suspended.Count > 0
+                && _suspended.Peek().TakeOuterGatheringClear()
+            )
+            {
+                ClearGathering();
+                _steps.Clear();
+            }
+
             if (Prompt.Kind == CadPromptKind.Selection)
             {
                 ResetOptions();
