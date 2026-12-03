@@ -434,7 +434,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Registered applications whose names no extended data (group 1001) in the drawing uses, matching
-        /// <paramref name="pattern"/>, in ordinal order; ACAD and xref-dependent applications are always kept.
+        /// <paramref name="pattern"/>, in AutoCAD 2021's listed order (<see cref="CompareListedNames"/>); ACAD and
+        /// xref-dependent applications are always kept.
         /// </summary>
         private static List<KeyValuePair<string, DxfDBObject>> UnusedRegApps(DxfDatabase db, string pattern)
         {
@@ -456,12 +457,12 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                string name = RegAppName(item, out int flags);
+                string name = Lisp.LispDrawing.NameOfRecord(item);
 
                 if (
                     name.Length == 0
                     || string.Equals(name, "ACAD", StringComparison.OrdinalIgnoreCase)
-                    || (flags & 16) != 0
+                    || IsDependentRecord(item)
                     || name.IndexOf('|') >= 0
                     || used.Contains(name)
                     || !CadWildcard.IsMatch(name, pattern, true)
@@ -473,13 +474,7 @@ namespace OpenCAD2D
                 unused.Add(new KeyValuePair<string, DxfDBObject>(name, null));
             }
 
-            unused.Sort(
-                (a, b) =>
-                {
-                    int byName = StringComparer.OrdinalIgnoreCase.Compare(a.Key, b.Key);
-                    return byName != 0 ? byName : string.CompareOrdinal(a.Key, b.Key);
-                }
-            );
+            unused.Sort((a, b) => CompareListedNames(a.Key, b.Key));
             return unused;
         }
 
@@ -492,6 +487,17 @@ namespace OpenCAD2D
         {
             var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
+            void Collect(IReadOnlyList<DxfTypedValue> xdata)
+            {
+                foreach (DxfTypedValue group in xdata)
+                {
+                    if (group.TypeCode == 1001 && !string.IsNullOrWhiteSpace(group.Value))
+                    {
+                        used.Add(group.Value.Trim());
+                    }
+                }
+            }
+
             void CollectItem(DxfItem item)
             {
                 if (item == null || item.IsRemoved)
@@ -503,29 +509,15 @@ namespace OpenCAD2D
 
                 for (int r = 0; r < records; r++)
                 {
-                    foreach (DxfTypedValue group in file.XDataOf(item, r))
-                    {
-                        if (group.TypeCode == 1001 && !string.IsNullOrWhiteSpace(group.Value))
-                        {
-                            used.Add(group.Value.Trim());
-                        }
-                    }
+                    Collect(file.XDataOf(item, r));
                 }
             }
 
             void CollectSingle(DxfItem item)
             {
-                if (item == null || item.IsRemoved)
+                if (item != null && !item.IsRemoved)
                 {
-                    return;
-                }
-
-                foreach (DxfTypedValue group in file.XDataOf(item))
-                {
-                    if (group.TypeCode == 1001 && !string.IsNullOrWhiteSpace(group.Value))
-                    {
-                        used.Add(group.Value.Trim());
-                    }
+                    Collect(file.XDataOf(item));
                 }
             }
 
@@ -588,7 +580,10 @@ namespace OpenCAD2D
 
             foreach (DxfItem item in file.TableItems("APPID"))
             {
-                if (!item.IsRemoved && string.Equals(RegAppName(item, out _), name, StringComparison.OrdinalIgnoreCase))
+                if (
+                    !item.IsRemoved
+                    && string.Equals(Lisp.LispDrawing.NameOfRecord(item), name, StringComparison.OrdinalIgnoreCase)
+                )
                 {
                     file.RemoveTableRecord(item, "APPID");
                     return;
@@ -596,24 +591,25 @@ namespace OpenCAD2D
             }
         }
 
-        private static string RegAppName(DxfItem item, out int flags)
+        private static bool IsDependentRecord(DxfItem item)
         {
-            string name = string.Empty;
-            flags = 0;
-
             foreach (DxfTypedValue group in item.Groups)
             {
-                if (group.TypeCode == 2)
+                if (
+                    group.TypeCode == 70
+                    && int.TryParse(
+                        group.Value.Trim(),
+                        NumberStyles.Integer,
+                        CultureInfo.InvariantCulture,
+                        out int flags
+                    )
+                )
                 {
-                    name = group.Value.Trim();
-                }
-                else if (group.TypeCode == 70)
-                {
-                    int.TryParse(group.Value.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out flags);
+                    return (flags & 16) != 0;
                 }
             }
 
-            return name;
+            return false;
         }
 
         /// <summary>-PURGE Zero-length geometry and Empty text objects: the entities of every space and block of no length, or of no text, erased.</summary>

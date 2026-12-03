@@ -319,6 +319,87 @@ namespace OpenCAD2D.UnitTest
             Assert.True(HasAppId(session, "ACAD"));
         }
 
+        [Fact]
+        public void PurgeRegapps_DeletesUnusedAppsInAutoCadAlphabeticalOrder()
+        {
+            // Measured in AutoCAD 2021 (regapp_keep.console.txt): ACAD_DSTYLE_DIMARC_LENGTH_SYMBOL,
+            // ACAD_PSEXT, AcadAnnotative — underscore precedes letters.
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+
+            RegisterApp(session, "ACAD_PSEXT");
+            RegisterApp(session, "AcadAnnotative");
+            RegisterApp(session, "ACAD_DSTYLE_DIMARC_LENGTH_SYMBOL");
+
+            int before = session.History.Count;
+            Run(session, "-PURGE", "R", "*", "N");
+
+            Assert.False(session.IsRunning);
+            List<string> lines = session
+                .History.Skip(before)
+                .SkipWhile(l => !l.StartsWith("Deleting registered application ", StringComparison.Ordinal))
+                .ToList();
+            Assert.Equal(
+                new[]
+                {
+                    "Deleting registered application \"ACAD_DSTYLE_DIMARC_LENGTH_SYMBOL\".",
+                    "Deleting registered application \"ACAD_PSEXT\".",
+                    "Deleting registered application \"AcadAnnotative\".",
+                    "3 registered applications deleted.",
+                },
+                lines
+            );
+            Assert.True(HasAppId(session, "ACAD"));
+        }
+
+        [Fact]
+        public void PurgeRegapps_AndLayerQuestionMark_FollowAutoCadStringSortOrder()
+        {
+            // Measured in AutoCAD 2021 (sort_order2.console.txt): A-B, A_B, A0, AB, Ab_x, abc, ABD.
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+
+            foreach (string name in new[] { "abc", "ABD", "Ab_x", "AB", "A_B", "A-B", "A0" })
+            {
+                RegisterApp(session, name);
+            }
+
+            int beforePurge = session.History.Count;
+            Run(session, "-PURGE", "R", "*", "N");
+            List<string> purgedLines = session
+                .History.Skip(beforePurge)
+                .SkipWhile(l => !l.StartsWith("Deleting registered application ", StringComparison.Ordinal))
+                .ToList();
+            Assert.Equal(
+                new[]
+                {
+                    "Deleting registered application \"A-B\".",
+                    "Deleting registered application \"A_B\".",
+                    "Deleting registered application \"A0\".",
+                    "Deleting registered application \"AB\".",
+                    "Deleting registered application \"Ab_x\".",
+                    "Deleting registered application \"abc\".",
+                    "Deleting registered application \"ABD\".",
+                    "7 registered applications deleted.",
+                },
+                purgedLines
+            );
+
+            Run(session, "-LAYER", "N", "abc,ABD,Ab_x,AB,A_B,A-B,A0");
+            int beforeLayer = session.History.Count;
+            Run(session, "?", Enter);
+            List<string> layerRows = session
+                .History.Skip(beforeLayer)
+                .SkipWhile(l => !l.StartsWith("\"0\"", StringComparison.Ordinal))
+                .TakeWhile(l => l.Length > 0)
+                .Select(l => l.Substring(1, l.IndexOf('"', 1) - 1))
+                .ToList();
+            Assert.Equal(new[] { "0", "A-B", "A_B", "A0", "AB", "Ab_x", "abc", "ABD" }, layerRows);
+            Run(session, Enter);
+        }
+
         #endregion
 
         #region CMD-21: -LAYER ?
@@ -385,18 +466,28 @@ namespace OpenCAD2D.UnitTest
             Assert.True(session.IsRunning);
             Assert.StartsWith("Enter an option [?/Make/Set/", session.PromptText, StringComparison.Ordinal);
 
-            List<string> lines = session.History.Skip(before).ToList();
-            Assert.Contains("    Layer name        State          Color         Linetype     Lineweight", lines);
-            Assert.Contains("------------------ ----------- ------------------ ------------ ------------", lines);
-            Assert.Contains("\"0\"                on       -P   7 (white)        \"Continuous\"   Default", lines);
-            Assert.Contains("\"ACI_10\"           on       -P  10                \"Continuous\"   Default", lines);
-            Assert.Contains("\"B_LOCK\"           on     -L-P   5 (blue)         \"Continuous\"   Default", lines);
-            Assert.Contains("\"DEFPOINTS\"        on            7 (white)        \"Continuous\"   Default", lines);
-            Assert.Contains("\"FRZ_L\"            Frozen -L   250                \"Continuous\"  0.000 mm.", lines);
-            Assert.Contains("\"FRZ_OFF\"          Frozen   -P   7 (white)        \"Continuous\"   Default", lines);
-            Assert.Contains("\"OFF_L\"            off      -P   1 (red)          \"Continuous\"  0.300 mm.", lines);
-            Assert.Contains("\"RGB_L\"            on       -P 255,128,0          \"Continuous\"  1.000 mm.", lines);
-            Assert.Contains("Current layer: \"0\"", lines);
+            List<string> lines = session
+                .History.Skip(before)
+                .SkipWhile(l => !l.StartsWith("    Layer name", StringComparison.Ordinal))
+                .ToList();
+            Assert.Equal(
+                new[]
+                {
+                    "    Layer name        State          Color         Linetype     Lineweight",
+                    "------------------ ----------- ------------------ ------------ ------------",
+                    "\"0\"                on       -P   7 (white)        \"Continuous\"   Default",
+                    "\"ACI_10\"           on       -P  10                \"Continuous\"   Default",
+                    "\"B_LOCK\"           on     -L-P   5 (blue)         \"Continuous\"   Default",
+                    "\"DEFPOINTS\"        on            7 (white)        \"Continuous\"   Default",
+                    "\"FRZ_L\"            Frozen -L   250                \"Continuous\"  0.000 mm.",
+                    "\"FRZ_OFF\"          Frozen   -P   7 (white)        \"Continuous\"   Default",
+                    "\"OFF_L\"            off      -P   1 (red)          \"Continuous\"  0.300 mm.",
+                    "\"RGB_L\"            on       -P 255,128,0          \"Continuous\"  1.000 mm.",
+                    string.Empty,
+                    "Current layer: \"0\"",
+                },
+                lines
+            );
 
             Run(session, Enter);
             Assert.False(session.IsRunning);

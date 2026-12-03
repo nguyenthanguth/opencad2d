@@ -69,42 +69,68 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Compares symbol names in AutoCAD 2021's alphabetical list order (case-insensitive string sort, where punctuation
+        /// such as <c>-</c> and <c>_</c> precedes digits and letters, measured in accoreconsole for -PURGE Regapps and
+        /// -LAYER ?), breaking ties by ordinal code points.
+        /// </summary>
+        private static int CompareListedNames(string a, string b)
+        {
+            int order = CultureInfo.InvariantCulture.CompareInfo.Compare(
+                a,
+                b,
+                CompareOptions.StringSort | CompareOptions.IgnoreCase
+            );
+            return order != 0 ? order : string.CompareOrdinal(a, b);
+        }
+
+        /// <summary>
+        /// Asks "Enter layer name(s) to list &lt;*&gt;:" and returns the matching layer names in AutoCAD 2021's listed
+        /// order (<see cref="CompareListedNames"/>); leaves <paramref name="matched"/> null when cancelled.
+        /// </summary>
+        private static IEnumerable<CadPrompt> AskLayerList(CadCommandContext c, Ref<List<string>> matched)
+        {
+            yield return CadPrompt.ForString("Enter layer name(s) to list", "*");
+
+            if (c.Input.Kind != CadInputKind.Text && !c.Input.IsNone)
+            {
+                yield break;
+            }
+
+            string pattern =
+                c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0 ? c.Input.Text.Trim() : "*";
+            List<string> names = LayerNameList(c.Database, pattern, true);
+            names.Sort(CompareListedNames);
+            matched.Value = names;
+        }
+
+        /// <summary>
         /// -LAYER ?: "Enter layer name(s) to list &lt;*&gt;:", then AutoCAD 2021's five-column layer table (Layer name, State,
         /// Color, Linetype, Lineweight) in alphabetical order and "Current layer: \"...\"", or "No matching layer names found.".
         /// </summary>
         private static IEnumerable<CadPrompt> LayerList(CadCommandContext c)
         {
-            yield return CadPrompt.ForString("Enter layer name(s) to list", "*");
-            string pattern =
-                c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0 ? c.Input.Text.Trim()
-                : c.Input.IsNone || c.Input.Kind == CadInputKind.Text ? "*"
-                : null;
+            var matched = new Ref<List<string>>();
 
-            if (pattern == null)
+            foreach (CadPrompt prompt in AskLayerList(c, matched))
+            {
+                yield return prompt;
+            }
+
+            if (matched.Value == null)
             {
                 yield break;
             }
 
-            List<string> names = LayerNameList(c.Database, pattern, true);
-
-            if (names.Count == 0)
+            if (matched.Value.Count == 0)
             {
                 c.Write("No matching layer names found.");
                 yield break;
             }
 
-            names.Sort(
-                (a, b) =>
-                {
-                    int byName = StringComparer.OrdinalIgnoreCase.Compare(a, b);
-                    return byName != 0 ? byName : string.CompareOrdinal(a, b);
-                }
-            );
-
             c.Write("    Layer name        State          Color         Linetype     Lineweight");
             c.Write("------------------ ----------- ------------------ ------------ ------------");
 
-            foreach (string name in names)
+            foreach (string name in matched.Value)
             {
                 c.Write(FormatLayerRow(c.Database.LayerTable[name]));
             }
@@ -127,32 +153,18 @@ namespace OpenCAD2D
                     ? "-P"
                     : "  ";
             string stateCol = baseState + lockFlag + plotFlag;
-            string colorCol = FormatLayerListColor(layer.Color).PadRight(18);
+            int pad =
+                layer.Color.IsByColor ? 0
+                : layer.Color.ColorIndex < 10 ? 2
+                : layer.Color.ColorIndex < 100 ? 1
+                : 0;
+            string colorCol = (new string(' ', pad) + IndexWords(layer.Color)).PadRight(18);
             string linetypeCol = ("\"" + (layer.LinetypeName ?? "Continuous") + "\"").PadRight(12);
             string weightCol =
                 layer.LineWeight == DxfLineWeight.ByLineWeightDefault || (int)layer.LineWeight < 0
                     ? "  Default"
                     : " " + ((int)layer.LineWeight / 100.0).ToString("0.000", CultureInfo.InvariantCulture) + " mm.";
             return nameCol + " " + stateCol + " " + colorCol + " " + linetypeCol + " " + weightCol;
-        }
-
-        private static string FormatLayerListColor(DxfColor color)
-        {
-            if (color == null)
-            {
-                return "  7 (white)";
-            }
-
-            if (color.IsByColor)
-            {
-                return CadPropertyEditor.ColorName(color);
-            }
-
-            int index = Math.Abs((int)color.ColorIndex);
-            string number = index.ToString(CultureInfo.InvariantCulture).PadLeft(3);
-            return index >= 1 && index <= 7
-                ? number + " (" + CadPropertyEditor.ColorName(color).ToLowerInvariant() + ")"
-                : number;
         }
 
         /// <summary>
