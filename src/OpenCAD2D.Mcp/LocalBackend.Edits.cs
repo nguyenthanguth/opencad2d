@@ -100,7 +100,11 @@ namespace OpenCAD2D.Mcp
             }
             catch
             {
-                Document.CancelGroup();
+                if (Document.IsInGroup)
+                {
+                    Document.CancelGroup();
+                }
+
                 throw;
             }
 

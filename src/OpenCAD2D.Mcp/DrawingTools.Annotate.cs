@@ -246,33 +246,24 @@ namespace OpenCAD2D.Mcp
             }
 
             IDrawingEditing editing = Editing(drawing);
-            void ApplyRows() =>
-                editing.Make(
-                    "set_rows",
-                    new CadMakeArgs().Set("handles", handles.ToArray()).Set("rows", rows.ToArray())
-                );
-            void ApplyTransparency() =>
-                editing.Make(
-                    "set_transparency",
-                    new CadMakeArgs().Set("handles", handles.ToArray()).Set("percent", (double)transparency.Value)
-                );
-
-            if (rows.Count > 0 && transparency.HasValue)
+            editing.Group(() =>
             {
-                editing.Group(() =>
+                if (rows.Count > 0)
                 {
-                    ApplyRows();
-                    ApplyTransparency();
-                });
-            }
-            else if (rows.Count > 0)
-            {
-                ApplyRows();
-            }
-            else if (transparency.HasValue)
-            {
-                ApplyTransparency();
-            }
+                    editing.Make(
+                        "set_rows",
+                        new CadMakeArgs().Set("handles", handles.ToArray()).Set("rows", rows.ToArray())
+                    );
+                }
+
+                if (transparency.HasValue)
+                {
+                    editing.Make(
+                        "set_transparency",
+                        new CadMakeArgs().Set("handles", handles.ToArray()).Set("percent", (double)transparency.Value)
+                    );
+                }
+            });
         }
 
         private static string LinetypeRow(string linetype) =>

@@ -456,45 +456,51 @@ namespace OpenCAD2D.Mcp
 
         public void SetProperties(IReadOnlyList<string> handles, string layer, int? color, string linetype)
         {
-            List<DxfEntity> entities = Found(handles);
-            string resolvedLinetype = null;
-
-            if (!string.IsNullOrEmpty(linetype))
+            void ApplyEntityChanges()
             {
-                string trimmed = linetype.Trim();
-                resolvedLinetype =
-                    trimmed.Length == 0
-                        ? null
-                        : Linetypes()
-                            .FirstOrDefault(l => string.Equals(l, trimmed, StringComparison.OrdinalIgnoreCase));
-
-                if (resolvedLinetype == null)
+                foreach (DxfEntity entity in Found(handles))
                 {
-                    throw new ArgumentException("The drawing has no linetype \"" + trimmed + "\".");
+                    if (!string.IsNullOrEmpty(layer))
+                    {
+                        entity.Layer = layer;
+                    }
+
+                    if (color.HasValue)
+                    {
+                        entity.ColorIndex = color.Value;
+                    }
+
+                    Document.Modify(entity);
                 }
+
+                Document.CommitChanges();
             }
 
-            foreach (DxfEntity entity in entities)
+            if (string.IsNullOrEmpty(linetype))
             {
-                if (!string.IsNullOrEmpty(layer))
-                {
-                    entity.Layer = layer;
-                }
-
-                if (color.HasValue)
-                {
-                    entity.ColorIndex = color.Value;
-                }
-
-                if (resolvedLinetype != null)
-                {
-                    entity.Linetype = resolvedLinetype;
-                }
-
-                Document.Modify(entity);
+                ApplyEntityChanges();
+                return;
             }
 
-            Document.CommitChanges();
+            void ApplyLinetype() =>
+                Make(
+                    "set_rows",
+                    new CadMakeArgs()
+                        .Set("handles", handles.ToArray())
+                        .Set("rows", new[] { new[] { "Linetype", linetype.Trim() } })
+                );
+
+            if (string.IsNullOrEmpty(layer) && !color.HasValue)
+            {
+                ApplyLinetype();
+                return;
+            }
+
+            Group(() =>
+            {
+                ApplyLinetype();
+                ApplyEntityChanges();
+            });
         }
 
         public bool Undo()
