@@ -4,7 +4,7 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
-- **FIXED.** `DRAWINGRECOVERY` (`DRM`, both the Drawing Recovery Manager palette and the command-line list) now also scans the folders of Recent Documents (`RecentFiles`) in a fixed order, each folder once, skipping missing or unreadable folders quietly and without listing any copy twice, so `.autosave` copies left after a crash are found on restart before any drawing is opened; the command-line listing (`BackupLines`) also skips a copy removed or unreadable meanwhile instead of throwing `FileNotFoundException`.
+- **FIXED.** `DRAWINGRECOVERY` (`DRM`, both the Drawing Recovery Manager palette and the command-line list) now also scans the folders of Recent Documents (`RecentFiles`) in a fixed order, each folder once, skipping missing or unreadable folders quietly and without listing any copy twice, so `.autosave` copies left after a crash are found on restart before any drawing is opened; the command-line list also skips a copy deleted or unreadable meanwhile instead of stopping with an error.
 
 - **FIXED.** A PNG whose first chunk claims a length that, added to its offset, passes `int.MaxValue` (such as 2 147 483 627 bytes in a file of a few dozen bytes) no longer throws `IndexOutOfRangeException` (a crash dialog on the Image tab) from the size and resolution read: the walk through the chunks stops at a chunk that runs past the end of the file, and the size from the header is given.
 
