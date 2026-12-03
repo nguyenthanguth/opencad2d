@@ -9,13 +9,16 @@ namespace OpenCAD2D
     /// <summary>
     /// The Windows code pages by number, and the system's ANSI one. <see cref="Encoding.Default"/> is not the second: it is the
     /// ANSI page on .NET Framework but UTF-8 on .NET 8. .NET (Core) knows only a few pages until its code pages provider is
-    /// registered, so the first use of this class registers it (found by name, as it is in the shared framework of .NET 8 and
-    /// there is nothing to register on .NET Framework, which holds every page already), in any host: the app, the MCP server,
-    /// the Python wheel, a test.
+    /// registered, so the first use of this class (triggered from <see cref="CadDocument"/>'s static constructor) registers it
+    /// (found by name, as it is in the shared framework of .NET 8 and there is nothing to register on .NET Framework, which holds
+    /// every page already), in any host: the app, the MCP server, the Python wheel, a test.
     /// </summary>
     internal static class CadCodePages
     {
         static CadCodePages() => RegisterProvider();
+
+        /// <summary>Runs the static constructor so the Windows code pages provider is registered on .NET (Core).</summary>
+        internal static void EnsureRegistered() { }
 
         [DllImport("kernel32.dll")]
         private static extern uint GetACP();

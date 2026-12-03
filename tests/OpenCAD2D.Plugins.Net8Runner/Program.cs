@@ -33,9 +33,6 @@ namespace OpenCAD2D.Plugins.Net8Runner
 
         private static int Main()
         {
-            // The code pages of the big fonts (932, 936, 949, 950) and of old DXF/DWG files, which .NET (Core) reads only once registered.
-            Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
-
             string root = Path.Combine(Path.GetTempPath(), "gk-plugin-net8", Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(root);
             string beside = Path.Combine(AppContext.BaseDirectory, "SamplePlugin");

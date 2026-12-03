@@ -117,5 +117,116 @@ namespace OpenCAD2D.UnitTest
                 File.SetAttributes(path, FileAttributes.Normal);
             }
         }
+
+        [Fact]
+        public void Saving_over_a_target_held_with_FileShare_Read_and_Delete_succeeds_and_keeps_the_old_file_as_bak()
+        {
+            string folder = NewFolder();
+            string path = Path.Combine(folder, "plan.dxf");
+            string bak = Path.Combine(folder, "plan.bak");
+            File.WriteAllText(path, "old");
+            File.WriteAllText(bak, "older");
+
+            using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
+            {
+                CadDrawingFile.WriteAtomically(path, temporary => File.WriteAllText(temporary, "new"), true);
+            }
+
+            Assert.Equal("new", File.ReadAllText(path));
+            Assert.Equal("old", File.ReadAllText(bak));
+            Assert.Equal(
+                new[] { "plan.bak", "plan.dxf" },
+                Directory.GetFiles(folder).Select(Path.GetFileName).OrderBy(n => n, StringComparer.Ordinal)
+            );
+        }
+
+        [Fact]
+        public void A_copy_over_that_fails_part_way_keeps_the_staged_old_file_and_restores_the_older_bak()
+        {
+            string folder = NewFolder();
+            string path = Path.Combine(folder, "plan.dxf");
+            string bak = Path.Combine(folder, "plan.bak");
+            File.WriteAllText(path, "CURRENT_VERSION");
+            File.WriteAllText(bak, "PRECIOUS_OLDER_BACKUP");
+
+            IOException failure;
+            using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            {
+                failure = Assert.Throws<IOException>(() =>
+                    CadDrawingFile.WriteAtomicallyWithReplace(
+                        path,
+                        temporary => File.WriteAllText(temporary, "NEW_VERSION"),
+                        true,
+                        (temporary, target) =>
+                        {
+                            using (
+                                var stream = new FileStream(
+                                    target,
+                                    FileMode.Open,
+                                    FileAccess.Write,
+                                    FileShare.ReadWrite
+                                )
+                            )
+                            {
+                                stream.SetLength(0);
+                                byte[] half = System.Text.Encoding.ASCII.GetBytes("HALF");
+                                stream.Write(half, 0, half.Length);
+                            }
+
+                            throw new IOException("The disk is full.");
+                        }
+                    )
+                );
+            }
+
+            const string marker = "The previous file is kept as ";
+            Assert.Contains("The disk is full.", failure.Message);
+            Assert.Contains(marker, failure.Message);
+            int start = failure.Message.IndexOf(marker, StringComparison.Ordinal) + marker.Length;
+            string kept = failure.Message.Substring(start).TrimEnd('.');
+            Assert.True(File.Exists(kept), "The staged copy of the previous file should be kept on disk: " + kept);
+            Assert.Equal("CURRENT_VERSION", File.ReadAllText(kept));
+            Assert.Equal("PRECIOUS_OLDER_BACKUP", File.ReadAllText(bak));
+        }
+
+        [Fact]
+        public void Saving_over_a_target_held_with_FileShare_Read_preserves_a_read_only_older_bak_and_its_attribute()
+        {
+            string folder = NewFolder();
+            string path = Path.Combine(folder, "plan.dxf");
+            string bak = Path.Combine(folder, "plan.bak");
+            File.WriteAllText(path, "CURRENT_VERSION");
+            File.WriteAllText(bak, "PRECIOUS_OLDER_BACKUP");
+            File.SetAttributes(bak, FileAttributes.ReadOnly);
+
+            try
+            {
+                using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    Assert.Throws<IOException>(() =>
+                        CadDrawingFile.WriteAtomically(
+                            path,
+                            temporary => File.WriteAllText(temporary, "NEW_VERSION"),
+                            true
+                        )
+                    );
+                }
+
+                Assert.Equal("CURRENT_VERSION", File.ReadAllText(path));
+                Assert.Equal("PRECIOUS_OLDER_BACKUP", File.ReadAllText(bak));
+                Assert.NotEqual(0, (int)(File.GetAttributes(bak) & FileAttributes.ReadOnly));
+                Assert.Equal(
+                    new[] { "plan.bak", "plan.dxf" },
+                    Directory.GetFiles(folder).Select(Path.GetFileName).OrderBy(n => n, StringComparer.Ordinal)
+                );
+            }
+            finally
+            {
+                if (File.Exists(bak))
+                {
+                    File.SetAttributes(bak, FileAttributes.Normal);
+                }
+            }
+        }
     }
 }

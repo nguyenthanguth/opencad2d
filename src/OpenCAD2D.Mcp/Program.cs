@@ -1,5 +1,4 @@
 using System;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -14,9 +13,6 @@ namespace OpenCAD2D.Mcp
     {
         private static async Task<int> Main(string[] args)
         {
-            // The code pages of the big fonts (932, 936, 949, 950) and of old DXF/DWG files, which .NET (Core) reads only once registered.
-            Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
-
             McpOptions options;
 
             try

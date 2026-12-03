@@ -3,7 +3,6 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using System.Text;
 using System.Threading;
 using OpenCAD2D.Plugins;
 
@@ -29,9 +28,6 @@ namespace OpenCAD2D.Remote.TestServer
 
         private static int Main(string[] args)
         {
-            // The code pages of the big fonts (932, 936, 949, 950) and of old DXF/DWG files, which .NET (Core) reads only once registered.
-            Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
-
             if (!TryReadArguments(args, out string folder, out double minutes))
             {
                 Console.Error.WriteLine(Usage);
