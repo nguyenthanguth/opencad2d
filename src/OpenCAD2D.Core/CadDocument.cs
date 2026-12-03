@@ -654,6 +654,15 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Gets the index of a space if <see cref="GetPickIndex"/> has made one since the drawing last changed, else null; it
+        /// makes none, as a caller that would only use one that is there asks.
+        /// </summary>
+        /// <param name="space">The space.</param>
+        /// <returns>The index, or null.</returns>
+        internal PickIndex PeekPickIndex(CadSpace space) =>
+            _indexes.TryGetValue(space, out PickIndex index) ? index : null;
+
+        /// <summary>
         /// Makes the display list and the pick index of a space now, as the first <see cref="GetDisplay"/> and
         /// <see cref="GetPickIndex"/> make them, saying how far it has got and stopping when asked: the window does it on a worker
         /// thread for a drawing it opens, so that a drawing of 1 000 000 entities, 7 s to draw, does not hold the window. The
