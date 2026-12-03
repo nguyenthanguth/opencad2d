@@ -85,6 +85,34 @@ namespace OpenCAD2D
         /// <returns>The new Y.</returns>
         public double Y(double x, double y) => B * x + D * y + F;
 
+        /// <summary>
+        /// Gets the tight axis-aligned box holding all four corners of a finite <paramref name="box"/> after this
+        /// transformation; an empty box stays empty.
+        /// </summary>
+        internal DisplayBox Transform(DisplayBox box)
+        {
+            if (box.IsEmpty || IsIdentity)
+            {
+                return box;
+            }
+
+            double ax0 = A * box.MinX;
+            double ax1 = A * box.MaxX;
+            double cy0 = C * box.MinY;
+            double cy1 = C * box.MaxY;
+            double bx0 = B * box.MinX;
+            double bx1 = B * box.MaxX;
+            double dy0 = D * box.MinY;
+            double dy1 = D * box.MaxY;
+
+            return new DisplayBox(
+                Math.Min(ax0, ax1) + Math.Min(cy0, cy1) + E,
+                Math.Min(bx0, bx1) + Math.Min(dy0, dy1) + F,
+                Math.Max(ax0, ax1) + Math.Max(cy0, cy1) + E,
+                Math.Max(bx0, bx1) + Math.Max(dy0, dy1) + F
+            );
+        }
+
         /// <summary>Gets the transformation that does this one first and then another.</summary>
         /// <param name="then">The transformation done after this one.</param>
         /// <returns>The combined transformation.</returns>

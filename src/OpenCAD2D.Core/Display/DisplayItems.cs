@@ -186,13 +186,25 @@ namespace OpenCAD2D
 
                 if (found == null)
                 {
-                    found = new DisplayLook(Style, Layer) { Chain = chain, _chains = all };
+                    found = new DisplayLook(Style, Layer)
+                    {
+                        BlockClip = BlockClip,
+                        IsFrameInside = IsFrameInside,
+                        IsClipFrame = IsClipFrame,
+                        IsNotPlotted = IsNotPlotted,
+                        Chain = chain,
+                        _chains = all,
+                    };
                     Volatile.Write(ref all[chain], found);
                 }
 
                 return found;
             }
         }
+
+        /// <summary>A shared look of the same style, layer and chain flags clipped by <paramref name="clip"/>.</summary>
+        public DisplayLook WithClip(DisplayClipRegion clip) =>
+            new DisplayLook(Style, Layer) { BlockClip = clip, Chain = Chain };
 
         /// <summary>A look of the same style and layer, and the same state, that one item may change.</summary>
         public DisplayLook Owned() =>
@@ -255,7 +267,26 @@ namespace OpenCAD2D
             get => _look.BlockClip;
             internal set
             {
-                if (value != null || _look.IsOwned)
+                if (ReferenceEquals(_look.BlockClip, value))
+                {
+                    return;
+                }
+
+                if (
+                    value != null
+                    && !_look.IsOwned
+                    && _look.Style != null
+                    && _look.BlockClip == null
+                    && !_look.IsFrameInside
+                    && !_look.IsClipFrame
+                    && !_look.IsNotPlotted
+                )
+                {
+                    _look = value.LookFor(_look);
+                    return;
+                }
+
+                if (value != null || _look.IsOwned || _look.BlockClip != null)
                 {
                     Owned().BlockClip = value;
                 }

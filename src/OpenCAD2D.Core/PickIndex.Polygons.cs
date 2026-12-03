@@ -57,15 +57,55 @@ namespace OpenCAD2D
                 handles.Add(item.Handle);
             }
 
+            int hiddenFrames = _list.HiddenClipFrameCount;
+
+            for (int f = 0; f < hiddenFrames; f++)
+            {
+                DisplayPolyline2 frame = _list.HiddenClipFrameAt(f);
+
+                if (
+                    !string.IsNullOrEmpty(frame.Handle)
+                    && frame.Bounds.Intersects(bounds)
+                    && (frame.BlockClip == null || frame.BlockClip.Meets(bounds))
+                )
+                {
+                    handles.Add(frame.Handle);
+                }
+            }
+
             foreach (string handle in handles)
             {
+                bool hit = false;
+
                 foreach (int i in IndicesOf(handle))
                 {
                     if (Meets(_list.Items[i], fence, bounds))
                     {
-                        found.Add(handle);
+                        hit = true;
                         break;
                     }
+                }
+
+                if (!hit && hiddenFrames > 0)
+                {
+                    for (int f = 0; f < hiddenFrames; f++)
+                    {
+                        DisplayPolyline2 frame = _list.HiddenClipFrameAt(f);
+
+                        if (
+                            string.Equals(frame.Handle, handle, StringComparison.OrdinalIgnoreCase)
+                            && Meets(frame, fence, bounds)
+                        )
+                        {
+                            hit = true;
+                            break;
+                        }
+                    }
+                }
+
+                if (hit)
+                {
+                    found.Add(handle);
                 }
             }
 
@@ -99,6 +139,18 @@ namespace OpenCAD2D
                 foreach (int i in IndicesOf(handle))
                 {
                     first = Math.Min(first, FirstAlong(_list.Items[i], fence, bounds));
+                }
+
+                int hiddenFrames = _list.HiddenClipFrameCount;
+
+                for (int f = 0; f < hiddenFrames; f++)
+                {
+                    DisplayPolyline2 frame = _list.HiddenClipFrameAt(f);
+
+                    if (string.Equals(frame.Handle, handle, StringComparison.OrdinalIgnoreCase))
+                    {
+                        first = Math.Min(first, FirstAlong(frame, fence, bounds));
+                    }
                 }
 
                 ranked.Add(new KeyValuePair<double, string>(first, handle));
@@ -139,9 +191,27 @@ namespace OpenCAD2D
 
             var handles = new SortedSet<string>(StringComparer.Ordinal);
 
-            foreach (DisplayItem2 item in ItemsNear(Bounds(ring)))
+            DisplayBox ringBounds = Bounds(ring);
+
+            foreach (DisplayItem2 item in ItemsNear(ringBounds))
             {
                 handles.Add(item.Handle);
+            }
+
+            int hiddenFrames = _list.HiddenClipFrameCount;
+
+            for (int f = 0; f < hiddenFrames; f++)
+            {
+                DisplayPolyline2 frame = _list.HiddenClipFrameAt(f);
+
+                if (
+                    !string.IsNullOrEmpty(frame.Handle)
+                    && frame.Bounds.Intersects(ringBounds)
+                    && (frame.BlockClip == null || frame.BlockClip.Meets(ringBounds))
+                )
+                {
+                    handles.Add(frame.Handle);
+                }
             }
 
             foreach (string handle in handles)
@@ -155,6 +225,23 @@ namespace OpenCAD2D
                     bool inside = Inside(item, ring, out bool touches);
                     any |= touches;
                     all &= inside;
+                }
+
+                if (hiddenFrames > 0)
+                {
+                    for (int f = 0; f < hiddenFrames; f++)
+                    {
+                        DisplayPolyline2 frame = _list.HiddenClipFrameAt(f);
+
+                        if (!string.Equals(frame.Handle, handle, StringComparison.OrdinalIgnoreCase))
+                        {
+                            continue;
+                        }
+
+                        bool inside = Inside(frame, ring, out bool touches);
+                        any |= touches;
+                        all &= inside;
+                    }
                 }
 
                 if (crossing ? any : all)

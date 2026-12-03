@@ -1577,6 +1577,24 @@ namespace OpenCAD2D
 
             /// <summary>For each entity 1 where it is shown, -1 where it is hidden (group 60), 0 until known.</summary>
             public sbyte[] Shown { get; }
+
+            /// <summary>Cached whole-block local bounds state for pre-draw clip culling during this build (0 unknown, 1 finite, 2 empty, 3 finite with text, -1 unbounded).</summary>
+            public sbyte BlockBoundsState;
+
+            /// <summary>Cached conservative local 2D box of this block when <see cref="BlockBoundsState"/> is 1 or 3.</summary>
+            public DisplayBox LocalBounds;
+
+            /// <summary>Per-entity cached local bounds state for pre-draw clip culling, allocated lazily when a clip is active.</summary>
+            public sbyte[] EntityBoundsState;
+
+            /// <summary>Per-entity cached conservative local 2D box, allocated alongside <see cref="EntityBoundsState"/>.</summary>
+            public DisplayBox[] EntityBounds;
+
+            /// <summary>
+            /// Handles of anonymous blocks referenced directly or nested inside this block (including itself if anonymous),
+            /// populated alongside bounded whole-block bounds so culling this block still records its nested reads; null for none.
+            /// </summary>
+            public string[] AnonymousReads;
         }
 
         private sealed class LayerState
@@ -2629,18 +2647,32 @@ namespace OpenCAD2D
 
                     try
                     {
-                        DrawBlock(
-                            block,
-                            placed,
-                            reference,
-                            frame,
-                            list,
-                            handle,
-                            layerName,
-                            style,
-                            PlacedSlabs(held, carried, slab, shiftX, shiftY, shiftZ),
-                            levels
-                        );
+                        DisplayClipRegion activeClip = list.CurrentClip;
+
+                        if (
+                            activeClip != null
+                            && levels == null
+                            && (frame.Depth > 0 || rows > 1 || columns > 1)
+                            && ShouldCullBlock(block, placed.Then(frame.Matrix), activeClip)
+                        )
+                        {
+                            RecordBlockAnonymousReads(block, own: frame.Depth == 0);
+                        }
+                        else
+                        {
+                            DrawBlock(
+                                block,
+                                placed,
+                                reference,
+                                frame,
+                                list,
+                                handle,
+                                layerName,
+                                style,
+                                PlacedSlabs(held, carried, slab, shiftX, shiftY, shiftZ),
+                                levels
+                            );
+                        }
                     }
                     finally
                     {
@@ -2731,19 +2763,22 @@ namespace OpenCAD2D
                 shown = 0;
             }
 
+            double[] xy = ring.Flatten(1.0);
+            var frame = new DisplayPolyline2(xy, true, style, handle, layerName)
+            {
+                IsClipFrame = true,
+                IsNotPlotted = shown != 1,
+            };
+
             if (shown == 0)
             {
+                // AutoCAD 2021 hides the boundary at XCLIPFRAME 0 without plotting it, yet still allows selecting the
+                // reference by its frame even when the clip hides all of the block's geometry.
+                list.AddHiddenClipFrame(frame);
                 return;
             }
 
-            double[] xy = ring.Flatten(1.0);
-            list.Add(
-                new DisplayPolyline2(xy, true, style, handle, layerName)
-                {
-                    IsClipFrame = true,
-                    IsNotPlotted = shown == 2,
-                }
-            );
+            list.Add(frame);
         }
 
         /// <summary>
@@ -2884,26 +2919,77 @@ namespace OpenCAD2D
         /// <summary>The model space of a drawing referenced, drawn into the list of the drawing showing it under a frame.</summary>
         private void DrawReferenced(Frame frame, DisplayList2 list, HashSet<string> hidden)
         {
-            foreach (
-                DxfEntity entity in (IEnumerable<DxfEntity>)ContentOf(_database.ModelSpace)?.Entities
-                    ?? _database.ModelSpace
-            )
+            BlockContent content = ContentOf(_database.ModelSpace);
+
+            if (content == null)
             {
-                // The objects of the drawing the copies of an edit in place stand for are not drawn while it lasts.
-                if (hidden != null && hidden.Contains(HandleOf(entity) ?? string.Empty))
+                foreach (DxfEntity entity in _database.ModelSpace)
                 {
-                    continue;
+                    if (hidden != null && hidden.Contains(HandleOf(entity) ?? string.Empty))
+                    {
+                        continue;
+                    }
+
+                    try
+                    {
+                        if (frame.Slabs == null)
+                        {
+                            Draw(entity, frame, list, null);
+                        }
+                        else
+                        {
+                            DrawSliced(frame.Slabs, entity, frame, list, false);
+                        }
+                    }
+                    catch (Exception exception) when (!IsBuildCancellation(exception))
+                    {
+                        // One entity of a drawing referenced that cannot be drawn never stops the others.
+                    }
                 }
 
+                return;
+            }
+
+            IReadOnlyList<DxfEntity> entities = content.Entities;
+            sbyte[] shown = content.Shown;
+            DisplayClipRegion clip = list.CurrentClip;
+            bool canCull = clip != null;
+            bool similarity = canCull && frame.Matrix.IsSimilarity;
+
+            for (int i = 0; i < entities.Count; i++)
+            {
                 try
                 {
+                    DxfEntity entity = entities[i];
+
+                    // The objects of the drawing the copies of an edit in place stand for are not drawn while it lasts.
+                    if (hidden != null && hidden.Contains(HandleOf(entity) ?? string.Empty))
+                    {
+                        continue;
+                    }
+
+                    if (shown[i] == 0 && entity != null)
+                    {
+                        shown[i] = entity.Visible ? (sbyte)1 : (sbyte)-1;
+                    }
+
+                    if (shown[i] < 0)
+                    {
+                        continue;
+                    }
+
+                    if (canCull && ShouldCullEntity(content, i, frame.Matrix, similarity, clip))
+                    {
+                        continue;
+                    }
+
                     if (frame.Slabs == null)
                     {
-                        Draw(entity, frame, list, null);
+                        Draw(entity, frame, list, null, shown[i] > 0);
                     }
                     else
                     {
-                        DrawSliced(frame.Slabs, entity, frame, list, false);
+                        DrawSliced(frame.Slabs, entity, frame, list, shown[i] > 0);
                     }
                 }
                 catch (Exception exception) when (!IsBuildCancellation(exception))
@@ -3255,6 +3341,9 @@ namespace OpenCAD2D
 
             IReadOnlyList<DxfEntity> entities = content.Entities;
             sbyte[] shown = content.Shown;
+            DisplayClipRegion clip = list.CurrentClip;
+            bool canCull = clip != null && levels == null;
+            bool similarity = canCull && inner.Matrix.IsSimilarity;
 
             for (int i = 0; i < entities.Count; i++)
             {
@@ -3275,6 +3364,11 @@ namespace OpenCAD2D
 
                     if (shown[i] >= 0)
                     {
+                        if (canCull && ShouldCullEntity(content, i, inner.Matrix, similarity, clip))
+                        {
+                            continue;
+                        }
+
                         List<DxfEntity> prism = levels?.Cut(entity);
 
                         if (prism != null)

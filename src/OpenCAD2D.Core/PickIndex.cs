@@ -402,6 +402,29 @@ namespace OpenCAD2D
                 }
             }
 
+            int hiddenFrames = _list.HiddenClipFrameCount;
+
+            for (int f = 0; f < hiddenFrames; f++)
+            {
+                DisplayPolyline2 frame = _list.HiddenClipFrameAt(f);
+
+                if (
+                    string.IsNullOrEmpty(frame.Handle)
+                    || !frame.Bounds.Inflate(tolerance).Contains(x, y)
+                    || (frame.BlockClip != null && !frame.BlockClip.Reaches(x, y, tolerance))
+                )
+                {
+                    continue;
+                }
+
+                double distance = frame.DistanceTo(x, y);
+
+                if (distance <= tolerance && (!best.TryGetValue(frame.Handle, out double known) || distance < known))
+                {
+                    best[frame.Handle] = distance;
+                }
+            }
+
             var handles = new List<string>(best.Keys);
 
             if (handles.Count > 1)
@@ -426,11 +449,10 @@ namespace OpenCAD2D
 
             if (runs.IsWhole)
             {
-                return runs.Last(handle);
+                return runs.TryLastRun(handle, out int run) ? run : HiddenFrameRun(handle, last: true);
             }
 
-            List<int> group = ByHandle()[handle];
-            return group[group.Count - 1];
+            return ByHandle().TryGetValue(handle, out List<int> group) ? group[group.Count - 1] : -1;
         }
 
         /// <summary>The place in the list of the first item an entity is drawn as: the lower, the earlier it is drawn.</summary>
@@ -440,10 +462,31 @@ namespace OpenCAD2D
 
             if (runs.IsWhole)
             {
-                return runs.First(handle);
+                return runs.TryFirstRun(handle, out int run) ? run : HiddenFrameRun(handle, last: false);
             }
 
-            return ByHandle()[handle][0];
+            return ByHandle().TryGetValue(handle, out List<int> group) ? group[0] : -1;
+        }
+
+        private int HiddenFrameRun(string handle, bool last)
+        {
+            int count = _list.HiddenClipFrameCount;
+            int found = -1;
+
+            for (int f = 0; f < count; f++)
+            {
+                if (string.Equals(_list.HiddenClipFrameAt(f).Handle, handle, StringComparison.OrdinalIgnoreCase))
+                {
+                    found = _list.HiddenClipFrameRun(f);
+
+                    if (!last)
+                    {
+                        return found;
+                    }
+                }
+            }
+
+            return found;
         }
 
         /// <summary>Gets the entities drawn wholly inside a box, as a window selection takes them.</summary>
@@ -462,6 +505,18 @@ namespace OpenCAD2D
                 if (!string.IsNullOrEmpty(handle))
                 {
                     inside.Add(handle);
+                }
+            }
+
+            int hiddenFrames = _list.HiddenClipFrameCount;
+
+            for (int f = 0; f < hiddenFrames; f++)
+            {
+                DisplayPolyline2 frame = _list.HiddenClipFrameAt(f);
+
+                if (!string.IsNullOrEmpty(frame.Handle) && frame.Bounds.Intersects(box))
+                {
+                    inside.Add(frame.Handle);
                 }
             }
 
@@ -491,6 +546,35 @@ namespace OpenCAD2D
                     {
                         all = false;
                         break;
+                    }
+                }
+
+                if (all && hiddenFrames > 0)
+                {
+                    for (int f = 0; f < hiddenFrames; f++)
+                    {
+                        DisplayPolyline2 frame = _list.HiddenClipFrameAt(f);
+
+                        if (!string.Equals(frame.Handle, handle, StringComparison.OrdinalIgnoreCase))
+                        {
+                            continue;
+                        }
+
+                        if (frame.BlockClip != null)
+                        {
+                            DisplayBox shown = frame.VisibleBounds;
+
+                            if (!shown.IsEmpty && !box.Contains(shown))
+                            {
+                                all = false;
+                                break;
+                            }
+                        }
+                        else if (!frame.IsInside(box))
+                        {
+                            all = false;
+                            break;
+                        }
                     }
                 }
 
@@ -527,6 +611,23 @@ namespace OpenCAD2D
                 )
                 {
                     found.Add(item.Handle);
+                }
+            }
+
+            int hiddenFrames = _list.HiddenClipFrameCount;
+
+            for (int f = 0; f < hiddenFrames; f++)
+            {
+                DisplayPolyline2 frame = _list.HiddenClipFrameAt(f);
+
+                if (
+                    !string.IsNullOrEmpty(frame.Handle)
+                    && !found.Contains(frame.Handle)
+                    && frame.Touches(box)
+                    && (frame.BlockClip == null || frame.BlockClip.Meets(box))
+                )
+                {
+                    found.Add(frame.Handle);
                 }
             }
 
@@ -990,18 +1091,23 @@ namespace OpenCAD2D
 
             public bool IsWhole { get; }
 
-            public int First(string handle) => _runs[_first[handle]].Start;
+            public bool TryFirstRun(string handle, out int run) => _first.TryGetValue(handle, out run);
 
-            public int Last(string handle)
+            public bool TryLastRun(string handle, out int run)
             {
-                int r = _first[handle];
+                if (!_first.TryGetValue(handle, out int r))
+                {
+                    run = -1;
+                    return false;
+                }
 
                 while (_next[r] >= 0)
                 {
                     r = _next[r];
                 }
 
-                return _runs[r].Start + _runs[r].Count - 1;
+                run = r;
+                return true;
             }
 
             public IReadOnlyList<int> PlacesOf(string handle)

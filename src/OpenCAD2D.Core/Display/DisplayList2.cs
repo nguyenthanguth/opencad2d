@@ -37,6 +37,10 @@ namespace OpenCAD2D
         // What the runs read, by the number of the run, in the order of the runs: few runs read anything, and a run with
         // nothing to read keeps no room for it.
         private List<ReadEntry> _reads;
+
+        // Clip frames of clipped references when XCLIPFRAME is 0: not drawn (outside Items), kept for PickIndex so
+        // selection matches AutoCAD 2021 even when a clip hides all of a reference's geometry.
+        private List<HiddenClipFrame> _hiddenClipFrames;
         private RunList _runList;
 
         // How many runs belong to an entity with no handle, which a patch draws anew each time.
@@ -114,9 +118,19 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(item));
             }
 
-            if (_clip != null && item.BlockClip == null)
+            DisplayClipRegion clip = item.BlockClip ?? _clip;
+
+            if (clip != null)
             {
-                item.BlockClip = _clip;
+                if (!clip.Meets(item.Bounds))
+                {
+                    return;
+                }
+
+                if (item.BlockClip == null)
+                {
+                    item.BlockClip = clip;
+                }
             }
 
             if (_count == _items.Length)
@@ -158,8 +172,49 @@ namespace OpenCAD2D
             return before;
         }
 
+        /// <summary>Gets the clip region currently pushed onto the list, or null when unclipped.</summary>
+        internal DisplayClipRegion CurrentClip => _clip;
+
         /// <summary>Ends the clip <see cref="PushClip"/> started, back to the one it returned.</summary>
         internal void PopClip(DisplayClipRegion before) => _clip = before;
+
+        /// <summary>
+        /// Keeps the clip boundary frame of a clipped reference when XCLIPFRAME is 0 so <see cref="PickIndex"/> can still
+        /// select the reference by its boundary as AutoCAD 2021 does without drawing the frame.
+        /// </summary>
+        internal void AddHiddenClipFrame(DisplayPolyline2 frame)
+        {
+            if (frame == null)
+            {
+                return;
+            }
+
+            DisplayClipRegion clip = frame.BlockClip ?? _clip;
+
+            if (clip != null)
+            {
+                if (!clip.Meets(frame.Bounds))
+                {
+                    return;
+                }
+
+                if (frame.BlockClip == null)
+                {
+                    frame.BlockClip = clip;
+                }
+            }
+
+            EnsureHiddenClipFrames().Add(new HiddenClipFrame(_runCount, frame));
+        }
+
+        /// <summary>How many hidden clip frames (XCLIPFRAME 0) the list holds for picking.</summary>
+        internal int HiddenClipFrameCount => _hiddenClipFrames == null ? 0 : _hiddenClipFrames.Count;
+
+        /// <summary>The hidden clip frame at <paramref name="index"/>.</summary>
+        internal DisplayPolyline2 HiddenClipFrameAt(int index) => _hiddenClipFrames[index].Frame;
+
+        /// <summary>The run index of the hidden clip frame at <paramref name="index"/>.</summary>
+        internal int HiddenClipFrameRun(int index) => _hiddenClipFrames[index].Run;
 
         /// <summary>
         /// The insertion points of an entity, as the snap Insertion takes them: of an INSERT its insertion point and those of
@@ -279,6 +334,7 @@ namespace OpenCAD2D
             }
 
             _reads?.TrimExcess();
+            _hiddenClipFrames?.TrimExcess();
 
             // The entries of a dictionary grown by doubling: up to 4 tenths of them empty, at 48 bytes. One made with room for
             // what it holds, to within a tenth, is left as it is.
@@ -394,6 +450,19 @@ namespace OpenCAD2D
                 Add(from._items[i]);
             }
 
+            if (from._hiddenClipFrames != null && !string.IsNullOrEmpty(run.Handle))
+            {
+                for (int e = 0; e < from._hiddenClipFrames.Count; e++)
+                {
+                    DisplayPolyline2 frame = from._hiddenClipFrames[e].Frame;
+
+                    if (string.Equals(frame.Handle, run.Handle, StringComparison.OrdinalIgnoreCase))
+                    {
+                        EnsureHiddenClipFrames().Add(new HiddenClipFrame(_runCount, frame));
+                    }
+                }
+            }
+
             AddRecord(run.Handle, start, run.Count, run.Layers, run.Reads, run.OwnReads, run.Inserted);
         }
 
@@ -444,6 +513,19 @@ namespace OpenCAD2D
                 {
                     ReadEntry entry = from._reads[e];
                     EnsureReads().Add(new ReadEntry(_runCount + entry.Run - first, entry.Reads, entry.OwnCount));
+                }
+            }
+
+            if (from._hiddenClipFrames != null)
+            {
+                for (
+                    int e = from.FirstHiddenClipFrame(first);
+                    e < from._hiddenClipFrames.Count && from._hiddenClipFrames[e].Run <= last;
+                    e++
+                )
+                {
+                    HiddenClipFrame entry = from._hiddenClipFrames[e];
+                    EnsureHiddenClipFrames().Add(new HiddenClipFrame(_runCount + entry.Run - first, entry.Frame));
                 }
             }
 
@@ -618,6 +700,24 @@ namespace OpenCAD2D
                 }
             }
 
+            if (from._hiddenClipFrames != null)
+            {
+                for (
+                    int e = from.FirstHiddenClipFrame(first);
+                    e < from._hiddenClipFrames.Count && from._hiddenClipFrames[e].Run <= last;
+                    e++
+                )
+                {
+                    HiddenClipFrame entry = from._hiddenClipFrames[e];
+                    ulong read = fromRuns[entry.Run].Layers;
+
+                    if ((read & hiding) == 0 || (read & (read - 1)) != 0)
+                    {
+                        EnsureHiddenClipFrames().Add(new HiddenClipFrame(_runCount + entry.Run - first, entry.Frame));
+                    }
+                }
+            }
+
             if (unnamed)
             {
                 for (int i = _runCount; i < run; i++)
@@ -716,6 +816,32 @@ namespace OpenCAD2D
         }
 
         private List<ReadEntry> EnsureReads() => _reads ?? (_reads = new List<ReadEntry>());
+
+        private List<HiddenClipFrame> EnsureHiddenClipFrames() =>
+            _hiddenClipFrames ?? (_hiddenClipFrames = new List<HiddenClipFrame>());
+
+        /// <summary>The place in <see cref="_hiddenClipFrames"/> of the first entry for a run, or after the last if none.</summary>
+        private int FirstHiddenClipFrame(int run)
+        {
+            int low = 0;
+            int high = _hiddenClipFrames.Count;
+
+            while (low < high)
+            {
+                int middle = (low + high) >> 1;
+
+                if (_hiddenClipFrames[middle].Run < run)
+                {
+                    low = middle + 1;
+                }
+                else
+                {
+                    high = middle;
+                }
+            }
+
+            return low;
+        }
 
         /// <summary>The place in the list of what the runs read of the first entry for a run, or after the last run if none.</summary>
         private int FirstRead(int run)
@@ -1027,6 +1153,20 @@ namespace OpenCAD2D
             public string[] Reads { get; }
 
             public int OwnCount { get; }
+        }
+
+        /// <summary>A clip boundary frame kept for picking while XCLIPFRAME is 0, paired with its run index.</summary>
+        private readonly struct HiddenClipFrame
+        {
+            public HiddenClipFrame(int run, DisplayPolyline2 frame)
+            {
+                Run = run;
+                Frame = frame;
+            }
+
+            public int Run { get; }
+
+            public DisplayPolyline2 Frame { get; }
         }
 
         /// <summary>The items as the read-only list <see cref="Items"/> gives: those of the list at the moment they are read.</summary>
