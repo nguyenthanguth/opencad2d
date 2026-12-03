@@ -956,33 +956,17 @@ namespace OpenCAD2D
             _runReads = _runReads ?? new List<string>();
             int at = _runReads.IndexOf(handle);
 
-            if (at >= 0)
+            if (at < 0)
             {
-                if (own && at >= _runOwnReads)
-                {
-                    _runReads[at] = _runReads[_runOwnReads];
-                    _runReads[_runOwnReads] = handle;
-                    _runOwnReads++;
-                }
-
-                return;
+                at = _runReads.Count;
+                _runReads.Add(handle);
             }
 
-            if (own)
+            if (own && at >= _runOwnReads)
             {
-                _runReads.Add(handle);
-
-                if (_runOwnReads < _runReads.Count - 1)
-                {
-                    _runReads[_runReads.Count - 1] = _runReads[_runOwnReads];
-                    _runReads[_runOwnReads] = handle;
-                }
-
+                _runReads[at] = _runReads[_runOwnReads];
+                _runReads[_runOwnReads] = handle;
                 _runOwnReads++;
-            }
-            else
-            {
-                _runReads.Add(handle);
             }
         }
 

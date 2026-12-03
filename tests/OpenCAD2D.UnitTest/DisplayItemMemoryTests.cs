@@ -295,12 +295,13 @@ namespace OpenCAD2D.UnitTest
             older.AddRun("A1", 0, 1UL, null);
             older.Add(new DisplayPolyline2(new[] { 2.0, 2.0, 3.0, 3.0 }, false, Style, "A2", "0"));
             older.Add(new DisplayPolyline2(new[] { 4.0, 4.0, 5.0, 5.0 }, false, Style, "A2", "0"));
-            older.AddRun("A2", 1, 2UL, new[] { "BLK1", "A9" });
+            older.AddRun("A2", 1, 2UL, new[] { "BLK1", "A9" }, ownReads: 1);
             older.Add(new DisplayPolyline2(new[] { 6.0, 6.0, 7.0, 7.0 }, false, Style, "A3", "0"));
             older.AddRun("A3", 3, 4UL, new[] { "BLK2" });
 
             Assert.Null(older.Runs[0].Reads);
             Assert.Equal(new[] { "BLK1", "A9" }, older.Runs[1].Reads);
+            Assert.Equal(new[] { 0, 1, 0 }, older.Runs.Select(r => r.OwnReads));
 
             var patched = new DisplayList2(older);
 
@@ -313,10 +314,20 @@ namespace OpenCAD2D.UnitTest
             Assert.Null(patched.Runs[0].Reads);
             Assert.Equal(new[] { "BLK1", "A9" }, patched.Runs[1].Reads);
             Assert.Equal(new[] { "BLK2" }, patched.Runs[2].Reads);
+            Assert.Equal(new[] { 0, 1, 0 }, patched.Runs.Select(r => r.OwnReads));
             Assert.Equal(new[] { "A1", "A2", "A3" }, patched.Runs.Select(r => r.Handle));
             Assert.Equal(new[] { 0, 1, 3 }, patched.Runs.Select(r => r.Start));
             Assert.Equal(new[] { 1, 2, 1 }, patched.Runs.Select(r => r.Count));
             Assert.Equal(new[] { 1UL, 2UL, 4UL }, patched.Runs.Select(r => r.Layers));
+
+            var hidden = new DisplayList2(older);
+            hidden.CopyRunsHiding(older, 0, older.Runs.Count, hiding: 4UL);
+
+            Assert.Equal(3, hidden.Runs.Count);
+            Assert.Null(hidden.Runs[0].Reads);
+            Assert.Equal(new[] { "BLK1", "A9" }, hidden.Runs[1].Reads);
+            Assert.Null(hidden.Runs[2].Reads);
+            Assert.Equal(new[] { 0, 1, 0 }, hidden.Runs.Select(r => r.OwnReads));
         }
 
         [Fact]

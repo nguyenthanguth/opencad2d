@@ -1144,7 +1144,7 @@ namespace OpenCAD2D
             ulong layers,
             string[] reads,
             bool inserted,
-            int ownReads = 0
+            int ownReads
         )
         {
             Handle = handle;
