@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.IO;
 using System.Linq;
 using System.Windows.Media;
@@ -213,12 +214,32 @@ namespace OpenCAD2D.Wpf
             Items = new ObservableCollection<ToolItemViewModel>();
             Reload();
             model.ToolPalettesChanged += OnPalettesChanged;
+            model.PropertyChanged += OnModelPropertyChanged;
         }
 
         /// <summary>Stops following the model, as the window does when it closes, so that the model does not keep the view model alive.</summary>
-        public void Detach() => _model.ToolPalettesChanged -= OnPalettesChanged;
+        public void Detach()
+        {
+            _model.ToolPalettesChanged -= OnPalettesChanged;
+            _model.PropertyChanged -= OnModelPropertyChanged;
+            ClearPictures();
+        }
 
         private void OnPalettesChanged(object sender, EventArgs e) => Reload();
+
+        private void OnModelPropertyChanged(object sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(MainViewModel.Document))
+            {
+                ClearPictures();
+            }
+        }
+
+        private void ClearPictures()
+        {
+            _blockPictures.Clear();
+            _picturesOf = null;
+        }
 
         /// <summary>Gets the window's view model, whose drawing the tools run on.</summary>
         public MainViewModel Model => _model;
@@ -281,7 +302,7 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         public void Reload()
         {
-            _blockPictures.Clear();
+            ClearPictures();
             Tabs.Clear();
 
             foreach (CadToolPalette palette in ToolSet.Palettes)
@@ -682,7 +703,7 @@ namespace OpenCAD2D.Wpf
 
             if (!ReferenceEquals(_picturesOf, document))
             {
-                _blockPictures.Clear();
+                ClearPictures();
                 _picturesOf = document;
             }
 

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
@@ -205,8 +206,31 @@ namespace OpenCAD2D.Wpf
         /// <param name="options">The options the canvas draws with.</param>
         public void Attach(MainViewModel model, CanvasOptions options)
         {
+            if (_model != null)
+            {
+                PropertyChangedEventManager.RemoveHandler(
+                    _model,
+                    OnModelPropertyChanged,
+                    nameof(MainViewModel.Document)
+                );
+            }
+
             _model = model;
             _options = options;
+            ClearPictures();
+
+            if (_model != null)
+            {
+                PropertyChangedEventManager.AddHandler(_model, OnModelPropertyChanged, nameof(MainViewModel.Document));
+            }
+        }
+
+        private void OnModelPropertyChanged(object sender, PropertyChangedEventArgs e) => ClearPictures();
+
+        private void ClearPictures()
+        {
+            _pictures.Clear();
+            _settle?.Stop();
         }
 
         /// <summary>
@@ -214,7 +238,17 @@ namespace OpenCAD2D.Wpf
         /// changed since it was made (the drawing, the view, its size or what is drawn highlighted), so that panning or zooming
         /// the current tile, which changes none of them, makes none.
         /// </summary>
-        public void Refresh() => InvalidateVisual();
+        public void Refresh()
+        {
+            CadTiledViewports tiles = _model?.ModelTiles;
+
+            if (tiles == null || !tiles.IsTiled)
+            {
+                ClearPictures();
+            }
+
+            InvalidateVisual();
+        }
 
         /// <summary>
         /// Draws the tiles again where a tile shows something other than its picture does: the drawing, its view or the highlight
@@ -228,6 +262,11 @@ namespace OpenCAD2D.Wpf
 
             if (tiles == null || !tiles.IsTiled || ActualWidth <= 0 || ActualHeight <= 0)
             {
+                if (tiles == null || !tiles.IsTiled)
+                {
+                    ClearPictures();
+                }
+
                 return;
             }
 
@@ -337,6 +376,11 @@ namespace OpenCAD2D.Wpf
 
             if (tiles == null || !tiles.IsTiled || ActualWidth <= 0 || ActualHeight <= 0)
             {
+                if (tiles == null || !tiles.IsTiled)
+                {
+                    ClearPictures();
+                }
+
                 return;
             }
 
