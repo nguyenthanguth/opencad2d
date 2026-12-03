@@ -110,7 +110,7 @@ namespace OpenCAD2D.Wpf
     /// a window's bitmap or to a PNG for a test. It draws only the items the view shows, found through the space's
     /// <see cref="PickIndex"/>, and spares the detail no eye could see: an item under half a pixel is one pixel of its colour,
     /// a text under 5 pixels high is drawn as a bar of its colour (<see cref="CanvasOptions.SmallTextAsBars"/>; off, a text
-    /// under 3 pixels high is left out), and a hatch whose lines come closer than 2 pixels is filled with a tint of
+    /// under 3 pixels high is left out), and a hatch whose lines or dots come closer than 2 pixels is filled with a tint of
     /// its colour. A selected or hovered entity drawn by <see cref="Render"/> (<see cref="CanvasOptions.Selected"/>, <see cref="CanvasOptions.Hover"/>) is
     /// always drawn whole; the highlight laid over the scene (<c>RenderHighlight</c>) draws an item under half a pixel as one pixel.
     /// </summary>
@@ -131,11 +131,11 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         private const double BarTextPixels = 5.0;
 
-        /// <summary>A hatch whose lines come closer than this many pixels is filled with a tint.</summary>
+        /// <summary>A hatch whose lines or dots come closer than this many pixels is filled with a tint.</summary>
         private const double DenseHatchPixels = 2.0;
 
-        private static readonly ConditionalWeakTable<DisplaySegments2, double[]> SpacingsOf =
-            new ConditionalWeakTable<DisplaySegments2, double[]>();
+        private static readonly ConditionalWeakTable<DisplaySegments2, PatternSpacings> SpacingsOf =
+            new ConditionalWeakTable<DisplaySegments2, PatternSpacings>();
 
         private static readonly Dictionary<string, SKTypeface> Measured = new Dictionary<string, SKTypeface>(
             StringComparer.OrdinalIgnoreCase
@@ -685,10 +685,7 @@ namespace OpenCAD2D.Wpf
                         ? clipped.Clip.FlattenAll(OutlineTolerance / zoom)
                     : new[] { Frame(item.Bounds) };
 
-                using (SKPath path = RingsPath(rings, m))
-                {
-                    canvas.DrawPath(path, stroke);
-                }
+                canvas.DrawPath(RingsPath(rings, m), stroke);
 
                 return;
             }
@@ -1694,15 +1691,10 @@ namespace OpenCAD2D.Wpf
 
             if (highlighted)
             {
-                using (
-                    SKPath path = RingsPath(
-                        picture.Clip != null && !picture.IsClipInverted ? picture.Clip : new[] { frame },
-                        m
-                    )
-                )
-                {
-                    canvas.DrawPath(path, stroke);
-                }
+                canvas.DrawPath(
+                    RingsPath(picture.Clip != null && !picture.IsClipInverted ? picture.Clip : new[] { frame }, m),
+                    stroke
+                );
 
                 return;
             }
@@ -1740,21 +1732,15 @@ namespace OpenCAD2D.Wpf
 
             try
             {
-                using (SKPath outline = RingsPath(new[] { frame }, m))
-                {
-                    canvas.ClipPath(outline, SKClipOperation.Intersect, true);
-                }
+                canvas.ClipPath(RingsPath(new[] { frame }, m), SKClipOperation.Intersect, true);
 
                 if (picture.Clip != null)
                 {
-                    using (SKPath clip = RingsPath(picture.Clip, m))
-                    {
-                        canvas.ClipPath(
-                            clip,
-                            picture.IsClipInverted ? SKClipOperation.Difference : SKClipOperation.Intersect,
-                            true
-                        );
-                    }
+                    canvas.ClipPath(
+                        RingsPath(picture.Clip, m),
+                        picture.IsClipInverted ? SKClipOperation.Difference : SKClipOperation.Intersect,
+                        true
+                    );
                 }
 
                 canvas.Concat(in matrix);
@@ -2115,12 +2101,24 @@ namespace OpenCAD2D.Wpf
             canvas.DrawPath(ChainPath(xy, n, m, chain.Closed), stroke);
         }
 
-        // The path a chain or an arc is drawn through on each thread, emptied before each, and its points.
+        // The path a chain, an arc or a set of rings is drawn through on each thread, emptied before each, and its points.
         [ThreadStatic]
         private static SKPath _chainPath;
 
         [ThreadStatic]
         private static SKPoint[] _chainPoints;
+
+        private static SKPoint[] EnsureChainPoints(int count)
+        {
+            SKPoint[] points = _chainPoints;
+
+            if (points == null || points.Length < count)
+            {
+                _chainPoints = points = new SKPoint[Math.Max(count, 64)];
+            }
+
+            return points;
+        }
 
         /// <summary>
         /// The thread's kept path holding the first <paramref name="count"/> points of <paramref name="xy"/> (X and Y in turn)
@@ -2132,12 +2130,7 @@ namespace OpenCAD2D.Wpf
         private static SKPath ChainPath(IReadOnlyList<double> xy, int count, Affine2 m, bool closed)
         {
             SKPath path = _chainPath ?? (_chainPath = new SKPath());
-            SKPoint[] points = _chainPoints;
-
-            if (points == null || points.Length < count)
-            {
-                _chainPoints = points = new SKPoint[Math.Max(count, 64)];
-            }
+            SKPoint[] points = EnsureChainPoints(count);
 
             for (int i = 0; i < count; i++)
             {
@@ -2225,9 +2218,14 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// The lines of a hatch's pattern; where in every direction they run they come closer than 2 pixels, the hatch's
-        /// loops filled with its colour as thin as the lines would cover them: lines 1 pixel wide 1.6 apart one way fill 62
-        /// per cent, a grid of them both ways 86. A plot draws every line.
+        /// The lines of a hatch's pattern; where in every direction they run they come closer than 2 pixels (or, for a
+        /// dots-only pattern, where the mean dot spacing comes closer than 2 pixels), the hatch's loops are filled with its
+        /// colour as thin as the pattern would cover them: lines 1 pixel wide 1.6 apart one way fill 62 per cent, a grid of
+        /// them both ways 86. Each dot is drawn as a 1 by 1 rectangle stroked with <paramref name="stroke"/>; measured in
+        /// SkiaSharp over a 5 by 5 subpixel grid, one stroked dot covers 3.01 square pixels at width 1 (Skia's thin-stroke
+        /// path, scaled as <c>3 * w</c> up to 1) and <c>(1 + w)^2</c> above 1 (6.21 against 6.25 at 1.5, 8.96 against 9.00
+        /// at 2, 15.98 against 16.00 at 3), so DOTS at 1.9 pixels apart fills at about 83 per cent (76 per cent at 1.99
+        /// pixels against the 69 per cent its drawn dots cover at 2.01). A plot draws every line and dot.
         /// </summary>
         private static void DrawSegments(
             SKCanvas canvas,
@@ -2240,26 +2238,33 @@ namespace OpenCAD2D.Wpf
             bool plot
         )
         {
-            double[] spacings = !plot && segments.Rings.Count > 0 ? Spacings(segments) : null;
+            PatternSpacings pattern = !plot && segments.Rings.Count > 0 ? Spacings(segments) : null;
             double widest = 0.0;
             double bare = 1.0;
 
-            foreach (double spacing in spacings ?? Array.Empty<double>())
+            if (pattern != null)
             {
-                widest = Math.Max(widest, spacing * zoom);
-                bare *= 1.0 - Math.Min(1.0, stroke.StrokeWidth / (spacing * zoom));
+                double width = stroke.StrokeWidth;
+
+                foreach (double spacing in pattern.Values)
+                {
+                    double pixels = spacing * zoom;
+                    widest = Math.Max(widest, pixels);
+                    double share = pattern.IsDotsOnly
+                        ? Math.Min(
+                            1.0,
+                            (width <= 1.0 ? 3.0 * width : (1.0 + width) * (1.0 + width)) / (pixels * pixels)
+                        )
+                        : Math.Min(1.0, width / pixels);
+                    bare *= 1.0 - share;
+                }
             }
 
             if (widest > 0.0 && widest < DenseHatchPixels)
             {
                 // A tint is a share of the colour: in id mode (no antialiasing) the area is the hatch's, whole.
                 fill.Color = stroke.IsAntialias ? color.WithAlpha((byte)Math.Round(color.Alpha * (1.0 - bare))) : color;
-
-                using (SKPath path = RingsPath(segments.Rings, m))
-                {
-                    canvas.DrawPath(path, fill);
-                }
-
+                canvas.DrawPath(RingsPath(segments.Rings, m), fill);
                 return;
             }
 
@@ -2305,23 +2310,53 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
+        /// The cached spacings of a hatch's pattern: per-direction line spacings, or the single mean dot spacing for a
+        /// pattern of dots alone (<see cref="IsDotsOnly"/> true).
+        /// </summary>
+        private sealed class PatternSpacings
+        {
+            public static readonly PatternSpacings Empty = new PatternSpacings(Array.Empty<double>(), false);
+
+            public PatternSpacings(double[] values, bool isDotsOnly)
+            {
+                Values = values;
+                IsDotsOnly = isDotsOnly;
+            }
+
+            public double[] Values { get; }
+
+            public bool IsDotsOnly { get; }
+        }
+
+        /// <summary>
         /// The mean distance between the lines of a hatch's pattern in each direction they run, to the nearest degree, that
         /// holds a twentieth of their length at least: the area of the loops over the length of the lines that way, worked out
         /// once per hatch. A grid of lines 3 apart both ways over a square 300 by 300 gives 3 and 3; a dash of a tenth of the
-        /// length gives a direction of its own, as far apart as its dashes are thin.
+        /// length gives a direction of its own, as far apart as its dashes are thin. Where no direction qualifies and the
+        /// pattern holds zero-length dots (such as DOTS or AR-SAND), returns the mean dot spacing <c>sqrt(area / dots)</c>
+        /// marked as dots-only; patterns that mix dots and dashes keep their dash directions.
         /// </summary>
-        private static double[] Spacings(DisplaySegments2 segments)
+        private static PatternSpacings Spacings(DisplaySegments2 segments)
         {
             return SpacingsOf.GetValue(segments, s =>
             {
                 IReadOnlyList<double> xy = s.Xy;
                 var lengths = new double[180];
                 double total = 0.0;
+                int dots = 0;
 
                 for (int i = 0; i + 3 < xy.Count; i += 4)
                 {
                     double dx = xy[i + 2] - xy[i];
                     double dy = xy[i + 3] - xy[i + 1];
+
+                    // A dot is a dash of length 0 whose two ends are the same point placed identically, so exact zero holds.
+                    if (dx == 0.0 && dy == 0.0)
+                    {
+                        dots++;
+                        continue;
+                    }
+
                     double length = Math.Sqrt(dx * dx + dy * dy);
                     int degree = ((int)Math.Round(Math.Atan2(dy, dx) * 180.0 / Math.PI) % 180 + 180) % 180;
                     lengths[degree] += length;
@@ -2339,7 +2374,12 @@ namespace OpenCAD2D.Wpf
                     }
                 }
 
-                return spacings.ToArray();
+                if (spacings.Count == 0 && dots > 0 && area > 0.0)
+                {
+                    return new PatternSpacings(new[] { Math.Sqrt(area / dots) }, true);
+                }
+
+                return spacings.Count == 0 ? PatternSpacings.Empty : new PatternSpacings(spacings.ToArray(), false);
             });
         }
 
@@ -2404,35 +2444,44 @@ namespace OpenCAD2D.Wpf
             return inside;
         }
 
-        /// <summary>The rings of a fill as one path on the screen, filled even-odd so that a ring inside another is a hole.</summary>
+        /// <summary>
+        /// The rings of a fill as one path on the screen, filled even-odd so that a ring inside another is a hole, held in the
+        /// thread's kept path so drawing or clipping many rings does not allocate a native path per item (see <see cref="ChainPath"/>).
+        /// </summary>
         private static SKPath RingsPath(IReadOnlyList<double[]> rings, Affine2 m)
         {
-            using (var builder = new SKPathBuilder { FillType = SKPathFillType.EvenOdd })
+            SKPath path = _chainPath ?? (_chainPath = new SKPath());
+#pragma warning disable CS0618 // Rewind and AddPoly of SKPath, for SKPathBuilder: see ChainPath.
+            path.Rewind();
+
+            for (int r = 0; r < rings.Count; r++)
             {
-                foreach (double[] ring in rings)
+                double[] ring = rings[r];
+                int n = ring.Length / 2;
+
+                if (n < 3)
                 {
-                    int n = ring.Length / 2;
-
-                    if (n < 3)
-                    {
-                        continue;
-                    }
-
-                    builder.MoveTo((float)m.X(ring[0], ring[1]), (float)m.Y(ring[0], ring[1]));
-
-                    for (int i = 1; i < n; i++)
-                    {
-                        builder.LineTo(
-                            (float)m.X(ring[2 * i], ring[2 * i + 1]),
-                            (float)m.Y(ring[2 * i], ring[2 * i + 1])
-                        );
-                    }
-
-                    builder.Close();
+                    continue;
                 }
 
-                return builder.Detach();
+                SKPoint[] points = EnsureChainPoints(n);
+
+                for (int i = 0; i < n; i++)
+                {
+                    points[i] = new SKPoint(
+                        (float)m.X(ring[2 * i], ring[2 * i + 1]),
+                        (float)m.Y(ring[2 * i], ring[2 * i + 1])
+                    );
+                }
+
+                path.AddPoly(new ReadOnlySpan<SKPoint>(points, 0, n), true);
             }
+
+            // Set FillType after adding the rings: in SkiaSharp 4 Rewind resets FillType to Winding, and setting
+            // FillType before AddPoly forces an extra builder flush per item.
+            path.FillType = SKPathFillType.EvenOdd;
+#pragma warning restore CS0618
+            return path;
         }
 
         private static void DrawFill(
@@ -2450,8 +2499,7 @@ namespace OpenCAD2D.Wpf
             fill.Color = area.IsMask
                 ? Color(options.Paper == 0 ? background : background, 255)
                 : (isSelected ? new SKColor(color.Red, color.Green, color.Blue, options.SelectedFillAlpha) : color);
-            using (SKPath path = RingsPath(area.Rings, m))
-                canvas.DrawPath(path, fill);
+            canvas.DrawPath(RingsPath(area.Rings, m), fill);
         }
 
         /// <summary>
@@ -3244,10 +3292,11 @@ namespace OpenCAD2D.Wpf
             // A viewport clipped by an entity shows model space through the entity's outline, arcs kept to a tenth of a pixel.
             if (viewport.Clip != null)
             {
-                using (SKPath outline = RingsPath(viewport.Clip.FlattenAll(OutlineTolerance / m.Scale), m))
-                {
-                    canvas.ClipPath(outline, SKClipOperation.Intersect, options.IdOf == null);
-                }
+                canvas.ClipPath(
+                    RingsPath(viewport.Clip.FlattenAll(OutlineTolerance / m.Scale), m),
+                    SKClipOperation.Intersect,
+                    options.IdOf == null
+                );
             }
             else
             {
@@ -3296,11 +3345,7 @@ namespace OpenCAD2D.Wpf
                 {
                     stroke.Color = Color(options.SelectionColor, 255);
                     stroke.StrokeWidth = 2f;
-
-                    using (SKPath outline = RingsPath(viewport.Clip.FlattenAll(OutlineTolerance / m.Scale), m))
-                    {
-                        canvas.DrawPath(outline, stroke);
-                    }
+                    canvas.DrawPath(RingsPath(viewport.Clip.FlattenAll(OutlineTolerance / m.Scale), m), stroke);
                 }
 
                 return;
@@ -3443,10 +3488,7 @@ namespace OpenCAD2D.Wpf
 
                 for (; region != null; region = region.Parent)
                 {
-                    using (SKPath ring = RingsPath(new[] { region.Ring }, _m))
-                    {
-                        _canvas.ClipPath(ring, SKClipOperation.Intersect, _smooth);
-                    }
+                    _canvas.ClipPath(RingsPath(new[] { region.Ring }, _m), SKClipOperation.Intersect, _smooth);
                 }
             }
 

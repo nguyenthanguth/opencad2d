@@ -595,6 +595,19 @@ namespace OpenCAD2D
             var copy = new DxfDimStyleTableRecord { Name = "Preview" };
             database.DimStyleTable.Add(copy);
 
+            // A user arrow, a block of the drawing edited, copied in to be drawn at the arrows.
+            foreach (string key in new[] { "Dimblk", "Dimblk1", "Dimblk2", "Dimldrblk" })
+            {
+                if (
+                    values.TryGetValue(key, out object arrow)
+                    && arrow is string arrowName
+                    && CadArrowheads.BlockOf(arrowName) == null
+                )
+                {
+                    CadSymbolCopy.BlockDefinition(database, source, arrowName);
+                }
+            }
+
             if (linetypes)
             {
                 foreach (string key in new[] { "Dimltype", "Dimltex1", "Dimltex2" })

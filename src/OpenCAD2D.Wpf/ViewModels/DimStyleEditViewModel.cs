@@ -112,6 +112,19 @@ namespace OpenCAD2D.Wpf
             }
 
             Original = new SortedDictionary<string, object>(_values, StringComparer.Ordinal);
+            ArrowChooser = new UserArrowChooser(
+                CadBlocks.Named(document.Database).Select(b => b.Name).ToList(),
+                string.Empty
+            );
+
+            // Once Select Custom Arrow Block closes, the lists show the arrowhead in use again.
+            ArrowChooser.PropertyChanged += (sender, e) =>
+            {
+                if (e.PropertyName == nameof(UserArrowChooser.IsChoosingUserArrow))
+                {
+                    Changed();
+                }
+            };
             _startWith = startWith;
             _uses = mode == DimStyleEditMode.Modify ? CadDimStyleEditor.CountUses(document, name) : 0;
             OkCommand = new DelegateCommand(_ => Ok());
@@ -132,6 +145,9 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets or sets what shows the Text Style dialog, as the "…" beside Text style does. Set by the window.</summary>
         public Action ShowTextStyles { get; set; }
+
+        /// <summary>Gets the Select Custom Arrow Block that "User Arrow..." of the arrowhead lists opens, which <see cref="SelectArrowBlockWindow"/> shows.</summary>
+        public UserArrowChooser ArrowChooser { get; }
 
         /// <summary>Gets what OK does.</summary>
         public DimStyleEditMode Mode { get; }
@@ -659,17 +675,45 @@ namespace OpenCAD2D.Wpf
 
         private IReadOnlyList<DimChoice> Arrows()
         {
-            var names = CadArrowheads.Names.ToList();
+            List<DimChoice> choices = ArrowChooser
+                .ArrowNames(new[] { Words("Dimblk"), Words("Dimblk1"), Words("Dimblk2"), Words("Dimldrblk") })
+                .Select(n => new DimChoice(n, n, ArrowPicture))
+                .ToList();
+            choices.Add(new DimChoice(UserArrowChooser.UserArrowEntry, UserArrowChooser.UserArrowEntry, ArrowPicture));
+            return choices;
+        }
 
-            foreach (string own in new[] { Words("Dimblk"), Words("Dimblk1"), Words("Dimblk2"), Words("Dimldrblk") })
+        /// <summary>
+        /// What an arrowhead list sets: "User Arrow..." asks for a block of the drawing (<see cref="KeepArrow"/> sets it once one is
+        /// kept) and leaves the arrowhead as it is; any other item is set by <paramref name="set"/>.
+        /// </summary>
+        private Action<object> Arrowhead(Func<object> now, Action<object> set) =>
+            v =>
             {
-                if (own.Length > 0 && !names.Contains(own))
+                if (v is string entry && entry == UserArrowChooser.UserArrowEntry)
                 {
-                    names.Add(own);
+                    ArrowChooser.Ask(CadDimStyleEditor.Text(now()), name => KeepArrow(name, set));
                 }
-            }
+                else
+                {
+                    set(v);
+                }
+            };
 
-            return names.Select(n => new DimChoice(n, n, ArrowPicture)).ToList();
+        /// <summary>OK of Select Custom Arrow Block: the block set as the arrowhead of the list that asked, and listed in each arrowhead list before "User Arrow...".</summary>
+        private void KeepArrow(string name, Action<object> set)
+        {
+            set(name);
+            IReadOnlyList<DimChoice> arrows = Arrows();
+
+            foreach (
+                DimFieldViewModel field in _tabs
+                    .Values.SelectMany(f => f)
+                    .Where(f => f.Choices.Any(c => c.IsUserArrowEntry))
+            )
+            {
+                field.SetChoices(arrows);
+            }
         }
 
         /// <summary>The picture of an entry of the arrowhead lists, as AutoCAD's lists show it; a user arrow from a copy of the drawing.</summary>
@@ -760,13 +804,16 @@ namespace OpenCAD2D.Wpf
                         "First",
                         "DIMBLK1",
                         () => Flag("Dimsah") ? Get("Dimblk1") : Get("Dimblk"),
-                        v =>
-                        {
-                            Put("Dimsah", false);
-                            Put("Dimblk", v);
-                            Put("Dimblk1", v);
-                            Put("Dimblk2", v);
-                        },
+                        Arrowhead(
+                            () => Flag("Dimsah") ? Get("Dimblk1") : Get("Dimblk"),
+                            v =>
+                            {
+                                Put("Dimsah", false);
+                                Put("Dimblk", v);
+                                Put("Dimblk1", v);
+                                Put("Dimblk2", v);
+                            }
+                        ),
                         arrows
                     ),
                     Field(
@@ -774,21 +821,31 @@ namespace OpenCAD2D.Wpf
                         "Second",
                         "DIMBLK2",
                         () => Flag("Dimsah") ? Get("Dimblk2") : Get("Dimblk"),
-                        v =>
-                        {
-                            object first = Flag("Dimsah") ? Get("Dimblk1") : Get("Dimblk");
-                            bool same = string.Equals(
-                                CadDimStyleEditor.Text(first),
-                                CadDimStyleEditor.Text(v),
-                                StringComparison.Ordinal
-                            );
-                            Put("Dimsah", !same);
-                            Put(same ? "Dimblk" : "Dimblk1", first);
-                            Put("Dimblk2", v);
-                        },
+                        Arrowhead(
+                            () => Flag("Dimsah") ? Get("Dimblk2") : Get("Dimblk"),
+                            v =>
+                            {
+                                object first = Flag("Dimsah") ? Get("Dimblk1") : Get("Dimblk");
+                                bool same = string.Equals(
+                                    CadDimStyleEditor.Text(first),
+                                    CadDimStyleEditor.Text(v),
+                                    StringComparison.Ordinal
+                                );
+                                Put("Dimsah", !same);
+                                Put(same ? "Dimblk" : "Dimblk1", first);
+                                Put("Dimblk2", v);
+                            }
+                        ),
                         arrows
                     ),
-                    Plain(DimFieldKind.Choice, "Leader", "Dimldrblk", arrows),
+                    Field(
+                        DimFieldKind.Choice,
+                        "Leader",
+                        "DIMLDRBLK",
+                        () => Get("Dimldrblk"),
+                        Arrowhead(() => Get("Dimldrblk"), v => Put("Dimldrblk", v)),
+                        arrows
+                    ),
                     Plain(DimFieldKind.Number, "Arrow size", "Dimasz")
                 ),
                 Group(
