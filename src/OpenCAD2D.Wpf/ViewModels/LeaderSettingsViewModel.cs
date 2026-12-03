@@ -128,11 +128,10 @@ namespace OpenCAD2D.Wpf
         public const string AttachmentTab = "Attachment";
 
         /// <summary>The last entry of the arrowhead list, which asks for a block of the drawing as the arrow.</summary>
-        public const string UserArrowEntry = "User Arrow...";
+        public const string UserArrowEntry = UserArrowChooser.UserArrowEntry;
 
         /// <summary>The line of Select Custom Arrow Block in a drawing of no block, as board QLeaderUserArrowNoBlocks says it.</summary>
-        public const string NoBlocks =
-            "The drawing has no block to use as an arrow. Make one with BLOCK first, or Cancel.";
+        public const string NoBlocks = UserArrowChooser.NoBlocks;
 
         private static readonly string[] AngleNames = { "Any angle", "Horizontal", "90°", "45°", "30°", "15°" };
 
@@ -142,10 +141,6 @@ namespace OpenCAD2D.Wpf
         private string _maxPoints;
         private string _arrow;
         private string _notice = string.Empty;
-        private bool _choosingUserArrow;
-        private string _userArrowBlock = string.Empty;
-        private string _userArrowMessage = string.Empty;
-        private bool _userArrowNotFound;
         private DxfDatabase _copy;
 
         /// <summary>Makes the dialog over a request.</summary>
@@ -166,6 +161,18 @@ namespace OpenCAD2D.Wpf
 
             _maxPoints = _settings.MaxPoints.ToString(CultureInfo.InvariantCulture);
             _arrow = request.Arrow;
+            ArrowChooser = new UserArrowChooser(request.Blocks, _settings.UserArrow);
+
+            // What the chooser says is said again here, and the list shows the arrow in use again once it closes.
+            ArrowChooser.PropertyChanged += (sender, e) =>
+            {
+                Raise(e.PropertyName);
+
+                if (e.PropertyName == nameof(IsChoosingUserArrow))
+                {
+                    Raise(nameof(SelectedArrowChoice));
+                }
+            };
 
             foreach (string name in request.Arrows.Concat(new[] { UserArrowEntry }))
             {
@@ -356,7 +363,7 @@ namespace OpenCAD2D.Wpf
             {
                 if (value == UserArrowEntry)
                 {
-                    AskUserArrow();
+                    ArrowChooser.Ask(_arrow, KeepArrow);
                 }
                 else if (value != null && value != UserArrowEntry && Arrows.Contains(value) && Set(ref _arrow, value))
                 {
@@ -378,54 +385,39 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        /// <summary>Gets the Select Custom Arrow Block that "User Arrow..." opens, which <see cref="SelectArrowBlockWindow"/> shows.</summary>
+        public UserArrowChooser ArrowChooser { get; }
+
         /// <summary>
         /// Gets whether AutoCAD's Select Custom Arrow Block is open over the dialog, the drawing's blocks asked for a user arrow;
         /// the window shows it as a dialog of its own while this is true.
         /// </summary>
-        public bool IsChoosingUserArrow
-        {
-            get => _choosingUserArrow;
-            private set => Set(ref _choosingUserArrow, value);
-        }
+        public bool IsChoosingUserArrow => ArrowChooser.IsChoosingUserArrow;
 
         /// <summary>Gets the blocks of the drawing a user arrow can be, by name.</summary>
-        public IReadOnlyList<string> UserArrowBlocks => Request.Blocks;
+        public IReadOnlyList<string> UserArrowBlocks => ArrowChooser.UserArrowBlocks;
 
         /// <summary>Gets whether the drawing has a block to use as an arrow: with none, the list and its button are greyed.</summary>
-        public bool HasUserArrowBlocks => Request.Blocks.Count > 0;
+        public bool HasUserArrowBlocks => ArrowChooser.HasUserArrowBlocks;
 
         /// <summary>Gets or sets the name of the block chosen or typed for the user arrow.</summary>
         public string UserArrowBlock
         {
-            get => _userArrowBlock;
-            set
-            {
-                if (Set(ref _userArrowBlock, value ?? string.Empty))
-                {
-                    Raise(nameof(CanKeepUserArrow));
-                }
-            }
+            get => ArrowChooser.UserArrowBlock;
+            set => ArrowChooser.UserArrowBlock = value;
         }
 
         /// <summary>Gets whether OK of Select Custom Arrow Block can be pressed: not while its box is empty.</summary>
-        public bool CanKeepUserArrow => (_userArrowBlock ?? string.Empty).Trim().Length > 0;
+        public bool CanKeepUserArrow => ArrowChooser.CanKeepUserArrow;
 
         /// <summary>
         /// Gets the line under the box of Select Custom Arrow Block: why OK did not take the name typed, or that the drawing
         /// has no block to choose; empty otherwise.
         /// </summary>
-        public string UserArrowMessage
-        {
-            get => _userArrowMessage;
-            private set => Set(ref _userArrowMessage, value ?? string.Empty);
-        }
+        public string UserArrowMessage => ArrowChooser.UserArrowMessage;
 
         /// <summary>Gets whether the name typed was not found: the box's border and the line under it are then orange.</summary>
-        public bool IsUserArrowNotFound
-        {
-            get => _userArrowNotFound;
-            private set => Set(ref _userArrowNotFound, value);
-        }
+        public bool IsUserArrowNotFound => ArrowChooser.IsUserArrowNotFound;
 
         /// <summary>
         /// OK of Select Custom Arrow Block: the block named, letters of either case the same, made the arrowhead, added to the
@@ -433,44 +425,10 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         /// <returns>Whether it was kept, the dialog closed: false where the drawing has no block of the name, said in
         /// <see cref="UserArrowMessage"/> ("The drawing has no block TAGX."), the dialog left open.</returns>
-        public bool KeepUserArrow()
-        {
-            string typed = (_userArrowBlock ?? string.Empty).Trim();
-            string name = Request.Blocks.FirstOrDefault(b =>
-                string.Equals(b, typed, StringComparison.OrdinalIgnoreCase)
-            );
-
-            if (name == null)
-            {
-                UserArrowMessage = HasUserArrowBlocks ? "The drawing has no block " + typed + "." : NoBlocks;
-                IsUserArrowNotFound = HasUserArrowBlocks;
-                return false;
-            }
-
-            if (!_choices.Any(c => c.Name == name))
-            {
-                _choices.Insert(_choices.Count - 1, new LeaderArrowChoiceViewModel(name, PictureOf));
-                Raise(nameof(Arrows));
-            }
-
-            _settings.UserArrow = name;
-            _arrow = name;
-            UserArrowMessage = string.Empty;
-            IsUserArrowNotFound = false;
-            IsChoosingUserArrow = false;
-            Raise(nameof(Arrow));
-            Raise(nameof(SelectedArrowChoice));
-            return true;
-        }
+        public bool KeepUserArrow() => ArrowChooser.KeepUserArrow();
 
         /// <summary>Cancel, Esc or the close button of Select Custom Arrow Block: the dialog closed, the arrowhead left as it was.</summary>
-        public void DropUserArrow()
-        {
-            UserArrowMessage = string.Empty;
-            IsUserArrowNotFound = false;
-            IsChoosingUserArrow = false;
-            Raise(nameof(SelectedArrowChoice));
-        }
+        public void DropUserArrow() => ArrowChooser.DropUserArrow();
 
         /// <summary>Gets or sets "No Limit": points are asked until Enter, Maximum greyed.</summary>
         public bool NoLimit
@@ -672,20 +630,18 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>
-        /// "User Arrow...": Select Custom Arrow Block asked, the block in use as the arrow chosen, else the user arrow kept, else
-        /// the first block; with no block in the drawing, its box empty and a line saying so.
-        /// </summary>
-        private void AskUserArrow()
+        /// <summary>OK of Select Custom Arrow Block: the block made the arrowhead, listed before "User Arrow..." where it is not in the list, and kept as the settings' user arrow.</summary>
+        private void KeepArrow(string name)
         {
-            UserArrowBlock =
-                Request.Blocks.Count == 0 ? string.Empty
-                : Request.Blocks.Contains(_arrow) ? _arrow
-                : Request.Blocks.Contains(_settings.UserArrow) ? _settings.UserArrow
-                : Request.Blocks[0];
-            UserArrowMessage = Request.Blocks.Count == 0 ? NoBlocks : string.Empty;
-            IsUserArrowNotFound = false;
-            IsChoosingUserArrow = true;
+            if (!_choices.Any(c => c.Name == name))
+            {
+                _choices.Insert(_choices.Count - 1, new LeaderArrowChoiceViewModel(name, PictureOf));
+                Raise(nameof(Arrows));
+            }
+
+            _settings.UserArrow = name;
+            _arrow = name;
+            Raise(nameof(Arrow));
             Raise(nameof(SelectedArrowChoice));
         }
 

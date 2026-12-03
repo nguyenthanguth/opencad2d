@@ -102,7 +102,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 {
                     DimFieldViewModel field = arrows.Single(f => f.Label == list);
                     Assert.Contains(field.Choices, c => c.Label == "TICK");
-                    Assert.All(field.Choices, c =>
+                    Assert.All(field.Choices.Where(c => !c.IsUserArrowEntry), c =>
                     {
                         Assert.NotNull(c.Picture);
                         Assert.Equal(22, c.Picture.PixelWidth);
@@ -136,7 +136,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 MLeaderFieldViewModel symbol = editor.FieldsOf("Leader Format").Single(f => f.Label == "Symbol");
 
                 Assert.Contains(symbol.Choices, c => c.Label == "Closed filled");
-                Assert.All(symbol.Choices, c =>
+                Assert.All(symbol.Choices.Where(c => !c.IsUserArrowEntry), c =>
                 {
                     Assert.NotNull(c.Picture);
                     Assert.Equal(22, c.Picture.PixelWidth);

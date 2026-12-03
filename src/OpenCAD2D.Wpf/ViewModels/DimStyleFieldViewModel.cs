@@ -49,16 +49,19 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the value it sets.</summary>
         public object Value { get; }
 
+        /// <summary>Gets whether this is "User Arrow..." at the end of an arrowhead list, which asks for a block rather than naming an arrowhead.</summary>
+        public bool IsUserArrowEntry => _draw != null && Label == UserArrowChooser.UserArrowEntry;
+
         /// <summary>
         /// Gets the picture of an arrowhead of the lists of arrowheads, 22 by 12 pixels, drawn the first time it is asked, as
         /// AutoCAD's lists show it: a leader of it pointing left, "Closed filled" a filled triangle; null for an item of any
-        /// other list, and where it cannot be drawn.
+        /// other list, and where it cannot be drawn; null for "User Arrow...", which draws nothing.
         /// </summary>
         public BitmapSource Picture
         {
             get
             {
-                if (!_drawn && _draw != null)
+                if (!_drawn && _draw != null && !IsUserArrowEntry)
                 {
                     _drawn = true;
                     _picture = _draw(Label);

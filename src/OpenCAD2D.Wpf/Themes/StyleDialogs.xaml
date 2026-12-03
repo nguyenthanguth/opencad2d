@@ -343,16 +343,30 @@
 
     <!--
     An item of a list of the style dialogs: its words, after the picture of an arrowhead in the lists of arrowheads, as
-    AutoCAD's lists show them; the words alone in any other list.
+    AutoCAD's lists show them; the words alone in any other list. "User Arrow...", last in the lists of arrowheads, has a
+    line above it and no picture.
     -->
     <DataTemplate x:Key="ArrowChoiceTemplate">
-        <StackPanel Orientation="Horizontal">
-            <Image x:Name="Picture" Source="{Binding Picture}" Width="22" Height="12" Margin="0,0,6,0" Stretch="None" />
-            <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
-        </StackPanel>
+        <Border x:Name="Entry" BorderBrush="{StaticResource GhBorder}">
+            <StackPanel Orientation="Horizontal">
+                <Image
+                    x:Name="Picture"
+                    Source="{Binding Picture}"
+                    Width="22"
+                    Height="12"
+                    Margin="0,0,6,0"
+                    Stretch="None"
+                />
+                <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
+            </StackPanel>
+        </Border>
         <DataTemplate.Triggers>
             <DataTrigger Binding="{Binding Picture}" Value="{x:Null}">
                 <Setter TargetName="Picture" Property="Visibility" Value="Collapsed" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsUserArrowEntry}" Value="True">
+                <Setter TargetName="Entry" Property="BorderThickness" Value="0,1,0,0" />
+                <Setter TargetName="Entry" Property="Padding" Value="0,2,0,0" />
             </DataTrigger>
         </DataTemplate.Triggers>
     </DataTemplate>
