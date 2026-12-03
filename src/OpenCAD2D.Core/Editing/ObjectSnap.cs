@@ -1912,7 +1912,7 @@ namespace OpenCAD2D
                 {
                     DisplayBox other = boxes[order[q]];
 
-                    if (other.MinY > box.MaxY || other.MaxY < box.MinY)
+                    if (!box.Intersects(other))
                     {
                         continue;
                     }
@@ -1990,11 +1990,11 @@ namespace OpenCAD2D
             }
 
             return new DisplayBox(
-                Math.Max(own.MinX, cursor.X - aperture) - slack,
-                Math.Max(own.MinY, cursor.Y - aperture) - slack,
-                Math.Min(own.MaxX, cursor.X + aperture) + slack,
-                Math.Min(own.MaxY, cursor.Y + aperture) + slack
-            );
+                Math.Max(own.MinX, cursor.X - aperture),
+                Math.Max(own.MinY, cursor.Y - aperture),
+                Math.Min(own.MaxX, cursor.X + aperture),
+                Math.Min(own.MaxY, cursor.Y + aperture)
+            ).Inflate(slack);
         }
 
         /// <summary>
