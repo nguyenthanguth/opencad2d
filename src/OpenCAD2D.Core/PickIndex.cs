@@ -589,6 +589,68 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Gets the items of several entities, by their place in <see cref="List"/>, strictly ascending and each once,
+        /// without allocating a separate array per handle.
+        /// </summary>
+        /// <param name="handles">The handles of the entities; null, empty, unknown and duplicate entries are ignored.</param>
+        /// <returns>The places, ascending and unique.</returns>
+        internal List<int> IndicesOfHandles(IEnumerable<string> handles)
+        {
+            var places = new List<int>();
+
+            if (handles == null)
+            {
+                return places;
+            }
+
+            RunsByHandle runs = _runs ?? (_runs = new RunsByHandle(_list));
+            Dictionary<string, List<int>> byHandle = runs.IsWhole ? null : ByHandle();
+            int seenHandles = 0;
+
+            foreach (string handle in handles)
+            {
+                if (string.IsNullOrEmpty(handle))
+                {
+                    continue;
+                }
+
+                seenHandles++;
+
+                if (byHandle == null)
+                {
+                    runs.AddPlacesOf(handle, places);
+                }
+                else if (byHandle.TryGetValue(handle, out List<int> group))
+                {
+                    places.AddRange(group);
+                }
+            }
+
+            if (seenHandles > 1 && places.Count > 1)
+            {
+                SortUnique(places);
+            }
+
+            return places;
+        }
+
+        private static void SortUnique(List<int> places)
+        {
+            places.Sort();
+            int kept = 0;
+
+            for (int k = 0; k < places.Count; k++)
+            {
+                if (kept == 0 || places[k] != places[kept - 1])
+                {
+                    places[kept++] = places[k];
+                }
+            }
+
+            places.RemoveRange(kept, places.Count - kept);
+        }
+
+        /// <summary>
         /// Gets the items whose box meets a box, by their place in <see cref="List"/>, in the order they are drawn, items with
         /// no handle among them: what the canvas draws of a view. A view of a tenth of a drawing of 100 000 items looks at
         /// about a tenth of them.
@@ -652,18 +714,7 @@ namespace OpenCAD2D
                     }
                 }
 
-                found.Sort();
-                int kept = 0;
-
-                for (int k = 0; k < found.Count; k++)
-                {
-                    if (kept == 0 || found[k] != found[kept - 1])
-                    {
-                        found[kept++] = found[k];
-                    }
-                }
-
-                found.RemoveRange(kept, found.Count - kept);
+                SortUnique(found);
                 return found;
             }
 
@@ -907,30 +958,28 @@ namespace OpenCAD2D
 
             public IReadOnlyList<int> PlacesOf(string handle)
             {
+                var places = new List<int>();
+                AddPlacesOf(handle, places);
+                return places;
+            }
+
+            public void AddPlacesOf(string handle, List<int> destination)
+            {
                 if (!_first.TryGetValue(handle, out int r))
                 {
-                    return Array.Empty<int>();
+                    return;
                 }
-
-                int count = 0;
 
                 for (int k = r; k >= 0; k = _next[k])
                 {
-                    count += _runs[k].Count;
-                }
+                    int start = _runs[k].Start;
+                    int end = start + _runs[k].Count;
 
-                var places = new int[count];
-                int at = 0;
-
-                for (int k = r; k >= 0; k = _next[k])
-                {
-                    for (int i = 0; i < _runs[k].Count; i++)
+                    for (int i = start; i < end; i++)
                     {
-                        places[at++] = _runs[k].Start + i;
+                        destination.Add(i);
                     }
                 }
-
-                return places;
             }
         }
     }

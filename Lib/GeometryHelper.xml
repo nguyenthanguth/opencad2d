@@ -66015,10 +66015,10 @@
             The boundary is a list of points in the clip coordinate system, the user coordinate system that was current when it was
             made: two points are a rectangle's opposite corners, three or more a polygon. <see cref="P:GeometryHelper.Dxf.DxfSpatialFilter.WorldToClip"/> carries a point
             of the world into that system, and <see cref="P:GeometryHelper.Dxf.DxfSpatialFilter.InverseBlockTransform"/> a point of the world into the block's own
-            coordinates, measured from its origin, as the reference stood when it was clipped. Both are kept with the boundary, and
-            the reference moved, turned or scaled afterwards leaves them as they are, so that the clip goes with the content: a
-            block 100 by 100 inserted at (1000, 500) and clipped to the rectangle (1020, 520) to (1100, 600) still shows its corner
-            20 by 20 in from its lower left, in whatever place it is moved to.
+            coordinates, as its entities have them (the block's origin included), as the reference stood when it was clipped. Both
+            are kept with the boundary, and the reference moved, turned or scaled afterwards leaves them as they are, so that the clip
+            goes with the content: a block 100 by 100 inserted at (1000, 500) and clipped to the rectangle (1020, 520) to (1100, 600)
+            still shows its corner 20 by 20 in from its lower left, in whatever place it is moved to.
             </para>
             <para>
             A clip turned inside out (XCLIP Invert) is kept as AutoCAD keeps it: a polygon that goes round the outside of the block
@@ -66064,8 +66064,8 @@
         </member>
         <member name="P:GeometryHelper.Dxf.DxfSpatialFilter.InverseBlockTransform">
             <summary>
-            Gets the 3 by 4 matrix, row by row, that carries a point of the world into the block's own coordinates measured from
-            its origin, as the reference stood when it was clipped (the first twelve groups 40).
+            Gets the 3 by 4 matrix, row by row, that carries a point of the world into the block's own coordinates, as its entities
+            have them (the block's origin included), as the reference stood when it was clipped (the first twelve groups 40).
             </summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfSpatialFilter.WorldToClip">
@@ -66076,7 +66076,7 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfSpatialFilter.GetRing">
             <summary>
-            Gets the boundary as a ring of points in the block's own coordinates measured from its origin: its points taken out of the clip
+            Gets the boundary as a ring of points in the block's own coordinates, as its entities have them: its points taken out of the clip
             coordinate system into the world and from there into the block, a rectangle's two corners made the four of a ring. Fewer
             than three points give none.
             </summary>
@@ -66084,7 +66084,7 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfSpatialFilter.ToBlock(GeometryHelper.Geometry.GeoPoint2)">
             <summary>
-            A point of the boundary in the block's own coordinates measured from its origin, its height kept: the chain of
+            A point of the boundary in the block's own coordinates, its height kept: the chain of
             <see cref="M:GeometryHelper.Dxf.DxfSpatialFilter.GetRing"/> for one point, which the presenter's grips on the boundary draw and drag by. The boundary of a
             clip made in a system tilted out of the block's plane stands at a height of its own in the block.
             </summary>
@@ -66100,13 +66100,13 @@
         <member name="M:GeometryHelper.Dxf.DxfSpatialFilter.GetSectionRing(System.Double)">
             <summary>
             The boundary cut by the plane of the block: where the lines through its points along the clip system's Z axis meet
-            the plane of the block at a given height (measured from the block's origin), as AutoCAD 2021 draws a block that its
+            the plane of the block at a given height (in the block's own coordinates), as AutoCAD 2021 draws a block that its
             tilted clip cuts (a grid of a block at height 0 under a boundary at height 25 to 50 over 30 degrees shows from where
             the prism meets its plane). It differs from <see cref="M:GeometryHelper.Dxf.DxfSpatialFilter.GetRing"/>, which lets each point fall straight on to the
             plane, only where the two planes are not parallel.
             </summary>
-            <param name="blockPlaneZ">The height of the plane of the block, from the block's origin.</param>
-            <returns>The ring in the block's coordinates measured from its origin, the last point not repeating the first; null where the
+            <param name="blockPlaneZ">The height of the plane of the block, in the block's own coordinates.</param>
+            <returns>The ring in the block's coordinates as its entities have them, the last point not repeating the first; null where the
             planes are parallel, or the clip's axis runs along the plane of the block, and <see cref="M:GeometryHelper.Dxf.DxfSpatialFilter.GetRing"/> is the ring.</returns>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfSpatialFilter.Linear(System.Double[])">
@@ -66151,12 +66151,11 @@
             external reference's base point brought to the insertion point.</param>
             <returns>The planes in the inner block's coordinates.</returns>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfSpatialFilter.GetSlab(GeometryHelper.Geometry.GeoPoint3)">
+        <member name="M:GeometryHelper.Dxf.DxfSpatialFilter.GetSlab">
             <summary>
             The clipping planes of the filter as a <see cref="T:GeometryHelper.Dxf.DxfSpatialFilter.Slab"/>, null where it has no front plane and no back plane or its
             matrices flatten space.
             </summary>
-            <param name="origin">The origin of the block, which its coordinates in the filter are measured from.</param>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfSpatialFilter.SetPoints(System.Collections.Generic.IReadOnlyList{GeometryHelper.Geometry.GeoPoint2})">
             <summary>Writes the points of the boundary, the rest of the filter as it is: how a vertex of the boundary is dragged.</summary>
@@ -80042,22 +80041,13 @@
             Gets the clip boundary as a ring of points in the coordinates of the block the reference places, those its entities
             have in the block, so that <see cref="P:GeometryHelper.Dxf.DxfBlockReference.BlockTransform"/> carries the ring to where the clip stands in the world: a block
             whose origin is (10, 20) clipped to the rectangle that, as the reference stands, covers its lower left corner 40 by 30
-            is the ring (10, 20), (50, 20), (50, 50), (10, 50), whatever the reference is moved, turned or scaled to afterwards. A
-            rectangle's two corners are given as the four of a ring. Null where the reference is not clipped; given whether the clip
-            is on (<see cref="P:GeometryHelper.Dxf.DxfSpatialFilter.IsEnabled"/>) or off. Of an external reference the ring is in the drawing's own
-            coordinates, base point and all, as AutoCAD 2021 keeps it: a boundary of a drawing whose base point is (70, 0, 0),
-            attached at (100, 0, 0), that stands at x 130 to 190 of the world is the ring x 100 to 160.
-            </summary>
-        </member>
-        <member name="P:GeometryHelper.Dxf.DxfBlockReference.ClipOrigin">
-            <summary>
-            The point the coordinates of the clip are measured from, in the block's own: the block's origin, where an ordinary
-            block is clipped (a block whose origin is (10, 20) inserted at (1000, 0) has the inverse of its placing, the shift by
-            -1000, in its filter). Of an external reference none: AutoCAD 2021 keeps the clip of one in the drawing's own
-            coordinates, base point and all (PNGOUT and entget of a drawing whose base point is (70, 0, 0) attached at (100, 0, 0)
-            and clipped to the rectangle (130, 10) to (190, 40) of the world: the inverse of its placing is a shift by -30, so
-            that the boundary is the drawing's 100 to 160), so that the boundary goes with the drawing's content when its base
-            point changes, and the origin the block records is the base point only for placing.
+            is the ring (10, 20), (50, 20), (50, 50), (10, 50), whatever the reference is moved, turned or scaled to afterwards, and
+            one whose origin is (1000, 500), inserted at (5000, 2000) and clipped to the world (5020, 2020) to (5080, 2080), is the
+            ring (1020, 520) to (1080, 580), as AutoCAD 2021 draws it. A rectangle's two corners are given as the four of a ring.
+            Null where the reference is not clipped; given whether the clip is on (<see cref="P:GeometryHelper.Dxf.DxfSpatialFilter.IsEnabled"/>) or
+            off. Of an external reference the ring is in the drawing's own coordinates, base point and all, as AutoCAD 2021 keeps
+            it: a boundary of a drawing whose base point is (70, 0, 0), attached at (100, 0, 0), that stands at x 130 to 190 of the
+            world is the ring x 100 to 160.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockReference.ClipPointInWorld(GeometryHelper.Dxf.DxfSpatialFilter,GeometryHelper.Geometry.GeoPoint2)">

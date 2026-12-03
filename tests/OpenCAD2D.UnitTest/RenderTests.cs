@@ -414,5 +414,97 @@ namespace OpenCAD2D.UnitTest
                 Assert.Equal(1, Count(bitmap, 0, 0, 199, 149, IsLit));
             }
         }
+
+        /// <summary>
+        /// A block TINY at the origin holding three circles of radius 1, at (700, 700), (550, 900) and (1500, 300), clipped by
+        /// the caller, seen from a view of 2 000 by 1 500 on 200 by 150 pixels: each circle is 0.2 pixel across.
+        /// </summary>
+        private static CadDocument ClippedTinyCircles(Action<DxfBlockReference> clip)
+        {
+            var database = new DxfDatabase("AC1027");
+            var block = new DxfBlockTableRecord { Name = "TINY" };
+            database.BlockTable.Add(block);
+
+            foreach (
+                GeoPoint2 at in new[] { new GeoPoint2(700, 700), new GeoPoint2(550, 900), new GeoPoint2(1500, 300) }
+            )
+            {
+                block.AppendEntity(new DxfCircle(new GeoPoint3(at.X, at.Y, 0), new GeoVector3(0, 0, 1), 1.0));
+            }
+
+            var insert = new DxfBlockReference(new GeoPoint3(0, 0, 0), block);
+            database.ModelSpace.AppendEntity(insert);
+            clip(insert);
+            return CadDocument.From(database, "tiny.dxf");
+        }
+
+        /// <summary>Whether a pixel within one of where a point of the drawing falls, in the view of <see cref="ClippedTinyCircles"/>, is lit.</summary>
+        private static bool LitAt(SKBitmap bitmap, double x, double y) =>
+            Count(bitmap, (int)(x / 10) - 1, 150 - (int)(y / 10) - 1, (int)(x / 10) + 1, 150 - (int)(y / 10) + 1, IsLit)
+            > 0;
+
+        [Fact]
+        public void ACircleTooSmallToSee_FarOutsideARectangleClip_LeavesNoDot()
+        {
+            // The rectangle (500, 500) to (1000, 1000): the circle at (700, 700) is in it and the one at (1500, 300) far out.
+            CadDocument document = ClippedTinyCircles(insert =>
+                insert.ClipTo(new[] { new GeoPoint2(500, 500), new GeoPoint2(1000, 1000) }, GeoTransform3.Identity)
+            );
+            var view = new CadView(200, 150);
+            view.ZoomTo(new DisplayBox(0, 0, 2000, 1500), 0.0);
+
+            using (SKBitmap bitmap = Render("tiny-clip-rectangle", document, document.ModelSpace, view))
+            {
+                Assert.True(LitAt(bitmap, 700, 700));
+                Assert.False(LitAt(bitmap, 1500, 300));
+            }
+        }
+
+        [Fact]
+        public void ACircleTooSmallToSee_InTheBoxOfAPolygonClipButOutsideIt_LeavesNoDot()
+        {
+            // The triangle (500, 500), (1100, 500), (800, 1000): (700, 700) is in it; (550, 900) is in its box and left of its
+            // left edge, which stands at x 740 at that height.
+            CadDocument document = ClippedTinyCircles(insert =>
+                insert.ClipTo(
+                    new[] { new GeoPoint2(500, 500), new GeoPoint2(1100, 500), new GeoPoint2(800, 1000) },
+                    GeoTransform3.Identity
+                )
+            );
+            var view = new CadView(200, 150);
+            view.ZoomTo(new DisplayBox(0, 0, 2000, 1500), 0.0);
+
+            using (SKBitmap bitmap = Render("tiny-clip-polygon", document, document.ModelSpace, view))
+            {
+                Assert.True(LitAt(bitmap, 700, 700));
+                Assert.False(LitAt(bitmap, 550, 900));
+                Assert.False(LitAt(bitmap, 1500, 300));
+            }
+        }
+
+        [Fact]
+        public void ACircleTooSmallToSee_InsideAnInvertedClip_LeavesNoDot_AndOneOutsideKeepsIt()
+        {
+            // The rectangle (500, 500) to (1000, 1000) turned inside out: what is in it is hidden, the rest of the block shown.
+            CadDocument document = ClippedTinyCircles(insert =>
+                insert.ClipTo(
+                    CadXClips.Inverted(
+                        new[] { new GeoPoint2(500, 500), new GeoPoint2(1000, 1000) },
+                        new GeoPoint2(0, 0),
+                        new GeoPoint2(2000, 1500)
+                    ),
+                    GeoTransform3.Identity
+                )
+            );
+            var view = new CadView(200, 150);
+            view.ZoomTo(new DisplayBox(0, 0, 2000, 1500), 0.0);
+
+            using (SKBitmap bitmap = Render("tiny-clip-inverted", document, document.ModelSpace, view))
+            {
+                Assert.False(LitAt(bitmap, 700, 700));
+                Assert.False(LitAt(bitmap, 550, 900));
+                Assert.True(LitAt(bitmap, 1500, 300));
+            }
+        }
     }
 }

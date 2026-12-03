@@ -23,20 +23,24 @@ namespace OpenCAD2D
             "Associativity",
         };
 
-        private static readonly string[] OverkillIgnoreKeywords =
+        private static readonly KeyValuePair<string, CadOverkillIgnore>[] OverkillIgnoreChoices =
         {
-            "None",
-            "All",
-            "Color",
-            "LAyer",
-            "Ltype",
-            "ltScale",
-            "LWeight",
-            "Thickness",
-            "TRansparency",
-            "plotSTyle",
-            "Material",
+            new KeyValuePair<string, CadOverkillIgnore>("None", CadOverkillIgnore.None),
+            new KeyValuePair<string, CadOverkillIgnore>("All", CadOverkillIgnore.All),
+            new KeyValuePair<string, CadOverkillIgnore>("Color", CadOverkillIgnore.Color),
+            new KeyValuePair<string, CadOverkillIgnore>("LAyer", CadOverkillIgnore.Layer),
+            new KeyValuePair<string, CadOverkillIgnore>("Ltype", CadOverkillIgnore.Linetype),
+            new KeyValuePair<string, CadOverkillIgnore>("ltScale", CadOverkillIgnore.LinetypeScale),
+            new KeyValuePair<string, CadOverkillIgnore>("LWeight", CadOverkillIgnore.Lineweight),
+            new KeyValuePair<string, CadOverkillIgnore>("Thickness", CadOverkillIgnore.Thickness),
+            new KeyValuePair<string, CadOverkillIgnore>("TRansparency", CadOverkillIgnore.Transparency),
+            new KeyValuePair<string, CadOverkillIgnore>("plotSTyle", CadOverkillIgnore.PlotStyle),
+            new KeyValuePair<string, CadOverkillIgnore>("Material", CadOverkillIgnore.Material),
         };
+
+        private static readonly string[] OverkillIgnoreKeywords = Array.ConvertAll(OverkillIgnoreChoices, choice =>
+            choice.Key
+        );
 
         private static IEnumerable<CadPrompt> OverkillDialog(CadCommandContext c)
         {
@@ -111,21 +115,14 @@ namespace OpenCAD2D
                         CadOverkillSettings.IgnoreWords(settings.Ignore)
                     );
 
-                    if (c.Input.Is("None"))
+                    if (c.Input.Kind == CadInputKind.Keyword)
                     {
-                        settings.Ignore = CadOverkillIgnore.None;
-                    }
-                    else if (c.Input.Is("All"))
-                    {
-                        settings.Ignore = CadOverkillIgnore.All;
-                    }
-                    else if (c.Input.Kind == CadInputKind.Keyword)
-                    {
-                        foreach (CadOverkillIgnore one in CadOverkillSettings.Each)
+                        foreach (KeyValuePair<string, CadOverkillIgnore> choice in OverkillIgnoreChoices)
                         {
-                            if (c.Input.Is(one.ToString()))
+                            if (c.Input.Is(choice.Key))
                             {
-                                settings.Ignore = one;
+                                settings.Ignore = choice.Value;
+                                break;
                             }
                         }
                     }

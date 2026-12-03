@@ -90,24 +90,9 @@ namespace OpenCAD2D
             }
 
             List<KeyValuePair<CadPart, GeoPoint2>> parts = CadConstraintShapes.PartsOf(shape, segment);
-            KeyValuePair<CadPart, GeoPoint2> best = parts[0];
-
-            if (at.HasValue)
-            {
-                double least = double.MaxValue;
-
-                foreach (KeyValuePair<CadPart, GeoPoint2> part in parts)
-                {
-                    double d = (part.Value - at.Value).Length;
-
-                    if (d < least)
-                    {
-                        least = d;
-                        best = part;
-                    }
-                }
-            }
-
+            KeyValuePair<CadPart, GeoPoint2> best = at.HasValue
+                ? CadConstraintShapes.NearestPart(parts, at.Value)
+                : parts[0];
             reference = new CadRef(entity.Handle, segment, best.Key);
             return true;
         }

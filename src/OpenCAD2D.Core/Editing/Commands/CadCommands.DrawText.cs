@@ -117,7 +117,9 @@ namespace OpenCAD2D
                         + (record != null && record.Annotative == DxfAnnotativeStates.True ? "Yes" : "No")
                         + "  Justify:  Left"
                 );
-                yield return CadPrompt.ForPoint("Specify start point of text", null, new[] { "Justify", "Style" });
+                yield return CadPrompt
+                    .ForPoint("Specify start point of text", null, new[] { "Justify", "Style" })
+                    .Hiding(DTextJustifications);
 
                 if (c.Input.Is("Style"))
                 {
@@ -142,10 +144,15 @@ namespace OpenCAD2D
                     break;
                 }
 
-                if (c.Input.Is("Justify"))
+                if (c.Input.Is("Justify") || c.Input.Kind == CadInputKind.Keyword)
                 {
-                    yield return CadPrompt.ForKeyword("Enter an option", DTextJustifications);
-                    justify = Array.IndexOf(DTextJustifications, c.Input.Text);
+                    if (c.Input.Is("Justify"))
+                    {
+                        yield return CadPrompt.ForKeyword("Enter an option", DTextJustifications);
+                    }
+
+                    justify =
+                        c.Input.Kind == CadInputKind.Keyword ? Array.IndexOf(DTextJustifications, c.Input.Text) : -1;
 
                     if (justify < 0)
                     {
@@ -206,32 +213,29 @@ namespace OpenCAD2D
                     double turned = twoPoints
                         ? Math.Atan2(second.Y - at.Y, second.X - at.X)
                         : c.Session.Ucs.AngleToWorld(c.Remembered("text.rotation", 0.0));
-                    yield return CadPrompt
-                        .ForDistance("Specify height", at, null, Length(height))
-                        .Previewing(
-                            CadPreview.MakingOne(
-                                c,
-                                input =>
-                                    TextBox(
-                                        c,
-                                        start,
-                                        input.Number,
-                                        turned,
-                                        TextPoints[justify],
-                                        (second - start).Length
-                                    ),
-                                true
-                            )
-                        );
+                    do
+                    {
+                        yield return CadPrompt
+                            .ForDistance("Specify height", at, null, Length(height))
+                            .Previewing(
+                                CadPreview.MakingOne(
+                                    c,
+                                    input =>
+                                        TextBox(
+                                            c,
+                                            start,
+                                            input.Number,
+                                            turned,
+                                            TextPoints[justify],
+                                            (second - start).Length
+                                        ),
+                                    true
+                                )
+                            );
+                    } while (NotPositive(c));
 
                     if (c.Input.Kind == CadInputKind.Number)
                     {
-                        if (c.Input.Number <= 0.0)
-                        {
-                            c.Write("Value must be positive and nonzero.");
-                            yield break;
-                        }
-
                         height = c.Input.Number;
                     }
                 }

@@ -160,16 +160,16 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Base point"))
                 {
-                    yield return CadPrompt.ForPoint(
-                        "Specify base point or",
-                        null,
-                        new[] { "Key point" },
-                        "end of path curve"
-                    );
+                    var picked = new Ref<GeoPoint2?>();
 
-                    if (c.Input.IsPoint)
+                    foreach (CadPrompt prompt in AskArrayBasePoint(c, "end of path curve", picked))
                     {
-                        array.Base = P3(c.Input.Point);
+                        yield return prompt;
+                    }
+
+                    if (picked.Value.HasValue)
+                    {
+                        array.Base = P3(picked.Value.Value);
                     }
 
                     continue;
@@ -178,7 +178,7 @@ namespace OpenCAD2D
                 if (c.Input.Is("Tangent direction"))
                 {
                     yield return CadPrompt.ForPoint(
-                        "Specify first point of tangent direction vector or",
+                        "Specify first point of tangent direction vector",
                         null,
                         new[] { "Normal" }
                     );
@@ -216,31 +216,69 @@ namespace OpenCAD2D
                         continue;
                     }
 
+                    string spacingDefault = Length(array.Spacing);
                     yield return CadPrompt.ForDistance(
                         "Specify the distance between items along path",
                         null,
                         new[] { "Expression" },
-                        Length(array.Spacing)
+                        spacingDefault
                     );
 
-                    if (c.Input.Kind == CadInputKind.Number && c.Input.Number > c.Session.Tolerance.EqualPoint)
+                    if (c.Input.Is("Expression"))
+                    {
+                        foreach (
+                            CadPrompt prompt in AskArrayExpression(
+                                c,
+                                spacingDefault,
+                                v =>
+                                    !(v > c.Session.Tolerance.EqualPoint)
+                                        ? "Value must be positive and nonzero."
+                                        : null,
+                                distance
+                            )
+                        )
+                        {
+                            yield return prompt;
+                        }
+
+                        if (distance.Value.HasValue)
+                        {
+                            array.Spacing = distance.Value.Value;
+                        }
+                    }
+                    else if (c.Input.Kind == CadInputKind.Number && c.Input.Number > c.Session.Tolerance.EqualPoint)
                     {
                         array.Spacing = c.Input.Number;
                     }
 
                     int most = array.MaxItems(array.Spacing);
-                    c.Write("Maximum items = " + most.ToString(CultureInfo.InvariantCulture));
+                    string mostText = most.ToString(CultureInfo.InvariantCulture);
+                    c.Write("Maximum items = " + mostText);
                     yield return CadPrompt
-                        .ForInteger(
-                            "Specify number of items",
-                            new[] { "Fill entire path", "Expression" },
-                            most.ToString(CultureInfo.InvariantCulture)
-                        )
+                        .ForInteger("Specify number of items", new[] { "Fill entire path", "Expression" }, mostText)
                         .Refusing("Requires a positive nonzero integer or option keyword.");
-                    array.Items =
-                        c.Input.Kind == CadInputKind.Number && c.Input.Number >= 1.0
-                            ? (int)Math.Min(c.Input.Number, most)
+
+                    if (c.Input.Is("Expression"))
+                    {
+                        foreach (
+                            CadPrompt prompt in AskArrayExpression(c, mostText, v => ValidateArrayCount(c, v), distance)
+                        )
+                        {
+                            yield return prompt;
+                        }
+
+                        array.Items = distance.Value.HasValue
+                            ? (int)Math.Min(Math.Round(distance.Value.Value), most)
                             : most;
+                    }
+                    else
+                    {
+                        array.Items =
+                            c.Input.Kind == CadInputKind.Number && c.Input.Number >= 1.0
+                                ? (int)Math.Min(c.Input.Number, most)
+                                : most;
+                    }
+
                     continue;
                 }
 
@@ -268,13 +306,13 @@ namespace OpenCAD2D
                     }
 
                     array.RowSpacing = distance.Value ?? array.RowSpacing;
-                    yield return CadPrompt.ForDistance(
-                        "Specify the incrementing elevation between rows",
-                        null,
-                        new[] { "Expression" },
-                        Length(array.Elevation)
-                    );
-                    array.Elevation = c.Input.Kind == CadInputKind.Number ? c.Input.Number : array.Elevation;
+
+                    foreach (CadPrompt prompt in AskArrayElevation(c, array.Elevation, distance, false))
+                    {
+                        yield return prompt;
+                    }
+
+                    array.Elevation = distance.Value ?? array.Elevation;
                     continue;
                 }
 
