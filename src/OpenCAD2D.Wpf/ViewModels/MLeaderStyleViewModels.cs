@@ -52,13 +52,13 @@ namespace OpenCAD2D.Wpf
         /// <summary>
         /// Gets the picture of an arrowhead of the Symbol list, 22 by 12 pixels, drawn the first time it is asked, as AutoCAD's
         /// list shows it: a leader of it pointing left, "Closed filled" a filled triangle; null for an item of any other list,
-        /// and where it cannot be drawn.
+        /// and where it cannot be drawn; null for "User Arrow...", which draws nothing.
         /// </summary>
         public BitmapSource Picture
         {
             get
             {
-                if (!_drawn && _draw != null)
+                if (!_drawn && _draw != null && !IsUserArrowEntry)
                 {
                     _drawn = true;
                     _picture = _draw(Label);
@@ -73,6 +73,9 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the value it sets.</summary>
         public object Value { get; }
+
+        /// <summary>Gets whether this is "User Arrow..." at the end of the Symbol list, which asks for a block rather than naming an arrowhead.</summary>
+        public bool IsUserArrowEntry => _draw != null && Label == UserArrowChooser.UserArrowEntry;
 
         /// <summary>Gets whether it can be chosen; false for an item shown greyed.</summary>
         public bool IsEnabled { get; }
@@ -770,6 +773,7 @@ namespace OpenCAD2D.Wpf
         private string _refused = string.Empty;
         private ImageSource _preview;
         private DxfDatabase _copy;
+        private readonly List<string> _chosen = new List<string>();
         private StylePreviewViewModel _previewModel;
         private MLeaderFieldViewModel _hovered;
         private MLeaderFieldViewModel _focused;
@@ -808,6 +812,19 @@ namespace OpenCAD2D.Wpf
             StyleName = adding ? name : style.Name;
             _settings = style == null ? new CadMLeaderStyleSettings() : CadMLeaderStyleSettings.Of(style);
             Original = _settings.Clone();
+            ArrowChooser = new UserArrowChooser(
+                CadBlocks.Named(document.Database).Select(b => b.Name).ToList(),
+                string.Empty
+            );
+
+            // Once Select Custom Arrow Block closes, the Symbol list shows the arrowhead in use again.
+            ArrowChooser.PropertyChanged += (sender, e) =>
+            {
+                if (e.PropertyName == nameof(UserArrowChooser.IsChoosingUserArrow))
+                {
+                    Changed();
+                }
+            };
             _uses = adding ? 0 : CadMLeaderStyleEditor.Uses(document.Database, StyleName).Count;
             _extendable = string.CompareOrdinal(document.Database.Version ?? string.Empty, "AC1027") >= 0;
             OkCommand = new DelegateCommand(_ => Ok());
@@ -829,6 +846,9 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets or sets what shows the Text Style dialog, as the "…" beside Text style does. Set by the window.</summary>
         public Action ShowTextStyles { get; set; }
+
+        /// <summary>Gets the Select Custom Arrow Block that "User Arrow..." of the Symbol list opens, which <see cref="SelectArrowBlockWindow"/> shows.</summary>
+        public UserArrowChooser ArrowChooser { get; }
 
         /// <summary>Gets the style's name.</summary>
         public string StyleName { get; }
@@ -1271,12 +1291,56 @@ namespace OpenCAD2D.Wpf
         {
             var names = CadArrowheads.Names.ToList();
 
-            if (!names.Contains(_settings.Arrowhead, StringComparer.OrdinalIgnoreCase))
+            foreach (string own in new[] { _settings.Arrowhead }.Concat(_chosen))
             {
-                names.Add(_settings.Arrowhead);
+                if (!names.Contains(own, StringComparer.OrdinalIgnoreCase))
+                {
+                    names.Add(own);
+                }
             }
 
-            return names.Select(n => new MLeaderChoice(n, n, true, ArrowPicture)).ToList();
+            List<MLeaderChoice> choices = names.Select(n => new MLeaderChoice(n, n, true, ArrowPicture)).ToList();
+            choices.Add(
+                new MLeaderChoice(UserArrowChooser.UserArrowEntry, UserArrowChooser.UserArrowEntry, true, ArrowPicture)
+            );
+            return choices;
+        }
+
+        /// <summary>
+        /// What the Symbol list sets: "User Arrow..." asks for a block of the drawing (<see cref="KeepArrow"/> sets it once one is
+        /// kept) and leaves the arrowhead as it is; any other item is the arrowhead.
+        /// </summary>
+        private void SetArrowhead(object value)
+        {
+            if (value is string entry && entry == UserArrowChooser.UserArrowEntry)
+            {
+                ArrowChooser.Ask(_settings.Arrowhead, KeepArrow);
+            }
+            else
+            {
+                _settings.Arrowhead = (string)value;
+            }
+        }
+
+        /// <summary>OK of Select Custom Arrow Block: the block set as the arrowhead, and listed in the Symbol list before "User Arrow...".</summary>
+        private void KeepArrow(string name)
+        {
+            if (!_chosen.Contains(name, StringComparer.OrdinalIgnoreCase))
+            {
+                _chosen.Add(name);
+            }
+
+            _settings.Arrowhead = name;
+            IReadOnlyList<MLeaderChoice> arrows = Arrows();
+
+            foreach (
+                MLeaderFieldViewModel field in _tabs
+                    .Values.SelectMany(f => f)
+                    .Where(f => f.Choices.Any(c => c.IsUserArrowEntry))
+            )
+            {
+                field.SetChoices(arrows);
+            }
         }
 
         /// <summary>The picture of an entry of the Symbol list, as AutoCAD's list shows it; a user arrow from a copy of the drawing.</summary>
@@ -1437,7 +1501,7 @@ namespace OpenCAD2D.Wpf
                     Weights()
                 ),
                 Header("Arrowhead"),
-                Field(MLeaderFieldKind.Choice, "Symbol", () => s.Arrowhead, v => s.Arrowhead = (string)v, Arrows()),
+                Field(MLeaderFieldKind.Choice, "Symbol", () => s.Arrowhead, SetArrowhead, Arrows()),
                 Field(MLeaderFieldKind.Number, "Size", () => s.ArrowSize, v => s.ArrowSize = (double)v),
                 Header("Leader break"),
                 Field(MLeaderFieldKind.Number, "Break size", () => s.BreakSize, v => s.BreakSize = (double)v),

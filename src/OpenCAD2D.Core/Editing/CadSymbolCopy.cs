@@ -111,6 +111,32 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Copies a block's entities into a block of the same name and origin in the target, as a sample drawing of its own needs
+        /// the block it draws: nothing it draws by (layers, linetypes, styles, nested blocks) comes with it, and the source is
+        /// left as it is, so it may be the drawing being edited.
+        /// </summary>
+        /// <returns>True where it was copied; false where the target has a block of the name or the source has none.</returns>
+        internal static bool BlockDefinition(DxfDatabase target, DxfDatabase source, string name)
+        {
+            if (
+                source == null
+                || string.IsNullOrEmpty(name)
+                || target.BlockTable.Has(name)
+                || !source.BlockTable.Has(name)
+                || source.BlockTable[name].IsLayout
+            )
+            {
+                return false;
+            }
+
+            DxfBlockTableRecord from = source.BlockTable[name];
+            var copy = new DxfBlockTableRecord { Name = from.Name, Origin = from.Origin };
+            target.BlockTable.Add(copy);
+            source.WblockCloneObjects(new List<DxfEntity>(from), copy);
+            return true;
+        }
+
+        /// <summary>
         /// Copies a block's definition with what it draws by (its layers, linetypes, styles and the blocks it places), as an
         /// INSERT of it copied between the drawings would bring them, the INSERT itself left out. The source takes a copy of
         /// the INSERT in its model space to carry the block over, which is why it is a drawing the caller owns.

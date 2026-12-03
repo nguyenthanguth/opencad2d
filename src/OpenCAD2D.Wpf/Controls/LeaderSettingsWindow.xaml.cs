@@ -1,9 +1,7 @@
 using System;
-using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Threading;
 
 namespace OpenCAD2D.Wpf
 {
@@ -22,8 +20,7 @@ namespace OpenCAD2D.Wpf
             Model = model ?? throw new ArgumentNullException(nameof(model));
             InitializeComponent();
             DataContext = model;
-            model.PropertyChanged += OnModelChanged;
-            Closed += (sender, e) => model.PropertyChanged -= OnModelChanged;
+            SelectArrowBlockWindow.ShowWhenAsked(this, Root, model.ArrowChooser);
         }
 
         /// <summary>Gets the view model.</summary>
@@ -40,31 +37,6 @@ namespace OpenCAD2D.Wpf
         {
             new LeaderSettingsWindow(model) { Owner = owner }.ShowDialog();
             return true;
-        }
-
-        /// <summary>User Arrow... picked: Select Custom Arrow Block shown once the list has closed, the dialog dimmed and blocked under it.</summary>
-        private void OnModelChanged(object sender, PropertyChangedEventArgs e)
-        {
-            if (e.PropertyName != nameof(LeaderSettingsViewModel.IsChoosingUserArrow) || !Model.IsChoosingUserArrow)
-            {
-                return;
-            }
-
-            Dispatcher.BeginInvoke(
-                DispatcherPriority.Input,
-                new Action(() =>
-                {
-                    if (!Model.IsChoosingUserArrow || !IsVisible)
-                    {
-                        return;
-                    }
-
-                    using (DialogDim.Over(Root))
-                    {
-                        SelectArrowBlockWindow.Show(this, Model);
-                    }
-                })
-            );
         }
 
         private void OnHeaderDown(object sender, MouseButtonEventArgs e)

@@ -21,6 +21,7 @@ namespace OpenCAD2D.Wpf
             StyleFieldLinks.Attach<DimFieldViewModel>(TabBody, model.SetHovered, model.SetFocused, f =>
                 f.Kind != DimFieldKind.Header
             );
+            SelectArrowBlockWindow.ShowWhenAsked(this, Root, model.ArrowChooser);
             model.FocusRequested += (s, field) => StyleFieldLinks.FocusField(TabBody, field);
             model.CloseRequested += (s, ok) =>
             {

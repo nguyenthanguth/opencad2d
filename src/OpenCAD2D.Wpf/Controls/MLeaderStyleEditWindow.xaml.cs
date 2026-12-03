@@ -21,6 +21,7 @@ namespace OpenCAD2D.Wpf
             StyleFieldLinks.Attach<MLeaderFieldViewModel>(FieldsList, model.SetHovered, model.SetFocused, f =>
                 f.Kind != MLeaderFieldKind.Header
             );
+            SelectArrowBlockWindow.ShowWhenAsked(this, Root, model.ArrowChooser);
             model.FocusRequested += (s, field) => StyleFieldLinks.Focus(FieldsList, field);
             model.CloseRequested += (s, ok) =>
             {

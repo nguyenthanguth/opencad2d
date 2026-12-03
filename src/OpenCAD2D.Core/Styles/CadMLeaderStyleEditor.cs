@@ -1069,14 +1069,17 @@ namespace OpenCAD2D
                     && source.BlockTable.Has(shown.BlockName)
                 )
                 {
-                    DxfBlockTableRecord from = source.BlockTable[shown.BlockName];
-                    var copy = new DxfBlockTableRecord { Name = from.Name, Origin = from.Origin };
-                    database.BlockTable.Add(copy);
-                    source.WblockCloneObjects(new List<DxfEntity>(from), copy);
+                    CadSymbolCopy.BlockDefinition(database, source, shown.BlockName);
                 }
                 else
                 {
                     shown.BlockName = string.Empty;
+                }
+
+                // A user arrow, a block of the drawing edited, copied in to be drawn at the arrow.
+                if (CadArrowheads.BlockOf(shown.Arrowhead) == null)
+                {
+                    CadSymbolCopy.BlockDefinition(database, source, shown.Arrowhead);
                 }
 
                 Write(database, style, shown);

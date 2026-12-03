@@ -2381,7 +2381,11 @@ landing gap of 2. Modify writes the Leader Format, Leader Structure and Content 
 gives every multileader of the style its values, those it has of its own kept: a style's text made 2.5 high leaves a
 multileader whose words were set 6 high at 6. The Symbol list of Leader Format shows each arrowhead with its picture, as
 AutoCAD's list shows it and as the First, Second and Leader lists of the Dimension Style dialog show theirs, a user arrow
-drawn from its block. MLEADER asks `Specify leader arrowhead location or [leader Landing first/Content first/Options]
+drawn from its block. Each of those lists ends with `User Arrow...`, under a line, which opens the same Select Custom Arrow Block as
+Leader Settings does (below), the dialog dimmed under it: OK makes the block named the arrow of the list (of First, DIMBLK,
+DIMBLK1 and DIMBLK2; of Second, DIMBLK2; of Leader, DIMLDRBLK; in the multileader style, its arrow block), lists it above
+`User Arrow...` and the sample shows it, drawn as an INSERT of the block at the tip of each arrow, as big as the arrow size and
+turned to point the way; Cancel leaves the arrow as it was. The name is saved with the drawing. MLEADER asks `Specify leader arrowhead location or [leader Landing first/Content first/Options]
 <Options>:` as AutoCAD 2021 does; a point starts the leader arrowhead first, and a keyword (or Enter, which takes Options)
 says that the other orders and the options are not offered yet and ends the command. MLEADER draws in the current style (CMLEADERSTYLE, else Standard): a
 multileader of a style of words and arrows 4 high has words and arrows 4 high. The second point is where the leader lands, as in

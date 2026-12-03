@@ -2838,7 +2838,8 @@ namespace OpenCAD2D
         /// <summary>
         /// The arrowhead of one end as the style draws it (DIMBLK, or DIMBLK1 and DIMBLK2 where DIMSAH parts them): its shape
         /// drawn into the picture (<see cref="CadArrowheads"/>), as AutoCAD's block of it would draw; closed filled where the
-        /// style names none, or a block of its own the presenter does not draw.
+        /// style names none; a user arrow, a block of the drawing, as an INSERT of it at the tip, scaled by the size and turned to
+        /// point the way, as AutoCAD 2021 draws it.
         /// </summary>
         private static void AddArrow(
             List<DxfEntity> picture,
@@ -2851,6 +2852,18 @@ namespace OpenCAD2D
         {
             string name = ArrowOf(style, which);
             CadStylePart end = which == DxfDimArrowFlag.FirstArrow ? CadStylePart.Arrow1 : CadStylePart.Arrow2;
+            DxfBlockTableRecord user = UserArrowOf(style, which);
+
+            if (user != null)
+            {
+                var insert = new DxfBlockReference(P3(tip), user)
+                {
+                    ScaleFactors = new GeoVector3(size, size, size),
+                    Rotation = Math.Atan2(way.Y, way.X),
+                };
+                picture.Add(Tag(Lined(Picture(insert), style.Dimclrd, style.Dimlwd), end));
+                return;
+            }
 
             if (name.Length == 0)
             {
@@ -2861,6 +2874,20 @@ namespace OpenCAD2D
             foreach (DxfEntity part in CadArrowheads.Shape(name, tip, way, size))
             {
                 picture.Add(Tag(Lined(part, style.Dimclrd, style.Dimlwd), end));
+            }
+        }
+
+        /// <summary>The block of an arrowhead of a style that is a user arrow, a block of the drawing; null for one of AutoCAD's, for closed filled and for one that cannot be read.</summary>
+        private static DxfBlockTableRecord UserArrowOf(DxfDimStyleTableRecord style, DxfDimArrowFlag which)
+        {
+            try
+            {
+                DxfBlockTableRecord block = style.GetArrow(which);
+                return CadArrowheads.IsUser(block) ? block : null;
+            }
+            catch (Exception)
+            {
+                return null;
             }
         }
 

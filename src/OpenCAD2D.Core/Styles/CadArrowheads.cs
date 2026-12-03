@@ -20,8 +20,8 @@ namespace OpenCAD2D
     /// by its size.
     /// </para>
     /// <para>
-    /// A style that names a block of another name (a user arrow) is listed under that name and drawn closed filled in a
-    /// dimension's picture.
+    /// A style that names a block of another name (a user arrow) is listed under that name, and a dimension's picture draws an
+    /// INSERT of the block at the tip, scaled by the arrow size and turned to point the way, as AutoCAD 2021 does.
     /// </para>
     /// </remarks>
     public static class CadArrowheads
@@ -84,6 +84,12 @@ namespace OpenCAD2D
 
             return name;
         }
+
+        /// <summary>Whether a block is a user arrow, one of the drawing's own blocks and not one of AutoCAD's arrowheads (<c>_Dot</c>, <c>_ArchTick</c>).</summary>
+        internal static bool IsUser(DxfBlockTableRecord block) =>
+            block != null
+            && !string.IsNullOrEmpty(block.Name)
+            && string.Equals(NameOf(block), block.Name, StringComparison.Ordinal);
 
         /// <summary>
         /// The name AutoCAD 2021's LIST gives the arrowhead a dimension's override names: the name of its own block without the
