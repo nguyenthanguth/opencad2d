@@ -172,5 +172,72 @@ namespace OpenCAD2D.Wpf.UnitTest
             thread.Join();
             Assert.Null(failure);
         }
+
+        /// <summary>
+        /// Times grouping 50 000 TrueType letter rings stacked in a single vertical column (sharing the same X span, as a tall
+        /// schedule or table does): with spatial overlap lookup through <see cref="CadRTree"/> and union-find, grouping stays
+        /// near-linear (under 500 ms) rather than quadratic (~3 000 ms under an X-axis sweep).
+        /// </summary>
+        [Fact]
+        [Trait("Category", "Timing")]
+        public void AColumnOfFiftyThousandLetterRings_IsGroupedInUnderFiveHundredMilliseconds()
+        {
+            const int count = 50000;
+            var paths = new double[count][];
+            var colours = new int[count];
+            var rings = new bool[count];
+
+            // 25 000 outer-and-hole letter pairs stacked vertically along x = [0, 100]: every ring shares the same X span,
+            // each pair overlaps (outer encloses hole), and distinct rows are separated in Y.
+            for (int row = 0; row < count / 2; row++)
+            {
+                double y0 = row * 20.0;
+                int outer = 2 * row;
+                int hole = outer + 1;
+                paths[outer] = new[] { 0.0, y0, 100.0, y0, 100.0, y0 + 12.0, 0.0, y0 + 12.0, 0.0, y0 };
+                paths[hole] = new[]
+                {
+                    20.0,
+                    y0 + 2.0,
+                    80.0,
+                    y0 + 2.0,
+                    80.0,
+                    y0 + 10.0,
+                    20.0,
+                    y0 + 10.0,
+                    20.0,
+                    y0 + 2.0,
+                };
+                colours[outer] = 0xFFFFFF;
+                colours[hole] = 0xFFFFFF;
+                rings[outer] = true;
+                rings[hole] = true;
+            }
+
+            var view = new CadView(Width, Height);
+            double best = double.MaxValue;
+            int groups = 0;
+
+            for (int round = 0; round < 3; round++)
+            {
+                var watch = Stopwatch.StartNew();
+                groups = CadCanvas.BuildGhostGroupCount(view, paths, colours, rings);
+                best = Math.Min(best, watch.Elapsed.TotalMilliseconds);
+            }
+
+            _output.WriteLine(
+                string.Format(
+                    CultureInfo.InvariantCulture,
+                    "50 000 column rings -> {0} groups in {1:F1} ms (best of 3)",
+                    groups,
+                    best
+                )
+            );
+            Assert.True(groups > 1, "Expected multiple spatial groups, got " + groups);
+            Assert.True(
+                best < 500.0,
+                "Grouping 50 000 column rings took " + best.ToString("F1", CultureInfo.InvariantCulture) + " ms."
+            );
+        }
     }
 }

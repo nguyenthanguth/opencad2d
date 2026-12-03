@@ -150,19 +150,29 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// The entries in the order of the Sort-Tile-Recursive rule: by the X of their centres, cut into slices of whole nodes,
-        /// each slice by the Y of their centres; a tie ends at the entry's own number.
+        /// Gets the indices <c>0 .. count - 1</c> ordered by the Sort-Tile-Recursive rule for groups of up to
+        /// <paramref name="groupSize"/> boxes: by the X of their centres into slices of whole groups, each slice by the Y of
+        /// their centres; a tie ends at the entry's own number so the order is deterministic on every run.
         /// </summary>
-        private static void Sort(double[] box, int[] id, int count, out double[] sortedBox, out int[] sortedId)
+        /// <param name="boxes">The boxes as four numbers each: least X, least Y, greatest X, greatest Y.</param>
+        /// <param name="count">How many boxes.</param>
+        /// <param name="groupSize">How many boxes belong to one spatial group (defaults to <see cref="Fanout"/>).</param>
+        internal static int[] PackOrder(double[] boxes, int count, int groupSize = Fanout)
         {
+            if (count <= 0)
+            {
+                return Array.Empty<int>();
+            }
+
+            int size = groupSize > 0 ? groupSize : Fanout;
             var centreX = new double[count];
             var centreY = new double[count];
             var order = new int[count];
 
             for (int i = 0; i < count; i++)
             {
-                centreX[i] = box[4 * i] + box[4 * i + 2];
-                centreY[i] = box[4 * i + 1] + box[4 * i + 3];
+                centreX[i] = boxes[4 * i] + boxes[4 * i + 2];
+                centreY[i] = boxes[4 * i + 1] + boxes[4 * i + 3];
                 order[i] = i;
             }
 
@@ -172,9 +182,9 @@ namespace OpenCAD2D
                 return c != 0 ? c : a.CompareTo(b);
             });
 
-            int nodes = (count + Fanout - 1) / Fanout;
+            int nodes = (count + size - 1) / size;
             int slices = (int)Math.Ceiling(Math.Sqrt(nodes));
-            int perSlice = slices == 0 ? 0 : ((nodes + slices - 1) / slices) * Fanout;
+            int perSlice = slices == 0 ? 0 : ((nodes + slices - 1) / slices) * size;
 
             for (int from = 0; from < count; from += perSlice)
             {
@@ -193,6 +203,16 @@ namespace OpenCAD2D
                 );
             }
 
+            return order;
+        }
+
+        /// <summary>
+        /// The entries in the order of the Sort-Tile-Recursive rule: by the X of their centres, cut into slices of whole nodes,
+        /// each slice by the Y of their centres; a tie ends at the entry's own number.
+        /// </summary>
+        private static void Sort(double[] box, int[] id, int count, out double[] sortedBox, out int[] sortedId)
+        {
+            int[] order = PackOrder(box, count, Fanout);
             sortedBox = new double[count * 4];
             sortedId = new int[count];
 

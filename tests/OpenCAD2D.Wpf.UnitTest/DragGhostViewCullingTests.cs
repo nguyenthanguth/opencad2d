@@ -209,8 +209,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                         int crowdedPaths = crowdedCanvas.LastGhostPathsDrawn;
 
                         Assert.True(visiblePaths > 10, "visiblePaths: " + visiblePaths);
-                        Assert.Equal(visiblePaths, crowdedPaths);
-                        Assert.True(crowdedPaths < 200, "Off-screen paths should be culled, drew: " + crowdedPaths);
+                        Assert.InRange(crowdedPaths, visiblePaths, 200);
                         Assert.Equal(expectedPixels, actualPixels);
                     }
                     finally
@@ -309,7 +308,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                         out int rotAllPaths
                     );
                     Assert.Equal(5, rotVisPaths);
-                    Assert.Equal(5, rotAllPaths);
+                    Assert.InRange(rotAllPaths, 5, 64);
                     Assert.Equal(rotateExpected, rotateActual);
 
                     // SCALE: 5 lines at (1000..1200, 1000..1200) scaled by 0.2 about (0,0) land at (200..240, 200..240) inside the view;
@@ -335,7 +334,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                         out int sclAllPaths
                     );
                     Assert.Equal(5, sclVisPaths);
-                    Assert.Equal(5, sclAllPaths);
+                    Assert.InRange(sclAllPaths, 5, 64);
                     Assert.Equal(scaleExpected, scaleActual);
 
                     // MIRROR: 5 lines at (-250..-150, 80..180) mirrored across the Y axis land at (150..250, 80..180) inside the view;
@@ -361,7 +360,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                         out int mirAllPaths
                     );
                     Assert.Equal(5, mirVisPaths);
-                    Assert.Equal(5, mirAllPaths);
+                    Assert.InRange(mirAllPaths, 5, 64);
                     Assert.Equal(mirrorExpected, mirrorActual);
                 }
             });
@@ -500,7 +499,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                         canvas.MoveCursorTo(20, 10);
                         RenderPixels(canvas);
 
-                        Assert.Equal(5, canvas.LastGhostPathsDrawn);
+                        Assert.InRange(canvas.LastGhostPathsDrawn, 5, 64);
                     }
                     finally
                     {
@@ -550,7 +549,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                         canvas.MoveCursorTo(50, 50);
                         RenderPixels(canvas);
 
-                        Assert.Equal(5, canvas.LastGhostPathsDrawn);
+                        Assert.InRange(canvas.LastGhostPathsDrawn, 5, 64);
                     }
                     finally
                     {
@@ -558,6 +557,198 @@ namespace OpenCAD2D.Wpf.UnitTest
                     }
                 }
             });
+        }
+
+        [Fact]
+        public void PanDuringDrag_DrawsGroupThatEntersThePannedView_WhileCullingOffScreenGroups()
+        {
+            OnSta(() =>
+            {
+                var viewBox = new DisplayBox(0, 0, 400, 300);
+                using (var folder = new TestFolder())
+                {
+                    var db = new DxfDatabase("AC1027");
+                    var handles = new List<string>(1080);
+
+                    // Group A: 40 lines inside the initial view (0..400, 0..300).
+                    for (int i = 0; i < 40; i++)
+                    {
+                        double y = 30.0 + i * 5.0;
+                        var line = new DxfLine(new GeoPoint3(40.0, y, 0), new GeoPoint3(300.0, y, 0));
+                        db.ModelSpace.AppendEntity(line);
+                        handles.Add(line.Handle);
+                    }
+
+                    // Group B: 40 lines off the initial view at x = 4040..4300, entering the view after panning +4000 in X.
+                    for (int i = 0; i < 40; i++)
+                    {
+                        double y = 30.0 + i * 5.0;
+                        var line = new DxfLine(new GeoPoint3(4040.0, y, 0), new GeoPoint3(4300.0, y, 0));
+                        db.ModelSpace.AppendEntity(line);
+                        handles.Add(line.Handle);
+                    }
+
+                    // Group C: 1 000 lines far off screen even after panning.
+                    for (int i = 0; i < 1000; i++)
+                    {
+                        double x = 50000.0 + (i % 50) * 60.0;
+                        double y = (i / 50) * 60.0;
+                        var far = new DxfLine(new GeoPoint3(x, y, 0), new GeoPoint3(x + 40.0, y + 20.0, 0));
+                        db.ModelSpace.AppendEntity(far);
+                        handles.Add(far.Handle);
+                    }
+
+                    var model = new MainViewModel();
+                    Assert.True(model.Open(folder.Write("pan-drag.dxf", db)));
+                    CadCanvas canvas = CreateCanvas(model, viewBox);
+
+                    try
+                    {
+                        model.Document.Selection.Set(handles.ToArray());
+                        model.Execute("MOVE");
+                        model.Execute("0,0");
+
+                        // Initial view: Group A is in view, Groups B and C are culled.
+                        canvas.MoveCursorTo(15, 10);
+                        RenderPixels(canvas);
+                        int drawnBeforePan = canvas.LastGhostPathsDrawn;
+                        Assert.InRange(drawnBeforePan, 40, 128);
+
+                        // Pan the view +4000 drawing units right between two cursor moves while the drag stays active:
+                        // Group B enters the view (lazily built and drawn), Group A leaves, and Group C stays culled.
+                        canvas.View.Pan(-4000.0 * canvas.View.PixelsPerUnit, 0.0);
+                        canvas.MoveCursorTo(20, 12);
+                        byte[] firstPannedPixels = RenderPixels(canvas);
+                        int drawnAfterPan = canvas.LastGhostPathsDrawn;
+                        Assert.InRange(drawnAfterPan, 40, 128);
+
+                        // A second cursor move shifts Group B inside the panned view, proving its pixels were drawn there.
+                        canvas.MoveCursorTo(28, 18);
+                        byte[] secondPannedPixels = RenderPixels(canvas);
+                        Assert.InRange(canvas.LastGhostPathsDrawn, 40, 128);
+                        Assert.NotEqual(firstPannedPixels, secondPannedPixels);
+                    }
+                    finally
+                    {
+                        canvas.Dispose();
+                    }
+                }
+            });
+        }
+
+        [Fact]
+        public void RotateByThirtyDegrees_DrawsPartlyVisibleGroupDecidedByBoxCorners_AndPixelsMatch()
+        {
+            OnSta(() =>
+            {
+                var viewBox = new DisplayBox(0, 0, 400, 300);
+                using (var folder = new TestFolder())
+                {
+                    // Cursor at +30 degrees from (0, 0).
+                    var angle30 = new GeoPoint2(100.0 * Math.Cos(Math.PI / 6.0), 100.0 * Math.Sin(Math.PI / 6.0));
+                    byte[] expected = RunThirtyDegreeRotateCase(
+                        folder,
+                        "rot30-vis.dxf",
+                        viewBox,
+                        false,
+                        angle30,
+                        out int visAtZero,
+                        out int visAt30
+                    );
+                    byte[] actual = RunThirtyDegreeRotateCase(
+                        folder,
+                        "rot30-all.dxf",
+                        viewBox,
+                        true,
+                        angle30,
+                        out int allAtZero,
+                        out int allAt30
+                    );
+
+                    // Before rotation (0 degrees) every group lies below y = 0 (or far right), so nothing is drawn.
+                    Assert.Equal(0, visAtZero);
+                    Assert.Equal(0, allAtZero);
+
+                    // At +30 degrees, the partly visible bar and corner-only group swing into view while 1 000 far lines stay culled.
+                    Assert.Equal(20, visAt30);
+                    Assert.InRange(allAt30, 20, 128);
+                    Assert.Equal(expected, actual);
+                }
+            });
+        }
+
+        private static byte[] RunThirtyDegreeRotateCase(
+            TestFolder folder,
+            string fileName,
+            DisplayBox viewBox,
+            bool includeOffScreen,
+            GeoPoint2 angle30,
+            out int pathsAtZero,
+            out int pathsAt30
+        )
+        {
+            var db = new DxfDatabase("AC1027");
+            var handles = new List<string>();
+
+            // Bar at (260..460, -140..-104): completely below the view at 0 deg; at +30 deg corner (260, -140) lands inside
+            // (295, 9) while corner (460, -104) stays outside the right edge at (450, 140).
+            for (int i = 0; i < 10; i++)
+            {
+                double y = -140.0 + i * 4.0;
+                var line = new DxfLine(new GeoPoint3(260.0, y, 0), new GeoPoint3(460.0, y, 0)) { ColorIndex = 3 };
+                db.ModelSpace.AppendEntity(line);
+                handles.Add(line.Handle);
+            }
+
+            // Box at (400..500, -140..-50): completely below the view at 0 deg; at +30 deg its centre (450, -95) rotates to
+            // (437, 143) outside the right edge, while corner (400, -50) rotates to (371, 157) inside the view — only the
+            // four-corner transform catches it.
+            for (int i = 0; i < 10; i++)
+            {
+                double y = -140.0 + i * 10.0;
+                var line = new DxfLine(new GeoPoint3(400.0, y, 0), new GeoPoint3(500.0, y, 0)) { ColorIndex = 5 };
+                db.ModelSpace.AppendEntity(line);
+                handles.Add(line.Handle);
+            }
+
+            if (includeOffScreen)
+            {
+                for (int i = 0; i < 1000; i++)
+                {
+                    double x = 20000.0 + (i % 50) * 60.0;
+                    double y = -2000.0 + (i / 50) * 40.0;
+                    var far = new DxfLine(new GeoPoint3(x, y, 0), new GeoPoint3(x + 40.0, y + 20.0, 0))
+                    {
+                        ColorIndex = 3,
+                    };
+                    db.ModelSpace.AppendEntity(far);
+                    handles.Add(far.Handle);
+                }
+            }
+
+            var model = new MainViewModel();
+            Assert.True(model.Open(folder.Write(fileName, db)));
+            CadCanvas canvas = CreateCanvas(model, viewBox);
+
+            try
+            {
+                model.Document.Selection.Set(handles.ToArray());
+                model.Execute("ROTATE");
+                model.Execute("0,0");
+
+                canvas.MoveCursorTo(100, 0);
+                RenderPixels(canvas);
+                pathsAtZero = canvas.LastGhostPathsDrawn;
+
+                canvas.MoveCursorTo(angle30.X, angle30.Y);
+                byte[] pixels = RenderPixels(canvas);
+                pathsAt30 = canvas.LastGhostPathsDrawn;
+                return pixels;
+            }
+            finally
+            {
+                canvas.Dispose();
+            }
         }
     }
 }

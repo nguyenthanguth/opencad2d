@@ -3370,9 +3370,11 @@ namespace OpenCAD2D.Wpf
         /// The copies of objects a command drags, as AutoCAD 2021 drags them: each outline in its object's colour as the drawing
         /// shows it, one pixel wide, the letters of a text filled as the canvas fills them, under each transformation given,
         /// with the XLINEs and RAYs the transformation places; a red line moved by MOVE is drawn red at the cursor. The outlines
-        /// are grouped spatially once per colour with a precomputed box per group, and each move of the cursor draws only the
-        /// groups whose transformed box meets the visible view, building each group's geometry once the first time it enters the
-        /// view: a drag of 300 texts costs the drawing of their letters, and figures off screen cost nothing.
+        /// are grouped spatially once per colour (at most 256 outlines per group, using <see cref="CadRTree.PackOrder"/>) with a
+        /// precomputed box per group, and each move of the cursor draws only the groups whose transformed box meets the visible
+        /// view, building each group's geometry once the first time it enters the view: nothing in view is dropped, figures off
+        /// screen are not drawn, and antialiased edges where same-colour lines in different groups overlap may appear slightly
+        /// stronger in this transient preview.
         /// </summary>
         private void DrawCopies(
             DrawingContext dc,
@@ -3465,7 +3467,18 @@ namespace OpenCAD2D.Wpf
 
                 if (parts.Count > 0)
                 {
-                    DrawRayFigures(dc, view, scale, parts, rayColours, background);
+                    CopiesKept rayCopies = BuildCopies(
+                        view,
+                        scale,
+                        parts,
+                        rayColours,
+                        Array.Empty<bool>(),
+                        Affine2.Identity,
+                        background,
+                        0,
+                        screen
+                    );
+                    DrawFigures(dc, rayCopies, Affine2.Identity, visible, Affine2.Identity);
                 }
             }
         }
@@ -3549,6 +3562,25 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets whether the canvas holds the geometry or the outlines of a drag it drew, which a test reads.</summary>
         internal bool HoldsDragGeometry => _copiesKept != null || _ghost.HoldsOutlines;
 
+        /// <summary>Builds the ghost figure groups for a list of outlines and returns how many groups were made, which a test reads.</summary>
+        internal static int BuildGhostGroupCount(
+            CadView view,
+            IReadOnlyList<double[]> paths,
+            IReadOnlyList<int> colours,
+            IReadOnlyList<bool> rings
+        ) =>
+            BuildCopies(
+                view,
+                1.0,
+                paths,
+                colours,
+                rings,
+                Affine2.Identity,
+                0x000000,
+                1,
+                Affine2.Identity
+            ).Figures.Count;
+
         /// <summary>
         /// Groups the outlines spatially by colour (in first-appearance colour order, filled rings before lines) with a
         /// precomputed <see cref="DisplayBox"/> per group in original drawing units; each group's <see cref="StreamGeometry"/>
@@ -3581,7 +3613,13 @@ namespace OpenCAD2D.Wpf
                 DisplayBox box = PathBox(paths[k]);
                 boxes[k] = box;
 
-                if (box.IsEmpty)
+                if (
+                    box.IsEmpty
+                    || double.IsNaN(box.MinX)
+                    || double.IsNaN(box.MinY)
+                    || double.IsNaN(box.MaxX)
+                    || double.IsNaN(box.MaxY)
+                )
                 {
                     continue;
                 }
@@ -3626,36 +3664,7 @@ namespace OpenCAD2D.Wpf
 
                 if (colourLines.Count > 0)
                 {
-                    int start = cursor;
-
-                    for (int i = 0; i < colourLines.Count; i++)
-                    {
-                        order[cursor++] = colourLines[i];
-                    }
-
-                    SplitChunks(
-                        order,
-                        boxes,
-                        null,
-                        start,
-                        colourLines.Count,
-                        leafSize,
-                        0,
-                        (leafStart, leafCount, leafBox) =>
-                        {
-                            Array.Sort(order, leafStart, leafCount);
-                            figures.Add(
-                                new CopyFigure
-                                {
-                                    Rgb = rgb,
-                                    IsRing = false,
-                                    Start = leafStart,
-                                    Count = leafCount,
-                                    Box = leafBox,
-                                }
-                            );
-                        }
-                    );
+                    AddLineFigures(colourLines, boxes, rgb, leafSize, order, ref cursor, figures);
                 }
             }
 
@@ -3675,8 +3684,69 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
+        /// Groups line outlines of one colour spatially using <see cref="CadRTree.PackOrder"/> into figures of at most
+        /// <paramref name="leafSize"/> outlines, keeping original path order inside each group.
+        /// </summary>
+        private static void AddLineFigures(
+            List<int> lineIndices,
+            DisplayBox[] boxes,
+            int rgb,
+            int leafSize,
+            int[] order,
+            ref int cursor,
+            List<CopyFigure> figures
+        )
+        {
+            int count = lineIndices.Count;
+            int[] packed = null;
+
+            if (count > leafSize)
+            {
+                var coords = new double[count * 4];
+
+                for (int i = 0; i < count; i++)
+                {
+                    DisplayBox b = boxes[lineIndices[i]];
+                    coords[4 * i] = b.MinX;
+                    coords[4 * i + 1] = b.MinY;
+                    coords[4 * i + 2] = b.MaxX;
+                    coords[4 * i + 3] = b.MaxY;
+                }
+
+                packed = CadRTree.PackOrder(coords, count, leafSize);
+            }
+
+            for (int from = 0; from < count; from += leafSize)
+            {
+                int groupCount = Math.Min(leafSize, count - from);
+                int groupStart = cursor;
+                DisplayBox groupBox = DisplayBox.Empty;
+
+                for (int i = 0; i < groupCount; i++)
+                {
+                    int idx = lineIndices[packed != null ? packed[from + i] : from + i];
+                    order[cursor++] = idx;
+                    groupBox = groupBox.Union(boxes[idx]);
+                }
+
+                Array.Sort(order, groupStart, groupCount);
+                figures.Add(
+                    new CopyFigure
+                    {
+                        Rgb = rgb,
+                        IsRing = false,
+                        Start = groupStart,
+                        Count = groupCount,
+                        Box = groupBox,
+                    }
+                );
+            }
+        }
+
+        /// <summary>
         /// Groups filled letter rings of one colour into spatial figures while keeping overlapping rings (such as a glyph's
-        /// outer contour and its holes, or overlapping texts under the non-zero rule) together in the same geometry.
+        /// outer contour and its holes, or overlapping texts under the non-zero rule) together in the same geometry, using
+        /// <see cref="CadRTree"/> overlap queries and union-find keyed by smallest ring index.
         /// </summary>
         private static void AddRingFigures(
             List<int> ringIndices,
@@ -3688,264 +3758,179 @@ namespace OpenCAD2D.Wpf
             List<CopyFigure> figures
         )
         {
-            ringIndices.Sort(
-                (a, b) =>
-                {
-                    int byMinX = boxes[a].MinX.CompareTo(boxes[b].MinX);
+            int count = ringIndices.Count;
+            var coords = new double[count * 4];
 
-                    if (byMinX != 0)
-                    {
-                        return byMinX;
-                    }
-
-                    int byMaxX = boxes[b].MaxX.CompareTo(boxes[a].MaxX);
-                    return byMaxX != 0 ? byMaxX : a.CompareTo(b);
-                }
-            );
-
-            var allClusters = new List<RingCluster>();
-            var active = new List<RingCluster>();
-
-            foreach (int idx in ringIndices)
+            for (int i = 0; i < count; i++)
             {
-                DisplayBox box = boxes[idx];
-                RingCluster merged = null;
+                DisplayBox b = boxes[ringIndices[i]];
+                coords[4 * i] = b.MinX;
+                coords[4 * i + 1] = b.MinY;
+                coords[4 * i + 2] = b.MaxX;
+                coords[4 * i + 3] = b.MaxY;
+            }
 
-                for (int i = active.Count - 1; i >= 0; i--)
+            var tree = new CadRTree(coords, count);
+            var parent = new int[count];
+
+            for (int i = 0; i < count; i++)
+            {
+                parent[i] = i;
+            }
+
+            var hits = new List<int>();
+
+            for (int i = 0; i < count; i++)
+            {
+                hits.Clear();
+                tree.Search(coords[4 * i], coords[4 * i + 1], coords[4 * i + 2], coords[4 * i + 3], hits);
+
+                for (int h = 0; h < hits.Count; h++)
                 {
-                    RingCluster candidate = active[i];
+                    int other = hits[h];
 
-                    if (candidate.Box.MaxX < box.MinX)
+                    if (other != i)
                     {
-                        active.RemoveAt(i);
-                        continue;
-                    }
-
-                    if (candidate.Box.Intersects(box))
-                    {
-                        if (merged == null)
-                        {
-                            merged = candidate;
-                            merged.Box = merged.Box.Union(box);
-                            merged.Members.Add(idx);
-                        }
-                        else
-                        {
-                            merged.Box = merged.Box.Union(candidate.Box);
-                            merged.Members.AddRange(candidate.Members);
-                            candidate.Members = null;
-                            active.RemoveAt(i);
-                        }
+                        UnionSmallest(parent, i, other);
                     }
                 }
+            }
 
-                if (merged == null)
+            // Walking i in ascending order with smallest-index roots orders every cluster deterministically by its first ring.
+            var byRoot = new Dictionary<int, RingCluster>();
+            var clusters = new List<RingCluster>();
+
+            for (int i = 0; i < count; i++)
+            {
+                int root = FindRoot(parent, i);
+                int pathIndex = ringIndices[i];
+                DisplayBox box = boxes[pathIndex];
+
+                if (!byRoot.TryGetValue(root, out RingCluster cluster))
                 {
-                    var created = new RingCluster
+                    cluster = new RingCluster
                     {
                         Box = box,
-                        Members = new List<int> { idx },
+                        Members = new List<int> { pathIndex },
                     };
-                    allClusters.Add(created);
-                    active.Add(created);
-                }
-            }
-
-            var clusters = new List<RingCluster>(allClusters.Count);
-
-            foreach (RingCluster cluster in allClusters)
-            {
-                if (cluster.Members != null)
-                {
+                    byRoot[root] = cluster;
                     clusters.Add(cluster);
-                }
-            }
-
-            var clusterOrder = new int[clusters.Count];
-            var clusterBoxes = new DisplayBox[clusters.Count];
-            var clusterWeights = new int[clusters.Count];
-
-            for (int i = 0; i < clusters.Count; i++)
-            {
-                clusterOrder[i] = i;
-                clusterBoxes[i] = clusters[i].Box;
-                clusterWeights[i] = clusters[i].Members.Count;
-            }
-
-            int writeCursor = cursor;
-            SplitChunks(
-                clusterOrder,
-                clusterBoxes,
-                clusterWeights,
-                0,
-                clusters.Count,
-                leafSize,
-                0,
-                (leafStart, leafCount, leafBox) =>
-                {
-                    int groupStart = writeCursor;
-
-                    for (int i = leafStart; i < leafStart + leafCount; i++)
-                    {
-                        List<int> members = clusters[clusterOrder[i]].Members;
-
-                        for (int j = 0; j < members.Count; j++)
-                        {
-                            order[writeCursor++] = members[j];
-                        }
-                    }
-
-                    int groupCount = writeCursor - groupStart;
-                    Array.Sort(order, groupStart, groupCount);
-                    figures.Add(
-                        new CopyFigure
-                        {
-                            Rgb = rgb,
-                            IsRing = true,
-                            Start = groupStart,
-                            Count = groupCount,
-                            Box = leafBox,
-                        }
-                    );
-                }
-            );
-            cursor = writeCursor;
-        }
-
-        /// <summary>
-        /// Partitions indexed items spatially by the longer axis of their box midpoints until each leaf holds at most
-        /// <paramref name="leafSize"/> weighted outlines (or cannot be split further), then invokes <paramref name="emitLeaf"/>.
-        /// </summary>
-        private static void SplitChunks(
-            int[] items,
-            DisplayBox[] itemBoxes,
-            int[] itemWeights,
-            int start,
-            int count,
-            int leafSize,
-            int depth,
-            Action<int, int, DisplayBox> emitLeaf
-        )
-        {
-            DisplayBox bounds = DisplayBox.Empty;
-            double minMidX = double.PositiveInfinity;
-            double minMidY = double.PositiveInfinity;
-            double maxMidX = double.NegativeInfinity;
-            double maxMidY = double.NegativeInfinity;
-            int totalWeight = 0;
-
-            for (int i = start; i < start + count; i++)
-            {
-                int idx = items[i];
-                DisplayBox b = itemBoxes[idx];
-                bounds = bounds.Union(b);
-                totalWeight += itemWeights != null ? itemWeights[idx] : 1;
-                double mx = 0.5 * (b.MinX + b.MaxX);
-                double my = 0.5 * (b.MinY + b.MaxY);
-
-                if (mx < minMidX)
-                {
-                    minMidX = mx;
-                }
-
-                if (mx > maxMidX)
-                {
-                    maxMidX = mx;
-                }
-
-                if (my < minMidY)
-                {
-                    minMidY = my;
-                }
-
-                if (my > maxMidY)
-                {
-                    maxMidY = my;
-                }
-            }
-
-            double spanX = maxMidX - minMidX;
-            double spanY = maxMidY - minMidY;
-
-            if (count <= 1 || totalWeight <= leafSize || depth >= 24 || (spanX <= 1E-12 && spanY <= 1E-12))
-            {
-                emitLeaf(start, count, bounds);
-                return;
-            }
-
-            bool splitX = spanX >= spanY;
-            double pivot = splitX ? minMidX + 0.5 * spanX : minMidY + 0.5 * spanY;
-            int left = start;
-            int right = start + count - 1;
-
-            while (left <= right)
-            {
-                DisplayBox b = itemBoxes[items[left]];
-                double mid = splitX ? 0.5 * (b.MinX + b.MaxX) : 0.5 * (b.MinY + b.MaxY);
-
-                if (mid < pivot)
-                {
-                    left++;
                 }
                 else
                 {
-                    int tmp = items[left];
-                    items[left] = items[right];
-                    items[right] = tmp;
-                    right--;
+                    cluster.Box = cluster.Box.Union(box);
+                    cluster.Members.Add(pathIndex);
                 }
             }
 
-            int leftCount = left - start;
+            int[] packed = null;
 
-            if (leftCount == 0 || leftCount == count)
+            if (count > leafSize && clusters.Count > 1)
             {
-                emitLeaf(start, count, bounds);
+                var clusterCoords = new double[clusters.Count * 4];
+
+                for (int i = 0; i < clusters.Count; i++)
+                {
+                    DisplayBox b = clusters[i].Box;
+                    clusterCoords[4 * i] = b.MinX;
+                    clusterCoords[4 * i + 1] = b.MinY;
+                    clusterCoords[4 * i + 2] = b.MaxX;
+                    clusterCoords[4 * i + 3] = b.MaxY;
+                }
+
+                int avgMembers = Math.Max(1, count / clusters.Count);
+                int clustersPerGroup = Math.Max(1, leafSize / avgMembers);
+                packed = CadRTree.PackOrder(clusterCoords, clusters.Count, clustersPerGroup);
+            }
+
+            int clusterIndex = 0;
+
+            while (clusterIndex < clusters.Count)
+            {
+                int groupStart = cursor;
+                DisplayBox groupBox = DisplayBox.Empty;
+                int groupCount = 0;
+
+                while (clusterIndex < clusters.Count)
+                {
+                    RingCluster cluster = clusters[packed != null ? packed[clusterIndex] : clusterIndex];
+
+                    if (groupCount > 0 && groupCount + cluster.Members.Count > leafSize)
+                    {
+                        break;
+                    }
+
+                    for (int j = 0; j < cluster.Members.Count; j++)
+                    {
+                        order[cursor++] = cluster.Members[j];
+                    }
+
+                    groupBox = groupBox.Union(cluster.Box);
+                    groupCount += cluster.Members.Count;
+                    clusterIndex++;
+                }
+
+                Array.Sort(order, groupStart, groupCount);
+                figures.Add(
+                    new CopyFigure
+                    {
+                        Rgb = rgb,
+                        IsRing = true,
+                        Start = groupStart,
+                        Count = groupCount,
+                        Box = groupBox,
+                    }
+                );
+            }
+        }
+
+        private static int FindRoot(int[] parent, int i)
+        {
+            while (parent[i] != i)
+            {
+                parent[i] = parent[parent[i]];
+                i = parent[i];
+            }
+
+            return i;
+        }
+
+        private static void UnionSmallest(int[] parent, int a, int b)
+        {
+            int ra = FindRoot(parent, a);
+            int rb = FindRoot(parent, b);
+
+            if (ra == rb)
+            {
                 return;
             }
 
-            SplitChunks(items, itemBoxes, itemWeights, start, leftCount, leafSize, depth + 1, emitLeaf);
-            SplitChunks(items, itemBoxes, itemWeights, left, count - leftCount, leafSize, depth + 1, emitLeaf);
+            if (ra < rb)
+            {
+                parent[rb] = ra;
+            }
+            else
+            {
+                parent[ra] = rb;
+            }
         }
 
         /// <summary>The tight axis-aligned box of an XY coordinate run, or <see cref="DisplayBox.Empty"/> when it holds no point.</summary>
         private static DisplayBox PathBox(double[] xy)
         {
-            if (xy == null || xy.Length < 2)
+            DisplayBox box = DisplayBox.Empty;
+
+            if (xy == null)
             {
-                return DisplayBox.Empty;
+                return box;
             }
 
-            double minX = xy[0];
-            double minY = xy[1];
-            double maxX = minX;
-            double maxY = minY;
-
-            for (int i = 2; i + 1 < xy.Length; i += 2)
+            for (int i = 0; i + 1 < xy.Length; i += 2)
             {
-                double x = xy[i];
-                double y = xy[i + 1];
-
-                if (x < minX)
-                {
-                    minX = x;
-                }
-                else if (x > maxX)
-                {
-                    maxX = x;
-                }
-
-                if (y < minY)
-                {
-                    minY = y;
-                }
-                else if (y > maxY)
-                {
-                    maxY = y;
-                }
+                box = box.Add(xy[i], xy[i + 1]);
             }
 
-            return new DisplayBox(minX, minY, maxX, maxY);
+            return box;
         }
 
         /// <summary>The axis-aligned box enclosing the four corners of <paramref name="box"/> after <paramref name="m"/>.</summary>
@@ -3956,25 +3941,11 @@ namespace OpenCAD2D.Wpf
                 return box;
             }
 
-            if (m.A == 1.0 && m.B == 0.0 && m.C == 0.0 && m.D == 1.0)
-            {
-                return new DisplayBox(box.MinX + m.E, box.MinY + m.F, box.MaxX + m.E, box.MaxY + m.F);
-            }
-
-            double ax0 = m.A * box.MinX;
-            double ax1 = m.A * box.MaxX;
-            double cy0 = m.C * box.MinY;
-            double cy1 = m.C * box.MaxY;
-            double bx0 = m.B * box.MinX;
-            double bx1 = m.B * box.MaxX;
-            double dy0 = m.D * box.MinY;
-            double dy1 = m.D * box.MaxY;
-            return new DisplayBox(
-                Math.Min(ax0, ax1) + Math.Min(cy0, cy1) + m.E,
-                Math.Min(bx0, bx1) + Math.Min(dy0, dy1) + m.F,
-                Math.Max(ax0, ax1) + Math.Max(cy0, cy1) + m.E,
-                Math.Max(bx0, bx1) + Math.Max(dy0, dy1) + m.F
-            );
+            return DisplayBox
+                .Empty.Add(m.X(box.MinX, box.MinY), m.Y(box.MinX, box.MinY))
+                .Add(m.X(box.MaxX, box.MinY), m.Y(box.MaxX, box.MinY))
+                .Add(m.X(box.MaxX, box.MaxY), m.Y(box.MaxX, box.MaxY))
+                .Add(m.X(box.MinX, box.MaxY), m.Y(box.MinX, box.MaxY));
         }
 
         /// <summary>Builds and freezes the WPF geometry of one figure group in the base view and move of <paramref name="kept"/>.</summary>
@@ -3999,6 +3970,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>Draws only the figure groups whose transformed box meets <paramref name="visible"/>, in colour and figure order.</summary>
         private void DrawFigures(DrawingContext dc, CopiesKept kept, Affine2 move, DisplayBox visible, Affine2 carried)
         {
+            bool needsTransform = !carried.IsIdentity;
             bool pushed = false;
             double thickness = 1.0 / carried.Scale;
             int penRgb = -1;
@@ -4019,7 +3991,7 @@ namespace OpenCAD2D.Wpf
                     figure.Geometry = geometry;
                 }
 
-                if (!pushed)
+                if (needsTransform && !pushed)
                 {
                     dc.PushTransform(
                         new MatrixTransform(carried.A, carried.B, carried.C, carried.D, carried.E, carried.F)
@@ -4051,50 +4023,6 @@ namespace OpenCAD2D.Wpf
             {
                 dc.Pop();
             }
-        }
-
-        /// <summary>Draws clipped XLINE and RAY segments already cut to the visible view, grouped by colour.</summary>
-        private void DrawRayFigures(
-            DrawingContext dc,
-            CadView view,
-            double scale,
-            IReadOnlyList<double[]> parts,
-            IReadOnlyList<int> colours,
-            int background
-        )
-        {
-            var order = new List<int>();
-            var geometries = new Dictionary<int, StreamGeometry>();
-            var contexts = new Dictionary<int, StreamGeometryContext>();
-
-            for (int k = 0; k < parts.Count; k++)
-            {
-                int shown = PreviewColor(k < colours.Count ? colours[k] : 0xFFFFFF, background);
-
-                if (!contexts.TryGetValue(shown, out StreamGeometryContext context))
-                {
-                    order.Add(shown);
-                    var geometry = new StreamGeometry();
-                    geometries[shown] = geometry;
-                    context = geometry.Open();
-                    contexts[shown] = context;
-                }
-
-                Trace(context, view, scale, parts[k], Affine2.Identity, false);
-            }
-
-            foreach (int rgb in order)
-            {
-                contexts[rgb].Close();
-                StreamGeometry geometry = geometries[rgb];
-                geometry.Freeze();
-                var pen = new Pen(Solid(rgb), 1.0);
-                pen.Freeze();
-                dc.DrawGeometry(null, pen, geometry);
-                LastGhostFiguresDrawn++;
-            }
-
-            LastGhostPathsDrawn += parts.Count;
         }
 
         /// <summary>
@@ -4187,15 +4115,7 @@ namespace OpenCAD2D.Wpf
 
             // The part of model space that frame and view hold: the box of their corners taken back through the viewport.
             Affine2 toPaper = viewport.ModelToPaper;
-            Affine2 toModel = Inverse(toPaper);
-            DisplayBox wanted = DisplayBox.Empty;
-
-            for (int i = 0; i < 4; i++)
-            {
-                double x = i % 2 == 0 ? minX : maxX;
-                double y = i < 2 ? minY : maxY;
-                wanted = wanted.Add(toModel.X(x, y), toModel.Y(x, y));
-            }
+            DisplayBox wanted = TransformBox(new DisplayBox(minX, minY, maxX, maxY), Inverse(toPaper));
 
             Affine2 screen = ScreenOf(view, scale);
             ViewportFigures figures = null;
