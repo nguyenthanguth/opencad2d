@@ -219,7 +219,9 @@ drawing to open:` (as AutoCAD 2021's resources word it): a name with no extensio
 with no folder in the folder of the drawing shown and then in the folder the app runs in, and the drawing is opened as Ctrl+O opens
 one once the command has ended; `Cannot find the specified drawing file.` where there is none. OPENURL and DXFIN are its aliases.
 DRAWINGRECOVERY (DRM) lists on the command line the copies [autosave](#autosave) keeps, those beside the drawings of the Drawings
-list and of the drawings open, by folder, drawing and age, the newest first (the one copy before the numbered ones of older versions), `  1  plan.autosave.dxf  12 KB  saved 2026-11-13
+list, of the drawings open and of Recent Documents (so copies left after a crash are found right after a restart, with no drawing
+open; each folder is scanned once, missing or unreadable folders are skipped quietly, and a copy deleted meanwhile is skipped),
+by folder, drawing and age, the newest first (the one copy before the numbered ones of older versions), `  1  plan.autosave.dxf  12 KB  saved 2026-11-13
 08:12`, and "Enter number of the backup file to open <none>:" opens the one chosen as a drawing of its own; a number out of the list
 says `Requires a number from 1 to 3.` and asks again. In the window it shows the Drawing Recovery Manager palette instead: the
 Backup Files, each with the drawing it is of, when it was saved and its size, Details of the one picked, and Open (or a

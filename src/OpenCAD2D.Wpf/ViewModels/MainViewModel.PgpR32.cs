@@ -135,14 +135,14 @@ namespace OpenCAD2D.Wpf
                         return true;
                     }
 
-                    IReadOnlyList<BackupCopy> copies = BackupCopies();
+                    IReadOnlyList<string> lines = BackupLines(BackupCopies(), out IReadOnlyList<BackupCopy> listed);
 
-                    foreach (string line in BackupLines(copies))
+                    foreach (string line in lines)
                     {
                         Say(line);
                     }
 
-                    if (copies.Count > 0)
+                    if (listed.Count > 0)
                     {
                         Say("Open the one wanted with OPEN.");
                     }
@@ -247,7 +247,7 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>A copy autosave kept beside a drawing: its file, the drawing it is a copy of, and its age: 0 for the one copy autosave writes now, else the number older versions gave their copies.</summary>
-        private sealed class BackupCopy
+        internal sealed class BackupCopy
         {
             public BackupCopy(string path, string original, int age)
             {
@@ -263,23 +263,64 @@ namespace OpenCAD2D.Wpf
             public int Age { get; }
         }
 
+        /// <summary>Adds the folder of a rooted drawing path to <paramref name="folders"/>; empty, relative or malformed paths are skipped.</summary>
+        private static void AddBackupFolder(ISet<string> folders, string path)
+        {
+            if (string.IsNullOrEmpty(path))
+            {
+                return;
+            }
+
+            try
+            {
+                if (!Path.IsPathRooted(path))
+                {
+                    return;
+                }
+
+                string folder = Path.GetDirectoryName(Path.GetFullPath(path));
+
+                if (!string.IsNullOrEmpty(folder))
+                {
+                    folders.Add(folder);
+                }
+            }
+            catch (Exception ex)
+                when (ex is ArgumentException
+                    || ex is NotSupportedException
+                    || ex is PathTooLongException
+                    || ex is System.Security.SecurityException
+                )
+            {
+                // A malformed or unreadable path names no folder to scan.
+            }
+        }
+
         /// <summary>
         /// The copies autosave left beside the drawings listed, in the order of the folder, the drawing and the age, the newest
         /// first: plan.autosave.dxf or plan.autosave.dwg of plan.dxf, plan.dwg.autosave.dxf of plan.dwg, and the numbered
-        /// copies older versions wrote (plan.autosave1.dxf), in each folder of the Drawings list and of the drawings open.
+        /// copies older versions wrote (plan.autosave1.dxf), in each folder of the Drawings list, of the drawings open and of
+        /// the recent files.
         /// </summary>
         private IReadOnlyList<BackupCopy> BackupCopies()
         {
             var folders = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            foreach (KnownFile file in _files.Values)
+            foreach (
+                KnownFile file in _files
+                    .Values.OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase)
+                    .ThenBy(f => f.Path, StringComparer.Ordinal)
+            )
             {
-                string path = file.Document != null && file.Document.HasFile ? file.Document.FileName : file.Path;
+                AddBackupFolder(
+                    folders,
+                    file.Document != null && file.Document.HasFile ? file.Document.FileName : file.Path
+                );
+            }
 
-                if (!string.IsNullOrEmpty(path) && Path.IsPathRooted(path))
-                {
-                    folders.Add(Path.GetDirectoryName(Path.GetFullPath(path)));
-                }
+            foreach (GlobalRecentFile recent in _settings.RecentFiles)
+            {
+                AddBackupFolder(folders, recent.Path);
             }
 
             var copies = new List<BackupCopy>();
@@ -294,7 +335,11 @@ namespace OpenCAD2D.Wpf
                         ? Directory.GetFiles(folder, "*.autosave*")
                         : Array.Empty<string>();
                 }
-                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                catch (Exception ex)
+                    when (ex is IOException
+                        || ex is UnauthorizedAccessException
+                        || ex is System.Security.SecurityException
+                    )
                 {
                     continue;
                 }
@@ -314,32 +359,64 @@ namespace OpenCAD2D.Wpf
                 .ThenBy(b => b.Original, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(b => b.Original, StringComparer.Ordinal)
                 .ThenBy(b => b.Age)
+                .ThenBy(b => b.Path, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(b => b.Path, StringComparer.Ordinal)
                 .ToList();
         }
 
-        /// <summary>The lines that list the copies: "  1  plan.autosave.dxf  12 KB  saved 2026-11-13 08:12", or that there are none.</summary>
-        private static IEnumerable<string> BackupLines(IReadOnlyList<BackupCopy> copies)
+        /// <summary>The lines that list the copies: "  1  plan.autosave.dxf  12 KB  saved 2026-11-13 08:12", or that there are none; copies removed or unreadable meanwhile are skipped.</summary>
+        internal static IReadOnlyList<string> BackupLines(IReadOnlyList<BackupCopy> copies) =>
+            BackupLines(copies, out _);
+
+        /// <summary>The lines that list the copies, and the copies that could still be read in the order numbered.</summary>
+        internal static IReadOnlyList<string> BackupLines(
+            IReadOnlyList<BackupCopy> copies,
+            out IReadOnlyList<BackupCopy> listed
+        )
         {
-            if (copies.Count == 0)
+            var kept = new List<BackupCopy>(copies.Count);
+            var rows = new List<string>(copies.Count);
+
+            foreach (BackupCopy copy in copies)
             {
-                yield return "No backup files were found beside the drawings listed.";
-                yield break;
+                string name;
+                long length;
+                DateTime saved;
+
+                try
+                {
+                    var info = new FileInfo(copy.Path);
+                    name = info.Name;
+                    length = info.Length;
+                    saved = info.LastWriteTime;
+                }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                {
+                    continue;
+                }
+
+                kept.Add(copy);
+                rows.Add(
+                    kept.Count.ToString(CultureInfo.InvariantCulture).PadLeft(3)
+                        + "  "
+                        + name
+                        + "  "
+                        + Math.Max(1L, (length + 1023L) / 1024L).ToString(CultureInfo.InvariantCulture)
+                        + " KB  saved "
+                        + saved.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)
+                );
             }
 
-            yield return "Backup files:";
+            listed = kept;
 
-            for (int i = 0; i < copies.Count; i++)
+            if (rows.Count == 0)
             {
-                var info = new FileInfo(copies[i].Path);
-                yield return (i + 1).ToString(CultureInfo.InvariantCulture).PadLeft(3)
-                    + "  "
-                    + info.Name
-                    + "  "
-                    + Math.Max(1L, (info.Length + 1023L) / 1024L).ToString(CultureInfo.InvariantCulture)
-                    + " KB  saved "
-                    + info.LastWriteTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+                return new[] { "No backup files were found beside the drawings listed." };
             }
+
+            var lines = new List<string>(rows.Count + 1) { "Backup files:" };
+            lines.AddRange(rows);
+            return lines;
         }
 
         /// <summary>
@@ -354,14 +431,14 @@ namespace OpenCAD2D.Wpf
                 yield break;
             }
 
-            IReadOnlyList<BackupCopy> copies = BackupCopies();
+            IReadOnlyList<string> lines = BackupLines(BackupCopies(), out IReadOnlyList<BackupCopy> listed);
 
-            foreach (string line in BackupLines(copies))
+            foreach (string line in lines)
             {
                 c.Write(line);
             }
 
-            if (copies.Count == 0)
+            if (listed.Count == 0)
             {
                 yield break;
             }
@@ -382,15 +459,15 @@ namespace OpenCAD2D.Wpf
                 if (
                     int.TryParse(c.Input.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out int chosen)
                     && chosen >= 1
-                    && chosen <= copies.Count
+                    && chosen <= listed.Count
                 )
                 {
-                    string path = copies[chosen - 1].Path;
+                    string path = listed[chosen - 1].Path;
                     _afterCommand = () => Open(path);
                     yield break;
                 }
 
-                c.Write("Requires a number from 1 to " + copies.Count.ToString(CultureInfo.InvariantCulture) + ".");
+                c.Write("Requires a number from 1 to " + listed.Count.ToString(CultureInfo.InvariantCulture) + ".");
             }
         }
     }
