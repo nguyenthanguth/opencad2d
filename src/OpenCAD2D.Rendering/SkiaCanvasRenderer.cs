@@ -1124,7 +1124,8 @@ namespace OpenCAD2D.Wpf
                 {
                     DisplayItem2 item = items[shown == null ? k : shown[k]];
 
-                    if (shown == null && !item.Bounds.Intersects(visible))
+                    // What is shown of a clipped item is within its clip's box: one clipped right off the view is left out.
+                    if ((shown == null || item.BlockClip != null) && !item.VisibleBounds.Intersects(visible))
                     {
                         continue;
                     }
@@ -1169,12 +1170,17 @@ namespace OpenCAD2D.Wpf
                             DisplayBox b = item.Bounds;
                             double cx = (b.MinX + b.MaxX) / 2.0;
                             double cy = (b.MinY + b.MaxY) / 2.0;
-                            dots.Add(
-                                canvas,
-                                (float)m.X(cx, cy),
-                                (float)m.Y(cx, cy),
-                                ColorOf(item, options, false, false, background)
-                            );
+
+                            // Where the block is clipped (XCLIP) the item is shown inside the clip alone, so its dot is too.
+                            if (item.BlockClip == null || item.BlockClip.Contains(cx, cy))
+                            {
+                                dots.Add(
+                                    canvas,
+                                    (float)m.X(cx, cy),
+                                    (float)m.Y(cx, cy),
+                                    ColorOf(item, options, false, false, background)
+                                );
+                            }
                         }
 
                         continue;
