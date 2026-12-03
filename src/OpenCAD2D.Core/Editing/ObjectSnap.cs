@@ -2270,24 +2270,90 @@ namespace OpenCAD2D
                 return;
             }
 
-            // Only the crossings within the aperture are kept, so a curve is boxed where it meets the aperture square, grown
-            // by what Cross allows beyond a curve (the point tolerance on either side, and a rounding error grown with the
-            // coordinates), and two curves whose boxes are apart are not crossed. The sweep goes by the least X of the boxes.
+            // Only the crossings within the aperture are kept, so a curve is boxed where it meets the aperture, grown by what
+            // Cross allows beyond a curve (the point tolerance on either side, and a rounding error grown with the
+            // coordinates), and two curves whose boxes are apart are not crossed. Start with world X; when that sweep would
+            // visit more than 8 * count pairs, also count the two orthonormal axes of the dominant straight-curve direction
+            // and sweep the cheapest of the three, breaking ties to world X.
             double slack = 2.0 * Tolerance.EqualPoint + 1E-9 * (Math.Abs(cursor.X) + Math.Abs(cursor.Y));
-            var boxes = new DisplayBox[count];
-            var order = new int[count];
+            DisplayBox[] boxes = BoxesIn(curves, cursor, aperture, slack, 1.0, 0.0);
+            long pairsX = SortAndCount(boxes, false, out SweepKey[] order);
 
-            for (int i = 0; i < count; i++)
+            if (pairsX == 0)
             {
-                boxes[i] = BoxOf(curves[i], cursor, aperture, slack);
-                order[i] = i;
+                return;
             }
 
-            Array.Sort(order, (a, b) =>
+            bool byY = false;
+
+            if (pairsX > 8L * count)
             {
-                int c = boxes[a].MinX.CompareTo(boxes[b].MinX);
-                return c != 0 ? c : a.CompareTo(b);
-            });
+                DominantAxis(curves, aperture, out double axisX, out double axisY);
+
+                if (axisX == 1.0 && axisY == 0.0)
+                {
+                    long pairsY = SortAndCount(boxes, true, out SweepKey[] orderY);
+
+                    if (pairsY == 0)
+                    {
+                        return;
+                    }
+
+                    if (pairsY < pairsX)
+                    {
+                        order = orderY;
+                        byY = true;
+                    }
+                }
+                else
+                {
+                    DisplayBox[] framed = BoxesIn(curves, cursor, aperture, slack, axisX, axisY);
+                    long pairsU = SortAndCount(framed, false, out SweepKey[] orderU);
+
+                    if (pairsU == 0)
+                    {
+                        return;
+                    }
+
+                    long pairsV = SortAndCount(framed, true, out SweepKey[] orderV);
+
+                    if (pairsV == 0)
+                    {
+                        return;
+                    }
+
+                    if (pairsU < pairsX && pairsU <= pairsV)
+                    {
+                        boxes = framed;
+                        order = orderU;
+                    }
+                    else if (pairsV < pairsX)
+                    {
+                        boxes = framed;
+                        order = orderV;
+                        byY = true;
+                    }
+                }
+            }
+
+            // Lay the chosen boxes out in sweep order (with the sweep axis in X) so the inner loop scans sequentially.
+            var sorted = new DisplayBox[count];
+
+            if (byY)
+            {
+                for (int p = 0; p < count; p++)
+                {
+                    DisplayBox box = boxes[order[p].Index];
+                    sorted[p] = new DisplayBox(box.MinY, box.MinX, box.MaxY, box.MaxX);
+                }
+            }
+            else
+            {
+                for (int p = 0; p < count; p++)
+                {
+                    sorted[p] = boxes[order[p].Index];
+                }
+            }
 
             // Of the crossings only the best is kept: the candidates of the built-in snaps are ordered by reach, kind, handle, X
             // and Y alone, so the best of them is the same in whatever order they are met, and a drawing with millions of
@@ -2296,20 +2362,21 @@ namespace OpenCAD2D
 
             for (int p = 0; p < count; p++)
             {
-                DisplayBox box = boxes[order[p]];
+                int i = order[p].Index;
+                DisplayBox box = sorted[p];
 
-                for (int q = p + 1; q < count && boxes[order[q]].MinX <= box.MaxX; q++)
+                for (int q = p + 1; q < count && sorted[q].MinX <= box.MaxX; q++)
                 {
-                    DisplayBox other = boxes[order[q]];
-
-                    if (!box.Intersects(other))
+                    if (sorted[q].MaxY < box.MinY || sorted[q].MinY > box.MaxY)
                     {
                         continue;
                     }
 
+                    int j = order[q].Index;
+
                     // The pair as it would be tried from the first of the list on: the lower place first.
-                    Curve a = curves[Math.Min(order[p], order[q])];
-                    Curve b = curves[Math.Max(order[p], order[q])];
+                    Curve a = curves[Math.Min(i, j)];
+                    Curve b = curves[Math.Max(i, j)];
 
                     if (NeighbourPieces(a, b))
                     {
@@ -2348,43 +2415,238 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// The box of a curve for the sweep of <see cref="AddIntersections"/>: where its own box meets the square of the
-        /// aperture about the cursor, grown by <paramref name="slack"/>. A ray's box is the square itself, an arc's the one of
-        /// its whole circle.
+        /// Picks a unit axis along the dominant direction of the straight curves for <see cref="AddIntersections"/> so its
+        /// two orthonormal axes separate both end-to-end collinear pieces and side-by-side parallel lines; cardinal directions
+        /// and scenes without a dominant straight direction return the X axis.
         /// </summary>
-        private static DisplayBox BoxOf(Curve curve, GeoPoint2 cursor, double aperture, double slack)
+        private static void DominantAxis(List<Curve> curves, double aperture, out double axisX, out double axisY)
         {
-            DisplayBox own;
+            const int bins = 36;
+            var weight = new double[bins];
+            var sumCos = new double[bins];
+            var sumSin = new double[bins];
+            double totalWeight = 0.0;
+            double cap = 2.0 * aperture;
+            double cap2 = cap * cap;
 
+            for (int i = 0; i < curves.Count; i++)
+            {
+                Curve curve = curves[i];
+
+                if (curve.Radius >= 0.0)
+                {
+                    continue;
+                }
+
+                double dx = curve.Run.X;
+                double dy = curve.Run.Y;
+                double len2 = dx * dx + dy * dy;
+
+                if (len2 <= 0.0)
+                {
+                    continue;
+                }
+
+                double w = curve.IsEndless || len2 >= cap2 ? cap : Math.Sqrt(len2);
+                double invLen2 = 1.0 / len2;
+                double cos2 = (dx * dx - dy * dy) * invLen2;
+                double sin2 = 2.0 * dx * dy * invLen2;
+
+                if (dy < 0.0 || (dy == 0.0 && dx < 0.0))
+                {
+                    dx = -dx;
+                    dy = -dy;
+                }
+
+                int bin = (int)(Math.Atan2(dy, dx) * (bins / Math.PI));
+
+                if (bin < 0 || bin >= bins)
+                {
+                    bin = 0;
+                }
+
+                totalWeight += w;
+                weight[bin] += w;
+                sumCos[bin] += w * cos2;
+                sumSin[bin] += w * sin2;
+            }
+
+            int best = -1;
+            double bestWeight = 0.0;
+
+            for (int b = 0; b < bins; b++)
+            {
+                int next = b + 1 == bins ? 0 : b + 1;
+                double pair = weight[b] + weight[next];
+
+                if (pair > bestWeight)
+                {
+                    bestWeight = pair;
+                    best = b;
+                }
+            }
+
+            if (best >= 0 && bestWeight >= 0.25 * totalWeight)
+            {
+                int next = best + 1 == bins ? 0 : best + 1;
+                double c2 = sumCos[best] + sumCos[next];
+                double s2 = sumSin[best] + sumSin[next];
+
+                if (c2 * c2 + s2 * s2 > 0.0)
+                {
+                    double angle = 0.5 * Math.Atan2(s2, c2);
+                    axisX = Math.Cos(angle);
+                    axisY = Math.Sin(angle);
+
+                    if (Math.Abs(axisX) < 1E-12 || Math.Abs(axisY) < 1E-12)
+                    {
+                        axisX = 1.0;
+                        axisY = 0.0;
+                    }
+
+                    return;
+                }
+            }
+
+            axisX = 1.0;
+            axisY = 0.0;
+        }
+
+        private readonly struct SweepKey : IComparable<SweepKey>
+        {
+            public readonly double Min;
+            public readonly int Index;
+
+            public SweepKey(double min, int index)
+            {
+                Min = min;
+                Index = index;
+            }
+
+            public int CompareTo(SweepKey other)
+            {
+                int c = Min.CompareTo(other.Min);
+                return c != 0 ? c : Index.CompareTo(other.Index);
+            }
+        }
+
+        private static DisplayBox[] BoxesIn(
+            List<Curve> curves,
+            GeoPoint2 cursor,
+            double aperture,
+            double slack,
+            double axisX,
+            double axisY
+        )
+        {
+            var boxes = new DisplayBox[curves.Count];
+
+            for (int i = 0; i < boxes.Length; i++)
+            {
+                boxes[i] = BoxOf(curves[i], cursor, aperture, slack, axisX, axisY);
+            }
+
+            return boxes;
+        }
+
+        /// <summary>
+        /// Sorts box indices by <c>MinX</c> (or <c>MinY</c> when <paramref name="byY"/> is set) with index tie-break, and
+        /// counts the candidate pairs whose sweep intervals overlap by binary search.
+        /// </summary>
+        private static long SortAndCount(DisplayBox[] boxes, bool byY, out SweepKey[] order)
+        {
+            int count = boxes.Length;
+            order = new SweepKey[count];
+
+            for (int i = 0; i < count; i++)
+            {
+                order[i] = new SweepKey(byY ? boxes[i].MinY : boxes[i].MinX, i);
+            }
+
+            Array.Sort(order);
+            long pairs = 0;
+
+            for (int p = 0; p < count; p++)
+            {
+                int index = order[p].Index;
+                double max = byY ? boxes[index].MaxY : boxes[index].MaxX;
+                int lo = p + 1;
+                int hi = count;
+
+                while (lo < hi)
+                {
+                    int mid = lo + ((hi - lo) >> 1);
+
+                    if (order[mid].Min <= max)
+                    {
+                        lo = mid + 1;
+                    }
+                    else
+                    {
+                        hi = mid;
+                    }
+                }
+
+                pairs += lo - (p + 1);
+            }
+
+            return pairs;
+        }
+
+        /// <summary>
+        /// The box of a curve for the sweep of <see cref="AddIntersections"/>, in the orthonormal frame centred at
+        /// <paramref name="cursor"/> whose X axis is (<paramref name="axisX"/>, <paramref name="axisY"/>): where its own
+        /// grown box meets the aperture square, grown by <paramref name="slack"/> and a projection rounding margin. A ray's box
+        /// is the square itself, an arc's the one of its whole circle.
+        /// </summary>
+        private static DisplayBox BoxOf(
+            Curve curve,
+            GeoPoint2 cursor,
+            double aperture,
+            double slack,
+            double axisX,
+            double axisY
+        )
+        {
             if (curve.IsEndless)
             {
-                own = new DisplayBox(
-                    double.NegativeInfinity,
-                    double.NegativeInfinity,
-                    double.PositiveInfinity,
-                    double.PositiveInfinity
-                );
-            }
-            else if (curve.Radius >= 0.0)
-            {
-                own = new DisplayBox(
-                    curve.Center.X - curve.Radius,
-                    curve.Center.Y - curve.Radius,
-                    curve.Center.X + curve.Radius,
-                    curve.Center.Y + curve.Radius
-                );
-            }
-            else
-            {
-                own = DisplayBox.Empty.Add(curve.A.X, curve.A.Y).Add(curve.B.X, curve.B.Y);
+                double limit = aperture + slack;
+                return new DisplayBox(-limit, -limit, limit, limit);
             }
 
+            if (curve.Radius >= 0.0)
+            {
+                double cx = curve.Center.X - cursor.X;
+                double cy = curve.Center.Y - cursor.Y;
+                double cu = cx * axisX + cy * axisY;
+                double cv = -cx * axisY + cy * axisX;
+                double margin = slack + 1E-12 * (Math.Abs(cx) + Math.Abs(cy) + curve.Radius);
+                double r = curve.Radius + margin;
+                double limit = aperture + margin;
+                return new DisplayBox(
+                    Math.Max(cu - r, -limit),
+                    Math.Max(cv - r, -limit),
+                    Math.Min(cu + r, limit),
+                    Math.Min(cv + r, limit)
+                );
+            }
+
+            double ax = curve.A.X - cursor.X;
+            double ay = curve.A.Y - cursor.Y;
+            double bx = curve.B.X - cursor.X;
+            double by = curve.B.Y - cursor.Y;
+            double uA = ax * axisX + ay * axisY;
+            double vA = -ax * axisY + ay * axisX;
+            double uB = bx * axisX + by * axisY;
+            double vB = -bx * axisY + by * axisX;
+            double segMargin = slack + 1E-12 * (Math.Abs(ax) + Math.Abs(ay) + Math.Abs(bx) + Math.Abs(by));
+            double segLimit = aperture + segMargin;
             return new DisplayBox(
-                Math.Max(own.MinX, cursor.X - aperture),
-                Math.Max(own.MinY, cursor.Y - aperture),
-                Math.Min(own.MaxX, cursor.X + aperture),
-                Math.Min(own.MaxY, cursor.Y + aperture)
-            ).Inflate(slack);
+                Math.Max(Math.Min(uA, uB) - segMargin, -segLimit),
+                Math.Max(Math.Min(vA, vB) - segMargin, -segLimit),
+                Math.Min(Math.Max(uA, uB) + segMargin, segLimit),
+                Math.Min(Math.Max(vA, vB) + segMargin, segLimit)
+            );
         }
 
         /// <summary>
