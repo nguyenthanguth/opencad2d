@@ -927,6 +927,56 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// The start and end points and osnap types of a light polyline's arc segment (<paramref name="marker"/>, 1 for the
+        /// first), ordered counter-clockwise along the arc: StartPoint/Endpoint for a counter-clockwise bulge, and
+        /// Endpoint/StartPoint for a clockwise bulge.
+        /// </summary>
+        private static void PolylineArcEndTypes(
+            DxfPolyline polyline,
+            int marker,
+            out GeoPoint3 startPoint,
+            out GeoPoint3 endPoint,
+            out DxfOsnapType startType,
+            out DxfOsnapType endType
+        )
+        {
+            bool counter = polyline.GetBulgeAt(marker - 1) > 0.0;
+            GeoPoint3 first = polyline.GetPointAtParameter(marker - 1.0);
+            GeoPoint3 last = polyline.GetPointAtParameter((double)marker);
+            startPoint = counter ? first : last;
+            endPoint = counter ? last : first;
+            startType = counter ? DxfOsnapType.StartPoint : DxfOsnapType.Endpoint;
+            endType = counter ? DxfOsnapType.Endpoint : DxfOsnapType.StartPoint;
+        }
+
+        /// <summary>
+        /// The references of an arc segment of a light polyline (<paramref name="marker"/>, 1 for the first) selected for
+        /// DIMLINEAR or DIMALIGNED: StartPoint at the arc's start angle and Endpoint at start + sweep for a counter-clockwise
+        /// bulge, or Endpoint at start and StartPoint at start + sweep for a clockwise bulge, as AutoCAD 2021 writes them.
+        /// </summary>
+        internal static DxfOsnapPointRef[] PolylineArcEnds(DxfPolyline polyline, int marker)
+        {
+            if (!PieceOf(polyline, marker, out Piece piece) || !piece.IsRound)
+            {
+                return new DxfOsnapPointRef[2];
+            }
+
+            PolylineArcEndTypes(
+                polyline,
+                marker,
+                out GeoPoint3 startPoint,
+                out GeoPoint3 endPoint,
+                out DxfOsnapType startType,
+                out DxfOsnapType endType
+            );
+            return new[]
+            {
+                new DxfOsnapPointRef(0, startType, polyline.Handle, marker, piece.Start, startPoint, null),
+                new DxfOsnapPointRef(1, endType, polyline.Handle, marker, piece.Start + piece.Sweep, endPoint, null),
+            };
+        }
+
+        /// <summary>
         /// The references of an arc length dimension of an arc, or of the arc segment of a polyline (<paramref name="marker"/>,
         /// 1 for its first segment, 0 for an arc), as AutoCAD 2021 writes them: the ends of the length measured as the start and
         /// end of the arc (a polyline's by the way its path runs: the segment's start vertex where it turns counter-clockwise, its
@@ -960,14 +1010,8 @@ namespace OpenCAD2D
             else
             {
                 var polyline = (DxfPolyline)source;
-                bool counter = polyline.GetBulgeAt(marker - 1) > 0.0;
-                GeoPoint3 first = polyline.GetPointAtParameter(marker - 1.0);
-                GeoPoint3 last = polyline.GetPointAtParameter((double)marker);
-                startPoint = counter ? first : last;
-                endPoint = counter ? last : first;
-                startType = counter ? DxfOsnapType.StartPoint : DxfOsnapType.Endpoint;
-                endType = counter ? DxfOsnapType.Endpoint : DxfOsnapType.StartPoint;
-                centerPoint = new GeoPoint3(center.X, center.Y, first.Z);
+                PolylineArcEndTypes(polyline, marker, out startPoint, out endPoint, out startType, out endType);
+                centerPoint = new GeoPoint3(center.X, center.Y, startPoint.Z);
             }
 
             GeoPoint3[] ends = { dimension.XLine1Point, dimension.XLine2Point };

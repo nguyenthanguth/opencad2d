@@ -27,8 +27,8 @@ namespace OpenCAD2D
             || option == "Xref";
 
         /// <summary>
-        /// Asks one of the options <see cref="LayerOptionAsked"/> names; ?, MATerial, rEconcile and Xref, which AutoCAD 2021 lists
-        /// and the presenter does not do, write that they are not there (the Layer manager lists and reconciles the layers).
+        /// Asks one of the options <see cref="LayerOptionAsked"/> names; MATerial, rEconcile and Xref, which AutoCAD 2021 lists
+        /// and the presenter does not do, write that they are not there (the Layer manager reconciles the layers).
         /// </summary>
         private static IEnumerable<CadPrompt> LayerOption(CadCommandContext c, string option)
         {
@@ -36,6 +36,9 @@ namespace OpenCAD2D
 
             switch (option)
             {
+                case "?":
+                    asked = LayerList(c);
+                    break;
                 case "Make":
                     asked = LayerMake(c);
                     break;
@@ -63,6 +66,127 @@ namespace OpenCAD2D
             {
                 yield return prompt;
             }
+        }
+
+        /// <summary>
+        /// Compares symbol names in an ordinal order that does not depend on the culture or the .NET runtime, reproducing
+        /// AutoCAD 2021's listed order (measured in accoreconsole: <c>A B, a!, A#B, A-B, A.B, A_B, A0, AB</c> for -LAYER ?
+        /// and <c>A-B, A_B, A0, AB, Ab_x, abc, ABD</c> for -PURGE Regapps): character by character after
+        /// <see cref="char.ToUpperInvariant"/>, non-alphanumeric characters before digits before letters, by ordinal code
+        /// within each class, shorter prefix first, and <see cref="string.CompareOrdinal(string, string)"/> as the final
+        /// tie-break.
+        /// </summary>
+        private static int CompareListedNames(string a, string b)
+        {
+            int length = Math.Min(a.Length, b.Length);
+
+            for (int i = 0; i < length; i++)
+            {
+                char ca = char.ToUpperInvariant(a[i]);
+                char cb = char.ToUpperInvariant(b[i]);
+                int byClass = ListedCharClass(ca).CompareTo(ListedCharClass(cb));
+
+                if (byClass != 0)
+                {
+                    return byClass;
+                }
+
+                if (ca != cb)
+                {
+                    return ca.CompareTo(cb);
+                }
+            }
+
+            return a.Length != b.Length ? a.Length.CompareTo(b.Length) : string.CompareOrdinal(a, b);
+        }
+
+        private static int ListedCharClass(char c) =>
+            char.IsLetter(c) ? 2
+            : char.IsDigit(c) ? 1
+            : 0;
+
+        /// <summary>
+        /// Asks "Enter layer name(s) to list &lt;*&gt;:" and returns the matching layer names in AutoCAD 2021's listed
+        /// order (<see cref="CompareListedNames"/>); leaves <paramref name="matched"/> null when cancelled.
+        /// </summary>
+        private static IEnumerable<CadPrompt> AskLayerList(CadCommandContext c, Ref<List<string>> matched)
+        {
+            yield return CadPrompt.ForString("Enter layer name(s) to list", "*");
+
+            if (c.Input.Kind != CadInputKind.Text && !c.Input.IsNone)
+            {
+                yield break;
+            }
+
+            string pattern =
+                c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0 ? c.Input.Text.Trim() : "*";
+            List<string> names = LayerNameList(c.Database, pattern, true);
+            names.Sort(CompareListedNames);
+            matched.Value = names;
+        }
+
+        /// <summary>
+        /// -LAYER ?: "Enter layer name(s) to list &lt;*&gt;:", then AutoCAD 2021's five-column layer table (Layer name, State,
+        /// Color, Linetype, Lineweight) in alphabetical order and "Current layer: \"...\"", or "No matching layer names found.".
+        /// </summary>
+        private static IEnumerable<CadPrompt> LayerList(CadCommandContext c)
+        {
+            var matched = new Ref<List<string>>();
+
+            foreach (CadPrompt prompt in AskLayerList(c, matched))
+            {
+                yield return prompt;
+            }
+
+            if (matched.Value == null)
+            {
+                yield break;
+            }
+
+            if (matched.Value.Count == 0)
+            {
+                c.Write("No matching layer names found.");
+                yield break;
+            }
+
+            c.Write("    Layer name        State          Color         Linetype     Lineweight");
+            c.Write("------------------ ----------- ------------------ ------------ ------------");
+
+            foreach (string name in matched.Value)
+            {
+                c.Write(FormatLayerRow(c.Database.LayerTable[name]));
+            }
+
+            c.Write(string.Empty);
+            c.Write("Current layer: \"" + c.Database.Clayer + "\"");
+        }
+
+        private static string FormatLayerRow(DxfLayerTableRecord layer)
+        {
+            string nameCol = ("\"" + layer.Name + "\"").PadRight(18);
+            string baseState = (
+                layer.IsFrozen ? "Frozen"
+                : layer.IsOff ? "off"
+                : "on"
+            ).PadRight(7);
+            string lockFlag = layer.IsLocked ? "-L" : "  ";
+            string plotFlag =
+                layer.IsPlottable && !string.Equals(layer.Name, "Defpoints", StringComparison.OrdinalIgnoreCase)
+                    ? "-P"
+                    : "  ";
+            string stateCol = baseState + lockFlag + plotFlag;
+            int pad =
+                layer.Color.IsByColor ? 0
+                : layer.Color.ColorIndex < 10 ? 2
+                : layer.Color.ColorIndex < 100 ? 1
+                : 0;
+            string colorCol = (new string(' ', pad) + IndexWords(layer.Color)).PadRight(18);
+            string linetypeCol = ("\"" + (layer.LinetypeName ?? "Continuous") + "\"").PadRight(12);
+            string weightCol =
+                layer.LineWeight == DxfLineWeight.ByLineWeightDefault || (int)layer.LineWeight < 0
+                    ? "  Default"
+                    : " " + ((int)layer.LineWeight / 100.0).ToString("0.000", CultureInfo.InvariantCulture) + " mm.";
+            return nameCol + " " + stateCol + " " + colorCol + " " + linetypeCol + " " + weightCol;
         }
 
         /// <summary>

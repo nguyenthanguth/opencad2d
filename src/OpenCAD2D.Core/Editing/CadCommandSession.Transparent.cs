@@ -161,7 +161,7 @@ namespace OpenCAD2D
             // ZOOM's prompt takes no ZOOM of its own, as AutoCAD's refuses it with these words.
             if (command.Name == "ZOOM" && Current != null && Current.Name == "ZOOM")
             {
-                Invalid("Requires a distance, numberX, or option keyword.", echo);
+                Invalid(CadCommands.ZoomRefusal, echo);
                 return true;
             }
 

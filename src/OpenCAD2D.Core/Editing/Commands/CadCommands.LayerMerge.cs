@@ -290,19 +290,25 @@ namespace OpenCAD2D
         /// <summary>The ? of a layer name: "Enter layer name(s) to list &lt;*&gt;:", then the names that match, one on a line, in alphabetical order.</summary>
         private static IEnumerable<CadPrompt> ListLayerNames(CadCommandContext c)
         {
-            yield return CadPrompt.ForString("Enter layer name(s) to list", "*");
-            string pattern =
-                c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0 ? c.Input.Text.Trim() : "*";
-            List<string> names = LayerNames(c).Where(n => CadWildcard.IsMatch(n, pattern, true)).ToList();
-            names.Sort(StringComparer.OrdinalIgnoreCase);
+            var matched = new Ref<List<string>>();
 
-            if (names.Count == 0)
+            foreach (CadPrompt prompt in AskLayerList(c, matched))
+            {
+                yield return prompt;
+            }
+
+            if (matched.Value == null)
+            {
+                yield break;
+            }
+
+            if (matched.Value.Count == 0)
             {
                 c.Write("No matching names found.");
                 yield break;
             }
 
-            foreach (string name in names)
+            foreach (string name in matched.Value)
             {
                 c.Write(name);
             }

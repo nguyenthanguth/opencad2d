@@ -172,13 +172,7 @@ namespace OpenCAD2D
                     if (c.Input.Is("Undo"))
                     {
                         TakeBackLast(c, marks);
-
-                        if (!multiple)
-                        {
-                            break;
-                        }
-
-                        continue;
+                        break;
                     }
 
                     if (!c.Input.IsPoint)

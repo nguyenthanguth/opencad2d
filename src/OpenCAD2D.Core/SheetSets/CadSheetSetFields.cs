@@ -560,6 +560,12 @@ namespace OpenCAD2D.SheetSets
 
             try
             {
+                // A set on another drive, server or share is not reached by going up and down from the drawing.
+                if (!CadPaths.SameRoot(Path.GetDirectoryName(link.SheetDrawingName), link.SheetSetFileName))
+                {
+                    return null;
+                }
+
                 var from = new Uri(Path.GetDirectoryName(link.SheetDrawingName).TrimEnd('\\') + "\\");
                 string relative = Uri.UnescapeDataString(
                         from.MakeRelativeUri(new Uri(link.SheetSetFileName)).ToString()

@@ -43,7 +43,8 @@ namespace OpenCAD2D
         /// <summary>
         /// The named kinds -PURGE All goes through, in the order AutoCAD 2021 says them, each its keyword, its name and its name of
         /// several. Mlinestyles, MAterials, DEtailviewstyles and SEctionviewstyles are asked and said, and the presenter purges
-        /// none of them; Regapps is purged by name only, and left out of All as AutoCAD leaves it.
+        /// none of them; Regapps is purged by its own option (left out of All as AutoCAD leaves it), removing registered
+        /// applications whose names no extended data in the drawing uses and keeping ACAD.
         /// </summary>
         private static readonly string[][] PurgeKinds =
         {
@@ -238,9 +239,27 @@ namespace OpenCAD2D
             }
         }
 
+        private static readonly string[] AllDxfTables =
+        {
+            "VPORT",
+            "LTYPE",
+            "LAYER",
+            "STYLE",
+            "VIEW",
+            "UCS",
+            "APPID",
+            "DIMSTYLE",
+            "BLOCK_RECORD",
+        };
+
         /// <summary>The objects of a kind nothing uses whose names match a pattern, in ordinal order of their names, those AutoCAD keeps left out.</summary>
         private static List<KeyValuePair<string, DxfDBObject>> Unused(CadCommandContext c, string kind, string pattern)
         {
+            if (kind == "Regapps")
+            {
+                return UnusedRegApps(c.Database, pattern);
+            }
+
             DxfDatabase db = c.Database;
             var candidates = new List<KeyValuePair<string, DxfDBObject>>();
 
@@ -407,7 +426,190 @@ namespace OpenCAD2D
                 case "Groups":
                     db.GroupDictionary.GetAt(name).Erase();
                     break;
+                case "Regapps":
+                    EraseRegApp(db, name);
+                    break;
             }
+        }
+
+        /// <summary>
+        /// Registered applications whose names no extended data (group 1001) in the drawing uses, matching
+        /// <paramref name="pattern"/>, in AutoCAD 2021's listed order (<see cref="CompareListedNames"/>); ACAD and
+        /// xref-dependent applications are always kept.
+        /// </summary>
+        private static List<KeyValuePair<string, DxfDBObject>> UnusedRegApps(DxfDatabase db, string pattern)
+        {
+            DxfFile file = db.File;
+            var unused = new List<KeyValuePair<string, DxfDBObject>>();
+            List<DxfItem> apps = file.TableItems("APPID");
+
+            if (apps.Count == 0)
+            {
+                return unused;
+            }
+
+            HashSet<string> used = UsedRegApps(file);
+
+            foreach (DxfItem item in apps)
+            {
+                if (item.IsRemoved)
+                {
+                    continue;
+                }
+
+                string name = Lisp.LispDrawing.NameOfRecord(item);
+
+                if (
+                    name.Length == 0
+                    || string.Equals(name, "ACAD", StringComparison.OrdinalIgnoreCase)
+                    || IsDependentRecord(item)
+                    || name.IndexOf('|') >= 0
+                    || used.Contains(name)
+                    || !CadWildcard.IsMatch(name, pattern, true)
+                )
+                {
+                    continue;
+                }
+
+                unused.Add(new KeyValuePair<string, DxfDBObject>(name, null));
+            }
+
+            unused.Sort((a, b) => CompareListedNames(a.Key, b.Key));
+            return unused;
+        }
+
+        /// <summary>
+        /// Every application name referenced by a 1001 group in extended data across the drawing: entities (and their
+        /// follower records such as VERTEX and ATTRIB) in model space, paper space and every block, BLOCK/ENDBLK records,
+        /// every table and table record, and every object in the OBJECTS section (layouts, dictionaries, xrecords, groups).
+        /// </summary>
+        private static HashSet<string> UsedRegApps(DxfFile file)
+        {
+            var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            void Collect(IReadOnlyList<DxfTypedValue> xdata)
+            {
+                foreach (DxfTypedValue group in xdata)
+                {
+                    if (group.TypeCode == 1001 && !string.IsNullOrWhiteSpace(group.Value))
+                    {
+                        used.Add(group.Value.Trim());
+                    }
+                }
+            }
+
+            void CollectItem(DxfItem item)
+            {
+                if (item == null || item.IsRemoved)
+                {
+                    return;
+                }
+
+                int records = file.RecordCount(item);
+
+                for (int r = 0; r < records; r++)
+                {
+                    Collect(file.XDataOf(item, r));
+                }
+            }
+
+            void CollectSingle(DxfItem item)
+            {
+                if (item != null && !item.IsRemoved)
+                {
+                    Collect(file.XDataOf(item));
+                }
+            }
+
+            foreach (DxfItem item in file.ModelSpace)
+            {
+                CollectItem(item);
+            }
+
+            foreach (DxfItem item in file.PaperSpace)
+            {
+                CollectItem(item);
+            }
+
+            foreach (DxfFileBlock block in file.Blocks.Values)
+            {
+                CollectSingle(block.Head);
+                CollectSingle(block.Tail);
+
+                if (
+                    block.Items != null
+                    && !ReferenceEquals(block.Items, file.ModelSpace)
+                    && !ReferenceEquals(block.Items, file.PaperSpace)
+                )
+                {
+                    foreach (DxfItem item in block.Items)
+                    {
+                        CollectItem(item);
+                    }
+                }
+            }
+
+            foreach (string table in AllDxfTables)
+            {
+                CollectSingle(file.TableItem(table));
+
+                foreach (DxfItem record in file.TableItems(table))
+                {
+                    CollectSingle(record);
+                }
+            }
+
+            if (file.HoldsObjects)
+            {
+                foreach (var entry in file.ReadObjects())
+                {
+                    if (!entry.Value.Value)
+                    {
+                        CollectSingle(file.ObjectItem(entry.Key.ToString("X", CultureInfo.InvariantCulture)));
+                    }
+                }
+            }
+
+            return used;
+        }
+
+        /// <summary>Erases a registered application by name from the APPID table.</summary>
+        private static void EraseRegApp(DxfDatabase db, string name)
+        {
+            DxfFile file = db.File;
+
+            foreach (DxfItem item in file.TableItems("APPID"))
+            {
+                if (
+                    !item.IsRemoved
+                    && string.Equals(Lisp.LispDrawing.NameOfRecord(item), name, StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    file.RemoveTableRecord(item, "APPID");
+                    return;
+                }
+            }
+        }
+
+        private static bool IsDependentRecord(DxfItem item)
+        {
+            foreach (DxfTypedValue group in item.Groups)
+            {
+                if (
+                    group.TypeCode == 70
+                    && int.TryParse(
+                        group.Value.Trim(),
+                        NumberStyles.Integer,
+                        CultureInfo.InvariantCulture,
+                        out int flags
+                    )
+                )
+                {
+                    return (flags & 16) != 0;
+                }
+            }
+
+            return false;
         }
 
         /// <summary>-PURGE Zero-length geometry and Empty text objects: the entities of every space and block of no length, or of no text, erased.</summary>

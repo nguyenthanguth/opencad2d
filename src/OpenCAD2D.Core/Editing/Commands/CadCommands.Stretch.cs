@@ -104,7 +104,7 @@ namespace OpenCAD2D
                     }
 
                     polygons.Add(ring);
-                    Found(c, gathered, Crossing(c, Bounds(ring)));
+                    Found(c, gathered, c.Document.GetPickIndex(c.Space).CrossingPolygon(ring));
                     continue;
                 }
 
@@ -123,7 +123,11 @@ namespace OpenCAD2D
 
                     if (hit.Count > 0)
                     {
-                        single.Add(hit[0]);
+                        if (!gathered.Contains(hit[0]))
+                        {
+                            single.Add(hit[0]);
+                        }
+
                         Found(c, gathered, new[] { hit[0] });
                         continue;
                     }
@@ -153,26 +157,39 @@ namespace OpenCAD2D
                 );
                 bool crossing = mode == "C" || (mode == null && second.X < first.X);
                 PickIndex index = c.Document.GetPickIndex(c.Space);
-                boxes.Add(box);
-                Found(c, gathered, crossing ? index.Crossing(box) : index.Window(box));
+                IReadOnlyList<string> found;
+
+                if (crossing)
+                {
+                    boxes.Add(box);
+                    found = index.Crossing(box);
+                }
+                else
+                {
+                    found = index.Window(box);
+
+                    // A duplicate keeps how it was first selected, as AutoCAD 2021 does (C then W stretches; W then C moves whole).
+                    foreach (string handle in found)
+                    {
+                        if (!gathered.Contains(handle))
+                        {
+                            single.Add(handle);
+                        }
+                    }
+                }
+
+                Found(c, gathered, found);
                 mode = null;
             }
 
-            var handles = new List<string>();
+            var selected = gathered.ToList();
 
-            foreach (string handle in gathered)
+            if (before.Count == 0)
             {
-                DxfEntity entity = c.Document.FindEntity(handle);
-
-                if (entity != null && !CadLayerEditor.IsLocked(c.Database, entity.Layer))
-                {
-                    handles.Add(handle);
-                }
-                else if (entity != null)
-                {
-                    c.Write("1 was on a locked layer.");
-                }
+                c.Session.RememberSelection(selected);
             }
+
+            IReadOnlyList<string> handles = c.Unlocked(selected);
 
             if (handles.Count == 0)
             {
@@ -323,7 +340,7 @@ namespace OpenCAD2D
             });
         }
 
-        /// <summary>Adds what a selection found and says so as AutoCAD does: "2 found", with the total after the first.</summary>
+        /// <summary>Adds what a selection found and says so as AutoCAD does: "2 found", with the total after the first, and any on a locked layer right after.</summary>
         private static void Found(CadCommandContext c, SortedSet<string> gathered, IReadOnlyList<string> found)
         {
             int before = gathered.Count;
@@ -333,7 +350,7 @@ namespace OpenCAD2D
                 gathered.Add(handle);
             }
 
-            string line = found.Count.ToString(CultureInfo.InvariantCulture) + " found";
+            string line = CadCommandContext.Found(found.Count);
 
             if (before > 0)
             {
@@ -341,27 +358,7 @@ namespace OpenCAD2D
             }
 
             c.Write(line);
-        }
-
-        private static IReadOnlyList<string> Crossing(CadCommandContext c, DisplayBox box) =>
-            c.Document.GetPickIndex(c.Space).Crossing(box);
-
-        private static DisplayBox Bounds(List<GeoPoint2> ring)
-        {
-            double minX = double.PositiveInfinity,
-                minY = double.PositiveInfinity,
-                maxX = double.NegativeInfinity,
-                maxY = double.NegativeInfinity;
-
-            foreach (GeoPoint2 point in ring)
-            {
-                minX = Math.Min(minX, point.X);
-                minY = Math.Min(minY, point.Y);
-                maxX = Math.Max(maxX, point.X);
-                maxY = Math.Max(maxY, point.Y);
-            }
-
-            return new DisplayBox(minX, minY, maxX, maxY);
+            c.ReportLocked(found);
         }
 
         /// <summary>Whether a point lies inside one of the windows or the polygons of STRETCH.</summary>

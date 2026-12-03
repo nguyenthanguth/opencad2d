@@ -246,6 +246,12 @@ namespace OpenCAD2D
                 from = from.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal)
                     ? from
                     : from + Path.DirectorySeparatorChar;
+
+                if (!CadPaths.SameRoot(from, Path.GetFullPath(file)))
+                {
+                    return file;
+                }
+
                 Uri relative = new Uri(from).MakeRelativeUri(new Uri(Path.GetFullPath(file)));
 
                 return relative.IsAbsoluteUri
