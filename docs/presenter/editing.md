@@ -428,9 +428,10 @@ point: Explode asks `Explode block [Yes/No] <Yes>:` and the point again, and the
 factor defaults Z to `|X|` as AutoCAD 2021 does. EXPLODE, BURST and `-INSERT` with Explode of a block reference keep every
 exploded plan dimension's stored rotation / horizontal direction in `[0, 360°)`; when the reference is mirrored they also
 restore each flipped dimension's normal from `(0, 0, -1)` back to `(0, 0, 1)`, reflect any oblique slant, clear group 12
-and redraw a fresh `*D` block so the exploded dimension sits where the inserted one was drawn (an explicit text rotation,
-group 53, is still turned with the insert where AutoCAD keeps it unchanged, and a non-uniformly scaled insert does not write
-group 51). AUDIT asks `Fix any errors
+and redraw a fresh `*D` block so the exploded dimension sits where the inserted one was drawn. Explicit text rotation (group
+53) stays unchanged across EXPLODE, MIRROR, ROTATE and SCALE, and a non-uniformly scaled insert writes the transformed
+horizontal direction (group 51, for example `150°` for `(-1, 2, R30)`, `180°` for `(-2, 1)` and `330°` for `(2, 1, R30)`)
+while uniform MIRROR, ROTATE and SCALE leave group 51 unchanged on non-ordinate dimensions, matching AutoCAD 2021. AUDIT asks `Fix any errors
 detected? [Yes/No] <N>:` and reports as AutoCAD 2021's console does: `Auditing Header`, `Auditing Tables`, `Auditing Entities
 Pass 1`, `Pass 1 100     objects audited` (the count of objects rounded up to a hundred, from the presenter's own count),
 `Auditing Entities Pass 2` and its count, `Auditing Blocks`, ` 0       Blocks audited`, `Auditing AcDsRecords`, a line for each
