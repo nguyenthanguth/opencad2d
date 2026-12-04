@@ -31,6 +31,7 @@ namespace OpenCAD2D.Wpf
         private CadDocument _namedViewsOf;
         private int _namedViewsAt = -1;
         private bool _namedViewsInModel;
+        private bool _namedViewsBlockEditing;
         private bool _viewTabHooked;
 
         // What New View and Named leave to the dialog the command is about to show: the View Manager opened on New View, the
@@ -66,7 +67,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>
         /// Gets the items of the named view box: Unsaved View, then the names of the views of the space shown, model views in
         /// model space and layout views in a layout, letters of either case alike, ties by ordinal order. Unsaved View alone with
-        /// no drawing open.
+        /// no drawing open or in the Block Editor.
         /// </summary>
         public IReadOnlyList<string> NamedViewItems
         {
@@ -80,33 +81,54 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Gets or sets the item of the named view box shown: Unsaved View until a view is picked. Setting a view's name restores it
-        /// as -VIEW Restore does, so that the window shows what the view saved; Unsaved View, or a name the box lost, restores
-        /// nothing. A zoom or a pan that leaves the window showing another part of the drawing than the view picked puts the box
-        /// back on Unsaved View, so that the same view can be picked again.
+        /// as -VIEW Restore does, so that the window shows what the view saved; Unsaved View, a name refused or not found, or a
+        /// restore that leaves the view unchanged puts the box back on Unsaved View. A zoom, pan or undo that leaves the window
+        /// showing another part of the drawing than the view picked puts the box back on Unsaved View, so that the same view can be
+        /// picked again.
         /// </summary>
         public string SelectedNamedView
         {
             get => _selectedNamedView;
             set
             {
-                string name = string.IsNullOrEmpty(value) ? UnsavedView : value;
+                HookViewTab();
+                ReadNamedViews(false);
+                string name = string.IsNullOrEmpty(value) || _current == null ? UnsavedView : value;
                 _pickedViewBox = null;
                 _pickedViewSpace = null;
 
-                if (!Set(ref _selectedNamedView, name) || name == UnsavedView || _current == null)
+                if (!Set(ref _selectedNamedView, name) || name == UnsavedView)
                 {
                     return;
                 }
 
+                CadSpace beforeSpace = Space;
+                DisplayBox? beforeBox = View?.VisibleBox;
                 StartCommand("-VIEW");
                 Execute("R");
                 Execute(name);
 
-                if (_selectedNamedView == name)
+                CadSpace afterSpace = Space;
+                DisplayBox? afterBox = View?.VisibleBox;
+                bool changed =
+                    !ReferenceEquals(afterSpace, beforeSpace)
+                    || (beforeBox.HasValue && afterBox.HasValue && !SameBox(beforeBox.Value, afterBox.Value));
+
+                if (
+                    _selectedNamedView != name
+                    || IsCommandRunning
+                    || Session?.LastOutcome != CadCommandOutcome.Completed
+                    || !changed
+                )
                 {
-                    _pickedViewSpace = Space;
-                    _pickedViewBox = View?.VisibleBox;
+                    _pickedViewBox = null;
+                    _pickedViewSpace = null;
+                    Set(ref _selectedNamedView, UnsavedView);
+                    return;
                 }
+
+                _pickedViewSpace = afterSpace;
+                _pickedViewBox = afterBox;
             }
         }
 
@@ -141,9 +163,13 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        /// <summary>Whether the Model Viewports commands may run: model space only, never on a layout tab or in the Block Editor.</summary>
+        internal bool CanUseModelViewports => IsModelSpace && !IsBlockEditing;
+
         /// <summary>
         /// Gets the command of Named on the View tab: VPORTS started, the Viewports dialog opening on its Named Viewports tab.
-        /// Its parameter is not read. It runs in model space only, as AutoCAD's Named does: on a layout tab it cannot run.
+        /// Its parameter is not read. It runs in model space only, outside the Block Editor, as AutoCAD's Named does: on a layout
+        /// tab or in the Block Editor it cannot run.
         /// </summary>
         public ICommand NamedViewportsCommand
         {
@@ -155,6 +181,11 @@ namespace OpenCAD2D.Wpf
                         _namedViewportsCommand = new DelegateCommand(
                             _ =>
                             {
+                                if (!CanUseModelViewports)
+                                {
+                                    return;
+                                }
+
                                 _openNamedViewports = true;
 
                                 try
@@ -166,7 +197,7 @@ namespace OpenCAD2D.Wpf
                                     _openNamedViewports = false;
                                 }
                             },
-                            _ => IsModelSpace
+                            _ => CanUseModelViewports
                         )
                     );
             }
@@ -177,23 +208,30 @@ namespace OpenCAD2D.Wpf
         /// ribbon macro <c>(ai_tiledvp 3 "_R")</c> does, it runs <c>-VPORTS SI</c> first, so that the configuration is made of the
         /// whole display and not of the current viewport, then the line, the two together one undo step. "-VPORTS SI",
         /// "-VPORTS 4Right" and "-VPORTS 4Left" are run as they are, as each of them begins with the whole display. It runs in
-        /// model space only, as AutoCAD's list does: on a layout tab it cannot run, and run all the same it starts nothing.
+        /// model space only, outside the Block Editor, as AutoCAD's list does: on a layout tab or in the Block Editor it cannot run,
+        /// and run all the same it starts nothing.
         /// </summary>
-        public ICommand ViewportConfigurationCommand =>
-            _viewportConfigurationCommand
-            ?? (
-                _viewportConfigurationCommand = new DelegateCommand(
-                    p => StartViewportConfiguration(p as string),
-                    _ => IsModelSpace
-                )
-            );
+        public ICommand ViewportConfigurationCommand
+        {
+            get
+            {
+                HookViewTab();
+                return _viewportConfigurationCommand
+                    ?? (
+                        _viewportConfigurationCommand = new DelegateCommand(
+                            p => StartViewportConfiguration(p as string),
+                            _ => CanUseModelViewports
+                        )
+                    );
+            }
+        }
 
         internal void StartViewportConfiguration(string line)
         {
             CadDocument document = Document;
             string[] words = (line ?? string.Empty).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
 
-            if (document == null || words.Length < 2 || !IsModelSpace)
+            if (document == null || words.Length < 2 || !CanUseModelViewports)
             {
                 return;
             }
@@ -239,10 +277,15 @@ namespace OpenCAD2D.Wpf
                 ReadNamedViews(true);
                 ForgetPickedViewIfMoved();
             }
-            else if (e.PropertyName == nameof(IsModelSpace))
+            else if (e.PropertyName == nameof(IsModelSpace) || e.PropertyName == nameof(IsBlockEditing))
             {
                 _namedViewportsCommand?.RaiseCanExecuteChanged();
                 _viewportConfigurationCommand?.RaiseCanExecuteChanged();
+
+                if (e.PropertyName == nameof(IsBlockEditing))
+                {
+                    ReadNamedViews(true);
+                }
             }
             else if (e.PropertyName == nameof(HasDocument))
             {
@@ -298,23 +341,26 @@ namespace OpenCAD2D.Wpf
         {
             CadDocument document = Document;
             bool inModel = IsModelSpace;
+            bool blockEditing = IsBlockEditing;
 
             if (
                 ReferenceEquals(document, _namedViewsOf)
                 && DrawingRevision == _namedViewsAt
                 && inModel == _namedViewsInModel
+                && blockEditing == _namedViewsBlockEditing
             )
             {
                 return;
             }
 
-            bool sameDocument = ReferenceEquals(document, _namedViewsOf);
+            bool sameDocument = _namedViewsOf == null || ReferenceEquals(document, _namedViewsOf);
             _namedViewsOf = document;
             _namedViewsAt = DrawingRevision;
             _namedViewsInModel = inModel;
+            _namedViewsBlockEditing = blockEditing;
             var names = new List<string>();
 
-            if (document != null)
+            if (document != null && !blockEditing)
             {
                 foreach (DxfViewTableRecord view in document.Database.ViewTable)
                 {

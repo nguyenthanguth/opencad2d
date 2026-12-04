@@ -158,7 +158,7 @@ namespace OpenCAD2D.Wpf
                 {
                     Plotted(
                         sender,
-                        () => PlotDialogViewModel.Write(path, document, job.Space, job.Settings, job.Display),
+                        () => PlotDialogViewModel.Write(path, document, job.Space, dialog.Settings, job.Display),
                         path
                     );
                 }

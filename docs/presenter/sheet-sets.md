@@ -82,13 +82,14 @@ Right-click a row: a row outside the selection is selected first; a row inside i
 **Publish ▸** holds Publish to PDF, Publish to Plotter, Publish Using Page Setup Override ▸ (the page setups of the set's
 overrides file, grey where the set names none), then the check of the row (Publish in Reverse Order on the set; Publish
 Sheets in Subset and Publish in Reverse Order on a subset; Include for Publish on a sheet), Sheet Set PDF Publish Options…
-(the set) and Publish Dialog Box… (the Publish dialog over the set's sheets; see [Publish](#publish)). eTransmit… says on the command line that it is not built yet;
+(the set) and Publish Dialog Box… (the Publish dialog over the set's sheets; see [Publish](#publish)). **eTransmit…** opens Create Transmittal over the sheets under the row (see [eTransmit](#etransmit));
 the dialogs are shown by the window, and with none (a program driving the palette) the command line says so.
 
 - **Remove Subset** is grey while the subset holds sheets or subsets: move or remove them first.
 - **Remove Sheet** asks first and never deletes the sheet's drawing: the sheet leaves the set and the drawing stays on disk.
 - **Include for Publish** puts a sheet in or out of publishing (the sheet's words go grey, struck, where it is out).
 - **Insert Sheet List Table…** is grey on Model and on a layout that is not a sheet of the current set; it opens the dialog described in [The sheet list table](#the-sheet-list-table).
+- **Manage Page Setups…** and **Plot Stamp Settings…** run PAGESETUP and PLOTSTAMP on the open drawing and are grey while no drawing is open.
 - **Resave All Sheets** opens every sheet's drawing and saves it again so that the drawings and the set agree.
 
 ### A set that is read-only
@@ -97,7 +98,7 @@ A `.dst` whose file is read-only, or whose `.DBL` lock file (`Example Tower.DBL`
 lock shows before the name in the control, its tooltip says why, and the Status of the set says "Read-only: …". Every item that
 changes the set is grey (New Sheet, New Subset, Import Layout as Sheet, Resave All Sheets, Insert Sheet List Table, and on a
 sheet New Sheet, Rename & Renumber, Remove Sheet and Include for Publish), the rows cannot be dragged, and a change asked of
-the model is refused with a line on the command line. Close Sheet Set, Publish, eTransmit, Manage Page Setups and Properties
+the model is refused with a line on the command line. Close Sheet Set, Publish, eTransmit, Properties, and (while a drawing is open) Manage Page Setups and Plot Stamp Settings
 work as before. The palette writes the `.DBL` of a set it opens for editing (see below), and deletes it when the set is closed.
 
 ## The Sheet Views tab
@@ -142,7 +143,7 @@ Details pane gives a view's drawing, folder, size in the drawing's unit ("32 000
 **Add New Location…** asks for a folder and adds it with its relative path, so a set folder that moves keeps its locations;
 a folder that is not there or is listed already is refused. **Remove Location** takes the folder out of the set and touches no
 file. **Open** opens the drawing in the app; the presenter has no read-only drawings, so Open Read-Only opens it for editing and
-says so. **See Model Space Views** of a drawing opens it in the tree, and **Expand**, **Collapse** and **Preview/Details Pane**
+says so. **See Model Space Views** of a drawing opens it in the tree, **eTransmit…** on a drawing or a view is grey (eTransmit packages sheets from the Sheet List tab, not a single model drawing), and **Expand**, **Collapse** and **Preview/Details Pane**
 (the tick shows or hides the pane under the tree) are on every menu.
 
 ### Place on Sheet

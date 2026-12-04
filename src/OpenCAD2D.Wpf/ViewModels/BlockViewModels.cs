@@ -537,6 +537,7 @@ namespace OpenCAD2D.Wpf
         private string _tab = "Current drawing";
         private string _filter = string.Empty;
         private string _otherFile;
+        private CadDesignCenterDrawing _otherSource;
         private string _scale = "1";
         private string _rotation = "0";
 
@@ -560,6 +561,10 @@ namespace OpenCAD2D.Wpf
             if (request.FileName != null)
             {
                 OpenOther(request.FileName);
+            }
+            else if (request.Source != null)
+            {
+                OpenOtherDrawing(request.Source);
             }
         }
 
@@ -615,7 +620,11 @@ namespace OpenCAD2D.Wpf
             get
             {
                 string file = IsOtherDrawing
-                    ? (_otherFile == null ? "No drawing chosen: Browse… picks one" : Path.GetFileName(_otherFile))
+                    ? (
+                        _otherSource != null ? _otherSource.Name
+                        : _otherFile == null ? "No drawing chosen: Browse… picks one"
+                        : Path.GetFileName(_otherFile)
+                    )
                     : Path.GetFileName(Request.Document.FileName ?? string.Empty);
                 int count =
                     IsOtherDrawing ? _other.Count
@@ -656,6 +665,7 @@ namespace OpenCAD2D.Wpf
             }
 
             _otherFile = path;
+            _otherSource = null;
             var pictures = new BlockPictures(other, Request.Document.Fonts, 72, 56);
             _other = new List<BlockTileViewModel>
             {
@@ -667,6 +677,23 @@ namespace OpenCAD2D.Wpf
             Tab = "Other drawing";
             Refill();
             return true;
+        }
+
+        /// <summary>
+        /// Lists the blocks of a drawing open in memory and not saved on the Other drawing tab, as DesignCenter's Insert Block… of
+        /// such a drawing shows them: the block chosen is copied into the drawing by INSERT, not before.
+        /// </summary>
+        private void OpenOtherDrawing(CadDesignCenterDrawing source)
+        {
+            _otherFile = null;
+            _otherSource = source;
+            var pictures = new BlockPictures(source.Database, Request.Document.Fonts, 72, 56);
+            _other = CadBlocks
+                .Named(source.Database)
+                .Select(b => new BlockTileViewModel(b.Name, b.Comments, pictures.Draw))
+                .ToList();
+            Tab = "Other drawing";
+            Refill();
         }
 
         /// <summary>Gets or sets whether the insertion point is asked on the canvas.</summary>
@@ -760,6 +787,7 @@ namespace OpenCAD2D.Wpf
 
             Request.Name = tile.Name;
             Request.FileName = IsOtherDrawing ? _otherFile : null;
+            Request.Source = IsOtherDrawing ? _otherSource : null;
             Request.Scale = new GeoVector3(scale, scale, scale);
             Request.Rotation = degrees * Math.PI / 180.0;
             Request.Action = CadDialogAction.Ok;

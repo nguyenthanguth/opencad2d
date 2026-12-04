@@ -146,7 +146,7 @@ namespace OpenCAD2D.Wpf
                 new CadMenuItemViewModel(
                     "Paste to Original Coordinates",
                     () => StartCommand("PASTEORIG"),
-                    HasDocument,
+                    IsPasteToOriginalCoordinatesAllowed(),
                     "PASTEORIG"
                 ),
                 new CadMenuItemViewModel("Paste Special…", () => StartCommand("PASTESPEC"), HasDocument, "PASTESPEC"),

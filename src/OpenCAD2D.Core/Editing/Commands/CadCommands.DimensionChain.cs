@@ -981,7 +981,8 @@ namespace OpenCAD2D
             }
 
             GeoPoint2 at = ucs.ToUcs(location);
-            bool level = LinearAngle(new GeoPoint2(minX, minY), new GeoPoint2(maxX, maxY), at) == 0.0;
+            bool level =
+                LinearAngle(new GeoPoint2(minX, minY), new GeoPoint2(maxX, maxY), at, includeEdge: false) == 0.0;
             double angle = ucs.AngleToWorld(level ? 0.0 : Math.PI / 2.0);
 
             // Ordered along the axis measured, then across it, then as given; one point kept of those the tolerance makes one.

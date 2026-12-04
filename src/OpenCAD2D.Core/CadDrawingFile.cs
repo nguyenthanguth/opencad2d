@@ -216,7 +216,7 @@ namespace OpenCAD2D
             try
             {
                 bytes = DwgWriter.ToDwg(
-                    database.ToText(),
+                    database,
                     version ?? DwgWriter.DefaultVersion,
                     out left,
                     progress,

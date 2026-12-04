@@ -1,9 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.IO.Packaging;
 using System.Linq;
 using System.Reflection;
-using System.Threading;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -48,46 +46,31 @@ namespace OpenCAD2D.Wpf.UnitTest
             using (var folder = new TestFolder())
             {
                 string file = folder.Write("room.dxf", TestFiles.Room(out _, out _));
-                Exception failure = null;
 
-                var thread = new Thread(() =>
+                PythonWindowKit.OnWindowThread(() =>
                 {
+                    var model = new MainViewModel();
+                    Assert.True(model.Open(file));
+                    var workspace = new CadWorkspace { DataContext = model };
+                    LetGoOfTheWindow(model);
+                    CadWorkspaceExtension chosen = tab(model);
+                    model.SelectedTab = chosen;
+
                     try
                     {
-                        // Registers the pack scheme, which the XAML of the controls is loaded through, with no Application running.
-                        _ = PackUriHelper.UriSchemePack;
-                        var model = new MainViewModel();
-                        Assert.True(model.Open(file));
-                        var workspace = new CadWorkspace { DataContext = model };
-                        LetGoOfTheWindow(model);
-                        CadWorkspaceExtension chosen = tab(model);
-                        model.SelectedTab = chosen;
-
-                        try
-                        {
-                            // The window gives its strip a width less what is around it: read at a wide window, then laid out again.
-                            Layout(workspace, 3200);
-                            RibbonStrip strip = StripOf(workspace, chosen.TabContent);
-                            double around = 3200 - strip.ActualWidth;
-                            Layout(workspace, stripWidth + around);
-                            Pump(workspace);
-                            check(model, workspace, strip);
-                        }
-                        finally
-                        {
-                            workspace.DrawingCanvas.Dispose();
-                        }
+                        // The window gives its strip a width less what is around it: read at a wide window, then laid out again.
+                        Layout(workspace, 3200);
+                        RibbonStrip strip = StripOf(workspace, chosen.TabContent);
+                        double around = 3200 - strip.ActualWidth;
+                        Layout(workspace, stripWidth + around);
+                        Pump(workspace);
+                        check(model, workspace, strip);
                     }
-                    catch (Exception ex)
+                    finally
                     {
-                        failure = ex;
+                        workspace.DrawingCanvas.Dispose();
                     }
                 });
-                thread.SetApartmentState(ApartmentState.STA);
-                thread.Start();
-                thread.Join();
-
-                Assert.Null(failure);
             }
         }
 

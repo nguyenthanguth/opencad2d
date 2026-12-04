@@ -145,8 +145,9 @@ namespace OpenCAD2D.Wpf
         /// <summary>
         /// Makes the right-click menu of a row, with the items of AutoCAD 2021's Sheet List menus (minus the left-out ones) and
         /// which of them are on: changes are off in a locked set, Remove Subset where the subset holds something, Open where
-        /// a sheet is missing, Insert Sheet List Table… unless the layout current in the app is a sheet of the set. A row inside the
-        /// selection acts on every row selected of its kind; a row outside it acts alone.
+        /// a sheet is missing, Insert Sheet List Table… unless the layout current in the app is a sheet of the set, and Manage
+        /// Page Setups… and Plot Stamp Settings… while no drawing is open. A row inside the selection acts on every row selected
+        /// of its kind; a row outside it acts alone.
         /// </summary>
         /// <param name="node">The row the menu is opened on.</param>
         /// <returns>The items; empty for a null row or where no set is open.</returns>
@@ -181,6 +182,7 @@ namespace OpenCAD2D.Wpf
         private IReadOnlyList<CadMenuItemViewModel> SetMenu(SheetSetNodeViewModel node, bool change, bool table)
         {
             bool overrides = _current.SheetSet.PageSetupOverrideNames().Count > 0;
+            bool hasDocument = _main.HasDocument;
             return new List<CadMenuItemViewModel>
             {
                 Item("Close Sheet Set", CloseSet),
@@ -226,8 +228,8 @@ namespace OpenCAD2D.Wpf
                 Item("eTransmit…", () => WithParts(new[] { node }, parts => _main.TransmitSheetSet(_current, parts))),
                 CadMenuItemViewModel.Separator(),
                 Item("Insert Sheet List Table…", () => _main.InsertSheetListTable(_current), table),
-                Item("Manage Page Setups…", () => _main.StartCommand("PAGESETUP")),
-                Item("Plot Stamp Settings…", () => _main.StartCommand("PLOTSTAMP")),
+                Item("Manage Page Setups…", () => _main.StartCommand("PAGESETUP"), hasDocument),
+                Item("Plot Stamp Settings…", () => _main.StartCommand("PLOTSTAMP"), hasDocument),
                 CadMenuItemViewModel.Separator(),
                 Item("Properties…", () => Ask(SheetSetDialog.Properties, node, "Sheet Set Properties")),
             };
@@ -402,9 +404,5 @@ namespace OpenCAD2D.Wpf
                 _main.Say("The " + name + " dialog is shown by the window; there is none to show it here.");
             }
         }
-
-        /// <summary>Says on the command line that an item of the menus belongs to a package not built yet.</summary>
-        private void NotBuilt(string item, string package) =>
-            _main.Say(item + " is not built yet (A12 package " + package + ").");
     }
 }

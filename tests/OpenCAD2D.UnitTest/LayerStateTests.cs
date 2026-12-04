@@ -149,6 +149,50 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void LayerStateRestoreInAScript_EndsAtASpace_SplittingFloorPlanIntoTwoUnknownNames()
+        {
+            CadDocument document = Abc();
+            Run(Session(document), "-LAYER", "stAte", "Save", "Floor Plan", Enter, Enter, Enter);
+            Assert.True(CadLayerEditor.SetLocked(document, "A", true).Succeeded);
+
+            string file = Path.Combine(Path.GetTempPath(), "gh-las-space-" + Guid.NewGuid().ToString("N") + ".scr");
+            File.WriteAllText(file, "-LAYER A R Floor Plan\n");
+
+            try
+            {
+                CadCommandSession session = Session(document);
+                Run(session, "SCRIPT", file);
+
+                Assert.Equal(2, session.History.Count(line => line == "Unknown layer state name."));
+                Assert.True(document.Database.LayerTable["A"].IsLocked);
+                Assert.True(session.IsRunning);
+                Assert.False(session.Prompt.TakesSpaces);
+            }
+            finally
+            {
+                File.Delete(file);
+            }
+        }
+
+        [Fact]
+        public void LayerStateRestoreFedWhole_RestoresAStateWithSpacesInItsNameAsOneUndoStep()
+        {
+            CadDocument document = Abc();
+            Run(Session(document), "-LAYER", "stAte", "Save", "Floor Plan", Enter, Enter, Enter);
+            Assert.True(CadLayerEditor.SetLocked(document, "A", true).Succeeded);
+
+            CadCommandSession session = Run(Session(document), "-LAYER", "stAte", "Restore");
+            Assert.True(session.Feed("Floor Plan"));
+            session.Enter();
+            session.Enter();
+
+            Assert.False(session.IsRunning);
+            Assert.False(document.Database.LayerTable["A"].IsLocked);
+            Assert.True(document.Undo());
+            Assert.True(document.Database.LayerTable["A"].IsLocked);
+        }
+
+        [Fact]
         public void LayerStateExport_WritesTheLasFileAutoCad2021Wrote_AndImportReadsItIntoAnotherDrawing()
         {
             string folder = Path.Combine(Path.GetTempPath(), "gh-las-" + Guid.NewGuid().ToString("N"));

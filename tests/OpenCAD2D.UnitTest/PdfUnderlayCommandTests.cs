@@ -501,5 +501,69 @@ namespace OpenCAD2D.UnitTest
             DisplayFill2 fill = Assert.Single(Items<DisplayFill2>(document));
             Near(1000 + 20 * 25.4 / 72.0, fill.Bounds.MinX);
         }
+
+        [Fact]
+        public void UnloadingAndReloadingAPdfUnderlay_UndoesAndRedoesWithOneU()
+        {
+            CadDocument document = Host();
+            string pdf = TwoPages();
+            CadCommandSession session = Attached(document, pdf);
+
+            // -PDFUNDERLAY Unload then U: the underlay stays and is Loaded again.
+            Run(session, "-PDFUNDERLAY", "Unload", "*");
+            Assert.Single(All<DxfPdfUnderlay>(document.ModelSpace));
+            Assert.Equal(
+                CadReferenceStatus.Unloaded,
+                Assert.Single(document.Xrefs.GetReferences(), r => r.IsPdf).Status
+            );
+            Assert.Empty(Items<DisplayFill2>(document));
+
+            Run(session, "U");
+            Assert.Single(All<DxfPdfUnderlay>(document.ModelSpace));
+            Assert.Equal(CadReferenceStatus.Loaded, Assert.Single(document.Xrefs.GetReferences(), r => r.IsPdf).Status);
+            Assert.Single(Items<DisplayFill2>(document));
+
+            // REDO unloads it again.
+            Run(session, "REDO");
+            Assert.Equal(
+                CadReferenceStatus.Unloaded,
+                Assert.Single(document.Xrefs.GetReferences(), r => r.IsPdf).Status
+            );
+            Assert.Empty(Items<DisplayFill2>(document));
+
+            // -PDFUNDERLAY Reload then U puts it back to Unloaded; a second U puts it back to Loaded.
+            Run(session, "-PDFUNDERLAY", "Reload", "*");
+            Assert.Equal(CadReferenceStatus.Loaded, Assert.Single(document.Xrefs.GetReferences(), r => r.IsPdf).Status);
+            Assert.Single(Items<DisplayFill2>(document));
+
+            Run(session, "U");
+            Assert.Equal(
+                CadReferenceStatus.Unloaded,
+                Assert.Single(document.Xrefs.GetReferences(), r => r.IsPdf).Status
+            );
+            Assert.Empty(Items<DisplayFill2>(document));
+
+            Run(session, "U");
+            Assert.Equal(CadReferenceStatus.Loaded, Assert.Single(document.Xrefs.GetReferences(), r => r.IsPdf).Status);
+            Assert.Single(Items<DisplayFill2>(document));
+
+            // Reloading an already-loaded underlay and pressing U keeps the underlay attached.
+            Run(session, "-PDFUNDERLAY", "Reload", "*");
+            Run(session, "U");
+            Assert.Single(All<DxfPdfUnderlay>(document.ModelSpace));
+            Assert.Equal(CadReferenceStatus.Loaded, Assert.Single(document.Xrefs.GetReferences(), r => r.IsPdf).Status);
+
+            // Unloading two pages in one -PDFUNDERLAY Unload * undoes both in one U.
+            Run(session, "-PDFATTACH", pdf, "2", "100,20", "25.4", Enter);
+            Run(session, "-PDFUNDERLAY", "Unload", "*");
+            Assert.All(document.Xrefs.GetReferences().Where(r => r.IsPdf), r =>
+                Assert.Equal(CadReferenceStatus.Unloaded, r.Status)
+            );
+            Run(session, "U");
+            Assert.Equal(2, All<DxfPdfUnderlay>(document.ModelSpace).Count);
+            Assert.All(document.Xrefs.GetReferences().Where(r => r.IsPdf), r =>
+                Assert.Equal(CadReferenceStatus.Loaded, r.Status)
+            );
+        }
     }
 }

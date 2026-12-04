@@ -45,8 +45,11 @@ namespace OpenCAD2D.Wpf
                 options.OverridePageSetup = true;
             }
 
+            CadDocument document = e.Document ?? _current?.Document;
             var dialog = new SaveAsPdfViewModel(e.Export)
             {
+                PlotStyleFolder = document?.PlotStyleFolder,
+                PlotsByName = document != null && !document.Database.PlotStyleMode,
                 BrowseFile = AskExportFile,
                 ShowPageSetupOverride = ShowPageSetupOverride,
                 ShowOptions = ShowExportPdfOptions,

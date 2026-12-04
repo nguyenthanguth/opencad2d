@@ -4,7 +4,51 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Annotate › Dimensions › Text Angle now runs `DIMTEDIT \ A` (asking for the dimension first and then the text angle, with tooltip `Text Angle (DIMTEDIT, Angle)`), matching AutoCAD 2021, instead of `DIMEDIT R`.
+
+- **FIXED.** View › Model Viewports (`Viewport Configuration`, its split arrow, `Named`, `Join`, `Restore`) and View › Views (`Model` and `Layout`, together with `ViewRibbonViewModel.ModelSpaceCommand` and `LayoutCommand`) are now disabled inside the Block Editor (and with no drawing open), and View › Drafting toggles (`Grid`, `Snap`, `Ortho`, `Polar`, `Osnap`) are now disabled with no drawing open.
+
+- **FIXED.** Annotate and View ribbon input boxes (`StyleBoxCombo`, `PropertyCombo`, `NamedViewBox`, and `RibbonBox` for Find Text and Text Height) now set `ToolTipService.ShowOnDisabled="True"` so their tooltips still show when disabled.
+
+- **FIXED.** Parametric › Manage › Parameters Manager is now a large toggle button (`BigToggle`) lit while the Parameters Manager palette is open (`MainViewModel.IsParametersShown`), matching Tool Palettes and Quick Calculator.
+
+- **FIXED.** Manage › Applications › Load Plugin and Load Python are now enabled only when a drawing is open and plugins (`ManageRibbonViewModel.CanLoadPlugin`) or Python (`ManageRibbonViewModel.CanLoadPython`) are attached.
+
 - **CHANGED.** Arrays created by `ARRAYRECT`, `ARRAYPOLAR`, `ARRAYPATH` and `ARRAY` now follow `ARRAYASSOCIATIVITY` (1 by default, making associative arrays by default in drawings of R2010 or later as in AutoCAD 2021, or separate objects when set to 0). `ARRAYASSOCIATIVITY` is kept in Global settings (`GlobalSettings.ArrayAssociativity`, `support.arrayAssociativity` in `settings.json`), shared across open drawings and persisted between sessions like AutoCAD's user profile. The header line (`Type = ...  Associative = Yes/No`) and the `ASsociative` prompt default reflect the current setting, answering `ASsociative` `Yes` or `No` updates `ARRAYASSOCIATIVITY` immediately, counts that would exceed 100 000 total items are refused at the count prompt by re-asking as in AutoCAD 2021 (for both associative and non-associative arrays), associative path arrays still require a line, arc, circle or polyline path (ellipse and spline paths fall back to separate objects with a message), and the classic `-ARRAY` command remains unaffected and always creates separate objects.
+
+- **FIXED.** Typing a space in the title bar search box, the application menu search box, or the Publish dialog's **Output folder** and **File name** boxes no longer drops the space on every keystroke (`draw circle` now stays `draw circle` and finds `CIRCLE`, and paths or names such as `D:\My Drawings` and `Floor Plan` keep their spaces); leading and trailing spaces are trimmed where the text is used, and the Publish dialog's **File name** tooltip (`FileNameHint`) now updates live when either **Output folder** or **File name** changes.
+
+- **FIXED.** Clicking the pin button on a file in the application menu's **Recent Documents** now refreshes the open menu immediately instead of leaving stale rows until the menu is reopened, so a second click unpins the file.
+
+- **FIXED.** Application menu and Publish polish: **Export › DWF** and **Export › DWFx** are now disabled in the application menu with the ribbon's reason (there is no DWF writer yet, use Export PDF), clicking the **Drawing Utilities** header now only opens its list instead of running a default command (`RECOVER` with no drawing or `DWGPROPS` with one), the application menu's **Exit** button now carries a tooltip (`Close the program (QUIT, Alt+F4)`), and the Publish dialog's **Number of copies** box now shows its tooltip even when disabled for PDF.
+
+- **FIXED.** Global settings, Shortcuts: removing a custom command alias or shortcut key (such as `MYLINE` or `Ctrl+Shift+L` on `LINE`) and pressing Apply or OK now drops it from every open command registry at once (typing `MYLINE` reports an unknown command) and does not resurrect it when the dialog is reopened; **Reset to AutoCAD defaults** now clears user-added aliases and keys back to AutoCAD's defaults while still preserving aliases added directly by plugins and extensions.
+
+- **FIXED.** Global settings, Appearance: editing a colour row's hex value (such as changing Canvas background from `#000000` to `#FFFFFF`) now notifies `NamedColour` so the named-colour combo box updates immediately to match the typed hex colour (or clears for a custom hex).
+
+- **FIXED.** Global settings, Canvas and cursor: the `Snap to` check boxes now hold their snap names as the `CheckBox` content rather than in a separate `TextBlock`, so clicking a snap's label toggles it and UI automation sees each check box's snap name.
+
+- **FIXED.** `DCDISPLAY` and `CONSTRAINTBAR` now accept AutoCAD 2021's hidden `Showall` and `Hideall` keywords at `Select objects:`, and the Parametric › Dimensional Show All and Hide All buttons run `DCDISPLAY` with `Showall` or `Hideall` instead of feeding `ALL` and `Display`/`Hide`, so pressing them on an empty drawing or an empty layout finishes cleanly without leaving `Unknown command "DISPLAY"` or `"HIDE"`.
+
+- **FIXED.** Pressing Parametric › Manage › Parameters Manager while the Parameters Manager palette is already open now closes the palette through `PARAMETERSCLOSE`, matching AutoCAD 2021's macro, and `MainViewModel.IsParametersShown` / `NoteParametersShown` track the open state across open drawings and when the palette is closed with its own Close button, so the next press opens it again.
+
+- **FIXED.** DesignCenter's right-click menu for a block in an unsaved open drawing (under the `Open Drawings` tab) now offers `Insert Block`, `Insert Block…` and `Add Block Definition`, instead of a mislabelled `Add Textstyle(s)` item. `Insert Block` and `Insert Block…` work as they do for a saved file: INSERT copies the definition into the drawing itself, so the copy and the reference are one undo step (one `U` removes both, no "1 block added." line), and cancelling the Blocks palette of `Insert Block…` leaves the drawing unchanged with nothing to undo. Where the current drawing already has a block of that name, its own definition is placed without asking to redefine it.
+
+- **FIXED.** DesignCenter now collapses its 64-DIP bottom description bar when both `Preview` and `Description` are toggled off, giving that height back to the content list instead of leaving an empty strip at the bottom of the palette.
+
+- **FIXED.** Layer Properties Manager: changing any of the seven VP columns (`VP Freeze`, `New VP Freeze`, `VP Color`, `VP Linetype`, `VP Lineweight`, `VP Transparency`, `VP Plot Style`) with several layers chosen now updates every chosen layer in one undo step instead of only the clicked row; `New VP Freeze` stays enabled on a layout even when no viewport is active or selected; and the right-click items `VP Freeze Layer in All Viewports`, `VP Thaw Layer in All Viewports`, `Isolate Selected Layers`, and the `Selected Layers` items of `Remove Viewport Overrides for` now disable when no layer is chosen (and `Current Viewport Only` disables when no viewport is current or selected).
+
+- **FIXED.** The Properties palette now shows AutoCAD 2021's groups and rows for raster images (`Image Adjust`, `Geometry`, `Misc`), PDF underlays (now labelled `PDF Underlay` instead of `PdfUnderlay` in both Properties and `DATAEXTRACTION`, with `Underlay Adjust`, `Geometry` and `Misc`), 2D polylines (`Geometry` with `Current vertex` and `Misc` with `Fit/Smooth`), 3D polylines (`Geometry` with 3D `Current vertex` and `Misc` with `Fit/Smooth`) and 3D faces (`Geometry` with `Current vertex` and `Misc` with `Edge 1` to `Edge 4`), with each editable row committing as one undo step and coordinate rows supporting pick-point.
+
+- **FIXED.** Choosing **Delay Time…** or **Input Search Options…** from the command line's Input Settings menu while a command waits at a non-text prompt now runs `INPUTSEARCHDELAY` or `INPUTSEARCHOPTIONS` transparently and resumes the running command instead of cancelling it, and `'INPUTSEARCHOPTIONS` / `'-INPUTSEARCHOPTIONS` (including the aliases `'AUTOCOMPLETE` and `'AUTOCOMPLETEMODE`) typed at a prompt are now accepted transparently, matching AutoCAD 2021.
+
+- **FIXED.** The Model tab's status bar annotation scale menu now ends with a separator and **Custom...**, running `SCALELISTEDIT` to edit the drawing's scale list just as the layout viewport scale menu does.
+
+- **FIXED.** In the Sheet Set Manager's Sheet List set menu, **Manage Page Setups…** and **Plot Stamp Settings…** are now disabled when no drawing is open instead of failing silently.
+
+- **FIXED.** In the Sheet Set Manager's Model Views tab, **eTransmit…** on a drawing or model view is now disabled with a tooltip explaining that eTransmit acts on sheets from the Sheet List tab, instead of writing an unbuilt package message to the command line.
+
+- **FIXED.** Running a tool from Tool Palettes when no drawing is open now reports `Open a drawing first.` in the palette instead of `<tool> did not start: see the command line.` against an empty command history.
 
 - **NEW.** Untitled drawings (`Drawing1.dwg`, `Drawing2.dwg`, never saved) are now autosaved every `SAVETIME` minutes to `%LocalAppData%\OpenCAD2D\Autosave` (`GlobalSettings.AutosaveFolder`, `saveAndExport.autosaveFolder` in `settings.json`). Each copy carries the drawing's title and a per-drawing tag so separate drawings and running instances never clash, and is removed on a normal close or Save As. On the first start after the app ended without closing normally, OpenCAD2D opens the Drawing Recovery Manager automatically with the copies left by that session, matching AutoCAD 2021; opening an untitled recovery copy opens it as an untitled drawing so Save asks where to save.
 
@@ -33,6 +77,62 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 - **FIXED.** Redrawing or creating a dimension (including after `EXPLODE`) now writes its recorded measurement (group 42) multiplied by `DIMLFAC` for lengths (a negative factor applied by its magnitude in paper space and treated as 1 in model space, unrounded by `DIMRND`, and unchanged on angular dimensions), matching AutoCAD 2021: a 6 960 mm dimension with `DIMLFAC` 0.5 now writes 3 480 instead of 6 960.
 
 - **FIXED.** Dimensions with a tilted normal are now drawn through their normal rather than flat in the XY plane: a dimension with normal (0, 0.6, 0.8) and elevation 50 whose picture runs from (0, 0) to (-100, -20.18) previously drew at (-100, -20.18) to (0, 0) and now draws at (0, 30) to (100, 46.14), matching AutoCAD 2021.
+
+- **CHANGED.** Saving a drawing as a DWG (`.dwg`, `.dwt` or `.dws`) no longer turns the whole drawing into a single DXF text string first; the DWG writer now reads records straight from the drawing's bytes, including when saving to older DWG versions (2013 back to 2000). This removes the ~1.07 billion-character .NET string limit that kept very large drawings from saving as DWG (a 1.15 billion-character drawing now saves as AC1032 DWG in 491 ms where it previously threw `OutOfMemoryException`). On a 200 MB drawing (344 021 polylines, median of 3 runs), saving after an edit drops from 7.37 s and 10.8 GB of allocations (4.5 GB peak heap) to 4.38 s and 7.0 GB (2.9 GB peak heap); an unedited save drops from 6.38 s and 10.2 GB (4.5 GB peak heap) to 5.93 s and 7.0 GB (2.8 GB peak heap). The saved DWG bytes are identical.
+
+- **FIXED.** Picking a layer state whose name contains a space (such as `"Floor Plan"`) in Home › Layers ▾ › Layer State now feeds the name whole so it restores the state in one undo step and finishes `-LAYER` cleanly instead of splitting the name at the space and leaving `-LAYER` running.
+
+- **FIXED.** `PDFATTACH` and `-PDFATTACH` are now refused inside the Block Editor (`BEDIT`) with `Not allowed in the Block Editor.`, matching `XATTACH` and `IMAGEATTACH`.
+
+- **FIXED.** `EXPORTPDF`, `PUBLISH` and `-PUBLISH` (typed, through AutoLISP `(command)` and from the Output ribbon tab and application menu) are now refused inside the Block Editor (`BEDIT`) with `Not allowed in the Block Editor.`, matching `PLOT`, `PREVIEW` and `PAGESETUP`.
+
+- **FIXED.** `VPORTS`, `VIEWPORTS` and `-VPORTS` (typed, through AutoLISP `(command)` and from the View ribbon's Model Viewports buttons) are now refused inside the Block Editor (`BEDIT`) with `Not allowed in the Block Editor.`, matching `MSPACE`, `PSPACE` and `MVIEW`, so model space is no longer tiled behind the Block Editor.
+
+- **FIXED.** The Insert block gallery on Home › Block and Insert › Block no longer shares one `IsGalleryOpen` flag across both tabs: each tab now has its own open state (`InsertRibbonViewModel.IsHomeGalleryOpen` and `IsGalleryOpen`) and the hidden Home gallery popup is unloaded while another tab is active, so opening the gallery on Insert no longer opens a second popup on Home.
+
+- **CHANGED.** Insert › Reference › Attach now labels `XATTACH` as `Attach DWG` (with `Attach DWG/DXF (XATTACH)` in its tooltip) and gives `Attach DWG`, `Attach Image` and `Attach PDF` their own labels and icons on the split button so the top button always shows which attachment command it will run; the External References palette's Attach menu now labels `XATTACH` as `Attach DWG…` and removes the stale greyed `Attach DWG…   not offered` item.
+
+- **CHANGED.** Home › Block › Attribute Display now shares Insert › Block's `ATTMODE`-following binding and AutoCAD 2021 menu choices (`Retain Attribute Display`, `Display All Attributes`, `Hide All Attributes`) instead of showing static `Normal` / `On` / `Off` items and running bare `ATTDISP`.
+
+- **CHANGED.** Home › Utilities › Quick Calculator and View › Palettes › Quick Calculator, Tool Palettes and Design Center are now toggle buttons that light up while their palette is open (`MainViewModel.IsQuickCalcShown` is now public and notifies changes), matching AutoCAD 2021.
+
+- **CHANGED.** Home › Clipboard › Paste, the canvas right-click Clipboard submenu and `MainViewModel.PasteMenu()` now grey out `Paste to Original Coordinates` (`PASTEORIG`) when the clipboard holds objects copied from the current drawing, matching AutoCAD 2021.
+
+- **FIXED.** `-IMAGE` `Unload` and `Reload` and `-PDFUNDERLAY` `Unload` and `Reload` now record an undo step (`U` restores the previous loaded state instead of undoing the preceding attach and erasing the image or PDF underlay, and `REDO` reapplies it). `-IMAGE` `Unload` and `Reload` also write `IMAGEDEF` group `280` directly, matching AutoCAD 2021 so an unloaded raster image stays unloaded across saving and reopening (DXF and DWG).
+
+- **FIXED.** Changing `UCS icon On` or `UCS icon at origin` in the Properties panel (with nothing selected) now records an undo step through `CadUcsManager`'s `UCSICON` record, so `U` restores the previous icon state without undoing earlier edits and interoperates with `UCSICON` and `(setvar "UCSICON" ...)`.
+
+- **FIXED.** Restoring a named view in the same space (`-VIEW R`, View Manager, or picking a view in the View tab's Named Views box) now records a view undo step, matching AutoCAD 2021 so `U` restores the previous view (and the view's layer snapshot in the same step when present) and `REDO` reapplies it. The Named Views box now also lists no views (`Unsaved View` alone) in the Block Editor and returns to `Unsaved View` whenever a restore is refused or leaves the view unchanged.
+
+- **FIXED.** In the Block Editor, View › Model Viewports › Named and the twelve layouts of the Viewport Configuration list are now off, so they no longer tile model space behind the Block Editor.
+
+- **NEW.** Added the `UCSICON` system variable (integer `0` to `3`, bit `1` for shown and bit `2` for at the UCS origin, default `3`) over `CadUcsManager.IconOn` and `IconAtOrigin`, sharing the same undo record as the `UCSICON` command so `SETVAR`, `(getvar "UCSICON")`, `(setvar "UCSICON" ...)`, `SYSVDLG` and `UCSICON` interoperate and undo together as in AutoCAD 2021. AutoCAD 2021 saves UCSICON in the drawing (group 74 of the `*Active` VPORT); ours keeps it only while the drawing is open.
+
+- **FIXED.** `DIMLINEAR` (with `Rotated` angle R or unfixed with R = 0), its drag preview, MCP `add_linear_dim` / `measure_dimension`, the Python `add_linear_dim` / `measure_dimension` (when `angle` is omitted), and `QDIM` now choose between R and R + 90 degrees (mod 360) by where the dimension line goes, matching AutoCAD 2021: in the UCS frame turned by R, `DIMLINEAR` and unfixed `add_linear_dim` flip to R + 90 when the location lies outside (or on the edge of) the origins' span along R and strictly inside their span across R, or when the projection along R is at most 1e-6, and otherwise keep R; `QDIM` follows the same rule with R = 0 except that it stays level on the X-span edge (flips only strictly outside the X span). For example, (0, 0) to (100, 0) with `R 60` placed at (50, 30) now measures 86.6025 at 150 degrees (while at (50, 5) it keeps 50 at 60 degrees), (0, 0) to (10, 0) with `R 89` at (5, 5) measures 9.9985 at 179 degrees, (0, 0) to (10, 0.0001) with `R 90` at (5, 5) measures 10 at 180 degrees (and at (20, 5) keeps 0.0001 at 90 degrees), unfixed `DIMLINEAR`, `add_linear_dim` and `QDIM` on (0, 0) to (100, 50) placed in a corner such as (200, 60) measure 100 at 0 degrees rather than 50 at 90 degrees, and `QDIM` on the edge at (100, 25) stays level at 100; explicit `Horizontal` and `Vertical` stay fixed.
+
+- **FIXED.** `DIMLINEAR` with `Rotated` perpendicular to the two extension origins (such as `R 90` on two level points 10 mm apart, `R 0` on two plumb points, or `R 30` on points along 120 degrees) no longer refuses with `*Invalid* The dimension measures nothing.`; it turns the dimension line by +90 degrees (mod 360, e.g. 180 degrees for `R 90` on level points, 90 degrees for `R 0` on plumb points, and 210 degrees in a UCS turned 30 degrees) and measures the full span, matching AutoCAD 2021. Explicit `Vertical` on level points or `Horizontal` on plumb points creates a `0` dimension instead of refusing, and unfixed `DIMLINEAR` on level or plumb points stays along the non-zero axis.
+
+- **FIXED.** Setting `FILLMODE` to `0` (`FILL` `OFF`) now draws nothing for `SOLID`, gradient and patterned hatches instead of drawing a `SOLID` or gradient hatch's outline, so pick, window, crossing and object snap ignore them while `SELECT` `ALL` and Quick Select still find them, matching AutoCAD 2021 (OpenCAD2D also keeps their extents for `ZOOM` Extents and `ZOOM` Object, where AutoCAD 2021 is not consistent); `SOLID` entities and wide polylines still draw their outlines at `FILLMODE` `0`, and `FILLMODE` `1` is unchanged.
+
+- **FIXED.** A hatch whose pattern puts no line inside its boundary (such as a 325 mm loop hatched with `ANGLE` at scale 100, whose lines lie 698.5 mm apart, or a degenerate two-vertex zero-area loop) is no longer drawn by its boundary, and a pick, window or crossing selection no longer takes it, as in AutoCAD 2021; the hatch remains in the drawing for `SELECT` `ALL`, Quick Select, the Properties palette, `ZOOM` Extents and `ZOOM` Object. A pattern the drawing holds no lines of (or with zero line spacing at offset (0, 0), or a zero dash period) likewise draws nothing; a pattern past OpenCAD2D's 250 000-line limit (AutoCAD's `HPMAXLINES` defaults to 100 000) is filled solid when `FILLMODE` is 1 and draws nothing when `FILLMODE` is 0, as in AutoCAD 2021.
+
+- **FIXED.** Saving from the window while the Block Editor is open (Quick Access Save, Ctrl+S, Ctrl+Shift+S, application menu Save and Save As › Drawing Template, file-list Save, Save All, and closing a drawing answered Save) is now refused with `Not allowed in the Block Editor.`, matching typed `QSAVE` and `SAVEAS`; uncommitted block edits are no longer written to disk, and a close answered Save keeps the drawing and Block Editor open.
+
+- **CHANGED.** Remote `save` and `saveAs` on an attached app (Python `drawing.save()` / `drawing.save_as()`, MCP `save` with or without `path`) are now also refused with `Not allowed in the Block Editor.` while the Block Editor is open; `saveCopy` (MCP `save_as`) still writes a copy.
+
+- **FIXED.** Saving an untitled drawing while a command such as `LINE` is running now ends the running command before opening Save Drawing As (outside a tool run), matching Save As (`Ctrl+Shift+S`).
+
+- **FIXED.** `New...` in the DRAWINGS list right-click menus now runs `NEW` (opening Select Template), matching the other New buttons and its ellipsis.
+
+- **FIXED.** The Page Setup dialog (PAGESETUP) now enables OK even on an empty drawing so page setups can be created or modified on a new drawing or template, hides plot-only controls (Apply to Layout, Plot to file, Number of copies, Plot in background, Plot stamp on, and Save changes to layout) while keeping Preview…, and omits Window from What to plot when opened from the Page Setup Manager with no saved window.
+
+- **FIXED.** Plot preview (PREVIEW and the Plot dialog's Preview…) now shows the actual output device name in its toolbar summary and uses `px` instead of `mm` in its paper status line for raster devices (for OpenCAD2D PNG, `OpenCAD2D PNG · 1920 x 1080 Pixels landscape · …` and `Paper 1920 × 1080 px · printable area dashed`).
+
+- **FIXED.** Save As PDF's Page Setup Override now lists None and the plot style tables of the drawing's plot style folder (keeping the current table when missing from the folder, such as `company.ctb`) and writes `StyleSheet` by name instead of clearing custom tables to None with `PlotWithPlotStyles` off; it also preserves any non-standard paper size already set on the layout.
+
+- **FIXED.** Plotting from PREVIEW now writes the normalized settings shown in the preview (for example, when a layout's page setup names a deleted view and the preview falls back to Display, Plot writes Display instead of the raw page setup's Extents fallback).
+
+- **FIXED.** Disabled controls with explanatory tooltips in the Plot dialog (Number of copies when plotting to a file) and Save As PDF (`Window <` when Export is not Window) now set `ToolTipService.ShowOnDisabled="True"` so their tooltips appear while disabled.
 
 ## 2.4.1 (2026-12-04)
 

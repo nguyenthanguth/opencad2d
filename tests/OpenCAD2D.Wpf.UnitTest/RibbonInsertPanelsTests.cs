@@ -207,7 +207,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.NotNull(SplitArrowOf(snap));
 
                 AssertControls(
-                    new[] { "Attach|XATTACH", "Clip|CLIP", "Adjust|ADJUST", "Underlay Layers|PDFLAYERS", "|", "|" },
+                    new[] { "Attach DWG|XATTACH", "Clip|CLIP", "Adjust|ADJUST", "Underlay Layers|PDFLAYERS", "|", "|" },
                     controls
                 );
                 Assert.All(controls.Take(3), c => Assert.Equal(LargeHeight, LargeHeightOf(c), 0.5));
@@ -232,11 +232,11 @@ namespace OpenCAD2D.Wpf.UnitTest
                     w == "EXTERNALREFERENCES" || w == "TRANSPARENCY"
                 );
 
-                // D1324: Attach keeps DXF, Image and PDF; the choices the presenter lacks are not drawn greyed (D1303).
+                // D1324: Attach keeps DWG, Image and PDF; the choices the presenter lacks are not drawn greyed (D1303).
                 AssertMenu(
                     model,
                     SplitArrowOf((ButtonBase)controls[0]),
-                    new[] { new[] { "Attach DXF", "Attach Image", "Attach PDF" } },
+                    new[] { new[] { "Attach DWG", "Attach Image", "Attach PDF" } },
                     null,
                     new[] { "XATTACH", "IMAGEATTACH", "PDFATTACH" }
                 );

@@ -79,6 +79,10 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
   - Wave 3 MERGED fix3/int (r4a autosave of untitled drawings + recovery at start; l1 ARRAYEDIT Key point/Expression,
     DIMREASSOCIATE objects, TEXT, PURGE Regapps; F3INT green: unit 17522, wpf 4257, python 1783 x2). Reviewed MERGE,
     for the next integration: hatch0, l2, dim12 (GH fix3/dim12), arrassoc. Rounds 2 running: u12ad, u12b; spd09 in review.
+  - Wave 3 MERGED fix3/int3: tsf (WPF test hosts load no TSF: taskhostw leak gone, Wpf 15m13s -> ~12-14m), spd09
+    (GH 6cd221c7 DWG save without the text copy), u12ad, u12b, u34ae, u34b, u34c, u34d, l3, l4 (DIMLINEAR/QDIM/MCP/Python
+    span rule), u56a-d, u78a-e (UI review U1-U8 fixes); F3INT3B green: unit 17681, wpf 4349, mcp 692, python 1789 x2.
+    Next (fix3/int4 on int3): prm1 MERGE; u78f and u12c in round 2.
   - Wave 3 MERGED fix3/int2 (hatch0 empty-pattern hatches draw nothing as AutoCAD, l2 leftovers, dim12 group 12 +
     PicturePlacing (GH c0808f19), arrassoc ARRAYASSOCIATIVITY; bounds keep a row for a hatch that draws nothing;
     F3INT2B green: wpf 4266, mcp 691, python 1783 x2). Leftover: CadDrawingDiff.BoxBefore/BoxAfter and CadFlatten.BoxOf
@@ -118,10 +122,18 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     H/V/R; ours only flips an exact zero projection. Package l4 next.
   - Page setup saved as Window with an empty window: ours falls back to Extents in the manager (u56b); AutoCAD on a
     layout may use Layout: check in accoreconsole. Plot dialog paper list shows a non-standard ISO A3 beside the standard one.
-  - DCDISPLAY prompt: AutoCAD 2021 asks `Enter an option [Show/Hide]<Show>:`, ours `[Display/Hide] <Display>`
-    (CadCommands.DimensionalConstraints.cs:630; u34d review): match it.
-  - VPLAYER on Model: AutoCAD 2021 offers only `[Newfrz/Vpvisdflt]` and answers `F` with `Invalid option keyword.`;
-    ours offers `[?/Freeze/Thaw/Reset/Newfrz/Vpvisdflt]` (CadCommands.ViewportLayers.cs:28-31; u78c review): match it.
+  - prm1 (DCDISPLAY [Show/Hide]<Show>, VPLAYER on Model [Newfrz/Vpvisdflt]) reviewed MERGE; leftovers: AutoCAD also
+    takes Showall at DCDISPLAY's Show/Hide prompt (ours refuses); VPLAYER Vpvisdflt asks `<select objects>` where AutoCAD
+    asks `<specify layers by object selection>`; VPLAYER on a layout lacks Color/Ltype/LWeight/TRansparency/reMoveoverrides.
+  - Image at INSUNITS 0 (u78d review 2): CadAttachRequest.ImageBaseSize gives a base width of 1 when INSUNITS is
+    Undefined; AutoCAD 2021 uses the definition's resolution unit (40x30 px at 96 dpi: base 0.416667 in), so Properties
+    Scale shows 0.4167 where AutoCAD shows 1 and -IMAGE attaches 1 unit wide; fix with the -IMAGE group 11/281 gap.
+  - u78a review: CadXrefManager copies GeometryHelper's private DxfRasterImageDef.Order and calls SetValues (add an
+    IsLoaded setter in GeometryHelper); a PDF underlay's unloaded state is not saved (AutoCAD unmeasured headless).
+  - Standalone ETRANSMIT (u78b review 2): AutoCAD 2021's Sheet Set Manager Model Views > eTransmit packages the chosen
+    drawing; ours greys it, as CadTransmittal works on a sheet set only (.dst, sheets by id, private Visit).
+  - u12c GUI check (AutoCAD 2021 ribbon, unmeasured headless): select a TEXT, pick a style in Annotate > Text Style,
+    read TEXTSTYLE (ours leaves the current style alone); with nothing of that kind selected the box shows the current style.
   - Removing a settings alias that overrode a plugin or window alias (DS -> DSETTINGS moved to DIST) deletes it instead
     of restoring it in open drawings (u56d review finding 1, MainViewModel.Settings.cs ~1116-1180): record the replaced value.
   - l4 review leftovers: DCLINEAR LinearKind uses another rule than DIMLINEAR (unmeasured); AutoCAD drops H/V/R from

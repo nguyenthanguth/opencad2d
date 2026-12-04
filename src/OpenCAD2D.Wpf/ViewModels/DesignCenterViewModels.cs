@@ -731,17 +731,9 @@ namespace OpenCAD2D.Wpf
                     actions.Add(new DesignCenterAction("Load into Content Area", () => NavigateTo(first.Path, null)));
                     break;
                 case DesignCenterItemKind.Item
-                    when document && first.Path != null && first.ContentKind == CadDesignCenterKind.Blocks:
-                    actions.Add(
-                        new DesignCenterAction("Insert Block", () =>
-                            _model.InsertFromDesignCenter(first.Path, first.Name, null, false)
-                        )
-                    );
-                    actions.Add(
-                        new DesignCenterAction("Insert Block…", () =>
-                            _model.InsertFromDesignCenter(first.Path, first.Name, null, true)
-                        )
-                    );
+                    when document && first.Drawing != null && first.ContentKind == CadDesignCenterKind.Blocks:
+                    actions.Add(new DesignCenterAction("Insert Block", () => Insert(first, false)));
+                    actions.Add(new DesignCenterAction("Insert Block…", () => Insert(first, true)));
                     actions.Add(
                         new DesignCenterAction("Add Block Definition", () =>
                             Add(first.Drawing, CadDesignCenterKind.Blocks, names)
@@ -897,10 +889,29 @@ namespace OpenCAD2D.Wpf
             return said.Count == 0 ? "Nothing was added." : string.Join(", ", said) + ".";
         }
 
+        /// <summary>
+        /// Inserts a block from a saved drawing file through <see cref="MainViewModel.InsertFromDesignCenter"/>, or from an
+        /// unsaved open drawing through <see cref="MainViewModel.InsertFromOpenDrawing"/>: INSERT copies the definition in as part
+        /// of its own undo step, with the Blocks palette shown first for Insert Block….
+        /// </summary>
+        private void Insert(DesignCenterItemViewModel item, bool palette)
+        {
+            if (item.Path != null)
+            {
+                _model.InsertFromDesignCenter(item.Path, item.Name, null, palette);
+            }
+            else if (item.Drawing != null)
+            {
+                _model.InsertFromOpenDrawing(item.Drawing, item.Name, palette);
+            }
+        }
+
         private static string AddText(CadDesignCenterKind kind)
         {
             switch (kind)
             {
+                case CadDesignCenterKind.Blocks:
+                    return "Add Block Definition";
                 case CadDesignCenterKind.Dimstyles:
                     return "Add Dimstyle(s)";
                 case CadDesignCenterKind.Layers:

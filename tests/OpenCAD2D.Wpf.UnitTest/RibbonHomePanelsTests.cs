@@ -905,7 +905,12 @@ namespace OpenCAD2D.Wpf.UnitTest
                     CommandWord(b) == "ATTDISP"
                 );
 
-                AssertMenu(model, SplitArrowOf(display), new[] { new[] { "Normal", "On", "Off" } }, "ATTDISP");
+                AssertMenu(
+                    model,
+                    SplitArrowOf(display),
+                    new[] { new[] { "Retain Attribute Display", "Display All Attributes", "Hide All Attributes" } },
+                    "ATTDISP"
+                );
             });
         }
 

@@ -103,8 +103,8 @@ namespace OpenCAD2D.Mcp
 
         /// <summary>
         /// A linear dimension of the distance between two points, as DIMLINEAR makes one: its line runs through the location
-        /// along the angle (radians); with no angle it is level where the location lies above or below the two points and
-        /// upright where it lies to their left or right.
+        /// along the angle (radians); with no angle it goes upright only where the two points are plumb (within 1e-6) or the
+        /// location lies outside (or on the edge of) their X span and strictly inside their Y span, and otherwise stays level.
         /// </summary>
         public static DxfRotatedDimension LinearDimension(
             GeoPoint3 first,
@@ -116,24 +116,12 @@ namespace OpenCAD2D.Mcp
         )
         {
             Finite("A point of a dimension", first.X, first.Y, second.X, second.Y, location.X, location.Y);
-            double direction;
-
-            if (angle.HasValue)
-            {
-                direction = angle.Value;
-            }
-            else
-            {
-                double outX = Math.Max(
-                    Math.Min(first.X, second.X) - location.X,
-                    location.X - Math.Max(first.X, second.X)
+            double direction = angle
+                ?? CadCommands.LinearAngle(
+                    new GeoPoint2(first.X, first.Y),
+                    new GeoPoint2(second.X, second.Y),
+                    new GeoPoint2(location.X, location.Y)
                 );
-                double outY = Math.Max(
-                    Math.Min(first.Y, second.Y) - location.Y,
-                    location.Y - Math.Max(first.Y, second.Y)
-                );
-                direction = outX > outY ? Math.PI / 2.0 : 0.0;
-            }
 
             Finite("The angle of a dimension", direction);
             double cos = Math.Cos(direction);

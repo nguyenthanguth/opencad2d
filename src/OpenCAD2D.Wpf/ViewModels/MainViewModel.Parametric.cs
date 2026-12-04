@@ -71,7 +71,7 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Gets the command of Show All and Hide All of Dimensional, given "DCDISPLAY Showall" or "DCDISPLAY Hideall": DCDISPLAY run
-        /// over every object of the drawing, answered Display or Hide.
+        /// with Showall or Hideall, as AutoCAD 2021's macros do.
         /// </summary>
         public ICommand DisplayAllCommand { get; }
 
@@ -121,6 +121,7 @@ namespace OpenCAD2D.Wpf
     {
         private CadBuiltInTab _parametricTab;
         private ParametersPaletteViewModel _parameters;
+        private bool _isParametersShown;
         private int _constraintSettingsTab;
 
         /// <summary>Gets the Parametric ribbon tab, always shown, after Annotate and before View.</summary>
@@ -143,6 +144,40 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets or sets how the workspace shows (true) or closes (false) the Parameters Manager palette.</summary>
         public Action<ParametersPaletteViewModel, bool> ShowParameters { get; set; }
+
+        /// <summary>Gets whether the Parameters Manager palette is open.</summary>
+        public bool IsParametersShown
+        {
+            get => _isParametersShown;
+            private set => Set(ref _isParametersShown, value);
+        }
+
+        /// <summary>Tells the model the Parameters Manager palette is open or closed; the palette's <c>Closed</c> event calls it with false when its window closes.</summary>
+        /// <param name="shown">Whether it is open.</param>
+        public void NoteParametersShown(bool shown)
+        {
+            IsParametersShown = shown;
+
+            if (Session != null)
+            {
+                Session.ParametersShown = shown;
+            }
+        }
+
+        /// <summary>
+        /// Closes the Parameters Manager palette through PARAMETERSCLOSE when it is already open, as AutoCAD 2021's ribbon
+        /// macro does on a second press; returns false when closed so <see cref="StartButtonCommand"/> runs PARAMETERS.
+        /// </summary>
+        private bool ToggleParameters()
+        {
+            if (!IsParametersShown)
+            {
+                return false;
+            }
+
+            StartCommand("PARAMETERSCLOSE");
+            return true;
+        }
 
         /// <summary>
         /// The launchers of Geometric and Dimensional: CONSTRAINTSETTINGS started, the dialog opening on the tab given (0
@@ -191,15 +226,15 @@ namespace OpenCAD2D.Wpf
             }
 
             bool show = !(e.Payload is bool shown) || shown;
-            _parameters = _parameters ?? new ParametersPaletteViewModel();
-            _parameters.Document = Document;
-            ShowParameters(_parameters, show);
-
-            if (Session != null)
+            if (_parameters == null)
             {
-                Session.ParametersShown = show;
+                _parameters = new ParametersPaletteViewModel();
+                _parameters.Closed += (s, args) => NoteParametersShown(false);
             }
 
+            _parameters.Document = Document;
+            ShowParameters(_parameters, show);
+            NoteParametersShown(show);
             e.Handled = true;
         }
 
@@ -209,6 +244,11 @@ namespace OpenCAD2D.Wpf
             if (_parameters != null)
             {
                 _parameters.Document = Document;
+            }
+
+            if (Session != null)
+            {
+                Session.ParametersShown = _isParametersShown;
             }
         }
 
@@ -235,8 +275,8 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// Show All and Hide All of Dimensional: DCDISPLAY run over every object of the drawing and answered Display or Hide, as
-        /// AutoCAD's macro does with its Showall and Hideall; the objects selected before are selected again after it.
+        /// Show All and Hide All of Dimensional: DCDISPLAY answered Showall or Hideall, as AutoCAD 2021's macros do; the
+        /// objects selected before are selected again after it.
         /// </summary>
         /// <param name="show">True to show the dynamic dimensional constraints, false to hide them.</param>
         internal void DisplayAllDimensionalConstraints(bool show)
@@ -251,9 +291,11 @@ namespace OpenCAD2D.Wpf
             List<string> kept = document.Selection.Handles.OrderBy(h => h, StringComparer.Ordinal).ToList();
             document.Selection.Clear();
             StartCommand("DCDISPLAY");
-            Execute("ALL");
-            Enter();
-            Execute(show ? "Display" : "Hide");
+
+            if (Session != null && Session.IsRunning && Session.Current?.Name == "DCDISPLAY")
+            {
+                Execute(show ? "Showall" : "Hideall");
+            }
 
             if (kept.Count > 0)
             {

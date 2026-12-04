@@ -426,7 +426,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                         {
                             "Tolerance|TOLERANCE",
                             "Oblique|DIMEDIT",
-                            "Text Angle|DIMEDIT",
+                            "Text Angle|DIMTEDIT",
                             "Left Justify|DIMTEDIT",
                             "Center Justify|DIMTEDIT",
                             "Right Justify|DIMTEDIT",
@@ -447,12 +447,12 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Assert.False(string.IsNullOrEmpty(tile.ToolTip as string), NameOf(tile) + " has no tooltip.");
                 }
 
-                // D1325: the justifies leave the dimension to be picked ("\") and then answer Left, Center or Right.
+                // D1325: Text Angle and the justifies leave the dimension to be picked ("\") and then answer Angle, Left, Center or Right.
                 Assert.Equal(
-                    new[] { "DIMTEDIT \\ L", "DIMTEDIT \\ C", "DIMTEDIT \\ R" },
-                    tiles.Skip(3).Take(3).Select(t => ((ButtonBase)t).CommandParameter)
+                    new[] { "DIMTEDIT \\ A", "DIMTEDIT \\ L", "DIMTEDIT \\ C", "DIMTEDIT \\ R" },
+                    tiles.Skip(2).Take(4).Select(t => ((ButtonBase)t).CommandParameter)
                 );
-                Assert.All(tiles.Skip(3).Take(3), t =>
+                Assert.All(tiles.Skip(2).Take(4), t =>
                     Assert.Same(model.StartCommandWithOptionCommand, ((ButtonBase)t).Command)
                 );
             });

@@ -201,6 +201,55 @@ namespace OpenCAD2D.Mcp.UnitTest
             Assert.Contains("Give", await bench.Fail("edit_dimension", ("handle", dim)));
         }
 
+        [Fact]
+        public async Task Add_linear_dim_without_angle_follows_dimlinear_span_rule_in_corners_and_sides()
+        {
+            await using Bench bench = await Bench.Start("file");
+
+            // Corner outside both spans (200, 60) -> horizontal 100 at 0 deg (matching DIMLINEAR / AutoCAD 2021).
+            string corner = await bench.Add(
+                "add_linear_dim",
+                ("first", new[] { 0.0, 0.0 }),
+                ("second", new[] { 100.0, 50.0 }),
+                ("location", new[] { 200.0, 60.0 })
+            );
+            DxfRotatedDimension cornerDim = Entity<DxfRotatedDimension>(bench, corner);
+            Near(0.0, cornerDim.Rotation * 180.0 / Math.PI);
+            Near(100.0, cornerDim.Measurement);
+
+            // Beside the span (150, 25) -> vertical 50 at 90 deg.
+            string side = await bench.Add(
+                "add_linear_dim",
+                ("first", new[] { 0.0, 0.0 }),
+                ("second", new[] { 100.0, 50.0 }),
+                ("location", new[] { 150.0, 25.0 })
+            );
+            DxfRotatedDimension sideDim = Entity<DxfRotatedDimension>(bench, side);
+            Near(90.0, sideDim.Rotation * 180.0 / Math.PI);
+            Near(50.0, sideDim.Measurement);
+
+            // Span edges: on u-edge (100, 25) goes vertical (50 at 90 deg), on v-edge (150, 0) stays horizontal (100 at 0 deg).
+            string uEdge = await bench.Add(
+                "add_linear_dim",
+                ("first", new[] { 0.0, 0.0 }),
+                ("second", new[] { 100.0, 50.0 }),
+                ("location", new[] { 100.0, 25.0 })
+            );
+            DxfRotatedDimension uEdgeDim = Entity<DxfRotatedDimension>(bench, uEdge);
+            Near(90.0, uEdgeDim.Rotation * 180.0 / Math.PI);
+            Near(50.0, uEdgeDim.Measurement);
+
+            string vEdge = await bench.Add(
+                "add_linear_dim",
+                ("first", new[] { 0.0, 0.0 }),
+                ("second", new[] { 100.0, 50.0 }),
+                ("location", new[] { 150.0, 0.0 })
+            );
+            DxfRotatedDimension vEdgeDim = Entity<DxfRotatedDimension>(bench, vEdge);
+            Near(0.0, vEdgeDim.Rotation * 180.0 / Math.PI);
+            Near(100.0, vEdgeDim.Measurement);
+        }
+
         [Theory]
         [MemberData(nameof(Modes))]
         public async Task Match_properties_and_set_properties_set_the_look_of_objects(string mode)

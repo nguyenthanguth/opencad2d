@@ -1370,7 +1370,17 @@ diameter along the chosen horizontal, vertical or rotated direction for DIMLINEA
 DIMALIGNED, tied as Quadrant at each end's angle) or an arc (its chord ends), refusing any other object with
 `Object selected is not a line, arc or circle.` and asking `Select object to dimension:` again. Mtext and Text ask for
 the words, Angle turns them (`Specify angle of dimension text:`), and Rotated sets the line's angle (`Specify angle of
-dimension line <0>:`): 0,0 to 100,0 rotated 30 measures 86.6025. Two origins typed or picked with no snap that holds on to an object make a dimension nothing follows, and DIMLINEAR says `Non-associative dimension created.` before it asks the line's place (DIMASSOC 2). Words turned by Angle stand centred on the line whatever DIMTAD says, the line broken where their turned box
+dimension line <0>:`): 0,0 to 100,0 rotated 30 at (50, 40) measures 86.6025. Both unfixed DIMLINEAR (base angle 0) and
+Rotated (base angle R) pick between R and R + 90 degrees (mod 360) in the UCS frame turned by R: the line flips to
+R + 90 when the location lies outside (or on the edge of) the origins' span along R and strictly inside their span
+across R, or when the projection along R is at most 1e-6, and otherwise keeps R (0,0 to 100,0 with R 60 gives 86.6025
+at 150 degrees at (50, 30) and 50 at 60 degrees at (50, 5); 0,0 to 10,0 with R 89 at (5, 5) gives 9.9985 at 179
+degrees; 0,0 to 10,0.0001 with R 90 gives 10 at 180 degrees at (5, 5) and 0.0001 at 90 degrees at (20, 5); 0,0 to 10,0
+with R 90 gives 10 at 180 degrees anywhere; 0,0 to 0,10 with R 0 gives 10 at 90 degrees; unfixed 0,0 to 100,50 gives
+100 at 0 degrees in the corners such as (200, 60) and 50 at 90 degrees beside the span at (150, 25)). QDIM uses the same
+rule with base angle 0 except that it stays level on the X-span edge (flips only strictly outside the X span and
+strictly inside the Y span: (0, 0) to (100, 50) at (100, 25) gives 100 at 0 degrees). Explicit Horizontal and Vertical
+never flip, creating a 0 dimension when the origins have zero projection along them, as in AutoCAD 2021. Two origins typed or picked with no snap that holds on to an object make a dimension nothing follows, and DIMLINEAR says `Non-associative dimension created.` before it asks the line's place (DIMASSOC 2). Words turned by Angle stand centred on the line whatever DIMTAD says, the line broken where their turned box
 and the gap cross it: "100" 5.25 wide and 2.5 high turned 45 breaks it 2.65 each side of the middle. Turned words
 fit between the extension lines by the reach of their box, grown by DIMGAP, along the line (its width over the cosine of
 the turn and its height over the sine: "100" turned 30 needs 7.55, turned 60 6.56, turned 90 3.8), more than the chord the
@@ -2694,7 +2704,9 @@ it places that is unloaded, `Xref "column": path` and `"column" is unloaded.`. A
 it is nested in, is unloaded as any other; Reload says `Xref "x": path`, `"x" is unreferenced.` and clears its unloaded state,
 and Bind refuses it as it refuses a nested one. A nested reference unloaded is no longer drawn. -IMAGE of a drawing with no image
 definition answers `No images in current drawing.` at the option and asks no names (Attach excepted), and a name no image has
-`No matching image names found.` (the list prints its table with 0 definitions and 0 instances). A drawing with a reference
+`No matching image names found.` (the list prints its table with 0 definitions and 0 instances). `-IMAGE` Unload and Reload write
+group 280 of each IMAGEDEF in one undo step, so U restores the previous loaded state without undoing the attach and an unloaded
+image stays unloaded after saving and reopening. A drawing with a reference
 bound is saved as a DXF or a DWG that
 AutoCAD 2021's AUDIT finds no error in (BINDTYPE 0 and 1, a reference nested in another bound with it, another left
 attached): no record of the reference is dependent any more. The window
@@ -2809,7 +2821,8 @@ drawing of millimetres for Inch. Each page chosen is an underlay of its own at t
 already. A drawing of R2007 or older says it cannot hold one. The External References palette lists each page as a row of Type PDF (Loaded, Unloaded, Not Found,
 Unresolved, Unreferenced), shows the page as its preview, and its Attach PDF… item runs PDFATTACH; Unload, Reload, Detach and Change Path run -PDFUNDERLAY
 (`?`, Detach, Path, Reload, Unload, each asking the names of the definitions with wildcards and commas, as -IMAGE does), which is the library's own form for the
-palette and not an AutoCAD command; an undo brings a detached underlay back.
+palette and not an AutoCAD command; Detach, Unload and Reload each record one undo step (U restores a detached, unloaded or
+reloaded underlay).
 
 An underlay is drawn at its place with the colours the PDF has: its fade (0 to 100) and contrast (0 to 100, 100 as it is) take the colours towards the background, Monochrome makes
 them grey, and "Adjust colors for background" (on for a new underlay) turns the lightness of every colour over on a dark background, black to white and white to
@@ -2880,7 +2893,11 @@ and goes on with it, the one opened left as it was. BCLOSE (BC) asks `Save chang
 <Save>:` of a block with changes not saved; Discard reads the drawing back as it stood when the block was opened or last
 saved, so a new block never saved is not made. A door of one line given a second and saved shows both in every INSERT,
 and one undo after BCLOSE takes the session back. Commands that leave the block or work on another space (BEDIT, XREF,
-LAYOUT, PLOT, PREVIEW, PAGESETUP, MSPACE, PSPACE, MVIEW, QSAVE, SAVEAS) say `Not allowed in the Block Editor.`.
+XATTACH, IMAGEATTACH, PDFATTACH, -PDFATTACH, LAYOUT, PLOT, PREVIEW, PAGESETUP, EXPORTPDF, PUBLISH, -PUBLISH, MSPACE,
+PSPACE, MVIEW, VPORTS, -VPORTS, QSAVE, SAVEAS) say `Not allowed in the Block Editor.`.
+The window's save paths (the Save button, Ctrl+S, Ctrl+Shift+S, menu Save, Save As Template, Save All and a close
+answered Save) are refused with the same message while the Block Editor is open, so uncommitted block edits are never
+written to disk and a close answered Save keeps the drawing open.
 BEDIT opens in the World UCS, and UCS and UCSMAN are refused inside it (`** UCS command not allowed in block editor. **`),
 as in AutoCAD 2021. BCLOSE, by Save, Discard or with nothing changed, gives model space its UCS back as it was before
 BEDIT, without its name; UCS Previous then gives the World UCS, and once more that UCS.
@@ -3480,7 +3497,7 @@ first and turn the second about its start.
 
 **Constraint bars.** A bar of small icons stands by each object whose bar is shown, one icon for each geometric constraint on it
 (CONSTRAINTBARDISPLAY: 1 the objects selected, 2 those a constraint was just made on, 3 both; CONSTRAINTBARMODE the types shown,
-4095 for all twelve). CONSTRAINTBAR (`Enter an option [Show/Hide/Reset] <Show>:`) shows or hides the bars of objects for good, as
+4095 for all twelve). CONSTRAINTBAR (`Enter an option [Show/Hide/Reset] <Show>:`, and hidden `Showall`/`Hideall` at `Select objects:`) shows or hides the bars of objects for good, as
 the ribbon's Show All, Hide All and Show/Hide do; a right click on an icon opens Delete, Hide and Hide All. What is hidden is kept
 with the document for the session, as AutoCAD keeps it; no file holds it. DELCONSTRAINT (`All constraints will be removed from
 selected objects`) takes every constraint of the objects selected away and prints `n constraint(s) removed`; a constraint's
@@ -3494,7 +3511,7 @@ d2 ... for a distance, ang1, rad1 and dia1; the dimension that shows it carries 
 `*ADSK_CONSTRAINTS` in the dynamic form and on the current layer in the annotational form (CCONSTRAINTFORM 0 and 1, DCFORM), and
 is drawn by the style's variables; a value typed moves the objects at once. DIMCONSTRAINT shows `Current settings:  Constraint
 form = Dynamic` and asks which. DCCONVERT turns associative dimensions (linear, aligned, radius, diameter) into constraints
-(`1 associative dimensions converted`). DCDISPLAY shows or hides the dynamic ones of the objects selected. The distance to a
+(`1 associative dimensions converted`). DCDISPLAY shows or hides the dynamic ones of the objects selected (and takes hidden `Showall`/`Hideall` at `Select objects:` to show or hide all dynamic constraints of the working space). The distance to a
 line (Point & line, 2Lines) and the angle of three points are not solved yet.
 
 **Parameters.** `-PARAMETERS` is AutoCAD's: `Enter a parameter option [New/Edit/Rename/Delete/?]:`, with `?` listing
@@ -3695,7 +3712,8 @@ the memory lines of AutoCAD's report are not written: the presenter keeps no und
 a drawing.
 
 **FILL** and **QTEXT** ask `Enter mode [ON/OFF] <ON>:` and set FILLMODE and QTEXTMODE; each draws every space again. FILL off draws a
-SOLID, a trace, a wide polyline and a solid or gradient hatch by its outline. QTEXT on draws each text, MTEXT and attribute as the box that
+SOLID, a trace and a wide polyline by its outline, and draws nothing for hatches (solid, gradient or patterned), as in AutoCAD 2021; ours keep their extents for ZOOM Extents and ZOOM
+Object, where AutoCAD 2021 is not consistent. QTEXT on draws each text, MTEXT and attribute as the box that
 holds its lines, in the colour of its line, turned with it, the words and the grips kept.
 
 A text too small to read is not left out, as AutoCAD draws it: the canvas draws a text under 5 pixels high as a solid bar of its colour,
@@ -4275,6 +4293,7 @@ and set where the presenter keeps it, listed in [`CadCommandRegistry.Variables`]
 | the header of the drawing, too | LUNITS, LUPREC, AUNITS, AUPREC, ANGBASE, ANGDIR, INSUNITS, MEASUREMENT, UNITMODE, PLINEWID, PLINEGEN, FILLMODE, ELEVATION, THICKNESS, LIMCHECK, SPLFRAME, QTEXTMODE, ATTMODE, SPLINETYPE, SPLINESEGS, USERI1 to USERI5, USERR1 to USERR5, SKETCHINC | one undo step |
 | the document or the session, too | HPNAME, HPSCALE, HPANG, HPLAYER, HPASSOC, HPDOUBLE, HPGAPTOL, HPISLANDDETECTION, HPORIGINMODE, HPDLGMODE, HPBOUNDRETAIN (the hatch settings), DIMLAYER, TEXTLAYER, CIRCLERAD, POLYSIDES, TRIMEXTENDMODE, CMDECHO, EXPERT, HIGHLIGHT, PICKAUTO, PICKDRAG, OSNAPZ, ARRAYASSOCIATIVITY, LASTPOINT, SKPOLY, SKTOLERANCE, USRTIMER | at once, no undo step |
 | the window's Global settings, too | SAVETIME, ZOOMFACTOR, ISAVEBAK (1, the start, keeps the file QSAVE, SAVEAS and SAVE replace as `plan.bak`; 0 keeps none) | at once, no undo step; kept in the settings file |
+| the document, kept while open | UCSICON (0 to 3: bit 1 shown, bit 2 at origin; 3 at first; typing `UCSICON` alone runs the command; AutoCAD 2021 saves it in the drawing, ours does not yet) | one undo step, same record as the UCSICON command |
 | read only, too | DISTANCE, AREA, PERIMETER | |
 
 The units variables are the header's and what UNITS sets, so that LUPREC 2 writes the points of Recent Input to two places;
@@ -4282,8 +4301,8 @@ LUNITS takes 1 to 5, LUPREC and AUPREC 0 to 8, AUNITS 0 to 4, INSUNITS 0 to 24 (
 `$MEASUREMENT` and says so) and ANGBASE any angle, kept from 0 up to a turn and taken as typed, `-5` being `355`, whatever
 ANGBASE and ANGDIR are. PLINEWID is the width PLINE starts at (`Current line-width is 5.0000`), a negative one refused with
 `Cannot set PLINEWID to that value.` and not asked again; PLINEGEN 1 gives the polylines PLINE, RECTANG and POLYGON make the
-linetype generation of the whole polyline. FILLMODE 0 draws a SOLID, a wide polyline and a solid or gradient hatch by its
-outline, every space drawn again; 1 fills them. HPNAME takes SOLID, a gradient (GR_LINEAR), `_USER` or `U` and any pattern
+linetype generation of the whole polyline. FILLMODE 0 draws a SOLID and a wide polyline by its outline and draws nothing for
+hatches (solid, gradient or patterned, keeping their extents), every space drawn again; 1 fills and draws them. HPNAME takes SOLID, a gradient (GR_LINEAR), `_USER` or `U` and any pattern
 of the presenter's set, `xyz` being `Cannot set HPNAME to that value.`; HPSCALE above nought, HPANG, HPLAYER (`.` for the
 current layer, any name taken, and a layer the drawing has not leaves the hatch on the current one), HPASSOC, HPDOUBLE,
 HPGAPTOL 0 to 5000, HPISLANDDETECTION 0 to 2 (the island style, 1 Outer at the start) and HPORIGINMODE 0 to 5 are the settings the next HATCH makes its hatch with, which the hatch dialog and
@@ -4650,7 +4669,7 @@ viewports.", an empty step (the console undid six commands, those three included
 and set by a name in letters of either case, spelled as the layout spells it: one undo step named CTAB, where TILEMODE's is named
 TILEMODE and LAYOUT Set's LAYOUT; a name that is no layout's, a pattern (`Lay*`), `.` and `?` too, is refused as AutoCAD refuses it,
 `Cannot set CTAB to that value.` Find and Replace's Zoom to objects shows the layout of the objects as a tab clicked does, one undo
-step. -VIEW Restore of a paper view from the Model tab shows the layout as part of the command's one undo step: one U takes back to the
+step. -VIEW Restore in the same space records a view undo step as ZOOM does (one U gives back the view before it, and its layers together where the view has a layer snapshot); -VIEW Restore of a paper view from the Model tab shows the layout as part of the command's one undo step: one U takes back to the
 Model tab, as AutoCAD 2021's console does. A view saved in a layout remembers it (the group 330 of its XRECORD
 ADSK_XREC_VTRVIEWINFO, `DxfViewTableRecord.Layout`), and -VIEW Restore shows that layout: a view saved in Sheet 2 and restored from
 the Model tab or from Layout1 shows Sheet 2; a view of a file that names no layout is shown in the layout on screen, else the first.
@@ -5238,13 +5257,13 @@ that cannot be taken, a row that cannot be set and an entity on a locked layer a
 locked, setting the radius gives `Refused: The circle 105 is on a locked layer.` With nothing selected the first five rows set
 the drawing's current settings, which new entities take, and so does Transparency. Annotation scale is a list of the drawing's
 scales and sets CANNOSCALE as the status bar does, one undo step. UCS icon On and UCS icon at origin are Yes or No and set the icon
-as UCSICON does, which is no step of undo, and read what the canvas draws, in a layout too. Plot style table, the View rows and
+as UCSICON does, one undo step through the same record (U restores the icon without undoing earlier edits), and read what the canvas draws, in a layout too. Plot style table, the View rows and
 Visual style are read only.
 
 **Picking a point on the drawing.** The coordinate rows of a point show a pick-point button at their right while the row is
 edited, as AutoCAD 2021's palette does: Start and End X, Y and Z of a line, Center X, Y and Z of a circle, an arc, an ellipse
-and a viewport, Position X, Y and Z of a point, a text, an MTEXT and a block reference, Position X and Y of an OLE object, Vertex X and Y of a
-polyline, Vertex X, Y and Z of a 2D solid. A click asks `Pick a point in the drawing:` on the command line, with a rubber band from the point, and writes no
+and a viewport, Position X, Y and Z of a point, a text, an MTEXT, a block reference, a raster image and a PDF underlay, Position X and Y of an OLE object, Vertex X and Y of a
+polyline or a 2D polyline, Vertex X, Y and Z of a 3D polyline, a 2D solid or a 3D face. A click asks `Pick a point in the drawing:` on the command line, with a rubber band from the point, and writes no
 line of history for the point picked; Esc leaves the point. The pick sets X and Y together as one undo step, the Z each object
 has kept: a circle about (50, 30, 0) picked at (120.5, 80.25) has its centre there, and one undo puts it back. With several
 objects selected, whatever their *Varies* rows say, all of them are set to the point picked. The button is grey while a command
@@ -5257,12 +5276,14 @@ The row "Text override" of a dimension is set as in AutoCAD: `<>` stands for the
 and one undo takes it back. On a model drawing the edit goes through its owner as a hand edit (see
 [Owners](owners.md#what-a-model-drawing-makes-of-each)).
 
-These kinds have AutoCAD 2021's rows too, each set the same way. A kind not in the list above or below (a raster image, an
-underlay, a multiline, a 3D solid, a mesh or a surface) shows the General group alone:
+These kinds have AutoCAD 2021's rows too, each set the same way. A kind not in the list above or below (a multiline,
+a 3D solid, a mesh or a surface) shows the General group alone:
 
 | Kind | Rows that can be set | Read only |
 |---|---|---|
 | Polyline | Current vertex, Vertex X and Y, Start and End segment width, Global width, Elevation, Closed, Linetype generation | Vertices, Length, Area |
+| 2D polyline | Current vertex, Vertex X and Y, Start and End segment width, Global width, Elevation, Closed, Fit/Smooth (None, Curve fit, Quadratic or Cubic), Linetype generation | Vertices, Length, Area |
+| 3D polyline | Current vertex, Vertex X, Y and Z, Closed, Fit/Smooth (None, Quadratic or Cubic) | Vertices, Length |
 | Ellipse | Center X, Y and Z, Major radius, Minor radius, Radius ratio, Start and End angle | Area |
 | Hatch | Type, Pattern name, Angle, Scale, Spacing, Double, Origin X and Y, Elevation, Island detection, Background color | Associative, Area |
 | Dimension | Dim style; the Lines & Arrows, Text, Fit and Primary Units rows of the Dimension Style dialog's variables; Text override; Ext line fixed and Ext line fixed length (DIMFXLON, DIMFXL), Fill color, Fractional type, Text position X and Y, Text view direction | Measurement |
@@ -5274,7 +5295,10 @@ underlay, a multiline, a 3D solid, a mesh or a surface) shows the General group 
 | Spline | | Control points, Fit points, Degree, Length, Method (Fit or Control vertices), Closed |
 | Xline, Ray | Basepoint, Second point and Direction vector, each X, Y and Z | |
 | 2D solid | Current vertex, Vertex X, Y and Z | |
+| 3D face | Current vertex, Vertex X, Y and Z, Edge 1 to Edge 4 (Visible or Hidden) | |
 | Wipeout | | Vertices, Frame (WIPEOUTFRAME), Show clipped |
+| Raster image | Brightness, Contrast, Fade (Image Adjust); Position X, Y and Z, Rotation, Width, Height, Scale (Geometry); Show image, Show clipped, Background transparency (Misc) | Name, Path |
+| PDF underlay | Contrast, Fade, Monochrome, Adjust colors for background (Underlay Adjust); Position X, Y and Z, Rotation, Scale (Geometry); Show underlay, Show clipped (Misc) | Width, Height, Name, Path, Page number |
 | Leader | Dim style, Type (Straight or Spline), Arrow, Arrow size | |
 | Table | Table style, Table width, Table height | Direction, Rows, Columns |
 | Attribute definition | Tag, Prompt, Invisible, Constant, and the rows of a text (its Contents is the default value) | |
@@ -5285,7 +5309,7 @@ a tag with a space in it (a tag is kept in upper case, as AutoCAD keeps it: `id`
 and Table height scale the columns and the rows alike and draw the table again, a row never lower than its words ask. Style of a text
 takes the style it has as shown, though a drawing written with no record of it, and refuses a name the drawing has not.
 
-Current vertex steps through a polyline's vertices, or through the four corners of a 2D solid, and is no step of undo
+Current vertex steps through a polyline's (light, 2D or 3D) vertices, or through the four corners of a 2D solid or a 3D face, and is no step of undo
 ([`CadSelection.CurrentVertex`](xref:OpenCAD2D.CadSelection.CurrentVertex)): on the rectangle (0, 0)
 (30, 0) (30, 20) (0, 20), vertex 3 shows Vertex X 30.0000 and Vertex Y 20.0000, and Vertex Y typed as 25 moves that corner
 alone. A row of a dimension is written as an override of its variable, the style left as it is, and the dimension drawn
@@ -5512,13 +5536,17 @@ AutoCAD 2021's `LayerFilter.Filter` passed in its probe (`NAME=="A*"`, `COLOR=="
 ### Layers in the viewports of a layout
 
 While a layout is current the Layer manager shows AutoCAD 2021's VP columns: VP Freeze, New VP Freeze, VP Color, VP
-Linetype, VP Lineweight, VP Transparency and VP Plot Style. They act on the viewport worked through, else on the one
-viewport selected on the paper, and are grey with neither; on the Model tab they are hidden. A value that differs from the
+Linetype, VP Lineweight, VP Transparency and VP Plot Style. VP Freeze and the five override columns act on the viewport
+worked through, else on the one viewport selected on the paper, and are grey with neither; New VP Freeze needs no viewport
+and stays enabled on a layout with neither; on the Model tab the VP columns are hidden. With several rows chosen, changing
+any of the seven VP columns changes every chosen layer as one undo step. A value that differs from the
 layer's own in that viewport alone is marked blue. VP Plot Style reads `Color_7` and is grey in a drawing plotted by colour
 (a CTB table), as AutoCAD's. Its right-click menu has "VP Freeze Layer in All Viewports", "VP Thaw Layer in All Viewports",
 "New Layer VP Frozen in All Viewports" and "Remove Viewport Overrides for", on the layers chosen or all, in the current
 viewport or all; and "Isolate Selected Layers", which turns off every layer but those chosen, the current one too where it
-is not chosen, one undo step, as AutoCAD's help describes the item. [`CadViewportLayerEditor`](xref:OpenCAD2D.CadViewportLayerEditor) makes these edits, each
+is not chosen, one undo step, as AutoCAD's help describes the item. The items that act on the chosen layers are disabled
+when nothing is chosen, and "Current Viewport Only" under "Remove Viewport Overrides for" is disabled when no viewport is
+current or selected. [`CadViewportLayerEditor`](xref:OpenCAD2D.CadViewportLayerEditor) makes these edits, each
 one undo step:
 
 | Call | Does |

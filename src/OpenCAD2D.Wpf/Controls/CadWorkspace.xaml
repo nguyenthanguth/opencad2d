@@ -660,10 +660,170 @@
                     </Setter.Value>
                 </Setter>
             </Style>
+
+            <!-- The shared gallery body of Home › Block › Insert and Insert › Block › Insert: the drawing's blocks as tiles, then the palette's other tabs. -->
+            <DataTemplate x:Key="InsertGalleryContent" DataType="{x:Type local:InsertRibbonViewModel}">
+                <Border
+                    Background="{StaticResource GhHeader}"
+                    BorderBrush="{StaticResource GhBorder}"
+                    BorderThickness="1"
+                    CornerRadius="4"
+                    Padding="0,6,0,4"
+                    Margin="0,0,8,8"
+                    Width="320"
+                >
+                    <Border.Effect>
+                        <DropShadowEffect BlurRadius="16" ShadowDepth="6" Direction="270" Opacity="0.5" Color="Black" />
+                    </Border.Effect>
+                    <StackPanel>
+                        <TextBlock
+                            Text="{Binding GalleryTitle}"
+                            Margin="10,0,10,6"
+                            FontSize="11"
+                            FontWeight="Medium"
+                            Foreground="{StaticResource GhTextMuted}"
+                            TextTrimming="CharacterEllipsis"
+                        />
+                        <TextBlock
+                            Text="No blocks in this drawing"
+                            Margin="10,4,10,10"
+                            Foreground="{StaticResource GhTextMuted}"
+                            Visibility="{Binding HasGallery, Converter={StaticResource Hidden}}"
+                        />
+                        <ScrollViewer
+                            MaxHeight="300"
+                            VerticalScrollBarVisibility="Auto"
+                            Margin="10,0,10,8"
+                            Visibility="{Binding HasGallery, Converter={StaticResource Shown}}"
+                        >
+                            <ItemsControl ItemsSource="{Binding Gallery}" Focusable="False">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <UniformGrid Columns="3" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type local:BlockTileViewModel}">
+                                        <Button
+                                            Style="{StaticResource GhFlatButton}"
+                                            Margin="0,0,6,6"
+                                            Padding="2,4"
+                                            BorderBrush="{StaticResource GhBorder}"
+                                            BorderThickness="1"
+                                            Background="{StaticResource GhInput}"
+                                            Command="{Binding DataContext.InsertBlockCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                            CommandParameter="{Binding Name}"
+                                            AutomationProperties.Name="{Binding Name}"
+                                            ToolTip="{Binding Name}"
+                                        >
+                                            <StackPanel>
+                                                <Border
+                                                    Width="72"
+                                                    Height="48"
+                                                    Background="Black"
+                                                    CornerRadius="2"
+                                                    HorizontalAlignment="Center"
+                                                >
+                                                    <Image Source="{Binding Picture}" Stretch="Uniform" />
+                                                </Border>
+                                                <TextBlock
+                                                    Text="{Binding DisplayName}"
+                                                    Margin="0,3,0,0"
+                                                    FontSize="10"
+                                                    FontWeight="Medium"
+                                                    HorizontalAlignment="Center"
+                                                    MaxWidth="80"
+                                                    TextTrimming="CharacterEllipsis"
+                                                />
+                                            </StackPanel>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                        <Border BorderBrush="{StaticResource GhBorder}" BorderThickness="0,1,0,0" Padding="0,3,0,0">
+                            <StackPanel>
+                                <Button
+                                    Style="{StaticResource GalleryLine}"
+                                    Content="Recent Blocks…"
+                                    Tag="INSERT"
+                                    Command="{Binding OpenPaletteCommand}"
+                                    CommandParameter="Recent"
+                                    ToolTip="The Blocks palette on its Recent tab (INSERT)"
+                                />
+                                <Button
+                                    Style="{StaticResource GalleryLine}"
+                                    Content="Favorite Blocks…"
+                                    Tag="not offered"
+                                    IsEnabled="False"
+                                    ToolTip="Favorite Blocks: not offered, the palette has no Favorites tab"
+                                />
+                                <Button
+                                    Style="{StaticResource GalleryLine}"
+                                    Content="Blocks from Libraries…"
+                                    Tag="INSERT"
+                                    Command="{Binding OpenPaletteCommand}"
+                                    CommandParameter="Other drawing"
+                                    ToolTip="The Blocks palette on its Other drawing tab (INSERT)"
+                                />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Border>
+            </DataTemplate>
+
+            <!-- The Home › Block › Insert gallery popup, loaded only while Home is the selected tab so the hidden Home strip never keeps a second Popup loaded. -->
+            <DataTemplate x:Key="HomeInsertGalleryPopup" DataType="{x:Type local:InsertRibbonViewModel}">
+                <Popup
+                    IsOpen="{Binding IsHomeGalleryOpen, Mode=TwoWay}"
+                    StaysOpen="False"
+                    Placement="Bottom"
+                    AllowsTransparency="True"
+                    Focusable="False"
+                    PlacementTarget="{Binding Tag, RelativeSource={RelativeSource AncestorType=ContentControl}}"
+                >
+                    <ContentControl Content="{Binding}" ContentTemplate="{StaticResource InsertGalleryContent}" />
+                </Popup>
+            </DataTemplate>
+
+            <!-- The Attribute Display drop-down menu shared by Home › Block ▾ and Insert › Block ▾ (DataContext is MainViewModel). -->
+            <ContextMenu
+                x:Key="AttributeDisplayMenu"
+                x:Shared="False"
+                Style="{StaticResource GhContextMenu}"
+                DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}"
+            >
+                <MenuItem
+                    Style="{StaticResource GhMenuItem}"
+                    Header="Retain Attribute Display"
+                    Tag="{StaticResource GhIconAttDisplay.Color}"
+                    Command="{Binding StartCommandWithOptionCommand}"
+                    CommandParameter="ATTDISP Normal"
+                    ToolTip="Retain Attribute Display (ATTDISP Normal)"
+                />
+                <MenuItem
+                    Style="{StaticResource GhMenuItem}"
+                    Header="Display All Attributes"
+                    Tag="{StaticResource GhIconAttDisplay.Color}"
+                    Command="{Binding StartCommandWithOptionCommand}"
+                    CommandParameter="ATTDISP ON"
+                    ToolTip="Display All Attributes (ATTDISP ON)"
+                />
+                <MenuItem
+                    Style="{StaticResource GhMenuItem}"
+                    Header="Hide All Attributes"
+                    Tag="{StaticResource GhIconAttDisplay.Color}"
+                    Command="{Binding StartCommandWithOptionCommand}"
+                    CommandParameter="ATTDISP OFF"
+                    ToolTip="Hide All Attributes (ATTDISP OFF)"
+                />
+            </ContextMenu>
+
             <!-- A combo of the Properties panel: 22 high, 180 wide after its 20-wide icon, 160 in a medium panel. -->
             <Style x:Key="PropertyCombo" TargetType="ComboBox" BasedOn="{StaticResource GhComboBox}">
                 <Setter Property="Width" Value="180" />
                 <Setter Property="Height" Value="22" />
+                <Setter Property="ToolTipService.ShowOnDisabled" Value="True" />
                 <Style.Triggers>
                     <Trigger Property="local:RibbonPanel.IsMedium" Value="True">
                         <Setter Property="Width" Value="160" />
@@ -1381,6 +1541,7 @@
             <Style x:Key="StyleBoxCombo" TargetType="ComboBox" BasedOn="{StaticResource GhComboBox}">
                 <Setter Property="local:StyleBox.OpensOnClick" Value="True" />
                 <Setter Property="Width" Value="118" />
+                <Setter Property="ToolTipService.ShowOnDisabled" Value="True" />
                 <Setter Property="SelectedValuePath" Value="Name" />
                 <Setter Property="ItemTemplate" Value="{StaticResource StyleBoxItemTemplate}" />
                 <Setter Property="ItemContainerStyle" Value="{StaticResource StyleBoxItem}" />
@@ -2172,20 +2333,21 @@ shrink. The widths are those of the content: no panel has a floor of its own.
                         </local:RibbonPanel.Header>
                         <local:RibbonPanel.SlideOut>
                             <StackPanel>
-                                <StackPanel Orientation="Horizontal">
+                                <StackPanel Orientation="Horizontal" DataContext="{Binding Model}">
                                     <Button
                                         Style="{StaticResource SmallButton}"
                                         Tag="{StaticResource GhIconAttDisplay.Color}"
-                                        Content="{Binding Model.CurrentAttributeDisplay}"
-                                        IsEnabled="{Binding Model.HasDocument}"
-                                        Command="{Binding Model.StartCommandWithOptionCommand}"
-                                        CommandParameter="{Binding Model.AttributeDisplayOption}"
+                                        Content="{Binding CurrentAttributeDisplay}"
+                                        IsEnabled="{Binding HasDocument}"
+                                        Command="{Binding StartCommandWithOptionCommand}"
+                                        CommandParameter="{Binding AttributeDisplayOption}"
                                         ToolTip="Attribute Display (ATTDISP): the setting of the drawing (ATTMODE)"
                                     />
                                     <Button
                                         Style="{StaticResource SplitArrow}"
-                                        IsEnabled="{Binding Model.HasDocument}"
+                                        IsEnabled="{Binding HasDocument}"
                                         Click="OnRibbonMenu"
+                                        ContextMenu="{StaticResource AttributeDisplayMenu}"
                                         ToolTip="Retain Attribute Display, Display All Attributes, Hide All Attributes"
                                     >
                                         <Path
@@ -2195,37 +2357,6 @@ shrink. The widths are those of the content: no panel has a floor of its own.
                                             VerticalAlignment="Center"
                                             HorizontalAlignment="Center"
                                         />
-                                        <Button.ContextMenu>
-                                            <ContextMenu
-                                                Style="{StaticResource GhContextMenu}"
-                                                DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}"
-                                            >
-                                                <MenuItem
-                                                    Style="{StaticResource GhMenuItem}"
-                                                    Header="Retain Attribute Display"
-                                                    Tag="{StaticResource GhIconAttDisplay.Color}"
-                                                    Command="{Binding Model.StartCommandWithOptionCommand}"
-                                                    CommandParameter="ATTDISP Normal"
-                                                    ToolTip="Retain Attribute Display (ATTDISP Normal)"
-                                                />
-                                                <MenuItem
-                                                    Style="{StaticResource GhMenuItem}"
-                                                    Header="Display All Attributes"
-                                                    Tag="{StaticResource GhIconAttDisplay.Color}"
-                                                    Command="{Binding Model.StartCommandWithOptionCommand}"
-                                                    CommandParameter="ATTDISP ON"
-                                                    ToolTip="Display All Attributes (ATTDISP ON)"
-                                                />
-                                                <MenuItem
-                                                    Style="{StaticResource GhMenuItem}"
-                                                    Header="Hide All Attributes"
-                                                    Tag="{StaticResource GhIconAttDisplay.Color}"
-                                                    Command="{Binding Model.StartCommandWithOptionCommand}"
-                                                    CommandParameter="ATTDISP OFF"
-                                                    ToolTip="Hide All Attributes (ATTDISP OFF)"
-                                                />
-                                            </ContextMenu>
-                                        </Button.ContextMenu>
                                     </Button>
                                 </StackPanel>
                             </StackPanel>
@@ -2268,129 +2399,10 @@ shrink. The widths are those of the content: no panel has a floor of its own.
                                                     Focusable="False"
                                                     PlacementTarget="{Binding ElementName=InsertSplit}"
                                                 >
-                                                    <Border
-                                                        Background="{StaticResource GhHeader}"
-                                                        BorderBrush="{StaticResource GhBorder}"
-                                                        BorderThickness="1"
-                                                        CornerRadius="4"
-                                                        Padding="0,6,0,4"
-                                                        Margin="0,0,8,8"
-                                                        Width="320"
-                                                    >
-                                                        <Border.Effect>
-                                                            <DropShadowEffect
-                                                                BlurRadius="16"
-                                                                ShadowDepth="6"
-                                                                Direction="270"
-                                                                Opacity="0.5"
-                                                                Color="Black"
-                                                            />
-                                                        </Border.Effect>
-                                                        <StackPanel>
-                                                            <TextBlock
-                                                                Text="{Binding GalleryTitle}"
-                                                                Margin="10,0,10,6"
-                                                                FontSize="11"
-                                                                FontWeight="Medium"
-                                                                Foreground="{StaticResource GhTextMuted}"
-                                                                TextTrimming="CharacterEllipsis"
-                                                            />
-                                                            <TextBlock
-                                                                Text="No blocks in this drawing"
-                                                                Margin="10,4,10,10"
-                                                                Foreground="{StaticResource GhTextMuted}"
-                                                                Visibility="{Binding HasGallery, Converter={StaticResource Hidden}}"
-                                                            />
-                                                            <ScrollViewer
-                                                                MaxHeight="300"
-                                                                VerticalScrollBarVisibility="Auto"
-                                                                Margin="10,0,10,8"
-                                                                Visibility="{Binding HasGallery, Converter={StaticResource Shown}}"
-                                                            >
-                                                                <ItemsControl
-                                                                    ItemsSource="{Binding Gallery}"
-                                                                    Focusable="False"
-                                                                >
-                                                                    <ItemsControl.ItemsPanel>
-                                                                        <ItemsPanelTemplate>
-                                                                            <UniformGrid Columns="3" />
-                                                                        </ItemsPanelTemplate>
-                                                                    </ItemsControl.ItemsPanel>
-                                                                    <ItemsControl.ItemTemplate>
-                                                                        <DataTemplate DataType="{x:Type local:BlockTileViewModel}">
-                                                                            <Button
-                                                                                Style="{StaticResource GhFlatButton}"
-                                                                                Margin="0,0,6,6"
-                                                                                Padding="2,4"
-                                                                                BorderBrush="{StaticResource GhBorder}"
-                                                                                BorderThickness="1"
-                                                                                Background="{StaticResource GhInput}"
-                                                                                Command="{Binding DataContext.InsertBlockCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                                                                CommandParameter="{Binding Name}"
-                                                                                AutomationProperties.Name="{Binding Name}"
-                                                                                ToolTip="{Binding Name}"
-                                                                            >
-                                                                                <StackPanel>
-                                                                                    <Border
-                                                                                        Width="72"
-                                                                                        Height="48"
-                                                                                        Background="Black"
-                                                                                        CornerRadius="2"
-                                                                                        HorizontalAlignment="Center"
-                                                                                    >
-                                                                                        <Image
-                                                                                            Source="{Binding Picture}"
-                                                                                            Stretch="Uniform"
-                                                                                        />
-                                                                                    </Border>
-                                                                                    <TextBlock
-                                                                                        Text="{Binding DisplayName}"
-                                                                                        Margin="0,3,0,0"
-                                                                                        FontSize="10"
-                                                                                        FontWeight="Medium"
-                                                                                        HorizontalAlignment="Center"
-                                                                                        MaxWidth="80"
-                                                                                        TextTrimming="CharacterEllipsis"
-                                                                                    />
-                                                                                </StackPanel>
-                                                                            </Button>
-                                                                        </DataTemplate>
-                                                                    </ItemsControl.ItemTemplate>
-                                                                </ItemsControl>
-                                                            </ScrollViewer>
-                                                            <Border
-                                                                BorderBrush="{StaticResource GhBorder}"
-                                                                BorderThickness="0,1,0,0"
-                                                                Padding="0,3,0,0"
-                                                            >
-                                                                <StackPanel>
-                                                                    <Button
-                                                                        Style="{StaticResource GalleryLine}"
-                                                                        Content="Recent Blocks…"
-                                                                        Tag="INSERT"
-                                                                        Command="{Binding OpenPaletteCommand}"
-                                                                        CommandParameter="Recent"
-                                                                        ToolTip="The Blocks palette on its Recent tab (INSERT)"
-                                                                    />
-                                                                    <Button
-                                                                        Style="{StaticResource GalleryLine}"
-                                                                        Content="Favorite Blocks…"
-                                                                        Tag="not offered"
-                                                                        IsEnabled="False"
-                                                                        ToolTip="Favorite Blocks: not offered, the palette has no Favorites tab"
-                                                                    />
-                                                                    <Button
-                                                                        Style="{StaticResource GalleryLine}"
-                                                                        Content="Blocks from Libraries…"
-                                                                        Tag="INSERT"
-                                                                        Command="{Binding OpenPaletteCommand}"
-                                                                        CommandParameter="Other drawing"
-                                                                        ToolTip="The Blocks palette on its Other drawing tab (INSERT)"
-                                                                    />
-                                                                </StackPanel>
-                                                            </Border>
-                                                        </StackPanel>
-                                                    </Border>
+                                                    <ContentControl
+                                                        Content="{Binding}"
+                                                        ContentTemplate="{StaticResource InsertGalleryContent}"
+                                                    />
                                                 </Popup>
                                             </Grid>
                                         </Button.Content>
@@ -2597,19 +2609,19 @@ shrink. The widths are those of the content: no panel has a floor of its own.
                                     <Button
                                         Style="{StaticResource BigSplitTop}"
                                         Tag="{StaticResource GhIconAttach.Color}"
-                                        Content="Attach"
+                                        Content="Attach&#10;DWG"
                                         IsEnabled="{Binding Model.HasDocument}"
                                         Command="{Binding Model.StartCommandCommand}"
                                         CommandParameter="XATTACH"
-                                        ToolTip="Attach DXF (XATTACH)"
+                                        ToolTip="Attach DWG/DXF (XATTACH)"
                                     />
                                     <Button
                                         Style="{StaticResource BigSplitArrow}"
                                         Content="{Binding Children[0].Content, RelativeSource={RelativeSource AncestorType=StackPanel}}"
-                                        ContentTemplate="{StaticResource BigSplitLabel}"
+                                        ContentTemplate="{StaticResource BigSplitLabelInline}"
                                         IsEnabled="{Binding Model.HasDocument}"
                                         Click="OnRibbonMenu"
-                                        ToolTip="Attach DXF, Image, PDF"
+                                        ToolTip="Attach DWG, Image, PDF"
                                     >
                                         <Button.ContextMenu>
                                             <ContextMenu
@@ -2618,20 +2630,20 @@ shrink. The widths are those of the content: no panel has a floor of its own.
                                             >
                                                 <MenuItem
                                                     Style="{StaticResource GhMenuItem}"
-                                                    Header="Attach DXF"
+                                                    Header="Attach DWG"
                                                     Tag="{StaticResource GhIconAttach.Color}"
                                                     Click="OnSplitChoice"
-                                                    AutomationProperties.Name="Attach"
+                                                    AutomationProperties.Name="Attach&#10;DWG"
                                                     Command="{Binding Model.StartCommandCommand}"
                                                     CommandParameter="XATTACH"
-                                                    ToolTip="Attach DXF (XATTACH)"
+                                                    ToolTip="Attach DWG/DXF (XATTACH)"
                                                 />
                                                 <MenuItem
                                                     Style="{StaticResource GhMenuItem}"
                                                     Header="Attach Image"
-                                                    Tag="{StaticResource GhIconAttach.Color}"
+                                                    Tag="{StaticResource GhIconImageFrame.Color}"
                                                     Click="OnSplitChoice"
-                                                    AutomationProperties.Name="Attach"
+                                                    AutomationProperties.Name="Attach&#10;Image"
                                                     Command="{Binding Model.StartCommandCommand}"
                                                     CommandParameter="IMAGEATTACH"
                                                     ToolTip="Attach Image (IMAGEATTACH)"
@@ -2639,9 +2651,9 @@ shrink. The widths are those of the content: no panel has a floor of its own.
                                                 <MenuItem
                                                     Style="{StaticResource GhMenuItem}"
                                                     Header="Attach PDF"
-                                                    Tag="{StaticResource GhIconAttach.Color}"
+                                                    Tag="{StaticResource GhIconExportPdf.Color}"
                                                     Click="OnSplitChoice"
-                                                    AutomationProperties.Name="Attach"
+                                                    AutomationProperties.Name="Attach&#10;PDF"
                                                     Command="{Binding Model.StartCommandCommand}"
                                                     CommandParameter="PDFATTACH"
                                                     ToolTip="Attach PDF (PDFATTACH)"
@@ -2914,6 +2926,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                         <Style x:Key="RibbonBox" TargetType="TextBox" BasedOn="{StaticResource GhTextBox}">
                             <Setter Property="Height" Value="22" />
                             <Setter Property="Padding" Value="5,0" />
+                            <Setter Property="ToolTipService.ShowOnDisabled" Value="True" />
                             <Setter Property="Template">
                                 <Setter.Value>
                                     <ControlTemplate TargetType="TextBox">
@@ -3202,8 +3215,8 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                     Content="Text Angle"
                                     IsEnabled="{Binding Model.HasDocument}"
                                     Command="{Binding Model.StartCommandWithOptionCommand}"
-                                    CommandParameter="DIMEDIT R"
-                                    ToolTip="Text Angle (DIMEDIT, Rotate)"
+                                    CommandParameter="DIMTEDIT \ A"
+                                    ToolTip="Text Angle (DIMTEDIT, Angle)"
                                 />
                                 <Button
                                     Style="{StaticResource TileButton}"
@@ -3882,6 +3895,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                             <Setter Property="Margin" Value="0,0,0,2" />
                             <Setter Property="HorizontalAlignment" Value="Left" />
                             <Setter Property="VerticalAlignment" Value="Top" />
+                            <Setter Property="ToolTipService.ShowOnDisabled" Value="True" />
                             <Style.Triggers>
                                 <Trigger Property="local:RibbonPanel.IsMedium" Value="True">
                                     <Setter Property="Width" Value="160" />
@@ -3958,7 +3972,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                         Style="{StaticResource BigSplitTop}"
                                         Tag="{StaticResource GhIconViewports.Color}"
                                         Content="Viewport Configuration"
-                                        IsEnabled="{Binding Model.IsModelSpace}"
+                                        IsEnabled="{Binding CanUseModelViewports}"
                                         Command="{Binding Model.StartCommandCommand}"
                                         CommandParameter="VPORTS"
                                         ToolTip="Viewport Configuration (VPORTS): the Viewports dialog, on its New Viewports tab"
@@ -3967,7 +3981,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                         Style="{StaticResource BigSplitArrow}"
                                         Content="{Binding Children[0].Content, RelativeSource={RelativeSource AncestorType=StackPanel}}"
                                         ContentTemplate="{StaticResource ViewportConfigurationLabel}"
-                                        IsEnabled="{Binding Model.IsModelSpace}"
+                                        IsEnabled="{Binding CanUseModelViewports}"
                                         Click="OnRibbonMenu"
                                         ToolTip="Viewport Configuration: Single, Two, Three or Four viewports of model space"
                                     >
@@ -4080,7 +4094,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                     Style="{StaticResource SmallButton}"
                                     Tag="{StaticResource GhIconVpNamed.Color}"
                                     Content="Named"
-                                    IsEnabled="{Binding Model.IsModelSpace}"
+                                    IsEnabled="{Binding CanUseModelViewports}"
                                     Command="{Binding Model.NamedViewportsCommand}"
                                     CommandParameter="VPORTS Named"
                                     ToolTip="Named (VPORTS, Named Viewports): the saved configurations"
@@ -4089,7 +4103,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                     Style="{StaticResource SmallButton}"
                                     Tag="{StaticResource GhIconVpJoin.Color}"
                                     Content="Join"
-                                    IsEnabled="{Binding Model.IsModelSpace}"
+                                    IsEnabled="{Binding CanUseModelViewports}"
                                     Command="{Binding Model.StartCommandWithOptionCommand}"
                                     CommandParameter="-VPORTS Join"
                                     ToolTip="Join (-VPORTS, Join): two viewports made one"
@@ -4098,7 +4112,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                     Style="{StaticResource SmallButton}"
                                     Tag="{StaticResource GhIconVpRestore.Color}"
                                     Content="Restore"
-                                    IsEnabled="{Binding Model.IsModelSpace}"
+                                    IsEnabled="{Binding CanUseModelViewports}"
                                     Command="{Binding Model.StartCommandWithOptionCommand}"
                                     CommandParameter="-VPORTS Toggle"
                                     ToolTip="Restore (-VPORTS, Toggle): one viewport, then the last configuration of several again"
@@ -4108,14 +4122,15 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                     </local:RibbonPanel>
                     <local:RibbonPanel Title="Palettes" RibbonIcon="{StaticResource GhIconToolPalette.Color}">
                         <StackPanel Orientation="Horizontal">
-                            <Button
-                                Style="{StaticResource BigButton}"
+                            <ToggleButton
+                                Style="{StaticResource BigToggle}"
                                 Tag="{StaticResource GhIconToolPalette.Color}"
                                 Content="Tool Palettes"
                                 IsEnabled="{Binding Model.HasDocument}"
+                                IsChecked="{Binding Model.IsToolPalettesShown, Mode=OneWay}"
                                 Command="{Binding Model.StartCommandCommand}"
                                 CommandParameter="TOOLPALETTES"
-                                ToolTip="Tool Palettes (TOOLPALETTES): the palettes of tools to draw, hatch and insert blocks with"
+                                ToolTip="Tool Palettes (TOOLPALETTES, TOOLPALETTESCLOSE): lit while the Tool Palettes are shown"
                             />
                             <ToggleButton
                                 Style="{StaticResource BigToggle}"
@@ -4142,24 +4157,26 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                     CommandParameter="LAYER"
                                     ToolTip="Layer Properties (LAYER)"
                                 />
-                                <Button
-                                    Style="{StaticResource TileButton}"
+                                <ToggleButton
+                                    Style="{StaticResource TileToggle}"
                                     Tag="{StaticResource GhIconDesignCenter.Color}"
                                     Content="Design Center"
                                     IsEnabled="{Binding Model.HasDocument}"
+                                    IsChecked="{Binding Model.IsDesignCenterShown, Mode=OneWay}"
                                     Command="{Binding Model.StartCommandCommand}"
                                     CommandParameter="ADCENTER"
-                                    ToolTip="Design Center (ADCENTER)"
+                                    ToolTip="Design Center (ADCENTER, ADCCLOSE): lit while DesignCenter is shown"
                                 />
                                 <Border Width="24" Height="22" Margin="0,0,0,2" />
-                                <Button
-                                    Style="{StaticResource TileButton}"
+                                <ToggleButton
+                                    Style="{StaticResource TileToggle}"
                                     Tag="{StaticResource GhIconQuickCalc.Color}"
                                     Content="Quick Calculator"
                                     IsEnabled="{Binding Model.HasDocument}"
+                                    IsChecked="{Binding Model.IsQuickCalcShown, Mode=OneWay}"
                                     Command="{Binding Model.StartCommandCommand}"
                                     CommandParameter="QUICKCALC"
-                                    ToolTip="Quick Calculator (QUICKCALC)"
+                                    ToolTip="Quick Calculator (QUICKCALC): lit while QuickCalc is shown"
                                 />
                                 <Button
                                     Style="{StaticResource TileButton}"
@@ -4267,7 +4284,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                 Style="{StaticResource BigButton}"
                                 Tag="{StaticResource GhIconModel.Color}"
                                 Content="Model"
-                                IsEnabled="{Binding Model.HasDocument}"
+                                IsEnabled="{Binding Model.CanAddLayout}"
                                 Command="{Binding ModelSpaceCommand}"
                                 ToolTip="Show model space"
                             />
@@ -4275,7 +4292,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                 Style="{StaticResource BigButton}"
                                 Tag="{StaticResource GhIconLayout.Color}"
                                 Content="Layout"
-                                IsEnabled="{Binding Model.HasDocument}"
+                                IsEnabled="{Binding Model.CanAddLayout}"
                                 Command="{Binding LayoutCommand}"
                                 Margin="0"
                                 ToolTip="Show the first layout"
@@ -4288,6 +4305,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                 Style="{StaticResource SmallToggle}"
                                 Tag="{StaticResource GhIconGrid.Color}"
                                 Content="Grid"
+                                IsEnabled="{Binding Model.HasDocument}"
                                 IsChecked="{Binding Grid.IsOn, Mode=TwoWay}"
                                 ToolTip="GRID (F7)"
                             />
@@ -4295,6 +4313,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                 Style="{StaticResource SmallToggle}"
                                 Tag="{StaticResource GhIconSnap.Color}"
                                 Content="Snap"
+                                IsEnabled="{Binding Model.HasDocument}"
                                 IsChecked="{Binding Snap.IsOn, Mode=TwoWay}"
                                 ToolTip="SNAP (F9)"
                             />
@@ -4302,6 +4321,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                 Style="{StaticResource SmallToggle}"
                                 Tag="{StaticResource GhIconOrtho.Color}"
                                 Content="Ortho"
+                                IsEnabled="{Binding Model.HasDocument}"
                                 IsChecked="{Binding Ortho.IsOn, Mode=TwoWay}"
                                 ToolTip="ORTHO (F8)"
                             />
@@ -4309,6 +4329,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                 Style="{StaticResource SmallToggle}"
                                 Tag="{StaticResource GhIconPolar.Color}"
                                 Content="Polar"
+                                IsEnabled="{Binding Model.HasDocument}"
                                 IsChecked="{Binding Polar.IsOn, Mode=TwoWay}"
                                 ToolTip="POLAR (F10)"
                             />
@@ -4316,6 +4337,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                 Style="{StaticResource SmallToggle}"
                                 Tag="{StaticResource GhIconOsnap.Color}"
                                 Content="Osnap"
+                                IsEnabled="{Binding Model.HasDocument}"
                                 IsChecked="{Binding Osnap.IsOn, Mode=TwoWay}"
                                 ToolTip="OSNAP (F3)"
                             />
@@ -4686,15 +4708,16 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                 CommandParameter="DELCONSTRAINT"
                                 ToolTip="Delete Constraints (DELCONSTRAINT): every constraint of the objects selected"
                             />
-                            <Button
-                                Style="{StaticResource BigButton}"
+                            <ToggleButton
+                                Style="{StaticResource BigToggle}"
                                 Tag="{StaticResource GhIconParameters.Color}"
                                 Content="Parameters Manager"
                                 IsEnabled="{Binding Model.HasDocument}"
+                                IsChecked="{Binding Model.IsParametersShown, Mode=OneWay}"
                                 Command="{Binding Model.StartCommandCommand}"
                                 CommandParameter="PARAMETERS"
                                 Margin="0"
-                                ToolTip="Parameters Manager (PARAMETERS): the named values the dimensional constraints use"
+                                ToolTip="Parameters Manager (PARAMETERS, PARAMETERSCLOSE): the named values the dimensional constraints use; lit while shown"
                             />
                         </StackPanel>
                     </local:RibbonPanel>
@@ -4813,7 +4836,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                     Style="{StaticResource SmallButton}"
                                     Tag="{StaticResource GhIconLoadPlugin.Color}"
                                     Content="Load Plugin"
-                                    IsEnabled="{Binding Model.HasDocument}"
+                                    IsEnabled="{Binding CanLoadPlugin}"
                                     Command="{Binding Model.StartCommandCommand}"
                                     CommandParameter="NETLOAD"
                                     ToolTip="Load Plugin (NETLOAD): choose a plugin .dll and load it"
@@ -4822,7 +4845,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                     Style="{StaticResource SmallButton}"
                                     Tag="{StaticResource GhIconLoadPython.Color}"
                                     Content="Load Python"
-                                    IsEnabled="{Binding Model.HasDocument}"
+                                    IsEnabled="{Binding CanLoadPython}"
                                     Command="{Binding Model.StartCommandCommand}"
                                     CommandParameter="PYLOAD"
                                     ToolTip="Load Python (PYLOAD): choose the requirements.txt of a Python tool and load it; its commands are added"
@@ -7887,17 +7910,18 @@ widths are those of the content: no panel has a floor of its own.
                                                 <Button
                                                     Style="{StaticResource TileButton}"
                                                     Tag="{StaticResource GhIconAttDisplay.Color}"
-                                                    Content="Attribute Display"
+                                                    Content="{Binding CurrentAttributeDisplay}"
                                                     IsEnabled="{Binding HasDocument}"
                                                     Command="{Binding StartCommandWithOptionCommand}"
-                                                    CommandParameter="ATTDISP"
-                                                    ToolTip="Attribute Display (ATTDISP): Normal, On, Off"
+                                                    CommandParameter="{Binding AttributeDisplayOption}"
+                                                    ToolTip="Attribute Display (ATTDISP): the setting of the drawing (ATTMODE)"
                                                 />
                                                 <Button
                                                     Style="{StaticResource TileArrow}"
                                                     IsEnabled="{Binding HasDocument}"
                                                     Click="OnRibbonMenu"
-                                                    ToolTip="Attribute Display: Normal, On, Off"
+                                                    ContextMenu="{StaticResource AttributeDisplayMenu}"
+                                                    ToolTip="Retain Attribute Display, Display All Attributes, Hide All Attributes"
                                                 >
                                                     <Path
                                                         Data="M1 1 4 4 7 1"
@@ -7906,37 +7930,6 @@ widths are those of the content: no panel has a floor of its own.
                                                         VerticalAlignment="Center"
                                                         HorizontalAlignment="Center"
                                                     />
-                                                    <Button.ContextMenu>
-                                                        <ContextMenu
-                                                            Style="{StaticResource GhContextMenu}"
-                                                            DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}"
-                                                        >
-                                                            <MenuItem
-                                                                Style="{StaticResource GhMenuItem}"
-                                                                Header="Normal"
-                                                                Tag="{StaticResource GhIconAttDisplay.Color}"
-                                                                Command="{Binding StartCommandWithOptionCommand}"
-                                                                CommandParameter="ATTDISP Normal"
-                                                                ToolTip="Attribute Display, Normal (ATTDISP)"
-                                                            />
-                                                            <MenuItem
-                                                                Style="{StaticResource GhMenuItem}"
-                                                                Header="On"
-                                                                Tag="{StaticResource GhIconAttDisplay.Color}"
-                                                                Command="{Binding StartCommandWithOptionCommand}"
-                                                                CommandParameter="ATTDISP ON"
-                                                                ToolTip="Attribute Display, On (ATTDISP)"
-                                                            />
-                                                            <MenuItem
-                                                                Style="{StaticResource GhMenuItem}"
-                                                                Header="Off"
-                                                                Tag="{StaticResource GhIconAttDisplay.Color}"
-                                                                Command="{Binding StartCommandWithOptionCommand}"
-                                                                CommandParameter="ATTDISP OFF"
-                                                                ToolTip="Attribute Display, Off (ATTDISP)"
-                                                            />
-                                                        </ContextMenu>
-                                                    </Button.ContextMenu>
                                                 </Button>
                                             </StackPanel>
                                             <Border Width="6" />
@@ -7971,7 +7964,7 @@ widths are those of the content: no panel has a floor of its own.
                                             <Button
                                                 Style="{StaticResource BigSplitArrow}"
                                                 IsEnabled="{Binding Model.HasDocument}"
-                                                Command="{Binding OpenGalleryCommand}"
+                                                Command="{Binding OpenHomeGalleryCommand}"
                                                 AutomationProperties.Name="Insert gallery"
                                                 ToolTip="The blocks of the drawing; Recent Blocks, Blocks from Libraries"
                                             >
@@ -7985,139 +7978,36 @@ widths are those of the content: no panel has a floor of its own.
                                                                 HorizontalAlignment="Center"
                                                             />
                                                         </StackPanel>
-                                                        <!-- The gallery: a tile per block of the drawing, a click inserting it; then the palette's other tabs. -->
-                                                        <Popup
-                                                            IsOpen="{Binding IsGalleryOpen, Mode=TwoWay}"
-                                                            StaysOpen="False"
-                                                            Placement="Bottom"
-                                                            AllowsTransparency="True"
+                                                        <!-- The gallery: loaded only while Home is the selected tab so the hidden Home strip never keeps a second Popup loaded. -->
+                                                        <ContentControl
+                                                            Tag="{Binding ElementName=HomeInsertSplit}"
                                                             Focusable="False"
-                                                            PlacementTarget="{Binding ElementName=HomeInsertSplit}"
                                                         >
-                                                            <Border
-                                                                Background="{StaticResource GhHeader}"
-                                                                BorderBrush="{StaticResource GhBorder}"
-                                                                BorderThickness="1"
-                                                                CornerRadius="4"
-                                                                Padding="0,6,0,4"
-                                                                Margin="0,0,8,8"
-                                                                Width="320"
-                                                            >
-                                                                <Border.Effect>
-                                                                    <DropShadowEffect
-                                                                        BlurRadius="16"
-                                                                        ShadowDepth="6"
-                                                                        Direction="270"
-                                                                        Opacity="0.5"
-                                                                        Color="Black"
+                                                            <ContentControl.Style>
+                                                                <Style TargetType="ContentControl">
+                                                                    <Setter Property="Content" Value="{Binding}" />
+                                                                    <Setter
+                                                                        Property="ContentTemplate"
+                                                                        Value="{StaticResource HomeInsertGalleryPopup}"
                                                                     />
-                                                                </Border.Effect>
-                                                                <StackPanel>
-                                                                    <TextBlock
-                                                                        Text="{Binding GalleryTitle}"
-                                                                        Margin="10,0,10,6"
-                                                                        FontSize="11"
-                                                                        FontWeight="Medium"
-                                                                        Foreground="{StaticResource GhTextMuted}"
-                                                                        TextTrimming="CharacterEllipsis"
-                                                                    />
-                                                                    <TextBlock
-                                                                        Text="No blocks in this drawing"
-                                                                        Margin="10,4,10,10"
-                                                                        Foreground="{StaticResource GhTextMuted}"
-                                                                        Visibility="{Binding HasGallery, Converter={StaticResource Hidden}}"
-                                                                    />
-                                                                    <ScrollViewer
-                                                                        MaxHeight="300"
-                                                                        VerticalScrollBarVisibility="Auto"
-                                                                        Margin="10,0,10,8"
-                                                                        Visibility="{Binding HasGallery, Converter={StaticResource Shown}}"
-                                                                    >
-                                                                        <ItemsControl
-                                                                            ItemsSource="{Binding Gallery}"
-                                                                            Focusable="False"
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger
+                                                                            Binding="{Binding Model.IsHomeTabSelected}"
+                                                                            Value="False"
                                                                         >
-                                                                            <ItemsControl.ItemsPanel>
-                                                                                <ItemsPanelTemplate>
-                                                                                    <UniformGrid Columns="3" />
-                                                                                </ItemsPanelTemplate>
-                                                                            </ItemsControl.ItemsPanel>
-                                                                            <ItemsControl.ItemTemplate>
-                                                                                <DataTemplate DataType="{x:Type local:BlockTileViewModel}">
-                                                                                    <Button
-                                                                                        Style="{StaticResource GhFlatButton}"
-                                                                                        Margin="0,0,6,6"
-                                                                                        Padding="2,4"
-                                                                                        BorderBrush="{StaticResource GhBorder}"
-                                                                                        BorderThickness="1"
-                                                                                        Background="{StaticResource GhInput}"
-                                                                                        Command="{Binding DataContext.InsertBlockCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                                                                        CommandParameter="{Binding Name}"
-                                                                                        AutomationProperties.Name="{Binding Name}"
-                                                                                        ToolTip="{Binding Name}"
-                                                                                    >
-                                                                                        <StackPanel>
-                                                                                            <Border
-                                                                                                Width="72"
-                                                                                                Height="48"
-                                                                                                Background="Black"
-                                                                                                CornerRadius="2"
-                                                                                                HorizontalAlignment="Center"
-                                                                                            >
-                                                                                                <Image
-                                                                                                    Source="{Binding Picture}"
-                                                                                                    Stretch="Uniform"
-                                                                                                />
-                                                                                            </Border>
-                                                                                            <TextBlock
-                                                                                                Text="{Binding DisplayName}"
-                                                                                                Margin="0,3,0,0"
-                                                                                                FontSize="10"
-                                                                                                FontWeight="Medium"
-                                                                                                HorizontalAlignment="Center"
-                                                                                                MaxWidth="80"
-                                                                                                TextTrimming="CharacterEllipsis"
-                                                                                            />
-                                                                                        </StackPanel>
-                                                                                    </Button>
-                                                                                </DataTemplate>
-                                                                            </ItemsControl.ItemTemplate>
-                                                                        </ItemsControl>
-                                                                    </ScrollViewer>
-                                                                    <Border
-                                                                        BorderBrush="{StaticResource GhBorder}"
-                                                                        BorderThickness="0,1,0,0"
-                                                                        Padding="0,3,0,0"
-                                                                    >
-                                                                        <StackPanel>
-                                                                            <Button
-                                                                                Style="{StaticResource GalleryLine}"
-                                                                                Content="Recent Blocks…"
-                                                                                Tag="INSERT"
-                                                                                Command="{Binding OpenPaletteCommand}"
-                                                                                CommandParameter="Recent"
-                                                                                ToolTip="The Blocks palette on its Recent tab (INSERT)"
+                                                                            <Setter
+                                                                                Property="Content"
+                                                                                Value="{x:Null}"
                                                                             />
-                                                                            <Button
-                                                                                Style="{StaticResource GalleryLine}"
-                                                                                Content="Favorite Blocks…"
-                                                                                Tag="not offered"
-                                                                                IsEnabled="False"
-                                                                                ToolTip="Favorite Blocks: not offered, the palette has no Favorites tab"
+                                                                            <Setter
+                                                                                Property="ContentTemplate"
+                                                                                Value="{x:Null}"
                                                                             />
-                                                                            <Button
-                                                                                Style="{StaticResource GalleryLine}"
-                                                                                Content="Blocks from Libraries…"
-                                                                                Tag="INSERT"
-                                                                                Command="{Binding OpenPaletteCommand}"
-                                                                                CommandParameter="Other drawing"
-                                                                                ToolTip="The Blocks palette on its Other drawing tab (INSERT)"
-                                                                            />
-                                                                        </StackPanel>
-                                                                    </Border>
-                                                                </StackPanel>
-                                                            </Border>
-                                                        </Popup>
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </ContentControl.Style>
+                                                        </ContentControl>
                                                     </Grid>
                                                 </Button.Content>
                                             </Button>
@@ -8561,14 +8451,15 @@ widths are those of the content: no panel has a floor of its own.
                                             CommandParameter="SELECTALL"
                                             ToolTip="Select All (SELECTALL, Ctrl+A)"
                                         />
-                                        <Button
-                                            Style="{StaticResource TileButton}"
+                                        <ToggleButton
+                                            Style="{StaticResource TileToggle}"
                                             Tag="{StaticResource GhIconQuickCalc.Color}"
                                             Content="Quick Calculator"
                                             IsEnabled="{Binding HasDocument}"
+                                            IsChecked="{Binding IsQuickCalcShown, Mode=OneWay}"
                                             Command="{Binding StartCommandCommand}"
                                             CommandParameter="QUICKCALC"
-                                            ToolTip="Quick Calculator (QUICKCALC)"
+                                            ToolTip="Quick Calculator (QUICKCALC): lit while QuickCalc is shown"
                                         />
                                     </WrapPanel>
                                 </StackPanel>
@@ -8602,6 +8493,7 @@ widths are those of the content: no panel has a floor of its own.
                                                     <ContextMenu
                                                         Style="{StaticResource GhContextMenu}"
                                                         DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}"
+                                                        Opened="OnPasteMenuOpened"
                                                     >
                                                         <MenuItem
                                                             Style="{StaticResource GhMenuItem}"
@@ -8626,9 +8518,11 @@ widths are those of the content: no panel has a floor of its own.
                                                             Header="Paste to Original Coordinates"
                                                             Tag="{StaticResource GhIconPasteOriginal.Color}"
                                                             AutomationProperties.Name="Paste"
+                                                            IsEnabled="{Binding CanPasteToOriginalCoordinates}"
                                                             Command="{Binding StartCommandCommand}"
                                                             CommandParameter="PASTEORIG"
-                                                            ToolTip="Paste to Original Coordinates (PASTEORIG)"
+                                                            ToolTip="Paste to Original Coordinates (PASTEORIG): pastes objects copied from another drawing"
+                                                            ToolTipService.ShowOnDisabled="True"
                                                         />
                                                         <MenuItem
                                                             Style="{StaticResource GhMenuItem}"

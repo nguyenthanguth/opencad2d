@@ -48646,32 +48646,31 @@
         <member name="M:GeometryHelper.Dwg.DwgDrawing.Parse(System.String,GeometryHelper.ProgressSteps)">
             <summary>
             Takes apart the text of a DXF file as <see cref="M:GeometryHelper.Dwg.DwgDrawing.Parse(System.String)"/>, how far it has got told to
-            <paramref name="progress"/> (null for none): the lines read to 0.45 of the whole, the records made of them to 0.55.
+            <paramref name="progress"/> (null for none): the lines read to 0.50 of the whole, the owners linked to 0.55.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dwg.DwgDrawing.Letters(System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}})">
+        <member name="M:GeometryHelper.Dwg.DwgDrawing.Parse(GeometryHelper.Dxf.DxfFile,GeometryHelper.ProgressSteps)">
             <summary>
-            Puts the letters of a DXF of R2004 and before in place of their escapes. A DXF of those versions holds a letter beyond
-            its code page as <c>\U+1EDB</c> and a letter of a multibyte code page as <c>\M+182A0</c> (the Shift-JIS a), where the
-            DWG this is written as keeps the letter, and AutoCAD finds a symbol name that still holds the escape
-            "Un-normalized" (AUDIT). A DXF of R2007 and later holds the letters themselves, so an escape typed in a text of that
-            is the text and is left.
+            Takes apart a <see cref="T:GeometryHelper.Dxf.DxfFile"/> straight from its byte slices without building a whole-file DXF string.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dwg.DwgDrawing.ReadAcisData(System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}},System.Int32,System.Int32)">
+        <member name="M:GeometryHelper.Dwg.DwgDrawing.ParseConverted(GeometryHelper.Dxf.DxfFile,System.Int32,System.Collections.Generic.IList{System.String},GeometryHelper.ProgressSteps)">
             <summary>
-            The records of ACIS data of the section ACDSDATA: each ACDSRECORD that names an entity (320) and gives bytes (94,
-            then 310 in hex); the schemas and the records of anything else are passed over.
+            Converts a <see cref="T:GeometryHelper.Dxf.DxfFile"/> to <paramref name="target"/> and takes the converted groups apart directly,
+            without building a whole-file DXF string on input or output.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dwg.DwgDrawing.ReadThumbnail(System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}},System.Int32,System.Int32)">
+        <member name="M:GeometryHelper.Dwg.DwgDrawing.SourceOf(System.String)">
             <summary>
-            The picture of the section THUMBNAILIMAGE: its size (90) and its bytes (310 in hex), the first such section of a
-            file; a section whose bytes fall short of its size gives none.
+            The version number a DXF text names in its header (<c>$ACADVER</c>), 1015 for AC1015; -1 where it names none.
+            Used both to decide version conversion and to decode <c>\U+XXXX</c>/<c>\M+...</c> escapes for R2004 and earlier.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dwg.DwgDrawing.Nest(System.Collections.Generic.List{GeometryHelper.Dwg.DwgRecord})">
-            <summary>The records with the vertices and attributes that follow a POLYLINE or an INSERT put under it, up to its SEQEND.</summary>
+        <member name="T:GeometryHelper.Dwg.DwgDrawing.Builder">
+            <summary>
+            Single-pass streaming builder of a <see cref="T:GeometryHelper.Dwg.DwgDrawing"/> from (code, value) pairs: builds each section and
+            record directly as pairs arrive without holding a whole-file list of groups.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgDrawing.Header(System.String)">
             <summary>The groups of the header variable <paramref name="name"/> (no dollar sign); null where the file has none.</summary>
@@ -51555,7 +51554,10 @@
             <summary>The type, group 0, such as <c>LINE</c> or <c>LAYER</c>.</summary>
         </member>
         <member name="F:GeometryHelper.Dwg.DwgRecord.Groups">
-            <summary>Every group after group 0, in order.</summary>
+            <summary>
+            Every group after group 0, in order while building the record; after <see cref="M:GeometryHelper.Dwg.DwgRecord.Split"/>, holds <see cref="F:GeometryHelper.Dwg.DwgRecord.Body"/>
+            for every record except <c>TABLE</c> (whose full groups stay intact for reading its table name).
+            </summary>
         </member>
         <member name="F:GeometryHelper.Dwg.DwgRecord.Body">
             <summary>The groups of the record's own data: from its first subclass marker up to its extended data.</summary>
@@ -52780,8 +52782,31 @@
             or replaced and told in one Info line. A text of R12 to R14, which the converter does not take, is written as it is.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dwg.DwgWriter.SourceOf(System.String)">
-            <summary>The number of the version a DXF text names in its header (<c>$ACADVER</c>), 1015 for AC1015; -1 where it names none.</summary>
+        <member name="M:GeometryHelper.Dwg.DwgWriter.ToDwg(GeometryHelper.Dxf.DxfDatabase,System.String)">
+            <summary>
+            The bytes of the DWG file of <paramref name="database"/> in <paramref name="version"/>, streamed from the
+            database's records without building a whole-drawing DXF string.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgWriter.ToDwg(GeometryHelper.Dxf.DxfDatabase,System.String,System.Collections.Generic.IDictionary{System.String,System.Int32}@)">
+            <summary>
+            The bytes of the DWG file of <paramref name="database"/> in <paramref name="version"/>, with the types of record
+            left out, each with how many, in ordinal order of the type.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgWriter.ToDwg(GeometryHelper.Dxf.DxfDatabase,System.String,System.Collections.Generic.IDictionary{System.String,System.Int32}@,System.IProgress{System.Double})">
+            <summary>
+            The bytes of the DWG file of <paramref name="database"/>, as
+            <see cref="M:GeometryHelper.Dwg.DwgWriter.ToDwg(GeometryHelper.Dxf.DxfDatabase,System.String,System.Collections.Generic.IDictionary{System.String,System.Int32}@)"/>, telling progress as a share from 0 to 1.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgWriter.ToDwg(GeometryHelper.Dxf.DxfDatabase,System.String,System.Collections.Generic.IDictionary{System.String,System.Int32}@,System.IProgress{System.Double},System.String)">
+            <summary>
+            The bytes of the DWG file of <paramref name="database"/>, as
+            <see cref="M:GeometryHelper.Dwg.DwgWriter.ToDwg(GeometryHelper.Dxf.DxfDatabase,System.String,System.Collections.Generic.IDictionary{System.String,System.Int32}@,System.IProgress{System.Double})"/>, written as a drawing
+            template whose description is <paramref name="templateDescription"/> (null or empty for none), without building a
+            whole-drawing DXF string.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgWriter.ToDwg(System.String,System.String)">
             <summary>The bytes of the DWG file of the DXF <paramref name="text"/> in <paramref name="version"/>.</summary>
@@ -73036,6 +73061,26 @@
             of records not changed written at once.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.EachSlice(System.Int32,System.Action{System.Byte[],System.Int32,System.Int32})">
+            <summary>
+            Walks the byte slices of the file as it stands from <paramref name="from"/> (0 for raw bytes including any UTF-8
+            mark, <see cref="P:GeometryHelper.Dxf.DxfReader.TextDecoding.Start"/> for decoded text): each unchanged run in one slice, each edited
+            record in its own.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.CurrentVersion">
+            <summary>
+            Gets the current <c>$ACADVER</c> header value after flushing pending edits; null where the header names none.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.ReadGroups(System.Func{System.Int32,System.String,System.Int64,System.Int64,System.Boolean},System.Boolean@)">
+            <summary>
+            Walks every (code, value) pair of the file as <see cref="M:GeometryHelper.Dxf.DxfFile.ToText"/> would decode it, straight from the file's byte
+            slices without building a whole-file <see cref="T:System.IO.MemoryStream"/> or <see cref="T:System.String"/>. Returning false from
+            <paramref name="take"/> stops the walk early. <see cref="M:GeometryHelper.Dxf.DxfFile.EachSlice(System.Int32,System.Action{System.Byte[],System.Int32,System.Int32})"/> cuts only on record boundaries, so no line
+            crosses a slice.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.Flush">
             <summary>
             Sees to what changes leave for the saving: what pointed at an entity removed, and the header's <c>$HANDSEED</c>
@@ -77532,11 +77577,26 @@
             <exception cref="T:System.NotSupportedException">Thrown when the file is older than R2000, or names no version.</exception>
             <exception cref="T:System.FormatException">Thrown when the text is not groups of a code and a value.</exception>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.ConvertGroups(GeometryHelper.Dxf.DxfFile,System.Int32,System.Collections.Generic.IList{System.String},GeometryHelper.ProgressSteps,System.Action{System.Int32,System.String})">
+            <summary>
+            Converts a <see cref="T:GeometryHelper.Dxf.DxfFile"/> to <paramref name="target"/> for the DWG writer and feeds each resulting
+            (code, value) pair directly to <paramref name="take"/>, without building a whole-file DXF string on input or output.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.Prepare(System.String,System.Int32,System.Collections.Generic.IList{System.String},System.String,System.Boolean)">
             <summary>The converter after it has read the text and given it the form of the version, ready to be written.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.Read(System.String)">
             <summary>Reads the groups of the text into sections of records: those of the header by their group 9, the others by their 0.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.Read(GeometryHelper.Dxf.DxfFile,GeometryHelper.ProgressSteps)">
+            <summary>Reads the groups of a <see cref="T:GeometryHelper.Dxf.DxfFile"/> into sections of records without building a whole-file text string.</summary>
+        </member>
+        <member name="T:GeometryHelper.Dxf.DxfVersionConverter.ReaderState">
+            <summary>Shared grouping state machine fed by both <see cref="M:GeometryHelper.Dxf.DxfVersionConverter.Read(System.String)"/> and <see cref="M:GeometryHelper.Dxf.DxfVersionConverter.Read(GeometryHelper.Dxf.DxfFile,GeometryHelper.ProgressSteps)"/>.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.WriteGroups(System.Action{System.Int32,System.String},GeometryHelper.ProgressSteps)">
+            <summary>Feeds the converted sections to <paramref name="take"/> as (code, value) pairs, as <see cref="M:GeometryHelper.Dxf.DxfVersionConverter.Write"/> lays them out.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.EndOfLine(System.String,System.Int32@)">
             <summary>Where the line at a place ends, a carriage return before its line feed left out, and the place moved to the next line.</summary>

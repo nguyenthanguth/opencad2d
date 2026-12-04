@@ -414,7 +414,9 @@ raised, the outer block finds none left and neither ends nor cancels one: the fi
 saves through `CadDocument.SavingInGroup(save)`, which closes the group for the save and opens it again, so that a block of
 two circles, a `save()` and a third circle is still one undo step, and one `Undo()` takes back all three. The file holds the
 two circles; the drawing is modified, for the third is not in it. A block that raises after a `save()` takes back only what
-followed it, since the file cannot be taken back.
+followed it, since the file cannot be taken back. On a drawing of a running app (through `connect()` or a tool),
+`drawing.save()` and `drawing.save_as(path)` are refused with `Not allowed in the Block Editor.` while the Block Editor is
+open, matching the app's own save paths.
 
 ## The Drawing API
 
@@ -510,9 +512,11 @@ len(drawing.commit())                          # 4
 
 The dimension calls draw the picture as DIM does: a dimension is a `DxfDimension` with its `*D` block, which the app draws when
 `commit()` adds it, in the style named with `dim_style` or else the current one. `add_linear_dim(first, second, location, angle,
-text)` (level or upright from where `location` lies, as DIMLINEAR chooses, or `angle` in radians), `add_aligned_dim(first, second,
-location, text)`, `add_radial_dim(center, radius, location, text)`, `add_diameter_dim(center, radius, location, text)` and
-`add_angular_dim(vertex, first, second, location, text)`; `text` replaces the measurement, `"<>"` standing for it:
+text)` (with no `angle`, upright when the two points are plumb within `1e-6` or `location` lies outside or on the edge of their X
+span and strictly inside their Y span, and level everywhere else including corners outside both spans, as DIMLINEAR chooses; or
+`angle` in radians), `add_aligned_dim(first, second, location, text)`, `add_radial_dim(center, radius, location, text)`,
+`add_diameter_dim(center, radius, location, text)` and `add_angular_dim(vertex, first, second, location, text)`; `text` replaces
+the measurement, `"<>"` standing for it:
 
 ```python
 drawing.current_dim_style = "PLAN"

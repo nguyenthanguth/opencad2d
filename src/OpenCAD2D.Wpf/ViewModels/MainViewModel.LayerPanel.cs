@@ -96,11 +96,11 @@ namespace OpenCAD2D.Wpf
                     else
                     {
                         StartCommand("-LAYER");
-
-                        foreach (string line in new[] { "stAte", "Restore", value, "", "" })
-                        {
-                            Execute(line);
-                        }
+                        Execute("stAte");
+                        Execute("Restore");
+                        _current.Session.Feed(value);
+                        Execute("");
+                        Execute("");
                     }
                 }
 

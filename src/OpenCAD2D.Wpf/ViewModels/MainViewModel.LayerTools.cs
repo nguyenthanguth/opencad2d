@@ -22,6 +22,7 @@ namespace OpenCAD2D.Wpf
         // What INSERT and XATTACH are given while DesignCenter starts them: the file, the block, where it is dropped, and whether
         // the Blocks palette is shown first (Insert Block…).
         private string _designCenterFile;
+        private CadDesignCenterDrawing _designCenterSource;
         private string _designCenterBlock;
         private GeoPoint2? _designCenterAt;
         private bool _designCenterPalette;
@@ -104,12 +105,46 @@ namespace OpenCAD2D.Wpf
         /// <param name="palette">Whether the Blocks palette is shown first.</param>
         internal void InsertFromDesignCenter(string file, string block, GeoPoint2? at, bool palette)
         {
-            if (_current == null || string.IsNullOrEmpty(file))
+            if (string.IsNullOrEmpty(file))
+            {
+                return;
+            }
+
+            StartDesignCenterInsert(file, null, block, at, palette);
+        }
+
+        /// <summary>
+        /// Starts INSERT with a block of a drawing open in memory and not saved, as <see cref="InsertFromDesignCenter"/> does for a
+        /// file: the insertion point asked on the command line, or with <paramref name="palette"/> the Blocks palette shown first on
+        /// that drawing's blocks. The block's definition is copied into the drawing by INSERT, in its undo step, once the block is
+        /// chosen: nothing is copied where the palette is cancelled.
+        /// </summary>
+        /// <param name="source">The open drawing.</param>
+        /// <param name="block">The block's name.</param>
+        /// <param name="palette">Whether the Blocks palette is shown first.</param>
+        internal void InsertFromOpenDrawing(CadDesignCenterDrawing source, string block, bool palette)
+        {
+            if (source != null)
+            {
+                StartDesignCenterInsert(null, source, block, null, palette);
+            }
+        }
+
+        private void StartDesignCenterInsert(
+            string file,
+            CadDesignCenterDrawing source,
+            string block,
+            GeoPoint2? at,
+            bool palette
+        )
+        {
+            if (_current == null)
             {
                 return;
             }
 
             _designCenterFile = file;
+            _designCenterSource = source;
             _designCenterBlock = block ?? string.Empty;
             _designCenterAt = at;
             _designCenterPalette = palette;
@@ -121,6 +156,7 @@ namespace OpenCAD2D.Wpf
             finally
             {
                 _designCenterFile = null;
+                _designCenterSource = null;
                 _designCenterBlock = null;
                 _designCenterAt = null;
                 _designCenterPalette = false;
@@ -289,18 +325,19 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// Answers the INSERT a DesignCenter action started: the file and block given to its request, and where the block is
-        /// dropped; the Blocks palette is left to show where it was asked for.
+        /// Answers the INSERT a DesignCenter action started: the file or open drawing and the block given to its request, and where
+        /// the block is dropped; the Blocks palette is left to show where it was asked for.
         /// </summary>
         /// <returns>True where the request is answered and needs no palette.</returns>
         private bool AnswerDesignCenterInsert(CadInsertRequest insert)
         {
-            if (_designCenterFile == null)
+            if (_designCenterFile == null && _designCenterSource == null)
             {
                 return false;
             }
 
             insert.FileName = _designCenterFile;
+            insert.Source = _designCenterSource;
 
             if (_designCenterPalette)
             {

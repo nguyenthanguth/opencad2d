@@ -668,9 +668,23 @@ namespace OpenCAD2D
 
         private static IEnumerable<CadPrompt> ConstraintBarCommand(CadCommandContext c)
         {
-            foreach (CadPrompt prompt in c.SelectFirst(CadPrompt.ForSelection("Select objects")))
+            foreach (
+                CadPrompt prompt in c.SelectFirst(CadPrompt.ForSelection("Select objects").Hiding("Showall", "Hideall"))
+            )
             {
                 yield return prompt;
+            }
+
+            if (c.Input.Is("Showall"))
+            {
+                c.Document.ConstraintBars.ShowAll(c.Space);
+                yield break;
+            }
+
+            if (c.Input.Is("Hideall"))
+            {
+                c.Document.ConstraintBars.HideAll(c.Space);
+                yield break;
             }
 
             if (c.Input.Kind != CadInputKind.Selection || c.Input.Handles.Count == 0)

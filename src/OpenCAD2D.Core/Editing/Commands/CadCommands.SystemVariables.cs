@@ -695,6 +695,20 @@ namespace OpenCAD2D
                     .KeptIn(CadVariableStorage.Drawing)
             );
             registry.AddVariable(
+                CadSystemVariable
+                    .Whole(
+                        "UCSICON",
+                        true,
+                        0,
+                        3,
+                        s => s.Document.Ucs.IconBits,
+                        (c, v) => c.Document.Ucs.SetIconBits(v),
+                        CadDocument.UcsIconProperty
+                    )
+                    .KeptIn(CadVariableStorage.NotSaved)
+                    .AlsoRecording((s, v) => s.Document.Ucs.IconBitsRecord(v), true)
+            );
+            registry.AddVariable(
                 CadSystemVariable.ReadOnly("DWGNAME", CadVariableKind.Text, s => "\"" + s.Document.Title + "\"")
             );
             registry.AddVariable(

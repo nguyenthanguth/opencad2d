@@ -349,9 +349,29 @@ namespace OpenCAD2D.Wpf
                     MenuCommand("Copy with Base Point", "COPYBASE", 'B'),
                     MenuCommand("Paste", "PASTECLIP", 'P'),
                     MenuCommand("Paste as Block", "PASTEBLOCK", 'k'),
-                    MenuCommand("Paste to Original Coordinates", "PASTEORIG", 'd'),
+                    PasteOriginalMenuItem(),
                 }
             );
+
+        /// <summary>
+        /// Paste to Original Coordinates for the canvas Clipboard menu: greyed when the clipboard holds objects copied
+        /// from the drawing shown, matching Home › Clipboard › Paste.
+        /// </summary>
+        private CadMenuItemViewModel PasteOriginalMenuItem()
+        {
+            if (!HasCommand("PASTEORIG"))
+            {
+                return NotBuilt("Paste to Original Coordinates", 'd');
+            }
+
+            return IsPasteToOriginalCoordinatesAllowed()
+                ? new CadMenuItemViewModel(
+                    "Paste to Original Coordinates",
+                    () => StartCommand("PASTEORIG"),
+                    accessKey: 'd'
+                )
+                : Grey("Paste to Original Coordinates", "PASTEORIG pastes objects copied from another drawing.", 'd');
+        }
 
         /// <summary>The Isolate menu of the Default and Edit menus.</summary>
         private CadMenuItemViewModel IsolateMenu() =>
