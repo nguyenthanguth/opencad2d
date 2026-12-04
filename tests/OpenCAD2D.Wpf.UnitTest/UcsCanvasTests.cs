@@ -160,6 +160,120 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void OpeningADrawingWithActiveVportGroup74Zero_HidesTheUcsIcon()
+        {
+            OnCanvas(
+                (model, canvas) =>
+                {
+                    using (var folder = new TestFolder())
+                    {
+                        var db = new GeometryHelper.Dxf.DxfDatabase("AC1032");
+                        db.ViewportTable["*Active"].IconEnabled = false;
+                        db.ViewportTable["*Active"].IconAtOrigin = false;
+                        string path = folder.Write("icon0.dxf", db);
+
+                        model.Open(path);
+                        canvas.Document = model.Document;
+                        canvas.Space = model.Space;
+                        canvas.View = model.View;
+                        canvas.Session = model.Session;
+                        canvas.RenderNow();
+
+                        Assert.False(model.IsUcsIconOn);
+                        Assert.False(canvas.TryPlaceUcsIcon(out _, out _, out _));
+                    }
+                }
+            );
+        }
+
+        [Fact]
+        public void TurningUcsIconOffOnLayout1_LeavesModelSpaceIconOn_AndSwitchingTabsUpdatesToggleAndCanvas()
+        {
+            OnCanvas(
+                (model, canvas) =>
+                {
+                    Assert.True(model.IsUcsIconOn);
+                    Assert.True(canvas.TryPlaceUcsIcon(out _, out _, out _));
+
+                    CadSpace layout1 = model.Document.Spaces[1];
+                    Assert.Equal("Layout1", layout1.Name);
+                    model.SelectSpace(layout1);
+                    canvas.Space = model.Space;
+                    canvas.View = model.View;
+                    canvas.RenderNow();
+
+                    Assert.True(model.IsUcsIconOn);
+                    Assert.True(canvas.TryPlaceUcsIcon(out _, out _, out _));
+
+                    model.Execute("UCSICON OFF");
+                    Assert.False(model.IsUcsIconOn);
+                    Assert.False(canvas.TryPlaceUcsIcon(out _, out _, out _));
+
+                    model.SelectSpace(model.Document.ModelSpace);
+                    canvas.Space = model.Space;
+                    canvas.View = model.View;
+                    canvas.RenderNow();
+
+                    Assert.True(model.IsUcsIconOn);
+                    Assert.True(canvas.TryPlaceUcsIcon(out _, out _, out _));
+                }
+            );
+        }
+
+        [Fact]
+        public void TurningUcsIconOffInsideLayoutViewport_HidesIconInViewport_LeavesPaperAndModelOn()
+        {
+            OnCanvas(
+                (model, canvas) =>
+                {
+                    CadSpace layout1 = model.Document.Spaces[1];
+                    Assert.Equal("Layout1", layout1.Name);
+                    model.SelectSpace(layout1);
+                    canvas.Space = model.Space;
+                    canvas.View = model.View;
+                    canvas.RenderNow();
+
+                    model.Execute("MV 10,10 210,110");
+                    model.Execute("MSPACE");
+                    Assert.NotNull(model.Document.ActiveViewport);
+                    canvas.RenderNow();
+
+                    Assert.True(model.IsUcsIconOn);
+                    Assert.True(canvas.TryPlaceUcsIcon(out _, out _, out _));
+
+                    model.Execute("UCSICON OFF");
+                    canvas.RenderNow();
+                    Assert.False(model.IsUcsIconOn);
+                    Assert.False(canvas.TryPlaceUcsIcon(out _, out _, out _));
+
+                    // PSPACE returns to Layout1's paper space (icon on).
+                    model.Execute("PSPACE");
+                    Assert.Null(model.Document.ActiveViewport);
+                    canvas.RenderNow();
+                    Assert.True(model.IsUcsIconOn);
+                    Assert.True(canvas.TryPlaceUcsIcon(out _, out _, out _));
+
+                    // Model space stays on.
+                    model.SelectSpace(model.Document.ModelSpace);
+                    canvas.Space = model.Space;
+                    canvas.View = model.View;
+                    canvas.RenderNow();
+                    Assert.True(model.IsUcsIconOn);
+                    Assert.True(canvas.TryPlaceUcsIcon(out _, out _, out _));
+
+                    // Returning to Layout1 and entering the viewport shows its icon still off.
+                    model.SelectSpace(layout1);
+                    canvas.Space = model.Space;
+                    canvas.View = model.View;
+                    model.Execute("MSPACE");
+                    canvas.RenderNow();
+                    Assert.False(model.IsUcsIconOn);
+                    Assert.False(canvas.TryPlaceUcsIcon(out _, out _, out _));
+                }
+            );
+        }
+
+        [Fact]
         public void TheCrosshairRunsAlongTheUcs_AndTheReadoutIsInItsCoordinates()
         {
             OnCanvas(

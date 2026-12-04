@@ -705,7 +705,7 @@ namespace OpenCAD2D
                         (c, v) => c.Document.Ucs.SetIconBits(v),
                         CadDocument.UcsIconProperty
                     )
-                    .KeptIn(CadVariableStorage.NotSaved)
+                    .KeptIn(CadVariableStorage.Drawing)
                     .AlsoRecording((s, v) => s.Document.Ucs.IconBitsRecord(v), true)
             );
             registry.AddVariable(

@@ -1062,6 +1062,7 @@ namespace OpenCAD2D
                 viewport.ViewCenter = viewCenter;
                 viewport.ViewHeight = viewHeight;
                 viewport.On = true;
+                s.Document.Ucs.CopyModelIconTo(viewport);
 
                 if (border != null)
                 {
