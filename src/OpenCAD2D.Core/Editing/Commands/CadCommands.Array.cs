@@ -1595,7 +1595,7 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Asks the incrementing elevation between rows of an array, matching AutoCAD 2021's <c>[Expresson]</c> prompt
-        /// spelling in ARRAYRECT, ARRAYPOLAR and ARRAYEDIT while accepting both <c>Expresson</c> and <c>Expression</c>.
+        /// spelling in ARRAYRECT, ARRAYPOLAR, ARRAYPATH and ARRAYEDIT while accepting both <c>Expresson</c> and <c>Expression</c>.
         /// </summary>
         private static IEnumerable<CadPrompt> AskArrayElevation(
             CadCommandContext c,

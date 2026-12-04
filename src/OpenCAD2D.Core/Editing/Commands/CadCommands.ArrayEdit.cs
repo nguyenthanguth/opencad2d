@@ -282,7 +282,8 @@ namespace OpenCAD2D
                             "Enter total distance between start and end rows",
                             array.RowSpacing,
                             array.Rows,
-                            distance
+                            distance,
+                            offerExpressionDefault: true
                         )
                     )
                     {
@@ -317,7 +318,8 @@ namespace OpenCAD2D
                             "Enter total distance between start and end levels",
                             array.LevelSpacing,
                             array.Levels,
-                            distance
+                            distance,
+                            offerExpressionDefault: true
                         )
                     )
                     {

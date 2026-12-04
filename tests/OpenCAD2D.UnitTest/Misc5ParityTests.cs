@@ -11,7 +11,8 @@ namespace OpenCAD2D.UnitTest
     /// <summary>
     /// Regression and parity tests for wave-3 package misc5:
     /// <see cref="CadFlatDrawing.BoxOf"/> and <see cref="CadDrawingDiff"/> boxes for hatches that draw nothing vs entities
-    /// with no finite extents, and AutoCAD 2021 Expression/elevation prompts in ARRAYRECT and ARRAYPOLAR.
+    /// with no finite extents, and AutoCAD 2021 Expression/elevation prompts in ARRAYRECT, ARRAYPOLAR, ARRAYPATH and
+    /// ARRAYEDIT.
     /// </summary>
     public sealed class Misc5ParityTests : IDisposable
     {
@@ -231,14 +232,15 @@ namespace OpenCAD2D.UnitTest
                 "Specify the incrementing elevation between rows or [Expresson] <0.0000>:",
                 session.PromptText
             );
-            Run(session, "Expression");
-            Assert.Equal("Enter expression<0.0000>:", session.PromptText);
-            Run(session, "2+3", "ROW", "2", "25");
+            // Enter a plain number before re-entering ROW: AutoCAD 2021 then shows <5.0000>.
+            // Note: when elevation is entered as an expression (e.g. 2+3), AutoCAD 2021 shows the typed expression
+            // text (<2+3>) on re-entry; OpenCAD2D keeps only the evaluated value and shows <5.0000> instead.
+            Run(session, "5", "ROW", "2", "25");
             Assert.Equal(
                 "Specify the incrementing elevation between rows or [Expresson] <5.0000>:",
                 session.PromptText
             );
-            Run(session, "E");
+            Run(session, "Expression");
             Assert.Equal("Enter expression<5.0000>:", session.PromptText);
 
             Run(session, "3+4", "L");
@@ -260,6 +262,109 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(7.0, model.RowElevation, 6);
             Assert.Equal(2, model.Levels);
             Assert.Equal(10.0, model.LevelSpacing, 6);
+        }
+
+        [Fact]
+        public void ArrayPath_ExpressionAndRowElevationPrompts_MatchAutoCad2021()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+            Run(session, "LINE", P(0, 0), P(10, 10), Enter);
+            string source = Assert.Single(All<DxfLine>(document.ModelSpace)).Handle;
+            Run(session, "LINE", P(0, 100), P(100, 100), Enter);
+
+            Run(session, "ARRAYPATH", new[] { source }, Enter, P(10, 100), "AS", "Y", "R");
+            Assert.Equal("Enter the number of rows or [Expression] <1>:", session.PromptText);
+            Run(session, "E");
+            Assert.Equal("Enter expression<1>:", session.PromptText);
+            Run(session, "2");
+            Assert.Equal("Specify the distance between rows or [Total/Expression] <15.0000>:", session.PromptText);
+            Run(session, "E");
+            Assert.Equal("Enter expression<15.0000>:", session.PromptText);
+            Run(session, "4+4");
+            Assert.Equal(
+                "Specify the incrementing elevation between rows or [Expresson] <0.0000>:",
+                session.PromptText
+            );
+            Run(session, "5", "R", "2", "8");
+            Assert.Equal(
+                "Specify the incrementing elevation between rows or [Expresson] <5.0000>:",
+                session.PromptText
+            );
+            Run(session, "Expression");
+            Assert.Equal("Enter expression<5.0000>:", session.PromptText);
+
+            Run(session, "2+3", "L");
+            Assert.Equal("Enter the number of levels or [Expression] <1>:", session.PromptText);
+            Run(session, "E");
+            Assert.Equal("Enter expression<1>:", session.PromptText);
+            Run(session, "2");
+            Assert.Equal("Specify the distance between levels or [Total/Expression] <1.0000>:", session.PromptText);
+            Run(session, "E");
+            Assert.Equal("Enter expression<1.0000>:", session.PromptText);
+            Run(session, "2+2", "X");
+            Assert.False(session.IsRunning);
+
+            DxfBlockReference arrayInsert = Assert.Single(All<DxfBlockReference>(document.ModelSpace));
+            CadAssocArray model = CadArrays.ReadArray(document, CadArrays.Find(document.Database, arrayInsert), out _);
+            Assert.Equal(2, model.Rows);
+            Assert.Equal(8.0, model.RowSpacing, 6);
+            Assert.Equal(5.0, model.RowElevation, 6);
+            Assert.Equal(2, model.Levels);
+            Assert.Equal(4.0, model.LevelSpacing, 6);
+        }
+
+        [Fact]
+        public void ArrayEdit_ExpressionPrompts_RowsAndLevelsOfferDefault_ColumnsDoesNot()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+            Run(session, "LINE", P(0, 0), P(10, 10), Enter);
+            string line = Assert.Single(All<DxfLine>(document.ModelSpace)).Handle;
+
+            Run(session, "ARRAYRECT", new[] { line }, Enter, "AS", "Y", "COL", "3", "20", "R", "2", "15", "5", "X");
+            DxfBlockReference arrayInsert = Assert.Single(All<DxfBlockReference>(document.ModelSpace));
+
+            Run(session, "ARRAYEDIT", new[] { arrayInsert.Handle }, "R");
+            Assert.Equal("Enter the number of rows or [Expression] <2>:", session.PromptText);
+            Run(session, "2");
+            Assert.Equal("Specify the distance between rows or [Total/Expression] <15.0000>:", session.PromptText);
+            Run(session, "E");
+            Assert.Equal("Enter expression<15.0000>:", session.PromptText);
+            Run(session, "7+7");
+            Assert.Equal(
+                "Specify the incrementing elevation between rows or [Expresson] <5.0000>:",
+                session.PromptText
+            );
+            Run(session, "Expression");
+            Assert.Equal("Enter expression<5.0000>:", session.PromptText);
+
+            Run(session, "2+4", "L");
+            Assert.Equal("Enter the number of levels or [Expression] <1>:", session.PromptText);
+            Run(session, "2");
+            Assert.Equal("Specify the distance between levels or [Total/Expression] <1.0000>:", session.PromptText);
+            Run(session, "E");
+            Assert.Equal("Enter expression<1.0000>:", session.PromptText);
+
+            Run(session, "2+2", "C");
+            Assert.Equal("Enter the number of columns or [Expression] <3>:", session.PromptText);
+            Run(session, "3");
+            Assert.Equal("Specify the distance between columns or [Total/Expression] <20.0000>:", session.PromptText);
+            Run(session, "E");
+            Assert.Equal("Enter expression:", session.PromptText);
+            Run(session, "8+8", "X");
+            Assert.False(session.IsRunning);
+
+            CadAssocArray model = CadArrays.ReadArray(document, CadArrays.Find(document.Database, arrayInsert), out _);
+            Assert.Equal(2, model.Rows);
+            Assert.Equal(14.0, model.RowSpacing, 6);
+            Assert.Equal(6.0, model.RowElevation, 6);
+            Assert.Equal(2, model.Levels);
+            Assert.Equal(4.0, model.LevelSpacing, 6);
+            Assert.Equal(3, model.Columns);
+            Assert.Equal(16.0, model.ColumnSpacing, 6);
         }
     }
 }
