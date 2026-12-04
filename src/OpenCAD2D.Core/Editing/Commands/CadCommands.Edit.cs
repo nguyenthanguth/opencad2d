@@ -251,7 +251,11 @@ namespace OpenCAD2D
                 "Current positive angle in UCS:  ANGDIR="
                     + (c.Database.Angdir ? "clockwise" : "counterclockwise")
                     + "  ANGBASE="
-                    + Number(c.Database.Angbase * 180.0 / Math.PI)
+                    + CadUnits.Angle(
+                        c.Database.Angbase,
+                        c.Database.Aunits == 4 ? 1 : c.Database.Aunits,
+                        c.Database.Auprec
+                    )
             );
 
             foreach (CadPrompt prompt in c.SelectObjects())
@@ -413,7 +417,9 @@ namespace OpenCAD2D
                     // The objects scaled so that a reference length becomes a new one, each typed or given by two points.
                     var reference = new Ref<double?>();
 
-                    foreach (CadPrompt prompt in Measured(c, "Specify reference length", Length(1.0), false, reference))
+                    foreach (
+                        CadPrompt prompt in Measured(c, "Specify reference length", Length(c, 1.0), false, reference)
+                    )
                     {
                         yield return prompt;
                     }
@@ -425,7 +431,7 @@ namespace OpenCAD2D
 
                     double length = reference.Value.Value;
                     yield return CadPrompt
-                        .ForDistance("Specify new length", center, new[] { "Points" }, Length(1.0))
+                        .ForDistance("Specify new length", center, new[] { "Points" }, Length(c, 1.0))
                         .Previewing(
                             CadPreview.MovingOne(
                                 c,
@@ -1512,8 +1518,8 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Asks a reference angle or length as AutoCAD's Reference option does: typed as a number (an angle in degrees), Enter
-        /// for the default (nought degrees, a length of 1), or by two points, the second asked after the first.
+        /// Asks a reference angle or length as AutoCAD's Reference option does: typed in the drawing's AUNITS or LUNITS, Enter
+        /// for the default (nought, a length of 1), or by two points, the second asked after the first by the prompt itself.
         /// </summary>
         private static IEnumerable<CadPrompt> Measured(
             CadCommandContext c,
@@ -1523,44 +1529,17 @@ namespace OpenCAD2D
             Ref<double?> result
         )
         {
-            yield return CadPrompt.ForPoint(message, null, null, offered, true);
+            yield return angle
+                ? CadPrompt.ForAngle(message, null, null, offered)
+                : CadPrompt.ForDistance(message, null, null, offered);
 
-            if (c.Input.IsNone)
+            if (c.Input.Kind == CadInputKind.Number)
+            {
+                result.Value = c.Input.Number;
+            }
+            else if (c.Input.IsNone)
             {
                 result.Value = angle ? 0.0 : 1.0;
-            }
-            else if (c.Input.Kind == CadInputKind.Text)
-            {
-                double typed = 0.0;
-
-                // A length is read in the drawing's units (1'6" in architectural ones); an angle is plain degrees.
-                if (
-                    angle
-                        ? double.TryParse(c.Input.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out typed)
-                            && !double.IsNaN(typed)
-                            && !double.IsInfinity(typed)
-                        : CadUnits.TryLength(c.Input.Text, c.Database.Lunits, out typed)
-                )
-                {
-                    result.Value = angle
-                        ? CadUnits.ToDirection(typed * Math.PI / 180.0, c.Database.Angbase, c.Database.Angdir)
-                        : typed;
-                }
-                else
-                {
-                    c.Write("Requires a number or two points.");
-                }
-            }
-            else if (c.Input.IsPoint)
-            {
-                GeoPoint2 first = c.Input.Point;
-                yield return CadPrompt.ForPoint("Specify second point", first);
-
-                if (c.Input.IsPoint)
-                {
-                    GeoVector2 between = c.Input.Point - first;
-                    result.Value = angle ? c.Session.Ucs.AngleToUcs(Math.Atan2(between.Y, between.X)) : between.Length;
-                }
             }
         }
 

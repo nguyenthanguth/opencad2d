@@ -292,7 +292,7 @@ namespace OpenCAD2D
                 CadPrompt prompt in Measured(
                     c,
                     angle ? "Specify reference angle" : "Specify reference length",
-                    angle ? Counted(c, 0.0) : Length(1.0),
+                    angle ? Counted(c, 0.0) : Length(c, 1.0),
                     angle,
                     reference
                 )
@@ -308,7 +308,7 @@ namespace OpenCAD2D
 
             yield return angle
                 ? CadPrompt.ForAngle("Specify new angle", basePoint, new[] { "Points" }, Counted(c, 0.0))
-                : CadPrompt.ForDistance("Specify new length", basePoint, new[] { "Points" }, Length(1.0));
+                : CadPrompt.ForDistance("Specify new length", basePoint, new[] { "Points" }, Length(c, 1.0));
             var target = new Ref<double?>();
 
             if (c.Input.Is("Points"))

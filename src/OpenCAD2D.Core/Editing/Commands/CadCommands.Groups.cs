@@ -118,7 +118,39 @@ namespace OpenCAD2D
             }
             else
             {
-                yield return CadPrompt.ForEntity("Select group", new[] { "Name" });
+                yield return CadPrompt.ForEntity("Select group", new[] { "Name" }).Hiding("All");
+
+                if (c.Input.Is("All"))
+                {
+                    List<string> unlocked = c
+                        .Session.SelectableWorkingSpaceHandles()
+                        .FindAll(handle =>
+                            c.Document.FindEntity(handle) is DxfEntity entity
+                            && !CadLayerEditor.IsLocked(c.Database, entity.Layer)
+                        );
+                    List<string> allGroups = GroupsHolding(c, unlocked);
+
+                    if (allGroups.Count == 0)
+                    {
+                        c.Write("No groups found.");
+                        yield break;
+                    }
+
+                    yield return CadPrompt.ForKeyword(
+                        "Explode " + allGroups.Count.ToString(CultureInfo.InvariantCulture) + " groups?",
+                        new[] { "Yes", "No" },
+                        "N"
+                    );
+
+                    if (!c.Input.Is("Yes"))
+                    {
+                        yield break;
+                    }
+
+                    c.ClearsSelection = true;
+                    ExplodeGroups(c, allGroups, writeCount: true);
+                    yield break;
+                }
 
                 if (c.Input.Is("Name"))
                 {
@@ -605,7 +637,7 @@ namespace OpenCAD2D
             }
         }
 
-        private static void ExplodeGroups(CadCommandContext c, IReadOnlyList<string> names)
+        private static void ExplodeGroups(CadCommandContext c, IReadOnlyList<string> names, bool writeCount = false)
         {
             CadEditResult result = c.Apply(
                 new[]
@@ -623,9 +655,16 @@ namespace OpenCAD2D
 
             if (result.Succeeded)
             {
-                foreach (string name in names)
+                if (writeCount)
                 {
-                    c.Write("Group \"" + name + "\" has been exploded.");
+                    c.Write(names.Count.ToString(CultureInfo.InvariantCulture) + " groups exploded.");
+                }
+                else
+                {
+                    foreach (string name in names)
+                    {
+                        c.Write("Group \"" + name + "\" has been exploded.");
+                    }
                 }
             }
         }

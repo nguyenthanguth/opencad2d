@@ -4,6 +4,12 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `ROTATE` Reference (and grip-edit Rotate Reference) now read typed reference and new angles in the drawing's `AUNITS` (degrees/minutes/seconds, grads, radians and surveyor's units, with `ANGBASE`/`ANGDIR` and invalid-input re-asking `Requires valid numeric angle or two points.`), format `<...>` angle defaults and `ROTATE`'s `ANGBASE=` header in `AUNITS`/`AUPREC`, and `SCALE` Reference (and grip-edit Scale Reference) now format `<...>` length defaults in `LUNITS`/`LUPREC` (such as `<0'-1">` in architectural units), matching AutoCAD 2021.
+
+- **FIXED.** `EXTEND` on a curve-fit or spline-fit old-style 2D polyline now extends it as AutoCAD 2021 does (moving the end vertex and updating the end bulge along the end arc/segment for curve-fit polylines, or appending/prepending a control vertex along the end control-frame segment and refitting for quadratic and cubic spline-fit polylines) instead of refusing with GeometryHelper's internal message, and any remaining curve extension refusal now writes `Cannot extend this object.` without exposing library exception wording.
+
+- **FIXED.** `UNGROUP` now accepts the hidden `All` option (`All`, `A`, `_ALL`) at `Select group or [Name]:`, writing `No groups found.` when no eligible groups exist in the current space (skipping empty, locked-layer and other-space groups), otherwise asking `Explode N groups? [Yes/No] <N>:` (defaulting to `No` and leaving groups intact on `No` or Enter, or exploding them in one undo step and writing `N groups exploded.` on `Yes`), matching AutoCAD 2021.
+
 - **FIXED.** `-IMAGE` Attach and `IMAGEATTACH` now write the picture's pixel size in millimetres (IMAGEDEF groups 11/21) and resolution unit (group 281: `Inch` (5) for inch-based JPEG, TIFF and PCX headers, `Centimeter` (2) for metric JPEG, TIFF, PNG and BMP/DIB/RLE headers, `None` (0) with `1/width` pixel size when no resolution is recorded), matching AutoCAD 2021 across DXF and DWG save/reopen and keeping the Properties palette's `Scale` at `1.0000` right after attach.
 
 - **FIXED.** `DCDISPLAY` now also accepts AutoCAD 2021's hidden `Showall` and `Hideall` options (and their underscored forms and prefixes) at `Enter an option [Show/Hide]<Show>:`, ending the command and showing or hiding all dynamic dimensional constraints across every space of the drawing (leaving annotational constraints untouched), rather than refusing them with `Invalid option keyword.`.
