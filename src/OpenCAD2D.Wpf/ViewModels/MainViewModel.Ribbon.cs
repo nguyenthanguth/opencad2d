@@ -225,7 +225,7 @@ namespace OpenCAD2D.Wpf
         public MainViewModel Model => _model;
 
         /// <summary>Gets whether the Model Viewports controls can be used: in model space, outside the Block Editor.</summary>
-        public bool CanUseModelViewports => _model.IsModelSpace && !_model.IsBlockEditing;
+        public bool CanUseModelViewports => _model.CanUseModelViewports;
 
         /// <summary>Gets the command that runs a line of the command line, given it, as "ZOOM 2X": ZOOM and PAN run transparently while another command waits, and other commands (as REGEN) end any running.</summary>
         public ICommand RunCommand { get; }

@@ -164,7 +164,7 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Whether the Model Viewports commands may run: model space only, never on a layout tab or in the Block Editor.</summary>
-        private bool CanUseModelViewports => IsModelSpace && !IsBlockEditing;
+        internal bool CanUseModelViewports => IsModelSpace && !IsBlockEditing;
 
         /// <summary>
         /// Gets the command of Named on the View tab: VPORTS started, the Viewports dialog opening on its Named Viewports tab.
