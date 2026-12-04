@@ -88,8 +88,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Records a dimension exploded from a block reference for redraw: a plan dimension from a mirrored INSERT whose
-        /// normal was flipped to (0, 0, -1) is restored to (0, 0, 1) first, and a non-ordinate dimension from a uniformly
-        /// scaled INSERT has its horizontal direction (group 51) reset to 0, matching AutoCAD 2021's EXPLODE.
+        /// normal was flipped to (0, 0, -1) is restored to (0, 0, 1) first (GeometryHelper's <c>Explode</c> already clears
+        /// group 51 on 3D-uniform inserts and transforms it on 3D non-uniform ones, matching AutoCAD 2021).
         /// </summary>
         internal static void CollectExplodedDimension(
             DxfBlockReference insert,
@@ -102,33 +102,18 @@ namespace OpenCAD2D
                 return;
             }
 
-            GeoVector3 factors = insert.ScaleFactors;
-            bool resetHorizontal =
-                !(dimension is DxfOrdinateDimension)
-                && DxfOcsTransform.IsUniform(new GeoVector3(factors.X, 0.0, 0.0), new GeoVector3(0.0, factors.Y, 0.0));
-
             if (dimension.HasFlatNormal)
             {
                 NormalizeDimensionAngles(dimension, reflectOblique: false);
-
-                if (resetHorizontal && dimension.HorizontalRotation != 0.0)
-                {
-                    dimension.HorizontalRotation = 0.0;
-                }
-
                 dimensions.Add(dimension);
                 return;
             }
 
+            GeoVector3 factors = insert.ScaleFactors;
+
             if (factors.X * factors.Y * factors.Z < 0.0 && IsFlippedFlatNormal(dimension.Normal))
             {
                 UprightMirroredDimension(dimension);
-
-                if (resetHorizontal && dimension.HorizontalRotation != 0.0)
-                {
-                    dimension.HorizontalRotation = 0.0;
-                }
-
                 dimensions.Add(dimension);
             }
         }

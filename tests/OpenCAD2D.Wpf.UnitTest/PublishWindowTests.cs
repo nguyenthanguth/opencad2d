@@ -857,6 +857,76 @@ namespace OpenCAD2D.Wpf.UnitTest
             }
         }
 
+        [Fact]
+        public void PublishPdf_DisplayLayoutPannedAfterSave_DrawsLiveViewNotSavedViewport1_AsAutoCad()
+        {
+            using (var folder = new TestFolder())
+            {
+                DxfDatabase database = CadTemplate.CreateMetric();
+                DxfLayout layout1 = database.Layouts.Single(l => l.LayoutName == "Layout1");
+                DxfViewport vp1 = layout1.GetViewports().FirstOrDefault(v => v.Number == 1) ?? layout1.Initialize();
+                vp1.ViewCenter = new GeoPoint2(30.0, 20.0);
+                vp1.ViewHeight = 60.0;
+                vp1.Width = 100.0;
+                vp1.Height = 60.0;
+                layout1.PlotType = DxfPlotType.Display;
+
+                // SAVED sits in viewport 1's saved view (-20,-10)-(80,50); LIVE sits in the panned/zoomed view around (280,180).
+                layout1.BlockTableRecord.AppendEntity(
+                    new DxfDBText
+                    {
+                        TextString = "SAVED",
+                        Position = new GeoPoint3(20.0, 18.0, 0.0),
+                        Height = 8.0,
+                    }
+                );
+                layout1.BlockTableRecord.AppendEntity(
+                    new DxfDBText
+                    {
+                        TextString = "LIVE",
+                        Position = new GeoPoint3(270.0, 176.0, 0.0),
+                        Height = 8.0,
+                    }
+                );
+
+                string path = Path.Combine(folder.FullPath, "live-display.dxf");
+                CadDocument document = CadDocument.From(database, path);
+                document.SaveAs(path);
+                document = CadDocument.Open(path);
+                document.CurrentSpace = document.Spaces.Single(s => s.Name == "Layout1");
+
+                var liveView = new CadView(942.0, 534.0);
+                liveView.ZoomToHeight(280.0, 180.0, 80.0);
+                var session = new CadCommandSession(document) { View = liveView };
+
+                CadPublishList list = null;
+                session.UiRequested += (sender, e) =>
+                {
+                    if (e.Name == "PUBLISH")
+                    {
+                        list = (CadPublishList)e.Payload;
+                        e.Handled = true;
+                    }
+                };
+                session.Feed("PUBLISH");
+                Assert.NotNull(list);
+
+                list.Options.IncludeModel = false;
+                list.RemoveAll();
+                list.AddCurrentDrawing();
+                string pubPdf = Path.Combine(folder.FullPath, "live-pub.pdf");
+                list.Options.FileName = pubPdf;
+
+                CadPublishResult result = CadPublisher.Publish(list, null);
+
+                Assert.Equal(1, result.Written);
+                Assert.Equal(0, result.Failed);
+                string words = Pdf.Text(File.ReadAllBytes(pubPdf));
+                Assert.Contains("LIVE", words);
+                Assert.DoesNotContain("SAVED", words);
+            }
+        }
+
         private static IEnumerable<DependencyObject> Descendants(DependencyObject parent)
         {
             for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
