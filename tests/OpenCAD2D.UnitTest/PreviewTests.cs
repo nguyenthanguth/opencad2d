@@ -446,7 +446,7 @@ namespace OpenCAD2D.UnitTest
                 .OrderBy(s => s, StringComparer.Ordinal)
                 .ToList();
 
-            Run(session, Enter);
+            Run(session, "AS", "N", Enter);
 
             List<string> made = Ends(
                     session.Document,
@@ -493,7 +493,7 @@ namespace OpenCAD2D.UnitTest
                 .OrderBy(s => s, StringComparer.Ordinal)
                 .ToList();
 
-            Run(session, Enter);
+            Run(session, "AS", "N", Enter);
 
             List<string> made = Ends(
                     session.Document,

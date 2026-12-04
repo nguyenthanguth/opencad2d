@@ -148,6 +148,7 @@ namespace OpenCAD2D
         private string _appLoadFolder = string.Empty;
         private double _revcloudMinimumArcLength;
         private double _revcloudMaximumArcLength;
+        private int _arrayAssociativity = 1;
         private SortedDictionary<string, string> _lispEnvironment = new SortedDictionary<string, string>(
             StringComparer.OrdinalIgnoreCase
         );
@@ -901,6 +902,18 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Gets or sets whether ARRAYRECT, ARRAYPOLAR and ARRAYPATH (and ARRAY) create associative arrays by default, as
+        /// AutoCAD 2021's ARRAYASSOCIATIVITY (1 associative, 0 separate objects), kept in the user profile between drawings
+        /// and sessions. 1 by default. Saved in the settings file.
+        /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException">Thrown when the value is neither 0 nor 1.</exception>
+        public int ArrayAssociativity
+        {
+            get => _arrayAssociativity;
+            set => _arrayAssociativity = (int)Range(value, 0, 1, nameof(ArrayAssociativity));
+        }
+
+        /// <summary>
         /// Gets or sets the Python the app runs scripts with: the <c>python.exe</c> of a virtual environment or of an
         /// installation, or the folder that holds it. Empty by default, which finds the newest 64-bit CPython 3.11 to 3.15
         /// registered on the machine (PEP 514), and where there is none the Python the setup carries. It takes effect at the
@@ -1548,6 +1561,7 @@ namespace OpenCAD2D
             w.Value("appLoadFolder", _appLoadFolder);
             w.Value("revcloudMinArcLength", _revcloudMinimumArcLength);
             w.Value("revcloudMaxArcLength", _revcloudMaximumArcLength);
+            w.Value("arrayAssociativity", _arrayAssociativity);
             w.Open("lispEnvironment");
 
             foreach (KeyValuePair<string, string> pair in _lispEnvironment)
@@ -1813,6 +1827,7 @@ namespace OpenCAD2D
                 Text("support", "appLoadFolder", v => _s.AppLoadFolder = v);
                 Number("support", "revcloudMinArcLength", v => _s.RevcloudMinimumArcLength = v);
                 Number("support", "revcloudMaxArcLength", v => _s.RevcloudMaximumArcLength = v);
+                Number("support", "arrayAssociativity", v => _s.ArrayAssociativity = Whole(v));
                 Take("support", "lispEnvironment", e => _s.SetLispEnvironment(Pairs(e)));
                 Text("support", "pythonPath", v => _s.PythonPath = v);
                 Text("support", "plotStyleFolder", v => _s.PlotStyleFolder = v);

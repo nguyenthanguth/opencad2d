@@ -3080,7 +3080,8 @@ first corner again (the opposite corner of the implied window asks itself again)
 point says `Invalid response.`: both said `Point or option keyword required.` before. ARRAYRECT and ARRAYPOLAR ask `Enter the
 number of columns or [Expression] <4>:` and `Enter the number of rows or [Expression] <3>:`, and `Select grip to edit array
 or [...]<eXit>:` with the default straight after the brackets, as AutoCAD writes it; their `Type = Rectangular  Associative =
-No` line stays No until ASsociative answers Yes: the items are then one associative array (see below). SCALE asks `Specify scale factor or [Copy/Reference]:` with no
+Yes` (or `No`) line follows `ARRAYASSOCIATIVITY` (1 at the start, so arrays are associative by default in drawings of R2010
+or later, and `ASsociative` updates `ARRAYASSOCIATIVITY` when answered; see below). SCALE asks `Specify scale factor or [Copy/Reference]:` with no
 default shown, and Enter takes the factor used last (1 at first).
 
 DIVIDE and MEASURE put points, or a block with Block (turned along the curve unless `Align block with object? [Yes/No]
@@ -3379,8 +3380,15 @@ These were checked against AutoCAD 2021 itself: its console ran the commands ove
 wrote was read here, and the DXF written here was loaded into it (its `AssocArray` API gave back each array's kind, counts,
 spacings and the origin and X axis of every item, and AUDIT found 0 errors in each of eight files).
 
-ARRAYRECT, ARRAYPOLAR and ARRAYPATH (and the Rectangular, Polar and PAth types of ARRAY) make separate objects until
-ASsociative answers Yes (`Create associative array [Yes/No] <No>:`), then one associative array, as AutoCAD 2021 stores it. The
+ARRAYRECT, ARRAYPOLAR and ARRAYPATH (and the Rectangular, Polar and PAth types of ARRAY) follow `ARRAYASSOCIATIVITY` (1 at
+the start, 0 or 1, kept in Global settings as `GlobalSettings.ArrayAssociativity` / `support.arrayAssociativity` across
+open drawings and restarts with no undo step, as AutoCAD 2021 keeps it in the user profile): at 1 they write
+`Type = ...  Associative = Yes`, offer `Create associative array [Yes/No] <Yes>:` at `ASsociative` and make one associative
+array, as AutoCAD 2021 stores it; at 0 they write `Associative = No`, offer `<No>:` and make separate objects. Answering
+`ASsociative` `Yes` or `No` inside any of the three commands updates `ARRAYASSOCIATIVITY` immediately for subsequent arrays
+and open drawings. Counts that would push the total number of items past 100 000 (for instance 320 columns by 320 rows) are
+refused at the count prompt by asking the prompt again with no message, for both associative and non-associative arrays, as
+AutoCAD 2021 does. The classic `-ARRAY` command is unaffected by `ARRAYASSOCIATIVITY` and always makes separate objects. The
 objects selected are taken into it: model space holds one INSERT of an anonymous block (`*U2`) that holds an INSERT of the source
 block (`*U1`) for each item, and the source block holds the objects as they lie from the base point. A rectangular array of a
 circle of radius 5 at (10, 10), 3 columns 20 apart and 4 rows 30 apart, is one INSERT at (10, 10) over 12 item INSERTs, the second
@@ -3530,10 +3538,14 @@ These were checked against AutoCAD 2021's console, driven through its standard i
 
 ARRAYPATH (and the PAth type of ARRAY) asks for the objects, then `Select path curve:` (a line, arc, circle, ellipse,
 polyline or spline; a pick that is none of them says `1 was filtered out` and asks again, and one of the objects to array
-says `Objects selected to be arrayed may not be selected as path curve.`), writes `Type = Path  Associative = No` and
+says `Objects selected to be arrayed may not be selected as path curve.`), writes `Type = Path  Associative = Yes` (or `No`
+when `ARRAYASSOCIATIVITY` is 0 or the drawing is older than R2010) and
 offers `Select grip to edit array or [ASsociative/Method/Base point/Tangent direction/Items/Rows/Levels/Align items/Z
-direction/eXit]<eXit>:`, the array drawn as a preview, until eXit or Enter makes it, one undo step. Every item is a separate
-object (unless ASsociative is answered Yes, see Associative arrays below), and the objects themselves stay the first item. The items follow the path from the end
+direction/eXit]<eXit>:`, the array drawn as a preview, until eXit or Enter makes it, one undo step. When associative (the
+default, `ARRAYASSOCIATIVITY` 1, see Associative arrays above) it creates one associative array along a line, arc, circle or
+2D polyline path; an ellipse or spline path is not yet supported as an associative path and writes `The path is not a line,
+arc, circle or polyline: the items are made as separate objects.` and makes separate objects. When `ARRAYASSOCIATIVITY` is 0
+or `ASsociative` is answered `No` every item is a separate object, and the objects themselves stay the first item. The items follow the path from the end
 nearest the pick (a closed path from its start, a circle from angle nought, counter-clockwise). Measure, the default,
 asks `Specify the distance between items along path or [Expression] <15.0000>:` (one and a half times the width of the
 objects), says `Maximum items = 4` and asks `Specify number of items or [Fill entire path/Expression] <4>:`: a path of 100
@@ -3552,7 +3564,7 @@ up with the path along their Z axis. Rows (`Enter the number of rows or [Express
 and the incrementing elevation) lie to the left of the way the path runs, turned or not, and Levels above along Z; two rows
 8 apart 5 higher and two levels 10 apart give copies at Z 0, 10, 5 and 15. Z direction asks `Maintain Z direction for all
 items in the array? [Yes/No] <Yes>:`; a path in the plane turns no item about its own direction, so the answer changes
-nothing. ASsociative Yes makes an associative array (see below); the grips of an array are not built.
+nothing. ASsociative toggles associativity and updates `ARRAYASSOCIATIVITY` (see above); the grips of an array are not built.
 
 OVERKILL asks for the objects and then shows the Delete Duplicate Objects dialog, -OVERKILL asks the same on the command
 line: `Current settings: Tolerance=0.000001, Ignore=None, Optimize polylines=Yes, Combine partial overlap=Yes, Combine
@@ -4277,14 +4289,18 @@ current layer, any name taken, and a layer the drawing has not leaves the hatch 
 HPGAPTOL 0 to 5000, HPISLANDDETECTION 0 to 2 (the island style, 1 Outer at the start) and HPORIGINMODE 0 to 5 are the settings the next HATCH makes its hatch with, which the hatch dialog and
 -HATCH hold too. DIMLAYER is the layer new dimensions go on (`.` for the current layer), the same DIM's LAyer sets. TEXTLAYER is the layer new text goes on (`.` for the current layer): TEXT and MTEXT put the text on it where the drawing has that layer, whatever layer is current, and the Text Layer box of Annotate sets it. CETRANSPARENCY, the transparency of new objects, takes ByLayer, ByBlock or a whole number from 0, solid, to 90 per cent, one undo step, and says `Requires ByLayer, ByBlock or an integer between 0 and 90.` and asks again for anything else; in a drawing of R2004 or later each new object carries it.
 CIRCLERAD is the radius CIRCLE offers (`Specify radius of circle or [Diameter] <12.5000>:`), POLYSIDES the number of sides
-POLYGON offers, 3 to 1024, and TRIMEXTENDMODE 1 Quick or 0 Standard the mode TRIM and EXTEND start in. SAVETIME is the
+POLYGON offers, 3 to 1024, TRIMEXTENDMODE 1 Quick or 0 Standard the mode TRIM and EXTEND start in, and ARRAYASSOCIATIVITY
+1 associative or 0 separate objects whether ARRAYRECT, ARRAYPOLAR and ARRAYPATH (and ARRAY) make associative arrays by
+default (kept in Global settings as `GlobalSettings.ArrayAssociativity` across open drawings and restarts with no undo step;
+`ASsociative` inside those commands updates it; `-ARRAY` is unaffected; drawings older than R2010 still make separate
+objects, and an associative path array needs a line, arc, circle or polyline path). SAVETIME is the
 autosave interval in minutes, 0 to 600, as Global settings keeps it, and ZOOMFACTOR, 3 to 100, the step of a notch of
 the wheel, 1 + ZOOMFACTOR / 120: 60 is the 1.5 Global settings starts at. DISTANCE, AREA and PERIMETER give the last measure
 DIST and AREA made (AREA and DIST are commands too, so SETVAR AREA reads the variable), and LASTPOINT the last point
-in the UCS, which `LASTPOINT` typed sets. VIEWCTR is the centre of the view in the UCS (the origin where the session has no window, until a ZOOM or a PAN moves the view of its own), UNDOCTL the bits of UNDO's state as AutoCAD adds them (1 on, 2 One, 4 Auto, 8 a group open, 16 Combine, 32 Layer; 0 for None), PROGRAM `"acad"` and PLATFORM `"Microsoft Windows NT Version 6.2 (x64)"`, as AutoCAD 2021's console gives them, all four read-only, and ERRNO a whole number of -32768 to 32767 that a routine may set, 0 at the start. CMDECHO, EXPERT, HIGHLIGHT, PICKAUTO, PICKDRAG, OSNAPZ, ARRAYASSOCIATIVITY, ELEVATION,
+in the UCS, which `LASTPOINT` typed sets. VIEWCTR is the centre of the view in the UCS (the origin where the session has no window, until a ZOOM or a PAN moves the view of its own), UNDOCTL the bits of UNDO's state as AutoCAD adds them (1 on, 2 One, 4 Auto, 8 a group open, 16 Combine, 32 Layer; 0 for None), PROGRAM `"acad"` and PLATFORM `"Microsoft Windows NT Version 6.2 (x64)"`, as AutoCAD 2021's console gives them, all four read-only, and ERRNO a whole number of -32768 to 32767 that a routine may set, 0 at the start. CMDECHO, EXPERT, HIGHLIGHT, PICKAUTO, PICKDRAG, OSNAPZ, ELEVATION,
 THICKNESS, MEASUREMENT, UNITMODE, LIMCHECK, SPLFRAME, QTEXTMODE, ATTMODE, SPLINETYPE, SPLINESEGS and the USERI and USERR
 variables keep their value, in the header for the drawing's and for the session for the rest, and nothing in the presenter
-reads it yet (ARRAYASSOCIATIVITY does not make the arrays associative: ASsociative asks at each array): the presenter draws in the plane, has no QTEXT, no limits check and no drawn
+reads it yet: the presenter draws in the plane, has no QTEXT, no limits check and no drawn
 selection highlight to turn off, and it takes a window by a drag or by two clicks whatever PICKDRAG says. SPLINETYPE takes only 5 and 6 (AutoCAD takes any
 number 0 to 32767) and SPLINESEGS any but 0. `'` before a variable's name (`'PDMODE`) at a prompt asks it inside the
 command; see [the app](app.md).
