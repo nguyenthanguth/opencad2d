@@ -65094,7 +65094,7 @@
         <member name="T:GeometryHelper.Dxf.DxfPdfDefinition">
             <summary>
             A PDFDEFINITION of a DXF file, as AutoCAD's <c>PdfDefinition</c>: the page of a PDF file the PDFUNDERLAYs of a drawing
-            show, under its name in the dictionary of PDF underlays (<see cref="M:GeometryHelper.Dxf.DxfPdfDefinition.GetPdfDictionary(GeometryHelper.Dxf.DxfDatabase)"/>, ACAD_PDFUNDERLAYS).
+            show, under its name in the dictionary of PDF underlays (<see cref="M:GeometryHelper.Dxf.DxfPdfDefinition.GetPdfDictionary(GeometryHelper.Dxf.DxfDatabase)"/>, ACAD_PDFDEFINITIONS).
             </summary>
             <remarks>
             <para>
@@ -65134,6 +65134,19 @@
             the first; empty where the record gives none.
             </summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfPdfDefinition.IsLoaded">
+            <summary>
+            Gets or sets whether the PDF underlay is loaded, as AutoCAD's <c>UnderlayDefinition.Loaded</c>: true where the record
+            has no <c>NOLOAD</c> string in its <c>ACAD</c> extended data, and for a definition made in code.
+            </summary>
+            <value>
+            Set false, writes the string <c>NOLOAD</c> (group 1000) under application <c>ACAD</c> (group 1001) in the definition's
+            extended data, keeping every other group of <c>ACAD</c> and of any other application, as AutoCAD 2021's
+            <c>PdfDefinition.Unload</c> writes it; set true, removes <c>NOLOAD</c> (and the <c>ACAD</c> entry itself when nothing
+            else remains under it), as AutoCAD 2021's <c>PdfDefinition.Load</c> does.
+            </value>
+            <exception cref="T:System.InvalidOperationException">Thrown when the definition is erased.</exception>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfPdfDefinition.GetEntityCount">
             <summary>
             Gets how many underlays of the drawing show the definition: those whose handle (340) it is, an underlay in a block as
@@ -65150,8 +65163,9 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfPdfDefinition.GetPdfDictionary(GeometryHelper.Dxf.DxfDatabase)">
             <summary>
-            Gets the dictionary of the PDF underlays of a drawing: ACAD_PDFUNDERLAYS of the named object dictionary, each
-            <see cref="T:GeometryHelper.Dxf.DxfPdfDefinition"/> under its name; null where the drawing has none.
+            Gets the dictionary of the PDF underlays of a drawing: ACAD_PDFDEFINITIONS of the named object dictionary (falling
+            back to ACAD_PDFUNDERLAYS for drawings older releases of this library wrote), each <see cref="T:GeometryHelper.Dxf.DxfPdfDefinition"/>
+            under its name; null where the drawing has none.
             </summary>
             <param name="database">The drawing.</param>
             <returns>The dictionary, or null.</returns>
@@ -65159,8 +65173,8 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfPdfDefinition.CreatePdfDictionary(GeometryHelper.Dxf.DxfDatabase)">
             <summary>
-            Gets the dictionary of the PDF underlays of a drawing, made where it has none: ACAD_PDFUNDERLAYS of the named object
-            dictionary, owned by it, of entries kept (281 of 1), as AutoCAD 2021 writes it.
+            Gets the dictionary of the PDF underlays of a drawing, made where it has none: ACAD_PDFDEFINITIONS of the named
+            object dictionary, owned by it, of entries kept (281 of 1), as AutoCAD 2021 writes it.
             </summary>
             <param name="database">The drawing, of R2010 (AC1024) or later.</param>
             <returns>The dictionary.</returns>
@@ -65186,7 +65200,10 @@
             <returns>The line, such as <c>PDFDEFINITION 79 C:\plans\sample.pdf 1</c>.</returns>
         </member>
         <member name="F:GeometryHelper.Dxf.DxfPdfDefinition.DictionaryName">
-            <summary>The name of the dictionary of PDF underlays in the named object dictionary.</summary>
+            <summary>The name of the dictionary of PDF underlays in the named object dictionary, as AutoCAD 2021 writes it.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfPdfDefinition.LegacyDictionaryName">
+            <summary>The dictionary name older releases of this library wrote before matching AutoCAD 2021's ACAD_PDFDEFINITIONS.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfPdfDefinition.MadeGroups">
             <summary>The groups a definition made in code is written with, after its subclass marker, in AutoCAD's order.</summary>
@@ -65681,7 +65698,12 @@
             <exception cref="T:System.InvalidOperationException">Thrown when the definition is erased.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfRasterImageDef.IsLoaded">
-            <summary>Gets whether AutoCAD had the picture loaded when it saved the drawing (group 280), as AutoCAD's <c>IsLoaded</c> was then; true where the record gives none, and for a definition made in code.</summary>
+            <summary>
+            Gets or sets whether the picture is loaded (group 280), as AutoCAD's <c>IsLoaded</c>: true where the record gives none,
+            and for a definition made in code.
+            </summary>
+            <value>Set, written as group 280 (<c>1</c> when loaded, <c>0</c> when unloaded), as AutoCAD 2021 writes it on <c>-IMAGE</c> Unload and Reload.</value>
+            <exception cref="T:System.InvalidOperationException">Thrown when the definition is erased.</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfRasterImageDef.GetEntityCount(System.Boolean@)">
             <summary>
@@ -75564,8 +75586,14 @@
             <see cref="F:GeometryHelper.Dxf.DxfNurbsEdit.SplineExtensionEnd.Transition"/> (and from 0 when <see cref="F:GeometryHelper.Dxf.DxfNurbsEdit.SplineExtensionEnd.Transition"/> is 0) it runs straight along <c>E'(T)</c>.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfNurbsEdit.ExtensionEnd(System.Int32,System.Collections.Generic.IReadOnlyList{System.Double},System.Collections.Generic.IReadOnlyList{GeometryHelper.Geometry.GeoPoint3},System.Collections.Generic.IReadOnlyList{System.Double},System.Boolean,System.Double)">
+        <member name="M:GeometryHelper.Dxf.DxfNurbsEdit.ExtensionEnd(System.Int32,System.Collections.Generic.IReadOnlyList{System.Double},System.Collections.Generic.IReadOnlyList{GeometryHelper.Geometry.GeoPoint3},System.Collections.Generic.IReadOnlyList{System.Double},System.Boolean)">
             <summary>Evaluates the extension end data of a clamped spline at its start or end.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfNurbsEdit.ReachCap(GeometryHelper.Dxf.DxfNurbsEdit.SplineExtensionEnd,System.Double)">
+            <summary>
+            Parameter cap <c>tCap &lt;= end.Transition</c> beyond which every point on the extension path lies at least
+            <paramref name="reach"/> away from <see cref="F:GeometryHelper.Dxf.DxfNurbsEdit.SplineExtensionEnd.Origin"/>.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfNurbsEdit.FindExtensionParameter(GeometryHelper.Dxf.DxfNurbsEdit.SplineExtensionEnd,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Tolerance,System.Double@,System.Boolean@)">
             <summary>
@@ -75574,7 +75602,7 @@
             end itself (with <paramref name="onCurve"/> true when it lies at the end or back along a straight ray).
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfNurbsEdit.Extend(System.Int32@,System.Collections.Generic.List{System.Double},System.Collections.Generic.List{GeometryHelper.Geometry.GeoPoint3},System.Collections.Generic.List{System.Double},System.Boolean,System.Boolean,System.Double,System.Double)">
+        <member name="M:GeometryHelper.Dxf.DxfNurbsEdit.Extend(System.Int32@,System.Collections.Generic.List{System.Double},System.Collections.Generic.List{GeometryHelper.Geometry.GeoPoint3},System.Collections.Generic.List{System.Double},System.Boolean,System.Boolean,System.Double)">
             <summary>
             Extends a clamped open spline past one end by outward parameter <paramref name="dt"/>, matching AutoCAD 2021:
             keeps every old control point unchanged (elevating degree 2 to 3 only when the end has curvature), lowers the
@@ -92795,7 +92823,7 @@
         <member name="P:GeometryHelper.Dxf.DxfPdfUnderlay.Name">
             <summary>
             Gets the name of the underlay, as AutoCAD's <c>Name</c>: the name its PDFDEFINITION has in the dictionary of PDF
-            underlays (ACAD_PDFUNDERLAYS), such as <c>sample - Page_1</c>; null where it shows no definition of the dictionary.
+            underlays (ACAD_PDFDEFINITIONS), such as <c>sample - Page_1</c>; null where it shows no definition of the dictionary.
             </summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfPdfUnderlay.Path">
@@ -97332,7 +97360,8 @@
             Builds the run-on curves of AutoCAD 2021's <c>EXTEND</c> past one end of an open spline, for intersection with
             boundary edges: an optional curved cubic <see cref="T:GeometryHelper.Dxf.DxfSpline"/> over outward parameter <c>[0, curvedEndT]</c>
             (clipped to reach radius <paramref name="reach"/> when the curvature-decay span is very large) and an optional
-            straight <see cref="T:GeometryHelper.Dxf.DxfRay"/> from <c>E(transitionT)</c> at speed <paramref name="straightSpeed"/>.
+            straight <see cref="T:GeometryHelper.Dxf.DxfRay"/> from <c>E(transitionT)</c> at speed <paramref name="straightSpeed"/>. Returns
+            <c>false</c> for closed/periodic splines and multi-span degree-1 splines (3+ control points), matching AutoCAD 2021.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfSpline.Clamped(System.Int32@,System.Collections.Generic.List{System.Double}@,System.Collections.Generic.List{System.Double[]}@)">
