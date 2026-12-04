@@ -84,6 +84,25 @@ namespace OpenCAD2D.UnitTest
         [InlineData(1E16, 2, 0, "1E+16")]
         // AutoCAD 2021 (q1): (rtos 99999999999999.0 2 2) "99999999999999.00"
         [InlineData(99999999999999.0, 2, 2, "99999999999999.00")]
+        // AutoCAD 2021: (rtos 1234567890123456.0 2 2) "1234567890123456"
+        [InlineData(1234567890123456.0, 2, 2, "1234567890123456")]
+        // AutoCAD 2021: (rtos 9007199254740992.0 2 2) "9007199254740992"
+        [InlineData(9007199254740992.0, 2, 2, "9007199254740992")]
+        // AutoCAD 2021: (rtos 9999999999999994.0 2 2) "9999999999999994"
+        [InlineData(9999999999999994.0, 2, 2, "9999999999999994")]
+        // AutoCAD 2021: (rtos 9999999999999998.0 2 0) "1E+16", prec 2 "1.00E+16", prec 8 "1.00000000E+16", prec 15 "1.000000000000000E+16"
+        [InlineData(9999999999999998.0, 2, 0, "1E+16")]
+        [InlineData(9999999999999998.0, 2, 2, "1.00E+16")]
+        [InlineData(9999999999999998.0, 2, 8, "1.00000000E+16")]
+        [InlineData(9999999999999998.0, 2, 15, "1.000000000000000E+16")]
+        [InlineData(-9999999999999998.0, 2, 2, "-1.00E+16")]
+        [InlineData(9999999999999998.0, 3, 2, "1.00E+16")]
+        [InlineData(9999999999999998.0, 4, 2, "1.00E+16")]
+        [InlineData(9999999999999998.0, 5, 2, "1.00E+16")]
+        // AutoCAD 2021: (rtos (* 1e99 1e99) 2 2) "1.00E+99", (rtos 2e100 2 8) "2.00000000E+99", (rtos 1e308 2 8) "1.00000000E+99"
+        [InlineData(1E198, 2, 2, "1.00E+99")]
+        [InlineData(2E100, 2, 8, "2.00000000E+99")]
+        [InlineData(1E308, 2, 8, "1.00000000E+99")]
         // AutoCAD 2021 (q2): (rtos (+ 1e14 0.5) 2 2) "100000000000000.5"
         [InlineData(100000000000000.5, 2, 2, "100000000000000.5")]
         // AutoCAD 2021 (q1): (rtos 1.5e-7 2 2) "0.00"
@@ -164,6 +183,25 @@ namespace OpenCAD2D.UnitTest
         [InlineData(1.5, 14, "1.50000000000000E+00")]
         // AutoCAD 2021 (q2): (rtos 1e14 1 20) "1.000000000000000E+14"
         [InlineData(1E14, 20, "1.000000000000000E+14")]
+        // AutoCAD 2021: (rtos 9999999999999998.0 1 15) "1.000000000000000E+16"
+        [InlineData(9999999999999998.0, 15, "1.000000000000000E+16")]
+        // AutoCAD 2021: scientific exponents clamp at +-99
+        [InlineData(9.99E98, 2, "9.99E+98")]
+        [InlineData(9.999E98, 2, "1.00E+99")]
+        [InlineData(9.99E99, 2, "9.99E+99")]
+        [InlineData(9.999E99, 2, "1.00E+99")]
+        [InlineData(1E100, 2, "1.00E+99")]
+        [InlineData(5E100, 2, "5.00E+99")]
+        [InlineData(1E198, 8, "1.00000000E+99")]
+        [InlineData(-1E198, 2, "-1.00E+99")]
+        [InlineData(1E308, 2, "1.00E+99")]
+        [InlineData(1E-99, 2, "1.00E-99")]
+        [InlineData(5E-100, 2, "5.00E-99")]
+        [InlineData(9.99E-100, 2, "9.99E-99")]
+        [InlineData(9.999E-100, 2, "1.00E-99")]
+        [InlineData(1E-198, 2, "1.00E-99")]
+        [InlineData(1E-308, 2, "1.00E-99")]
+        [InlineData(1E-320, 2, "1.00E-99")]
         public void ALengthInScientificUnits_IsAMantissaAndAnExponent(double value, int precision, string expected)
         {
             Assert.Equal(expected, LispUnits.Rtos(value, 1, precision, 0));
@@ -378,6 +416,16 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(
                 "rtos mode: 6",
                 Assert.Throws<ArgumentOutOfRangeException>(() => LispUnits.Rtos(12.5, 6, 2, 0)).Message
+            );
+            // AutoCAD 2021: (rtos 12.5 7 2) ; error: bad argument value: rtos mode: 7
+            Assert.Equal(
+                "rtos mode: 7",
+                Assert.Throws<ArgumentOutOfRangeException>(() => LispUnits.Rtos(12.5, 7, 2, 0)).Message
+            );
+            // AutoCAD 2021: (rtos 12.5 6 -1) ; error: bad argument value: rtos mode: 6 (mode checked first)
+            Assert.Equal(
+                "rtos mode: 6",
+                Assert.Throws<ArgumentOutOfRangeException>(() => LispUnits.Rtos(12.5, 6, -1, 0)).Message
             );
             // AutoCAD 2021 (q1): (rtos 1.5 0) ; error: bad argument value: rtos mode: 0
             Assert.Equal(

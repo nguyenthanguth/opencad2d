@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
+using OpenCAD2D.Lisp;
 
 namespace OpenCAD2D
 {
@@ -363,27 +364,6 @@ namespace OpenCAD2D
             : -1;
 
         /// <summary>
-        /// A number written as DIESEL writes one: whole where it is whole, else to eight places without the zeros after
-        /// (<c>$(/,1,3)</c> is 0.33333333, as AutoCAD's), and from 1E16 up with eight places and an exponent
-        /// (<c>$(*,1e9,1e9)</c> is 1.00000000E+18).
-        /// </summary>
-        private static string Write(double value)
-        {
-            if (Math.Abs(value) >= 1E16)
-            {
-                return value.ToString("0.00000000E+00", CultureInfo.InvariantCulture);
-            }
-
-            if (Math.Abs(value - Math.Round(value)) < 1E-9 && Math.Abs(value) < 1E15)
-            {
-                // Adding nought makes a negative nought a plain one: AutoCAD writes 0.
-                return (Math.Round(value) + 0.0).ToString("0", CultureInfo.InvariantCulture);
-            }
-
-            return value.ToString("0.########", CultureInfo.InvariantCulture);
-        }
-
-        /// <summary>
         /// <c>$(fix,x)</c>: the whole part of a number; a number a 32-bit whole cannot hold gives -2147483648, as AutoCAD's does.
         /// </summary>
         private static string Fix(double value)
@@ -435,8 +415,9 @@ namespace OpenCAD2D
                 }
             }
 
-            // A result beyond a double (1e99 times 1e99 times 1e99 times 1e99) is the error text, never the word for infinity.
-            return double.IsNaN(total) || double.IsInfinity(total) ? Error(name) : Write(total);
+            // AutoCAD's DIESEL formats arithmetic results through rtos (decimal, 8 places, trailing zeros stripped):
+            // overflows give 0.00000000E+99, NaN gives 0, exponents clamp to +-99, and 9999999999999998 gives 1.00000000E+16.
+            return LispUnits.Rtos(total, 2, 8, 8);
         }
 
         /// <summary>The comparisons work on two numbers and nothing else: a word, or a count of arguments other than two, is the error text.</summary>
@@ -527,26 +508,75 @@ namespace OpenCAD2D
             return args[0].Substring(start, length);
         }
 
-        private static string Rtos(List<string> args)
+        private string Rtos(List<string> args)
         {
-            if (
-                args.Count == 0
-                || !Number(args[0], out double value)
-                || (args.Count > 1 && !Number(args[1], out _))
-                || (args.Count > 2 && !Number(args[2], out _))
-            )
+            if (args.Count == 0 || !Number(args[0], out double value))
             {
                 return Error("rtos");
             }
 
-            int mode = args.Count > 1 && Number(args[1], out double m) ? (int)m : 2;
-            int precision = args.Count > 2 && Number(args[2], out double p) ? (int)p : 4;
-            string format =
-                "%lu"
-                + Math.Max(1, Math.Min(5, mode)).ToString(CultureInfo.InvariantCulture)
-                + "%pr"
-                + Math.Max(0, Math.Min(8, precision)).ToString(CultureInfo.InvariantCulture);
-            return CadFieldFormat.Parse(format).Number(value, false);
+            int mode;
+
+            if (args.Count > 1)
+            {
+                if (!Integer(args[1], out mode))
+                {
+                    return Error("rtos");
+                }
+            }
+            else
+            {
+                mode = Setting("lunits", 2);
+            }
+
+            int precision;
+
+            if (args.Count > 2)
+            {
+                if (!Integer(args[2], out precision))
+                {
+                    return Error("rtos");
+                }
+            }
+            else
+            {
+                precision = Setting("luprec", 4);
+            }
+
+            if (mode == 0)
+            {
+                return Error("rtos");
+            }
+
+            int dimzin = Setting("dimzin", 0);
+
+            // AutoCAD 2021's DIESEL rtos passes the mode straight to acdbRToS: a negative mode disables DIMZIN and uses its
+            // magnitude (-1 scientific, -2 decimal, ..., -5 fractional), any mode past 5 falls through to architectural (4),
+            // and a negative precision clamps to 0.
+            if (mode < 0)
+            {
+                dimzin = 0;
+                mode = mode == int.MinValue ? 4 : -mode;
+            }
+
+            if (mode > 5)
+            {
+                mode = 4;
+            }
+
+            if (precision < 0)
+            {
+                precision = 0;
+            }
+
+            return LispUnits.Rtos(value, mode, precision, dimzin);
+        }
+
+        /// <summary>An integer system variable for DIESEL defaults without tripping <see cref="VariableMissed"/>.</summary>
+        private int Setting(string name, int fallback)
+        {
+            string raw = _variable(name);
+            return raw != null && Integer(raw, out int value) ? value : fallback;
         }
 
         private static string Angtos(List<string> args)
