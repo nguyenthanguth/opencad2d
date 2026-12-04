@@ -6,9 +6,10 @@ using GeometryHelper.Dxf;
 namespace OpenCAD2D
 {
     /// <summary>
-    /// The layers of the viewports of the layouts: VPLAYER, which lists the layers frozen in a viewport, freezes, thaws and
-    /// resets layers in viewports, adds layers frozen in all of them and sets what new viewports freeze; and LAYVPI, which
-    /// freezes the layer of each object picked in every viewport but the one worked through. Each run is one undo step.
+    /// The layers of the viewports of the layouts: VPLAYER, which lists the layers frozen in a viewport, overrides or removes
+    /// per-viewport colour, linetype, lineweight, transparency and plot-style overrides, freezes, thaws and resets layers in
+    /// viewports, adds layers frozen in all of them and sets what new viewports freeze; and LAYVPI, which freezes the layer of
+    /// each object picked in every viewport but the one worked through. Each run is one undo step.
     /// </summary>
     internal static partial class CadCommands
     {
@@ -19,18 +20,50 @@ namespace OpenCAD2D
         private static readonly string[] LayoutViewportLayerOptions =
         {
             "?",
+            "Color",
+            "Ltype",
+            "LWeight",
+            "TRansparency",
             "Freeze",
             "Thaw",
             "Reset",
+            "reMoveoverrides",
             "Newfrz",
             "Vpvisdflt",
         };
 
+        private static readonly string[] RemoveOverrideOptions =
+        {
+            "Color",
+            "Ltype",
+            "LWeight",
+            "PStyle",
+            "TRansparency",
+            "All",
+        };
+
+        private static readonly string[] ViewportTargetOptions = { "All", "Select", "Current", "eXcept current" };
+
+        private static readonly string[] StandardColorNames =
+        {
+            "Red",
+            "Yellow",
+            "Green",
+            "Cyan",
+            "Blue",
+            "Magenta",
+            "White",
+        };
+
+        private const string OverrideLayerPrompt =
+            "Enter layer name(s) to receive VP property override or <specify layers by object selection>";
+
         /// <summary>
-        /// VPLAYER: on a layout tab "Enter an option [?/Freeze/Thaw/Reset/Newfrz/Vpvisdflt]:", and on the Model tab only
-        /// "Enter an option [Newfrz/Vpvisdflt]:", until Enter. Freeze, Thaw and Reset take layer names (commas and wild
-        /// cards, as WALL*,DIM) or, on Enter, the layers of objects selected, then the viewports: All of the layout, those
-        /// Selected, the Current one or all Except current.
+        /// VPLAYER: on a layout tab "Enter an option
+        /// [?/Color/Ltype/LWeight/TRansparency/Freeze/Thaw/Reset/reMoveoverrides/Newfrz/Vpvisdflt]:", and on the Model tab only
+        /// "Enter an option [Newfrz/Vpvisdflt]:", until Enter. Color, Ltype, LWeight, TRansparency, reMoveoverrides, Freeze,
+        /// Thaw and Reset take layer names (commas and wild cards, as WALL*,DIM) or, on Enter, the layers of objects selected,
+        /// then the viewports: All of the layout, those Selected, the Current one or all eXcept current.
         /// </summary>
         private static IEnumerable<CadPrompt> ViewportLayer(CadCommandContext c)
         {
@@ -96,6 +129,178 @@ namespace OpenCAD2D
                     continue;
                 }
 
+                if (c.Input.Is("Color"))
+                {
+                    var color = new Ref<DxfColor>();
+
+                    foreach (CadPrompt prompt in AskViewportLayerColor(c, color))
+                    {
+                        yield return prompt;
+                    }
+
+                    if (color.Value == null)
+                    {
+                        continue;
+                    }
+
+                    DxfColor chosen = color.Value;
+
+                    foreach (
+                        CadPrompt prompt in ApplyViewportOverride(c, (vp, layer) =>
+                            CadViewportLayerEditor.SetColor(c.Document, vp, layer, chosen)
+                        )
+                    )
+                    {
+                        yield return prompt;
+                    }
+
+                    continue;
+                }
+
+                if (c.Input.Is("Ltype"))
+                {
+                    var linetype = new Ref<string>();
+
+                    foreach (CadPrompt prompt in AskViewportLayerLinetype(c, linetype))
+                    {
+                        yield return prompt;
+                    }
+
+                    if (linetype.Value == null)
+                    {
+                        continue;
+                    }
+
+                    string chosen = linetype.Value;
+
+                    foreach (
+                        CadPrompt prompt in ApplyViewportOverride(c, (vp, layer) =>
+                            CadViewportLayerEditor.SetLinetype(c.Document, vp, layer, chosen)
+                        )
+                    )
+                    {
+                        yield return prompt;
+                    }
+
+                    continue;
+                }
+
+                if (c.Input.Is("LWeight"))
+                {
+                    var weight = new Ref<DxfLineWeight?>();
+
+                    foreach (CadPrompt prompt in AskViewportLayerLineWeight(c, weight))
+                    {
+                        yield return prompt;
+                    }
+
+                    if (!weight.Value.HasValue)
+                    {
+                        continue;
+                    }
+
+                    DxfLineWeight chosen = weight.Value.Value;
+
+                    foreach (
+                        CadPrompt prompt in ApplyViewportOverride(c, (vp, layer) =>
+                            CadViewportLayerEditor.SetLineWeight(c.Document, vp, layer, chosen)
+                        )
+                    )
+                    {
+                        yield return prompt;
+                    }
+
+                    continue;
+                }
+
+                if (c.Input.Is("TRansparency"))
+                {
+                    var transparency = new Ref<DxfTransparency?>();
+
+                    foreach (CadPrompt prompt in AskViewportLayerTransparency(c, transparency))
+                    {
+                        yield return prompt;
+                    }
+
+                    if (!transparency.Value.HasValue)
+                    {
+                        continue;
+                    }
+
+                    DxfTransparency chosen = transparency.Value.Value;
+
+                    foreach (
+                        CadPrompt prompt in ApplyViewportOverride(c, (vp, layer) =>
+                            CadViewportLayerEditor.SetTransparency(c.Document, vp, layer, chosen)
+                        )
+                    )
+                    {
+                        yield return prompt;
+                    }
+
+                    continue;
+                }
+
+                if (c.Input.Is("reMoveoverrides"))
+                {
+                    string property;
+
+                    while (true)
+                    {
+                        yield return CadPrompt
+                            .ForKeyword("Enter an option", RemoveOverrideOptions)
+                            .Abbreviating(new[] { "PStyle", "TRansparency" }, new[] { "P", "T" });
+
+                        if (c.Input.Kind == CadInputKind.Keyword)
+                        {
+                            property = c.Input.Text;
+                            break;
+                        }
+
+                        c.Write("Invalid option keyword.");
+                    }
+
+                    var layersToRemove = new Ref<List<string>>();
+
+                    foreach (CadPrompt prompt in AskViewportLayers(c, OverrideLayerPrompt, layersToRemove))
+                    {
+                        yield return prompt;
+                    }
+
+                    if (layersToRemove.Value == null || layersToRemove.Value.Count == 0)
+                    {
+                        continue;
+                    }
+
+                    var targetsToRemove = new Ref<List<string>>();
+
+                    foreach (CadPrompt prompt in AskViewportTargets(c, targetsToRemove))
+                    {
+                        yield return prompt;
+                    }
+
+                    if (targetsToRemove.Value == null)
+                    {
+                        continue;
+                    }
+
+                    foreach (string viewport in targetsToRemove.Value)
+                    {
+                        Said(
+                            c,
+                            CadViewportLayerEditor.RemovePropertyOverride(
+                                c.Document,
+                                layersToRemove.Value,
+                                viewport,
+                                property,
+                                c.Command.Name
+                            )
+                        );
+                    }
+
+                    continue;
+                }
+
                 bool freeze = c.Input.Is("Freeze");
                 bool thaw = c.Input.Is("Thaw");
                 bool reset = c.Input.Is("Reset");
@@ -104,22 +309,22 @@ namespace OpenCAD2D
                     : thaw ? "thaw"
                     : reset ? "reset"
                     : "change viewport visibility";
-                yield return CadPrompt.ForString(
-                    "Enter layer name(s) to " + what + " or <specify layers by object selection>"
-                );
-                List<string> layers;
+                var layersRef = new Ref<List<string>>();
 
-                if (c.Input.IsNone || string.IsNullOrWhiteSpace(c.Input.Text))
+                foreach (
+                    CadPrompt prompt in AskViewportLayers(
+                        c,
+                        "Enter layer name(s) to " + what + " or <specify layers by object selection>",
+                        layersRef
+                    )
+                )
                 {
-                    yield return CadPrompt.ForSelection();
-                    layers = LayersOfObjects(c, c.Input.Handles);
-                }
-                else
-                {
-                    layers = LayersNamed(c, c.Input.Text);
+                    yield return prompt;
                 }
 
-                if (layers.Count == 0)
+                List<string> layers = layersRef.Value;
+
+                if (layers == null || layers.Count == 0)
                 {
                     continue;
                 }
@@ -144,51 +349,17 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                List<string> viewports;
-                yield return CadPrompt.ForKeyword(
-                    "Enter an option",
-                    new[] { "All", "Select", "Current", "Except current" },
-                    "Current"
-                );
-                DxfViewport current = CadViewportLayerEditor.TargetViewport(c.Document);
+                var viewportsRef = new Ref<List<string>>();
 
-                if (c.Input.Is("Select"))
+                foreach (CadPrompt prompt in AskViewportTargets(c, viewportsRef))
                 {
-                    yield return CadPrompt.ForSelection("Select viewports");
-                    viewports = new List<string>();
+                    yield return prompt;
+                }
 
-                    foreach (string handle in c.Input.Handles)
-                    {
-                        if (c.Document.FindEntity(handle) is DxfViewport viewport && viewport.Number != 1)
-                        {
-                            viewports.Add(viewport.Handle);
-                        }
-                    }
-                }
-                else if (c.Input.Is("All") || c.Input.Is("Except current"))
-                {
-                    bool except = c.Input.Is("Except current");
-                    viewports = new List<string>();
+                List<string> viewports = viewportsRef.Value;
 
-                    foreach (DxfViewport viewport in ViewportsOfLayout(c.Document.CurrentSpace))
-                    {
-                        if (
-                            !except
-                            || current == null
-                            || !string.Equals(viewport.Handle, current.Handle, StringComparison.OrdinalIgnoreCase)
-                        )
-                        {
-                            viewports.Add(viewport.Handle);
-                        }
-                    }
-                }
-                else if (current != null)
+                if (viewports == null)
                 {
-                    viewports = new List<string> { current.Handle };
-                }
-                else
-                {
-                    c.Write("There is no current viewport: enter one (MSPACE) or select one first.");
                     continue;
                 }
 
@@ -213,6 +384,454 @@ namespace OpenCAD2D
                 {
                     Said(c, CadViewportLayerEditor.SetFrozen(c.Document, viewports, layers, freeze, c.Command.Name));
                 }
+            }
+        }
+
+        /// <summary>Asks layers and viewports for a VPLAYER property override and applies <paramref name="apply"/> to each pair.</summary>
+        private static IEnumerable<CadPrompt> ApplyViewportOverride(
+            CadCommandContext c,
+            Func<string, string, CadEditResult> apply
+        )
+        {
+            var layersRef = new Ref<List<string>>();
+
+            foreach (CadPrompt prompt in AskViewportLayers(c, OverrideLayerPrompt, layersRef))
+            {
+                yield return prompt;
+            }
+
+            if (layersRef.Value == null || layersRef.Value.Count == 0)
+            {
+                yield break;
+            }
+
+            var viewportsRef = new Ref<List<string>>();
+
+            foreach (CadPrompt prompt in AskViewportTargets(c, viewportsRef))
+            {
+                yield return prompt;
+            }
+
+            if (viewportsRef.Value == null)
+            {
+                yield break;
+            }
+
+            foreach (string viewport in viewportsRef.Value)
+            {
+                foreach (string layer in layersRef.Value)
+                {
+                    Said(c, apply(viewport, layer));
+                }
+            }
+        }
+
+        /// <summary>
+        /// Asks layer names (comma-separated wildcards) or, on Enter, objects whose layers are taken; writes them into
+        /// <paramref name="layers"/>.
+        /// </summary>
+        private static IEnumerable<CadPrompt> AskViewportLayers(
+            CadCommandContext c,
+            string prompt,
+            Ref<List<string>> layers
+        )
+        {
+            yield return CadPrompt.ForString(prompt);
+
+            if (c.Input.IsNone || string.IsNullOrWhiteSpace(c.Input.Text))
+            {
+                yield return CadPrompt.ForSelection();
+                layers.Value = LayersOfObjects(c, c.Input.Handles);
+            }
+            else
+            {
+                layers.Value = LayersNamed(c, c.Input.Text);
+            }
+        }
+
+        /// <summary>
+        /// Asks "Specify viewport(s) [All/Select/Current/eXcept current] &lt;Current&gt;:" and resolves the viewport handles
+        /// on the current layout (sheet viewport 1 excluded).
+        /// </summary>
+        private static IEnumerable<CadPrompt> AskViewportTargets(CadCommandContext c, Ref<List<string>> viewports)
+        {
+            yield return CadPrompt.ForKeyword("Specify viewport(s)", ViewportTargetOptions, "Current");
+            DxfViewport current = CadViewportLayerEditor.TargetViewport(c.Document);
+
+            if (c.Input.Is("Select"))
+            {
+                yield return CadPrompt.ForSelection();
+                var selected = new List<string>();
+
+                foreach (string handle in c.Input.Handles)
+                {
+                    if (c.Document.FindEntity(handle) is DxfViewport viewport && viewport.Number != 1)
+                    {
+                        selected.Add(viewport.Handle);
+                    }
+                }
+
+                viewports.Value = selected;
+            }
+            else if (c.Input.Is("All") || c.Input.Is("eXcept current"))
+            {
+                bool except = c.Input.Is("eXcept current");
+                var matched = new List<string>();
+
+                foreach (DxfViewport viewport in ViewportsOfLayout(c.Document.CurrentSpace))
+                {
+                    if (
+                        !except
+                        || current == null
+                        || !string.Equals(viewport.Handle, current.Handle, StringComparison.OrdinalIgnoreCase)
+                    )
+                    {
+                        matched.Add(viewport.Handle);
+                    }
+                }
+
+                viewports.Value = matched;
+            }
+            else if (current != null)
+            {
+                viewports.Value = new List<string> { current.Handle };
+            }
+            else
+            {
+                c.Write("There is no current viewport: enter one (MSPACE) or select one first.");
+            }
+        }
+
+        /// <summary>
+        /// VPLAYER Color value prompt: "New color [Truecolor/COlorbook] :" for ACI 1-255, standard color name, or Truecolor
+        /// "Red,Green,Blue:"; leaves <paramref name="color"/> null when Enter or COlorbook ends it.
+        /// </summary>
+        private static IEnumerable<CadPrompt> AskViewportLayerColor(CadCommandContext c, Ref<DxfColor> color)
+        {
+            while (true)
+            {
+                yield return CadPrompt
+                    .ForKeywordOrText("New color", new[] { "Truecolor", "COlorbook" }, null)
+                    .WithSpaceBeforeColon();
+
+                if (c.Input.IsNone)
+                {
+                    yield break;
+                }
+
+                if (c.Input.Is("COlorbook"))
+                {
+                    c.Write("Color books are not available here.");
+                    yield break;
+                }
+
+                if (c.Input.Is("Truecolor"))
+                {
+                    while (true)
+                    {
+                        yield return CadPrompt.ForString("Red,Green,Blue");
+
+                        if (!c.Input.IsNone && c.Input.Kind != CadInputKind.Text)
+                        {
+                            yield break;
+                        }
+
+                        if (c.Input.Kind == CadInputKind.Text)
+                        {
+                            string rgbText = c.Input.Text.Trim();
+
+                            if (CadPropertyEditor.ParseColor(rgbText, out DxfColor rgb) == null && rgb.IsByColor)
+                            {
+                                color.Value = rgb;
+                                yield break;
+                            }
+                        }
+
+                        c.Write("Invalid color.  Type three comma separated values from 0 to 255.");
+                    }
+                }
+
+                if (c.Input.Kind != CadInputKind.Text)
+                {
+                    yield break;
+                }
+
+                string typed = c.Input.Text.Trim();
+
+                if (
+                    string.Equals(typed, "ByLayer", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(typed, "ByBlock", StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    c.Write("Invalid color.");
+                    continue;
+                }
+
+                if (int.TryParse(typed, NumberStyles.Integer, CultureInfo.InvariantCulture, out int index))
+                {
+                    if (index < 1 || index > 255)
+                    {
+                        c.Write("Invalid color number.");
+                        continue;
+                    }
+
+                    color.Value = DxfColor.FromColorIndex(DxfColorMethod.ByAci, (short)index);
+                    yield break;
+                }
+
+                if (CadPropertyEditor.ParseColor(typed, out DxfColor named) == null && named.IsByAci)
+                {
+                    color.Value = named;
+                    yield break;
+                }
+
+                int prefixMatch = -1;
+
+                for (int i = 0; i < StandardColorNames.Length; i++)
+                {
+                    if (StandardColorNames[i].StartsWith(typed, StringComparison.OrdinalIgnoreCase))
+                    {
+                        prefixMatch = prefixMatch < 0 ? i + 1 : 0;
+                    }
+                }
+
+                if (prefixMatch > 0)
+                {
+                    color.Value = DxfColor.FromColorIndex(DxfColorMethod.ByAci, (short)prefixMatch);
+                    yield break;
+                }
+
+                c.Write("A color number or standard color name is required.");
+            }
+        }
+
+        /// <summary>
+        /// VPLAYER Ltype value prompt: "Enter loaded linetype name or [?] &lt;Continuous&gt;:", listing loaded linetypes on ?
+        /// and refusing ByLayer/ByBlock; leaves <paramref name="linetype"/> null when ? or an unloaded name returns to the main
+        /// prompt.
+        /// </summary>
+        private static IEnumerable<CadPrompt> AskViewportLayerLinetype(CadCommandContext c, Ref<string> linetype)
+        {
+            while (true)
+            {
+                yield return CadPrompt.ForString("Enter loaded linetype name or [?]", "Continuous");
+
+                if (!c.Input.IsNone && c.Input.Kind != CadInputKind.Text)
+                {
+                    yield break;
+                }
+
+                string typed = c.Input.IsNone ? "Continuous" : c.Input.Text.Trim().Trim('"');
+
+                if (typed.Length == 0)
+                {
+                    typed = "Continuous";
+                }
+
+                if (typed == "?")
+                {
+                    yield return CadPrompt.ForString("Enter linetype name(s) to list", "*");
+
+                    if (!c.Input.IsNone && c.Input.Kind != CadInputKind.Text)
+                    {
+                        yield break;
+                    }
+
+                    string pattern =
+                        c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0 ? c.Input.Text.Trim() : "*";
+                    var listed = new List<DxfLinetypeTableRecord>();
+
+                    foreach (DxfLinetypeTableRecord record in c.Database.LinetypeTable)
+                    {
+                        if (
+                            !string.Equals(record.Name, "ByLayer", StringComparison.OrdinalIgnoreCase)
+                            && !string.Equals(record.Name, "ByBlock", StringComparison.OrdinalIgnoreCase)
+                            && CadWildcard.IsMatch(record.Name, pattern, true)
+                        )
+                        {
+                            listed.Add(record);
+                        }
+                    }
+
+                    listed.Sort((a, b) => CompareListedNames(a.Name, b.Name));
+                    c.Write("Loaded linetypes:");
+                    c.Write(string.Empty);
+                    c.Write("      Name          Description");
+                    c.Write("---------------- ------------------");
+
+                    foreach (DxfLinetypeTableRecord record in listed)
+                    {
+                        c.Write(
+                            ("\"" + record.Name + "\"").PadRight(16) + " " + (record.AsciiDescription ?? string.Empty)
+                        );
+                    }
+
+                    yield break;
+                }
+
+                if (
+                    string.Equals(typed, "ByLayer", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(typed, "ByBlock", StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    c.Write("Invalid linetype name.");
+                    continue;
+                }
+
+                foreach (DxfLinetypeTableRecord record in c.Database.LinetypeTable)
+                {
+                    if (string.Equals(record.Name, typed, StringComparison.OrdinalIgnoreCase))
+                    {
+                        linetype.Value = record.Name;
+                        yield break;
+                    }
+                }
+
+                yield break;
+            }
+        }
+
+        /// <summary>
+        /// VPLAYER LWeight value prompt: "Enter lineweight (0.0mm - 2.11mm):", accepting Default, any standard width (with
+        /// optional mm suffix), or any non-negative number rounded to the nearest valid AutoCAD lineweight; Enter returns null.
+        /// </summary>
+        private static IEnumerable<CadPrompt> AskViewportLayerLineWeight(
+            CadCommandContext c,
+            Ref<DxfLineWeight?> weight
+        )
+        {
+            while (true)
+            {
+                yield return CadPrompt.ForString("Enter lineweight (0.0mm - 2.11mm)");
+
+                if (c.Input.IsNone || c.Input.Kind != CadInputKind.Text)
+                {
+                    yield break;
+                }
+
+                string typed = c.Input.Text.Trim();
+
+                if (typed.Length == 0)
+                {
+                    yield break;
+                }
+
+                if (
+                    string.Equals(typed, "ByLayer", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(typed, "ByBlock", StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    c.Write("Invalid weight.");
+                    continue;
+                }
+
+                if (
+                    CadPropertyEditor.ParseLineWeight(typed, out DxfLineWeight parsed) == null
+                    && parsed != DxfLineWeight.ByLayer
+                    && parsed != DxfLineWeight.ByBlock
+                    && parsed != DxfLineWeight.ByDIPs
+                )
+                {
+                    weight.Value = parsed;
+                    yield break;
+                }
+
+                string number = typed.EndsWith("mm", StringComparison.OrdinalIgnoreCase)
+                    ? typed.Substring(0, typed.Length - 2).Trim()
+                    : typed;
+
+                if (
+                    !double.TryParse(number, NumberStyles.Float, CultureInfo.InvariantCulture, out double millimetres)
+                    || double.IsNaN(millimetres)
+                    || double.IsInfinity(millimetres)
+                )
+                {
+                    c.Write("A weight in lineweight units is required.");
+                    continue;
+                }
+
+                if (millimetres < 0.0)
+                {
+                    c.Write("Invalid lweight number.");
+                    continue;
+                }
+
+                DxfLineWeight nearest = NearestLineWeight(millimetres);
+                c.Write(
+                    "Lineweight rounded to nearest valid value of "
+                        + ((int)nearest / 100.0).ToString("0.00", CultureInfo.InvariantCulture)
+                        + " mm"
+                );
+                weight.Value = nearest;
+                yield break;
+            }
+        }
+
+        /// <summary>The valid non-negative AutoCAD lineweight closest to <paramref name="millimetres"/>, smaller width winning a tie.</summary>
+        private static DxfLineWeight NearestLineWeight(double millimetres)
+        {
+            double hundredths = millimetres * 100.0;
+            DxfLineWeight best = DxfLineWeight.LineWeight000;
+            double bestGap = double.MaxValue;
+
+            foreach (DxfLineWeight candidate in (DxfLineWeight[])Enum.GetValues(typeof(DxfLineWeight)))
+            {
+                int value = (int)candidate;
+
+                if (value < 0)
+                {
+                    continue;
+                }
+
+                double gap = Math.Abs(value - hundredths);
+
+                if (gap < bestGap || (gap == bestGap && value < (int)best))
+                {
+                    bestGap = gap;
+                    best = candidate;
+                }
+            }
+
+            return best;
+        }
+
+        /// <summary>
+        /// VPLAYER TRansparency value prompt: "Enter transparency value (0-90):", reusing
+        /// <see cref="CadPropertyEditor.ParseTransparency"/>; Enter leaves <paramref name="transparency"/> null.
+        /// </summary>
+        private static IEnumerable<CadPrompt> AskViewportLayerTransparency(
+            CadCommandContext c,
+            Ref<DxfTransparency?> transparency
+        )
+        {
+            while (true)
+            {
+                yield return CadPrompt
+                    .ForInteger("Enter transparency value (0-90)")
+                    .Refusing("Requires an integer between 0 and 90.");
+
+                if (c.Input.IsNone || c.Input.Kind != CadInputKind.Number)
+                {
+                    yield break;
+                }
+
+                int percent = (int)c.Input.Number;
+
+                if (
+                    c.Input.Number >= 0
+                    && c.Input.Number <= 90
+                    && c.Input.Number == Math.Floor(c.Input.Number)
+                    && CadPropertyEditor.ParseTransparency(
+                        percent.ToString(CultureInfo.InvariantCulture),
+                        out DxfTransparency parsed
+                    ) == null
+                )
+                {
+                    transparency.Value = parsed;
+                    yield break;
+                }
+
+                c.Write("Requires an integer between 0 and 90.");
             }
         }
 
