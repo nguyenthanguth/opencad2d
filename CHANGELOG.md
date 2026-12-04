@@ -4,6 +4,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **NEW.** `CadPropertyEditor.Set` now accepts `"Transparency"` (`ByLayer`, `ByBlock`, or `0` to `90` per cent) for selected entities, applying it in one undo step without changing `CETRANSPARENCY` (and refusing locked layers and out-of-range values).
+
 - **FIXED.** Home › Properties › Transparency (`MainViewModel.CurrentTransparency`) now follows the selection: with objects selected it shows their shared transparency (blank when mixed, and custom values such as `35` listed in `CurrentTransparencyOptions`), and picking a value applies it to the selected objects in one undo step through `CadPropertyEditor.Set(..., "Transparency", ...)` without changing `CETRANSPARENCY` (refusing locked layers on the command line); with nothing selected it continues to read and set `CETRANSPARENCY`.
 
 - **FIXED.** The four annotation style boxes on Home › Annotation and Annotate (Text Style, Dimension Style, Multileader Style and Table Style: `CurrentTextStyle`, `CurrentDimStyle`, `CurrentMLeaderStyle` and `CurrentTableStyle`) now follow the selection: with objects of their kind selected (TEXT/MTEXT/ATTDEF, dimensions/leaders/tolerances, multileaders, or tables) each box shows their shared style (blank when mixed) and picking a style restyles only the selected objects of that kind in one undo step through `CadPropertyEditor.Set` while leaving other selected kinds and the drawing's current style untouched; with no objects of that kind selected each box falls back to reading and setting the drawing's current style.

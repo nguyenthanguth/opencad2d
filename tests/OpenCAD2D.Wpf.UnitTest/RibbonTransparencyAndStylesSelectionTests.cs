@@ -242,15 +242,16 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Equal("Notes", StyleOf(model, hAttdef));
             Assert.Equal("Notes", model.CurrentTextStyle);
 
-            // Mixed Text (Notes) + MText (Title): blank box, no ticked item, pick restyles both in one undo step.
+            // Mixed Text (Notes) + MText (Title) while $TEXTSTYLE is Standard: blank box, no ticked item, pick Notes
+            // restyles both in one undo step and leaves $TEXTSTYLE on Standard (different from the picked style).
             model.Document.Selection.Set(new[] { hText, hMText });
             Assert.Null(model.CurrentTextStyle);
             Assert.DoesNotContain(model.TextStyleItems, i => i.IsCurrent);
 
-            model.CurrentTextStyle = "Standard";
-            Assert.Equal("Standard", model.CurrentTextStyle);
-            Assert.Equal("Standard", StyleOf(model, hText));
-            Assert.Equal("Standard", StyleOf(model, hMText));
+            model.CurrentTextStyle = "Notes";
+            Assert.Equal("Notes", model.CurrentTextStyle);
+            Assert.Equal("Notes", StyleOf(model, hText));
+            Assert.Equal("Notes", StyleOf(model, hMText));
             Assert.Equal("Standard", CadTextStyleEditor.Current(model.Document.Database));
 
             Assert.True(model.Document.Undo());
@@ -354,6 +355,54 @@ namespace OpenCAD2D.Wpf.UnitTest
             // Escape keeps current dim style.
             model.Escape();
             Assert.Equal("Arch", model.CurrentDimStyle);
+        }
+
+        [Fact]
+        public void SearchContentDimStyle_WithDimensionsSelected_SetsCurrentDimStyle_AndLeavesSelectedDimensionsAlone()
+        {
+            var db = new DxfDatabase("AC1027");
+            db.DimStyleTable.Add(new DxfDimStyleTableRecord { Name = "Arch" });
+            db.Dimstyle = "Standard";
+
+            MainViewModel model = Opened(db, "search-content-dimstyle.dxf");
+
+            if (model.DynamicInput.IsOn)
+            {
+                model.RunKey("F12");
+            }
+
+            Run(model, "DLI", "0,0", "100,0", "50,20");
+            string hDim = model.Document.ModelSpace.Block.OfType<DxfRotatedDimension>().Single().Handle;
+            Assert.Equal("Standard", StyleOf(model, hDim));
+            Assert.Equal("Standard", CadDimStyleEditor.Current(model.Document.Database));
+
+            // Dimension on Standard is selected; Search Content "Dim Style" -> Arch sets $DIMSTYLE without restyling it.
+            model.Document.Selection.Set(new[] { hDim });
+            model.CommandText = "Arch";
+            model.ShowSuggestions();
+            CommandSuggestionViewModel arch = model.Suggestions.Single(r =>
+                r.ContentType == "Dim Style" && r.Name == "Arch"
+            );
+            Assert.True(model.RunSuggestion(arch));
+
+            Assert.Equal("Arch", CadDimStyleEditor.Current(model.Document.Database));
+            Assert.Equal("Standard", StyleOf(model, hDim));
+            Assert.Equal("Standard", model.CurrentDimStyle);
+
+            // Even when the selected dimension is already on Arch while $DIMSTYLE is Standard, Search Content still sets $DIMSTYLE.
+            Assert.True(CadDimStyleEditor.SetCurrent(model.Document, "Standard").Succeeded);
+            Assert.True(CadPropertyEditor.Set(model.Document, new[] { hDim }, "Dim style", "Arch").Succeeded);
+            model.Document.Selection.Set(new[] { hDim });
+            Assert.Equal("Arch", model.CurrentDimStyle);
+            Assert.Equal("Standard", CadDimStyleEditor.Current(model.Document.Database));
+
+            model.CommandText = "Arch";
+            model.ShowSuggestions();
+            arch = model.Suggestions.Single(r => r.ContentType == "Dim Style" && r.Name == "Arch");
+            Assert.True(model.RunSuggestion(arch));
+
+            Assert.Equal("Arch", CadDimStyleEditor.Current(model.Document.Database));
+            Assert.Equal("Arch", StyleOf(model, hDim));
         }
 
         [Fact]

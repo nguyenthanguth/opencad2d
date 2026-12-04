@@ -5249,13 +5249,13 @@ CadPropertyEditor.Set(document, new[] { handle }, "Radius", "12.5");     // Done
 ```
 
 The rows that can be set are Color (ByLayer, ByBlock, Red to White, an index 1 to 255, or `255,128,0`), Layer, Linetype,
-Linetype scale and Lineweight of every entity; the ends of a line; the centre, radius, diameter and circumference of a
+Linetype scale, Lineweight and Transparency (ByLayer, ByBlock, or 0 to 90 per cent) of every entity; the ends of a line; the centre, radius, diameter and circumference of a
 circle; the centre, radius and start and end angles of an arc; the contents, style, height, rotation, width factor, obliquing
 (degrees, -85 to 85) and position of a text. A line also reads Delta X, Y and Z, a circle its Area and an arc its Total angle and
 Area (between the arc and its chord: 28.5398 for radius 10 over 90 degrees), each read only. A value
 that cannot be taken, a row that cannot be set and an entity on a locked layer are refused with the reason: with Steel
-locked, setting the radius gives `Refused: The circle 105 is on a locked layer.` With nothing selected the first five rows set
-the drawing's current settings, which new entities take, and so does Transparency. Annotation scale is a list of the drawing's
+locked, setting the radius gives `Refused: The circle 105 is on a locked layer.` With nothing selected the first six rows set
+the drawing's current settings, which new entities take. Annotation scale is a list of the drawing's
 scales and sets CANNOSCALE as the status bar does, one undo step. UCS icon On and UCS icon at origin are Yes or No and set the icon
 as UCSICON does, one undo step through the same record (U restores the icon without undoing earlier edits), and read what the canvas draws, in a layout too. Plot style table, the View rows and
 Visual style are read only.
