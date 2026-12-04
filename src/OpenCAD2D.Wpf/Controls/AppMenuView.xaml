@@ -137,7 +137,7 @@
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
 
-                <!-- The left column: an item with ▸ shows its list at the right while the pointer rests on it; a click runs its first entry. -->
+                <!-- The left column: an item with ▸ shows its list at the right while the pointer rests on it; a click runs its first entry, except Drawing Utilities, which only opens its list. -->
                 <Border
                     Background="{StaticResource GhHeader}"
                     BorderBrush="{StaticResource GhBorder}"
