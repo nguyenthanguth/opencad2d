@@ -1377,8 +1377,15 @@ origins and `<select object>`), as AutoCAD 2021: `<select object>` (Enter at the
 segment of a light polyline (straight or arc, tied directly to the picked segment's ends), a circle (measuring its
 diameter along the chosen horizontal, vertical or rotated direction for DIMLINEAR, or through the pick point for
 DIMALIGNED, tied as Quadrant at each end's angle) or an arc (its chord ends), refusing any other object with
-`Object selected is not a line, arc or circle.` and asking `Select object to dimension:` again. Mtext and Text ask for
-the words, Angle turns them (`Specify angle of dimension text:`), and Rotated sets the line's angle (`Specify angle of
+`Object selected is not a line, arc or circle.` and asking `Select object to dimension:` again. Mtext and Text ask
+`Enter dimension text <measured>:` (in DIMLINEAR, DIMALIGNED, DIMRADIUS, DIMDIAMETER, DIMANGULAR, DIMARC, DIMORDINATE,
+DIMJOGGED and DIM, with Enter restoring the associative measurement): lengths follow the current dimension style's
+DIMLFAC (negative factors applying only in paper space), DIMLUNIT (6 as decimal), DIMDEC and DIMZIN (`<100.0000>` for a
+100-long DIMLINEAR at DIMLUNIT 2 DIMDEC 4, `<250>` at DIMLFAC 2.5 DIMDEC 2 DIMZIN 8, `<8'-4.00">` at DIMLUNIT 3 DIMDEC 2),
+and angles follow DIMAUNIT, DIMADEC (DIMDEC at -1) and DIMZIN (`<45>` at DIMAUNIT 0 DIMADEC 0, `<45d30'>` at DIMAUNIT 1
+DIMADEC 2, `<50.00g>` at DIMAUNIT 2 DIMADEC 2, `<0.785r>` at DIMAUNIT 3 DIMADEC 3), omitting DIMPOST, DIMDSEP, DIMRND,
+DIMALT and prefix/degree symbols as AutoCAD 2021 does (DIMEDIT New keeps `<<>>` before objects are selected, and QDIM
+has no Text option). Angle turns the words (`Specify angle of dimension text:`), and Rotated sets the line's angle (`Specify angle of
 dimension line <0>:`): 0,0 to 100,0 rotated 30 at (50, 40) measures 86.6025. Both unfixed DIMLINEAR (base angle 0) and
 Rotated (base angle R) pick between R and R + 90 degrees (mod 360) in the UCS frame turned by R: the line flips to
 R + 90 when the location lies outside (or on the edge of) the origins' span along R and strictly inside their span

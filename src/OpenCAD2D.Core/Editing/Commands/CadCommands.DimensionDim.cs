@@ -183,13 +183,14 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Mtext") || c.Input.Is("Text"))
                 {
-                    yield return CadPrompt.ForString("Enter dimension text", "<>").AllowingSpaces();
-
-                    if (c.Input.Kind == CadInputKind.Text)
-                    {
-                        text = c.Input.Text;
-                    }
-
+                    double measured =
+                        picked is DxfLine pickedLine ? (P2(pickedLine.EndPoint) - P2(pickedLine.StartPoint)).Length
+                        : picked is DxfCircle pickedCircle
+                            ? (diameter ? 2.0 * pickedCircle.Radius : pickedCircle.Radius)
+                        : diameter ? 2.0 * ((DxfArc)picked).Radius
+                        : ((DxfArc)picked).Radius;
+                    yield return DimTextPrompt(c, style, measured);
+                    ReadDimText(c, ref text);
                     continue;
                 }
 

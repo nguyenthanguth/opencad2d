@@ -120,13 +120,26 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Mtext") || c.Input.Is("Text"))
                 {
-                    yield return CadPrompt.ForString("Enter dimension text", "<>").AllowingSpaces();
+                    double shownSweep = sweep;
 
-                    if (c.Input.Kind == CadInputKind.Text)
+                    if (
+                        c.Session.Cursor.HasValue
+                        && (c.Session.Cursor.Value - center).Length > c.Session.Tolerance.EqualPoint
+                        && sweep < 2.0 * Math.PI
+                    )
                     {
-                        text = c.Input.Text;
+                        double toward = Turned(
+                            Math.Atan2(c.Session.Cursor.Value.Y - center.Y, c.Session.Cursor.Value.X - center.X) - start
+                        );
+
+                        if (toward > sweep)
+                        {
+                            shownSweep = 2.0 * Math.PI - sweep;
+                        }
                     }
 
+                    yield return DimTextPrompt(c, style, radius * shownSweep);
+                    ReadDimText(c, ref text);
                     continue;
                 }
 

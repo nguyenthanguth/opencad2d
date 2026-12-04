@@ -326,13 +326,18 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Mtext") || c.Input.Is("Text"))
                 {
-                    yield return CadPrompt.ForString("Enter dimension text", "<>").AllowingSpaces();
-
-                    if (c.Input.Kind == CadInputKind.Text)
-                    {
-                        text = c.Input.Text;
-                    }
-
+                    double measured = LinearPromptMeasurement(
+                        c,
+                        aligned,
+                        fromDim,
+                        p1,
+                        p2,
+                        fixedAngle,
+                        rotated,
+                        pickedCircle
+                    );
+                    yield return DimTextPrompt(c, style, measured);
+                    ReadDimText(c, ref text);
                     continue;
                 }
 
@@ -789,13 +794,8 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Text"))
                 {
-                    yield return CadPrompt.ForString("Enter dimension text", "<>").AllowingSpaces();
-
-                    if (c.Input.Kind == CadInputKind.Text)
-                    {
-                        text = c.Input.Text;
-                    }
-
+                    yield return DimTextPrompt(c, style, measured);
+                    ReadDimText(c, ref text);
                     continue;
                 }
 
@@ -1249,13 +1249,9 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Text") || c.Input.Is("Mtext"))
                 {
-                    yield return CadPrompt.ForString("Enter dimension text", "<>").AllowingSpaces();
-
-                    if (c.Input.Kind == CadInputKind.Text)
-                    {
-                        text = c.Input.Text;
-                    }
-
+                    double sweep = AngularPromptMeasurement(c, first, second, tiedArc, vertex, points);
+                    yield return DimTextPrompt(c, style, sweep, angular: true);
+                    ReadDimText(c, ref text);
                     continue;
                 }
 
@@ -1590,6 +1586,169 @@ namespace OpenCAD2D
             bool outsideU = includeEdge ? (u <= uMin || u >= uMax) : (u < uMin || u > uMax);
             bool insideV = v > vMin && v < vMax;
             return outsideU && insideV ? baseAngle + Math.PI / 2.0 : baseAngle;
+        }
+
+        /// <summary>
+        /// Prompts for a dimension's text override, offering the measured value formatted as AutoCAD 2021 offers it
+        /// (<c>Enter dimension text &lt;100.0000&gt;:</c>). Reuses <see cref="DxfDimFormat"/> with the style's
+        /// DIMLUNIT/DIMDEC/DIMZIN/DIMLFAC or DIMAUNIT/DIMADEC/DIMZIN (omitting DIMPOST, DIMDSEP, DIMRND, DIMALT, MTEXT
+        /// fraction stacking, and prefix or degree symbols, matching AutoCAD 2021).
+        /// </summary>
+        private static CadPrompt DimTextPrompt(
+            CadCommandContext c,
+            DxfDimStyleTableRecord style,
+            double measured,
+            bool angular = false
+        ) => CadPrompt.ForString("Enter dimension text", DimTextDefault(c, style, measured, angular)).AllowingSpaces();
+
+        /// <summary>
+        /// Reads the answer to <see cref="DimTextPrompt"/>: typed text becomes the override, while Enter restores the
+        /// associative measurement (empty override), matching AutoCAD 2021.
+        /// </summary>
+        private static void ReadDimText(CadCommandContext c, ref string text)
+        {
+            if (c.Input.Kind == CadInputKind.Text)
+            {
+                text = c.Input.Text;
+            }
+            else if (c.Input.IsNone)
+            {
+                text = null;
+            }
+        }
+
+        /// <summary>
+        /// Formats a dimension measurement for the <c>Enter dimension text &lt;...&gt;:</c> prompt default as
+        /// AutoCAD 2021 formats it, reusing the dimension's own formatter (<see cref="DxfDimFormat"/>): lengths by
+        /// DIMLFAC (<see cref="DxfDimFormat.ScaleLength"/>), DIMLUNIT (6 as decimal), DIMDEC and DIMZIN without
+        /// DIMPOST/DIMDSEP/DIMRND/DIMALT or MTEXT fraction stacking; angles by DIMAUNIT, DIMADEC (DIMDEC at -1) and
+        /// DIMZIN (with <c>d</c> in DMS and no degree sign in decimal degrees, matching AutoCAD 2021).
+        /// </summary>
+        private static string DimTextDefault(
+            CadCommandContext c,
+            DxfDimStyleTableRecord style,
+            double measured,
+            bool angular
+        )
+        {
+            int dimzin = style.Dimzin;
+
+            if (angular)
+            {
+                int mode = style.Dimaunit >= 0 && style.Dimaunit <= 3 ? style.Dimaunit : 0;
+                int places = Math.Max(0, Math.Min(8, style.Dimadec < 0 ? style.Dimdec : style.Dimadec));
+                int azin = ((dimzin & 4) != 0 ? 1 : 0) | ((dimzin & 8) != 0 ? 2 : 0);
+                string formatted = DxfDimFormat.Angle(Math.Abs(measured), mode, places, azin, '.');
+                return mode == 1 ? formatted.Replace("\u00B0", "d") : formatted.Replace("\u00B0", string.Empty);
+            }
+
+            double scaled = DxfDimFormat.ScaleLength(Math.Abs(measured), style.Dimlfac, !c.Space.IsModel);
+            int units = style.Dimlunit >= 1 && style.Dimlunit <= 5 ? style.Dimlunit : 2;
+            int decimals = Math.Max(0, Math.Min(8, style.Dimdec));
+            return DxfDimFormat.Length(scaled, units, decimals, dimzin, '.', 2, 1.0);
+        }
+
+        /// <summary>
+        /// The length offered at DIMLINEAR, DIMALIGNED or DIM's <c>Enter dimension text</c> prompt before placement.
+        /// </summary>
+        private static double LinearPromptMeasurement(
+            CadCommandContext c,
+            bool aligned,
+            bool fromDim,
+            GeoPoint2 p1,
+            GeoPoint2 p2,
+            double? fixedAngle,
+            bool rotated,
+            DxfCircle pickedCircle
+        )
+        {
+            if (pickedCircle != null)
+            {
+                return 2.0 * pickedCircle.Radius;
+            }
+
+            if (aligned || fromDim)
+            {
+                return (p2 - p1).Length;
+            }
+
+            CadUcs ucs = c.Session.Ucs;
+            GeoVector2 u = ucs.ToUcs(p2 - p1);
+            double zeroProjection = Math.Min(c.Session.Tolerance.EqualPoint, LinearZeroProjection);
+            double ucsAngle;
+
+            if (fixedAngle.HasValue && !rotated)
+            {
+                ucsAngle = fixedAngle.Value;
+            }
+            else if (c.Session.Cursor.HasValue)
+            {
+                ucsAngle = LinearAngle(
+                    ucs.ToUcs(p1),
+                    ucs.ToUcs(p2),
+                    ucs.ToUcs(c.Session.Cursor.Value),
+                    fixedAngle ?? 0.0,
+                    zeroProjection
+                );
+            }
+            else if (fixedAngle.HasValue)
+            {
+                ucsAngle = fixedAngle.Value;
+            }
+            else
+            {
+                ucsAngle = Math.Abs(u.X) <= zeroProjection ? Math.PI / 2.0 : 0.0;
+            }
+
+            return Math.Abs(u.X * Math.Cos(ucsAngle) + u.Y * Math.Sin(ucsAngle));
+        }
+
+        /// <summary>
+        /// The angle (in radians) offered at DIMANGULAR or DIM's <c>Enter dimension text</c> prompt before placement.
+        /// </summary>
+        private static double AngularPromptMeasurement(
+            CadCommandContext c,
+            DxfLine first,
+            DxfLine second,
+            DxfArc tiedArc,
+            GeoPoint2 vertex,
+            GeoPoint2[] points
+        )
+        {
+            if (c.Session.Cursor.HasValue && (c.Session.Cursor.Value - vertex).Length > c.Session.Tolerance.EqualPoint)
+            {
+                AngularSector(
+                    first,
+                    second,
+                    vertex,
+                    points,
+                    c.Session.Cursor.Value,
+                    new GeoVector2[2],
+                    new double[2],
+                    new double[2],
+                    out _,
+                    out double cursorSweep
+                );
+                return cursorSweep;
+            }
+
+            if (tiedArc != null)
+            {
+                return CadGrips.Sweep(tiedArc.StartAngle, tiedArc.EndAngle);
+            }
+
+            if (first != null)
+            {
+                GeoVector2 u1 = Along(first);
+                GeoVector2 u2 = Along(second);
+                double dot = Math.Abs(u1.X * u2.X + u1.Y * u2.Y);
+                return Math.Acos(Math.Max(0.0, Math.Min(1.0, dot)));
+            }
+
+            double a1 = Math.Atan2(points[0].Y - vertex.Y, points[0].X - vertex.X);
+            double a2 = Math.Atan2(points[1].Y - vertex.Y, points[1].X - vertex.X);
+            double sweep = CadGrips.Sweep(a1, a2);
+            return sweep > Math.PI ? 2.0 * Math.PI - sweep : sweep;
         }
 
         /// <summary>The words a dimension shows: the measurement as the style writes it, put in the place of a &lt;&gt; of text typed.</summary>

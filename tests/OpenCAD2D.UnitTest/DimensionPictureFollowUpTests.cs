@@ -338,7 +338,7 @@ namespace OpenCAD2D.UnitTest
         {
             CadCommandSession session = Metric(s => { });
             Run(session, "DLI", P(0, 0), P(100, 0), "M");
-            Assert.Equal("Enter dimension text <<>>:", session.PromptText);
+            Assert.Equal("Enter dimension text <100>:", session.PromptText);
             Run(session, "AB <>", P(50, -30));
             Assert.Equal("AB <>", Made(session).DimensionText);
 
