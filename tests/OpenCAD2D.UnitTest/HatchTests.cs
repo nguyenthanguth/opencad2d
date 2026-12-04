@@ -135,6 +135,11 @@ namespace OpenCAD2D.UnitTest
             Assert.Empty(index.Pick(15, 0, 1.0));
             Assert.Empty(index.Window(new DisplayBox(-5, -5, 35, 25)));
             Assert.Empty(index.Crossing(new DisplayBox(-5, -5, 35, 25)));
+            Assert.Equal(30.0, list.Bounds.MaxX, 9);
+            Assert.Equal(20.0, list.Bounds.MaxY, 9);
+            DisplayBox objectBox = CadZoom.ObjectsBox(document, document.ModelSpace, new[] { hatch.Handle });
+            Assert.Equal(30.0, objectBox.MaxX, 9);
+            Assert.Equal(20.0, objectBox.MaxY, 9);
         }
 
         [Fact]
@@ -292,6 +297,157 @@ namespace OpenCAD2D.UnitTest
             Assert.Empty(list.Items);
             Assert.Empty(index.Crossing(new DisplayBox(50, 50, 450, 350)));
             Assert.Empty(index.Crossing(new DisplayBox(1050, 50, 1450, 350)));
+        }
+
+        [Fact]
+        public void AZeroLineHatchCountsInZoomExtentsAndZoomObjectAsInAutoCAD()
+        {
+            var database = new DxfDatabase("AC1027");
+            database.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 10, 0)));
+            var hatch = new DxfHatch();
+            hatch.SetHatchPattern(DxfHatchPatternType.PreDefined, "ANGLE");
+            hatch.PatternScale = 100.0;
+            hatch.AppendLoop(
+                DxfHatchLoopTypes.External,
+                new[]
+                {
+                    new GeoPoint2(1100, 1100),
+                    new GeoPoint2(1200, 1100),
+                    new GeoPoint2(1200, 1200),
+                    new GeoPoint2(1100, 1200),
+                },
+                null
+            );
+            hatch.SetPatternDefinitions(
+                new[] { new DxfPatternDefinition(0.0, 0.0, 0.0, 0.0, 500.0, new[] { 400.0, -100.0 }) }
+            );
+            database.ModelSpace.AppendEntity(hatch);
+            CadDocument document = CadDocument.From(database);
+
+            DisplayList2 list = document.GetDisplay(document.ModelSpace);
+            PickIndex index = document.GetPickIndex(document.ModelSpace);
+
+            // Only the line is drawn and pickable; the zero-line hatch adds no display item.
+            Assert.Single(list.Items);
+            Assert.Empty(index.Crossing(new DisplayBox(1050, 1050, 1250, 1250)));
+
+            // ZOOM Extents and ZOOM Object still include the undrawn hatch's boundary box, as AutoCAD 2021 does.
+            DisplayBox extents = CadZoom.Extents(document, document.ModelSpace);
+            Assert.Equal(0.0, extents.MinX, 9);
+            Assert.Equal(0.0, extents.MinY, 9);
+            Assert.Equal(1200.0, extents.MaxX, 9);
+            Assert.Equal(1200.0, extents.MaxY, 9);
+
+            DisplayBox objectBox = CadZoom.ObjectsBox(document, document.ModelSpace, new[] { hatch.Handle });
+            Assert.Equal(1100.0, objectBox.MinX, 9);
+            Assert.Equal(1100.0, objectBox.MinY, 9);
+            Assert.Equal(1200.0, objectBox.MaxX, 9);
+            Assert.Equal(1200.0, objectBox.MaxY, 9);
+
+            // Erasing the hatch and patching shrinks extents back to the line alone.
+            new CadEditor(new CadCommandSession(document)).Erase(new[] { hatch });
+            DisplayBox afterErase = CadZoom.Extents(document, document.ModelSpace);
+            Assert.Equal(10.0, afterErase.MaxX, 9);
+            Assert.Equal(10.0, afterErase.MaxY, 9);
+        }
+
+        [Fact]
+        public void AnEdgeLoopHatchKeepsItsFullSixteenPointRingAsOnMain()
+        {
+            static DxfHatchLoop FourEdgeSquare() =>
+                new DxfHatchLoop(
+                    DxfHatchLoopTypes.External,
+                    new object[]
+                    {
+                        new GeoLine3(new GeoPoint3(0, 0, 0), new GeoPoint3(30, 0, 0)),
+                        new GeoLine3(new GeoPoint3(30, 0, 0), new GeoPoint3(30, 20, 0)),
+                        new GeoLine3(new GeoPoint3(30, 20, 0), new GeoPoint3(0, 20, 0)),
+                        new GeoLine3(new GeoPoint3(0, 20, 0), new GeoPoint3(0, 0, 0)),
+                    }
+                );
+
+            double[] expectedRing = { 0, 0, 30, 0, 30, 0, 30, 20, 30, 20, 0, 20, 0, 20, 0, 0 };
+
+            var solidDb = new DxfDatabase("AC1018");
+            var solidHatch = new DxfHatch();
+            solidHatch.SetHatchPattern(DxfHatchPatternType.PreDefined, "SOLID");
+            solidHatch.AppendLoop(FourEdgeSquare());
+            solidDb.ModelSpace.AppendEntity(solidHatch);
+            CadDocument solidDoc = CadDocument.From(solidDb);
+            DisplayFill2 fill = Assert.IsType<DisplayFill2>(
+                Assert.Single(solidDoc.GetDisplay(solidDoc.ModelSpace).Items)
+            );
+            Assert.Equal(expectedRing, Assert.Single(fill.Rings));
+
+            var patternDb = new DxfDatabase("AC1018");
+            var patternHatch = new DxfHatch();
+            patternHatch.SetHatchPattern(DxfHatchPatternType.UserDefined, "_USER");
+            patternHatch.PatternAngle = Math.PI / 4.0;
+            patternHatch.PatternSpace = 3.175;
+            patternHatch.AppendLoop(FourEdgeSquare());
+            patternDb.ModelSpace.AppendEntity(patternHatch);
+            CadDocument patternDoc = CadDocument.From(patternDb);
+            DisplaySegments2 segments = Assert.IsType<DisplaySegments2>(
+                Assert.Single(patternDoc.GetDisplay(patternDoc.ModelSpace).Items)
+            );
+            Assert.Equal(expectedRing, Assert.Single(segments.Rings));
+            Assert.Equal(11, segments.Count);
+        }
+
+        [Fact]
+        public void AHatchOverTheLineLimitWithFillmodeZeroDrawsNothingAndCannotBePicked()
+        {
+            var database = new DxfDatabase("AC1027");
+            database.Fillmode = false;
+            var hatch = new DxfHatch();
+            hatch.SetHatchPattern(DxfHatchPatternType.UserDefined, "_USER");
+            hatch.PatternAngle = Math.PI / 4.0;
+            hatch.PatternSpace = 0.00001;
+            hatch.AppendLoop(DxfHatchLoopTypes.External, Square, null);
+            database.ModelSpace.AppendEntity(hatch);
+            CadDocument document = CadDocument.From(database);
+
+            DisplayList2 list = document.GetDisplay(document.ModelSpace);
+            PickIndex index = document.GetPickIndex(document.ModelSpace);
+
+            Assert.Empty(list.Items);
+            Assert.Empty(index.Crossing(new DisplayBox(-1, -1, 31, 21)));
+            Assert.Equal(30.0, list.Bounds.MaxX, 9);
+            Assert.Equal(20.0, list.Bounds.MaxY, 9);
+        }
+
+        [Theory]
+        [InlineData(0.0, false)]
+        [InlineData(50.0, true)]
+        public void AZeroSpacingOrZeroPeriodPatternDrawsNothingAsInAutoCAD(double offsetY, bool zeroPeriodDashes)
+        {
+            var database = new DxfDatabase("AC1027");
+            var hatch = new DxfHatch();
+            hatch.SetHatchPattern(DxfHatchPatternType.PreDefined, "ANSI31");
+            hatch.AppendLoop(DxfHatchLoopTypes.External, Square, null);
+            hatch.SetPatternDefinitions(
+                new[]
+                {
+                    new DxfPatternDefinition(
+                        0.0,
+                        0.0,
+                        0.0,
+                        0.0,
+                        offsetY,
+                        zeroPeriodDashes ? new[] { 0.0, 0.0 } : Array.Empty<double>()
+                    ),
+                }
+            );
+            database.ModelSpace.AppendEntity(hatch);
+            CadDocument document = CadDocument.From(database);
+
+            DisplayList2 list = document.GetDisplay(document.ModelSpace);
+            PickIndex index = document.GetPickIndex(document.ModelSpace);
+
+            Assert.Empty(list.Items);
+            Assert.Empty(index.Crossing(new DisplayBox(-1, -1, 31, 21)));
+            Assert.Equal(30.0, list.Bounds.MaxX, 9);
+            Assert.Equal(20.0, list.Bounds.MaxY, 9);
         }
     }
 }

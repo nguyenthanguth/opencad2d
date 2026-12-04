@@ -33,6 +33,8 @@ namespace OpenCAD2D
                 {
                     box = box.Union(index.List.Items[i].Bounds);
                 }
+
+                box = box.Union(index.List.HiddenBoundsOf(handle));
             }
 
             return box;
