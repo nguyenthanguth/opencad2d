@@ -499,7 +499,7 @@ namespace OpenCAD2D
                 else
                 {
                     byte[] bytes = DwgWriter.ToDwg(
-                        template.ToText(),
+                        template,
                         DwgWriter.DefaultVersion,
                         out IDictionary<string, int> left,
                         null,
