@@ -85,12 +85,12 @@ namespace OpenCAD2D
                 return only ?? 3;
             }
 
-            var shift = new GeoVector2(dimension.DimBlockPosition.X, dimension.DimBlockPosition.Y);
+            GeoTransform3 placing = dimension.PicturePlacing(picture);
             List<BreakableLine> found = BreakableLinesOf(
                 dimension,
                 picture.OfType<DxfLine>().Where(Drawn).ToList(),
                 picture.OfType<DxfArc>().Where(Drawn).ToList(),
-                shift
+                placing
             );
 
             if (found.Count == 0)
@@ -132,7 +132,7 @@ namespace OpenCAD2D
             }
             else
             {
-                BreakStraight(picture, chosen, shift, first, second);
+                BreakStraight(picture, chosen, placing, first, second);
             }
 
             return chosen.Index;
@@ -146,7 +146,7 @@ namespace OpenCAD2D
             DxfDimension dimension,
             List<DxfLine> lines,
             List<DxfArc> arcs,
-            GeoVector2 shift
+            GeoTransform3 placing
         )
         {
             var found = new List<BreakableLine>();
@@ -205,13 +205,13 @@ namespace OpenCAD2D
                 }
                 case DxfPoint3AngularDimension _:
                 case DxfLineAngularDimension2 _:
-                    AddAngularLines(dimension, found, arcs, shift, tolerance);
+                    AddAngularLines(dimension, found, arcs, placing, tolerance);
                     break;
                 case DxfOrdinateDimension ordinate:
-                    AddOrdinateLines(P2(ordinate.DefiningPoint), lines, found, shift, tolerance);
+                    AddOrdinateLines(P2(ordinate.DefiningPoint), lines, found, placing, tolerance);
                     break;
                 case DxfArcDimension arcLength:
-                    AddArcLengthLines(arcLength, found, arcs, shift, tolerance);
+                    AddArcLengthLines(arcLength, found, arcs, placing, tolerance);
                     break;
                 default:
                     return found;
@@ -225,8 +225,8 @@ namespace OpenCAD2D
 
             foreach (DxfLine line in lines)
             {
-                GeoPoint2 a = P2(line.StartPoint) + shift;
-                GeoPoint2 b = P2(line.EndPoint) + shift;
+                GeoPoint2 a = P2(placing.Transform(line.StartPoint));
+                GeoPoint2 b = P2(placing.Transform(line.EndPoint));
 
                 // The centre mark of a radius or a diameter is no line of it, though it may lie along it.
                 if (
@@ -269,7 +269,7 @@ namespace OpenCAD2D
                 {
                     foreach (GeoPoint3 end in new[] { line.StartPoint, line.EndPoint })
                     {
-                        double at = Dot(P2(end) + shift - candidate.Origin, candidate.Way);
+                        double at = Dot(P2(placing.Transform(end)) - candidate.Origin, candidate.Way);
                         candidate.From = Math.Min(candidate.From, at);
                         candidate.To = Math.Max(candidate.To, at);
                     }
@@ -299,7 +299,7 @@ namespace OpenCAD2D
             DxfDimension dimension,
             List<BreakableLine> found,
             List<DxfArc> arcs,
-            GeoVector2 shift,
+            GeoTransform3 placing,
             double tolerance
         )
         {
@@ -359,17 +359,17 @@ namespace OpenCAD2D
                 To = double.MinValue,
             };
 
-            TakeArcs(arc, arcs, shift, tolerance);
+            TakeArcs(arc, arcs, placing, tolerance);
             found.Add(arc);
         }
 
         /// <summary>Gathers into the arc of a dimension the pieces of the picture that lie on it (the same centre and radius), and where they run from and to.</summary>
-        private static void TakeArcs(BreakableLine arc, List<DxfArc> arcs, GeoVector2 shift, double tolerance)
+        private static void TakeArcs(BreakableLine arc, List<DxfArc> arcs, GeoTransform3 placing, double tolerance)
         {
             foreach (DxfArc part in arcs)
             {
                 if (
-                    ((P2(part.Center) + shift) - arc.Origin).Length > tolerance
+                    (P2(placing.Transform(part.Center)) - arc.Origin).Length > tolerance
                     || Math.Abs(part.Radius - arc.Radius) > tolerance
                 )
                 {
@@ -393,7 +393,7 @@ namespace OpenCAD2D
             GeoPoint2 feature,
             List<DxfLine> lines,
             List<BreakableLine> found,
-            GeoVector2 shift,
+            GeoTransform3 placing,
             double tolerance
         )
         {
@@ -402,8 +402,8 @@ namespace OpenCAD2D
 
             foreach (DxfLine line in lines)
             {
-                GeoPoint2 a = P2(line.StartPoint) + shift;
-                GeoPoint2 b = P2(line.EndPoint) + shift;
+                GeoPoint2 a = P2(placing.Transform(line.StartPoint));
+                GeoPoint2 b = P2(placing.Transform(line.EndPoint));
                 double length = (b - a).Length;
 
                 if (length <= tolerance)
@@ -446,7 +446,7 @@ namespace OpenCAD2D
             DxfArcDimension dimension,
             List<BreakableLine> found,
             List<DxfArc> arcs,
-            GeoVector2 shift,
+            GeoTransform3 placing,
             double tolerance
         )
         {
@@ -498,7 +498,7 @@ namespace OpenCAD2D
                 From = double.MaxValue,
                 To = double.MinValue,
             };
-            TakeArcs(arc, arcs, shift, tolerance);
+            TakeArcs(arc, arcs, placing, tolerance);
             found.Add(arc);
         }
 
@@ -536,7 +536,7 @@ namespace OpenCAD2D
         private static void BreakStraight(
             DxfBlockTableRecord picture,
             BreakableLine line,
-            GeoVector2 shift,
+            GeoTransform3 placing,
             GeoPoint2 first,
             GeoPoint2 second
         )
@@ -556,8 +556,8 @@ namespace OpenCAD2D
 
             foreach (DxfLine part in line.Lines)
             {
-                double a = Dot(P2(part.StartPoint) + shift - line.Origin, line.Way);
-                double b = Dot(P2(part.EndPoint) + shift - line.Origin, line.Way);
+                double a = Dot(P2(placing.Transform(part.StartPoint)) - line.Origin, line.Way);
+                double b = Dot(P2(placing.Transform(part.EndPoint)) - line.Origin, line.Way);
 
                 if (hi < Math.Min(a, b) - 1E-9 || lo > Math.Max(a, b) + 1E-9)
                 {

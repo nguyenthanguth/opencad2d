@@ -541,16 +541,35 @@ namespace OpenCAD2D
         }
 
         /// <summary>Gives a dimension a picture block of its own where another dimension draws with the same one, as a copy does.</summary>
-        internal static void OwnPicture(DxfDatabase database, DxfDimension dimension)
+        internal static void OwnPicture(
+            DxfDatabase database,
+            DxfDimension dimension,
+            HashSet<string> sharedPictures = null
+        )
         {
             DxfBlockTableRecord picture = dimension.DimBlock;
 
-            if (picture != null && picture.IsAnonymous && CadPropertyEditor.SharesPicture(database, dimension, picture))
+            if (picture != null && picture.IsAnonymous && IsSharedPicture(database, dimension, picture, sharedPictures))
             {
-                var own = new DxfBlockTableRecord { Name = "*D" };
-                database.BlockTable.Add(own);
-                dimension.DimBlock = own;
+                GiveNewPicture(database, dimension);
             }
+        }
+
+        private static bool IsSharedPicture(
+            DxfDatabase database,
+            DxfDimension dimension,
+            DxfBlockTableRecord picture,
+            HashSet<string> sharedPictures
+        ) =>
+            sharedPictures != null
+                ? sharedPictures.Contains(picture.Name)
+                : CadPropertyEditor.SharesPicture(database, dimension, picture);
+
+        private static void GiveNewPicture(DxfDatabase database, DxfDimension dimension)
+        {
+            var own = new DxfBlockTableRecord { Name = "*D" };
+            database.BlockTable.Add(own);
+            dimension.DimBlock = own;
         }
 
         /// <summary>
@@ -1238,7 +1257,7 @@ namespace OpenCAD2D
                 return crossed;
             }
 
-            GeoVector2 shift = new GeoVector2(dimension.DimBlockPosition.X, dimension.DimBlockPosition.Y);
+            GeoTransform3 placing = dimension.PicturePlacing(picture);
             var lines = picture
                 .OfType<DxfLine>()
                 .Where(l => !l.IsErased && !string.Equals(l.Layer, "Defpoints", StringComparison.OrdinalIgnoreCase))
@@ -1253,7 +1272,11 @@ namespace OpenCAD2D
 
                 foreach (DxfLine line in lines)
                 {
-                    double distance = SegmentDistance(P2(line.StartPoint) + shift, P2(line.EndPoint) + shift, middle);
+                    double distance = SegmentDistance(
+                        P2(placing.Transform(line.StartPoint)),
+                        P2(placing.Transform(line.EndPoint)),
+                        middle
+                    );
 
                     if (distance < best)
                     {
@@ -1264,8 +1287,8 @@ namespace OpenCAD2D
 
                 if (nearest != null)
                 {
-                    GeoPoint2 a = P2(nearest.StartPoint) + shift;
-                    GeoPoint2 b = P2(nearest.EndPoint) + shift;
+                    GeoPoint2 a = P2(placing.Transform(nearest.StartPoint));
+                    GeoPoint2 b = P2(placing.Transform(nearest.EndPoint));
                     GeoVector2 way = (b - a) / (b - a).Length;
                     double t1 = (manual[0] - a).X * way.X + (manual[0] - a).Y * way.Y;
                     double t2 = (manual[1] - a).X * way.X + (manual[1] - a).Y * way.Y;
@@ -1286,8 +1309,8 @@ namespace OpenCAD2D
 
             foreach (DxfLine line in lines)
             {
-                GeoPoint2 a = P2(line.StartPoint) + shift;
-                GeoPoint2 b = P2(line.EndPoint) + shift;
+                GeoPoint2 a = P2(placing.Transform(line.StartPoint));
+                GeoPoint2 b = P2(placing.Transform(line.EndPoint));
                 var gaps = new List<KeyValuePair<double, double>>();
 
                 foreach (KeyValuePair<DxfEntity, DxfEntity> shape in shapes)
@@ -1343,7 +1366,7 @@ namespace OpenCAD2D
                     .ToList()
             )
             {
-                GeoPoint2 centre = P2(arc.Center) + shift;
+                GeoPoint2 centre = P2(placing.Transform(arc.Center));
                 double sweep = CadGrips.Sweep(arc.StartAngle, arc.EndAngle);
                 double half = size / 2.0 / arc.Radius;
                 var gaps = new List<KeyValuePair<double, double>>();
@@ -1470,9 +1493,16 @@ namespace OpenCAD2D
             if (entity is DxfDimension other)
             {
                 // Another dimension breaks at the lines and arcs of its picture, put where it stands.
-                GeoTransform3 standing = GeoTransform3.Translation(other.DimBlockPosition.ToVector());
+                DxfBlockTableRecord picture = other.DimBlock;
 
-                foreach (DxfEntity inner in other.DimBlock ?? Enumerable.Empty<DxfEntity>())
+                if (picture == null)
+                {
+                    return;
+                }
+
+                GeoTransform3 standing = other.PicturePlacing(picture);
+
+                foreach (DxfEntity inner in picture)
                 {
                     if (
                         (inner is DxfLine || inner is DxfArc)

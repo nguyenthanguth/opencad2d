@@ -147,7 +147,8 @@ namespace OpenCAD2D
             }
 
             GeoVector2 along = (q2 - q1) / length;
-            List<DxfEntity> picture = dimension.DimBlock?.ToList() ?? new List<DxfEntity>();
+            DxfBlockTableRecord block = dimension.DimBlock;
+            List<DxfEntity> picture = block?.ToList() ?? new List<DxfEntity>();
             DxfMText words = picture.OfType<DxfMText>().FirstOrDefault();
 
             if (words == null)
@@ -157,8 +158,7 @@ namespace OpenCAD2D
 
             DxfDimStyleTableRecord data = dimension.GetDimstyleData();
             double height = data.Dimtxt * (data.Dimscale > 0.0 ? data.Dimscale : 1.0);
-            GeoVector2 shift = new GeoVector2(dimension.DimBlockPosition.X, dimension.DimBlockPosition.Y);
-            GeoPoint2 middle = P2(words.Location) + shift;
+            GeoPoint2 middle = P2(dimension.PicturePlacing(block).Transform(words.Location));
             double t = (middle - q1).X * along.X + (middle - q1).Y * along.Y;
             double near = Math.Abs(t) - WordsWidth(data, words.Contents, height, out _) / 2.0;
 

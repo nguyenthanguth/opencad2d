@@ -868,6 +868,45 @@ namespace OpenCAD2D
         /// </summary>
         internal static bool SharesPicture(DxfDatabase db, DxfDimension dimension, DxfBlockTableRecord picture)
         {
+            foreach (DxfDimension other in ActiveDimensions(db))
+            {
+                if (
+                    !ReferenceEquals(other, dimension)
+                    && other.DimBlock != null
+                    && string.Equals(other.DimBlock.Name, picture.Name, StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Names of picture blocks referenced by more than one active dimension across model space, layouts and block
+        /// definitions, gathered in a single pass for batch operations such as EXPLODE.
+        /// </summary>
+        internal static HashSet<string> SharedPictures(DxfDatabase db)
+        {
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var shared = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (DxfDimension dimension in ActiveDimensions(db))
+            {
+                DxfBlockTableRecord block = dimension.DimBlock;
+
+                if (block != null && !string.IsNullOrEmpty(block.Name) && !seen.Add(block.Name))
+                {
+                    shared.Add(block.Name);
+                }
+            }
+
+            return shared;
+        }
+
+        private static IEnumerable<DxfDimension> ActiveDimensions(DxfDatabase db)
+        {
             foreach (DxfBlockTableRecord owner in db.BlockTable)
             {
                 // The pictures of dimensions and tables (*D, *T) hold lines and words, never a dimension: passed over, so that the walk
@@ -885,20 +924,12 @@ namespace OpenCAD2D
 
                 foreach (DxfEntity entity in owner)
                 {
-                    if (
-                        !entity.IsErased
-                        && entity is DxfDimension other
-                        && !ReferenceEquals(other, dimension)
-                        && other.DimBlock != null
-                        && string.Equals(other.DimBlock.Name, picture.Name, StringComparison.OrdinalIgnoreCase)
-                    )
+                    if (!entity.IsErased && entity is DxfDimension dimension)
                     {
-                        return true;
+                        yield return dimension;
                     }
                 }
             }
-
-            return false;
         }
 
         private static void Shift(DxfEntity entity, double dx, double dy, double dz) =>

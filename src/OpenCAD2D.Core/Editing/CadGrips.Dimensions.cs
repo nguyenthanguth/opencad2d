@@ -93,8 +93,8 @@ namespace OpenCAD2D
                 return P2(dimension.TextPosition);
             }
 
-            GeoPoint3 inserted = dimension.DimBlockPosition;
-            return new GeoPoint2(words.Location.X + inserted.X, words.Location.Y + inserted.Y);
+            GeoPoint3 placed = dimension.PicturePlacing(dimension.DimBlock).Transform(words.Location);
+            return new GeoPoint2(placed.X, placed.Y);
         }
 
         /// <summary>A linear or aligned dimension's points: its extension line origins, the point of its line, the line's direction and the slant of its extension lines.</summary>
