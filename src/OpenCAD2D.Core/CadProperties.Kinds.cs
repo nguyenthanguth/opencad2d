@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
@@ -9,8 +10,9 @@ using GeometryHelper.Geometry;
 namespace OpenCAD2D
 {
     /// <summary>
-    /// The rows of a point, a spline, an xline, a ray, a 2D solid, a wipeout, a leader and a table, and the rows an attribute
-    /// definition has beside a text's, as AutoCAD 2021's palette heads them.
+    /// The rows of a point, a spline, an xline, a ray, a 2D solid, a 3D face, a 2D or 3D polyline, a wipeout, a raster image,
+    /// a PDF underlay, a leader and a table, and the rows an attribute definition has beside a text's, as AutoCAD 2021's palette
+    /// heads them.
     /// </summary>
     public static partial class CadProperties
     {
@@ -32,6 +34,49 @@ namespace OpenCAD2D
             yield return Shown(name + " X", () => Length(point().X), isReadOnly);
             yield return Shown(name + " Y", () => Length(point().Y), isReadOnly);
             yield return Shown(name + " Z", () => Length(point().Z), isReadOnly);
+        }
+
+        /// <summary>The zero-based index of a one-based vertex number clamped to a vertex count.</summary>
+        internal static int VertexIndex(int vertex, int count) => Math.Max(0, Math.Min(vertex, count) - 1);
+
+        /// <summary>The Current vertex row followed by Vertex X, Y and Z.</summary>
+        private static List<CadPropertyRow> VertexRows(int at, Func<GeoPoint3> point)
+        {
+            var rows = new List<CadPropertyRow>
+            {
+                Shown("Current vertex", () => (at + 1).ToString(CultureInfo.InvariantCulture)),
+            };
+            rows.AddRange(Coordinates("Vertex", point, false));
+            return rows;
+        }
+
+        /// <summary>The editable frame vertices of a 2D polyline (all vertices for a simple one; the control/frame vertices for a fitted one).</summary>
+        internal static List<DxfVertex2d> VerticesOf(DxfPolyline2d polyline)
+        {
+            var frame = polyline
+                .Where(v =>
+                    v.VertexType == DxfVertex2dType.SimpleVertex || v.VertexType == DxfVertex2dType.SplineControlVertex
+                )
+                .ToList();
+            return frame.Count > 0 ? frame : polyline.ToList();
+        }
+
+        /// <summary>The editable frame vertices of a 3D polyline (all vertices for a simple one; the control vertices for a spline-fitted one).</summary>
+        internal static List<DxfPolylineVertex3d> VerticesOf(DxfPolyline3d polyline)
+        {
+            var frame = polyline
+                .Where(v =>
+                    v.VertexType == DxfVertex3dType.SimpleVertex || v.VertexType == DxfVertex3dType.ControlVertex
+                )
+                .ToList();
+            return frame.Count > 0 ? frame : polyline.ToList();
+        }
+
+        /// <summary>The lower-left insertion point (group 10) of a raster image.</summary>
+        internal static GeoPoint3 ImageOrigin(DxfRasterImage image)
+        {
+            image.GetOrientation(out GeoPoint3 origin, out _, out _);
+            return origin;
         }
 
         /// <summary>The groups of the kinds of this file; none for a kind it does not hold.</summary>
@@ -77,13 +122,83 @@ namespace OpenCAD2D
                     break;
                 case DxfSolid solid:
                 {
-                    int at = Math.Max(0, Math.Min(f.Vertex, 4) - 1);
-                    var rows = new List<CadPropertyRow>
-                    {
-                        Shown("Current vertex", () => (at + 1).ToString(CultureInfo.InvariantCulture)),
-                    };
-                    rows.AddRange(Coordinates("Vertex", () => solid.GetPointAt((short)at), false));
+                    int at = VertexIndex(f.Vertex, 4);
+                    yield return new CadPropertyGroup("Geometry", VertexRows(at, () => solid.GetPointAt((short)at)));
+                    break;
+                }
+
+                case DxfFace face:
+                {
+                    int at = VertexIndex(f.Vertex, 4);
+                    yield return new CadPropertyGroup("Geometry", VertexRows(at, () => face.GetVertexAt((short)at)));
+                    yield return new CadPropertyGroup(
+                        "Misc",
+                        new List<CadPropertyRow>
+                        {
+                            Chosen("Edge 1", () => EdgeVisibilityText(face.IsEdgeVisibleAt(0)), EdgeVisibilityChoices),
+                            Chosen("Edge 2", () => EdgeVisibilityText(face.IsEdgeVisibleAt(1)), EdgeVisibilityChoices),
+                            Chosen("Edge 3", () => EdgeVisibilityText(face.IsEdgeVisibleAt(2)), EdgeVisibilityChoices),
+                            Chosen("Edge 4", () => EdgeVisibilityText(face.IsEdgeVisibleAt(3)), EdgeVisibilityChoices),
+                        }
+                    );
+                    break;
+                }
+
+                case DxfPolyline2d poly2d:
+                {
+                    List<DxfVertex2d> vertices = Read(() => VerticesOf(poly2d), new List<DxfVertex2d>());
+                    int at = VertexIndex(f.Vertex, vertices.Count);
+                    yield return new CadPropertyGroup(
+                        "Geometry",
+                        new List<CadPropertyRow>
+                        {
+                            Shown("Current vertex", () => (at + 1).ToString(CultureInfo.InvariantCulture)),
+                            Shown("Vertex X", () => Length(vertices[at].Position.X)),
+                            Shown("Vertex Y", () => Length(vertices[at].Position.Y)),
+                            Shown("Start segment width", () => Length(vertices[at].StartWidth)),
+                            Shown("End segment width", () => Length(vertices[at].EndWidth)),
+                            Shown("Global width", () => Length(poly2d.ConstantWidth)),
+                            Shown("Elevation", () => Length(poly2d.Elevation)),
+                            Shown("Vertices", () => vertices.Count.ToString(CultureInfo.InvariantCulture), true),
+                            Shown("Length", () => Length(poly2d.Length), true),
+                            Shown("Area", () => Length(poly2d.Area), true),
+                        }
+                    );
+                    yield return new CadPropertyGroup(
+                        "Misc",
+                        new List<CadPropertyRow>
+                        {
+                            Chosen("Closed", () => YesNo(poly2d.Closed), YesNoChoices),
+                            Chosen("Fit/Smooth", () => Poly2dFitText(poly2d.PolyType), Poly2dFitChoices),
+                            Chosen(
+                                "Linetype generation",
+                                () => poly2d.LinetypeGenerationOn ? "Enabled" : "Disabled",
+                                EnabledChoices
+                            ),
+                        }
+                    );
+                    break;
+                }
+
+                case DxfPolyline3d poly3d:
+                {
+                    List<DxfPolylineVertex3d> vertices = Read(
+                        () => VerticesOf(poly3d),
+                        new List<DxfPolylineVertex3d>()
+                    );
+                    int at = VertexIndex(f.Vertex, vertices.Count);
+                    List<CadPropertyRow> rows = VertexRows(at, () => vertices[at].Position);
+                    rows.Add(Shown("Vertices", () => vertices.Count.ToString(CultureInfo.InvariantCulture), true));
+                    rows.Add(Shown("Length", () => Length(poly3d.Length), true));
                     yield return new CadPropertyGroup("Geometry", rows);
+                    yield return new CadPropertyGroup(
+                        "Misc",
+                        new List<CadPropertyRow>
+                        {
+                            Chosen("Closed", () => YesNo(poly3d.Closed), YesNoChoices),
+                            Chosen("Fit/Smooth", () => Poly3dFitText(poly3d.PolyType), Poly3dFitChoices),
+                        }
+                    );
                     break;
                 }
 
@@ -108,6 +223,73 @@ namespace OpenCAD2D
                         }
                     );
                     break;
+                case DxfRasterImage image:
+                {
+                    yield return new CadPropertyGroup(
+                        "Image Adjust",
+                        new List<CadPropertyRow>
+                        {
+                            Shown("Brightness", () => image.Brightness.ToString(CultureInfo.InvariantCulture)),
+                            Shown("Contrast", () => image.Contrast.ToString(CultureInfo.InvariantCulture)),
+                            Shown("Fade", () => image.Fade.ToString(CultureInfo.InvariantCulture)),
+                        }
+                    );
+                    var geometry = Coordinates("Position", () => ImageOrigin(image), false).ToList();
+                    geometry.Add(Shown("Rotation", () => f.Angle(image.Rotation)));
+                    geometry.Add(Shown("Width", () => Length(image.Width)));
+                    geometry.Add(Shown("Height", () => Length(image.Height)));
+                    geometry.Add(Shown("Scale", () => Length(image.Width)));
+                    yield return new CadPropertyGroup("Geometry", geometry);
+                    yield return new CadPropertyGroup(
+                        "Misc",
+                        new List<CadPropertyRow>
+                        {
+                            Chosen("Show image", () => YesNo(image.ShowImage), YesNoChoices),
+                            Chosen("Show clipped", () => YesNo(image.IsClipped), YesNoChoices),
+                            Chosen("Background transparency", () => YesNo(image.ImageTransparency), YesNoChoices),
+                            Shown("Name", () => image.Name ?? string.Empty, true),
+                            Shown("Path", () => image.Path ?? string.Empty, true),
+                        }
+                    );
+                    break;
+                }
+
+                case DxfPdfUnderlay underlay:
+                {
+                    PdfPageSize(f.Database, underlay, out double pdfWidth, out double pdfHeight);
+                    yield return new CadPropertyGroup(
+                        "PDF Underlay",
+                        new List<CadPropertyRow>
+                        {
+                            Shown("Contrast", () => underlay.Contrast.ToString(CultureInfo.InvariantCulture)),
+                            Shown("Fade", () => underlay.Fade.ToString(CultureInfo.InvariantCulture)),
+                            Chosen("Monochrome", () => YesNo(underlay.Monochrome), YesNoChoices),
+                            Chosen(
+                                "Adjust colors for background",
+                                () => YesNo(underlay.AdjustColorForBackground),
+                                YesNoChoices
+                            ),
+                        }
+                    );
+                    var geometry = Coordinates("Position", () => underlay.Position, false).ToList();
+                    geometry.Add(Shown("Rotation", () => f.Angle(underlay.Rotation)));
+                    geometry.Add(Shown("Scale", () => Length(underlay.ScaleFactors.X)));
+                    geometry.Add(Shown("Width", () => Length(pdfWidth), true));
+                    geometry.Add(Shown("Height", () => Length(pdfHeight), true));
+                    yield return new CadPropertyGroup("Geometry", geometry);
+                    yield return new CadPropertyGroup(
+                        "Misc",
+                        new List<CadPropertyRow>
+                        {
+                            Chosen("Show underlay", () => YesNo(underlay.IsOn), YesNoChoices),
+                            Chosen("Show clipped", () => YesNo(underlay.IsClipped), YesNoChoices),
+                            Shown("Name", () => underlay.Name ?? string.Empty, true),
+                            Shown("Path", () => underlay.Path ?? string.Empty, true),
+                            Shown("Page number", () => underlay.NameOfSheet ?? string.Empty, true),
+                        }
+                    );
+                    break;
+                }
                 case DxfLeader leader:
                     yield return new CadPropertyGroup(
                         "Misc",
@@ -187,6 +369,99 @@ namespace OpenCAD2D
                 && root.GetAt("ACAD_WIPEOUT_VARS") is DxfWipeoutVariables variables
                 && !variables.ShowFrames
             );
+        }
+
+        private static string EdgeVisibilityText(bool visible) => visible ? "Visible" : "Hidden";
+
+        private static string Poly2dFitText(DxfPoly2dType type)
+        {
+            switch (type)
+            {
+                case DxfPoly2dType.FitCurvePoly:
+                    return "Curve fit";
+                case DxfPoly2dType.QuadSplinePoly:
+                    return "Quadratic";
+                case DxfPoly2dType.CubicSplinePoly:
+                    return "Cubic";
+                default:
+                    return "None";
+            }
+        }
+
+        private static string Poly3dFitText(DxfPoly3dType type)
+        {
+            switch (type)
+            {
+                case DxfPoly3dType.QuadSplinePoly:
+                    return "Quadratic";
+                case DxfPoly3dType.CubicSplinePoly:
+                    return "Cubic";
+                default:
+                    return "None";
+            }
+        }
+
+        /// <summary>
+        /// The scaled width and height of a PDF underlay's page in drawing units where its PDF file is found and read; nought
+        /// otherwise.
+        /// </summary>
+        private static void PdfPageSize(
+            DxfDatabase database,
+            DxfPdfUnderlay underlay,
+            out double width,
+            out double height
+        )
+        {
+            width = 0.0;
+            height = 0.0;
+
+            try
+            {
+                string saved = underlay.Path;
+
+                if (string.IsNullOrEmpty(saved))
+                {
+                    return;
+                }
+
+                CadDocument document = CadDocument.Showing(database);
+                string found =
+                    document != null ? document.Xrefs.Locate(saved)
+                    : File.Exists(saved) ? saved
+                    : null;
+
+                if (found == null)
+                {
+                    return;
+                }
+
+                PdfDocument pdf = CadPdfCache.Get(found, out _);
+
+                if (
+                    pdf == null
+                    || !int.TryParse(
+                        underlay.NameOfSheet,
+                        NumberStyles.Integer,
+                        CultureInfo.InvariantCulture,
+                        out int page
+                    )
+                    || page < 1
+                    || page > pdf.Pages.Count
+                )
+                {
+                    return;
+                }
+
+                PdfPage sheet = pdf.Pages[page - 1];
+                GeoVector3 scale = underlay.ScaleFactors;
+                width = sheet.WidthInches * scale.X;
+                height = sheet.HeightInches * scale.Y;
+            }
+            catch (Exception)
+            {
+                width = 0.0;
+                height = 0.0;
+            }
         }
     }
 }

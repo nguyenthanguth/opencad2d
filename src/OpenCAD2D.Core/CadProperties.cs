@@ -570,6 +570,9 @@ namespace OpenCAD2D
         internal static readonly string[] HatchTypeChoices = { "User defined", "Predefined", "Custom" };
         internal static readonly string[] IslandChoices = { "Normal", "Outer", "Ignore" };
         internal static readonly string[] LeaderTypeChoices = { "None", "Straight", "Spline" };
+        internal static readonly string[] Poly2dFitChoices = { "None", "Curve fit", "Quadratic", "Cubic" };
+        internal static readonly string[] Poly3dFitChoices = { "None", "Quadratic", "Cubic" };
+        internal static readonly string[] EdgeVisibilityChoices = { "Visible", "Hidden" };
 
         /// <summary>The standard scales of a viewport in the order of AutoCAD's list, those but Scale to fit and Custom.</summary>
         internal static readonly string[] ScaleChoices = StandardScales();
@@ -1068,7 +1071,7 @@ namespace OpenCAD2D
                     break;
                 case DxfPolyline polyline:
                 {
-                    int at = Math.Max(0, Math.Min(f.Vertex, Read(() => polyline.NumberOfVertices, 0)) - 1);
+                    int at = VertexIndex(f.Vertex, Read(() => polyline.NumberOfVertices, 0));
                     Group(
                         "Geometry",
                         Row("Current vertex", () => (at + 1).ToString(CultureInfo.InvariantCulture)),
@@ -1473,6 +1476,8 @@ namespace OpenCAD2D
                     return "Wipeout";
                 case DxfRasterImage _:
                     return "Raster Image";
+                case DxfPdfUnderlay _:
+                    return "PDF Underlay";
                 case DxfSolid _:
                     return "Solid";
                 case DxfFace _:

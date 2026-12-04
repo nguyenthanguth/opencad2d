@@ -5227,8 +5227,8 @@ Visual style are read only.
 
 **Picking a point on the drawing.** The coordinate rows of a point show a pick-point button at their right while the row is
 edited, as AutoCAD 2021's palette does: Start and End X, Y and Z of a line, Center X, Y and Z of a circle, an arc, an ellipse
-and a viewport, Position X, Y and Z of a point, a text, an MTEXT and a block reference, Position X and Y of an OLE object, Vertex X and Y of a
-polyline, Vertex X, Y and Z of a 2D solid. A click asks `Pick a point in the drawing:` on the command line, with a rubber band from the point, and writes no
+and a viewport, Position X, Y and Z of a point, a text, an MTEXT, a block reference, a raster image and a PDF underlay, Position X and Y of an OLE object, Vertex X and Y of a
+polyline or a 2D polyline, Vertex X, Y and Z of a 3D polyline, a 2D solid or a 3D face. A click asks `Pick a point in the drawing:` on the command line, with a rubber band from the point, and writes no
 line of history for the point picked; Esc leaves the point. The pick sets X and Y together as one undo step, the Z each object
 has kept: a circle about (50, 30, 0) picked at (120.5, 80.25) has its centre there, and one undo puts it back. With several
 objects selected, whatever their *Varies* rows say, all of them are set to the point picked. The button is grey while a command
@@ -5241,12 +5241,14 @@ The row "Text override" of a dimension is set as in AutoCAD: `<>` stands for the
 and one undo takes it back. On a model drawing the edit goes through its owner as a hand edit (see
 [Owners](owners.md#what-a-model-drawing-makes-of-each)).
 
-These kinds have AutoCAD 2021's rows too, each set the same way. A kind not in the list above or below (a raster image, an
-underlay, a multiline, a 3D solid, a mesh or a surface) shows the General group alone:
+These kinds have AutoCAD 2021's rows too, each set the same way. A kind not in the list above or below (a multiline,
+a 3D solid, a mesh or a surface) shows the General group alone:
 
 | Kind | Rows that can be set | Read only |
 |---|---|---|
 | Polyline | Current vertex, Vertex X and Y, Start and End segment width, Global width, Elevation, Closed, Linetype generation | Vertices, Length, Area |
+| 2D polyline | Current vertex, Vertex X and Y, Start and End segment width, Global width, Elevation, Closed, Fit/Smooth (None, Curve fit, Quadratic or Cubic), Linetype generation | Vertices, Length, Area |
+| 3D polyline | Current vertex, Vertex X, Y and Z, Closed, Fit/Smooth (None, Quadratic or Cubic) | Vertices, Length |
 | Ellipse | Center X, Y and Z, Major radius, Minor radius, Radius ratio, Start and End angle | Area |
 | Hatch | Type, Pattern name, Angle, Scale, Spacing, Double, Origin X and Y, Elevation, Island detection, Background color | Associative, Area |
 | Dimension | Dim style; the Lines & Arrows, Text, Fit and Primary Units rows of the Dimension Style dialog's variables; Text override; Ext line fixed and Ext line fixed length (DIMFXLON, DIMFXL), Fill color, Fractional type, Text position X and Y, Text view direction | Measurement |
@@ -5258,7 +5260,10 @@ underlay, a multiline, a 3D solid, a mesh or a surface) shows the General group 
 | Spline | | Control points, Fit points, Degree, Length, Method (Fit or Control vertices), Closed |
 | Xline, Ray | Basepoint, Second point and Direction vector, each X, Y and Z | |
 | 2D solid | Current vertex, Vertex X, Y and Z | |
+| 3D face | Current vertex, Vertex X, Y and Z, Edge 1 to Edge 4 (Visible or Hidden) | |
 | Wipeout | | Vertices, Frame (WIPEOUTFRAME), Show clipped |
+| Raster image | Brightness, Contrast, Fade (Image Adjust); Position X, Y and Z, Rotation, Width, Height, Scale (Geometry); Show image, Show clipped, Background transparency (Misc) | Name, Path |
+| PDF underlay | Contrast, Fade, Monochrome, Adjust colors for background (PDF Underlay); Position X, Y and Z, Rotation, Scale (Geometry); Show underlay, Show clipped (Misc) | Width, Height, Name, Path, Page number |
 | Leader | Dim style, Type (Straight or Spline), Arrow, Arrow size | |
 | Table | Table style, Table width, Table height | Direction, Rows, Columns |
 | Attribute definition | Tag, Prompt, Invisible, Constant, and the rows of a text (its Contents is the default value) | |
@@ -5269,7 +5274,7 @@ a tag with a space in it (a tag is kept in upper case, as AutoCAD keeps it: `id`
 and Table height scale the columns and the rows alike and draw the table again, a row never lower than its words ask. Style of a text
 takes the style it has as shown, though a drawing written with no record of it, and refuses a name the drawing has not.
 
-Current vertex steps through a polyline's vertices, or through the four corners of a 2D solid, and is no step of undo
+Current vertex steps through a polyline's (light, 2D or 3D) vertices, or through the four corners of a 2D solid or a 3D face, and is no step of undo
 ([`CadSelection.CurrentVertex`](xref:OpenCAD2D.CadSelection.CurrentVertex)): on the rectangle (0, 0)
 (30, 0) (30, 20) (0, 20), vertex 3 shows Vertex X 30.0000 and Vertex Y 20.0000, and Vertex Y typed as 25 moves that corner
 alone. A row of a dimension is written as an override of its variable, the style left as it is, and the dimension drawn
