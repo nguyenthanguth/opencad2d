@@ -321,6 +321,7 @@ namespace OpenCAD2D
 
                         if (TakeLispAnswer(ask, prompt, c.Input, out answer))
                         {
+                            StopWatchingRefusal();
                             break;
                         }
                     }

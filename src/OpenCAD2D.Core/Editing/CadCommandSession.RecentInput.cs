@@ -70,6 +70,99 @@ namespace OpenCAD2D
 
         private GeoPoint2? _dragTo;
 
+        // An answer waiting for the command step to accept it before Recent Input keeps it; null between steps.
+        private PendingRecent _pendingRecent;
+
+        // Whether Write is watching the current command step for a refusal line so a refused answer is not kept.
+        private bool _watchingRefusal;
+        private bool _stepRefused;
+
+        private sealed class PendingRecent
+        {
+            public PendingRecent(CadPrompt prompt, string command, CadInput input, GeoPoint2? point)
+            {
+                Prompt = prompt;
+                Command = command;
+                Input = input;
+                Point = point;
+            }
+
+            public CadPrompt Prompt { get; }
+
+            public string Command { get; }
+
+            public CadInput Input { get; }
+
+            public GeoPoint2? Point { get; }
+        }
+
+        // The prefixes a command or an AutoLISP get function writes when it refuses the answer it was given.
+        private static readonly string[] RefusalPrefixes =
+        {
+            "Value must be ",
+            "Requires ",
+            "Invalid ",
+            "Invalid.",
+            "*Invalid",
+            "**Outside limits",
+            "Cannot set ",
+            "Point or option keyword required.",
+            "2D point or option keyword required.",
+            "The two points coincide.",
+            "The 1st and 2nd point coincide.",
+            "The direction needs a second point apart from the first.",
+            "The reference length must be above nought.",
+            "The window has no size.",
+            "The source and destination points of a pair cannot be one point.",
+            "Boundaries with zero area are not acceptable.",
+            "Radius is too large.",
+            "Distance is too large.",
+            "Circle does not exist.",
+        };
+
+        /// <summary>Holds an answer until the command step finishes without refusing it.</summary>
+        private void StageRecent(CadInput input, GeoPoint2? point) =>
+            _pendingRecent =
+                Prompt == null || InputIsUnrecorded ? null : new PendingRecent(Prompt, Current?.Name, input, point);
+
+        /// <summary>Takes the staged answer for the step about to run and clears the slot.</summary>
+        private PendingRecent TakePendingRecent()
+        {
+            PendingRecent pending = _pendingRecent;
+            _pendingRecent = null;
+            return pending;
+        }
+
+        /// <summary>Notes a line written while a command step runs so a prompt refusal stops the answer from being kept.</summary>
+        private void NotePossibleRefusal(string line)
+        {
+            if (_watchingRefusal && IsRefusalLine(line))
+            {
+                _stepRefused = true;
+            }
+        }
+
+        /// <summary>Stops watching for a refusal once an AutoLISP get function has accepted its answer and is about to resume the routine.</summary>
+        private void StopWatchingRefusal() => _watchingRefusal = false;
+
+        private static bool IsRefusalLine(string line)
+        {
+            if (string.IsNullOrEmpty(line))
+            {
+                return false;
+            }
+
+            foreach (string prefix in RefusalPrefixes)
+            {
+                if (line.StartsWith(prefix, StringComparison.Ordinal))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         /// <summary>Tells the session the corners a box about to take objects was dragged between, so that Recent Input keeps them as they were pressed and released.</summary>
         /// <param name="pressed">The corner the button went down at, in the coordinates of the space.</param>
         /// <param name="released">The corner it was let go at.</param>
@@ -98,8 +191,9 @@ namespace OpenCAD2D
         /// a prompt of that kind by the command running (<see cref="RecentInputOwnCount"/> of them), then those of other
         /// commands and, for a distance or an angle, the distance of each point given from the origin or its angle, newest
         /// first. Nothing is offered at Select objects, nor for what a script, a routine of AutoLISP or a menu macro answered,
-        /// nor where INPUTHISTORYMODE offers none, nor for the points a prompt that follows the cursor (SKETCH, REVCLOUD's
-        /// Freehand) is answered with; empty too where no command runs. A point is kept in the coordinates of the UCS current when
+        /// nor for an answer a prompt refused (such as a point outside LIMITS with LIMCHECK 1, a zero-length distance or an
+        /// out-of-range number), nor where INPUTHISTORYMODE offers none, nor for the points a prompt that follows the cursor
+        /// (SKETCH, REVCLOUD's Freehand) is answered with; empty too where no command runs. A point is kept in the coordinates of the UCS current when
         /// it was given; whether AutoCAD keeps it in the UCS or the world's is not known. After LINE's 0,0 then 100,0 the
         /// next point offers 100.0000,0.0000 and 0.0000,0.0000, and CIRCLE's radius prompt, after a centre 2,2, 2.8284.
         /// </summary>
@@ -264,20 +358,29 @@ namespace OpenCAD2D
                 return;
             }
 
+            RememberAccepted(Prompt, Current?.Name, input, point);
+        }
+
+        /// <summary>Keeps an answer that a command step accepted after it was staged (<see cref="StageRecent"/>).</summary>
+        private void RememberAnswer(PendingRecent pending) =>
+            RememberAccepted(pending.Prompt, pending.Command, pending.Input, pending.Point);
+
+        private void RememberAccepted(CadPrompt prompt, string command, CadInput input, GeoPoint2? point)
+        {
             if (point.HasValue)
             {
-                RememberPoint(point.Value);
+                StorePoint(point.Value);
                 return;
             }
 
-            CadPromptKind kind = Prompt.TakesDistance ? CadPromptKind.Distance : Prompt.Kind;
+            CadPromptKind kind = prompt.TakesDistance ? CadPromptKind.Distance : prompt.Kind;
             DxfDatabase database = Document.Database;
 
             // A prompt for a point that takes a distance (OFFSET's) is answered with it as text.
             bool number =
                 input.Kind == CadInputKind.Number
                 || (
-                    Prompt.TakesDistance
+                    prompt.TakesDistance
                     && input.Kind == CadInputKind.Text
                     && CadUnits.TryLength((input.Text ?? string.Empty).Trim(), database.Lunits, out _)
                 );
@@ -292,7 +395,6 @@ namespace OpenCAD2D
             }
 
             string text = InDrawingUnits(input.Text.Trim(), kind);
-            string command = Current?.Name;
             _recent.RemoveAll(e => e.Kind == kind && e.Command == command && e.Text == text);
             Keep(new RecentEntry(kind, text, command, null, ++_recentOrder, 0));
         }
@@ -340,6 +442,11 @@ namespace OpenCAD2D
                 return;
             }
 
+            StorePoint(point);
+        }
+
+        private void StorePoint(GeoPoint2 point)
+        {
             DxfDatabase database = Document.Database;
             GeoPoint2 inUcs = Ucs.ToUcs(point);
             string text =
