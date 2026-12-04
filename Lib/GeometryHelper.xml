@@ -82695,10 +82695,14 @@
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDimension.DimBlockPosition">
             <summary>
-            Gets the point the block that draws the dimension is placed at (group 12, written in the system of the normal), as
-            AutoCAD's <c>DimBlockPosition</c>: in world coordinates; the origin where the record gives none, the block then drawn
-            where it stands.
+            Gets the point the block that draws the dimension is placed at (group 12, written in world coordinates in DXF and
+            projected onto the dimension's elevation plane along <see cref="P:GeometryHelper.Dxf.DxfDimension.Normal"/>), as AutoCAD's <c>DimBlockPosition</c>:
+            in world coordinates; at the dimension's elevation along its normal (the origin when elevation is zero) where the
+            record gives no group 12.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDimension.ClearDimBlockPosition">
+            <summary>Takes out the block's placement (groups 12, 22, 32) when the picture is drawn anew at the dimension's own points.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDimension.DimensionStyleName">
             <summary>
@@ -83376,10 +83380,10 @@
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDimension.OcsPoints(GeometryHelper.Dxf.DxfDimGroups)">
-            <summary>The kind's own points written in the system of the normal, each with whether it is of the kind's part: the text's (11), the block's (12) where it stands, and the kind's own.</summary>
+            <summary>The kind's own points written in the system of the normal, each with whether it is of the kind's part: the text's (11) and the kind's own.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDimension.WcsPoints(GeometryHelper.Dxf.DxfDimGroups)">
-            <summary>The points written in world coordinates: the definition point (10) and the kind's own.</summary>
+            <summary>The points written in world coordinates: the definition point (10), the block's placement (12) where it stands, and the kind's own.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDimension.Groups(System.Int32,GeometryHelper.Geometry.GeoPoint3,System.String,GeometryHelper.Dxf.DxfDimStyleTableRecord,System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfTypedValue})">
             <summary>The groups of a dimension made in code.</summary>
@@ -85358,6 +85362,9 @@
             them out: x is the world y crossed with the normal where x and y of the normal are both less than 1/64 from nought,
             and the world z crossed with it otherwise; y is the normal crossed with x.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfEntity.UnitNormal(System.Double[])">
+            <summary>A unit vector along a three-number extrusion, or the world z axis where it has no length.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfEntity.OcsToWorld(GeometryHelper.Geometry.GeoVector3,GeometryHelper.Geometry.GeoPoint3)">
             <summary>A point of the system of an extrusion in the world, as the reader takes one there; the point itself for the extrusion (0, 0, 1).</summary>
