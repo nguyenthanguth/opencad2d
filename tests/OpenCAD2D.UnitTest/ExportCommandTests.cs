@@ -700,7 +700,7 @@ namespace OpenCAD2D.UnitTest
             written.Clear();
             Run(session, "-EXPORT", "P", "W", "20,20", "60,20", "N", "after-zh.pdf");
             Assert.False(session.IsRunning);
-            Assert.Contains("Invalid window specification.", session.History);
+            Assert.Equal(2, session.History.Count(line => line == "Invalid window specification."));
             CadPlotJob zhJob = Assert.IsType<CadPlotJob>(Assert.Single(written));
             Assert.Equal(new DisplayBox(0.0, 0.0, 60.0, 60.0), zhJob.Settings.Window);
 
@@ -708,6 +708,7 @@ namespace OpenCAD2D.UnitTest
             written.Clear();
             Run(session, "-EXPORT", "P", "W", "20,20", "20,20", "N", "after-coinc.pdf");
             Assert.False(session.IsRunning);
+            Assert.Equal(3, session.History.Count(line => line == "Invalid window specification."));
             CadPlotJob coincJob = Assert.IsType<CadPlotJob>(Assert.Single(written));
             Assert.Equal(new DisplayBox(0.0, 0.0, 60.0, 60.0), coincJob.Settings.Window);
 
