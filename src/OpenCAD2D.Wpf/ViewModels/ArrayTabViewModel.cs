@@ -78,6 +78,7 @@ namespace OpenCAD2D.Wpf
                     else
                     {
                         a.Items = count;
+                        a.FillPath = false;
                     }
                 });
         }
@@ -106,6 +107,7 @@ namespace OpenCAD2D.Wpf
                     {
                         a.Spacing = value;
                         a.Items = Math.Min(a.Items, a.MostAlongPath(value));
+                        a.FillPath = false;
                     }
                 });
         }
@@ -139,6 +141,7 @@ namespace OpenCAD2D.Wpf
                         else if (step > 0.0)
                         {
                             a.Spacing = step;
+                            a.FillPath = false;
                         }
                     }
                 });

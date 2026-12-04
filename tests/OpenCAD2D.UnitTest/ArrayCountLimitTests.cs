@@ -640,6 +640,50 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(1.0, r7Read.Spacing, 6);
             Assert.Equal(11, r7Read.Items);
             Assert.Equal(2200, r7Items.Count);
+
+            // Filled array: ARRAYEDIT I 20 E 32767 (>= fit 6) keeps FillPath = 1.0 across DXF reopen so ARRAYEDIT I 10
+            // offers <11>; E 3 (< fit) clears FillPath to 0.0 so a later ARRAYEDIT I 10 offers <3> (AutoCAD 2021).
+            CadDocument exprDoc = WithLines((0, 0, 0, 1), (0, 0, 100, 0));
+            List<DxfLine> exprLines = All<DxfLine>(exprDoc.ModelSpace);
+            Start(
+                exprDoc,
+                "ARRAYPATH",
+                new[] { exprLines[0].Handle },
+                Enter,
+                new[] { exprLines[1].Handle },
+                "I",
+                "20",
+                "F",
+                "X"
+            );
+            string exprHandle = SingleInsert(exprDoc).Handle;
+            Start(exprDoc, "ARRAYEDIT", new[] { exprHandle }, "I", "20", "E", "32767", "X");
+            CadAssocArray afterExprMax = ReadArray(exprDoc, out List<CadArrayItem> afterExprMaxItems);
+            Assert.Equal(6, afterExprMax.Items);
+            Assert.Equal(6, afterExprMaxItems.Count);
+            Assert.True(afterExprMax.FillPath);
+
+            CadDocument exprReopened = CadDocument.From(DxfDatabase.Parse(exprDoc.Database.ToText()), "expr-fill.dxf");
+            string exprReopenedHandle = SingleInsert(exprReopened).Handle;
+            CadCommandSession exprCheck = Start(exprReopened, "ARRAYEDIT", new[] { exprReopenedHandle }, "I", "10");
+            Assert.Contains("Maximum items = 11", exprCheck.History);
+            Assert.Equal("Specify number of items or [Fill entire path/Expression] <11>:", exprCheck.PromptText);
+            Run(exprCheck, "E", "3", "X");
+            CadAssocArray afterExprBelow = ReadArray(exprReopened, out List<CadArrayItem> afterExprBelowItems);
+            Assert.Equal(3, afterExprBelow.Items);
+            Assert.Equal(3, afterExprBelowItems.Count);
+            Assert.False(afterExprBelow.FillPath);
+
+            CadCommandSession exprAfterClear = Start(
+                exprReopened,
+                "ARRAYEDIT",
+                new[] { exprReopenedHandle },
+                "I",
+                "10"
+            );
+            Assert.Contains("Maximum items = 11", exprAfterClear.History);
+            Assert.Equal("Specify number of items or [Fill entire path/Expression] <3>:", exprAfterClear.PromptText);
+            Run(exprAfterClear, Enter, "X");
         }
 
         [Fact]

@@ -418,8 +418,10 @@ namespace OpenCAD2D
         /// <summary>
         /// Asks the Measure spacing and item count of a path array, shared by ARRAYPATH and ARRAYEDIT: prints the path fit
         /// as <c>Maximum items = N</c>, delegates count validation and the 100 000 total-item re-ask guard to <c>Count</c>,
-        /// clamps counts above <c>N</c> to <c>N</c> when <c>N * otherItems &lt;= 100 000</c>, and keeps the prior count or
-        /// spacing when filling the path would exceed 100 000 items (matching AutoCAD 2021).
+        /// clamps counts above <c>N</c> to <c>N</c> when <c>N * otherItems &lt;= 100 000</c>, keeps the prior count or
+        /// spacing when filling the path would exceed 100 000 items, and preserves <c>FillPath</c> when an <c>Expression</c>
+        /// evaluates at or above <c>N</c> on an already-filled array while clearing it below <c>N</c> or for typed integers
+        /// (matching AutoCAD 2021).
         /// </summary>
         private static IEnumerable<CadPrompt> AskPathMeasureItems(
             CadCommandContext c,
@@ -479,8 +481,19 @@ namespace OpenCAD2D
 
             int offered = fillPath ? pathMax : Math.Min(currentItems, pathMax);
             var count = new Ref<int?>();
+            var fromExpression = new Ref<bool>();
 
-            foreach (CadPrompt prompt in Count(c, "Specify number of items", offered, count, factor, pathMax))
+            foreach (
+                CadPrompt prompt in Count(
+                    c,
+                    "Specify number of items",
+                    offered,
+                    count,
+                    factor,
+                    pathMax,
+                    fromExpression: fromExpression
+                )
+            )
             {
                 yield return prompt;
             }
@@ -489,7 +502,7 @@ namespace OpenCAD2D
             itemsResult.Value = count.Value ?? offered;
             fillResult.Value =
                 c.Input.Is("Fill entire path") ? count.Value.HasValue
-                : count.Value.HasValue ? false
+                : count.Value.HasValue ? fillPath && fromExpression.Value && count.Value.Value >= pathMax
                 : fillPath;
         }
 
