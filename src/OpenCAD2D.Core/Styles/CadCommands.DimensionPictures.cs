@@ -229,18 +229,18 @@ namespace OpenCAD2D
         /// <summary>
         /// The group 53 (<see cref="DxfDimension.TextRotation"/>) value that draws a dimension's text at
         /// <paramref name="worldAngle"/> in the world XY plane: <c>worldAngle + HorizontalRotation</c> wrapped into
-        /// <c>[0, 2*pi)</c>, so <see cref="ExplicitTextRotation"/> (<c>53 - 51</c>) draws at <paramref name="worldAngle"/>.
-        /// Zero stays zero (the style's default).
+        /// <c>[0, 2*pi)</c>, so <see cref="ExplicitTextRotation"/> (<c>53 - 51</c>) draws at <paramref name="worldAngle"/>;
+        /// null clears group 53 to zero (the style's default).
         /// </summary>
-        private static double StoredTextRotation(DxfDimension dimension, double worldAngle)
+        private static double StoredTextRotation(DxfDimension dimension, double? worldAngle)
         {
-            if (worldAngle == 0.0)
+            if (!worldAngle.HasValue)
             {
                 return 0.0;
             }
 
             double horizontal = IsFiniteNumber(dimension.HorizontalRotation) ? dimension.HorizontalRotation : 0.0;
-            return WholeTurnRadians(worldAngle + horizontal);
+            return WholeTurnRadians(worldAngle.Value + horizontal);
         }
 
         /// <summary>

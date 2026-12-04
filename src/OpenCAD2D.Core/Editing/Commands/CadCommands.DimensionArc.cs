@@ -314,7 +314,7 @@ namespace OpenCAD2D
 
             if (textAngle.HasValue)
             {
-                made.TextRotation = StoredTextRotation(made, textAngle.Value);
+                made.TextRotation = StoredTextRotation(made, textAngle);
             }
 
             return AddedHandle(Place(c, style, textHeight, made, picture));

@@ -592,5 +592,174 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(25.0 * Degree, sourceDim.TextRotation, 6);
             Assert.Equal(25.0, MTextRotationDegrees(sourceDim), 4);
         }
+
+        [Fact]
+        public void AssociativePolarArrayOfAPlainDimension_RedrawsSourcePictureInPlace()
+        {
+            // CadArrays.Make copies every plan dimension into the *U source block via GetTransformedCopy (outside the
+            // drawing, so GeometryHelper does not move *D); redrawing puts the *D MTEXT at the copied TextPosition
+            // even when the dimension carries no explicit text rotation (53 = 0).
+            CadDocument doc = Blank();
+            CadCommandSession session = Session(doc);
+            Run(session, "DIMLINEAR", P(0, 0), P(100, 0), P(50, 20));
+            DxfRotatedDimension created = Assert.Single(All<DxfRotatedDimension>(doc.ModelSpace));
+
+            Run(session, "ARRAYPOLAR", new[] { created.Handle }, Enter, P(-100, 0), "AS", "Y", "I", "4", "X");
+
+            DxfBlockReference arrayInsert = Assert.Single(All<DxfBlockReference>(doc.ModelSpace));
+            DxfRotatedDimension sourceDim = Assert.Single(
+                CadArrays.SourcesOf(arrayInsert).OfType<DxfRotatedDimension>()
+            );
+            DxfMText sourceWords = Assert.Single(sourceDim.DimBlock.OfType<DxfMText>());
+
+            Assert.Equal(0.0, sourceDim.TextRotation, 6);
+            Assert.True(
+                sourceDim.TextPosition.IsEqualTo(sourceWords.Location, Tol),
+                "expected *D MTEXT at " + sourceDim.TextPosition + ", got " + sourceWords.Location
+            );
+        }
+
+        [Fact]
+        public void ArrayEditReplaceWithADimension_RedrawsSourcePictureInPlaceWithTextRotation()
+        {
+            // ARRAYEDIT REPlace copies replacement objects into the *U source block via GetTransformedCopy; a plan
+            // dimension carrying DIMTEDIT A 25 must have its *D MTEXT drawn at the source dimension's TextPosition
+            // (50, 20) at 25 deg rather than staying at the original world location (250, 220).
+            CadDocument doc = Blank();
+            doc.ApplyEdit("dimtad", null, s =>
+            {
+                s.Database.Dimtad = 0;
+                s.Database.DimStyleTable["Standard"].Dimtad = 0;
+            });
+            CadCommandSession session = Session(doc);
+            var circle = new DxfCircle(new GeoPoint3(0.0, 0.0, 0.0), GeoVector3.ZAxis, 10.0);
+            doc.ApplyEdit("circle", null, s => s.Append(doc.ModelSpace, circle));
+
+            Run(session, "ARRAYPOLAR", new[] { circle.Handle }, Enter, P(-100, 0), "AS", "Y", "I", "4", "X");
+            DxfBlockReference arrayInsert = Assert.Single(All<DxfBlockReference>(doc.ModelSpace));
+
+            Run(session, "DIMLINEAR", P(200, 200), P(300, 200), P(250, 220));
+            DxfRotatedDimension replacement = Assert.Single(All<DxfRotatedDimension>(doc.ModelSpace));
+            Run(session, "DIMTEDIT", new[] { replacement.Handle }, "A", "25");
+
+            Run(
+                session,
+                "ARRAYEDIT",
+                new[] { arrayInsert.Handle },
+                "REP",
+                new[] { replacement.Handle },
+                Enter,
+                P(200, 200),
+                "S",
+                "X"
+            );
+
+            DxfRotatedDimension sourceDim = Assert.Single(
+                CadArrays.SourcesOf(arrayInsert).OfType<DxfRotatedDimension>()
+            );
+            DxfMText sourceWords = Assert.Single(sourceDim.DimBlock.OfType<DxfMText>());
+
+            Assert.True(
+                new GeoPoint3(50.0, 20.0, 0.0).IsEqualTo(sourceDim.TextPosition, Tol),
+                "expected source TextPosition at (50, 20, 0), got " + sourceDim.TextPosition
+            );
+            Assert.True(
+                sourceDim.TextPosition.IsEqualTo(sourceWords.Location, Tol),
+                "expected *D MTEXT at " + sourceDim.TextPosition + ", got " + sourceWords.Location
+            );
+            Assert.Equal(25.0 * Degree, sourceDim.TextRotation, 6);
+            Assert.Equal(25.0, MTextRotationDegrees(sourceDim), 4);
+        }
+
+        [Fact]
+        public void ArrayEditBasePointOnVectorTangentPathArray_RedrawsTurnedSourceDimension()
+        {
+            // A path array on a 30-deg line with Tangent direction along +Y (90 deg, CadPathTangent.Vector) has
+            // SourceTurn = 0 and first item rotated by 30 - 90 = -60 deg, so RebaseArray (ARRAYEDIT Base point)
+            // transforms the source dimension by a -60 deg turn; CollectTurnedDimension + RedrawDimensions keeps
+            // *D MTEXT at 25 deg instead of 325 deg.
+            CadDocument doc = LinearWithTextRotation(25.0, 0.0, out string source);
+            var path = new DxfLine(
+                new GeoPoint3(0.0, 100.0, 0.0),
+                new GeoPoint3(200.0, 100.0 + 200.0 / Math.Sqrt(3.0), 0.0)
+            );
+            doc.ApplyEdit("path", null, s => s.Append(doc.ModelSpace, path));
+            CadCommandSession session = Session(doc);
+            session.Tolerance = Tolerance.Default;
+
+            Run(
+                session,
+                "ARRAYPATH",
+                new[] { source },
+                Enter,
+                P(20, 100 + 20.0 / Math.Sqrt(3.0)),
+                "AS",
+                "Y",
+                "T",
+                P(0, 0),
+                P(0, 1),
+                "M",
+                "D",
+                "I",
+                "3",
+                "X"
+            );
+
+            DxfBlockReference arrayInsert = Assert.Single(All<DxfBlockReference>(doc.ModelSpace));
+            Run(session, "ARRAYEDIT", new[] { arrayInsert.Handle }, "B", P(30, 10), "X");
+
+            DxfRotatedDimension sourceDim = Assert.Single(
+                CadArrays.SourcesOf(arrayInsert).OfType<DxfRotatedDimension>()
+            );
+            Assert.Equal(25.0 * Degree, sourceDim.TextRotation, 6);
+            Assert.Equal(25.0, MTextRotationDegrees(sourceDim), 4);
+        }
+
+        [Fact]
+        public void OrdinateInRotatedUcs_TypedAngleWrappingToWorldZero_Stores53AndDrawsAtWorldZero()
+        {
+            // UCS Z 20: typing 340 deg means world 0 deg (not cleared); 53 = WholeTurn(0 + 340) = 340 deg and MTEXT
+            // draws at 53 - 51 = 0 deg world across DIMTEDIT Angle, DIMEDIT Rotate and DIMORDINATE Angle. Typing 0 in
+            // the UCS still clears 53 to 0 and returns the text to the style's default (110 deg).
+            CadDocument doc = Blank();
+            CadCommandSession session = Session(doc);
+            doc.Ucs.SetCurrent(CadUcs.InPlane(P(0, 0), 20.0 * Degree));
+
+            Run(session, "DIMORDINATE", P(50, 0), P(50, 30));
+            DxfOrdinateDimension ordinate = Assert.Single(All<DxfOrdinateDimension>(doc.ModelSpace));
+            double defaultMTextDeg = MTextRotationDegrees(ordinate);
+
+            Run(session, "DIMTEDIT", new[] { ordinate.Handle }, "A", "340");
+            ordinate = (DxfOrdinateDimension)doc.FindEntity(ordinate.Handle);
+            Assert.Equal(340.0 * Degree, ordinate.HorizontalRotation, 5);
+            Assert.Equal(340.0 * Degree, ordinate.TextRotation, 5);
+            Assert.Equal(0.0, MTextRotationDegrees(ordinate), 4);
+
+            // Clearing with 0 typed in the UCS resets 53 to 0 and returns MTEXT to the style default.
+            Run(session, "DIMTEDIT", new[] { ordinate.Handle }, "A", "0");
+            ordinate = (DxfOrdinateDimension)doc.FindEntity(ordinate.Handle);
+            Assert.Equal(0.0, ordinate.TextRotation, 6);
+            Assert.Equal(defaultMTextDeg, MTextRotationDegrees(ordinate), 4);
+
+            // DIMEDIT Rotate 340 in UCS Z 20 follows the same rule.
+            Run(session, "DIMEDIT", "R", "340", new[] { ordinate.Handle }, Enter);
+            ordinate = (DxfOrdinateDimension)doc.FindEntity(ordinate.Handle);
+            Assert.Equal(340.0 * Degree, ordinate.TextRotation, 5);
+            Assert.Equal(0.0, MTextRotationDegrees(ordinate), 4);
+
+            // Creating a DIMORDINATE with Angle 340 in UCS Z 20 stores 53 = 340 and keeps MTEXT at 0 deg after redraw.
+            Run(session, "DIMORDINATE", P(80, 0), "A", "340", P(80, 30));
+            DxfOrdinateDimension created = Assert.Single(All<DxfOrdinateDimension>(doc.ModelSpace), d =>
+                d.Handle != ordinate.Handle
+            );
+            Assert.Equal(340.0 * Degree, created.HorizontalRotation, 5);
+            Assert.Equal(340.0 * Degree, created.TextRotation, 5);
+            Assert.Equal(0.0, MTextRotationDegrees(created), 4);
+
+            doc.ApplyEdit("redraw", null, s =>
+                CadCommands.RedrawDimensions(s.Database, new List<DxfDimension> { created })
+            );
+            Assert.Equal(0.0, MTextRotationDegrees(created), 4);
+        }
     }
 }
