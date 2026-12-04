@@ -65134,6 +65134,19 @@
             the first; empty where the record gives none.
             </summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfPdfDefinition.IsLoaded">
+            <summary>
+            Gets or sets whether the PDF underlay is loaded, as AutoCAD's <c>UnderlayDefinition.Loaded</c>: true where the record
+            has no <c>NOLOAD</c> string in its <c>ACAD</c> extended data, and for a definition made in code.
+            </summary>
+            <value>
+            Set false, writes the string <c>NOLOAD</c> (group 1000) under application <c>ACAD</c> (group 1001) in the definition's
+            extended data, keeping every other group of <c>ACAD</c> and of any other application, as AutoCAD 2021's
+            <c>PdfDefinition.Unload</c> writes it; set true, removes <c>NOLOAD</c> (and the <c>ACAD</c> entry itself when nothing
+            else remains under it), as AutoCAD 2021's <c>PdfDefinition.Load</c> does.
+            </value>
+            <exception cref="T:System.InvalidOperationException">Thrown when the definition is erased.</exception>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfPdfDefinition.GetEntityCount">
             <summary>
             Gets how many underlays of the drawing show the definition: those whose handle (340) it is, an underlay in a block as
@@ -65681,7 +65694,12 @@
             <exception cref="T:System.InvalidOperationException">Thrown when the definition is erased.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfRasterImageDef.IsLoaded">
-            <summary>Gets whether AutoCAD had the picture loaded when it saved the drawing (group 280), as AutoCAD's <c>IsLoaded</c> was then; true where the record gives none, and for a definition made in code.</summary>
+            <summary>
+            Gets or sets whether the picture is loaded (group 280), as AutoCAD's <c>IsLoaded</c>: true where the record gives none,
+            and for a definition made in code.
+            </summary>
+            <value>Set, written as group 280 (<c>1</c> when loaded, <c>0</c> when unloaded), as AutoCAD 2021 writes it on <c>-IMAGE</c> Unload and Reload.</value>
+            <exception cref="T:System.InvalidOperationException">Thrown when the definition is erased.</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfRasterImageDef.GetEntityCount(System.Boolean@)">
             <summary>
