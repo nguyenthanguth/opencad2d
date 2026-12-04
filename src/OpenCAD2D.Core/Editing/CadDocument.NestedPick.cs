@@ -62,8 +62,9 @@ namespace OpenCAD2D
 
                     try
                     {
-                        box = candidate is DxfBlockReference reference
-                            ? reference.GeometryExtentsBestFit(placing)
+                        box =
+                            candidate is DxfBlockReference reference ? reference.GeometryExtentsBestFit(placing)
+                            : candidate is DxfDimension dimension ? placing.Transform(dimension.GeometricExtents)
                             : candidate.GetTransformedCopy(placing).GeometricExtents;
                     }
                     catch (Exception exception)

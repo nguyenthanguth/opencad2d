@@ -20,7 +20,8 @@ namespace OpenCAD2D
         /// <summary>
         /// Gets the box of every entity a space draws, in the order it draws them. The box of an entity is the box of its display
         /// items, the same that <see cref="DisplayList2.Bounds"/> holds for the whole space; an entity that draws nothing (on a
-        /// frozen layer, with no words) has no row. A line from (0, 0) to (100, 0) is the box from (0, 0) to (100, 0); a TEXT
+        /// frozen layer, with no words) has no row, but a hatch that draws no line (its pattern puts none inside its loops)
+        /// keeps the row of its loops' box, as it keeps its place in ZOOM Extents. A line from (0, 0) to (100, 0) is the box from (0, 0) to (100, 0); a TEXT
         /// 2.5 high and 10 long set at (0, 0) in an SHX font is the box of its letters and of the frame they stand in.
         /// A text in a TrueType font is measured by its font's letters, as an MTEXT's words are.
         /// </summary>
@@ -62,7 +63,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Gets the boxes of the entities of some handles, in the order given, each in the space that holds it (model space or
-        /// a layout). A handle the drawing has no entity of, or one that draws nothing, has no row.
+        /// a layout). A handle the drawing has no entity of, or one that draws nothing (on a layer that is off or frozen), has no row; a hatch that
+        /// draws no line has the row of its loops' box.
         /// </summary>
         /// <param name="document">The drawing.</param>
         /// <param name="handles">The handles.</param>
@@ -104,7 +106,7 @@ namespace OpenCAD2D
             return new CadBoundsTable(found.ToArray(), boxes.ToArray());
         }
 
-        /// <summary>Whether the entity of a slot has a box: one that draws nothing has the empty box, and no row.</summary>
+        /// <summary>Whether the entity of a slot has a box: one that draws nothing and keeps no extents has the empty box, and no row.</summary>
         private static bool HasBox(CadSpatialIndex index, int slot)
         {
             double[] box = index.HandleBox;

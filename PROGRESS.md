@@ -79,6 +79,10 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
   - Wave 3 MERGED fix3/int (r4a autosave of untitled drawings + recovery at start; l1 ARRAYEDIT Key point/Expression,
     DIMREASSOCIATE objects, TEXT, PURGE Regapps; F3INT green: unit 17522, wpf 4257, python 1783 x2). Reviewed MERGE,
     for the next integration: hatch0, l2, dim12 (GH fix3/dim12), arrassoc. Rounds 2 running: u12ad, u12b; spd09 in review.
+  - Wave 3 MERGED fix3/int2 (hatch0 empty-pattern hatches draw nothing as AutoCAD, l2 leftovers, dim12 group 12 +
+    PicturePlacing (GH c0808f19), arrassoc ARRAYASSOCIATIVITY; bounds keep a row for a hatch that draws nothing;
+    F3INT2B green: wpf 4266, mcp 691, python 1783 x2). Leftover: CadDrawingDiff.BoxBefore/BoxAfter and CadFlatten.BoxOf
+    docs still say null for one that draws nothing: check what they give for a hatch that draws nothing.
   - Wave 3 leftovers (l1 review 2): ARRAYPOLAR elevation prompt shows `[Expresson]` like ARRAYRECT but AutoCAD was not
     measured there; DIMLINEAR `R 90` on two level points refuses ("The dimension measures nothing.") while AutoCAD
     makes a 10-long dimension at 180 degrees. hatch0 review 2: a SOLID hatch at FILLMODE 0 draws nothing in AutoCAD
@@ -98,6 +102,31 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     cut at 150 %, Save As PDF drops a custom ctb). u56a (saves, G 1997) and u56b (plot, other1) RUNNING; u56c text boxes
     and u56d Global Settings next; u56e Block Editor output refusals after u12ad (decision: refuse EXPORTPDF/PUBLISH as
     PLOT); u56f start screen scroll needs a design (S1StartDxf board).
+  - UI review U7-U8 (.reports/gemini/uireview-u78/VERIFY.md): 14 real + 4 partly, 3 known, 3 not real. HIGH U78-17: U
+    after -IMAGE Unload erases the image (AutoCAD reloads it; -PDFUNDERLAY too). Packages (queued while the machine is
+    loaded): u78a image/PDF unload undo + UCS icon rows (after u34ae), u78b command line + palettes with no drawing,
+    u78c Layer manager VP columns, u78d Properties rows for image/underlay/2D-3D polyline/3D face (M-L, other1),
+    u78e DesignCenter, u78f shell XAML + External References (after u12b). Design/decision: U78-06 Sheet Set tile icon,
+    U78-07 Properties on the start screen, U78-10 Quick Properties per kind, U78-05 ^C^C on palette buttons. Stale
+    "Open DXF…" / "Ctrl+O opens a DXF." wording on the start screen.
+  - UCSICON is not saved in the drawing (AutoCAD keeps it in the *Active VPORT group 74; ours KeptIn NotSaved since
+    fix3/u34ae): needs GeometryHelper to read/write group 74.
+  - Autosave writes the .autosave copy of a drawing open in the Block Editor with the block edits not yet saved
+    (u56a review): check what AutoCAD autosaves there.
+  - DIMLINEAR placement rule (l3 review finding 3, .reports/gemini/fix3-l3/REVIEW.md): AutoCAD uses R+90 when the
+    dimension line lies outside the two points span along R but inside it across R (40 measured cases), also with no
+    H/V/R; ours only flips an exact zero projection. Package l4 next.
+  - Page setup saved as Window with an empty window: ours falls back to Extents in the manager (u56b); AutoCAD on a
+    layout may use Layout: check in accoreconsole. Plot dialog paper list shows a non-standard ISO A3 beside the standard one.
+  - DCDISPLAY prompt: AutoCAD 2021 asks `Enter an option [Show/Hide]<Show>:`, ours `[Display/Hide] <Display>`
+    (CadCommands.DimensionalConstraints.cs:630; u34d review): match it.
+  - VPLAYER on Model: AutoCAD 2021 offers only `[Newfrz/Vpvisdflt]` and answers `F` with `Invalid option keyword.`;
+    ours offers `[?/Freeze/Thaw/Reset/Newfrz/Vpvisdflt]` (CadCommands.ViewportLayers.cs:28-31; u78c review): match it.
+  - Removing a settings alias that overrode a plugin or window alias (DS -> DSETTINGS moved to DIST) deletes it instead
+    of restoring it in open drawings (u56d review finding 1, MainViewModel.Settings.cs ~1116-1180): record the replaced value.
+  - l4 review leftovers: DCLINEAR LinearKind uses another rule than DIMLINEAR (unmeasured); AutoCAD drops H/V/R from
+    DIMLINEAR prompt after H or V (ours keeps six); QDIM writes upright dims at 90 where AutoCAD writes 270; DIM linear
+    branch follows the l4 rule untested.
   - ARRAYEDIT count prompts do not re-ask past 100 000 items (ARRAYRECT/POLAR/PATH do since fix3/arrassoc): accepted, then
     "too large" at the end (CadCommands.ArrayEdit.cs:271..463); probe AutoCAD's ARRAYEDIT first. ARRAYPATH Measure caps a
     typed count by rows x levels silently (unprobed).
@@ -105,9 +134,9 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     takes a line, arc, circle or polyline only): full support later.
   - Investigations 2026-12-04 (PS-001 as installed 2.4.1): dimensions in block zw$DF47 drawn off place (right after
     EXPLODE), 8 HATCH shown that AutoCAD does not show; DONE (.reports/gemini/dim-block-ps001,
-    hatch-ghost-ps001): hatch = a pattern with no line inside the boundary drawn by its boundary (fix3/hatch0, G2
-    RUNNING); dimension = group 12 (DimBlockPosition) lost by the DWG reader and ignored by DisplayBuilder, EXPLODE keeps
-    the 1.0 picture (fix3/dim12, GeometryHelper + OpenCAD2D, G1 RUNNING).
+    hatch-ghost-ps001): hatch = a pattern with no line inside the boundary drawn by its boundary (fix3/hatch0, MERGED
+    int2); dimension = group 12 (DimBlockPosition) lost by the DWG reader and ignored by DisplayBuilder, EXPLODE keeps
+    the 1.0 picture (fix3/dim12, GeometryHelper + OpenCAD2D, MERGED int2).
 
 - RELEASED 2.4.0 2026-12-03 (Plans H, N, P, B, L, E merged). RESUMED 2026-12-03 (the maintainer): HOLD lifted. Coder work goes to Gemini (gemini-4-neon-high) through agyp (agy-parallel, profiles nguyenthanguth1/2, one job each), every Gemini branch is reviewed by a reviewer agent before merge; when the Gemini quota runs low, Claude coder agents as before. Then release 2.4.0 when Plans H, N, P, B, L, E are all merged.
 - PLAN H + N (the maintainer, 2026-12-02; reviewed against this list). H: help for people and for AI agents, instead of

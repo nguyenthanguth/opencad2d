@@ -5,7 +5,8 @@ namespace OpenCAD2D.Remote
     /// <summary>
     /// The boxes of the entities of a drawing as the app draws them (<see cref="CadRemoteDocument.GetBounds(string)"/>): a handle and four
     /// numbers a row, kept as two arrays so that a drawing of 100 000 entities is two arrays and no 100 000 objects. A row is the
-    /// box of one entity in the order the space is drawn; an entity that draws nothing has none.
+    /// box of one entity in the order the space is drawn; an entity that draws nothing (on a layer that is off or frozen, with no words) has
+    /// none, but a hatch that draws no line keeps the row of its loops' box.
     /// </summary>
     public sealed class CadRemoteBounds
     {

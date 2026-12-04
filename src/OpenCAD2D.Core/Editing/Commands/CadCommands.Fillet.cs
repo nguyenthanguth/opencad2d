@@ -649,7 +649,7 @@ namespace OpenCAD2D
             return true;
         }
 
-        /// <summary>Whether an entity lies in the plan: a line level, an arc, a circle or a polyline whose normal is the plan's either way.</summary>
+        /// <summary>Whether an entity lies in the plan: a line level, an arc, a circle or a 2D/lightweight polyline whose normal is the plan's either way.</summary>
         private static bool Flat(DxfEntity entity)
         {
             double tolerance = Tolerance.Default.EqualVector;
@@ -664,6 +664,8 @@ namespace OpenCAD2D
                     return Math.Abs(Math.Abs(circle.Normal.Z) - 1.0) <= tolerance;
                 case DxfPolyline polyline:
                     return Math.Abs(Math.Abs(polyline.Normal.Z) - 1.0) <= tolerance;
+                case DxfPolyline2d heavy:
+                    return Math.Abs(Math.Abs(heavy.Normal.Z) - 1.0) <= tolerance;
                 default:
                     return false;
             }

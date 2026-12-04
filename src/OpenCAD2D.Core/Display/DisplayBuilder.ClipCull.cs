@@ -307,6 +307,35 @@ namespace OpenCAD2D
             return computed;
         }
 
+        /// <summary>
+        /// The 2D and 3D placing of a dimension's picture block (<see cref="DxfDimension.PicturePlacing"/>), returning false
+        /// with no allocation for an ordinary plan dimension whose block sits at the origin.
+        /// </summary>
+        private static bool TryDimensionPlacing(
+            DxfDimension dimension,
+            DxfBlockTableRecord picture,
+            out Affine2 placement,
+            out GeoTransform3 placing
+        )
+        {
+            if (picture != null)
+            {
+                GeoPoint3 at = dimension.DimBlockPosition;
+                GeoPoint3 origin = picture.Origin;
+
+                if (!dimension.HasFlatNormal || at.X != origin.X || at.Y != origin.Y || at.Z != origin.Z)
+                {
+                    placing = dimension.PicturePlacing(picture);
+                    placement = CadPreview.Flat(placing);
+                    return true;
+                }
+            }
+
+            placement = Affine2.Identity;
+            placing = null;
+            return false;
+        }
+
         private sbyte ComputeEntityLocalBox(DxfEntity entity, int depth, out DisplayBox box)
         {
             box = DisplayBox.Empty;
@@ -342,7 +371,22 @@ namespace OpenCAD2D
                     case DxfMText mtext:
                         return ComputeMTextLocalBox(mtext, out box);
                     case DxfDimension dimension:
-                        return GetBlockLocalBox(dimension.DimBlock, depth + 1, out box);
+                    {
+                        DxfBlockTableRecord picture = dimension.DimBlock;
+                        sbyte state = GetBlockLocalBox(picture, depth + 1, out DisplayBox inner);
+
+                        if (
+                            (state == BoundsFinite || state == BoundsText)
+                            && TryDimensionPlacing(dimension, picture, out Affine2 placement, out _)
+                        )
+                        {
+                            box = placement.Transform(inner);
+                            return IsFiniteBox(box) ? state : BoundsUnbounded;
+                        }
+
+                        box = inner;
+                        return state;
+                    }
                     case DxfTable table:
                     {
                         sbyte state = GetBlockLocalBox(table.BlockTableRecord, depth + 1, out DisplayBox inner);

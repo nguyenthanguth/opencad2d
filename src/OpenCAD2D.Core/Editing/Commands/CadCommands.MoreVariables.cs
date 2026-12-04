@@ -14,8 +14,9 @@ namespace OpenCAD2D
     /// hatches by their outlines; HPNAME, HPSCALE, HPANG, HPLAYER, HPASSOC, HPDOUBLE, HPGAPTOL, HPISLANDDETECTION and HPORIGINMODE are the
     /// settings of the next hatch (<see cref="CadDocument.HatchSettings"/>); DIMLAYER is the layer new dimensions go on and
     /// TEXTLAYER the layer new text (TEXT and MTEXT) goes on;
-    /// CIRCLERAD, POLYSIDES and TRIMEXTENDMODE are what CIRCLE, POLYGON, TRIM and EXTEND start with. Those the presenter has no
-    /// behaviour for, CMDECHO, EXPERT, HIGHLIGHT, PICKAUTO, PICKDRAG, OSNAPZ, ARRAYASSOCIATIVITY, ELEVATION, THICKNESS, MEASUREMENT,
+    /// CIRCLERAD, POLYSIDES, TRIMEXTENDMODE and ARRAYASSOCIATIVITY are what CIRCLE, POLYGON, TRIM, EXTEND and the array
+    /// commands start with. Those the presenter has no behaviour for, CMDECHO, EXPERT, HIGHLIGHT, PICKAUTO, PICKDRAG, OSNAPZ,
+    /// ELEVATION, THICKNESS, MEASUREMENT,
     /// UNITMODE, LIMCHECK, SPLFRAME, SPLINETYPE, SPLINESEGS, QTEXTMODE, ATTMODE and USERI1 to USERI5 and USERR1 to USERR5, keep
     /// their value where AutoCAD does, in the drawing's header or for the session. DISTANCE, AREA and PERIMETER give the last
     /// measure DIST and AREA made, and LASTPOINT the last point given, in the user coordinate system. What AutoLISP routines
@@ -142,7 +143,7 @@ namespace OpenCAD2D
             // The five whole numbers and the five reals the drawing keeps for programs.
             AddUserVariablesTo(registry);
 
-            // What CIRCLE, POLYGON, TRIM and EXTEND start with, kept by the session as the commands keep it.
+            // What CIRCLE, POLYGON, TRIM, EXTEND and the array commands start with, kept by the session as the commands keep it.
             registry.AddVariable(
                 CadSystemVariable.Number(
                     "CIRCLERAD",
@@ -174,6 +175,9 @@ namespace OpenCAD2D
                     (c, v) => c.Remember(ModeKey, v)
                 )
             );
+            registry.AddVariable(
+                KeptWhole("ARRAYASSOCIATIVITY", 0, 1, ArrayAssociativityKey, 1).KeptIn(CadVariableStorage.App)
+            );
 
             // Kept by the session with no behaviour behind them in the presenter, as AutoCAD starts them.
             registry.AddVariable(KeptWhole("CMDECHO", 0, 1, "cmdecho", 1));
@@ -182,7 +186,6 @@ namespace OpenCAD2D
             registry.AddVariable(KeptWhole("PICKAUTO", -7, 7, "pickauto", 5));
             registry.AddVariable(KeptWhole("PICKDRAG", 0, 2, "pickdrag", 2));
             registry.AddVariable(KeptWhole("OSNAPZ", 0, 1, "osnapz", 0));
-            registry.AddVariable(KeptWhole("ARRAYASSOCIATIVITY", 0, 1, "arrayassociativity", 1));
 
             // How HATCH shows its settings: the command line alone (0), the Hatch dialog (1) or the Hatch Creation tab (2).
             registry.AddVariable(KeptWhole("HPDLGMODE", 0, 2, HatchDialogModeKey, 2));

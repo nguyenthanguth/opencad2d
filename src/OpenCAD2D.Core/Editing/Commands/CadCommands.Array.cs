@@ -8,13 +8,17 @@ using GeometryHelper.Geometry;
 namespace OpenCAD2D
 {
     /// <summary>
-    /// ARRAY, ARRAYRECT, ARRAYPOLAR and -ARRAY as AutoCAD 2021 asks them on the command line, each making its copies as
-    /// separate objects, or, where ASsociative is answered Yes, one associative array (<see cref="CadArrays"/>; the path type,
-    /// ARRAYPATH, is in <c>CadCommands.PathArray.cs</c> and ARRAYEDIT in <c>CadCommands.ArrayEdit.cs</c>). -ARRAY makes separate
-    /// objects only. The array is made when the options end (eXit or Enter), one undo step; Esc makes none.
+    /// ARRAY, ARRAYRECT, ARRAYPOLAR and -ARRAY as AutoCAD 2021 asks them on the command line, each starting associative or
+    /// non-associative from ARRAYASSOCIATIVITY (1 by default, making one associative array via <see cref="CadArrays"/>, or 0
+    /// for separate objects, toggled by ASsociative which also updates ARRAYASSOCIATIVITY; the path type, ARRAYPATH, is in
+    /// <c>CadCommands.PathArray.cs</c> and ARRAYEDIT in <c>CadCommands.ArrayEdit.cs</c>). -ARRAY makes separate objects only.
+    /// The array is made when the options end (eXit or Enter), one undo step; Esc makes none.
     /// </summary>
     internal static partial class CadCommands
     {
+        // The session key shared by ARRAYASSOCIATIVITY, MainViewModel settings sync and the ASsociative option of ARRAYRECT, ARRAYPOLAR and ARRAYPATH.
+        internal const string ArrayAssociativityKey = "arrayassociativity";
+
         // The most rows, columns, items or levels an array takes, as AutoCAD 2021 refuses more.
         private const double MostItems = 32767.0;
 
@@ -120,7 +124,7 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> RectangularArray(CadCommandContext c)
         {
-            c.Write("Type = Rectangular  Associative = No");
+            var associative = new Ref<bool> { Value = StartAssociative(c, "Rectangular") };
             GeoAabb3 box = Extents(c, c.Selected);
             int columns = 4;
             int rows = 3;
@@ -132,7 +136,6 @@ namespace OpenCAD2D
                 box.IsEmpty || !(box.Max.Y - box.Min.Y > c.Session.Tolerance.EqualPoint)
                     ? 1.0
                     : 1.5 * (box.Max.Y - box.Min.Y);
-            var associative = new Ref<bool>();
             GeoPoint2? baseAt = null;
             double elevation = 0.0;
             var count = new Ref<int?>();
@@ -209,7 +212,9 @@ namespace OpenCAD2D
                 {
                     bool both = c.Input.Is("COUnt");
 
-                    foreach (CadPrompt prompt in Count(c, "Enter the number of columns", columns, count))
+                    foreach (
+                        CadPrompt prompt in Count(c, "Enter the number of columns", columns, count, (long)rows * levels)
+                    )
                     {
                         yield return prompt;
                     }
@@ -218,7 +223,15 @@ namespace OpenCAD2D
 
                     if (both)
                     {
-                        foreach (CadPrompt prompt in Count(c, "Enter the number of rows", rows, count))
+                        foreach (
+                            CadPrompt prompt in Count(
+                                c,
+                                "Enter the number of rows",
+                                rows,
+                                count,
+                                (long)columns * levels
+                            )
+                        )
                         {
                             yield return prompt;
                         }
@@ -249,7 +262,9 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Rows"))
                 {
-                    foreach (CadPrompt prompt in Count(c, "Enter the number of rows", rows, count))
+                    foreach (
+                        CadPrompt prompt in Count(c, "Enter the number of rows", rows, count, (long)columns * levels)
+                    )
                     {
                         yield return prompt;
                     }
@@ -320,7 +335,9 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Levels"))
                 {
-                    foreach (CadPrompt prompt in Count(c, "Enter the number of levels", levels, count))
+                    foreach (
+                        CadPrompt prompt in Count(c, "Enter the number of levels", levels, count, (long)columns * rows)
+                    )
                     {
                         yield return prompt;
                     }
@@ -386,7 +403,7 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> PolarArray(CadCommandContext c)
         {
-            c.Write("Type = Polar  Associative = No");
+            var associative = new Ref<bool> { Value = StartAssociative(c, "Polar") };
             GeoAabb3 box = Extents(c, c.Selected);
             var basePoint = box.IsEmpty
                 ? GeoPoint2.Origin
@@ -440,7 +457,6 @@ namespace OpenCAD2D
             int levels = 1;
             double deep = 1.0;
             bool turn = true;
-            var associative = new Ref<bool>();
             double elevation = 0.0;
             var count = new Ref<int?>();
             var distance = new Ref<double?>();
@@ -494,7 +510,15 @@ namespace OpenCAD2D
                 {
                     double fill = Fill(items, step);
 
-                    foreach (CadPrompt prompt in Count(c, "Enter number of items in array", items, count))
+                    foreach (
+                        CadPrompt prompt in Count(
+                            c,
+                            "Enter number of items in array",
+                            items,
+                            count,
+                            (long)rows * levels
+                        )
+                    )
                     {
                         yield return prompt;
                     }
@@ -539,7 +563,9 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("ROWs"))
                 {
-                    foreach (CadPrompt prompt in Count(c, "Enter the number of rows", rows, count))
+                    foreach (
+                        CadPrompt prompt in Count(c, "Enter the number of rows", rows, count, (long)items * levels)
+                    )
                     {
                         yield return prompt;
                     }
@@ -573,7 +599,9 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Levels"))
                 {
-                    foreach (CadPrompt prompt in Count(c, "Enter the number of levels", levels, count))
+                    foreach (
+                        CadPrompt prompt in Count(c, "Enter the number of levels", levels, count, (long)items * rows)
+                    )
                     {
                         yield return prompt;
                     }
@@ -1022,9 +1050,21 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Reads ARRAYASSOCIATIVITY (1 by default; 0 for separate objects; always No in a drawing older than R2010) and writes
+        /// the header line AutoCAD 2021 prints after object selection.
+        /// </summary>
+        private static bool StartAssociative(CadCommandContext c, string typeName)
+        {
+            bool associative = Kept(c.Session, ArrayAssociativityKey, 1.0) != 0.0 && CadArrays.CanTie(c.Database);
+            c.Write("Type = " + typeName + "  Associative = " + (associative ? "Yes" : "No"));
+            return associative;
+        }
+
+        /// <summary>
         /// The ASsociative option: whether the array is made as one associative array (Yes), its objects kept in an anonymous
-        /// block with the parameters in the drawing's network, or as separate objects (No, the first answer). A drawing older
-        /// than R2010 holds no associations: Yes is answered by saying so, and the items are made as separate objects.
+        /// block with the parameters in the drawing's network, or as separate objects (No), starting from ARRAYASSOCIATIVITY
+        /// and updating ARRAYASSOCIATIVITY immediately when answered, as AutoCAD 2021 does. A drawing older than R2010 holds
+        /// no associations: Yes is answered by saying so, and the items are made as separate objects.
         /// </summary>
         private static IEnumerable<CadPrompt> Associative(CadCommandContext c, Ref<bool> associative)
         {
@@ -1039,13 +1079,17 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            associative.Value = c.Input.Is("Yes");
+            bool chosen = c.Input.Is("Yes");
 
-            if (associative.Value && !CadArrays.CanTie(c.Database))
+            if (chosen && !CadArrays.CanTie(c.Database))
             {
                 associative.Value = false;
                 c.Write("Associative arrays need a drawing of R2010 or later: the items are made as separate objects.");
+                yield break;
             }
+
+            associative.Value = chosen;
+            c.Remember(ArrayAssociativityKey, chosen ? 1.0 : 0.0);
         }
 
         /// <summary>Says that an elevation or a number of levels asked is of 3D, where a value other than the plain one (nought, or one level) was given.</summary>
@@ -1060,15 +1104,28 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>The most items along one array dimension that keeps total items within <see cref="CadAssocArray.MostItems"/> (100 000).</summary>
+        private static int MaxArrayCount(long otherItems) =>
+            (int)Math.Max(1L, Math.Min((long)MostItems, CadAssocArray.MostItems / Math.Max(1L, otherItems)));
+
         /// <summary>
-        /// Asks a number of columns, rows, items or levels, one or more up to 32767, as ARRAYRECT, ARRAYPOLAR and ARRAYPATH ask
-        /// it: text that is no whole number, or 2.5, is "Requires a positive nonzero integer or option keyword.", nought or
-        /// less "Value must be positive and nonzero.", more than 32767 "Requires an integer between 1 and 32767, or option
-        /// keyword.", and it is asked again each time. The result is null where Enter or a keyword answered.
+        /// Asks a number of columns, rows, items or levels, one or more up to 32767 (and keeping total array items within
+        /// <see cref="CadAssocArray.MostItems"/> = 100 000 when <paramref name="otherItems"/> is given), as ARRAYRECT,
+        /// ARRAYPOLAR and ARRAYPATH ask it: text that is no whole number, or 2.5, is "Requires a positive nonzero integer or
+        /// option keyword.", nought or less "Value must be positive and nonzero.", more than 32767 "Requires an integer
+        /// between 1 and 32767, or option keyword.", and a product above 100 000 re-asks with no message (matching AutoCAD
+        /// 2021). The result is null where Enter or a keyword answered.
         /// </summary>
-        private static IEnumerable<CadPrompt> Count(CadCommandContext c, string message, int now, Ref<int?> result)
+        private static IEnumerable<CadPrompt> Count(
+            CadCommandContext c,
+            string message,
+            int now,
+            Ref<int?> result,
+            long otherItems = 1
+        )
         {
             result.Value = null;
+            long factor = Math.Max(1L, otherItems);
 
             while (true)
             {
@@ -1094,7 +1151,14 @@ namespace OpenCAD2D
 
                     if (evaluated.Value.HasValue)
                     {
-                        result.Value = (int)Math.Round(evaluated.Value.Value);
+                        int chosen = (int)Math.Round(evaluated.Value.Value);
+
+                        if ((long)chosen * factor > CadAssocArray.MostItems)
+                        {
+                            continue;
+                        }
+
+                        result.Value = chosen;
                     }
 
                     yield break;
@@ -1112,6 +1176,11 @@ namespace OpenCAD2D
                 else if (c.Input.Number > MostItems)
                 {
                     c.Write("Requires an integer between 1 and 32767, or option keyword.");
+                }
+                else if ((long)c.Input.Number * factor > CadAssocArray.MostItems)
+                {
+                    // AutoCAD 2021 refuses counts whose total exceeds 100 000 by re-asking with no message.
+                    continue;
                 }
                 else
                 {

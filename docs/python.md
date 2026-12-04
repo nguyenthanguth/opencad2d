@@ -650,7 +650,8 @@ table.boxes[2].tolist()                              # [40.0, 40.0, 60.0, 60.0]
 
 `entity.bounds` is a `Box` of the box an object takes: the letters of an SHX or TrueType word and the frame they stand in, the lines,
 arrows and words of a dimension, the contents of a block, the columns of an MTEXT, the width of a wide polyline, the lines of a
-hatch. It is `None` for an object the drawing draws nothing of (one that is not visible) and a `ValueError` for one added and not
+hatch. It is `None` for an object the drawing draws nothing of (one on a layer that is off or frozen), but not for a hatch that draws no line (its pattern puts none inside its loops): that gives
+the box of its loops, 30 by 20 for a 30 by 20 loop. It is a `ValueError` for one added and not
 yet committed: the box is of the drawing as committed. `drawing.bounds(layout=None)` is the same for every object of model space or
 of a layout, as a `BoundsTable`: `handles`, and `boxes`, a NumPy array of one row of (min_x, min_y, max_x, max_y) for each, in the
 order the space draws them. A TrueType word is measured by the letters of its font, not by the display's guess of 0.6 of the height
@@ -1674,7 +1675,7 @@ not installed there, as the app brings its own copy of the package. [Python comm
 The wheel carries the stubs of the library, so an editor completes the .NET names and checks a script that uses them. They
 are a PEP 561 stub package per top-level namespace, `GeometryHelper-stubs` and `OpenCAD2D-stubs` (an `__init__.pyi` for each
 of the 19 namespaces of the two libraries), and `System-stubs`, the few BCL classes the library's signatures name, as pythonnet spells them: `System.Array[T]`,
-`System.Collections.Generic.List[T]`, `System.Action[...]`. They hold 954 types and 19 681 members (a member is one stub
+`System.Collections.Generic.List[T]`, `System.Action[...]`. They hold 954 types and 19 682 members (a member is one stub
 entry, each overload once), and the summary of each type and member as its docstring, so hovering `GeoPoint3(` in Pylance
 shows its overloads and what each does. A class written in several files shows all its summaries joined in the hover.
 The same text is on the docs site as the [Python API](../docfx/python-api/index.md), a page for each type with

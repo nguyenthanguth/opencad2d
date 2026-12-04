@@ -3064,11 +3064,12 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Writes into a dimension the middle of its words (group 11), where they stand at their default place, and its
-        /// measurement (42), as AutoCAD 2021 writes them with the block it draws: a DIMLINEAR of 0,0 to 100,0 with its line 20
-        /// above and DIMTAD 0 has 50,20 and 100. Words of a linear dimension the fit moves past a leader under DIMTMOVE 1 are
-        /// written by their start instead, level with their middle: the "0.5000" of a continued dimension of 0.5 in acad.dwt's
-        /// Standard, its middle at (100.8933, 20.4088), writes (100.52, 20.4088). A dimension whose words were put somewhere
-        /// keeps their point.
+        /// measurement (42, scaled by DIMLFAC for lengths — negative factor taken as its magnitude in paper space and 1 in model
+        /// space, unrounded by DIMRND, unchanged on angles), as AutoCAD 2021 writes them with the block it draws: a DIMLINEAR of
+        /// 0,0 to 100,0 with its line 20 above and DIMTAD 0 has 50,20 and 100 (or 50 with DIMLFAC 0.5). Words of a linear
+        /// dimension the fit moves past a leader under DIMTMOVE 1 are written by their start instead, level with their middle:
+        /// the "0.5000" of a continued dimension of 0.5 in acad.dwt's Standard, its middle at (100.8933, 20.4088), writes
+        /// (100.52, 20.4088). A dimension whose words were put somewhere keeps their point.
         /// </summary>
         private static void Recorded(DxfDimension dimension, List<DxfEntity> picture)
         {
@@ -3083,7 +3084,7 @@ namespace OpenCAD2D
                 }
             }
 
-            double measured = dimension.Measurement;
+            double measured = dimension.RecordedMeasurement;
 
             if (!double.IsNaN(measured) && !double.IsInfinity(measured))
             {

@@ -713,7 +713,8 @@ class Entity(Generic[E]):
     def bounds(self) -> Box | None:
         """The box the object takes as the drawing draws it, as a ``Box`` of (min_x, min_y, max_x, max_y): the letters of an SHX
         or TrueType word and not its insertion point, the picture of a dimension, a block however deep and scaled, the width
-        of a wide polyline. ``None`` where the drawing draws nothing of it (an object on a layer that is off or frozen). It is
+        of a wide polyline. ``None`` where the drawing draws nothing of it (an object on a layer that is off or frozen); a hatch that draws no line
+        (its pattern puts none inside its loops) has the box of its loops. It is
         the drawing as committed: a change queued and not committed is not in it, and an object just added (``~1``) is a
         ``ValueError`` until ``commit()``.
 
@@ -1581,7 +1582,8 @@ class Drawing:
         NumPy array of one row of (min_x, min_y, max_x, max_y) for each, in the order the space draws them. Read from the
         display list, so the box is the one the canvas fills: the letters of SHX and TrueType words, a dimension's lines,
         arrows and words, the contents of a block however deep and scaled, the columns of an MTEXT, the width of a polyline.
-        ``layout`` names a layout (model space where None). An object that draws nothing has no row. Needs numpy
+        ``layout`` names a layout (model space where None). An object that draws nothing has no row
+        (a hatch that draws no line keeps its loops' box). Needs numpy
         (``pip install opencad2d[numpy]``). A drawing of 100 000 objects answers in 0.3 s the first time (it makes its index) and 0.01 s after.
 
         Example:

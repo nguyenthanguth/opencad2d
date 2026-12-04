@@ -22,7 +22,11 @@ namespace OpenCAD2D
         /// middle of the words at their default place and the measurement written into the dimension (groups 11 and 42), as
         /// AutoCAD writes them with the block it draws. False, and nothing changed, for another kind or a block not its own.
         /// </summary>
-        internal static bool Redraw(DxfDimension dimension, DxfDatabase database = null)
+        internal static bool Redraw(
+            DxfDimension dimension,
+            DxfDatabase database = null,
+            HashSet<string> sharedPictures = null
+        )
         {
             DxfBlockTableRecord block = dimension.DimBlock;
 
@@ -33,7 +37,7 @@ namespace OpenCAD2D
 
             if (dimension.Annotative == DxfAnnotativeStates.True && dimension.DimensionPictures().Count > 0)
             {
-                return RedrawAnnotative(dimension, database);
+                return RedrawAnnotative(dimension, database, sharedPictures);
             }
 
             DxfDimStyleTableRecord data = dimension.GetDimstyleData();
@@ -46,7 +50,7 @@ namespace OpenCAD2D
 
             if (database != null)
             {
-                OwnPicture(database, dimension);
+                OwnPicture(database, dimension, sharedPictures);
                 block = dimension.DimBlock;
             }
 
@@ -65,6 +69,7 @@ namespace OpenCAD2D
                 block.AppendEntity(entity);
             }
 
+            dimension.ClearDimBlockPosition();
             BreakAgain(dimension);
             Recorded(dimension, picture);
             return true;

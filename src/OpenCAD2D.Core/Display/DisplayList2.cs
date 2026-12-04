@@ -41,6 +41,10 @@ namespace OpenCAD2D
         // Clip frames of clipped references when XCLIPFRAME is 0: not drawn (outside Items), kept for PickIndex so
         // selection matches AutoCAD 2021 even when a clip hides all of a reference's geometry.
         private List<HiddenClipFrame> _hiddenClipFrames;
+
+        // Extents-only boxes of entities that draw nothing (such as a hatch whose pattern places no line inside its loops):
+        // kept off Items so PickIndex ignores them while Bounds (ZOOM Extents) and ZOOM Object still include them.
+        private List<HiddenExtent> _hiddenExtents;
         private RunList _runList;
 
         // How many runs belong to an entity with no handle, which a patch draws anew each time.
@@ -217,6 +221,81 @@ namespace OpenCAD2D
         internal int HiddenClipFrameRun(int index) => _hiddenClipFrames[index].Run;
 
         /// <summary>
+        /// Keeps the bounds of an entity that draws nothing (such as a hatch whose pattern puts no line inside its loops)
+        /// so <see cref="Bounds"/> (ZOOM Extents) and ZOOM Object include it without adding a pickable item.
+        /// </summary>
+        internal void AddHiddenBounds(string handle, DisplayBox box)
+        {
+            if (box.IsEmpty)
+            {
+                return;
+            }
+
+            DisplayClipRegion clip = _clip;
+
+            if (clip != null)
+            {
+                if (!clip.Meets(box))
+                {
+                    return;
+                }
+
+                DisplayBox c = clip.Bounds;
+                box = new DisplayBox(
+                    Math.Max(box.MinX, c.MinX),
+                    Math.Max(box.MinY, c.MinY),
+                    Math.Min(box.MaxX, c.MaxX),
+                    Math.Min(box.MaxY, c.MaxY)
+                );
+            }
+
+            EnsureHiddenExtents().Add(new HiddenExtent(_runCount, handle, box));
+            _bounds = _bounds.Union(box);
+
+            if (_tracking)
+            {
+                _newApart = _newApart && ApartFrom(box, _olderBounds);
+            }
+        }
+
+        /// <summary>How many extents-only boxes (entities that draw nothing) the list holds.</summary>
+        internal int HiddenExtentCount => _hiddenExtents == null ? 0 : _hiddenExtents.Count;
+
+        /// <summary>The first item of the run the extents-only box at <paramref name="index"/> was recorded in, or the item count where the run was not closed.</summary>
+        internal int HiddenExtentStart(int index)
+        {
+            int run = _hiddenExtents[index].Run;
+            return run < _runCount ? _runs[run].Start : _count;
+        }
+
+        /// <summary>The handle of the extents-only box at <paramref name="index"/>.</summary>
+        internal string HiddenExtentHandle(int index) => _hiddenExtents[index].Handle;
+
+        /// <summary>The extents-only box at <paramref name="index"/>.</summary>
+        internal DisplayBox HiddenExtentBox(int index) => _hiddenExtents[index].Bounds;
+
+        /// <summary>The union of any hidden-extents boxes recorded for <paramref name="handle"/>, or <see cref="DisplayBox.Empty"/>.</summary>
+        internal DisplayBox HiddenBoundsOf(string handle)
+        {
+            if (_hiddenExtents == null || string.IsNullOrEmpty(handle))
+            {
+                return DisplayBox.Empty;
+            }
+
+            DisplayBox box = DisplayBox.Empty;
+
+            for (int i = 0; i < _hiddenExtents.Count; i++)
+            {
+                if (string.Equals(_hiddenExtents[i].Handle, handle, StringComparison.OrdinalIgnoreCase))
+                {
+                    box = box.Union(_hiddenExtents[i].Bounds);
+                }
+            }
+
+            return box;
+        }
+
+        /// <summary>
         /// The insertion points of an entity, as the snap Insertion takes them: of an INSERT its insertion point and those of
         /// its attributes shown, of a TEXT or an MTEXT the point it is placed by; empty for any other entity. In drawing units,
         /// in the order they were drawn.
@@ -335,6 +414,7 @@ namespace OpenCAD2D
 
             _reads?.TrimExcess();
             _hiddenClipFrames?.TrimExcess();
+            _hiddenExtents?.TrimExcess();
 
             // The entries of a dictionary grown by doubling: up to 4 tenths of them empty, at 48 bytes. One made with room for
             // what it holds, to within a tenth, is left as it is.
@@ -463,6 +543,25 @@ namespace OpenCAD2D
                 }
             }
 
+            if (from._hiddenExtents != null && !string.IsNullOrEmpty(run.Handle))
+            {
+                for (int e = 0; e < from._hiddenExtents.Count; e++)
+                {
+                    HiddenExtent entry = from._hiddenExtents[e];
+
+                    if (string.Equals(entry.Handle, run.Handle, StringComparison.OrdinalIgnoreCase))
+                    {
+                        EnsureHiddenExtents().Add(new HiddenExtent(_runCount, entry.Handle, entry.Bounds));
+                        _bounds = _bounds.Union(entry.Bounds);
+
+                        if (_tracking)
+                        {
+                            _newApart = _newApart && ApartFrom(entry.Bounds, _olderBounds);
+                        }
+                    }
+                }
+            }
+
             AddRecord(run.Handle, start, run.Count, run.Layers, run.Reads, run.OwnReads, run.Inserted);
         }
 
@@ -526,6 +625,20 @@ namespace OpenCAD2D
                 {
                     HiddenClipFrame entry = from._hiddenClipFrames[e];
                     EnsureHiddenClipFrames().Add(new HiddenClipFrame(_runCount + entry.Run - first, entry.Frame));
+                }
+            }
+
+            if (from._hiddenExtents != null)
+            {
+                for (
+                    int e = from.FirstHiddenExtent(first);
+                    e < from._hiddenExtents.Count && from._hiddenExtents[e].Run <= last;
+                    e++
+                )
+                {
+                    HiddenExtent entry = from._hiddenExtents[e];
+                    EnsureHiddenExtents()
+                        .Add(new HiddenExtent(_runCount + entry.Run - first, entry.Handle, entry.Bounds));
                 }
             }
 
@@ -718,6 +831,25 @@ namespace OpenCAD2D
                 }
             }
 
+            if (from._hiddenExtents != null)
+            {
+                for (
+                    int e = from.FirstHiddenExtent(first);
+                    e < from._hiddenExtents.Count && from._hiddenExtents[e].Run <= last;
+                    e++
+                )
+                {
+                    HiddenExtent entry = from._hiddenExtents[e];
+                    ulong read = fromRuns[entry.Run].Layers;
+
+                    if ((read & hiding) == 0 || (read & (read - 1)) != 0)
+                    {
+                        EnsureHiddenExtents()
+                            .Add(new HiddenExtent(_runCount + entry.Run - first, entry.Handle, entry.Bounds));
+                    }
+                }
+            }
+
             if (unnamed)
             {
                 for (int i = _runCount; i < run; i++)
@@ -819,6 +951,32 @@ namespace OpenCAD2D
 
         private List<HiddenClipFrame> EnsureHiddenClipFrames() =>
             _hiddenClipFrames ?? (_hiddenClipFrames = new List<HiddenClipFrame>());
+
+        private List<HiddenExtent> EnsureHiddenExtents() =>
+            _hiddenExtents ?? (_hiddenExtents = new List<HiddenExtent>());
+
+        /// <summary>The place in <see cref="_hiddenExtents"/> of the first entry for a run, or after the last if none.</summary>
+        private int FirstHiddenExtent(int run)
+        {
+            int low = 0;
+            int high = _hiddenExtents.Count;
+
+            while (low < high)
+            {
+                int middle = (low + high) >> 1;
+
+                if (_hiddenExtents[middle].Run < run)
+                {
+                    low = middle + 1;
+                }
+                else
+                {
+                    high = middle;
+                }
+            }
+
+            return low;
+        }
 
         /// <summary>The place in <see cref="_hiddenClipFrames"/> of the first entry for a run, or after the last if none.</summary>
         private int FirstHiddenClipFrame(int run)
@@ -965,6 +1123,18 @@ namespace OpenCAD2D
             {
                 _droppedInside = InsideOf(BoxOf(older._items[i]), _olderBounds);
             }
+
+            if (_droppedInside && older._hiddenExtents != null)
+            {
+                for (
+                    int e = older.FirstHiddenExtent(run);
+                    _droppedInside && e < older._hiddenExtents.Count && older._hiddenExtents[e].Run == run;
+                    e++
+                )
+                {
+                    _droppedInside = InsideOf(older._hiddenExtents[e].Bounds, _olderBounds);
+                }
+            }
         }
 
         /// <summary>The most runs a patch drops that the box of the older list is kept for: a move of a few entities, not a layer switched.</summary>
@@ -1030,6 +1200,14 @@ namespace OpenCAD2D
             foreach (DisplayBox part in parts)
             {
                 box = box.Union(part);
+            }
+
+            if (_hiddenExtents != null)
+            {
+                for (int i = 0; i < _hiddenExtents.Count; i++)
+                {
+                    box = box.Union(_hiddenExtents[i].Bounds);
+                }
             }
 
             return box;
@@ -1167,6 +1345,23 @@ namespace OpenCAD2D
             public int Run { get; }
 
             public DisplayPolyline2 Frame { get; }
+        }
+
+        /// <summary>An extents-only box kept for an entity that draws nothing, paired with its run index and handle.</summary>
+        private readonly struct HiddenExtent
+        {
+            public HiddenExtent(int run, string handle, DisplayBox bounds)
+            {
+                Run = run;
+                Handle = handle;
+                Bounds = bounds;
+            }
+
+            public int Run { get; }
+
+            public string Handle { get; }
+
+            public DisplayBox Bounds { get; }
         }
 
         /// <summary>The items as the read-only list <see cref="Items"/> gives: those of the list at the moment they are read.</summary>

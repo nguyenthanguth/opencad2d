@@ -1968,10 +1968,16 @@ namespace OpenCAD2D
                 // presenter drew is moved here, its words where they stood on it.
                 GeoTransform3 move = GeoTransform3.Translation(shift);
                 GeoPoint3? before = Corner(dimension.DimBlock);
+                GeoPoint3 placedBefore = dimension.DimBlockPosition;
                 dimension.TransformBy(move);
                 GeoPoint3? after = Corner(dimension.DimBlock);
 
-                if (before.HasValue && after.HasValue && Distance(before.Value, after.Value) <= least)
+                if (
+                    before.HasValue
+                    && after.HasValue
+                    && Distance(before.Value, after.Value) <= least
+                    && Distance(placedBefore, dimension.DimBlockPosition) <= least
+                )
                 {
                     foreach (DxfEntity entity in dimension.DimBlock)
                     {

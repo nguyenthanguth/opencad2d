@@ -469,7 +469,7 @@ How each entity is drawn:
 | POINT | a polyline of one point |
 | 3DFACE | its edges |
 | SOLID, WIPEOUT | a fill; a wipeout is a mask |
-| HATCH | a solid fill, a gradient filled with the colour half way along it, or the lines of its pattern cut by its loops; a hatch that holds no lines of its pattern, or would draw more than 250 000, is drawn by its boundary |
+| HATCH | a solid fill, a gradient filled with the colour half way along it, or the lines of its pattern cut by its loops; a pattern the drawing holds no lines of, with zero spacing or dash period, or whose lines miss every loop draws nothing (while still counting in ZOOM Extents and ZOOM Object), and one that would draw more than OpenCAD2D's 250 000-line limit is filled solid when FILLMODE is 1 and draws nothing when FILLMODE is 0, as in AutoCAD 2021 |
 | TEXT | a text item; the library has no fonts, so the box of a text is estimated from its height and its characters. In an SHX font, `%%U`, `%%K` and `%%O` draw a line under, through or over the letters after them, as AutoCAD 2021 draws it: 0.2 of the height below the baseline, half the height or 1.2 heights above it, along the letters' pens but 0.15 of the height left of them, slanted as the letters, and a justified text is boxed with its lines ("%%uAB" of simplex 10 high is lined from -1.5 to 18.98); in a TrueType font the codes are left out and no line is drawn yet |
 | MTEXT | a text item whose `Parts` are its picture, laid out as AutoCAD 2021 lays it out: the mask and the frame, then a text for each run of each line and a polyline for each line under, over or through a run and for the bar of a stack; see below |
 | INSERT, MINSERT | the block's entities under the INSERT's matrix, to a depth of 12 blocks; every item is picked as the INSERT; the values of its ATTRIBs are drawn where the file puts them, an invisible one left out |
@@ -788,7 +788,9 @@ CadSpatial.Bounds(document, new[] { "2F", "30" }); // by handle, each in the spa
 The box of an entity is the union of the boxes of its display items, the same that `DisplayList2.Bounds` unites for the whole
 space: the letters of an SHX word and the frame they stand in, the picture of a dimension, a block however deep and however it is
 scaled and turned, the columns of an MTEXT, the width of a wide polyline, the lines of a hatch. An entity that draws nothing (a
-layer off, no words) has no row. One box is not the list's: a TEXT in a TrueType font is drawn with a width the display only guesses
+layer off, no words) has no row; a hatch that draws no line (its pattern puts none inside its loops) keeps the row of its
+loops' box, as it keeps its place in ZOOM Extents: a 30 by 20 loop hatched with lines 698.5 mm apart has the box 30 by 20. One box is not the
+list's: a TEXT in a TrueType font is drawn with a width the display only guesses
 (0.6 of the height a letter), and its box is measured by the letters of the font file instead, as an MTEXT run is: "iiiiiiiiii"
 10 high in Arial is 31 wide and "WWWWWWWWWW" 132, where the guess is 60 for both. The guess is dropped for a TEXT of Korean,
 Chinese or Japanese letters (Hangul, Han, kana and full-width forms, the Han past the first plane included), a full em wide, an

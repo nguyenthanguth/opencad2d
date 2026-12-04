@@ -350,7 +350,7 @@ namespace OpenCAD2D.Mcp
 
         [McpServerTool(Name = "bounds", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
         [Description(
-            "The box each entity takes as the app draws it (the letters of a text and not its insertion point, a dimension's picture, a block however deep), as [minX, minY, maxX, maxY]. For the handles given, or for every entity of a layout. An entity that draws nothing has no row. Paged."
+            "The box each entity takes as the app draws it (the letters of a text and not its insertion point, a dimension's picture, a block however deep), as [minX, minY, maxX, maxY]. For the handles given, or for every entity of a layout. An entity that draws nothing has no row, except a hatch that draws no line, which keeps its loops' box. Paged."
         )]
         public BoundsResult Bounds(
             [Description("Handles to give the boxes of; leave out for every entity of the layout.")]
