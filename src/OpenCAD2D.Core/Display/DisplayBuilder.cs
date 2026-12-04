@@ -4581,8 +4581,9 @@ namespace OpenCAD2D
 
             if (!_fill)
             {
-                // When FILLMODE is 0, AutoCAD 2021 draws nothing for any hatch (solid, gradient or patterned) while
-                // keeping its boundary extents for ZOOM Extents and ZOOM Object.
+                // When FILLMODE is 0, AutoCAD 2021 draws nothing for any hatch (solid, gradient or patterned). Its
+                // extents are not consistent there (left out when made at FILLMODE 0, kept when switched from 1); the
+                // boundary box is kept here for ZOOM Extents and ZOOM Object.
                 AddHiddenRingBounds(list, handle, rings);
                 return;
             }
