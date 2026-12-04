@@ -1581,7 +1581,8 @@ class Drawing:
         NumPy array of one row of (min_x, min_y, max_x, max_y) for each, in the order the space draws them. Read from the
         display list, so the box is the one the canvas fills: the letters of SHX and TrueType words, a dimension's lines,
         arrows and words, the contents of a block however deep and scaled, the columns of an MTEXT, the width of a polyline.
-        ``layout`` names a layout (model space where None). An object that draws nothing has no row. Needs numpy
+        ``layout`` names a layout (model space where None). An object that draws nothing has no row
+        (a hatch that draws no line keeps its loops' box). Needs numpy
         (``pip install opencad2d[numpy]``). A drawing of 100 000 objects answers in 0.3 s the first time (it makes its index) and 0.01 s after.
 
         Example:

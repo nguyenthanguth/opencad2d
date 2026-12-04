@@ -285,6 +285,49 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(before.BoxOf(0).MinY + 50.0, after.BoxOf(0).MinY, 6);
         }
 
+        /// <summary>A hatch of the pattern ANSI31 with no pattern lines in the drawing, which draws nothing: its loop is 30 by 20 from (x, y).</summary>
+        private static DxfHatch HatchThatDrawsNothing(double x, double y)
+        {
+            var hatch = new DxfHatch();
+            hatch.SetHatchPattern(DxfHatchPatternType.PreDefined, "ANSI31");
+            hatch.AppendLoop(
+                DxfHatchLoopTypes.External,
+                new[]
+                {
+                    new GeoPoint2(x, y),
+                    new GeoPoint2(x + 30, y),
+                    new GeoPoint2(x + 30, y + 20),
+                    new GeoPoint2(x, y + 20),
+                },
+                null
+            );
+            return hatch;
+        }
+
+        [Fact]
+        public void AHatchThatDrawsNothing_KeepsItsExtents_AndItsRowStaysInTheOrderOfTheDrawing()
+        {
+            CadDocument document = _drawings.Blank();
+            DxfLine first = Put(document, Line(0, 0, 100, 40));
+            DxfHatch hatch = Put(document, HatchThatDrawsNothing(200, 100));
+            DxfLine last = Put(document, Line(500, 0, 600, 40));
+            var block = new DxfBlockTableRecord { Name = "HIDDEN_HATCH" };
+            document.Database.BlockTable.Add(block);
+            block.AppendEntity(HatchThatDrawsNothing(0, 0));
+            DxfBlockReference insert = Put(document, new DxfBlockReference(new GeoPoint3(1000, 500, 0), block));
+
+            Assert.DoesNotContain(document.GetDisplay(document.ModelSpace).Items, i => i.Handle == hatch.Handle);
+            CadBoundsTable table = CadSpatial.Bounds(document, document.ModelSpace);
+
+            Assert.Equal(new[] { first.Handle, hatch.Handle, last.Handle, insert.Handle }, table.Handles);
+            AssertBox(new DisplayBox(0, 0, 100, 40), table, 0);
+            AssertBox(new DisplayBox(200, 100, 230, 120), table, 1);
+            AssertBox(new DisplayBox(500, 0, 600, 40), table, 2);
+            AssertBox(new DisplayBox(1000, 500, 1030, 520), table, 3);
+            CadBoundsTable byHandle = CadSpatial.Bounds(document, new[] { hatch.Handle, insert.Handle });
+            Assert.Equal(new[] { hatch.Handle, insert.Handle }, byHandle.Handles);
+        }
+
         [Fact]
         public void ANullDocumentOrSpace_IsRefused()
         {

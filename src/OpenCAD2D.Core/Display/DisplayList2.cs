@@ -258,6 +258,22 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>How many extents-only boxes (entities that draw nothing) the list holds.</summary>
+        internal int HiddenExtentCount => _hiddenExtents == null ? 0 : _hiddenExtents.Count;
+
+        /// <summary>The first item of the run the extents-only box at <paramref name="index"/> was recorded in, or the item count where the run was not closed.</summary>
+        internal int HiddenExtentStart(int index)
+        {
+            int run = _hiddenExtents[index].Run;
+            return run < _runCount ? _runs[run].Start : _count;
+        }
+
+        /// <summary>The handle of the extents-only box at <paramref name="index"/>.</summary>
+        internal string HiddenExtentHandle(int index) => _hiddenExtents[index].Handle;
+
+        /// <summary>The extents-only box at <paramref name="index"/>.</summary>
+        internal DisplayBox HiddenExtentBox(int index) => _hiddenExtents[index].Bounds;
+
         /// <summary>The union of any hidden-extents boxes recorded for <paramref name="handle"/>, or <see cref="DisplayBox.Empty"/>.</summary>
         internal DisplayBox HiddenBoundsOf(string handle)
         {

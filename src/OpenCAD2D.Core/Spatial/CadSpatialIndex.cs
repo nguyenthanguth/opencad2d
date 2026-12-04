@@ -61,12 +61,12 @@ namespace OpenCAD2D
 
         /// <summary>Makes the index of the items an entity not yet in a space is drawn as, which have no handle: all are the one entity, number 0.</summary>
         public static CadSpatialIndex OfLoose(IReadOnlyList<DisplayItem2> items) =>
-            new CadSpatialIndex(items, items.Count, true);
+            new CadSpatialIndex(items, items.Count, true, null);
 
         private CadSpatialIndex(DisplayList2 list)
-            : this(list.Items, list.Count, false) { }
+            : this(list.Items, list.Count, false, list) { }
 
-        private CadSpatialIndex(IReadOnlyList<DisplayItem2> items, int count, bool loose)
+        private CadSpatialIndex(IReadOnlyList<DisplayItem2> items, int count, bool loose, DisplayList2 list)
         {
             _source = items;
             _sourceCount = count;
@@ -74,8 +74,18 @@ namespace OpenCAD2D
             string last = null;
             int lastSlot = -1;
 
+            // An entity that draws nothing (a hatch whose pattern puts no line inside its loops) has no item but keeps its
+            // extents, as ZOOM Extents takes them: its box is folded in where the entity is drawn, so its row keeps its place.
+            int hidden = list == null ? 0 : list.HiddenExtentCount;
+            int nextHidden = 0;
+
             for (int i = 0; i < count; i++)
             {
+                while (nextHidden < hidden && list.HiddenExtentStart(nextHidden) <= i)
+                {
+                    GrowHidden(list, nextHidden++);
+                }
+
                 DisplayItem2 item = items[i];
                 string handle = item.Handle;
 
@@ -104,9 +114,24 @@ namespace OpenCAD2D
                 }
             }
 
+            while (nextHidden < hidden)
+            {
+                GrowHidden(list, nextHidden++);
+            }
+
             HandleCount = _handles.Count;
             Handles = _handles.ToArray();
             HandleBox = _handleBox;
+        }
+
+        private void GrowHidden(DisplayList2 list, int index)
+        {
+            string handle = list.HiddenExtentHandle(index);
+
+            if (!string.IsNullOrEmpty(handle))
+            {
+                Grow(SlotOf(handle), list.HiddenExtentBox(index));
+            }
         }
 
         /// <summary>Gets the number of entities the list draws, by handle.</summary>
