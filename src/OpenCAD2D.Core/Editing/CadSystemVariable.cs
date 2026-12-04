@@ -362,6 +362,18 @@ namespace OpenCAD2D
             Action<CadCommandContext, int> set,
             string record = null,
             Func<CadCommandContext, int, string> check = null
+        ) => Whole(name, inDrawing, least, most, get, (c, _, v) => set(c, v), record, check);
+
+        /// <summary>A whole number whose writer receives the open edit scope so any entity it adds joins the same undo step and tells the display.</summary>
+        internal static CadSystemVariable Whole(
+            string name,
+            bool inDrawing,
+            int least,
+            int most,
+            Func<CadCommandSession, int> get,
+            Action<CadCommandContext, CadEditScope, int> set,
+            string record = null,
+            Func<CadCommandContext, int, string> check = null
         )
         {
             if (least > most)
@@ -673,7 +685,7 @@ namespace OpenCAD2D
             int least,
             int most,
             Func<CadCommandSession, int> get,
-            Action<CadCommandContext, int> set,
+            Action<CadCommandContext, CadEditScope, int> set,
             string record,
             Func<CadCommandContext, int, string> check,
             object given
@@ -693,7 +705,7 @@ namespace OpenCAD2D
                     record,
                     old.ToString(CultureInfo.InvariantCulture),
                     value.ToString(CultureInfo.InvariantCulture),
-                    () => set(c, value)
+                    s => set(c, s, value)
                 );
             }
 
@@ -1134,7 +1146,7 @@ namespace OpenCAD2D
             int least,
             int most,
             Func<CadCommandSession, int> get,
-            Action<CadCommandContext, int> set,
+            Action<CadCommandContext, CadEditScope, int> set,
             string record,
             Func<CadCommandContext, int, string> check
         )
@@ -1184,7 +1196,7 @@ namespace OpenCAD2D
                         record,
                         old.ToString(CultureInfo.InvariantCulture),
                         value.ToString(CultureInfo.InvariantCulture),
-                        () => set(c, value)
+                        s => set(c, s, value)
                     );
                 }
 
@@ -1484,11 +1496,14 @@ namespace OpenCAD2D
         }
 
         /// <summary>Sets a value: in the drawing as one step of undo, recorded as a setting changed; of the app at once.</summary>
-        private void Store(CadCommandContext c, string record, string old, string value, Action set)
+        private void Store(CadCommandContext c, string record, string old, string value, Action set) =>
+            Store(c, record, old, value, _ => set());
+
+        private void Store(CadCommandContext c, string record, string old, string value, Action<CadEditScope> set)
         {
             if (!IsInDrawing)
             {
-                set();
+                set(null);
                 return;
             }
 
@@ -1501,7 +1516,7 @@ namespace OpenCAD2D
                 also == null ? new[] { main }
                     : _alsoAlone ? new[] { also }
                     : new[] { main, also },
-                s => set()
+                set
             );
         }
     }

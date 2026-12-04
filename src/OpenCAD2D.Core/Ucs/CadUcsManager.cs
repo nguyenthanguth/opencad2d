@@ -42,10 +42,13 @@ namespace OpenCAD2D
         private readonly List<CadUcs> _modelPrevious = new List<CadUcs>();
         private readonly List<CadUcs> _paperPrevious = new List<CadUcs>();
 
-        // UCSICON bits captured at open or last save for layouts and layout viewports (looked up only by IsIconModified).
-        private readonly Dictionary<string, int> _savedIcons = new Dictionary<string, int>(
+        // UCSICON bits captured at open or last save, keyed by viewport handle (looked up only by IsIconModified through FindViewport).
+        private readonly Dictionary<string, SavedIcon> _savedIcons = new Dictionary<string, SavedIcon>(
             StringComparer.OrdinalIgnoreCase
         );
+
+        // Layouts that had no sheet viewport (id 1) at open or last save (so their saved paper icon bits are 1).
+        private readonly HashSet<string> _savedDefaultLayouts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         // Whether each was changed since the drawing was opened, which a save writes; kept set by an undo, which writes the
         // system it goes back to again, as the drawing may have been saved with the one it left.
@@ -167,9 +170,9 @@ namespace OpenCAD2D
         }
 
         /// <summary>Sets <see cref="IconOn"/> and <see cref="IconAtOrigin"/> for the current space or active layout viewport from the UCSICON bits (0 to 3), raising <see cref="Changed"/> once if either changed.</summary>
-        internal void SetIconBits(int bits) => SetIconBits(CurrentIconTarget(), bits);
+        internal void SetIconBits(int bits, CadEditScope scope = null) => SetIconBits(CurrentIconTarget(), bits, scope);
 
-        private void SetIconBits(IconTarget target, int bits)
+        private void SetIconBits(IconTarget target, int bits, CadEditScope scope = null)
         {
             int normalized = bits & 3;
 
@@ -186,6 +189,7 @@ namespace OpenCAD2D
             }
 
             DxfViewport viewport;
+            DxfLayout layout = null;
 
             if (target.ViewportHandle != null)
             {
@@ -193,7 +197,7 @@ namespace OpenCAD2D
             }
             else
             {
-                DxfLayout layout = FindLayout(target.LayoutKey);
+                layout = FindLayout(target.LayoutKey);
 
                 if (layout == null)
                 {
@@ -209,7 +213,7 @@ namespace OpenCAD2D
                         return;
                     }
 
-                    viewport = InitializeSheetViewport(layout);
+                    viewport = InitializeSheetViewport(layout, scope);
                 }
             }
 
@@ -217,6 +221,45 @@ namespace OpenCAD2D
             {
                 return;
             }
+
+            if (
+                layout != null
+                && !string.IsNullOrEmpty(viewport.Handle)
+                && !_savedIcons.ContainsKey(viewport.Handle)
+                && _savedDefaultLayouts.Contains(LayoutKey(layout))
+            )
+            {
+                _savedIcons[viewport.Handle] = new SavedIcon(1, null);
+            }
+
+            if (Bits(viewport.UcsIconVisible, viewport.UcsIconAtOrigin) != normalized)
+            {
+                viewport.UcsIconVisible = (normalized & 1) != 0;
+                viewport.UcsIconAtOrigin = (normalized & 2) != 0;
+                Raise();
+            }
+        }
+
+        private void ReplayIconBits(IconTarget target, int bits)
+        {
+            if (target.IsModel)
+            {
+                SetIconBits(target, bits);
+                return;
+            }
+
+            DxfViewport viewport =
+                target.ViewportHandle != null
+                    ? FindViewport(target.ViewportHandle)
+                    : SheetViewport(FindLayout(target.LayoutKey));
+
+            if (viewport == null)
+            {
+                Raise();
+                return;
+            }
+
+            int normalized = bits & 3;
 
             if (Bits(viewport.UcsIconVisible, viewport.UcsIconAtOrigin) != normalized)
             {
@@ -231,7 +274,12 @@ namespace OpenCAD2D
         {
             IconTarget target = CurrentIconTarget();
             int was = ReadIconBits(target);
-            return new CadEditRecord(
+            int normalized = bits & 3;
+            return IconBitsRecord(target, was, normalized, NeedsSheetViewport(target, normalized));
+        }
+
+        private static CadEditRecord IconBitsRecord(IconTarget target, int was, int bits, bool addsViewport) =>
+            new CadEditRecord(
                 CadEditRecordKind.SettingChanged,
                 null,
                 CadDocument.UcsIconProperty,
@@ -239,9 +287,10 @@ namespace OpenCAD2D
                 bits.ToString(CultureInfo.InvariantCulture)
             )
             {
-                Replay = ReplayIcon(target, was, bits),
+                Replay = addsViewport
+                    ? (Action<CadDocument, bool>)((document, _) => document.Ucs.Raise())
+                    : ReplayIcon(target, was, bits),
             };
-        }
 
         /// <summary>
         /// Turns the UCS icon on or off as one undo step of the drawing, or part of the step of the group open, as AutoCAD 2021's
@@ -262,23 +311,32 @@ namespace OpenCAD2D
         internal CadEditResult ChangeIconAtOrigin(bool atOrigin, string stepName = CadDocument.UcsIconProperty) =>
             ChangeIconBits((IconBits & ~2) | (atOrigin ? 2 : 0), stepName);
 
-        /// <summary>Changes <see cref="IconBits"/> for the current space or active layout viewport as one undo step (or part of the group open) using the same replay as <see cref="IconBitsRecord"/>.</summary>
+        /// <summary>Changes <see cref="IconBits"/> for the current space or active layout viewport as one undo step (or part of the group open) using the same replay as <see cref="IconBitsRecord(int)"/>.</summary>
         private CadEditResult ChangeIconBits(int bits, string stepName)
         {
             IconTarget target = CurrentIconTarget();
             int was = ReadIconBits(target);
+            int normalized = bits & 3;
+
+            if (NeedsSheetViewport(target, normalized))
+            {
+                return _document.ApplyEdit(stepName, new[] { IconBitsRecord(target, was, normalized, true) }, s =>
+                    SetIconBits(target, normalized, s)
+                );
+            }
+
             return _document.ApplySetting(
                 stepName,
                 CadDocument.UcsIconProperty,
                 () => ReadIconBits(target).ToString(CultureInfo.InvariantCulture),
-                () => SetIconBits(target, bits),
-                ReplayIcon(target, was, bits),
+                () => SetIconBits(target, normalized),
+                ReplayIcon(target, was, normalized),
                 false
             );
         }
 
         private static Action<CadDocument, bool> ReplayIcon(IconTarget target, int was, int bits) =>
-            (document, forward) => document.Ucs.SetIconBits(target, forward ? bits : was);
+            (document, forward) => document.Ucs.ReplayIconBits(target, forward ? bits : was);
 
         /// <summary>Gets or sets whether the UCS icon can be selected (UCSSELECTMODE, "Allow Selecting UCS icon" of the UCS dialog); on until set, as AutoCAD's. The presenter draws the icon and does not select it, so the setting is kept and changes nothing else.</summary>
         public bool IconSelectable
@@ -869,22 +927,45 @@ namespace OpenCAD2D
         {
             _savedModelIconBits = _modelIconBits;
             _savedIcons.Clear();
+            _savedDefaultLayouts.Clear();
 
             foreach (CadSpace space in _document.Spaces)
             {
                 if (!space.IsModel && space.Layout != null)
                 {
-                    _savedIcons[SavedLayoutKey(space.Layout)] = ReadLayoutIconBits(space.Layout);
+                    string layoutKey = LayoutKey(space.Layout);
+                    bool hasSheet = false;
 
                     foreach (DxfViewport viewport in space.Layout.GetViewports())
                     {
-                        if (!viewport.IsErased && viewport.Id > 1 && !string.IsNullOrEmpty(viewport.Handle))
+                        if (viewport.IsErased || string.IsNullOrEmpty(viewport.Handle))
                         {
-                            _savedIcons[SavedViewportKey(viewport.Handle)] = Bits(
-                                viewport.UcsIconVisible,
-                                viewport.UcsIconAtOrigin
+                            continue;
+                        }
+
+                        if (viewport.Id == 1)
+                        {
+                            if (!hasSheet)
+                            {
+                                hasSheet = true;
+                                _savedIcons[viewport.Handle] = new SavedIcon(
+                                    Bits(viewport.UcsIconVisible, viewport.UcsIconAtOrigin),
+                                    layoutKey
+                                );
+                            }
+                        }
+                        else if (viewport.Id > 1)
+                        {
+                            _savedIcons[viewport.Handle] = new SavedIcon(
+                                Bits(viewport.UcsIconVisible, viewport.UcsIconAtOrigin),
+                                null
                             );
                         }
+                    }
+
+                    if (!hasSheet)
+                    {
+                        _savedDefaultLayouts.Add(layoutKey);
                     }
                 }
             }
@@ -897,30 +978,24 @@ namespace OpenCAD2D
                 return true;
             }
 
-            foreach (CadSpace space in _document.Spaces)
+            foreach (KeyValuePair<string, SavedIcon> entry in _savedIcons)
             {
-                if (!space.IsModel && space.Layout != null)
+                DxfViewport viewport = FindViewport(entry.Key);
+
+                if (viewport != null)
                 {
-                    if (
-                        _savedIcons.TryGetValue(SavedLayoutKey(space.Layout), out int savedLayout)
-                        && ReadLayoutIconBits(space.Layout) != savedLayout
-                    )
+                    if (Bits(viewport.UcsIconVisible, viewport.UcsIconAtOrigin) != entry.Value.Bits)
                     {
                         return true;
                     }
+                }
+                else if (entry.Value.LayoutKey != null)
+                {
+                    DxfLayout layout = FindLayout(entry.Value.LayoutKey);
 
-                    foreach (DxfViewport viewport in space.Layout.GetViewports())
+                    if (layout != null && ReadLayoutIconBits(layout) != entry.Value.Bits)
                     {
-                        if (
-                            !viewport.IsErased
-                            && viewport.Id > 1
-                            && !string.IsNullOrEmpty(viewport.Handle)
-                            && _savedIcons.TryGetValue(SavedViewportKey(viewport.Handle), out int savedViewport)
-                            && Bits(viewport.UcsIconVisible, viewport.UcsIconAtOrigin) != savedViewport
-                        )
-                        {
-                            return true;
-                        }
+                        return true;
                     }
                 }
             }
@@ -984,7 +1059,31 @@ namespace OpenCAD2D
             return null;
         }
 
-        private DxfViewport InitializeSheetViewport(DxfLayout layout)
+        private bool NeedsSheetViewport(IconTarget target, int bits)
+        {
+            if (target.IsModel || target.ViewportHandle != null || (bits & 3) == 1)
+            {
+                return false;
+            }
+
+            DxfLayout layout = FindLayout(target.LayoutKey);
+            return layout != null && SheetViewport(layout) == null;
+        }
+
+        private CadSpace FindSpace(DxfLayout layout)
+        {
+            foreach (CadSpace space in _document.Spaces)
+            {
+                if (ReferenceEquals(space.Layout, layout))
+                {
+                    return space;
+                }
+            }
+
+            return null;
+        }
+
+        private DxfViewport InitializeSheetViewport(DxfLayout layout, CadEditScope scope)
         {
             if (
                 layout == null
@@ -997,16 +1096,30 @@ namespace OpenCAD2D
             }
 
             DxfViewport sheet = layout.Initialize();
-            _document.InvalidateHandles();
+
+            if (scope != null)
+            {
+                CadSpace space = FindSpace(layout);
+
+                if (space != null)
+                {
+                    scope.Added(space, sheet);
+                }
+                else
+                {
+                    _document.InvalidateHandles();
+                }
+            }
+            else
+            {
+                _document.InvalidateHandles();
+            }
+
             return sheet;
         }
 
         private static string LayoutKey(DxfLayout layout) =>
             !string.IsNullOrEmpty(layout.Handle) ? layout.Handle : layout.LayoutName;
-
-        private static string SavedLayoutKey(DxfLayout layout) => "L:" + LayoutKey(layout);
-
-        private static string SavedViewportKey(string handle) => "V:" + handle;
 
         private static int ReadLayoutIconBits(DxfLayout layout)
         {
@@ -1052,6 +1165,18 @@ namespace OpenCAD2D
             public static IconTarget ForViewport(string handle) => new IconTarget(handle, null);
 
             public static IconTarget ForLayout(string key) => new IconTarget(null, key);
+        }
+
+        private readonly struct SavedIcon
+        {
+            public readonly int Bits;
+            public readonly string LayoutKey;
+
+            public SavedIcon(int bits, string layoutKey)
+            {
+                Bits = bits;
+                LayoutKey = layoutKey;
+            }
         }
 
         private void Change(ref bool field, bool value)
