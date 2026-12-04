@@ -34,6 +34,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 - **FIXED.** Dimensions with a tilted normal are now drawn through their normal rather than flat in the XY plane: a dimension with normal (0, 0.6, 0.8) and elevation 50 whose picture runs from (0, 0) to (-100, -20.18) previously drew at (-100, -20.18) to (0, 0) and now draws at (0, 30) to (100, 46.14), matching AutoCAD 2021.
 
+- **CHANGED.** Saving a drawing as a DWG (`.dwg`, `.dwt` or `.dws`) no longer turns the whole drawing into a single DXF text string first; the DWG writer now reads records straight from the drawing's bytes, including when saving to older DWG versions (2013 back to 2000). This removes the ~1.07 billion-character .NET string limit that kept very large drawings from saving as DWG (a 1.15 billion-character drawing now saves as AC1032 DWG in 491 ms where it previously threw `OutOfMemoryException`). On a 200 MB drawing (344 021 polylines, median of 3 runs), saving after an edit drops from 7.37 s and 10.8 GB of allocations (4.5 GB peak heap) to 4.38 s and 7.0 GB (2.9 GB peak heap); an unedited save drops from 6.38 s and 10.2 GB (4.5 GB peak heap) to 5.93 s and 7.0 GB (2.8 GB peak heap). The saved DWG bytes are identical.
+
 ## 2.4.1 (2026-12-04)
 
 - **FIXED.** The Insertion (`INS`) object snap now still finds the base point of a clipped block reference (`XCLIP`) when the aperture is on its clip boundary with `XCLIPFRAME` set to `0`, matching AutoCAD 2021; all other object snap modes (`END`, `MID`, `NEA`, `INT`, `GCE`, `PER`, and the rest) continue to ignore the hidden frame.
