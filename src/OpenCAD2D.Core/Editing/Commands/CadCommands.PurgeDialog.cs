@@ -43,6 +43,7 @@ namespace OpenCAD2D
             ["MUltileaderstyles"] = new[] { "Standard" },
             ["Tablestyles"] = new[] { "Standard" },
             ["Plotstyles"] = new[] { "Normal" },
+            ["Regapps"] = new[] { "ACAD" },
         };
 
         /// <summary>
@@ -269,6 +270,23 @@ namespace OpenCAD2D
                 case "Groups":
                     names.AddRange(c.Document.Groups().Select(g => g.Name));
                     break;
+                case "Regapps":
+                    foreach (DxfItem item in db.File.TableItems("APPID"))
+                    {
+                        if (item.IsRemoved)
+                        {
+                            continue;
+                        }
+
+                        string app = Lisp.LispDrawing.NameOfRecord(item);
+
+                        if (app.Length > 0)
+                        {
+                            names.Add(app);
+                        }
+                    }
+
+                    break;
             }
 
             names.Sort(StringComparer.Ordinal);
@@ -312,11 +330,35 @@ namespace OpenCAD2D
                 return use;
             }
 
+            void AddXDataApps(IReadOnlyList<DxfTypedValue> xdata, HashSet<string> target)
+            {
+                if (xdata == null)
+                {
+                    return;
+                }
+
+                foreach (DxfTypedValue group in xdata)
+                {
+                    if (group.TypeCode == 1001 && !string.IsNullOrWhiteSpace(group.Value))
+                    {
+                        target.Add(group.Value.Trim());
+                    }
+                }
+            }
+
             foreach (DxfLayerTableRecord layer in c.Database.LayerTable)
             {
                 if (!string.IsNullOrEmpty(layer.LinetypeName))
                 {
                     Use("LTypes", layer.LinetypeName).Layers.Add(layer.Name);
+                }
+
+                var layerApps = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                AddXDataApps(layer.XData, layerApps);
+
+                foreach (string app in layerApps)
+                {
+                    Use("Regapps", app).Layers.Add(layer.Name);
                 }
             }
 
@@ -369,6 +411,22 @@ namespace OpenCAD2D
                         case DxfTable table:
                             names.Add(new KeyValuePair<string, string>("Tablestyles", table.TableStyleName));
                             break;
+                    }
+
+                    var entityApps = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    AddXDataApps(entity.XData, entityApps);
+
+                    if (entity is DxfBlockReference blockRef)
+                    {
+                        foreach (DxfAttributeReference attrib in blockRef.AttributeCollection)
+                        {
+                            AddXDataApps(attrib.XData, entityApps);
+                        }
+                    }
+
+                    foreach (string app in entityApps)
+                    {
+                        names.Add(new KeyValuePair<string, string>("Regapps", app));
                     }
 
                     foreach (KeyValuePair<string, string> pair in names)
@@ -449,7 +507,23 @@ namespace OpenCAD2D
                 reasons.Add(label + " is the current " + what + ".");
             }
 
-            if (name.IndexOf('|') > 0)
+            bool fromXref =
+                name.IndexOf('|') > 0
+                || (
+                    kind == "Regapps"
+                    && db.File.TableItems("APPID")
+                        .Any(item =>
+                            !item.IsRemoved
+                            && string.Equals(
+                                Lisp.LispDrawing.NameOfRecord(item),
+                                name,
+                                StringComparison.OrdinalIgnoreCase
+                            )
+                            && IsDependentRecord(item)
+                        )
+                );
+
+            if (fromXref)
             {
                 reasons.Add(label + " comes from an external reference.");
             }

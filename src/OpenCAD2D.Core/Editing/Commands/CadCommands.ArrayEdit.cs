@@ -241,11 +241,21 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Base point"))
                 {
-                    yield return CadPrompt.ForPoint("Specify base point", null, new[] { "Key point" });
+                    var picked = new Ref<GeoPoint2?>();
+                    var live = c.Document.FindEntity(handle) as DxfBlockReference;
 
-                    if (c.Input.IsPoint)
+                    foreach (
+                        CadPrompt prompt in AskArrayBasePoint(c, null, picked, pick =>
+                            TryKeyPointOnArray(c, live, array, pick)
+                        )
+                    )
                     {
-                        GeoPoint3 at = P3(c.Input.Point);
+                        yield return prompt;
+                    }
+
+                    if (picked.Value.HasValue)
+                    {
+                        GeoPoint3 at = P3(picked.Value.Value);
                         Commit(now => RebaseArray(now, array, at, turnBefore));
                     }
 
@@ -276,13 +286,13 @@ namespace OpenCAD2D
                     }
 
                     array.RowSpacing = distance.Value ?? array.RowSpacing;
-                    yield return CadPrompt.ForDistance(
-                        "Specify the incrementing elevation between rows",
-                        null,
-                        new[] { "Expresson" },
-                        Length(array.RowElevation)
-                    );
-                    array.RowElevation = c.Input.Kind == CadInputKind.Number ? c.Input.Number : array.RowElevation;
+
+                    foreach (CadPrompt prompt in AskArrayElevation(c, array.RowElevation, distance, false))
+                    {
+                        yield return prompt;
+                    }
+
+                    array.RowElevation = distance.Value ?? array.RowElevation;
                     Commit();
                     continue;
                 }
@@ -519,6 +529,68 @@ namespace OpenCAD2D
                     continue;
                 }
             }
+        }
+
+        /// <summary>
+        /// Resolves an ARRAYEDIT Key point pick on any item of the associative array to the corresponding nearest
+        /// constraint point on the first (source) item, reusing <see cref="TryEntityKeyPoint"/>.
+        /// </summary>
+        private static GeoPoint2? TryKeyPointOnArray(
+            CadCommandContext c,
+            DxfBlockReference insert,
+            CadAssocArray array,
+            GeoPoint2 pick
+        )
+        {
+            if (insert == null)
+            {
+                return null;
+            }
+
+            double aperture = Math.Max(c.Session.PickAperture, c.Session.Tolerance.EqualPoint);
+            List<DxfEntity> sources = CadArrays.SourcesOf(insert);
+
+            if (sources.Count == 0)
+            {
+                return null;
+            }
+
+            List<CadArrayItem> items = array.MakeItems();
+            GeoTransform3 blockWorld = insert.BlockTransform;
+            GeoTransform3 firstWorld = blockWorld * (items.Count > 0 ? items[0].Matrix : GeoTransform3.Identity);
+
+            foreach (CadArrayItem item in items)
+            {
+                GeoTransform3 itemWorld = blockWorld * item.Matrix;
+                GeoPoint2 localPick = P2(itemWorld.Inverse().Transform(P3(pick)));
+
+                foreach (DxfEntity source in sources)
+                {
+                    GeoPoint3 localNear;
+
+                    if (source is DxfCurve curve)
+                    {
+                        localNear = curve.GetClosestPointTo(P3(localPick), false);
+                    }
+                    else if (source is DxfDBPoint pt)
+                    {
+                        localNear = pt.Position;
+                    }
+                    else
+                    {
+                        continue;
+                    }
+
+                    double dist = P2(itemWorld.Transform(localNear)).DistanceTo(pick);
+
+                    if (dist <= aperture && TryEntityKeyPoint(c, source, localPick, out GeoPoint2 localHit))
+                    {
+                        return P2(firstWorld.Transform(P3(localHit)));
+                    }
+                }
+            }
+
+            return null;
         }
 
         /// <summary>

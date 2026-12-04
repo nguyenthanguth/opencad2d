@@ -1242,7 +1242,8 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> AskArrayBasePoint(
             CadCommandContext c,
             string offered,
-            Ref<GeoPoint2?> result
+            Ref<GeoPoint2?> result,
+            Func<GeoPoint2, GeoPoint2?> resolveKeyPoint = null
         )
         {
             result.Value = null;
@@ -1268,9 +1269,14 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                if (TryKeyPointOnSource(c, c.Input.Point, out GeoPoint2 keyPoint))
+                GeoPoint2? keyPoint =
+                    resolveKeyPoint != null ? resolveKeyPoint(c.Input.Point)
+                    : TryKeyPointOnSource(c, c.Input.Point, out GeoPoint2 found) ? found
+                    : (GeoPoint2?)null;
+
+                if (keyPoint.HasValue)
                 {
-                    result.Value = keyPoint;
+                    result.Value = keyPoint.Value;
                     yield break;
                 }
 
@@ -1306,33 +1312,52 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                DxfEntity entity = c.Document.FindEntity(handle);
-                CadShape shape = CadConstraintShapes.Of(entity);
-
-                if (shape == null && entity is DxfPolyline polyline && Flat(polyline))
+                if (TryEntityKeyPoint(c, c.Document.FindEntity(handle), pick, out keyPoint))
                 {
-                    shape = CadConstraintShapes.Of(SideAt(polyline, pick, c.Session.Tolerance, out _));
-                }
-
-                if (shape != null)
-                {
-                    int segment = shape.Kind == CadShapeKind.Polyline ? SegmentNear(shape, pick) : -1;
-                    List<KeyValuePair<CadPart, GeoPoint2>> parts = CadConstraintShapes.PartsOf(shape, segment);
-
-                    if (parts.Count == 0)
-                    {
-                        continue;
-                    }
-
-                    keyPoint = CadConstraintShapes.NearestPart(parts, pick).Value;
                     return true;
                 }
+            }
 
-                if (entity is DxfDBPoint point)
+            return false;
+        }
+
+        /// <summary>
+        /// The nearest constraint point (end, middle, centre or point position) of <paramref name="entity"/> to
+        /// <paramref name="pick"/>, shared by ARRAY and ARRAYEDIT Key point.
+        /// </summary>
+        private static bool TryEntityKeyPoint(
+            CadCommandContext c,
+            DxfEntity entity,
+            GeoPoint2 pick,
+            out GeoPoint2 keyPoint
+        )
+        {
+            keyPoint = default;
+            CadShape shape = CadConstraintShapes.Of(entity);
+
+            if (shape == null && entity is DxfPolyline polyline && Flat(polyline))
+            {
+                shape = CadConstraintShapes.Of(SideAt(polyline, pick, c.Session.Tolerance, out _));
+            }
+
+            if (shape != null)
+            {
+                int segment = shape.Kind == CadShapeKind.Polyline ? SegmentNear(shape, pick) : -1;
+                List<KeyValuePair<CadPart, GeoPoint2>> parts = CadConstraintShapes.PartsOf(shape, segment);
+
+                if (parts.Count == 0)
                 {
-                    keyPoint = P2(point.Position);
-                    return true;
+                    return false;
                 }
+
+                keyPoint = CadConstraintShapes.NearestPart(parts, pick).Value;
+                return true;
+            }
+
+            if (entity is DxfDBPoint point)
+            {
+                keyPoint = P2(point.Position);
+                return true;
             }
 
             return false;

@@ -92,7 +92,13 @@ namespace OpenCAD2D
 
         private static IEnumerable<CadPrompt> Text(CadCommandContext c)
         {
-            int justify = 0;
+            int justify = c.Session.RunsForLisp ? 0 : (int)c.Remembered("text.justify", 0.0);
+
+            if (justify < 0 || justify >= DTextJustifications.Length)
+            {
+                justify = 0;
+            }
+
             string style;
             DxfTextStyleTableRecord record;
             double fixedHeight;
@@ -115,10 +121,15 @@ namespace OpenCAD2D
                         + Length(height)
                         + "  Annotative:  "
                         + (record != null && record.Annotative == DxfAnnotativeStates.True ? "Yes" : "No")
-                        + "  Justify:  Left"
+                        + "  Justify:  "
+                        + DTextJustifications[justify]
                 );
                 yield return CadPrompt
-                    .ForPoint("Specify start point of text", null, new[] { "Justify", "Style" })
+                    .ForPoint(
+                        TextPointPrompts[justify] ?? "Specify first endpoint of text baseline",
+                        null,
+                        new[] { "Justify", "Style" }
+                    )
                     .Hiding(DTextJustifications);
 
                 if (c.Input.Is("Style"))
@@ -157,6 +168,11 @@ namespace OpenCAD2D
                     if (justify < 0)
                     {
                         yield break;
+                    }
+
+                    if (!c.Session.RunsForLisp)
+                    {
+                        c.Remember("text.justify", justify);
                     }
 
                     yield return CadPrompt.ForPoint(
@@ -217,6 +233,7 @@ namespace OpenCAD2D
                     {
                         yield return CadPrompt
                             .ForDistance("Specify height", at, null, Length(height))
+                            .Refusing("Requires numeric distance or second point.")
                             .Previewing(
                                 CadPreview.MakingOne(
                                     c,

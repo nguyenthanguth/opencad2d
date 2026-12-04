@@ -4,6 +4,14 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** ARRAYEDIT now spells its row-elevation keyword `[Expression]` and evaluates arithmetic expressions and drawing parameters there (reusing the same routine as ARRAYRECT, ARRAYPOLAR and ARRAYPATH), and implements `Key point` at `Base point` (`Specify a key point on a source object as the base point:`, rebasing to the nearest constraint point — end, middle or centre — on the picked item and refusing picks off the array with `No valid constraint point found.`), matching AutoCAD 2021.
+
+- **FIXED.** DIMREASSOCIATE `Select object` now accepts a light polyline segment (straight or arc, tied directly to the picked segment's marker and ends), an arc (chord ends) and a circle (diameter along the rotated or aligned dimension's orientation, tied as `Quadrant`), refusing unsupported objects with `Object selected is not a line, arc or circle` and asking `Select object:` again, as AutoCAD 2021 does; it previously accepted only a LINE.
+
+- **FIXED.** TEXT now refuses non-numeric text such as `abc` at `Specify height` with AutoCAD 2021's `Requires numeric distance or second point.` (instead of mentioning option keywords) and remembers the last chosen justification across runs (showing `Justify:  MC` and `Specify middle point of text or [Justify/Style]:` on the next run after `MC`, or `Specify first endpoint of text baseline or [Justify/Style]:` after `Align` or `Fit`).
+
+- **FIXED.** PURGE dialog's Find Non-Purgeable Items now lists non-purgeable registered applications (`Registered Applications`) with the reasons they cannot be purged (`Registered application ACAD cannot be purged: AutoCAD keeps it in every drawing.`, external-reference origin, entity/attribute XDATA counts in model space and layouts, layer XDATA, block XDATA, or `It is referenced by another named object.`) and supports `Select Objects` for entities in the current space carrying that application's XDATA.
+
 ## 2.4.1 (2026-12-04)
 
 - **FIXED.** The Insertion (`INS`) object snap now still finds the base point of a clipped block reference (`XCLIP`) when the aperture is on its clip boundary with `XCLIPFRAME` set to `0`, matching AutoCAD 2021; all other object snap modes (`END`, `MID`, `NEA`, `INT`, `GCE`, `PER`, and the rest) continue to ignore the hidden frame.
