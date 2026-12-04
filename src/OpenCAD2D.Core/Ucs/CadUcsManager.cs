@@ -42,7 +42,7 @@ namespace OpenCAD2D
         private readonly List<CadUcs> _modelPrevious = new List<CadUcs>();
         private readonly List<CadUcs> _paperPrevious = new List<CadUcs>();
 
-        // UCSICON bits captured at open or last save, keyed by viewport handle (looked up only by IsIconModified through FindViewport).
+        // UCSICON bits captured at open or last save, keyed by viewport handle (looked up only by IsIconModified through TryPeekKept, falling back to saved layouts when no handle index exists).
         private readonly Dictionary<string, SavedIcon> _savedIcons = new Dictionary<string, SavedIcon>(
             StringComparer.OrdinalIgnoreCase
         );
@@ -229,7 +229,7 @@ namespace OpenCAD2D
                 && _savedDefaultLayouts.Contains(LayoutKey(layout))
             )
             {
-                _savedIcons[viewport.Handle] = new SavedIcon(1, null);
+                _savedIcons[viewport.Handle] = new SavedIcon(1, LayoutKey(layout), false);
             }
 
             if (Bits(viewport.UcsIconVisible, viewport.UcsIconAtOrigin) != normalized)
@@ -950,7 +950,8 @@ namespace OpenCAD2D
                                 hasSheet = true;
                                 _savedIcons[viewport.Handle] = new SavedIcon(
                                     Bits(viewport.UcsIconVisible, viewport.UcsIconAtOrigin),
-                                    layoutKey
+                                    layoutKey,
+                                    true
                                 );
                             }
                         }
@@ -958,7 +959,8 @@ namespace OpenCAD2D
                         {
                             _savedIcons[viewport.Handle] = new SavedIcon(
                                 Bits(viewport.UcsIconVisible, viewport.UcsIconAtOrigin),
-                                null
+                                layoutKey,
+                                false
                             );
                         }
                     }
@@ -978,9 +980,22 @@ namespace OpenCAD2D
                 return true;
             }
 
+            if (_savedIcons.Count == 0)
+            {
+                return false;
+            }
+
             foreach (KeyValuePair<string, SavedIcon> entry in _savedIcons)
             {
-                DxfViewport viewport = FindViewport(entry.Key);
+                if (!_document.TryPeekKept(entry.Key, out DxfItem item))
+                {
+                    return IsIconModifiedByLayout();
+                }
+
+                DxfViewport viewport =
+                    item != null && !item.IsRemoved && DxfEntity.Of(item) is DxfViewport found && !found.IsErased
+                        ? found
+                        : null;
 
                 if (viewport != null)
                 {
@@ -989,11 +1004,100 @@ namespace OpenCAD2D
                         return true;
                     }
                 }
-                else if (entry.Value.LayoutKey != null)
+                else if (entry.Value.FallbackToLayout)
                 {
                     DxfLayout layout = FindLayout(entry.Value.LayoutKey);
 
                     if (layout != null && ReadLayoutIconBits(layout) != entry.Value.Bits)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        private bool IsIconModifiedByLayout()
+        {
+            var savedLayouts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            Dictionary<string, int> fallbackSheets = null;
+
+            foreach (SavedIcon saved in _savedIcons.Values)
+            {
+                if (!string.IsNullOrEmpty(saved.LayoutKey))
+                {
+                    savedLayouts.Add(saved.LayoutKey);
+
+                    if (saved.FallbackToLayout)
+                    {
+                        (
+                            fallbackSheets
+                            ?? (fallbackSheets = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase))
+                        )[saved.LayoutKey] = saved.Bits;
+                    }
+                }
+            }
+
+            foreach (CadSpace space in _document.Spaces)
+            {
+                if (space.IsModel || space.Layout == null)
+                {
+                    continue;
+                }
+
+                string layoutKey = LayoutKey(space.Layout);
+
+                if (!savedLayouts.Contains(layoutKey))
+                {
+                    continue;
+                }
+
+                bool matchedSavedSheet = false;
+                DxfViewport currentSheet = null;
+
+                foreach (DxfViewport viewport in space.Layout.GetViewports())
+                {
+                    if (viewport.IsErased)
+                    {
+                        continue;
+                    }
+
+                    if (viewport.Id == 1 && currentSheet == null)
+                    {
+                        currentSheet = viewport;
+                    }
+
+                    if (
+                        !string.IsNullOrEmpty(viewport.Handle)
+                        && _savedIcons.TryGetValue(viewport.Handle, out SavedIcon saved)
+                    )
+                    {
+                        if (Bits(viewport.UcsIconVisible, viewport.UcsIconAtOrigin) != saved.Bits)
+                        {
+                            return true;
+                        }
+
+                        if (
+                            saved.FallbackToLayout
+                            && string.Equals(saved.LayoutKey, layoutKey, StringComparison.OrdinalIgnoreCase)
+                        )
+                        {
+                            matchedSavedSheet = true;
+                        }
+                    }
+                }
+
+                if (
+                    !matchedSavedSheet
+                    && fallbackSheets != null
+                    && fallbackSheets.TryGetValue(layoutKey, out int savedSheetBits)
+                )
+                {
+                    int currentBits =
+                        currentSheet == null ? 1 : Bits(currentSheet.UcsIconVisible, currentSheet.UcsIconAtOrigin);
+
+                    if (currentBits != savedSheetBits)
                     {
                         return true;
                     }
@@ -1171,11 +1275,13 @@ namespace OpenCAD2D
         {
             public readonly int Bits;
             public readonly string LayoutKey;
+            public readonly bool FallbackToLayout;
 
-            public SavedIcon(int bits, string layoutKey)
+            public SavedIcon(int bits, string layoutKey, bool fallbackToLayout)
             {
                 Bits = bits;
                 LayoutKey = layoutKey;
+                FallbackToLayout = fallbackToLayout;
             }
         }
 
