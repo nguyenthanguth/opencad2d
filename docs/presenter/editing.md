@@ -640,7 +640,7 @@ does (keeping its handle and every old control point, elevating a curved quadrat
 curvature-decay cubic span and/or straight tangent span — a natural fit spline through (0, 0), (10, 10) and (20, 0) extended to
 x = 25 goes from 5 to 8 control points ending at (25, -7.5) with group 70 1288 and fit points cleared, and a degree-3 CV spline
 through (0, 0), (5, 10), (15, 10) and (20, 0) over [0, 1] extended to x = 22 goes from 4 to 7 control points ending at
-(22, -5.504) with end knot 1.15841 — or writing `Object does not intersect an edge.` when the path misses every boundary). For objects that cannot be extended, EXTEND uses AutoCAD
+(22, -5.504) with end knot 1.15841 — or writing `Object does not intersect an edge.` when the path misses every boundary or the spline is degree 1 with 3 or more control points). For objects that cannot be extended, EXTEND uses AutoCAD
 2021's wording per kind, without the library's exception words: `Cannot EXTEND this object.` in capitals for a circle, a
 construction line, a closed lightweight polyline, a closed ellipse or a closed spline, and `Cannot extend a closed polyline.`
 for a closed old-style 2D polyline or a closed 3D polyline.

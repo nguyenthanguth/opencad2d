@@ -782,7 +782,7 @@ namespace OpenCAD2D
                     || exception is NotSupportedException
                 )
             {
-                c.Write("Cannot EXTEND this object.");
+                c.Write("Cannot extend this object.");
                 return false;
             }
 

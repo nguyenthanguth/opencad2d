@@ -228,6 +228,43 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession s2 = Start(doc2, "EXTEND", P(19, 2), Enter);
             Assert.Contains("Object does not intersect an edge.", s2.History);
             Near(new GeoPoint3(20, 0, 0), Entity<DxfSpline>(doc2, c1.Handle).EndPoint);
+
+            // AutoCAD 2021 case M: multi-span degree-1 CV spline (3+ CPs) refuses with the miss message and stays unchanged.
+            var deg1Multi = new DxfSpline(
+                1,
+                false,
+                false,
+                false,
+                new[] { new GeoPoint3(0, 0, 0), new GeoPoint3(10, 10, 0), new GeoPoint3(20, 0, 0) },
+                new[] { 0.0, 0, 1, 2, 2 },
+                null,
+                1E-10,
+                1E-9
+            );
+            CadDocument doc3 = Drawing(deg1Multi, new DxfLine(new GeoPoint3(25, -50, 0), new GeoPoint3(25, 50, 0)));
+            CadCommandSession s3 = Start(doc3, "EXTEND", P(18, 2), Enter);
+            Assert.Contains("Object does not intersect an edge.", s3.History);
+            DxfSpline deg1After = Entity<DxfSpline>(doc3, deg1Multi.Handle);
+            Assert.Equal(3, deg1After.NumControlPoints);
+            Near(new GeoPoint3(20, 0, 0), deg1After.EndPoint);
+
+            // A 2-CP degree-1 spline still extends to x=25 as AutoCAD 2021 does.
+            var deg1Two = new DxfSpline(
+                1,
+                false,
+                false,
+                false,
+                new[] { new GeoPoint3(0, 0, 0), new GeoPoint3(20, 0, 0) },
+                new[] { 0.0, 0, 1, 1 },
+                null,
+                1E-10,
+                1E-9
+            );
+            CadDocument doc4 = Drawing(deg1Two, new DxfLine(new GeoPoint3(25, -50, 0), new GeoPoint3(25, 50, 0)));
+            Start(doc4, "EXTEND", P(18, 0), Enter);
+            DxfSpline deg1TwoAfter = Entity<DxfSpline>(doc4, deg1Two.Handle);
+            Assert.Equal(3, deg1TwoAfter.NumControlPoints);
+            Near(new GeoPoint3(25, 0, 0), deg1TwoAfter.EndPoint);
         }
     }
 }
