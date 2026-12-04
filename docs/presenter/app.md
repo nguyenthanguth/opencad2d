@@ -924,7 +924,7 @@ DCHORIZONTAL, DCVERTICAL), Aligned (DCALIGNED), the tiles Radius, Diameter, Angu
 and Hide All of the dynamic constraints (DCDISPLAY), a launcher that opens Constraint Settings on its Dimensional tab and, under
 its title Dimensional ▾, the two constraint modes. **Manage** has Delete Constraints (DELCONSTRAINT) and Parameters Manager
 (PARAMETERS; pressing it again while the palette is open runs PARAMETERSCLOSE, and `MainViewModel.IsParametersShown` tracks
-whether it is shown); Constraint Settings is no longer a button, the two launchers replace it. A button runs its command as a button of
+whether it is shown, also when the palette is closed with its own Close button); Constraint Settings is no longer a button, the two launchers replace it. A button runs its command as a button of
 Home does; Show All and Hide All of Geometric work on the bars of the working space directly. The constraint bars are drawn by the canvas beside each constrained object shown
 (`CadCanvas`), a right click on an icon opening Delete, Hide and Hide All. The Constraint Settings dialog
 (`ConstraintSettingsViewModel`) and the Parameters Manager palette (`ParametersPaletteViewModel`, which follows the document

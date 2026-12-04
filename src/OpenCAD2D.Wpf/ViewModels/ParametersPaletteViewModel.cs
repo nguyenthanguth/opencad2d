@@ -89,6 +89,12 @@ namespace OpenCAD2D.Wpf
             );
         }
 
+        /// <summary>Occurs when the window showing the palette has closed, by its own Close button or by PARAMETERSCLOSE.</summary>
+        internal event EventHandler Closed;
+
+        /// <summary>Tells the palette its window has closed, which raises <see cref="Closed"/>; the window calls it.</summary>
+        internal void NoteClosed() => Closed?.Invoke(this, EventArgs.Empty);
+
         /// <summary>Gets the rows, in the order the drawing keeps the parameters.</summary>
         public ObservableCollection<ParameterRowViewModel> Rows { get; } =
             new ObservableCollection<ParameterRowViewModel>();

@@ -51,7 +51,11 @@ namespace OpenCAD2D.Wpf
             }
 
             _open = window;
-            window.Closed += (s, e) => _open = null;
+            window.Closed += (s, e) =>
+            {
+                _open = null;
+                model.NoteClosed();
+            };
             window.Show();
         }
 

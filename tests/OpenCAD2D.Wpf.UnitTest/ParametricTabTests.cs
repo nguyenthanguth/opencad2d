@@ -299,7 +299,8 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.True(model.IsParametersShown);
             Assert.True(model.Session.ParametersShown);
 
-            // Closing from the window updates both IsParametersShown and PARAMETERSSTATUS so the next press opens it.
+            // NoteParametersShown(false) is what the palette's Closed event calls (pinned by the test after this one): it
+            // clears IsParametersShown and PARAMETERSSTATUS so the next press opens the palette.
             model.NoteParametersShown(false);
             Assert.False(model.IsParametersShown);
             Assert.False(model.Session.ParametersShown);
@@ -316,6 +317,36 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.False(model.IsParametersShown);
             Assert.False(model.Session.ParametersShown);
             Assert.Equal(new[] { true, false, true, false, true, false }, notified.ToArray());
+        }
+
+        [Fact]
+        public void ParametersManagerButton_OpensThePalette_AfterItsWindowClosedByItself()
+        {
+            MainViewModel model = LineOfTen(out _);
+            var shown = new List<bool>();
+            ParametersPaletteViewModel palette = null;
+            model.ShowParameters = (p, show) =>
+            {
+                palette = p;
+                shown.Add(show);
+            };
+
+            model.StartCommandCommand.Execute("PARAMETERS");
+            Assert.Equal(new[] { true }, shown.ToArray());
+            Assert.True(model.IsParametersShown);
+
+            // The palette's own Close button closes the window; the window tells its view model, not the model.
+            palette.NoteClosed();
+            Assert.False(model.IsParametersShown);
+            Assert.False(model.Session.ParametersShown);
+
+            // The next press opens the palette again instead of running PARAMETERSCLOSE on a closed window.
+            model.StartCommandCommand.Execute("PARAMETERS");
+            Assert.Equal(new[] { true, true }, shown.ToArray());
+            Assert.True(model.IsParametersShown);
+            Assert.True(model.Session.ParametersShown);
+            model.StartCommand("PARAMETERSSTATUS");
+            Assert.Contains("PARAMETERSSTATUS = 1 (read only)", model.History);
         }
 
         [Fact]

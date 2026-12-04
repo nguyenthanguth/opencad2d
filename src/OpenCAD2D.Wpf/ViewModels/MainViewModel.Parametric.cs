@@ -152,7 +152,7 @@ namespace OpenCAD2D.Wpf
             private set => Set(ref _isParametersShown, value);
         }
 
-        /// <summary>Tells the model the Parameters Manager palette is open or closed; the window calls it as it is shown and closed.</summary>
+        /// <summary>Tells the model the Parameters Manager palette is open or closed; the palette's <c>Closed</c> event calls it with false when its window closes.</summary>
         /// <param name="shown">Whether it is open.</param>
         public void NoteParametersShown(bool shown)
         {
@@ -226,7 +226,12 @@ namespace OpenCAD2D.Wpf
             }
 
             bool show = !(e.Payload is bool shown) || shown;
-            _parameters = _parameters ?? new ParametersPaletteViewModel();
+            if (_parameters == null)
+            {
+                _parameters = new ParametersPaletteViewModel();
+                _parameters.Closed += (s, args) => NoteParametersShown(false);
+            }
+
             _parameters.Document = Document;
             ShowParameters(_parameters, show);
             NoteParametersShown(show);
