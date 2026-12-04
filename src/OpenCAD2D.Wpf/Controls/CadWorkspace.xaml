@@ -8476,7 +8476,7 @@ widths are those of the content: no panel has a floor of its own.
                                                 Content="{Binding Children[0].Content, RelativeSource={RelativeSource AncestorType=StackPanel}}"
                                                 ContentTemplate="{StaticResource BigSplitLabel}"
                                                 IsEnabled="{Binding HasDocument}"
-                                                Click="OnPasteMenu"
+                                                Click="OnRibbonMenu"
                                                 ToolTip="Paste, Paste as Block, Paste to Original Coordinates, Paste Special"
                                             >
                                                 <Button.ContextMenu>

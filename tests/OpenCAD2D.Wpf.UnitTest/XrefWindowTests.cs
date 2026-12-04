@@ -16,8 +16,8 @@ namespace OpenCAD2D.Wpf.UnitTest
 {
     /// <summary>
     /// The External References palette and the attach dialogs of C18b, driven with no window through their view models, and
-    /// laid out on a thread of their own to see the design's parts: the orange-red close cross, the Attach menu of two kinds
-    /// offered and six greyed, the right-click menu with Bind… on its command.
+    /// laid out on a thread of their own to see the design's parts: the orange-red close cross, the Attach menu of three
+    /// kinds offered and four greyed, the right-click menu with Bind… on its command.
     /// </summary>
     public class XrefWindowTests
     {
@@ -341,9 +341,9 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                     var attach = (ContextMenu)palette.FindResource("AttachMenu");
                     List<MenuItem> items = attach.Items.OfType<MenuItem>().ToList();
-                    Assert.Equal(8, items.Count);
+                    Assert.Equal(7, items.Count);
                     Assert.Equal(
-                        5,
+                        4,
                         items.Count(i =>
                             !i.IsEnabled && ((string)i.Header).EndsWith("not offered", StringComparison.Ordinal)
                         )

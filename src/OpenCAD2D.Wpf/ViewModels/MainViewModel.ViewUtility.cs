@@ -259,18 +259,11 @@ namespace OpenCAD2D.Wpf
         {
             if (ShowQuickCalc == null)
             {
-                Raise(nameof(IsQuickCalcShown));
                 return false;
             }
 
             _quickCalc = _quickCalc ?? new QuickCalcViewModel(PickForCalc, text => CommandText = text);
             ShowQuickCalc(_quickCalc);
-
-            if (!_isQuickCalcShown)
-            {
-                Raise(nameof(IsQuickCalcShown));
-            }
-
             return true;
         }
 

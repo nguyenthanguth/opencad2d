@@ -33,6 +33,16 @@ namespace OpenCAD2D
             Sources.GetValue(document, d => Guid.NewGuid().ToString("N"));
 
         /// <summary>
+        /// Whether the clipboard holds drawing objects copied from <paramref name="document"/>, so that PASTEORIG refuses
+        /// them and the ribbon, canvas and Paste menus grey Paste to Original Coordinates.
+        /// </summary>
+        internal static bool CameFrom(CadClipboardData data, CadDocument document) =>
+            data != null
+            && document != null
+            && data.HasObjects
+            && string.Equals(data.Source, SourceOf(document), StringComparison.Ordinal);
+
+        /// <summary>
         /// The objects of a drawing copied as the clipboard holds them: a DXF of the drawing's version with copies of them and
         /// what they need, its base point the point given or the lower left corner of their extents, and the words of the
         /// TEXTs and MTEXTs among them as plain text, one a line.
@@ -312,7 +322,7 @@ namespace OpenCAD2D
 
             if (mode == PasteMode.Original)
             {
-                if (string.Equals(data.Source, SourceOf(c.Document), StringComparison.Ordinal))
+                if (CameFrom(data, c.Document))
                 {
                     c.Write("PASTEORIG pastes objects copied from another drawing: these were copied from this one.");
                     yield break;

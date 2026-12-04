@@ -350,7 +350,7 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>Gets the command of Attach DXF… (XATTACH).</summary>
+        /// <summary>Gets the command of Attach DWG… (XATTACH).</summary>
         public ICommand AttachDxfCommand { get; }
 
         /// <summary>Gets the command of Attach Image… (IMAGEATTACH).</summary>

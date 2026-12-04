@@ -1,11 +1,15 @@
 using System;
 using System.Collections.Generic;
+using System.IO.Packaging;
 using System.Linq;
 using System.Reflection;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
+using System.Windows.Threading;
 using Xunit;
 using static OpenCAD2D.Wpf.UnitTest.RibbonTabHarness;
 
@@ -353,31 +357,343 @@ namespace OpenCAD2D.Wpf.UnitTest
                     model.Execute("COPYCLIP");
                     Assert.False(model.IsCommandRunning);
 
+                    void OpenPasteMenu()
+                    {
+                        pasteArrow.ContextMenu.IsOpen = false;
+                        RibbonWave4Harness.Click(pasteArrow);
+                        pasteArrow.ContextMenu.RaiseEvent(new RoutedEventArgs(ContextMenu.OpenedEvent));
+                        Pump(workspace);
+                    }
+
                     // Opening the Paste menu in the same drawing greys Paste to Original Coordinates only.
-                    RibbonWave4Harness.Click(pasteArrow);
+                    OpenPasteMenu();
                     Assert.False(model.CanPasteToOriginalCoordinates);
                     Assert.False(pasteOrig.IsEnabled);
                     Assert.True(pasteClip.IsEnabled);
 
                     // In another drawing, Paste to Original Coordinates is enabled.
                     model.NewDrawing();
-                    RibbonWave4Harness.Click(pasteArrow);
+                    OpenPasteMenu();
                     Assert.True(model.CanPasteToOriginalCoordinates);
                     Assert.True(pasteOrig.IsEnabled);
 
                     // Back in the first drawing, it is greyed again.
                     model.Activate(rowA);
-                    RibbonWave4Harness.Click(pasteArrow);
+                    OpenPasteMenu();
                     Assert.False(model.CanPasteToOriginalCoordinates);
                     Assert.False(pasteOrig.IsEnabled);
 
                     // With an empty clipboard, it is not greyed.
                     model.Clipboard = new CadMemoryClipboard();
-                    RibbonWave4Harness.Click(pasteArrow);
+                    OpenPasteMenu();
                     Assert.True(model.CanPasteToOriginalCoordinates);
                     Assert.True(pasteOrig.IsEnabled);
+                    pasteArrow.ContextMenu.IsOpen = false;
                 }
             );
+        }
+
+        [Fact]
+        public void ExternalReferencesAttachMenu_LabelsXattachAsAttachDwg_AndDropsGreyedAttachDwgItem()
+        {
+            Exception failure = null;
+            var thread = new Thread(() =>
+            {
+                try
+                {
+                    _ = PackUriHelper.UriSchemePack;
+                    var model = new MainViewModel();
+                    model.NewDrawing();
+                    var palette = new ExternalReferencesWindow(new ExternalReferencesViewModel(model));
+
+                    try
+                    {
+                        var attach = (ContextMenu)palette.FindResource("AttachMenu");
+                        List<MenuItem> items = attach.Items.OfType<MenuItem>().ToList();
+
+                        List<MenuItem> enabled = items.Where(i => i.IsEnabled).ToList();
+                        string[] labels = enabled
+                            .Select(i =>
+                                ((DockPanel)i.Header)
+                                    .Children.OfType<TextBlock>()
+                                    .Where(t => DockPanel.GetDock(t) != Dock.Right)
+                                    .Select(t => t.Text)
+                                    .Single()
+                            )
+                            .ToArray();
+                        string[] commands = enabled
+                            .Select(i =>
+                                ((DockPanel)i.Header)
+                                    .Children.OfType<TextBlock>()
+                                    .Where(t => DockPanel.GetDock(t) == Dock.Right)
+                                    .Select(t => t.Text)
+                                    .Single()
+                            )
+                            .ToArray();
+
+                        Assert.Equal(new[] { "Attach DWG…", "Attach Image…", "Attach PDF…" }, labels);
+                        Assert.Equal(new[] { "XATTACH", "IMAGEATTACH", "PDFATTACH" }, commands);
+
+                        string[] disabled = items
+                            .Where(i => !i.IsEnabled)
+                            .Select(i => Assert.IsType<string>(i.Header))
+                            .ToArray();
+                        Assert.Equal(4, disabled.Length);
+                        Assert.DoesNotContain(disabled, h =>
+                            h.StartsWith("Attach DWG", StringComparison.OrdinalIgnoreCase)
+                        );
+                        Assert.All(disabled, h => Assert.EndsWith("not offered", h, StringComparison.Ordinal));
+                    }
+                    finally
+                    {
+                        palette.Close();
+                    }
+                }
+                catch (Exception ex)
+                {
+                    failure = ex;
+                }
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            thread.Join();
+            Assert.Null(failure);
+        }
+
+        [Fact]
+        public void PasteMenuArrow_ReadsClipboardOncePerOpen()
+        {
+            OnTab(
+                m => m.InsertTab,
+                Full,
+                (model, workspace, strip) =>
+                {
+                    var clipboard = new CountingClipboard();
+                    model.Clipboard = clipboard;
+                    model.SelectedTab = null;
+                    Layout(workspace, 3200);
+                    Pump(workspace);
+
+                    RibbonStrip homeStrip = StripOf(workspace, model);
+                    ButtonBase paste = BodyControls(Panel(homeStrip, "Clipboard")).OfType<ButtonBase>().First();
+                    ButtonBase pasteArrow = SplitArrowOf(paste);
+                    List<MenuItem> items = MenuOf(pasteArrow);
+                    MenuItem pasteOrig = Assert.Single(items, i => (string)i.CommandParameter == "PASTEORIG");
+
+                    // Copy a line inside the current drawing.
+                    string handle = model.Document.ModelSpace.Block.First().Handle;
+                    model.Document.Selection.Set(new[] { handle });
+                    model.Execute("COPYCLIP");
+
+                    // Opening the Paste menu (Click + ContextMenu.Opened) reads the clipboard once, not twice.
+                    clipboard.GetCalls = 0;
+                    RibbonWave4Harness.Click(pasteArrow);
+                    pasteArrow.ContextMenu.RaiseEvent(new RoutedEventArgs(ContextMenu.OpenedEvent));
+                    Pump(workspace);
+                    Assert.Equal(1, clipboard.GetCalls);
+                    Assert.False(model.CanPasteToOriginalCoordinates);
+                    Assert.False(pasteOrig.IsEnabled);
+
+                    // Closing and re-opening on another drawing also reads the clipboard once.
+                    pasteArrow.ContextMenu.IsOpen = false;
+                    Pump(workspace);
+                    model.NewDrawing();
+                    clipboard.GetCalls = 0;
+                    RibbonWave4Harness.Click(pasteArrow);
+                    pasteArrow.ContextMenu.RaiseEvent(new RoutedEventArgs(ContextMenu.OpenedEvent));
+                    Pump(workspace);
+                    Assert.Equal(1, clipboard.GetCalls);
+                    Assert.True(model.CanPasteToOriginalCoordinates);
+                    Assert.True(pasteOrig.IsEnabled);
+                    pasteArrow.ContextMenu.IsOpen = false;
+                }
+            );
+        }
+
+        [Fact]
+        public void RefusedPaletteToggleWhileDrawingOpens_DoesNotStayLit()
+        {
+            using (var folder = new TestFolder())
+            {
+                string openingPath = folder.Write("opening.dxf", TestFiles.Room(out _, out _));
+
+                OnTab(
+                    m => m.ViewTab,
+                    Full,
+                    (model, workspace, strip) =>
+                    {
+                        model.ShowToolPalettes = _ => model.NoteToolPalettesShown(true);
+                        model.CloseToolPalettes = () => model.NoteToolPalettesShown(false);
+                        model.ShowDesignCenter = _ => model.NoteDesignCenterShown(true);
+                        model.CloseDesignCenter = () => model.NoteDesignCenterShown(false);
+                        model.ShowQuickCalc = _ => model.NoteQuickCalcShown(true);
+                        model.CloseQuickCalc = () => model.NoteQuickCalcShown(false);
+
+                        RibbonPanel palettes = Panel(strip, "Palettes");
+                        List<FrameworkElement> controls = BodyControls(palettes);
+                        var toolPalettes = Assert.IsAssignableFrom<ToggleButton>(
+                            Assert.Single(controls, c => NameOf(c) == "Tool Palettes")
+                        );
+                        var designCenter = Assert.IsAssignableFrom<ToggleButton>(
+                            Assert.Single(controls, c => NameOf(c) == "Design Center")
+                        );
+                        var quickCalc = Assert.IsAssignableFrom<ToggleButton>(
+                            Assert.Single(controls, c => NameOf(c) == "Quick Calculator")
+                        );
+
+                        Task<bool> opening = model.OpenAsync(openingPath);
+                        Assert.True(model.IsOpening);
+                        int before = model.History.Count;
+
+                        // Invoke ToggleButton.OnClick directly without pumping the dispatcher, so the tiny opening.dxf
+                        // cannot complete on the dispatcher between clicks.
+                        void ClickWithoutPump(ToggleButton button)
+                        {
+                            MethodInfo onClick = typeof(ButtonBase).GetMethod(
+                                "OnClick",
+                                BindingFlags.Instance | BindingFlags.NonPublic,
+                                null,
+                                Type.EmptyTypes,
+                                null
+                            );
+                            onClick.Invoke(button, null);
+                        }
+
+                        try
+                        {
+                            // Closed palettes clicked while another drawing is opening stay unlit.
+                            ClickWithoutPump(toolPalettes);
+                            ClickWithoutPump(designCenter);
+                            ClickWithoutPump(quickCalc);
+
+                            Assert.True(model.IsOpening);
+                            Assert.False(model.IsToolPalettesShown);
+                            Assert.False(model.IsDesignCenterShown);
+                            Assert.False(model.IsQuickCalcShown);
+                            Assert.False(toolPalettes.IsChecked);
+                            Assert.False(designCenter.IsChecked);
+                            Assert.False(quickCalc.IsChecked);
+                            Assert.Equal(3, model.History.Skip(before).Count(l => l.Contains("not run:")));
+
+                            // Open palettes clicked while another drawing is opening stay lit.
+                            model.NoteToolPalettesShown(true);
+                            model.NoteDesignCenterShown(true);
+                            model.NoteQuickCalcShown(true);
+
+                            ClickWithoutPump(toolPalettes);
+                            ClickWithoutPump(designCenter);
+                            ClickWithoutPump(quickCalc);
+
+                            Assert.True(toolPalettes.IsChecked);
+                            Assert.True(designCenter.IsChecked);
+                            Assert.True(quickCalc.IsChecked);
+                        }
+                        finally
+                        {
+                            model.CancelOpeningCommand.Execute(null);
+                            var frame = new DispatcherFrame();
+                            opening.ContinueWith(
+                                _ => frame.Continue = false,
+                                TaskContinuationOptions.ExecuteSynchronously
+                            );
+                            Dispatcher.PushFrame(frame);
+                        }
+                    }
+                );
+            }
+        }
+
+        [Fact]
+        public void PasteToOriginalCoordinates_IsAlsoGreyedInCanvasClipboardMenuAndPasteMenu()
+        {
+            var model = new MainViewModel { Clipboard = new CadMemoryClipboard() };
+            CadDocument docA = model.NewDrawing();
+            model.Execute("LINE");
+            model.Execute("0,0");
+            model.Execute("100,0");
+            model.Execute(string.Empty);
+            FileRowViewModel rowA = model.FileRows.Single(r => r.Label == "Drawing1.dwg");
+            string handle = docA.ModelSpace.Block.First().Handle;
+
+            docA.Selection.Set(new[] { handle });
+            model.Execute("COPYCLIP");
+            docA.Selection.Clear();
+
+            Assert.True(CadCommands.CameFrom(model.Clipboard.GetData(), docA));
+
+            // Default canvas menu (nothing selected): PASTEORIG is greyed, PASTECLIP stays enabled.
+            CadMenuItemViewModel defaultClipboard = Assert.Single(model.CanvasMenu(), i => i.Header == "Clipboard");
+            CadMenuItemViewModel defaultOrig = Assert.Single(defaultClipboard.Items, i =>
+                i.Header == "Paste to Original Coordinates"
+            );
+            CadMenuItemViewModel defaultPaste = Assert.Single(defaultClipboard.Items, i => i.Header == "Paste");
+            Assert.False(defaultOrig.IsEnabled);
+            Assert.True(defaultPaste.IsEnabled);
+
+            // Edit canvas menu (object selected): PASTEORIG is greyed too.
+            docA.Selection.Set(new[] { handle });
+            CadMenuItemViewModel editClipboard = Assert.Single(model.CanvasMenu(), i => i.Header == "Clipboard");
+            Assert.False(
+                Assert.Single(editClipboard.Items, i => i.Header == "Paste to Original Coordinates").IsEnabled
+            );
+            docA.Selection.Clear();
+
+            // PasteMenu(): PASTEORIG is greyed, PASTECLIP stays enabled.
+            IReadOnlyList<CadMenuItemViewModel> pasteMenuA = model.PasteMenu();
+            Assert.False(Assert.Single(pasteMenuA, i => i.Header == "Paste to Original Coordinates").IsEnabled);
+            Assert.True(Assert.Single(pasteMenuA, i => i.Header == "Paste").IsEnabled);
+
+            // The command itself refuses using the same shared helper.
+            model.Execute("PASTEORIG");
+            Assert.Contains(
+                "PASTEORIG pastes objects copied from another drawing: these were copied from this one.",
+                model.History
+            );
+
+            // In another drawing, both menus offer Paste to Original Coordinates enabled.
+            CadDocument docB = model.NewDrawing();
+            Assert.False(CadCommands.CameFrom(model.Clipboard.GetData(), docB));
+            CadMenuItemViewModel otherClipboard = Assert.Single(model.CanvasMenu(), i => i.Header == "Clipboard");
+            Assert.True(
+                Assert.Single(otherClipboard.Items, i => i.Header == "Paste to Original Coordinates").IsEnabled
+            );
+            Assert.True(Assert.Single(model.PasteMenu(), i => i.Header == "Paste to Original Coordinates").IsEnabled);
+
+            // Back in doc A, both menus grey it again; clearing the clipboard re-enables both.
+            model.Activate(rowA);
+            Assert.False(
+                Assert
+                    .Single(Assert.Single(model.CanvasMenu(), i => i.Header == "Clipboard").Items, i =>
+                        i.Header == "Paste to Original Coordinates"
+                    )
+                    .IsEnabled
+            );
+            Assert.False(Assert.Single(model.PasteMenu(), i => i.Header == "Paste to Original Coordinates").IsEnabled);
+
+            model.Clipboard = new CadMemoryClipboard();
+            Assert.True(
+                Assert
+                    .Single(Assert.Single(model.CanvasMenu(), i => i.Header == "Clipboard").Items, i =>
+                        i.Header == "Paste to Original Coordinates"
+                    )
+                    .IsEnabled
+            );
+            Assert.True(Assert.Single(model.PasteMenu(), i => i.Header == "Paste to Original Coordinates").IsEnabled);
+        }
+
+        private sealed class CountingClipboard : ICadClipboard
+        {
+            private readonly CadMemoryClipboard _inner = new CadMemoryClipboard();
+
+            public int GetCalls { get; set; }
+
+            public void SetData(CadClipboardData data) => _inner.SetData(data);
+
+            public CadClipboardData GetData()
+            {
+                GetCalls++;
+                return _inner.GetData();
+            }
         }
     }
 }

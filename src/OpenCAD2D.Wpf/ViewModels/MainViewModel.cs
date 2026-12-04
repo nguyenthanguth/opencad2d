@@ -1545,36 +1545,93 @@ namespace OpenCAD2D.Wpf
         internal void StartButtonCommand(string name)
         {
             string trimmed = name?.Trim();
+            string paletteToggle = PaletteToggleProperty(trimmed);
+            bool wasShown = paletteToggle != null && IsPaletteToggleShown(trimmed);
 
-            // Commands that work with no drawing open (MCPCONFIG, RECOVER, DRAWINGRECOVERY, NEWSHEETSET, OPENSHEETSET)
-            // go through the command line as NEW does.
-            if (_current == null && CanRunWithoutDocument(trimmed))
+            try
             {
-                Execute(trimmed);
-                return;
+                // Commands that work with no drawing open (MCPCONFIG, RECOVER, DRAWINGRECOVERY, NEWSHEETSET, OPENSHEETSET)
+                // go through the command line as NEW does.
+                if (_current == null && CanRunWithoutDocument(trimmed))
+                {
+                    Execute(trimmed);
+                    return;
+                }
+
+                if (_current == null || string.IsNullOrEmpty(trimmed) || RefusedWhileOpening(trimmed))
+                {
+                    return;
+                }
+
+                if (TryRunPaletteButton(trimmed))
+                {
+                    return;
+                }
+
+                if (
+                    Array.Exists(ButtonTransparents, t => string.Equals(t, trimmed, StringComparison.OrdinalIgnoreCase))
+                    && _current.Session.CanRunTransparent
+                )
+                {
+                    NoteCommandUsed(trimmed);
+                    RunTransparently(trimmed);
+                    return;
+                }
+
+                StartCommand(name);
+            }
+            finally
+            {
+                // A ribbon ToggleButton flips IsChecked via SetCurrentValue before invoking Command; if the click did
+                // not change the palette's shown state (for example, refused while a drawing is opening or with no
+                // window handler), re-raising the property syncs the OneWay binding back to the actual state.
+                if (paletteToggle != null && IsPaletteToggleShown(trimmed) == wasShown)
+                {
+                    Raise(paletteToggle);
+                }
+            }
+        }
+
+        /// <summary>Gets the shown-state property name for a ribbon palette toggle button, or null for any other command.</summary>
+        private static string PaletteToggleProperty(string name)
+        {
+            if (string.Equals(name, "QUICKCALC", StringComparison.OrdinalIgnoreCase))
+            {
+                return nameof(IsQuickCalcShown);
             }
 
-            if (_current == null || string.IsNullOrEmpty(trimmed) || RefusedWhileOpening(trimmed))
+            if (string.Equals(name, "TOOLPALETTES", StringComparison.OrdinalIgnoreCase))
             {
-                return;
+                return nameof(IsToolPalettesShown);
             }
 
-            if (TryRunPaletteButton(trimmed))
+            if (string.Equals(name, "ADCENTER", StringComparison.OrdinalIgnoreCase))
             {
-                return;
+                return nameof(IsDesignCenterShown);
             }
 
-            if (
-                Array.Exists(ButtonTransparents, t => string.Equals(t, trimmed, StringComparison.OrdinalIgnoreCase))
-                && _current.Session.CanRunTransparent
-            )
+            return null;
+        }
+
+        /// <summary>Gets the current shown state for a ribbon palette toggle command.</summary>
+        private bool IsPaletteToggleShown(string name)
+        {
+            if (string.Equals(name, "QUICKCALC", StringComparison.OrdinalIgnoreCase))
             {
-                NoteCommandUsed(trimmed);
-                RunTransparently(trimmed);
-                return;
+                return _isQuickCalcShown;
             }
 
-            StartCommand(name);
+            if (string.Equals(name, "TOOLPALETTES", StringComparison.OrdinalIgnoreCase))
+            {
+                return _isToolPalettesShown;
+            }
+
+            if (string.Equals(name, "ADCENTER", StringComparison.OrdinalIgnoreCase))
+            {
+                return _isDesignCenterShown;
+            }
+
+            return false;
         }
 
         /// <summary>

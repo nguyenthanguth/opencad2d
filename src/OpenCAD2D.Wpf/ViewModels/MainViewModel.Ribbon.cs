@@ -448,36 +448,32 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
+        /// Reads the session clipboard once and returns whether Paste to Original Coordinates (PASTEORIG) is allowed for
+        /// the drawing shown: false when no drawing is open or the clipboard holds objects copied from this drawing.
+        /// </summary>
+        private bool IsPasteToOriginalCoordinatesAllowed()
+        {
+            if (_current == null)
+            {
+                return false;
+            }
+
+            try
+            {
+                return !CadCommands.CameFrom(_clipboard?.GetData(), _current.Document);
+            }
+            catch (Exception exception) when (!(exception is OutOfMemoryException))
+            {
+                GeometryHelperLog.Warn("MainViewModel: the clipboard could not be read for Paste.", exception);
+                return true;
+            }
+        }
+
+        /// <summary>
         /// Reads the session clipboard once when Home › Clipboard › Paste opens and updates
         /// <see cref="CanPasteToOriginalCoordinates"/>: false when the clipboard holds objects copied from the drawing shown.
         /// </summary>
-        internal void RefreshPasteMenu()
-        {
-            bool allowed = _current != null;
-
-            if (allowed)
-            {
-                try
-                {
-                    CadClipboardData data = _clipboard?.GetData();
-
-                    if (
-                        data != null
-                        && data.HasObjects
-                        && string.Equals(data.Source, CadCommands.SourceOf(_current.Document), StringComparison.Ordinal)
-                    )
-                    {
-                        allowed = false;
-                    }
-                }
-                catch (Exception exception) when (!(exception is OutOfMemoryException))
-                {
-                    GeometryHelperLog.Warn("MainViewModel: the clipboard could not be read for Paste.", exception);
-                }
-            }
-
-            CanPasteToOriginalCoordinates = allowed;
-        }
+        internal void RefreshPasteMenu() => CanPasteToOriginalCoordinates = IsPasteToOriginalCoordinatesAllowed();
 
         /// <summary>
         /// Makes a new drawing and shows it, as AutoCAD's QNEW: of the default template of Global settings (Default Template
