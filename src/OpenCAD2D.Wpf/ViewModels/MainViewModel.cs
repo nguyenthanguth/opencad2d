@@ -62,6 +62,12 @@ namespace OpenCAD2D.Wpf
             SelectColorOption,
         };
 
+        private static readonly string[] BackgroundColorOptions = new[] { "None" }.Concat(ColorOptions).ToArray();
+
+        private static readonly string[] FillColorOptions = new[] { "None", "Background" }
+            .Concat(ColorOptions)
+            .ToArray();
+
         private static readonly string[] WeightOptions =
         {
             "ByLayer",
@@ -157,6 +163,13 @@ namespace OpenCAD2D.Wpf
             DynamicInput = new StatusToggleViewModel("DYN", _settings.DynamicInput);
             DynamicInput.PropertyChanged += OnDynamicInputChanged;
             PropertyChanged += OnInputSourceChanged;
+            PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(HasDocument) || e.PropertyName == nameof(IsPropertiesPanelShown))
+                {
+                    Raise(nameof(IsPropertiesPanelVisible));
+                }
+            };
             StartLoadSecurity();
             StartLispEnvironment();
             ZoomExtentsCommand = new DelegateCommand(_ => ZoomExtentsFromButton());
@@ -461,6 +474,23 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets whether a drawing is shown; false on the start screen.</summary>
         public bool HasDocument => _current != null;
+
+        /// <summary>
+        /// Gets or sets whether the Properties panel is currently shown in the workspace: false while no drawing is open
+        /// (as AutoCAD hides palettes on its Start tab), and <see cref="IsPropertiesPanelShown"/> when a drawing is open.
+        /// Setting it while a drawing is open sets <see cref="IsPropertiesPanelShown"/>.
+        /// </summary>
+        public bool IsPropertiesPanelVisible
+        {
+            get => HasDocument && IsPropertiesPanelShown;
+            set
+            {
+                if (HasDocument)
+                {
+                    IsPropertiesPanelShown = value;
+                }
+            }
+        }
 
         /// <summary>
         /// Gets whether the drawing shown has a reference open for editing in place (REFEDIT, until REFCLOSE); the ribbon shows its
@@ -1404,7 +1434,7 @@ namespace OpenCAD2D.Wpf
                     }
                     else if (!_extensions.Any(e => e.TryRunWithoutDocument(trimmed)))
                     {
-                        Say("No drawing is open: Ctrl+O opens a DXF.");
+                        Say("No drawing is open: Ctrl+O opens a drawing.");
                     }
                 }
 
@@ -3580,7 +3610,7 @@ namespace OpenCAD2D.Wpf
                             row,
                             options,
                             (r, text) => CommitProperty(shown, r.Label, text),
-                            isColor: ReferenceEquals(options, ColorOptions) || row.Kind == CadPropertyKind.Color,
+                            isColor: IsColorOptions(options) || row.Kind == CadPropertyKind.Color,
                             byLayerRgb: byLayer,
                             pick: shown.Count > 0 && CadPropertyEditor.PointName(row.Label) != null
                                 ? r => PickPropertyPoint(shown, group, r)
@@ -3616,6 +3646,11 @@ namespace OpenCAD2D.Wpf
                     ?? 0xFFFFFF;
         }
 
+        private static bool IsColorOptions(IReadOnlyList<string> options) =>
+            ReferenceEquals(options, ColorOptions)
+            || ReferenceEquals(options, BackgroundColorOptions)
+            || ReferenceEquals(options, FillColorOptions);
+
         /// <summary>The values a row's drop-down offers: the layers, the colours by name, the linetypes, AutoCAD's lineweights, a viewport's standard scales and Yes or No for its display locked.</summary>
         private IReadOnlyList<string> OptionsOf(string label)
         {
@@ -3624,8 +3659,18 @@ namespace OpenCAD2D.Wpf
                 case "Layer":
                     return _layers.Select(l => l.Name).ToList();
                 case "Color":
+                case "Dim line color":
+                case "Ext line color":
+                case "Text color":
                     return ColorOptions;
+                case "Fill color":
+                    return FillColorOptions;
+                case "Background color":
+                    return BackgroundColorOptions;
                 case "Linetype":
+                case "Dim line linetype":
+                case "Ext line 1 linetype":
+                case "Ext line 2 linetype":
                     var linetypes = new List<string> { "ByLayer", "ByBlock" };
 
                     foreach (DxfLinetypeTableRecord linetype in _current.Document.Database.LinetypeTable)
@@ -3638,6 +3683,8 @@ namespace OpenCAD2D.Wpf
 
                     return linetypes;
                 case "Lineweight":
+                case "Dim line lineweight":
+                case "Ext line lineweight":
                     return WeightOptions;
                 case "Standard scale":
                     return CadViewports.StandardScales;
@@ -3723,9 +3770,9 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            if (label == "Color" && text == SelectColorOption)
+            if (text == SelectColorOption && IsColorOptions(OptionsOf(label)))
             {
-                return PickPropertyColor(handles);
+                return PickPropertyColor(handles, label);
             }
 
             if (label == "Contents" && text == EditMTextOption)
@@ -3789,12 +3836,12 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// "Select Color..." of the Color row: AutoCAD's Select Color dialog on the colour of the selection, ByLayer and ByBlock
+        /// "Select Color..." of a colour row: AutoCAD's Select Color dialog on the colour of the selection, ByLayer and ByBlock
         /// offered, and the colour chosen given to it as one undo step. The row shows the colour the selection then has.
         /// </summary>
-        private bool PickPropertyColor(IReadOnlyCollection<string> handles)
+        private bool PickPropertyColor(IReadOnlyCollection<string> handles, string label)
         {
-            PropertyRowViewModel row = PropertyGroups.SelectMany(g => g.Rows).FirstOrDefault(r => r.Label == "Color");
+            PropertyRowViewModel row = PropertyGroups.SelectMany(g => g.Rows).FirstOrDefault(r => r.Label == label);
             SelectColorViewModel.TryParse(row?.Value, out DxfColor old);
             var dialog = new SelectColorViewModel(old ?? DxfColor.ByLayer, true);
 
@@ -3807,7 +3854,7 @@ namespace OpenCAD2D.Wpf
                 CadEditResult result = CadPropertyEditor.Set(
                     _current.Document,
                     handles,
-                    "Color",
+                    label,
                     dialog.Color.ToString()
                 );
 

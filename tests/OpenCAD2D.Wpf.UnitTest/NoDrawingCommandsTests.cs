@@ -400,7 +400,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.False(model.HasDocument);
             Assert.True(model.IsRibbonShown);
             Assert.Contains("Command: " + typed, model.History);
-            Assert.Contains("No drawing is open: Ctrl+O opens a DXF.", model.History);
+            Assert.Contains("No drawing is open: Ctrl+O opens a drawing.", model.History);
         }
 
         [Fact]

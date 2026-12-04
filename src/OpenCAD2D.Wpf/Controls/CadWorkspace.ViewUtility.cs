@@ -120,9 +120,32 @@ namespace OpenCAD2D.Wpf
             PresentationSource source = PresentationSource.FromVisual(this);
             Matrix toDip = source?.CompositionTarget?.TransformFromDevice ?? Matrix.Identity;
             Point at = toDip.Transform(cursor);
-            _quickProperties.Left = at.X + 30;
-            _quickProperties.Top = at.Y - 90;
+            Rect workArea = DclWindowHost.MonitorWorkArea(owner, VisualTreeHelper.GetDpi(owner));
+            double width = _quickProperties.ActualWidth > 0 ? _quickProperties.ActualWidth : _quickProperties.Width;
+            _quickProperties.Body.Measure(new Size(width, double.PositiveInfinity));
+            double height =
+                _quickProperties.Body.DesiredSize.Height > 0
+                    ? _quickProperties.Body.DesiredSize.Height
+                    : _quickProperties.ActualHeight;
+            Point placed = PlaceQuickProperties(at, new Size(width, height), workArea);
+            _quickProperties.Left = placed.X;
+            _quickProperties.Top = placed.Y;
             _quickProperties.Show();
+        }
+
+        /// <summary>
+        /// Places the Quick Properties panel up and right of the cursor (+30, -90 DIPs, as AutoCAD's QPLOCATION 0) and
+        /// clamps it inside <paramref name="workArea"/> so it never opens off the owner's monitor or under the taskbar.
+        /// </summary>
+        internal static Point PlaceQuickProperties(Point cursor, Size panel, Rect workArea)
+        {
+            double left = cursor.X + 30;
+            double top = cursor.Y - 90;
+            double maxLeft = workArea.Right - panel.Width;
+            double maxTop = workArea.Bottom - panel.Height;
+            left = maxLeft < workArea.Left ? workArea.Left : Math.Max(workArea.Left, Math.Min(left, maxLeft));
+            top = maxTop < workArea.Top ? workArea.Top : Math.Max(workArea.Top, Math.Min(top, maxTop));
+            return new Point(left, top);
         }
     }
 }

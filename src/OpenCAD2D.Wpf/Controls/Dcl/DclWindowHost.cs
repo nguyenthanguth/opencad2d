@@ -215,9 +215,14 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        // The work area (the monitor less the taskbar) of the monitor a window is on, in device-independent units; the primary
-        // monitor's where the window has no handle or the monitor cannot be read.
-        private static Rect MonitorWorkArea(Window window, DpiScale dpi)
+        /// <summary>
+        /// Gets the work area (the monitor less the taskbar) of the monitor a window is on, in device-independent units;
+        /// the primary monitor's where the window has no handle or the monitor cannot be read.
+        /// </summary>
+        /// <param name="window">The window whose monitor is queried.</param>
+        /// <param name="dpi">The DPI scale used to convert physical pixels to device-independent units.</param>
+        /// <returns>The monitor work area in device-independent units.</returns>
+        internal static Rect MonitorWorkArea(Window window, DpiScale dpi)
         {
             IntPtr handle = new WindowInteropHelper(window).Handle;
             var info = new MonitorInfo { Size = Marshal.SizeOf(typeof(MonitorInfo)) };

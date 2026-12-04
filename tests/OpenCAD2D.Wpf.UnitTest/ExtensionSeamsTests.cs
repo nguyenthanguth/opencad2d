@@ -498,10 +498,10 @@ namespace OpenCAD2D.Wpf.UnitTest
                 string[] tips = Descendants(files)
                     .OfType<Button>()
                     .Select(b => b.ToolTip as string)
-                    .Where(t => t == "Look for new files" || t == "Open a DXF (Ctrl+O)")
+                    .Where(t => t == "Look for new files" || t == "Open a drawing (Ctrl+O)")
                     .ToArray();
 
-                Assert.Equal(new[] { "Look for new files", "Open a DXF (Ctrl+O)" }, tips);
+                Assert.Equal(new[] { "Look for new files", "Open a drawing (Ctrl+O)" }, tips);
             });
         }
 
