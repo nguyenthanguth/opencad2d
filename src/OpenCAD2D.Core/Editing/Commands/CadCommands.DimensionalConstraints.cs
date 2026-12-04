@@ -604,19 +604,33 @@ namespace OpenCAD2D
 
         private static IEnumerable<CadPrompt> DcDisplay(CadCommandContext c)
         {
-            foreach (CadPrompt prompt in c.SelectFirst(CadPrompt.ForSelection("Select objects")))
+            foreach (
+                CadPrompt prompt in c.SelectFirst(CadPrompt.ForSelection("Select objects").Hiding("Showall", "Hideall"))
+            )
             {
                 yield return prompt;
             }
 
-            if (c.Input.Kind != CadInputKind.Selection || c.Input.Handles.Count == 0)
+            bool all = c.Input.Is("Showall") || c.Input.Is("Hideall");
+
+            if (!all && (c.Input.Kind != CadInputKind.Selection || c.Input.Handles.Count == 0))
             {
                 yield break;
             }
 
-            IReadOnlyList<string> handles = c.Input.Handles;
-            yield return CadPrompt.ForKeyword("Enter an option", new[] { "Display", "Hide" }, "Display");
-            bool show = !c.Input.Is("Hide");
+            IReadOnlyList<string> handles = all ? null : c.Input.Handles;
+            bool show;
+
+            if (all)
+            {
+                show = c.Input.Is("Showall");
+            }
+            else
+            {
+                yield return CadPrompt.ForKeyword("Enter an option", new[] { "Display", "Hide" }, "Display");
+                show = !c.Input.Is("Hide");
+            }
+
             CadConstraints.Work work = ConstraintWork(c);
 
             if (work == null)
@@ -632,7 +646,7 @@ namespace OpenCAD2D
                 if (
                     dim.DimensionHandle == null
                     || !dim.Dynamic
-                    || !dim.Refs.Exists(r => handles.Contains(r.Handle, StringComparer.OrdinalIgnoreCase))
+                    || (!all && !dim.Refs.Exists(r => handles.Contains(r.Handle, StringComparer.OrdinalIgnoreCase)))
                 )
                 {
                     continue;

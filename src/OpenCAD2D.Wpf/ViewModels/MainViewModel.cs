@@ -1645,6 +1645,11 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
+            if (string.Equals(name, "PARAMETERS", StringComparison.OrdinalIgnoreCase))
+            {
+                return ToggleParameters();
+            }
+
             return false;
         }
 

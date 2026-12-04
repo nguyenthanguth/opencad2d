@@ -221,6 +221,104 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void DisplayAllOfDimensional_OnEmptyDrawingOrEmptyLayout_LeavesNoUnknownCommand()
+        {
+            var model = new MainViewModel();
+            model.OpenDocument(CadDocument.From(new DxfDatabase("AC1027"), "empty.dxf"), "empty.dxf");
+            var ribbon = (ParametricRibbonViewModel)model.ParametricTab.TabContent;
+
+            ribbon.DisplayAllCommand.Execute("DCDISPLAY Showall");
+            Assert.False(model.IsCommandRunning);
+            Assert.DoesNotContain(model.History, h => h.StartsWith("Unknown command", StringComparison.Ordinal));
+
+            ribbon.DisplayAllCommand.Execute("DCDISPLAY Hideall");
+            Assert.False(model.IsCommandRunning);
+            Assert.DoesNotContain(model.History, h => h.StartsWith("Unknown command", StringComparison.Ordinal));
+
+            // Switch to an empty layout on a drawing that has geometry in Model space: still no stray words.
+            MainViewModel withLayout = LineOfTen(out _);
+            CadSpace layout = withLayout.Document.Spaces.First(s => !s.IsModel);
+            withLayout.SelectSpace(layout);
+            var layoutRibbon = (ParametricRibbonViewModel)withLayout.ParametricTab.TabContent;
+            int before = withLayout.History.Count;
+
+            layoutRibbon.DisplayAllCommand.Execute("DCDISPLAY Showall");
+            layoutRibbon.DisplayAllCommand.Execute("DCDISPLAY Hideall");
+
+            Assert.False(withLayout.IsCommandRunning);
+            Assert.DoesNotContain(withLayout.History.Skip(before), h =>
+                h.StartsWith("Unknown command", StringComparison.Ordinal)
+            );
+        }
+
+        [Fact]
+        public void ParametersManagerButton_ClosesThePaletteOnSecondPress_AndTracksOpenState()
+        {
+            MainViewModel model = LineOfTen(out _);
+            var shown = new List<bool>();
+            var notified = new List<bool>();
+            model.PropertyChanged += (s, e) =>
+            {
+                if (e.PropertyName == nameof(MainViewModel.IsParametersShown))
+                {
+                    notified.Add(model.IsParametersShown);
+                }
+            };
+
+            // With no window attached, pressing Parameters leaves IsParametersShown false.
+            model.StartCommandCommand.Execute("PARAMETERS");
+            Assert.False(model.IsParametersShown);
+            Assert.False(model.Session.ParametersShown);
+            Assert.Empty(notified);
+
+            model.ShowParameters = (palette, show) => shown.Add(show);
+
+            model.StartCommandCommand.Execute("PARAMETERS");
+            Assert.Equal(new[] { true }, shown.ToArray());
+            Assert.True(model.IsParametersShown);
+            Assert.True(model.Session.ParametersShown);
+
+            // Second press while open runs PARAMETERSCLOSE, cancelling any running command as AutoCAD's macro does.
+            model.StartCommand("LINE");
+            Assert.True(model.IsCommandRunning);
+            model.StartCommandCommand.Execute("PARAMETERS");
+            Assert.False(model.IsCommandRunning);
+            Assert.Equal(new[] { true, false }, shown.ToArray());
+            Assert.False(model.IsParametersShown);
+            Assert.False(model.Session.ParametersShown);
+            Assert.Contains("Command: PARAMETERSCLOSE", model.History);
+
+            model.StartCommandCommand.Execute("PARAMETERS");
+            Assert.Equal(new[] { true, false, true }, shown.ToArray());
+            Assert.True(model.IsParametersShown);
+            Assert.True(model.Session.ParametersShown);
+
+            // Typing PARAMETERS directly when open keeps it open; only the button toggles it closed.
+            model.StartCommand("PARAMETERS");
+            Assert.Equal(new[] { true, false, true, true }, shown.ToArray());
+            Assert.True(model.IsParametersShown);
+            Assert.True(model.Session.ParametersShown);
+
+            // Closing from the window updates both IsParametersShown and PARAMETERSSTATUS so the next press opens it.
+            model.NoteParametersShown(false);
+            Assert.False(model.IsParametersShown);
+            Assert.False(model.Session.ParametersShown);
+            model.StartCommandCommand.Execute("PARAMETERS");
+            Assert.Equal(new[] { true, false, true, true, true }, shown.ToArray());
+            Assert.True(model.IsParametersShown);
+
+            // Opening a second drawing keeps the palette shown and lets a press there close it.
+            model.OpenDocument(CadDocument.From(new DxfDatabase("AC1027"), "other.dxf"), "other.dxf");
+            Assert.True(model.IsParametersShown);
+            Assert.True(model.Session.ParametersShown);
+            model.StartCommandCommand.Execute("PARAMETERS");
+            Assert.Equal(new[] { true, false, true, true, true, false }, shown.ToArray());
+            Assert.False(model.IsParametersShown);
+            Assert.False(model.Session.ParametersShown);
+            Assert.Equal(new[] { true, false, true, false, true, false }, notified.ToArray());
+        }
+
+        [Fact]
         public void TheWindows_AreLaidOutOffscreen_WithTheirTabsAndBoxes()
         {
             OnSta(() =>

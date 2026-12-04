@@ -500,6 +500,70 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void ConstraintBar_ShowallAndHideall_EndCleanlyOnEmptyDrawingAndToggleBars()
+        {
+            CadDocument empty = Blank();
+            CadCommandSession emptySession = Start(empty, "CONSTRAINTBAR", "_Showall", "CONSTRAINTBAR", "_Hideall");
+
+            Assert.False(emptySession.IsRunning);
+            Assert.DoesNotContain(emptySession.History, h => h.StartsWith("Unknown command", StringComparison.Ordinal));
+
+            CadDocument document = Blank();
+            Start(document, "LINE", P(0, 0), P(10, 1), Enter, "GCHORIZONTAL", P(5, 0.5));
+            string handle = LineAt(document, 0).Handle;
+            var settings = new CadConstraintSettings();
+            document.ConstraintBars.EndCommand();
+            Assert.Empty(document.ConstraintBars.BarsFor(document.ModelSpace, new string[0], settings));
+
+            CadCommandSession session = Start(document, "CONSTRAINTBAR", "Showall");
+            Assert.False(session.IsRunning);
+            Assert.Single(document.ConstraintBars.BarsFor(document.ModelSpace, new string[0], settings));
+
+            Run(session, "CONSTRAINTBAR", "Hideall");
+            Assert.False(session.IsRunning);
+            Assert.Empty(document.ConstraintBars.BarsFor(document.ModelSpace, new[] { handle }, settings));
+            Assert.True(document.ConstraintBars.IsHidden(handle));
+        }
+
+        [Fact]
+        public void DcDisplay_ShowallAndHideall_EndCleanlyOnEmptyDrawingAndToggleDynamicConstraints()
+        {
+            CadDocument empty = Blank();
+            CadCommandSession emptySession = Start(empty, "DCDISPLAY", "_Showall", "DCDISPLAY", "_Hideall");
+
+            Assert.False(emptySession.IsRunning);
+            Assert.DoesNotContain(emptySession.History, h => h.StartsWith("Unknown command", StringComparison.Ordinal));
+            Assert.DoesNotContain(emptySession.History, h => h == "0 found");
+
+            CadDocument document = LineOfTen(out CadCommandSession session);
+            string dynamicHandle = SetOf(document).Dimensional[0].DimensionHandle;
+            Assert.True(document.FindEntity(dynamicHandle).Visible);
+
+            // An annotational constraint on a second line must stay visible when Hideall hides the dynamic ones.
+            Run(session, "LINE", P(0, 10), P(10, 10), Enter, "CCONSTRAINTFORM", "1");
+            Run(session, "DCHORIZONTAL", P(0, 10), P(10, 10), P(5, 14), Enter);
+            string annotationalHandle = SetOf(document).Dimensional[1].DimensionHandle;
+            Assert.True(document.FindEntity(annotationalHandle).Visible);
+
+            Run(session, "DCDISPLAY", "Hideall");
+            Assert.False(session.IsRunning);
+            Assert.False(document.FindEntity(dynamicHandle).Visible);
+            Assert.True(document.FindEntity(annotationalHandle).Visible);
+
+            Assert.True(document.Undo());
+            Assert.True(document.FindEntity(dynamicHandle).Visible);
+
+            Run(session, "DCDISPLAY", "_Hideall");
+            Assert.False(document.FindEntity(dynamicHandle).Visible);
+            Assert.True(document.FindEntity(annotationalHandle).Visible);
+
+            Run(session, "DCDISPLAY", "_Showall");
+            Assert.False(session.IsRunning);
+            Assert.True(document.FindEntity(dynamicHandle).Visible);
+            Assert.True(document.FindEntity(annotationalHandle).Visible);
+        }
+
+        [Fact]
         public void AnIconOfABar_CanBeDeleted_AsOneUndoStep()
         {
             CadDocument document = Blank();
