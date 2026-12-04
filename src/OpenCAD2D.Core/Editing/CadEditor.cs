@@ -335,7 +335,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Shows a named view, as -VIEW Restore does: the space it was saved in made the one shown where another is, the canvas
-        /// zoomed to it, and its layer snapshot restored where it has one. Restoring on screen is no step of undo of its own.
+        /// zoomed to it, and its layer snapshot restored where it has one. A view of the space shown is restored as one undo step,
+        /// which U takes back.
         /// </summary>
         /// <param name="name">The name, letters of either case alike.</param>
         /// <exception cref="ArgumentNullException">Thrown when the name is null.</exception>

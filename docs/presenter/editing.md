@@ -4253,7 +4253,7 @@ and set where the presenter keeps it, listed in [`CadCommandRegistry.Variables`]
 | the header of the drawing, too | LUNITS, LUPREC, AUNITS, AUPREC, ANGBASE, ANGDIR, INSUNITS, MEASUREMENT, UNITMODE, PLINEWID, PLINEGEN, FILLMODE, ELEVATION, THICKNESS, LIMCHECK, SPLFRAME, QTEXTMODE, ATTMODE, SPLINETYPE, SPLINESEGS, USERI1 to USERI5, USERR1 to USERR5, SKETCHINC | one undo step |
 | the document or the session, too | HPNAME, HPSCALE, HPANG, HPLAYER, HPASSOC, HPDOUBLE, HPGAPTOL, HPISLANDDETECTION, HPORIGINMODE, HPDLGMODE, HPBOUNDRETAIN (the hatch settings), DIMLAYER, TEXTLAYER, CIRCLERAD, POLYSIDES, TRIMEXTENDMODE, CMDECHO, EXPERT, HIGHLIGHT, PICKAUTO, PICKDRAG, OSNAPZ, ARRAYASSOCIATIVITY, LASTPOINT, SKPOLY, SKTOLERANCE, USRTIMER | at once, no undo step |
 | the window's Global settings, too | SAVETIME, ZOOMFACTOR, ISAVEBAK (1, the start, keeps the file QSAVE, SAVEAS and SAVE replace as `plan.bak`; 0 keeps none) | at once, no undo step; kept in the settings file |
-| the document, kept while open | UCSICON (0 to 3: bit 1 shown, bit 2 at origin; 3 at first; typing `UCSICON` alone runs the command) | one undo step, same record as the UCSICON command |
+| the document, kept while open | UCSICON (0 to 3: bit 1 shown, bit 2 at origin; 3 at first; typing `UCSICON` alone runs the command; AutoCAD 2021 saves it in the drawing, ours does not yet) | one undo step, same record as the UCSICON command |
 | read only, too | DISTANCE, AREA, PERIMETER | |
 
 The units variables are the header's and what UNITS sets, so that LUPREC 2 writes the points of Recent Input to two places;
