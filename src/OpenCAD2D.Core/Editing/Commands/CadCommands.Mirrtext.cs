@@ -461,7 +461,7 @@ namespace OpenCAD2D
             {
                 if (_upright && moved is DxfDimension dimension)
                 {
-                    dimension.Normal = new GeoVector3(0.0, 0.0, 1.0);
+                    UprightMirroredDimension(dimension);
                     Redraw(dimension);
                 }
 

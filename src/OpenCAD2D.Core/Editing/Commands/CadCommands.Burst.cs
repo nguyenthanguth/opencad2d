@@ -76,6 +76,8 @@ namespace OpenCAD2D
 
             c.Apply(planned, s =>
             {
+                var explodedDimensions = new List<DxfDimension>();
+
                 foreach (KeyValuePair<string, IReadOnlyList<DxfEntity>> pair in parts)
                 {
                     if (s.IsHandled(pair.Key))
@@ -89,10 +91,13 @@ namespace OpenCAD2D
                     foreach (DxfEntity piece in pair.Value)
                     {
                         s.Append(space, piece);
+                        CollectExplodedDimension(entity as DxfBlockReference, piece, explodedDimensions);
                     }
 
                     entity.Erase();
                 }
+
+                RedrawExplodedDimensions(s.Database, explodedDimensions);
             });
         }
 
