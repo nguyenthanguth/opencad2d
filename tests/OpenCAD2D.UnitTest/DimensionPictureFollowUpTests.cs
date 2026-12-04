@@ -1060,6 +1060,41 @@ namespace OpenCAD2D.UnitTest
             Near(new GeoPoint3(arcX, arcY, 0), dim.ArcPoint, 1E-4);
         }
 
+        [Theory]
+        [InlineData("vertex", 180, 180, 213.6808, 237.5877, 200, 160)]
+        [InlineData("vertexReversed", 220, 230, 239.3923, 193.0541, 220, 234.641)]
+        [InlineData("arc", 480, -20, 513.6808, 37.5877, 500, -40)]
+        [InlineData("arc", 510, 10, 486.3192, -37.5877, 520, 34.641)]
+        public void DimAngular_QuadrantTwoThirdsArcPointOnVertexAndArc_AsAutoCad(
+            string kind,
+            double quadX,
+            double quadY,
+            double locX,
+            double locY,
+            double arcX,
+            double arcY
+        )
+        {
+            // AutoCAD 2021 (accoreconsole, fix3/misc16 review 2): the two-thirds rule also holds for the vertex form
+            // (vertex (200,200), ends (250,200) and (200,250), in either pick order, as it follows the counter-clockwise
+            // sector) and for an arc centred at (500,0), radius 25, from 0 to 90 degrees. AutoCAD prints 6 figures.
+            CadCommandSession session = Metric(s => { });
+            if (kind == "arc")
+            {
+                Run(session, "A", "C", P(500, 0), P(525, 0), P(500, 25));
+                Run(session, "DAN", P(517.6777, 17.6777));
+            }
+            else if (kind == "vertex")
+                Run(session, "DAN", Enter, P(200, 200), P(250, 200), P(200, 250));
+            else
+                Run(session, "DAN", Enter, P(200, 200), P(200, 250), P(250, 200));
+
+            Run(session, "Q", P(quadX, quadY), P(locX, locY));
+            var dim = (DxfPoint3AngularDimension)Made(session);
+            Assert.False(dim.UsingDefaultTextPosition);
+            Near(new GeoPoint3(arcX, arcY, 0), dim.ArcPoint, 1E-3);
+        }
+
         [Fact]
         public void Qdim_UprightWrites270Degrees_WithUnchangedPictureOutwardBaselineAndTurnedUcs_AsAutoCad()
         {
