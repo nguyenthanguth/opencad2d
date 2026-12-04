@@ -693,6 +693,12 @@ namespace OpenCAD2D
             to = default;
             double eps = Slack(c);
 
+            if (curve.Closed && (curve is DxfPolyline2d || curve is DxfPolyline3d))
+            {
+                c.Write("Cannot extend a closed polyline.");
+                return false;
+            }
+
             if (
                 curve.Closed
                 || !(
@@ -702,15 +708,17 @@ namespace OpenCAD2D
                     || curve is DxfPolyline2d
                     || curve is DxfPolyline3d
                     || curve is DxfEllipse
+                    || curve is DxfRay
                 )
             )
             {
-                c.Write("Cannot extend this object.");
+                c.Write("Cannot EXTEND this object.");
                 return false;
             }
 
             Span(curve, out _, out double length);
-            atStart = (DistanceOf(curve, curve.GetClosestPointTo(P3(at), false)) ?? length) < length / 2.0;
+            atStart =
+                curve is DxfRay || (DistanceOf(curve, curve.GetClosestPointTo(P3(at), false)) ?? length) < length / 2.0;
             GeoPoint3 end = atStart ? curve.StartPoint : curve.EndPoint;
             DxfCurve run = RunOn(c, curve, atStart, out GeoVector3 way, out double sweep);
 
