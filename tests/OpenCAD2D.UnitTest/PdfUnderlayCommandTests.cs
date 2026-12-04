@@ -565,5 +565,66 @@ namespace OpenCAD2D.UnitTest
                 Assert.Equal(CadReferenceStatus.Loaded, r.Status)
             );
         }
+
+        [Fact]
+        public void UnloadingAPdfUnderlay_SurvivesSaveAndReopen_InDxfAndDwg_AndReloadClearsIt()
+        {
+            CadDocument document = Host();
+            string pdf = TwoPages();
+            CadCommandSession session = Attached(document, pdf);
+
+            Run(session, "-PDFUNDERLAY", "Unload", "*");
+            Assert.False(Assert.Single(All<DxfPdfUnderlay>(document.ModelSpace)).Definition.IsLoaded);
+            Assert.Equal(
+                CadReferenceStatus.Unloaded,
+                Assert.Single(document.Xrefs.GetReferences(), r => r.IsPdf).Status
+            );
+            Assert.Empty(Items<DisplayFill2>(document));
+
+            string savedDxf = Path.Combine(_folder, "pdf-unloaded.dxf");
+            document.SaveAs(savedDxf);
+            CadDocument reopenedDxf = CadDocument.Open(savedDxf);
+            Assert.False(Assert.Single(All<DxfPdfUnderlay>(reopenedDxf.ModelSpace)).Definition.IsLoaded);
+            Assert.Equal(
+                CadReferenceStatus.Unloaded,
+                Assert.Single(reopenedDxf.Xrefs.GetReferences(), r => r.IsPdf).Status
+            );
+            Assert.Empty(Items<DisplayFill2>(reopenedDxf));
+
+            string savedDwg = Path.Combine(_folder, "pdf-unloaded.dwg");
+            document.SaveAs(savedDwg);
+            CadDocument reopenedDwg = CadDocument.Open(savedDwg);
+            Assert.False(Assert.Single(All<DxfPdfUnderlay>(reopenedDwg.ModelSpace)).Definition.IsLoaded);
+            Assert.Equal(
+                CadReferenceStatus.Unloaded,
+                Assert.Single(reopenedDwg.Xrefs.GetReferences(), r => r.IsPdf).Status
+            );
+            Assert.Empty(Items<DisplayFill2>(reopenedDwg));
+
+            // Reload clears the unloaded state and survives DXF and DWG save/reopen too.
+            Run(session, "-PDFUNDERLAY", "Reload", "*");
+            Assert.True(Assert.Single(All<DxfPdfUnderlay>(document.ModelSpace)).Definition.IsLoaded);
+            Assert.Single(Items<DisplayFill2>(document));
+
+            string reloadedDxf = Path.Combine(_folder, "pdf-reloaded.dxf");
+            document.SaveAs(reloadedDxf);
+            CadDocument reopenedReloadedDxf = CadDocument.Open(reloadedDxf);
+            Assert.True(Assert.Single(All<DxfPdfUnderlay>(reopenedReloadedDxf.ModelSpace)).Definition.IsLoaded);
+            Assert.Equal(
+                CadReferenceStatus.Loaded,
+                Assert.Single(reopenedReloadedDxf.Xrefs.GetReferences(), r => r.IsPdf).Status
+            );
+            Assert.Single(Items<DisplayFill2>(reopenedReloadedDxf));
+
+            string reloadedDwg = Path.Combine(_folder, "pdf-reloaded.dwg");
+            document.SaveAs(reloadedDwg);
+            CadDocument reopenedReloadedDwg = CadDocument.Open(reloadedDwg);
+            Assert.True(Assert.Single(All<DxfPdfUnderlay>(reopenedReloadedDwg.ModelSpace)).Definition.IsLoaded);
+            Assert.Equal(
+                CadReferenceStatus.Loaded,
+                Assert.Single(reopenedReloadedDwg.Xrefs.GetReferences(), r => r.IsPdf).Status
+            );
+            Assert.Single(Items<DisplayFill2>(reopenedReloadedDwg));
+        }
     }
 }
