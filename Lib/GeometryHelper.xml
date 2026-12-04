@@ -65094,7 +65094,7 @@
         <member name="T:GeometryHelper.Dxf.DxfPdfDefinition">
             <summary>
             A PDFDEFINITION of a DXF file, as AutoCAD's <c>PdfDefinition</c>: the page of a PDF file the PDFUNDERLAYs of a drawing
-            show, under its name in the dictionary of PDF underlays (<see cref="M:GeometryHelper.Dxf.DxfPdfDefinition.GetPdfDictionary(GeometryHelper.Dxf.DxfDatabase)"/>, ACAD_PDFUNDERLAYS).
+            show, under its name in the dictionary of PDF underlays (<see cref="M:GeometryHelper.Dxf.DxfPdfDefinition.GetPdfDictionary(GeometryHelper.Dxf.DxfDatabase)"/>, ACAD_PDFDEFINITIONS).
             </summary>
             <remarks>
             <para>
@@ -65163,8 +65163,9 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfPdfDefinition.GetPdfDictionary(GeometryHelper.Dxf.DxfDatabase)">
             <summary>
-            Gets the dictionary of the PDF underlays of a drawing: ACAD_PDFUNDERLAYS of the named object dictionary, each
-            <see cref="T:GeometryHelper.Dxf.DxfPdfDefinition"/> under its name; null where the drawing has none.
+            Gets the dictionary of the PDF underlays of a drawing: ACAD_PDFDEFINITIONS of the named object dictionary (falling
+            back to ACAD_PDFUNDERLAYS for drawings older releases of this library wrote), each <see cref="T:GeometryHelper.Dxf.DxfPdfDefinition"/>
+            under its name; null where the drawing has none.
             </summary>
             <param name="database">The drawing.</param>
             <returns>The dictionary, or null.</returns>
@@ -65172,8 +65173,8 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfPdfDefinition.CreatePdfDictionary(GeometryHelper.Dxf.DxfDatabase)">
             <summary>
-            Gets the dictionary of the PDF underlays of a drawing, made where it has none: ACAD_PDFUNDERLAYS of the named object
-            dictionary, owned by it, of entries kept (281 of 1), as AutoCAD 2021 writes it.
+            Gets the dictionary of the PDF underlays of a drawing, made where it has none: ACAD_PDFDEFINITIONS of the named
+            object dictionary, owned by it, of entries kept (281 of 1), as AutoCAD 2021 writes it.
             </summary>
             <param name="database">The drawing, of R2010 (AC1024) or later.</param>
             <returns>The dictionary.</returns>
@@ -65199,7 +65200,10 @@
             <returns>The line, such as <c>PDFDEFINITION 79 C:\plans\sample.pdf 1</c>.</returns>
         </member>
         <member name="F:GeometryHelper.Dxf.DxfPdfDefinition.DictionaryName">
-            <summary>The name of the dictionary of PDF underlays in the named object dictionary.</summary>
+            <summary>The name of the dictionary of PDF underlays in the named object dictionary, as AutoCAD 2021 writes it.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfPdfDefinition.LegacyDictionaryName">
+            <summary>The dictionary name older releases of this library wrote before matching AutoCAD 2021's ACAD_PDFDEFINITIONS.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfPdfDefinition.MadeGroups">
             <summary>The groups a definition made in code is written with, after its subclass marker, in AutoCAD's order.</summary>
@@ -92791,7 +92795,7 @@
         <member name="P:GeometryHelper.Dxf.DxfPdfUnderlay.Name">
             <summary>
             Gets the name of the underlay, as AutoCAD's <c>Name</c>: the name its PDFDEFINITION has in the dictionary of PDF
-            underlays (ACAD_PDFUNDERLAYS), such as <c>sample - Page_1</c>; null where it shows no definition of the dictionary.
+            underlays (ACAD_PDFDEFINITIONS), such as <c>sample - Page_1</c>; null where it shows no definition of the dictionary.
             </summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfPdfUnderlay.Path">
