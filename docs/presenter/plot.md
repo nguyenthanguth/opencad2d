@@ -358,7 +358,7 @@ drawing's full path, with a tick, the Name and the Location (Model or Layout) of
 copies those left ticked. In the Page Setup dialog OK stays enabled even on an empty drawing, Preview… is kept, and the
 plot-only controls (Apply to Layout, Plot to file, Number of copies, Plot in background, Plot stamp on and Save changes
 to layout) are hidden; opened from the manager, Window&lt; and Add… are greyed, and Window is omitted from What to plot
-when no window is saved.
+when no window is saved: a page setup saved as Window with no window shows Extents, which Modify and OK then save.
 
 Right-click on a page setup gives Set Current, Rename and Delete. Rename turns its name into a box to type in (Enter or a click
 away takes it, Escape leaves it) and Delete takes the page setup out; each is one undo step named PAGESETUP. The layout's own
