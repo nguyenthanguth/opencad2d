@@ -160,6 +160,33 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void OpeningADrawingWithActiveVportGroup74Zero_HidesTheUcsIcon()
+        {
+            OnCanvas(
+                (model, canvas) =>
+                {
+                    using (var folder = new TestFolder())
+                    {
+                        var db = new GeometryHelper.Dxf.DxfDatabase("AC1032");
+                        db.ViewportTable["*Active"].IconEnabled = false;
+                        db.ViewportTable["*Active"].IconAtOrigin = false;
+                        string path = folder.Write("icon0.dxf", db);
+
+                        model.Open(path);
+                        canvas.Document = model.Document;
+                        canvas.Space = model.Space;
+                        canvas.View = model.View;
+                        canvas.Session = model.Session;
+                        canvas.RenderNow();
+
+                        Assert.False(model.IsUcsIconOn);
+                        Assert.False(canvas.TryPlaceUcsIcon(out _, out _, out _));
+                    }
+                }
+            );
+        }
+
+        [Fact]
         public void TheCrosshairRunsAlongTheUcs_AndTheReadoutIsInItsCoordinates()
         {
             OnCanvas(

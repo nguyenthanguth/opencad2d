@@ -16,12 +16,13 @@ namespace OpenCAD2D
     /// <para>
     /// They are read from the drawing when first asked for: the current systems from the header (<c>$UCSORG</c>,
     /// <c>$UCSXDIR</c>, <c>$UCSYDIR</c>, <c>$UCSNAME</c> and the <c>$PUCS</c> ones of paper space), the named ones from the UCS
-    /// table. As in AutoCAD 2021, a change of system is a step of the drawing's undo: every change (UCS in any of its forms,
+    /// table, and the UCS icon setting from the <c>*Active</c> VPORT record (group 74: bit 1 on, bit 2 at origin). As in
+    /// AutoCAD 2021, a change of system is a step of the drawing's undo: every change (UCS in any of its forms,
     /// a named system saved, deleted or renamed) is one step named UCS, or part of the step of the command or group it is made
     /// in, and U takes it back with the earlier systems kept for UCS Previous, REDO puts it again. A 3point UCS, then World,
     /// then U, REDO and U gives back the 3point one with the World one in the list, as AutoCAD does. The drawing is given
-    /// them when it is saved, the table and the header written as AutoCAD writes them; one with nothing changed is saved
-    /// with its own bytes.
+    /// them when it is saved, the table, the header and the <c>*Active</c> VPORT written as AutoCAD writes them; one with
+    /// nothing changed is saved with its own bytes.
     /// </para>
     /// <para>
     /// All the layouts share the one system of paper space the header keeps; AutoCAD keeps one in each layout as well.
@@ -44,9 +45,11 @@ namespace OpenCAD2D
         private bool _modelChanged;
         private bool _paperChanged;
         private bool _tableChanged;
+        private bool _iconChanged;
 
-        // The systems as the drawing was opened or last saved, which IsModified is set against.
+        // The systems and UCSICON bits as the drawing was opened or last saved, which IsModified is set against.
         private CadUcsState _saved;
+        private int _savedIconBits;
 
         internal CadUcsManager(CadDocument document)
         {
@@ -70,7 +73,16 @@ namespace OpenCAD2D
             Model = Read(database.Ucsorg, database.Ucsxdir, database.Ucsydir, Listed(database.Ucsname)) ?? CadUcs.World;
             Paper = Read(database.Pucsorg, database.Pucsxdir, database.Pucsydir, Listed(database.Pucsname))
                 ?? CadUcs.World;
+
+            if (database.ViewportTable.Has("*Active"))
+            {
+                DxfViewportTableRecord active = database.ViewportTable["*Active"];
+                _iconOn = active.IconEnabled;
+                _iconAtOrigin = active.IconAtOrigin;
+            }
+
             _saved = Capture();
+            _savedIconBits = IconBits;
         }
 
         /// <summary>Raised when a current system, a named one or the icon changes.</summary>
@@ -94,20 +106,20 @@ namespace OpenCAD2D
         /// <summary>Gets the named systems, in ordinal order of their names, letters of either case the same.</summary>
         public IReadOnlyList<CadUcs> Named => new List<CadUcs>(_named.Values);
 
-        /// <summary>Gets or sets whether the UCS icon is shown (UCSICON ON and OFF); on until set, as AutoCAD's.</summary>
+        /// <summary>Gets or sets whether the UCS icon is shown (UCSICON ON and OFF, bit 1 of the <c>*Active</c> VPORT's group 74); read from the drawing on open and written on save, on until set as AutoCAD's.</summary>
         public bool IconOn
         {
             get => _iconOn;
-            set => Change(ref _iconOn, value);
+            set => ChangeIcon(ref _iconOn, value);
         }
 
         private bool _iconOn = true;
 
-        /// <summary>Gets or sets whether the UCS icon is drawn at the origin of the system where the origin is in view (UCSICON ORigin), else at the lower left corner (Noorigin); at the origin until set.</summary>
+        /// <summary>Gets or sets whether the UCS icon is drawn at the origin of the system where the origin is in view (UCSICON ORigin, bit 2 of the <c>*Active</c> VPORT's group 74), else at the lower left corner (Noorigin); read from the drawing on open and written on save, at the origin until set.</summary>
         public bool IconAtOrigin
         {
             get => _iconAtOrigin;
-            set => Change(ref _iconAtOrigin, value);
+            set => ChangeIcon(ref _iconAtOrigin, value);
         }
 
         private bool _iconAtOrigin = true;
@@ -125,6 +137,7 @@ namespace OpenCAD2D
             {
                 _iconOn = on;
                 _iconAtOrigin = atOrigin;
+                _iconChanged = true;
                 Raise();
             }
         }
@@ -208,8 +221,8 @@ namespace OpenCAD2D
 
         private bool _followToPlan;
 
-        /// <summary>Gets whether the systems differ from those the drawing was opened or last saved with: a change taken back by U is none.</summary>
-        public bool IsModified => !Capture().SameAs(_saved);
+        /// <summary>Gets whether the systems or the UCS icon differ from those the drawing was opened or last saved with: a change taken back by U is none.</summary>
+        public bool IsModified => !Capture().SameAs(_saved) || IconBits != _savedIconBits;
 
         /// <summary>Gets the current system of a space: <see cref="Model"/> for model space, <see cref="Paper"/> for a layout.</summary>
         /// <param name="space">The space.</param>
@@ -577,76 +590,90 @@ namespace OpenCAD2D
             return current.WithName(name);
         }
 
-        /// <summary>Writes the systems into the drawing as AutoCAD writes them, where one has changed: the UCS table, then the header.</summary>
+        /// <summary>Writes the systems and the UCS icon into the drawing as AutoCAD writes them, where one has changed: the UCS table, the header and the <c>*Active</c> VPORT.</summary>
         internal void WriteTo(DxfDatabase database)
         {
-            if (!(_modelChanged || _paperChanged || _tableChanged))
+            if (_modelChanged || _paperChanged || _tableChanged)
             {
-                return;
-            }
+                DxfUcsTable table = database.UcsTable;
 
-            DxfUcsTable table = database.UcsTable;
-
-            foreach (DxfUcsTableRecord record in new List<DxfUcsTableRecord>(table))
-            {
-                if (!_named.ContainsKey(record.Name) && !_unread.Contains(record.Name))
+                foreach (DxfUcsTableRecord record in new List<DxfUcsTableRecord>(table))
                 {
-                    try
+                    if (!_named.ContainsKey(record.Name) && !_unread.Contains(record.Name))
                     {
-                        record.Erase();
+                        try
+                        {
+                            record.Erase();
+                        }
+                        catch (InvalidOperationException exception)
+                        {
+                            GeometryHelperLog.Warn(
+                                "CadUcsManager: the UCS " + record.Name + " was kept in the drawing.",
+                                exception
+                            );
+                        }
                     }
-                    catch (InvalidOperationException exception)
+                }
+
+                foreach (CadUcs ucs in _named.Values)
+                {
+                    if (table.Has(ucs.Name))
                     {
-                        GeometryHelperLog.Warn(
-                            "CadUcsManager: the UCS " + record.Name + " was kept in the drawing.",
-                            exception
+                        DxfUcsTableRecord record = table[ucs.Name];
+                        record.Name = ucs.Name;
+                        record.Origin = ucs.Origin;
+                        record.XAxis = ucs.XAxis;
+                        record.YAxis = ucs.YAxis;
+                    }
+                    else
+                    {
+                        table.Add(
+                            new DxfUcsTableRecord
+                            {
+                                Name = ucs.Name,
+                                Origin = ucs.Origin,
+                                XAxis = ucs.XAxis,
+                                YAxis = ucs.YAxis,
+                            }
                         );
                     }
                 }
-            }
 
-            foreach (CadUcs ucs in _named.Values)
-            {
-                if (table.Has(ucs.Name))
+                if (_modelChanged)
                 {
-                    DxfUcsTableRecord record = table[ucs.Name];
-                    record.Name = ucs.Name;
-                    record.Origin = ucs.Origin;
-                    record.XAxis = ucs.XAxis;
-                    record.YAxis = ucs.YAxis;
+                    database.Ucs = new GeoCoordinateSystem3(Model.Origin, Model.XAxis, Model.YAxis);
+                    database.Ucsname = Model.Name != null && table.Has(Model.Name) ? Model.Name : null;
                 }
-                else
+
+                if (_paperChanged)
                 {
-                    table.Add(
-                        new DxfUcsTableRecord
-                        {
-                            Name = ucs.Name,
-                            Origin = ucs.Origin,
-                            XAxis = ucs.XAxis,
-                            YAxis = ucs.YAxis,
-                        }
-                    );
+                    database.Pucs = new GeoCoordinateSystem3(Paper.Origin, Paper.XAxis, Paper.YAxis);
+                    database.Pucsname = Paper.Name != null && table.Has(Paper.Name) ? Paper.Name : null;
                 }
             }
 
-            if (_modelChanged)
+            if (_iconChanged)
             {
-                database.Ucs = new GeoCoordinateSystem3(Model.Origin, Model.XAxis, Model.YAxis);
-                database.Ucsname = Model.Name != null && table.Has(Model.Name) ? Model.Name : null;
-            }
-
-            if (_paperChanged)
-            {
-                database.Pucs = new GeoCoordinateSystem3(Paper.Origin, Paper.XAxis, Paper.YAxis);
-                database.Pucsname = Paper.Name != null && table.Has(Paper.Name) ? Paper.Name : null;
+                foreach (DxfViewportTableRecord viewport in database.ViewportTable)
+                {
+                    if (string.Equals(viewport.Name, "*Active", StringComparison.OrdinalIgnoreCase))
+                    {
+                        viewport.IconEnabled = _iconOn;
+                        viewport.IconAtOrigin = _iconAtOrigin;
+                    }
+                }
             }
         }
 
         /// <summary>
-        /// The drawing was saved with the systems written: nothing is changed since. What was changed before is written again at
-        /// each save, as an undo reads back a drawing kept before it was.
+        /// The drawing was saved with the systems and UCS icon written: nothing is changed since. What was changed before is
+        /// written again at each save, as an undo reads back a drawing kept before it was.
         /// </summary>
-        internal void Saved() => _saved = Capture();
+        internal void Saved()
+        {
+            _saved = Capture();
+            _savedIconBits = IconBits;
+        }
 
         /// <summary>A system read from the drawing; null, with a warning, where its axes do not make one.</summary>
         private static CadUcs Read(GeoPoint3 origin, GeoVector3 xAxis, GeoVector3 yAxis, string name)
@@ -738,6 +765,16 @@ namespace OpenCAD2D
             }
 
             Raise();
+        }
+
+        private void ChangeIcon(ref bool field, bool value)
+        {
+            if (field != value)
+            {
+                field = value;
+                _iconChanged = true;
+                Raise();
+            }
         }
 
         private void Change(ref bool field, bool value)

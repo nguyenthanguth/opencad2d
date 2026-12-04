@@ -746,5 +746,121 @@ namespace OpenCAD2D.UnitTest
             Assert.True(document.Ucs.IconOn);
             Assert.True(document.Ucs.IconAtOrigin);
         }
+
+        [Theory]
+        [InlineData(".dxf", false, false, 0)]
+        [InlineData(".dxf", true, false, 1)]
+        [InlineData(".dxf", false, true, 2)]
+        [InlineData(".dxf", true, true, 3)]
+        [InlineData(".dwg", false, false, 0)]
+        [InlineData(".dwg", true, false, 1)]
+        [InlineData(".dwg", false, true, 2)]
+        [InlineData(".dwg", true, true, 3)]
+        public void UcsIcon_SavedToDxfAndDwg_ReopensWithTheSameState(
+            string extension,
+            bool on,
+            bool atOrigin,
+            int expectedBits
+        )
+        {
+            string folder = Path.Combine(
+                Path.GetTempPath(),
+                "gk",
+                "drawing",
+                "ucs-tests",
+                Guid.NewGuid().ToString("N")
+            );
+            Directory.CreateDirectory(folder);
+
+            try
+            {
+                CadDocument document = Blank();
+                CadCommandSession session = Session(document);
+                Run(session, "UCSICON", on ? "ON" : "OFF");
+                Run(session, "UCSICON", atOrigin ? "OR" : "N");
+
+                string path = Path.Combine(folder, "icon" + extension);
+                document.SaveAs(path);
+
+                CadDocument reopened = CadDocument.Open(path);
+                Assert.Equal(on, reopened.Ucs.IconOn);
+                Assert.Equal(atOrigin, reopened.Ucs.IconAtOrigin);
+                Assert.False(reopened.IsModified);
+
+                CadCommandSession reopenedSession = Session(reopened);
+                Run(reopenedSession, "(getvar \"UCSICON\")");
+                Assert.Equal(
+                    expectedBits.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    reopenedSession.History.Last()
+                );
+
+                // Undoing back to default 3 and saving again writes 3 back to *Active VPORT.
+                if (expectedBits != 3)
+                {
+                    Run(session, "U");
+                    if (!on && !atOrigin)
+                    {
+                        Run(session, "U");
+                    }
+
+                    document.SaveAs(path);
+                    CadDocument afterUndo = CadDocument.Open(path);
+                    Assert.True(afterUndo.Ucs.IconOn);
+                    Assert.True(afterUndo.Ucs.IconAtOrigin);
+                }
+            }
+            finally
+            {
+                Directory.Delete(folder, true);
+            }
+        }
+
+        [Theory]
+        [InlineData(".dxf")]
+        [InlineData(".dwg")]
+        public void DrawingWithActiveVportGroup74Zero_OpensWithUcsIconOff(string extension)
+        {
+            string folder = Path.Combine(
+                Path.GetTempPath(),
+                "gk",
+                "drawing",
+                "ucs-tests",
+                Guid.NewGuid().ToString("N")
+            );
+            Directory.CreateDirectory(folder);
+
+            try
+            {
+                // AutoCAD 2021 writes group 74 = 0 in the *Active VPORT when UCSICON is 0 (OFF, Noorigin).
+                var db = new DxfDatabase("AC1032");
+                DxfViewportTableRecord active = db.ViewportTable["*Active"];
+                active.IconEnabled = false;
+                active.IconAtOrigin = false;
+
+                string path = Path.Combine(folder, "acad-icon0" + extension);
+
+                if (extension == ".dwg")
+                {
+                    GeometryHelper.Dwg.DwgWriter.Write(db, path);
+                }
+                else
+                {
+                    File.WriteAllText(path, db.ToText());
+                }
+
+                CadDocument opened = CadDocument.Open(path);
+                Assert.False(opened.Ucs.IconOn);
+                Assert.False(opened.Ucs.IconAtOrigin);
+                Assert.False(opened.IsModified);
+
+                CadCommandSession session = Session(opened);
+                Run(session, "(getvar \"UCSICON\")");
+                Assert.Equal("0", session.History.Last());
+            }
+            finally
+            {
+                Directory.Delete(folder, true);
+            }
+        }
     }
 }
