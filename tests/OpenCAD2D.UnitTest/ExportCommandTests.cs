@@ -665,5 +665,74 @@ namespace OpenCAD2D.UnitTest
             Assert.Empty(written);
             Assert.Equal("Nothing to export: the plot area is empty.", emptySession.History.Last());
         }
+
+        [Fact]
+        public void DashExport_ModelInvalidWindowAfterEarlierValidWindow_PrintsInvalidWindowSpecificationAndPlotsEarlierWindow_AsAutoCad()
+        {
+            // AutoCAD 2021 (accoreconsole): after an earlier valid Model -EXPORT Window (0,0)-(60,60), a subsequent
+            // invalid window (zero-width 20,20-20,60, zero-height 20,20-60,20, or coinciding 20,20-20,20) prints
+            // "Invalid window specification." after the opposite corner, keeps going through Detailed and file name,
+            // and plots the earlier valid window (0,0)-(60,60) without saving it to the Model layout's DXF PlotWindowArea.
+            CadDocument document = TwoLines();
+            var written = new List<object>();
+            var asked = new List<CadExportJob>();
+            CadCommandSession session = Stubbed(document, j => Path.Combine(_folder, "win.pdf"), null, written, asked);
+            Run(session, "FILEDIA", "0");
+
+            // 1. Valid window (0,0)-(60,60).
+            Run(session, "-EXPORT", "P", "W", "0,0", "60,60", "N", "valid.pdf");
+            Assert.False(session.IsRunning);
+            CadPlotJob validJob = Assert.IsType<CadPlotJob>(Assert.Single(written));
+            Assert.Equal(new DisplayBox(0.0, 0.0, 60.0, 60.0), validJob.Settings.Window);
+            Assert.True(CadPlotSettings.Read(document, document.ModelSpace).Window.IsEmpty);
+
+            // 2. Zero-width window (20,20)-(20,60) after valid window -> prints message and plots (0,0)-(60,60).
+            written.Clear();
+            Run(session, "-EXPORT", "P", "W", "20,20", "20,60");
+            Assert.Equal("Invalid window specification.", session.History.Last());
+            Assert.Equal("Detailed plot configuration? [Yes/No] <No>:", session.PromptText);
+            Run(session, "N", "after-zw.pdf");
+            Assert.False(session.IsRunning);
+            CadPlotJob zwJob = Assert.IsType<CadPlotJob>(Assert.Single(written));
+            Assert.Equal(new DisplayBox(0.0, 0.0, 60.0, 60.0), zwJob.Settings.Window);
+
+            // 3. Zero-height window (20,20)-(60,20) after valid window -> prints message and plots (0,0)-(60,60).
+            written.Clear();
+            Run(session, "-EXPORT", "P", "W", "20,20", "60,20", "N", "after-zh.pdf");
+            Assert.False(session.IsRunning);
+            Assert.Contains("Invalid window specification.", session.History);
+            CadPlotJob zhJob = Assert.IsType<CadPlotJob>(Assert.Single(written));
+            Assert.Equal(new DisplayBox(0.0, 0.0, 60.0, 60.0), zhJob.Settings.Window);
+
+            // 4. Coinciding corners (20,20)-(20,20) after valid window -> prints message and plots (0,0)-(60,60).
+            written.Clear();
+            Run(session, "-EXPORT", "P", "W", "20,20", "20,20", "N", "after-coinc.pdf");
+            Assert.False(session.IsRunning);
+            CadPlotJob coincJob = Assert.IsType<CadPlotJob>(Assert.Single(written));
+            Assert.Equal(new DisplayBox(0.0, 0.0, 60.0, 60.0), coincJob.Settings.Window);
+
+            // 5. A fresh session on a drawing whose Model layout already carries a saved valid PlotWindowArea
+            //    (0,0)-(60,60) also prints "Invalid window specification." and plots that saved window.
+            DxfDatabase savedDb = CadTemplate.CreateMetric();
+            savedDb.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(10, 10, 0), new GeoPoint3(50, 30, 0)));
+            DxfLayout savedModel = savedDb.Layouts.Single(l => l.LayoutName == "Model");
+            savedModel.PlotType = DxfPlotType.Window;
+            savedModel.PlotWindowArea = new DxfExtents2d(new GeoPoint2(0.0, 0.0), new GeoPoint2(60.0, 60.0));
+            CadDocument savedDoc = CadDocument.From(savedDb, Path.Combine(_folder, "saved-model-win.dxf"));
+            written.Clear();
+            CadCommandSession savedSession = Stubbed(
+                savedDoc,
+                j => Path.Combine(_folder, "saved.pdf"),
+                null,
+                written,
+                asked
+            );
+            Run(savedSession, "FILEDIA", "0");
+            Run(savedSession, "-EXPORT", "P", "W", "20,20", "20,60", "N", "from-saved.pdf");
+            Assert.False(savedSession.IsRunning);
+            Assert.Contains("Invalid window specification.", savedSession.History);
+            CadPlotJob savedJob = Assert.IsType<CadPlotJob>(Assert.Single(written));
+            Assert.Equal(new DisplayBox(0.0, 0.0, 60.0, 60.0), savedJob.Settings.Window);
+        }
     }
 }

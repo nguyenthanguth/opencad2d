@@ -33,7 +33,7 @@ namespace OpenCAD2D
         /// <summary>Gets why the sheet is passed over: its status, or that its plot area is empty; null where it is published.</summary>
         public string Skipped { get; internal set; }
 
-        /// <summary>Gets the display box for a Display page setup (viewport 1's saved view for a layout, or empty).</summary>
+        /// <summary>Gets the display box for a Display page setup (the open drawing's live view, else viewport 1's saved view for a layout, or empty).</summary>
         internal DisplayBox Display { get; set; } = DisplayBox.Empty;
     }
 
@@ -74,6 +74,9 @@ namespace OpenCAD2D
 
         /// <summary>Gets the drawing open, whose sheets are plotted with the edits not saved yet; null for none.</summary>
         public CadDocument Current { get; }
+
+        /// <summary>Gets or sets the session of <see cref="Current"/>, whose live views are plotted for Display sheets of the open drawing.</summary>
+        internal CadCommandSession Session { get; set; }
 
         /// <summary>Gets the sheets, in the order they are published.</summary>
         public IReadOnlyList<CadPublishSheet> Sheets => _sheets;
@@ -795,7 +798,7 @@ namespace OpenCAD2D
                     step.File = multi ?? SheetFile(sheet);
                 }
 
-                DisplayBox display = CadCommands.SavedLayoutView(sheet.Space);
+                DisplayBox display = CadCommands.DisplayOf(Session, sheet.Document, sheet.Space);
 
                 if (CadPlotPage.Compute(sheet.Document, sheet.Space, settings, display).IsEmpty)
                 {
