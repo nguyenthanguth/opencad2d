@@ -176,8 +176,9 @@ the drawing was last saved as, or AutoCAD 2018 for a drawing never saved as a DW
 copy that time, and the log says so. The numbered copies older versions wrote (`plan.autosave1.dxf`) are not written or
 deleted any more, and the Drawing Recovery Manager still lists and opens them, after the one copy of their drawing.
 Each copy is written to a temporary file and put in the place of the last one when whole, so that a failed autosave leaves the last copy; an autosave never makes a `.bak`.
-The user's file itself is never written. A drawing with a command running or with a reference edited in
-place (REFEDIT: its file would hold the working set's copies, as Save refuses) is left for the next time, and the copies are not
+The user's file itself is never written. A drawing with a command running, with a reference edited in
+place (REFEDIT: its file would hold the working set's copies, as Save refuses), or with the Block Editor open (BEDIT: its copy
+would hold uncommitted block edits, as Save refuses; logged when skipped) is left for the next time, and the copies are not
 listed in the file list.
 
 A copy is written only when the drawing has changed since its last copy (or since it was saved): a drawing modified once is not

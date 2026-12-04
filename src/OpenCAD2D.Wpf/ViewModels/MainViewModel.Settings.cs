@@ -343,8 +343,9 @@ namespace OpenCAD2D.Wpf
         /// drawing is saved as (AutoCAD 2018 where it never was saved as a DWG); a drawing the DWG writer refuses gets no copy
         /// that time, said in the log. The numbered copies older versions wrote (plan.autosave1.dxf) are left where they are.
         /// A drawing with a command running, with a reference edited in place (its file would hold the working set's copies, as
-        /// <see cref="SaveAs(string)"/> refuses), or with nothing changed since its last copy, is left for the next time; so
-        /// are all of them while a sheet set publish runs. A copy this run wrote is removed when the drawing is saved or
+        /// <see cref="SaveAs(string)"/> refuses), with the Block Editor open (its copy would hold uncommitted block edits, as
+        /// <see cref="Save()"/> refuses; logged when skipped), or with nothing changed since its last copy, is left for the next
+        /// time; so are all of them while a sheet set publish runs. A copy this run wrote is removed when the drawing is saved or
         /// closed, as AutoCAD removes its .sv$ file.
         /// </summary>
         /// <returns>The copies written.</returns>
@@ -368,13 +369,22 @@ namespace OpenCAD2D.Wpf
                     .ThenBy(f => f.Path, StringComparer.Ordinal)
             )
             {
+                bool hasFile = file.Document.HasFile;
+                string path = hasFile ? file.Document.FileName : file.Document.Title;
+
+                if (file.Document.BlockEditor != null)
+                {
+                    GeometryHelperLog.Info(
+                        "MainViewModel: autosave skipped " + path + " while the Block Editor is open."
+                    );
+                    continue;
+                }
+
                 if (file.Session.IsRunning || file.Document.IsInGroup || file.Document.RefEdit != null)
                 {
                     continue;
                 }
 
-                bool hasFile = file.Document.HasFile;
-                string path = hasFile ? file.Document.FileName : file.Document.Title;
                 string copy = hasFile ? AutosaveCopy(path, dwg) : UntitledAutosaveCopy(file, dwg);
 
                 try
