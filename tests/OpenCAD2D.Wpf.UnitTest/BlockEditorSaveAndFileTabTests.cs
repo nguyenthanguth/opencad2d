@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Windows.Threading;
 using GeometryHelper.Dxf;
+using OpenCAD2D.Remote;
 using Xunit;
 
 namespace OpenCAD2D.Wpf.UnitTest
@@ -13,6 +15,11 @@ namespace OpenCAD2D.Wpf.UnitTest
     /// </summary>
     public sealed class BlockEditorSaveAndFileTabTests : IDisposable
     {
+        private sealed class InlineDispatcher : ICadRemoteDispatcher
+        {
+            public void Invoke(Action action) => action();
+        }
+
         private readonly TestFolder _folder = new TestFolder();
 
         public void Dispose() => _folder.Dispose();
@@ -206,6 +213,67 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             Assert.Equal(new[] { false, false }, shown);
             Assert.Equal(1, model.FileRows.Count(r => r.IsOpen));
+        }
+
+        [Fact]
+        public void InBlockEditor_SaveAll_SavesOtherModifiedDrawingWhileRefusingDrawingInBlockEditor()
+        {
+            MainViewModel model = OpenSavedDrawingWithBlockInBedit(out string planPath);
+            string otherPath = _folder.Write("other.dxf", TestFiles.Room(out _, out _));
+            Assert.True(model.Open(otherPath));
+            model.Execute("LINE");
+            model.Execute("0,0");
+            model.Execute("50,0");
+            model.Enter();
+            Assert.True(model.Document.IsModified);
+            Assert.Equal(3, CadDocument.Open(otherPath).EntityCount);
+
+            // Switch back to plan.dxf (still in the Block Editor) and run Save All.
+            model.Activate(model.FileRows.Single(r => !r.IsHeader && r.Label == "plan.dxf"));
+            Assert.True(model.IsBlockEditing);
+
+            int before = model.History.Count;
+            Assert.False(model.SaveAllDocuments());
+            Assert.Contains(CadBlockEditor.NotAllowed, model.History.Skip(before));
+            Assert.Single(CadDrawingFile.Open(planPath).BlockTable["B1"]);
+            Assert.True(model.IsBlockEditing);
+            Assert.True(model.Document.IsModified);
+            Assert.Equal(4, CadDocument.Open(otherPath).EntityCount);
+            Assert.False(model.FileRows.Single(r => !r.IsHeader && r.Label == "other.dxf").HasUnsavedChanges);
+        }
+
+        [Fact]
+        public void InBlockEditor_RemoteSaveAndSaveAs_ThrowNotAllowed_AndSaveCopyStillWrites()
+        {
+            MainViewModel model = OpenSavedDrawingWithBlockInBedit(out string planPath);
+            var host = new CadAppRemoteHost(model, () => "plan.dxf - OpenCAD2D", Dispatcher.CurrentDispatcher);
+            string files = Path.Combine(_folder.FullPath, "remote");
+            string saveAsPath = Path.Combine(_folder.FullPath, "remote-saveas.dxf");
+            string copyPath = Path.Combine(_folder.FullPath, "remote-copy.dxf");
+
+            using (var server = new CadRemoteServer(host, new InlineDispatcher(), files, "u56a"))
+            {
+                server.Start();
+
+                using (var app = new CadApplication(CadApplication.GetRunning(files).Single()))
+                {
+                    CadRemoteDocument remote = app.ActiveDocument;
+
+                    CadRemoteException saveError = Assert.Throws<CadRemoteException>(() => remote.Save());
+                    Assert.Contains(CadBlockEditor.NotAllowed, saveError.Message, StringComparison.Ordinal);
+                    Assert.Single(CadDrawingFile.Open(planPath).BlockTable["B1"]);
+
+                    CadRemoteException saveAsError = Assert.Throws<CadRemoteException>(() => remote.SaveAs(saveAsPath));
+                    Assert.Contains(CadBlockEditor.NotAllowed, saveAsError.Message, StringComparison.Ordinal);
+                    Assert.False(File.Exists(saveAsPath));
+
+                    CadRemoteSavedCopy copy = remote.SaveCopy(copyPath, "dxf", null, true);
+                    Assert.Equal(copyPath, copy.Path, ignoreCase: true);
+                    Assert.True(File.Exists(copyPath));
+                    Assert.Single(CadDrawingFile.Open(planPath).BlockTable["B1"]);
+                    Assert.True(model.Document.IsModified);
+                }
+            }
         }
 
         private MainViewModel OpenSavedDrawingWithBlockInBedit(out string path)

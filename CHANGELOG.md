@@ -6,6 +6,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 - **FIXED.** Saving from the window while the Block Editor is open (Quick Access Save, Ctrl+S, Ctrl+Shift+S, application menu Save and Save As › Drawing Template, file-list Save, Save All, and closing a drawing answered Save) is now refused with `Not allowed in the Block Editor.`, matching typed `QSAVE` and `SAVEAS`; uncommitted block edits are no longer written to disk, and a close answered Save keeps the drawing and Block Editor open.
 
+- **CHANGED.** Remote `save` and `saveAs` on an attached app (Python `drawing.save()` / `drawing.save_as()`, MCP `save` with or without `path`) are now also refused with `Not allowed in the Block Editor.` while the Block Editor is open; `saveCopy` (MCP `save_as`) still writes a copy.
+
 - **FIXED.** Saving an untitled drawing while a command such as `LINE` is running now ends the running command before opening Save Drawing As (outside a tool run), matching Save As (`Ctrl+Shift+S`).
 
 - **FIXED.** `New...` in the DRAWINGS list right-click menus now runs `NEW` (opening Select Template), matching the other New buttons and its ellipsis.
