@@ -79,6 +79,14 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
   - Wave 3 MERGED fix3/int (r4a autosave of untitled drawings + recovery at start; l1 ARRAYEDIT Key point/Expression,
     DIMREASSOCIATE objects, TEXT, PURGE Regapps; F3INT green: unit 17522, wpf 4257, python 1783 x2). Reviewed MERGE,
     for the next integration: hatch0, l2, dim12 (GH fix3/dim12), arrassoc. Rounds 2 running: u12ad, u12b; spd09 in review.
+  - Wave 3 MERGED fix3/int6: bedas (autosave skips a drawing in the Block Editor), psw (empty Window
+    page setups), vpl2 (VPLAYER layout options Color/Ltype/LWeight/TRansparency/reMoveoverrides), arr2 (ARRAYEDIT/
+    ARRAYPATH count limits, FillPath by Expression), dimp (DIM/DIMALIGNED prompts, -EXPORT windows and All layouts),
+    misc5 (array Expression prompt defaults), misc7 (DIESEL/LISP numbers at the extremes), misc6 (ROTATE/SCALE
+    Reference AUNITS, EXTEND fitted polylines, UNGROUP All), misc8 (Recent Input drops refused answers), misc9 (-TEXT),
+    gh74 (UCSICON saved per space and viewport), ghdim (dimension 53/51 under transforms), Lib GeometryHelper afde7435.
+    F3INT6B green: unit 17961, wpf 4383 (StylePreview timing 72.8 ms under load, green alone), mcp 692, plugins 149,
+    remote 400, python 1789 x2. Next fix3/int7: misc10 (MERGE); misc11, misc12 in round 2.
   - Wave 3 MERGED fix3/int5: img0 (IMAGEDEF 11/21/281 written as AutoCAD), prm2 (DCDISPLAY Showall at Show/Hide,
     VPLAYER Vpvisdflt prompt), alias (a removed settings alias gives back the one it replaced), expl (EXPLODE/BURST of a
     mirrored INSERT holding dimensions; MIRROR of an oblique dimension), fill0 (tests), l4x (DCLINEAR rule, DIMLINEAR
@@ -156,6 +164,35 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
   - ARRAYEDIT count prompts do not re-ask past 100 000 items (ARRAYRECT/POLAR/PATH do since fix3/arrassoc): accepted, then
     "too large" at the end (CadCommands.ArrayEdit.cs:271..463); probe AutoCAD's ARRAYEDIT first. ARRAYPATH Measure caps a
     typed count by rows x levels silently (unprobed).
+  - gh74 review: a DXF with no tables at all has no *Active VPORT, so UCSICON OFF marks it modified but is not saved
+    (reopens at 3); saving that drawing as DWG gives a file our DwgReader refuses ("no table of the kind VPORT",
+    DwgTranscoder.cs:1381). dimp review: every dimension command asks `Enter dimension text <<>>:` where AutoCAD shows
+    the measurement (`<100.0000>`).
+  - dimp review 2 (MERGE): PUBLISH (CadPublisher.cs:183, CadOutputJobs.cs:262, CadPublishList.cs:795) still plots a
+    Display layout by its extents while -EXPORT All layouts uses viewport 1's view (AutoCAD's PUBLISH unmeasured);
+    EXPORTPDF Current layout still forces Layout (OutputBatch.cs:140); All layouts offers `<drawing.pdf>` where AutoCAD
+    offers `<drawing-CurrentLayout.pdf>`; a zero-width Model window prints our own words where AutoCAD says `There were
+    no plottable sheets in the current operation.`; SavedLayoutView (Plot.cs:528) could reuse CadViewports.FromView.
+  - misc6 review: AutoCAD remembers the last ROTATE/SCALE reference angle and length (`<50.00g>`, `<0'-2">`); ours
+    always offers 0 and 1.
+  - misc7 review (MERGE): LispUnits rounds at the 16th digit unlike AutoCAD ($(+,1e15,0.5) gives ...001, AutoCAD
+    ...000; 9999999999999996 stays, AutoCAD prints ...998); rtos fractions at precision 31+ (AutoCAD wraps: 0.3 -> 77/256)
+    and modes 4/5 of 1e15 at precision 8+ (AutoCAD 1.00000000E+15); rtos modes at the int extremes.
+  - misc6 review 2 (MERGE): EXTEND refuses an open SPLINE and a RAY (`Cannot extend this object.`, Modify.cs:696-709)
+    where AutoCAD extends a SPLINE (`Object does not intersect an edge.` on a miss); for a CIRCLE AutoCAD writes
+    `Cannot EXTEND this object.` (capitals).
+  - gh74 review 3 (MERGE): IsIconModified (CadUcsManager.cs:899-928) walks every paper block twice per layout on
+    each IsModified (check only the saved viewport handles); SetIconBits adds a missing viewport 1 outside the undo
+    record (harmless, not drawn); CopySheet's filter tests Number == 1 alone (an erased viewport 1); AutoCAD's DWG
+    read-back of our UCSICON files not run (accoreconsole /i refused files with ErrorStatus 76 this evening).
+  - EXTEND of an open SPLINE (misc10 review): AutoCAD 2021 extends it keeping every old control point and adding a
+    straight span (fit spline (0,0),(10,10),(20,0) to x=25: flag 70 1064 -> 1288, fit points 3 -> 0, control points
+    5 -> 8, end tangent kept; CV spline degree 3 to x=22: 4 -> 7 control points, end (22,194.496), end knot 1.15841);
+    GeometryHelper's DxfSpline.Extend changes the old span instead. Needs a GeometryHelper extend that matches.
+  - misc11 review: PUBLISH plots a Display layout by viewport 1's saved view (CadPublishList.cs:798) while -EXPORT All
+    layouts uses the window's kept view first (AutoCAD plots the live view for both); AutoCAD's `Invalid window
+    specification.` for a degenerate window after an earlier valid one (it plots the earlier window) and its blank page
+    for an empty Model by Extents are not matched.
   - ARRAYPATH along an ellipse or spline makes separate objects even at ARRAYASSOCIATIVITY 1 (an associative path array
     takes a line, arc, circle or polyline only): full support later.
   - Investigations 2026-12-04 (PS-001 as installed 2.4.1): dimensions in block zw$DF47 drawn off place (right after

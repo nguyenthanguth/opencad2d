@@ -267,6 +267,41 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Ensures a sheet appears once in a plotter's paper list: returns the matching entry where the list already has
+        /// the same sheet (<see cref="IsSameAs"/>); replaces an entry of the same <see cref="Label"/> (letters of either
+        /// case the same) in place so a layout's own margins do not show a duplicate label beside the plotter's sheet;
+        /// otherwise appends the sheet.
+        /// </summary>
+        /// <param name="papers">The list to update.</param>
+        /// <param name="sheet">The sheet to include.</param>
+        /// <returns>The sheet kept in the list.</returns>
+        internal static CadPaper IncludeIn(List<CadPaper> papers, CadPaper sheet)
+        {
+            foreach (CadPaper existing in papers)
+            {
+                if (existing.IsSameAs(sheet))
+                {
+                    return existing;
+                }
+            }
+
+            int sameLabel = papers.FindIndex(p =>
+                string.Equals(p.Label, sheet.Label, StringComparison.OrdinalIgnoreCase)
+            );
+
+            if (sameLabel >= 0)
+            {
+                papers[sameLabel] = sheet;
+            }
+            else
+            {
+                papers.Add(sheet);
+            }
+
+            return sheet;
+        }
+
+        /// <summary>
         /// The sheet of a list that is the size of a wanted one in either turn, to a millimetre: A3 upright (297 by 420) for a
         /// wanted ISO A3 on its side (420 by 297); else the list's first. The Plot dialog and -PLOT move a plot to the sheets of a
         /// printer with it.

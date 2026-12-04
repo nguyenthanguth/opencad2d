@@ -56,6 +56,7 @@ namespace OpenCAD2D
             registry.Add(new CadCommand("ARC", Arc));
             registry.Add(new CadCommand("RECTANG", Rectangle));
             registry.Add(new CadCommand("TEXT", Text));
+            registry.Add(new CadCommand("-TEXT", c => TextBody(c, true)));
             registry.Add(new CadCommand("DTEXT", Text));
             registry.Add(new CadCommand("MTEXT", MText));
             registry.Add(new CadCommand("MLEADER", MLeader));
@@ -904,17 +905,16 @@ namespace OpenCAD2D
 
         private static string Number(double value) => value.ToString("0.####", CultureInfo.InvariantCulture);
 
+        /// <summary>A length formatted in the drawing's LUNITS and LUPREC, as AutoCAD offers length defaults.</summary>
+        private static string Length(CadCommandContext c, double value) =>
+            CadUnits.Length(value, c.Database.Lunits, c.Database.Luprec);
+
         /// <summary>
-        /// A direction as the default of a prompt for one, in degrees counted as the drawing counts angles: from ANGBASE,
-        /// clockwise with ANGDIR 1, so that a text along east is offered as 90 where angles are counted from north; to the
-        /// places of AUPREC, as AutoCAD 2021 offers 40.587 degrees as 41 under its default of none, which it takes too where
-        /// the header gives no AUPREC.
+        /// A direction as the default of a prompt for one, counted as the drawing counts angles and formatted in its AUNITS and
+        /// AUPREC: from ANGBASE, clockwise with ANGDIR 1, so that east is offered as 90 where angles are counted from north in
+        /// degrees, or as 0d0'0", 0.00g, 0.0000r or E according to AUNITS.
         /// </summary>
-        private static string Counted(CadCommandContext c, double direction)
-        {
-            int places = Math.Max(0, Math.Min(8, c.Database.Auprec));
-            double degrees = Math.Round(c.Session.CountAngle(direction) * 180.0 / Math.PI, places);
-            return (degrees == 0.0 ? 0.0 : degrees).ToString("F" + places, CultureInfo.InvariantCulture);
-        }
+        private static string Counted(CadCommandContext c, double direction) =>
+            CadUnits.Angle(c.Session.CountAngle(direction), c.Database.Aunits, c.Database.Auprec);
     }
 }

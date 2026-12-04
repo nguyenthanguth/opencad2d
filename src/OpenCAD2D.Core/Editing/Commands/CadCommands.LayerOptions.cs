@@ -526,36 +526,11 @@ namespace OpenCAD2D
             }
 
             c.OpenUndoStep();
-            string linetype = c
-                .Database.LinetypeTable.Select(l => l.Name)
-                .FirstOrDefault(n => string.Equals(n, typed, StringComparison.OrdinalIgnoreCase));
+            string linetype = FindOrLoadLinetype(c, typed, true);
 
             if (linetype == null)
             {
-                CadLinetypeDefinition found = CadLinetypeFile.BuiltIn.FirstOrDefault(l =>
-                    string.Equals(l.Name, typed, StringComparison.OrdinalIgnoreCase)
-                );
-
-                if (found == null)
-                {
-                    c.Write("Linetype \"" + typed + "\" not found.  Use LINETYPE command to load it.");
-                    yield break;
-                }
-
-                CadLinetypeLoad load = CadLinetypes.Load(
-                    c.Document,
-                    new[] { found },
-                    CadLinetypeFile.BuiltInName,
-                    c.Command.Name
-                );
-
-                if (load.Refused.Count > 0 || !load.Result.Succeeded)
-                {
-                    Say(c, load);
-                    yield break;
-                }
-
-                linetype = found.Name;
+                yield break;
             }
 
             yield return CadPrompt.ForString(
@@ -572,6 +547,52 @@ namespace OpenCAD2D
                 string given = linetype;
                 LayersEach(c, names, name => CadLayerEditor.SetLinetype(c.Document, name, given));
             }
+        }
+
+        /// <summary>
+        /// Resolves <paramref name="typed"/> in the drawing's linetype table or, when absent there, loads the matching
+        /// definition from <see cref="CadLinetypeFile.BuiltIn"/>; returns <see langword="null"/> when neither has it or
+        /// loading fails (writing AutoCAD's not-found line only when <paramref name="reportMissing"/> is true).
+        /// </summary>
+        private static string FindOrLoadLinetype(CadCommandContext c, string typed, bool reportMissing)
+        {
+            string linetype = c
+                .Database.LinetypeTable.Select(l => l.Name)
+                .FirstOrDefault(n => string.Equals(n, typed, StringComparison.OrdinalIgnoreCase));
+
+            if (linetype != null)
+            {
+                return linetype;
+            }
+
+            CadLinetypeDefinition found = CadLinetypeFile.BuiltIn.FirstOrDefault(l =>
+                string.Equals(l.Name, typed, StringComparison.OrdinalIgnoreCase)
+            );
+
+            if (found == null)
+            {
+                if (reportMissing)
+                {
+                    c.Write("Linetype \"" + typed + "\" not found.  Use LINETYPE command to load it.");
+                }
+
+                return null;
+            }
+
+            CadLinetypeLoad load = CadLinetypes.Load(
+                c.Document,
+                new[] { found },
+                CadLinetypeFile.BuiltInName,
+                c.Command.Name
+            );
+
+            if (load.Refused.Count > 0 || !load.Result.Succeeded)
+            {
+                Say(c, load);
+                return null;
+            }
+
+            return found.Name;
         }
 
         /// <summary>

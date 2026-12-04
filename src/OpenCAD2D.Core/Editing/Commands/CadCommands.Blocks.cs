@@ -540,8 +540,8 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Whether a transformation turns or mirrors, and is not only a move.</summary>
-        private static bool Turns(GeoTransform3 transformation, Tolerance tolerance)
+        /// <summary>Whether a transformation turns or mirrors the XY plane, and is not only a move or positive scale.</summary>
+        internal static bool Turns(GeoTransform3 transformation, Tolerance tolerance)
         {
             if (transformation == null)
             {
@@ -549,15 +549,22 @@ namespace OpenCAD2D
             }
 
             GeoPoint3 origin = transformation.Transform(GeoPoint3.Origin);
-            return (transformation.Transform(new GeoPoint3(1, 0, 0)) - origin - GeoVector3.XAxis).Length
-                    > tolerance.EqualVector
-                || (transformation.Transform(new GeoPoint3(0, 1, 0)) - origin - GeoVector3.YAxis).Length
-                    > tolerance.EqualVector;
+            GeoVector3 x = transformation.Transform(new GeoPoint3(1, 0, 0)) - origin;
+            GeoVector3 y = transformation.Transform(new GeoPoint3(0, 1, 0)) - origin;
+            double tol = tolerance.EqualVector;
+            return Math.Abs(x.Y) > tol * x.Length
+                || Math.Abs(x.Z) > tol * x.Length
+                || x.X < 0.0
+                || Math.Abs(y.X) > tol * y.Length
+                || Math.Abs(y.Z) > tol * y.Length
+                || y.Y < 0.0;
         }
 
         /// <summary>
         /// Moves the copy of an object into the block's axes. An OLE frame is kept upright, as MOVE and ROTATE keep it (its centre
-        /// where the transformation puts it), where the library refuses to turn one.
+        /// where the transformation puts it), where the library refuses to turn one. A non-ordinate plan dimension turned into a
+        /// block's axes carries the UCS turn in its horizontal direction (group 51), as AutoCAD 2021 writes it, so its kept
+        /// text rotation (group 53) agrees with the turned <c>*D</c> picture at <c>53 - 51</c>.
         /// </summary>
         private static void TurnCopy(DxfEntity copy, GeoTransform3 transformation)
         {
@@ -568,6 +575,22 @@ namespace OpenCAD2D
             else
             {
                 copy.TransformBy(transformation);
+
+                if (
+                    copy is DxfDimension dimension
+                    && !(dimension is DxfOrdinateDimension)
+                    && dimension.HasFlatNormal
+                    && Turns(transformation, Tolerance.Default)
+                )
+                {
+                    GeoPoint3 origin = transformation.Transform(GeoPoint3.Origin);
+                    GeoVector3 x = transformation.Transform(new GeoPoint3(1, 0, 0)) - origin;
+                    double turnAngle = Math.Atan2(x.Y, x.X);
+                    double horizontal = IsFiniteNumber(dimension.HorizontalRotation)
+                        ? dimension.HorizontalRotation
+                        : 0.0;
+                    dimension.HorizontalRotation = WholeTurnRadians(horizontal - turnAngle);
+                }
             }
         }
 

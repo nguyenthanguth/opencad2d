@@ -1,3 +1,5 @@
+using System;
+using System.IO;
 using System.Linq;
 using GeometryHelper.Dxf;
 using Xunit;
@@ -203,9 +205,12 @@ namespace OpenCAD2D.UnitTest
         {
             CadDocument document = TwoViewports(out CadCommandSession session, out string first, out _);
 
-            // Layout tab prompt stays unchanged.
+            // Layout tab prompt lists all AutoCAD 2021 options.
             Run(session, "VPLAYER");
-            Assert.Equal("Enter an option [?/Freeze/Thaw/Reset/Newfrz/Vpvisdflt]:", session.PromptText);
+            Assert.Equal(
+                "Enter an option [?/Color/Ltype/LWeight/TRansparency/Freeze/Thaw/Reset/reMoveoverrides/Newfrz/Vpvisdflt]:",
+                session.PromptText
+            );
             Run(session, Enter);
             Assert.False(session.IsRunning);
 
@@ -214,7 +219,7 @@ namespace OpenCAD2D.UnitTest
             Run(session, "VPLAYER");
             Assert.Equal("Enter an option [Newfrz/Vpvisdflt]:", session.PromptText);
 
-            foreach (string refused in new[] { "F", "?", "T", "R" })
+            foreach (string refused in new[] { "F", "?", "T", "R", "C", "L", "LW", "TR", "M" })
             {
                 Run(session, refused);
                 Assert.True(session.IsRunning);
@@ -281,6 +286,477 @@ namespace OpenCAD2D.UnitTest
             document.LeaveViewport();
             Run(session, "LAYVPI");
             Assert.Equal("LAYVPI works in a viewport: enter one (MSPACE) first.", session.History.Last());
+        }
+
+        [Fact]
+        public void Vplayer_Color_OverridesAciTrueColorAndStandardName_AndRefusesBadInputs()
+        {
+            CadDocument document = TwoViewports(out CadCommandSession session, out string first, out string second);
+            // Add a second layout with its own viewport to verify All affects only the current layout.
+            Run(session, "LAYOUT", "N", "Layout2");
+            document.CurrentSpace = document.Spaces.Single(s => s.Name == "Layout2");
+            Run(session, "MV", P(10, 10), P(100, 100));
+            string otherLayoutVp = All<DxfViewport>(document.CurrentSpace).Single(v => v.Number != 1).Handle;
+            document.CurrentSpace = document.Spaces[1];
+            Assert.True(document.EnterViewport(first));
+
+            Run(session, "VPLAYER", "C");
+            Assert.Equal("New color [Truecolor/COlorbook] :", session.PromptText);
+
+            Run(session, "0");
+            Assert.Equal("Invalid color number.", session.History.Last());
+            Assert.Equal("New color [Truecolor/COlorbook] :", session.PromptText);
+
+            Run(session, "256");
+            Assert.Equal("Invalid color number.", session.History.Last());
+
+            Run(session, "abc");
+            Assert.Equal("A color number or standard color name is required.", session.History.Last());
+
+            Run(session, "bylayer");
+            Assert.Equal("Invalid color.", session.History.Last());
+
+            Run(session, "T");
+            Assert.Equal("Red,Green,Blue:", session.PromptText);
+            Run(session, "999,0,0");
+            Assert.Equal("Invalid color.  Type three comma separated values from 0 to 255.", session.History.Last());
+            Assert.Equal("Red,Green,Blue:", session.PromptText);
+
+            Run(session, "10,20,30");
+            Assert.Equal(
+                "Enter layer name(s) to receive VP property override or <specify layers by object selection>:",
+                session.PromptText
+            );
+            Run(session, "DIM");
+            Assert.Equal("Specify viewport(s) [All/Select/Current/eXcept current] <Current>:", session.PromptText);
+            Run(session, "C");
+
+            DxfLayerViewportProperties inFirst = Dim(document)
+                .GetViewportOverrides(Entity<DxfViewport>(document, first));
+            Assert.True(inFirst.IsColorOverridden);
+            Assert.True(inFirst.Color.IsByColor);
+            Assert.Equal(10, inFirst.Color.Red);
+            Assert.Equal(20, inFirst.Color.Green);
+            Assert.Equal(30, inFirst.Color.Blue);
+            Assert.False(Dim(document).GetViewportOverrides(Entity<DxfViewport>(document, second)).IsColorOverridden);
+
+            // Standard color name on All viewports of current layout (does not touch Layout2).
+            Run(session, "C", "red", "DIM", "A");
+            Assert.Equal(1, Dim(document).GetViewportOverrides(Entity<DxfViewport>(document, first)).Color.ColorIndex);
+            Assert.Equal(1, Dim(document).GetViewportOverrides(Entity<DxfViewport>(document, second)).Color.ColorIndex);
+            Assert.False(
+                Dim(document).GetViewportOverrides(Entity<DxfViewport>(document, otherLayoutVp)).IsColorOverridden
+            );
+
+            // Object selection on Enter at layer prompt, plus Colorbook refusal and Enter on New color.
+            string line = All<DxfLine>(document.ModelSpace).Single().Handle;
+            Run(session, "C", "5", Enter);
+            Assert.Equal("Select objects:", session.PromptText);
+            Run(session, new[] { line }, Enter, "C");
+            Assert.Equal(5, Dim(document).GetViewportOverrides(Entity<DxfViewport>(document, first)).Color.ColorIndex);
+
+            Run(session, "C", "CO");
+            Assert.Contains("Color books are not available here.", session.History);
+            Run(session, "C", Enter, Enter);
+            Assert.False(session.IsRunning);
+        }
+
+        [Fact]
+        public void Vplayer_Ltype_OverridesLoadedAndBuiltInLinetypes_ListsWithQuestionMark_AndIgnoresUnknown()
+        {
+            CadDocument document = TwoViewports(out CadCommandSession session, out string first, out string second);
+            CadLinetypeDefinition dashed = CadLinetypeFile.BuiltIn.First(l => l.Name == "DASHED");
+            Assert.True(
+                CadLinetypes.Load(document, new[] { dashed }, CadLinetypeFile.BuiltInName, "LINETYPE").Result.Succeeded
+            );
+            Assert.True(document.EnterViewport(first));
+
+            Run(session, "VPLAYER", "L");
+            Assert.Equal("Enter loaded linetype name or [?] <Continuous>:", session.PromptText);
+
+            // ? lists loaded linetypes and returns to the main VPLAYER prompt.
+            Run(session, "?");
+            Assert.Equal("Enter linetype name(s) to list <*>:", session.PromptText);
+            Run(session, Enter);
+            Assert.Contains("Loaded linetypes:", session.History);
+            Assert.Contains(session.History, l => l.StartsWith("\"DASHED\""));
+            Assert.Equal(
+                "Enter an option [?/Color/Ltype/LWeight/TRansparency/Freeze/Thaw/Reset/reMoveoverrides/Newfrz/Vpvisdflt]:",
+                session.PromptText
+            );
+
+            // ByLayer / ByBlock refused and re-asked.
+            Run(session, "L", "bylayer");
+            Assert.Equal("Invalid linetype name.", session.History.Last());
+            Assert.Equal("Enter loaded linetype name or [?] <Continuous>:", session.PromptText);
+            Run(session, "byblock");
+            Assert.Equal("Invalid linetype name.", session.History.Last());
+
+            // Unknown linetype in neither the drawing nor acad.lin returns silently to the main prompt without overriding.
+            int historyBeforeUnknown = session.History.Count;
+            Run(session, "NOSUCH");
+            Assert.Equal(historyBeforeUnknown + 1, session.History.Count);
+            Assert.EndsWith("NOSUCH", session.History.Last());
+            Assert.Equal(
+                "Enter an option [?/Color/Ltype/LWeight/TRansparency/Freeze/Thaw/Reset/reMoveoverrides/Newfrz/Vpvisdflt]:",
+                session.PromptText
+            );
+            Assert.False(document.Database.LinetypeTable.Has("NOSUCH"));
+            Assert.False(Dim(document).GetViewportOverrides(Entity<DxfViewport>(document, first)).IsLinetypeOverridden);
+
+            // Built-in linetype not yet in the drawing is loaded from acad.lin and applied as override.
+            Assert.False(document.Database.LinetypeTable.Has("CENTER"));
+            Run(session, "L", "CENTER");
+            Assert.Equal(
+                "Enter layer name(s) to receive VP property override or <specify layers by object selection>:",
+                session.PromptText
+            );
+            Run(session, "DIM", "C");
+            Assert.True(document.Database.LinetypeTable.Has("CENTER"));
+            DxfLayerViewportProperties inFirst = Dim(document)
+                .GetViewportOverrides(Entity<DxfViewport>(document, first));
+            Assert.True(inFirst.IsLinetypeOverridden);
+            Assert.Equal("CENTER", inFirst.Linetype);
+
+            // Loaded linetype on Current, Continuous on eXcept current (X), DASHED on Select (S).
+            Run(session, "L", "dashed", "DIM", "C");
+            inFirst = Dim(document).GetViewportOverrides(Entity<DxfViewport>(document, first));
+            Assert.True(inFirst.IsLinetypeOverridden);
+            Assert.Equal("DASHED", inFirst.Linetype);
+
+            Run(session, "L", Enter, "DIM", "X");
+            DxfLayerViewportProperties inSecond = Dim(document)
+                .GetViewportOverrides(Entity<DxfViewport>(document, second));
+            Assert.True(inSecond.IsLinetypeOverridden);
+            Assert.Equal("Continuous", inSecond.Linetype);
+            Assert.Equal("DASHED", inFirst.Linetype);
+
+            Run(session, "L", "DASHED", "DIM", "S");
+            Assert.Equal("Select objects:", session.PromptText);
+            Run(session, new[] { second }, Enter, Enter);
+            Assert.False(session.IsRunning);
+            Assert.Equal("DASHED", Dim(document).GetViewportOverrides(Entity<DxfViewport>(document, second)).Linetype);
+        }
+
+        [Fact]
+        public void Vplayer_LWeight_OverridesExactDefaultAndRoundedWidths_AndRefusesBadInputs()
+        {
+            CadDocument document = TwoViewports(out CadCommandSession session, out string first, out string second);
+            string line = All<DxfLine>(document.ModelSpace).Single().Handle;
+            Assert.True(document.EnterViewport(first));
+
+            Run(session, "VPLAYER", "LW");
+            Assert.Equal("Enter lineweight (0.0mm - 2.11mm):", session.PromptText);
+
+            Run(session, "bylayer");
+            Assert.Equal("Invalid weight.", session.History.Last());
+            Run(session, "byblock");
+            Assert.Equal("Invalid weight.", session.History.Last());
+            Run(session, "abc");
+            Assert.Equal("A weight in lineweight units is required.", session.History.Last());
+            Run(session, "0.50mm");
+            Assert.Equal("A weight in lineweight units is required.", session.History.Last());
+            Run(session, "-1");
+            Assert.Equal("Invalid lweight number.", session.History.Last());
+
+            // Non-standard positive width rounds to nearest valid value.
+            Run(session, "0.99");
+            Assert.Equal("Lineweight rounded to nearest valid value of 1.00 mm", session.History.Last());
+            Run(session, "DIM", "C");
+            Assert.Equal(
+                DxfLineWeight.LineWeight100,
+                Dim(document).GetViewportOverrides(Entity<DxfViewport>(document, first)).LineWeight
+            );
+
+            // Default width override on second viewport.
+            Run(session, "LW", "Default", "DIM", "X");
+            DxfLayerViewportProperties inSecond = Dim(document)
+                .GetViewportOverrides(Entity<DxfViewport>(document, second));
+            Assert.True(inSecond.IsLineWeightOverridden);
+            Assert.Equal(DxfLineWeight.ByLineWeightDefault, inSecond.LineWeight);
+
+            // Exact 0.50 width updates display list.
+            Run(session, "LW", "0.50", "DIM", "C", "LW", Enter, Enter);
+            Assert.False(session.IsRunning);
+            Assert.Equal(
+                DxfLineWeight.LineWeight050,
+                Dim(document).GetViewportOverrides(Entity<DxfViewport>(document, first)).LineWeight
+            );
+            Assert.Equal(0.5, Drawn(document, first).Model.Items.Single(i => i.Handle == line).Style.LineWeight);
+        }
+
+        [Fact]
+        public void Vplayer_Transparency_OverridesAlpha_AndRefusesOutOfRange()
+        {
+            CadDocument document = TwoViewports(out CadCommandSession session, out string first, out string second);
+            Assert.True(document.EnterViewport(first));
+
+            Run(session, "VPLAYER", "TR");
+            Assert.Equal("Enter transparency value (0-90):", session.PromptText);
+
+            Run(session, "-1");
+            Assert.Equal("Requires an integer between 0 and 90.", session.History.Last());
+            Run(session, "91");
+            Assert.Equal("Requires an integer between 0 and 90.", session.History.Last());
+            Run(session, "abc");
+            Assert.Equal("Requires an integer between 0 and 90.", session.History.Last());
+
+            Run(session, "40", "DIM", "C", "TR", Enter, Enter);
+            Assert.False(session.IsRunning);
+
+            DxfLayerViewportProperties inFirst = Dim(document)
+                .GetViewportOverrides(Entity<DxfViewport>(document, first));
+            Assert.True(inFirst.IsTransparencyOverridden);
+            // 40% transparency => alpha 153 => DXF 440 value 33554585, matching AutoCAD 2021.
+            Assert.Equal((byte)153, inFirst.Transparency.Alpha);
+            var alphaXrec = (DxfXrecord)Dim(document).ExtensionDictionary.GetAt("ADSK_XREC_LAYER_ALPHA_OVR");
+            Assert.Contains(alphaXrec.Data, tv => tv.TypeCode == 440 && tv.Value == "33554585");
+            Assert.False(
+                Dim(document).GetViewportOverrides(Entity<DxfViewport>(document, second)).IsTransparencyOverridden
+            );
+        }
+
+        [Fact]
+        public void Vplayer_RemoveOverrides_ClearsOnePropertyOrAll_PerLayerAndViewport_WithoutThawingFrozen()
+        {
+            CadDocument document = TwoViewports(out CadCommandSession session, out string first, out string second);
+            CadLinetypeDefinition dashed = CadLinetypeFile.BuiltIn.First(l => l.Name == "DASHED");
+            Assert.True(
+                CadLinetypes.Load(document, new[] { dashed }, CadLinetypeFile.BuiltInName, "LINETYPE").Result.Succeeded
+            );
+            Assert.True(document.EnterViewport(first));
+
+            Run(
+                session,
+                "VPLAYER",
+                "C",
+                "1",
+                "0,DIM",
+                "A",
+                "L",
+                "DASHED",
+                "DIM",
+                "A",
+                "LW",
+                "0.50",
+                "DIM",
+                "A",
+                "TR",
+                "40",
+                "DIM",
+                "A",
+                "F",
+                "DIM",
+                "A",
+                Enter
+            );
+
+            // Check reMoveoverrides prompt, invalid keyword & Enter refusal.
+            Run(session, "VPLAYER", "M");
+            Assert.Equal("Enter an option [Color/Ltype/LWeight/PStyle/TRansparency/All]:", session.PromptText);
+            Run(session, "XYZ");
+            Assert.Equal("Invalid option keyword.", session.History.Last());
+            Run(session, Enter);
+            Assert.Equal("Invalid option keyword.", session.History.Last());
+
+            // PStyle on CTB drawing succeeds silently without touching other overrides.
+            Run(session, "P", "DIM", "C");
+            DxfLayerViewportProperties dimFirst = Dim(document)
+                .GetViewportOverrides(Entity<DxfViewport>(document, first));
+            DxfLayerViewportProperties dimSecond = Dim(document)
+                .GetViewportOverrides(Entity<DxfViewport>(document, second));
+            DxfLayerViewportProperties zeroFirst = document
+                .Database.LayerTable["0"]
+                .GetViewportOverrides(Entity<DxfViewport>(document, first));
+            Assert.True(dimFirst.IsColorOverridden);
+
+            // Removing Color on DIM in Current leaves Ltype/LWeight/TRansparency in Current, Color in second, and Color on 0.
+            Run(session, "M", "C", "DIM", "C");
+            Assert.False(dimFirst.IsColorOverridden);
+            Assert.True(dimFirst.IsLinetypeOverridden);
+            Assert.True(dimFirst.IsLineWeightOverridden);
+            Assert.True(dimFirst.IsTransparencyOverridden);
+            Assert.True(dimSecond.IsColorOverridden);
+            Assert.True(zeroFirst.IsColorOverridden);
+
+            // Remove Ltype, LWeight, TRansparency individually in Current; VP Freeze stays frozen.
+            Run(session, "M", "L", "DIM", "C", "M", "LW", "DIM", "C", "M", "TR", "DIM", "C");
+            Assert.False(Dim(document).HasViewportOverrides(Entity<DxfViewport>(document, first)));
+            Assert.True(FrozenIn(document, first));
+
+            // Remove All on DIM in eXcept current (second); second is cleared while VP Freeze stays frozen.
+            Run(session, "M", "A", "DIM", "X");
+            Assert.False(Dim(document).HasViewportOverrides(Entity<DxfViewport>(document, second)));
+            Assert.True(FrozenIn(document, second));
+            Assert.True(zeroFirst.IsColorOverridden);
+
+            // Remove All on 0 in All viewports.
+            Run(session, "M", "A", "0", "A", Enter);
+            Assert.False(session.IsRunning);
+            Assert.False(document.Database.LayerTable["0"].HasOverrides);
+        }
+
+        [Fact]
+        public void Vplayer_MultipleOverrideAndRemoveOptions_AreOneUndoStep()
+        {
+            CadDocument document = TwoViewports(out CadCommandSession session, out string first, out string second);
+            CadLinetypeDefinition dashed = CadLinetypeFile.BuiltIn.First(l => l.Name == "DASHED");
+            Assert.True(
+                CadLinetypes.Load(document, new[] { dashed }, CadLinetypeFile.BuiltInName, "LINETYPE").Result.Succeeded
+            );
+            Assert.True(document.EnterViewport(first));
+
+            Run(
+                session,
+                "VPLAYER",
+                "C",
+                "3",
+                "DIM",
+                "A",
+                "L",
+                "DASHED",
+                "DIM",
+                "C",
+                "LW",
+                "0.35",
+                "DIM",
+                "C",
+                "TR",
+                "50",
+                "DIM",
+                "C",
+                "M",
+                "C",
+                "DIM",
+                "C",
+                Enter
+            );
+
+            Assert.Equal("VPLAYER", document.NextUndo.Name);
+            DxfLayerViewportProperties dimFirst = Dim(document)
+                .GetViewportOverrides(Entity<DxfViewport>(document, first));
+            DxfLayerViewportProperties dimSecond = Dim(document)
+                .GetViewportOverrides(Entity<DxfViewport>(document, second));
+            Assert.False(dimFirst.IsColorOverridden);
+            Assert.True(dimFirst.IsLinetypeOverridden);
+            Assert.True(dimFirst.IsLineWeightOverridden);
+            Assert.True(dimFirst.IsTransparencyOverridden);
+            Assert.True(dimSecond.IsColorOverridden);
+
+            // One Undo clears the entire VPLAYER run.
+            Assert.True(document.Undo());
+            Assert.False(Dim(document).HasOverrides);
+
+            // One Redo restores it.
+            Assert.True(document.Redo());
+            Assert.False(Dim(document).GetViewportOverrides(Entity<DxfViewport>(document, first)).IsColorOverridden);
+            Assert.True(Dim(document).GetViewportOverrides(Entity<DxfViewport>(document, first)).IsLinetypeOverridden);
+            Assert.True(
+                Dim(document).GetViewportOverrides(Entity<DxfViewport>(document, first)).IsLineWeightOverridden
+            );
+            Assert.True(
+                Dim(document).GetViewportOverrides(Entity<DxfViewport>(document, first)).IsTransparencyOverridden
+            );
+            Assert.Equal(3, Dim(document).GetViewportOverrides(Entity<DxfViewport>(document, second)).Color.ColorIndex);
+        }
+
+        [Fact]
+        public void Vplayer_Overrides_RoundTripThroughDxfAndDwg()
+        {
+            CadDocument document = TwoViewports(out CadCommandSession session, out string first, out string second);
+            CadLinetypeDefinition dashed = CadLinetypeFile.BuiltIn.First(l => l.Name == "DASHED");
+            Assert.True(
+                CadLinetypes.Load(document, new[] { dashed }, CadLinetypeFile.BuiltInName, "LINETYPE").Result.Succeeded
+            );
+            Assert.True(document.EnterViewport(first));
+
+            Run(
+                session,
+                "VPLAYER",
+                "C",
+                "1",
+                "DIM",
+                "C",
+                "C",
+                "T",
+                "10,20,30",
+                "DIM",
+                "X",
+                "L",
+                "DASHED",
+                "DIM",
+                "C",
+                "LW",
+                "0.50",
+                "DIM",
+                "C",
+                "TR",
+                "40",
+                "DIM",
+                "C",
+                "C",
+                "2",
+                "0",
+                "C",
+                "M",
+                "C",
+                "0",
+                "C",
+                Enter
+            );
+
+            string stem = Path.Combine(Path.GetTempPath(), "vpl2-" + Guid.NewGuid().ToString("N"));
+            string dxfPath = stem + ".dxf";
+            string dwgPath = stem + ".dwg";
+
+            try
+            {
+                document.SaveAs(dxfPath);
+                document.SaveAs(dwgPath);
+
+                foreach (string path in new[] { dxfPath, dwgPath })
+                {
+                    CadDocument reopened = CadDocument.Open(path);
+                    DxfLayerTableRecord dim = reopened.Database.LayerTable["DIM"];
+                    DxfLayerTableRecord zero = reopened.Database.LayerTable["0"];
+                    DxfViewport vp1 = Entity<DxfViewport>(reopened, first);
+                    DxfViewport vp2 = Entity<DxfViewport>(reopened, second);
+
+                    DxfLayerViewportProperties ov1 = dim.GetViewportOverrides(vp1);
+                    Assert.True(ov1.IsColorOverridden);
+                    Assert.Equal(1, ov1.Color.ColorIndex);
+                    Assert.True(ov1.IsLinetypeOverridden);
+                    Assert.Equal("DASHED", ov1.Linetype);
+                    Assert.True(ov1.IsLineWeightOverridden);
+                    Assert.Equal(DxfLineWeight.LineWeight050, ov1.LineWeight);
+                    Assert.True(ov1.IsTransparencyOverridden);
+                    Assert.Equal((byte)153, ov1.Transparency.Alpha);
+
+                    DxfLayerViewportProperties ov2 = dim.GetViewportOverrides(vp2);
+                    Assert.True(ov2.IsColorOverridden);
+                    Assert.True(ov2.Color.IsByColor);
+                    Assert.Equal(10, ov2.Color.Red);
+                    Assert.Equal(20, ov2.Color.Green);
+                    Assert.Equal(30, ov2.Color.Blue);
+                    Assert.False(ov2.IsLinetypeOverridden);
+                    Assert.False(ov2.IsLineWeightOverridden);
+                    Assert.False(ov2.IsTransparencyOverridden);
+
+                    Assert.False(zero.HasOverrides);
+                }
+            }
+            finally
+            {
+                if (File.Exists(dxfPath))
+                {
+                    File.Delete(dxfPath);
+                }
+
+                if (File.Exists(dwgPath))
+                {
+                    File.Delete(dwgPath);
+                }
+            }
         }
     }
 }

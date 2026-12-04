@@ -1099,7 +1099,7 @@ tuple(circle.box_after)                              # (50.0, 40.0, 70.0, 60.0)
 ```
 
 The boxes come as NumPy arrays too, one row of `[min_x, min_y, max_x, max_y]` for each object of a list, in the order of the handles
-(`nan` for an object that draws nothing): `added_boxes`, `removed_boxes`, `before_boxes` and `after_boxes` (of `changed`, row for row)
+(`nan` only for an object with no extents, such as a hatch with no loops): `added_boxes`, `removed_boxes`, `before_boxes` and `after_boxes` (of `changed`, row for row)
 and `moved_by`, `(n, 2)` of `[dx, dy]`; each is `None` without numpy. `len(diff)` is the number of objects that differ, so `if diff:` asks
 whether the two differ, and `diff.is_same` says it the other way:
 
@@ -1679,7 +1679,7 @@ not installed there, as the app brings its own copy of the package. [Python comm
 The wheel carries the stubs of the library, so an editor completes the .NET names and checks a script that uses them. They
 are a PEP 561 stub package per top-level namespace, `GeometryHelper-stubs` and `OpenCAD2D-stubs` (an `__init__.pyi` for each
 of the 19 namespaces of the two libraries), and `System-stubs`, the few BCL classes the library's signatures name, as pythonnet spells them: `System.Array[T]`,
-`System.Collections.Generic.List[T]`, `System.Action[...]`. They hold 954 types and 19 682 members (a member is one stub
+`System.Collections.Generic.List[T]`, `System.Action[...]`. They hold 954 types and 19 684 members (a member is one stub
 entry, each overload once), and the summary of each type and member as its docstring, so hovering `GeoPoint3(` in Pylance
 shows its overloads and what each does. A class written in several files shows all its summaries joined in the hover.
 The same text is on the docs site as the [Python API](../docfx/python-api/index.md), a page for each type with

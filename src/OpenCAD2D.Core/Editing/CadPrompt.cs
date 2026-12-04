@@ -246,7 +246,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The words written for a typed answer the prompt cannot take, where they are not those of its kind: SETVAR's
-        /// "Requires an integer between 0 and 7." for GRIDSTYLE, "Invalid 2D point." for SNAPUNIT; null for its kind's.
+        /// "Requires an integer between 0 and 7." for GRIDSTYLE, "Invalid 2D point." for SNAPUNIT, or empty where the
+        /// prompt re-asks with no message (as AutoCAD 2021's DIM location prompt); null for its kind's.
         /// </summary>
         internal string Refusal { get; private set; }
 

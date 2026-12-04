@@ -454,10 +454,79 @@ namespace OpenCAD2D.UnitTest
         ) => Assert.Equal(expected, Diesel(expression));
 
         [Theory]
-        [InlineData("$(*,1e99,1e99,1e99,1e99)", " $(*,??) ")]
+        // AutoCAD 2021: scientific exponents clamp at +-99, overflows give 0.00000000E+99, NaN gives 0, div0 stays error.
+        [InlineData("$(*,1e99,1e99)", "1.00000000E+99")]
+        [InlineData("$(*,2e99,3e99)", "6.00000000E+99")]
+        [InlineData("$(*,1e50,1e50)", "1.00000000E+99")]
+        [InlineData("$(*,-1e99,1e99)", "-1.00000000E+99")]
+        [InlineData("$(+,9.999999999e99,0)", "1.00000000E+99")]
+        [InlineData("$(*,1e99,1e99,1e99,1e99)", "0.00000000E+99")]
+        [InlineData("$(*,-1e99,1e99,1e99,1e99)", "0.00000000E+99")]
+        [InlineData("$(/,1e99,1e-99,1e-99,1e-99)", "0.00000000E+99")]
+        [InlineData("$(*,1e99,1e99,1e99,1e99,0)", "0")]
+        [InlineData("$(/,1,0)", " $(/,??) ")]
         [InlineData("$(+,1e99,1e99)", "2.00000000E+99")]
-        public void ADieselResultBeyondADouble_IsTheErrorText(string expression, string expected) =>
+        // AutoCAD 2021: 9999999999999998 switches to 1.00000000E+16 while smaller 16-digit values stay fixed.
+        [InlineData("$(+,9999999999999998,0)", "1.00000000E+16")]
+        [InlineData("$(+,-9999999999999998,0)", "-1.00000000E+16")]
+        [InlineData("$(-,1e16,2)", "1.00000000E+16")]
+        [InlineData("$(+,1234567890123456,0)", "1234567890123456")]
+        [InlineData("$(+,9007199254740992,0)", "9007199254740992")]
+        [InlineData("$(+,9999999999999994,0)", "9999999999999994")]
+        public void ADieselResultAtTheExtremes_MatchesAutoCAD2021(string expression, string expected) =>
             Assert.Equal(expected, Diesel(expression));
+
+        [Theory]
+        // AutoCAD 2021: $(rtos,...) mode > 5 falls through to architectural (4), negative mode negates with DIMZIN 0,
+        // negative precision clamps to 0, precision > 8 is kept up to 16 significant digits, and mode/prec read as integers.
+        [InlineData("$(rtos,12.5,6,2)", "1'-0 1/2\"")]
+        [InlineData("$(rtos,12.5,7,2)", "1'-0 1/2\"")]
+        [InlineData("$(rtos,-12.5,6,2)", "-1'-0 1/2\"")]
+        [InlineData("$(rtos,12.5,-1,2)", "1.25E+01")]
+        [InlineData("$(rtos,12.5,-2,2)", "12.50")]
+        [InlineData("$(rtos,12.5,-3,2)", "1'-0.50\"")]
+        [InlineData("$(rtos,12.5,-4,2)", "1'-0 1/2\"")]
+        [InlineData("$(rtos,12.5,-5,2)", "12 1/2")]
+        [InlineData("$(rtos,12.5,-6,2)", "1'-0 1/2\"")]
+        [InlineData("$(rtos,12.5,0,2)", " $(RTOS,??) ")]
+        [InlineData("$(rtos,12.5,2,-1)", "13")]
+        [InlineData("$(rtos,12.5,2,-100)", "13")]
+        [InlineData("$(rtos,12.5,1,-1)", "1E+01")]
+        [InlineData("$(rtos,12.5,3,-1)", "1'-1\"")]
+        [InlineData("$(rtos,12.5,4,-1)", "1'-1\"")]
+        [InlineData("$(rtos,12.5,5,-1)", "13")]
+        [InlineData("$(rtos,12.5,6,-1)", "1'-1\"")]
+        [InlineData("$(rtos,12.5,2,9)", "12.500000000")]
+        [InlineData("$(rtos,12.5,2,20)", "12.50000000000000")]
+        [InlineData("$(rtos,12.5,2e1,2)", "12.50")]
+        [InlineData("$(rtos,12.5,0x3,2)", "1'-0.50\"")]
+        [InlineData("$(rtos,12.5,.5,2)", " $(RTOS,??) ")]
+        [InlineData("$(rtos,12.5,2,.5)", " $(RTOS,??) ")]
+        [InlineData("$(rtos,9999999999999998,2,2)", "1.00E+16")]
+        [InlineData("$(rtos,1e99,2,2)", "1.00E+99")]
+        public void ADieselRtosCall_MatchesAutoCAD2021AcrossModesAndPrecisions(string expression, string expected) =>
+            Assert.Equal(expected, Diesel(expression));
+
+        [Fact]
+        public void ADieselRtosCall_UsesDrawingUnitsAndIgnoresDimzinForNegativeModes()
+        {
+            var diesel = new CadDiesel(
+                name =>
+                    string.Equals(name, "lunits", StringComparison.OrdinalIgnoreCase) ? "3"
+                    : string.Equals(name, "luprec", StringComparison.OrdinalIgnoreCase) ? "2"
+                    : string.Equals(name, "dimzin", StringComparison.OrdinalIgnoreCase) ? "8"
+                    : null,
+                new DateTime(2026, 11, 17),
+                CultureInfo.InvariantCulture
+            );
+
+            // AutoCAD 2021 with LUNITS=3, LUPREC=2, DIMZIN=8:
+            Assert.Equal("1'-0.5\"", diesel.Evaluate("$(rtos,12.5)"));
+            Assert.Equal("12.5", diesel.Evaluate("$(rtos,12.5,2)"));
+            Assert.Equal("12.5", diesel.Evaluate("$(rtos,12.5,2,4)"));
+            Assert.Equal("12.5000", diesel.Evaluate("$(rtos,12.5,-2,4)"));
+            Assert.False(diesel.VariableMissed);
+        }
 
         private static CadDocument OneText(out DxfDBText text)
         {

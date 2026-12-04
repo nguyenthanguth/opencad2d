@@ -110,7 +110,11 @@ to six significant digits, and a whole value keeps a `.0`: `(/ 1 3.0)` writes `0
 
 `rtos` writes a distance in the drawing's units: `(rtos 12.5 4 2)` is `1'-0 1/2"`, architectural units to a half inch, and
 `(rtos 1.005 2 2)` is `"1.01"`, rounded half away from zero. DIMZIN decides which zeros are dropped, as it does in AutoCAD:
-at 8 `(rtos 1.0 2 2)` is `"1"`.
+at 8 `(rtos 1.0 2 2)` is `"1"`. Scientific exponents are clamped to two digits (`E+99` / `E-99`: `(rtos (* 1e99 1e99) 2 2)` is
+`"1.00E+99"` and `(rtos 1e-100 1 2)` is `"1.00E-99"`), an infinity writes `0.00E+99` (to the given places), and `9999999999999998`
+(`1E+16 - 2`, the largest double below `1E+16`) switches to scientific `"1.00E+16"` while smaller 16-digit values stay fixed
+(`"1234567890123456"`). A mode outside 1 to 5 (such as `6`, `7` or `-1`) raises `bad argument value: rtos mode: <n>`, and a
+negative precision raises `bad argument value: rtos prec: <n>`.
 
 `angtos` in surveyor's units (mode 4) writes a bearing: `(angtos 0.5 4 0)` is `"N 61d E"`. From precision 1 a letter stands for the
 quarter where the bearing, rounded to the places the precision shows, is the quarter: `(angtos 0.0 4 2)` is `"E"`, `(angtos 0.0087 4 2)`
@@ -3140,9 +3144,14 @@ A DIESEL call that cannot be worked out gives AutoCAD's words, with a space each
 `$(strlen)` is `" $(STRLEN,??) "`, a word where a number is needed `$(+,1,abc)` is `" $(+,??) "`, and `$(=,a,b)` too (the comparisons take two numbers), a
 variable that does not exist `$(getvar,nosuch)` is `" $(GETVAR,??) "`, a division by nought `$(/,6,0)` is `" $(/,??) "`; `$(upper)` and `$(substr)` with no
 argument are empty. A number is the longest one at the start of the text (`1abc` is 1) and an exponent has two digits (`1e400` is 1e40, so
-`$(+,1e400,1)` is `"1.00000000E+40"`); `and`, `or` and `xor` work bit by bit (`$(and,6,3)` is 2). From 1E16 up a result is written with
-eight places and an exponent (`$(*,1e9,1e9)` is `"1.00000000E+18"`), and one beyond a double (`$(*,1e99,1e99,1e99,1e99)`) is the error text
-`" $(*,??) "` (AutoCAD writes `"0.00000000E+99"`). In a field, where no session is asked for the system variables (the drawing opened or saved, a table cell), a `getvar` of one
+`$(+,1e400,1)` is `"1.00000000E+40"`); `and`, `or` and `xor` work bit by bit (`$(and,6,3)` is 2). Arithmetic results format through
+the shared `rtos` formatter (decimal, 8 places, trailing zeros dropped): 16-digit values up to `9999999999999994` stay fixed
+(`"1234567890123456"`), from `9999999999999998` (`1E+16 - 2`) up they use scientific form with eight places (`$(+,9999999999999998,0)`
+is `"1.00000000E+16"`, `$(*,1e9,1e9)` is `"1.00000000E+18"`), exponents clamp at `E+99` (`$(*,1e99,1e99)` is `"1.00000000E+99"`),
+and an overflow beyond a double (`$(*,1e99,1e99,1e99,1e99)`) writes `"0.00000000E+99"` (`NaN` writes `"0"`, division by zero stays
+`" $(/,??) "`). DIESEL `$(rtos,val[,mode[,prec]])` uses the same formatter and defaults omitted arguments from `LUNITS`, `LUPREC`
+and `DIMZIN`: a mode past 5 (`6`, `7`) falls through to architectural (`4`), a negative mode (`-1` to `-5`) uses its magnitude with
+`DIMZIN` ignored, mode `0` gives `" $(RTOS,??) "`, and a negative precision clamps to `0`. In a field, where no session is asked for the system variables (the drawing opened or saved, a table cell), a `getvar` of one
 the drawing's header lacks (`cdate`) leaves the field showing the words it had (a new one, with no words yet, shows the error text); REGEN, plotting, the attribute dialogs and Insert Field in a table cell ask the session, and `loginname` is the
 login.
 `(menugroup "ACAD")` and `(vmon)` give `nil`; a non-string is `bad argument type: stringp`. `(getcname "LINE")` is `"_LINE"` and

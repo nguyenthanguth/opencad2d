@@ -140,6 +140,12 @@ namespace OpenCAD2D.UnitTest
         [InlineData("M=$(substr,abcdef,2,3)", "bcd")]
         [InlineData("M=abc", "abc")]
         [InlineData("M=", "")]
+        [InlineData("M=$(*,1e99,1e99)", "1.00000000E+99")]
+        [InlineData("M=$(*,1e99,1e99,1e99,1e99)", "0.00000000E+99")]
+        [InlineData("M=$(+,9999999999999998,0)", "1.00000000E+16")]
+        [InlineData("M=$(rtos,12.5,6,2)", "1'-0 1/2\\\"")]
+        [InlineData("M=$(rtos,12.5,-1,2)", "1.25E+01")]
+        [InlineData("M=$(rtos,12.5,2,-1)", "13")]
         public void MenucmdOfAMenuMacro_GivesTheDieselResultAsAString(string text, string result)
         {
             CadCommandSession session = Fresh();

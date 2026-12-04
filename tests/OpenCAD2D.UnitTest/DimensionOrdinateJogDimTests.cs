@@ -365,7 +365,7 @@ namespace OpenCAD2D.UnitTest
             Run(session, P(130, 40));
 
             Run(session, P(0, 100));
-            Assert.Equal("Specify second extension line origin:", session.PromptText);
+            Assert.Equal("Specify second extension line origin or [Undo]:", session.PromptText);
             Run(session, P(80, 100), P(40, 130), Enter);
 
             Assert.Equal(40, Assert.Single(All<DxfDiametricDimension>(document.ModelSpace)).Measurement, 9);
@@ -481,6 +481,106 @@ namespace OpenCAD2D.UnitTest
             Run(session, "DIM", P(50, 25), P(100, 25), Enter);
             var aligned = Assert.IsType<DxfAlignedDimension>(All<DxfDimension>(document.ModelSpace).Last());
             Assert.Equal(Math.Sqrt(12500.0), aligned.Measurement, 6);
+        }
+
+        [Fact]
+        public void Dim_TwoOriginLinearBranch_AsksDimPromptAndRefusesLinearAxisOptions_AsAutoCad()
+        {
+            // AutoCAD 2021 (accoreconsole): after two origins, DIM prompts
+            // "Specify second extension line origin or [Undo]:" then
+            // "Specify dimension line location or second line for angle [Mtext/Text/text aNgle/Undo]:",
+            // never offering H/V/R (or A), and accepts M/T for text and N for text angle.
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            const string locationPrompt =
+                "Specify dimension line location or second line for angle [Mtext/Text/text aNgle/Undo]:";
+
+            Run(session, "DIM", P(0, 0));
+            Assert.Equal("Specify second extension line origin or [Undo]:", session.PromptText);
+
+            Run(session, P(100, 0));
+            Assert.Equal(locationPrompt, session.PromptText);
+            Assert.DoesNotContain("Non-associative dimension created.", session.History);
+
+            foreach (string rejected in new[] { "H", "V", "R", "A", "X" })
+            {
+                int before = session.History.Count;
+                Run(session, rejected);
+                Assert.Equal(before + 1, session.History.Count);
+                Assert.Equal(locationPrompt + " " + rejected, session.History.Last());
+                Assert.Equal(locationPrompt, session.PromptText);
+            }
+
+            Run(session, "T");
+            Assert.StartsWith("Enter dimension text <", session.PromptText, StringComparison.Ordinal);
+            Run(session, "DIMTEXT <>");
+            Assert.Equal(locationPrompt, session.PromptText);
+
+            Run(session, "M");
+            Assert.StartsWith("Enter dimension text <", session.PromptText, StringComparison.Ordinal);
+            Run(session, "MTEXT <>");
+            Assert.Equal(locationPrompt, session.PromptText);
+
+            Run(session, "N");
+            Assert.Equal("Specify angle of dimension text:", session.PromptText);
+            Run(session, "20");
+            Assert.Equal(locationPrompt, session.PromptText);
+
+            Run(session, P(50, 30));
+            Assert.Contains("Non-associative dimension created.", session.History);
+            Assert.StartsWith(
+                "Select objects or specify first extension line origin",
+                session.PromptText,
+                StringComparison.Ordinal
+            );
+            Run(session, Enter);
+            Assert.False(session.IsRunning);
+
+            DxfRotatedDimension made = Assert.Single(All<DxfRotatedDimension>(document.ModelSpace));
+            Assert.Equal(100.0, made.Measurement, 9);
+            Assert.Equal("MTEXT <>", made.DimensionText);
+            Assert.Equal(20.0, made.TextRotation * 180.0 / Math.PI, 9);
+        }
+
+        [Fact]
+        public void Dim_TwoOriginLinearBranch_UndoStepsBackThroughOriginsAndEnterExitsDim_AsAutoCad()
+        {
+            // AutoCAD 2021 (accoreconsole): Undo at location steps back to the second origin keeping text/angle;
+            // Undo at the second origin steps back to DIM's first prompt; Enter at either exits DIM.
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+
+            Run(session, "DIM", P(0, 0), P(100, 0), "T", "ABC", "N", "30", "U");
+            Assert.Equal("Specify second extension line origin or [Undo]:", session.PromptText);
+            Assert.DoesNotContain("Non-associative dimension created.", session.History);
+
+            Run(session, P(120, 0), P(60, -50));
+            Assert.StartsWith(
+                "Select objects or specify first extension line origin",
+                session.PromptText,
+                StringComparison.Ordinal
+            );
+            DxfRotatedDimension made = Assert.Single(All<DxfRotatedDimension>(document.ModelSpace));
+            Assert.Equal(120.0, made.Measurement, 9);
+            Assert.Equal("ABC", made.DimensionText);
+            Assert.Equal(30.0, made.TextRotation * 180.0 / Math.PI, 9);
+
+            // Undo twice: location -> second origin -> DIM main prompt.
+            Run(session, P(0, 0), P(100, 0), "U");
+            Assert.Equal("Specify second extension line origin or [Undo]:", session.PromptText);
+            Run(session, "U");
+            Assert.StartsWith(
+                "Select objects or specify first extension line origin",
+                session.PromptText,
+                StringComparison.Ordinal
+            );
+
+            // Enter at location exits DIM; Enter at second origin also exits DIM.
+            Run(session, P(0, 0), P(100, 0), Enter);
+            Assert.False(session.IsRunning);
+
+            Run(session, "DIM", P(0, 0), Enter);
+            Assert.False(session.IsRunning);
         }
 
         [Fact]

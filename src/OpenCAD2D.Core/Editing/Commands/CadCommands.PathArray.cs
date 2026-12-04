@@ -113,6 +113,7 @@ namespace OpenCAD2D
             array.Spacing = wide;
             array.Items = array.MaxItems(wide);
             array.RowSpacing = high;
+            bool fillPath = true;
             bool maintainZ = true;
             var count = new Ref<int?>();
             var distance = new Ref<double?>();
@@ -152,10 +153,15 @@ namespace OpenCAD2D
                     if (c.Input.Kind == CadInputKind.Keyword)
                     {
                         array.Divide = c.Input.Is("Divide");
-                        array.Items = Math.Min(
-                            array.MaxItems(array.Spacing),
-                            MaxArrayCount((long)array.Rows * array.Levels)
-                        );
+
+                        if (array.Divide)
+                        {
+                            fillPath = false;
+                        }
+                        else
+                        {
+                            array.Items = Math.Min(array.Items, array.MaxItems(array.Spacing));
+                        }
                     }
 
                     continue;
@@ -223,73 +229,39 @@ namespace OpenCAD2D
                             yield return prompt;
                         }
 
-                        array.Items = count.Value ?? array.Items;
+                        if (count.Value.HasValue)
+                        {
+                            array.Items = count.Value.Value;
+                            fillPath = false;
+                        }
+
                         continue;
                     }
 
-                    string spacingDefault = Length(array.Spacing);
-                    yield return CadPrompt.ForDistance(
-                        "Specify the distance between items along path",
-                        null,
-                        new[] { "Expression" },
-                        spacingDefault
-                    );
+                    var spacingRef = new Ref<double> { Value = array.Spacing };
+                    var itemsRef = new Ref<int> { Value = array.Items };
+                    var fillRef = new Ref<bool> { Value = fillPath };
 
-                    if (c.Input.Is("Expression"))
-                    {
-                        foreach (
-                            CadPrompt prompt in AskArrayExpression(
-                                c,
-                                spacingDefault,
-                                v =>
-                                    !(v > c.Session.Tolerance.EqualPoint)
-                                        ? "Value must be positive and nonzero."
-                                        : null,
-                                distance
-                            )
+                    foreach (
+                        CadPrompt prompt in AskPathMeasureItems(
+                            c,
+                            array.Spacing,
+                            array.Items,
+                            fillPath,
+                            (long)array.Rows * array.Levels,
+                            array.MaxItems,
+                            spacingRef,
+                            itemsRef,
+                            fillRef
                         )
-                        {
-                            yield return prompt;
-                        }
-
-                        if (distance.Value.HasValue)
-                        {
-                            array.Spacing = distance.Value.Value;
-                        }
-                    }
-                    else if (c.Input.Kind == CadInputKind.Number && c.Input.Number > c.Session.Tolerance.EqualPoint)
+                    )
                     {
-                        array.Spacing = c.Input.Number;
+                        yield return prompt;
                     }
 
-                    int most = Math.Min(array.MaxItems(array.Spacing), MaxArrayCount((long)array.Rows * array.Levels));
-                    string mostText = most.ToString(CultureInfo.InvariantCulture);
-                    c.Write("Maximum items = " + mostText);
-                    yield return CadPrompt
-                        .ForInteger("Specify number of items", new[] { "Fill entire path", "Expression" }, mostText)
-                        .Refusing("Requires a positive nonzero integer or option keyword.");
-
-                    if (c.Input.Is("Expression"))
-                    {
-                        foreach (
-                            CadPrompt prompt in AskArrayExpression(c, mostText, v => ValidateArrayCount(c, v), distance)
-                        )
-                        {
-                            yield return prompt;
-                        }
-
-                        array.Items = distance.Value.HasValue
-                            ? (int)Math.Min(Math.Round(distance.Value.Value), most)
-                            : most;
-                    }
-                    else
-                    {
-                        array.Items =
-                            c.Input.Kind == CadInputKind.Number && c.Input.Number >= 1.0
-                                ? (int)Math.Min(c.Input.Number, most)
-                                : most;
-                    }
-
+                    array.Spacing = spacingRef.Value;
+                    array.Items = itemsRef.Value;
+                    fillPath = fillRef.Value;
                     continue;
                 }
 
@@ -317,7 +289,8 @@ namespace OpenCAD2D
                             "Enter total distance between start and end rows",
                             array.RowSpacing,
                             array.Rows,
-                            distance
+                            distance,
+                            offerExpressionDefault: true
                         )
                     )
                     {
@@ -359,7 +332,8 @@ namespace OpenCAD2D
                             "Enter total distance between start and end levels",
                             array.LevelSpacing,
                             array.Levels,
-                            distance
+                            distance,
+                            offerExpressionDefault: true
                         )
                     )
                     {
@@ -423,6 +397,7 @@ namespace OpenCAD2D
                         PathClosed = closed,
                         FromEnd = array.FromEnd,
                         Divide = array.Divide,
+                        FillPath = !array.Divide && fillPath,
                         Spacing = array.Spacing,
                         Items = array.Items,
                         Tangent = array.Tangent,
@@ -440,6 +415,98 @@ namespace OpenCAD2D
             }
 
             PathCopies(c, c.Selected, array.Moves());
+        }
+
+        /// <summary>
+        /// Asks the Measure spacing and item count of a path array, shared by ARRAYPATH and ARRAYEDIT: prints the path fit
+        /// as <c>Maximum items = N</c>, delegates count validation and the 100 000 total-item re-ask guard to <c>Count</c>,
+        /// clamps counts above <c>N</c> to <c>N</c> when <c>N * otherItems &lt;= 100 000</c>, keeps the prior count or
+        /// spacing when filling the path would exceed 100 000 items, and preserves <c>FillPath</c> when an <c>Expression</c>
+        /// evaluates to a whole count strictly above <c>N</c> (such as 7 or 32767 on <c>Maximum items = 6</c>) on an
+        /// already-filled array (in both ARRAYPATH and ARRAYEDIT) while clearing it at or below <c>N</c> (such as 6 or 6.5) or
+        /// for typed integers (matching AutoCAD 2021).
+        /// </summary>
+        private static IEnumerable<CadPrompt> AskPathMeasureItems(
+            CadCommandContext c,
+            double currentSpacing,
+            int currentItems,
+            bool fillPath,
+            long otherItems,
+            Func<double, int> maxAlongPath,
+            Ref<double> spacingResult,
+            Ref<int> itemsResult,
+            Ref<bool> fillResult
+        )
+        {
+            double chosenSpacing = currentSpacing;
+            string spacingDefault = Length(currentSpacing);
+            yield return CadPrompt.ForDistance(
+                "Specify the distance between items along path",
+                null,
+                new[] { "Expression" },
+                spacingDefault
+            );
+
+            if (c.Input.Is("Expression"))
+            {
+                var evaluated = new Ref<double?>();
+
+                foreach (
+                    CadPrompt prompt in AskArrayExpression(
+                        c,
+                        spacingDefault,
+                        v => !(v > c.Session.Tolerance.EqualPoint) ? "Value must be positive and nonzero." : null,
+                        evaluated
+                    )
+                )
+                {
+                    yield return prompt;
+                }
+
+                if (evaluated.Value.HasValue)
+                {
+                    chosenSpacing = evaluated.Value.Value;
+                }
+            }
+            else if (c.Input.Kind == CadInputKind.Number && c.Input.Number > c.Session.Tolerance.EqualPoint)
+            {
+                chosenSpacing = c.Input.Number;
+            }
+
+            long factor = Math.Max(1L, otherItems);
+            int pathMax = maxAlongPath(chosenSpacing);
+
+            if (fillPath && (long)pathMax * factor > CadAssocArray.MostItems)
+            {
+                chosenSpacing = currentSpacing;
+                pathMax = maxAlongPath(chosenSpacing);
+            }
+
+            int offered = fillPath ? pathMax : Math.Min(currentItems, pathMax);
+            var count = new Ref<int?>();
+            var expressionCount = new Ref<int?>();
+
+            foreach (
+                CadPrompt prompt in Count(
+                    c,
+                    "Specify number of items",
+                    offered,
+                    count,
+                    factor,
+                    pathMax,
+                    expressionCount: expressionCount
+                )
+            )
+            {
+                yield return prompt;
+            }
+
+            spacingResult.Value = chosenSpacing;
+            itemsResult.Value = count.Value ?? offered;
+            fillResult.Value =
+                c.Input.Is("Fill entire path") ? count.Value.HasValue
+                : count.Value.HasValue ? fillPath && expressionCount.Value > pathMax
+                : fillPath;
         }
 
         /// <summary>
@@ -472,11 +539,14 @@ namespace OpenCAD2D
 
             c.Apply(planned, s =>
             {
+                var redrawDimensions = new List<DxfDimension>();
+
                 for (int k = 1; k < moves.Count; k++)
                 {
                     foreach (string handle in handles)
                     {
-                        AppendCopy(s, handle, moves[k]);
+                        DxfEntity copy = AppendCopy(s, handle, moves[k]);
+                        CollectTurnedDimension(copy, moves[k], c.Session.Tolerance, redrawDimensions);
                     }
                 }
 
@@ -484,9 +554,13 @@ namespace OpenCAD2D
                 {
                     foreach (string handle in handles)
                     {
-                        s.Document.FindEntity(handle).TransformBy(moves[0]);
+                        DxfEntity entity = s.Document.FindEntity(handle);
+                        entity.TransformBy(moves[0]);
+                        CollectTurnedDimension(entity, moves[0], c.Session.Tolerance, redrawDimensions);
                     }
                 }
+
+                RedrawDimensions(s.Database, redrawDimensions);
             });
         }
     }

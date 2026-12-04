@@ -78,7 +78,8 @@ namespace OpenCAD2D.UnitTest
             Answer(session, 40, () => job != null);
             Assert.NotNull(job);
             Assert.Same(document.Spaces[1], job.Space);
-            Assert.Equal(CadPlotArea.Layout, job.Settings.Area);
+            // Blank()'s Layout1 has PlotType = Display; -EXPORT Detailed=No keeps the layout's saved page setup area, as AutoCAD 2021 does.
+            Assert.Equal(CadPlotArea.Display, job.Settings.Area);
         }
 
         [Fact]

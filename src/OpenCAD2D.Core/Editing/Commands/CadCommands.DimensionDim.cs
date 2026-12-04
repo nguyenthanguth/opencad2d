@@ -48,6 +48,7 @@ namespace OpenCAD2D
                     .ForPoint("Select objects or specify first extension line origin", null, keywords)
                     .SnappingFrom(lastBefore);
                 IEnumerable<CadPrompt> step;
+                bool twoOrigins = false;
 
                 if (c.Input.IsPoint)
                 {
@@ -55,7 +56,8 @@ namespace OpenCAD2D
                     // A point an object snap gave is an origin, as AutoCAD's DIM takes it, not a pick of the object under it.
                     bool snapped = c.Input.Snap != null && c.Input.Snap.Kind != CadSnapKind.None;
                     DxfEntity picked = c.Input.Text == null && !snapped ? Dimensionable(c, at) : null;
-                    step = picked == null ? DimLine(c, false, at, lastBefore) : DimObject(c, picked);
+                    twoOrigins = picked == null;
+                    step = twoOrigins ? DimLine(c, false, at, lastBefore) : DimObject(c, picked);
                 }
                 else if (c.Input.Is("Angular"))
                 {
@@ -101,6 +103,12 @@ namespace OpenCAD2D
                 foreach (CadPrompt prompt in step)
                 {
                     yield return prompt;
+                }
+
+                // Enter at DIM's two-origin second-origin or location prompt exits DIM, as AutoCAD 2021 does.
+                if (twoOrigins && c.Input.IsNone)
+                {
+                    yield break;
                 }
 
                 // The dimensions the step made, in the order the space holds them, that Undo takes back one at a time.
@@ -155,7 +163,7 @@ namespace OpenCAD2D
                     ? CadPrompt.ForPoint(
                         "Specify dimension line location or second line for angle",
                         null,
-                        new[] { "Mtext", "Text", "text aNgle", "Undo" }
+                        DimLineLocationKeywords
                     )
                     : CadPrompt.ForPoint(
                         diameter ? "Specify diameter dimension location" : "Specify radius dimension location",

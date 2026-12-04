@@ -118,7 +118,43 @@ namespace OpenCAD2D
             }
             else
             {
-                yield return CadPrompt.ForEntity("Select group", new[] { "Name" });
+                yield return CadPrompt.ForEntity("Select group", new[] { "Name" }).Hiding("All");
+
+                if (c.Input.Is("All"))
+                {
+                    IReadOnlyList<string> unlocked = c.Unlocked(
+                        c.Session.SelectableWorkingSpaceHandles(),
+                        out int locked
+                    );
+
+                    for (int i = 0; i < locked; i++)
+                    {
+                        c.Write("The object is on a locked layer.");
+                    }
+
+                    List<string> allGroups = GroupsHolding(c, unlocked, selectableOnly: true);
+
+                    if (allGroups.Count == 0)
+                    {
+                        c.Write("No groups found.");
+                        yield break;
+                    }
+
+                    yield return CadPrompt.ForKeyword(
+                        "Explode " + allGroups.Count.ToString(CultureInfo.InvariantCulture) + " groups?",
+                        new[] { "Yes", "No" },
+                        "N"
+                    );
+
+                    if (!c.Input.Is("Yes"))
+                    {
+                        yield break;
+                    }
+
+                    c.ClearsSelection = true;
+                    ExplodeGroups(c, allGroups, writeCount: true);
+                    yield break;
+                }
 
                 if (c.Input.Is("Name"))
                 {
@@ -605,7 +641,7 @@ namespace OpenCAD2D
             }
         }
 
-        private static void ExplodeGroups(CadCommandContext c, IReadOnlyList<string> names)
+        private static void ExplodeGroups(CadCommandContext c, IReadOnlyList<string> names, bool writeCount = false)
         {
             CadEditResult result = c.Apply(
                 new[]
@@ -623,9 +659,16 @@ namespace OpenCAD2D
 
             if (result.Succeeded)
             {
-                foreach (string name in names)
+                if (writeCount)
                 {
-                    c.Write("Group \"" + name + "\" has been exploded.");
+                    c.Write(names.Count.ToString(CultureInfo.InvariantCulture) + " groups exploded.");
+                }
+                else
+                {
+                    foreach (string name in names)
+                    {
+                        c.Write("Group \"" + name + "\" has been exploded.");
+                    }
                 }
             }
         }
@@ -735,13 +778,22 @@ namespace OpenCAD2D
         }
 
         /// <summary>The names of the groups that hold any of some entities, in the order of the group dictionary.</summary>
-        private static List<string> GroupsHolding(CadCommandContext c, IReadOnlyList<string> handles)
+        private static List<string> GroupsHolding(
+            CadCommandContext c,
+            IReadOnlyList<string> handles,
+            bool selectableOnly = false
+        )
         {
             var wanted = new HashSet<string>(handles, StringComparer.OrdinalIgnoreCase);
             var names = new List<string>();
 
             foreach (DxfGroup group in c.Document.Groups())
             {
+                if (selectableOnly && !group.Selectable)
+                {
+                    continue;
+                }
+
                 foreach (DxfEntity member in group.GetAllEntityIds())
                 {
                     if (member.Handle != null && wanted.Contains(member.Handle))

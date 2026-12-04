@@ -45,6 +45,9 @@ the same with it on or off.
 
 A sheet the layout names is the standard one of its name and margins, else one made of the layout's size and margins,
 so a layout of `LAYOUT New`, A3 with margins of 7.5 at the sides and 20 above and below, plots on the sheet its tab shows.
+In the Plot dialog and Page Setup Override, a layout's sheet whose name and size match a listed sheet of the plotter (such as
+AutoCAD's `DWG To PDF.pc3` `ISO A3 (420.00 x 297.00 MM)` with 5 and 17 mm margins, or a metric layout's 7.5 and 20 mm margins)
+replaces that entry in place rather than adding a duplicate label beside it, keeping the layout's margins.
 The page setups of the drawing's ACAD_PLOTSETTINGS are listed by
 [`PageSetupNames`](xref:OpenCAD2D.CadPlotSettings) and read by
 [`ReadPageSetup`](xref:OpenCAD2D.CadPlotSettings); keeping them is under
@@ -71,6 +74,7 @@ CadPlotPage page = CadPlotPage.Compute(document, document.ModelSpace, settings, 
 | Upside down | the sheet turned half round about its middle after the plot is laid: (120, 60) at (397.5, 281) |
 | Not centred | the area's lower left corner at the printable corner plus the offset: (3, 4) puts (120, 60) at (8, 9) |
 | Layout | a layout's sheet, its origin at the printable corner plus the offset, at 1:1 unless fitted: the paper (-7.5, -20) to (412.5, 277) of an A3 layout lies on the whole sheet |
+| Window | the window given; an empty one (0, 0) to (0, 0) gives an empty page, which plots nothing, as AutoCAD's -PLOT answers it with `Invalid Window` |
 | Limits | LIMMIN to LIMMAX in model space, a layout's own limits in a layout |
 | Display | what the view shows, the extents where no view is given; -PLOT of a space other than the one shown plots that space's own last view, as AutoCAD does (Model from Layout1 plots the Model tab's view, Layout1 from Model the layout's), or its extents where the window has not shown it |
 | View | the window of a named view of the space's kind (`CadPlotSettings.ViewName`): a view 2 000 wide and 1 000 high about (3 000, 2 000) plots (2 000, 1 500) to (4 000, 2 500), at 0.205 on A3 fitted; a view the drawing lacks plots the extents; a twist is not applied |
@@ -269,7 +273,7 @@ area offers Layout in place of Limits, and the last prompts are Scale lineweight
 paperspace objects; the last two, like the shade plot, change nothing in a 2D plot. View is always offered, as AutoCAD's
 console offers it, and asks `Enter view name <>:` (the view the page setup names stands in the brackets): a name the drawing has not, or none, says `<x> not found.` or `No view specified.  You must enter a view name.` and asks again; letters of either case find a view. A layout, paper size, plot style table or page setup that is not there says `<x> not found.` (a device that is not there says which devices the presenter plots with), a scale that is not a ratio `<x> not a valid scale.` and an offset that is not a pair `<x> not a valid offset.`, each with the question again, as AutoCAD 2021 words them; `?` at the layout, device, paper size and plot style table questions lists them under `Layout(s) in drawing:`, `Available plot devices.`, `Available media sizes.` and `Available plot style tables.`. The plot area Layout offers no Center for the offset (`Enter plot offset (x,y) <0.00,0.00>:`, and Center typed is `<Center> not a valid offset.`). The file is written by the window, which holds the PDF writer.
 
--PAGESETUP, which AutoCAD 2021 has as well, asks the same questions from the output device to the last of the page's (the shade plot setting in Model, Hide paperspace objects in a layout), in detail, for the current layout (the Model tab or the layout shown, even with a viewport worked through), and keeps the answers in it, as one undo step, as the Page Setup Manager would: no layout, file, saving or proceeding is asked, and nothing is plotted.
+-PAGESETUP, which AutoCAD 2021 has as well, asks the same questions from the output device to the last of the page's (the shade plot setting in Model, Hide paperspace objects in a layout), in detail, for the current layout (the Model tab or the layout shown, even with a viewport worked through), and keeps the answers in it, as one undo step, as the Page Setup Manager would: no layout, file, saving or proceeding is asked, and nothing is plotted. Both -PAGESETUP and detailed -PLOT keep `<Window>` as the default when a space is saved as Window with an empty `(0, 0)` to `(0, 0)` window and cancel without saving or plotting if `(0, 0)` and `(0, 0)` are given; -PLOT refuses to plot any empty or zero-area window (including from a saved layout or named page setup in Model or a layout) with `Invalid Window` and plots nothing, matching AutoCAD 2021.
 
 ## Printing on a printer of Windows
 
@@ -358,7 +362,7 @@ drawing's full path, with a tick, the Name and the Location (Model or Layout) of
 copies those left ticked. In the Page Setup dialog OK stays enabled even on an empty drawing, Preview… is kept, and the
 plot-only controls (Apply to Layout, Plot to file, Number of copies, Plot in background, Plot stamp on and Save changes
 to layout) are hidden; opened from the manager, Window&lt; and Add… are greyed, and Window is omitted from What to plot
-when no window is saved: a page setup saved as Window with no window shows Extents, which Modify and OK then save.
+when no window is saved: a page setup saved as Window with no valid window shows Extents in Model and Layout in a layout, which Modify and OK then save.
 
 Right-click on a page setup gives Set Current, Rename and Delete. Rename turns its name into a box to type in (Enter or a click
 away takes it, Escape leaves it) and Delete takes the page setup out; each is one undo step named PAGESETUP. The layout's own
@@ -497,14 +501,21 @@ Enter plot area [Display/Extents/Window] <Display>: E
 Detailed plot configuration? [Yes/No] <No>:
 ```
 
-On a layout the area is asked as `Enter plot area [Current layout/All layouts] <Current Layout>:`. Window asks
-`Specify first corner:` and `Specify opposite corner:`. Yes at the detailed configuration asks the paper size, its units,
+On a layout the area is asked as `Enter plot area [Current layout/All layouts] <Current Layout>:`. For Current layout,
+answering No to detailed configuration keeps the layout's saved page setup plot area (so a layout saved with a valid Window
+exports that window rather than the whole layout, and one saved with an empty or zero-width/zero-height Window prints
+`Invalid Window Area` and writes nothing, matching AutoCAD 2021); answering Yes overrides the area to Layout. All layouts
+skips `Detailed plot configuration?` and goes straight to the file, as AutoCAD 2021 does. Window on Model asks
+`Specify first corner:` and `Specify opposite corner:`; two coinciding corners end `-EXPORT` straight after the second
+corner with no message and no file. Yes at the detailed configuration asks the paper size, its units,
 the orientation, the scale, the plot styles, the style table and the lineweights, in -PLOT's words. The file is then asked
 in the window's Save As PDF dialog, or with FILEDIA 0 as `Enter file name <C:\Plans\plan-level2-Model.pdf>:`. -PLOT's
 PDF writer writes it from the page setup of the space, with the area and the answers given. The format answered becomes
 the default of the next -EXPORT, as AutoCAD keeps EXPORTEPLOTFORMAT. Dwf and dwfX have no writer; -EXPORT refuses both and
 writes nothing. All layouts writes one PDF of a page for each layout, in the order of the tabs, each the size of its own
-sheet and plotted by its own page setup, or by the detailed configuration where it was answered Yes; the file offered is
+sheet and plotted by its own page setup (keeping a valid saved Window, printing `Invalid Window Area` and writing nothing
+for an empty or zero-width/zero-height saved Window, and plotting a non-current Display layout by its own saved view from
+the window or paper-space viewport 1's centre and height); the file offered is
 the drawing's name, `C:\Plans\plan-level2.pdf`. A drawing of Layout1 on ISO A3 and Layout2 on ISO A1 is a PDF of two pages,
 1 190.5512 by 841.8898 and 2 383.937 by 1 683.7795 points, by
 `CadPdfWriter.WritePages` from the request -PLOT whose payload is a
@@ -580,7 +591,10 @@ EXPORTPDF (`EPDF`) shows the window's Save As PDF dialog, as AutoCAD 2021's: the
 - **Include plot stamp** stamps the PDF; Plot Stamp… shows the Plot Stamp dialog over the stamp. The stamp and whether it is
   on become the session's when the PDF is exported, as PLOT's Plot stamp on does.
 - **Export** lists Current layout and All layouts in a layout, Display, Extents and Window in model space. All layouts
-  writes one PDF of a page for each layout in the order of the tabs. Window < closes the dialog; `Specify first corner:` and
+  writes one PDF of a page for each layout in the order of the tabs; with **Page setup** set to Current (no override),
+  each layout follows its own saved page setup (including plotting a non-current Display layout by its own saved view from
+  the window or paper-space viewport 1's centre and height, and printing `Invalid Window Area` without writing a file for
+  an empty saved Window). Window < closes the dialog; `Specify first corner:` and
   `Specify opposite corner:` are then asked and the window is written.
 - **Page setup** Current writes each space by its own page setup. Override writes it by the one Page Setup Override… sets:
   the paper size (the sheets of the PDF plotter, ISO A0 to A4 and ANSI A to E, keeping any non-standard sheet already set),
@@ -606,7 +620,7 @@ space, by its page setup, as before. The command hangs the dialog's choices on i
 [`CadExportJob.PdfOptions`](xref:OpenCAD2D.CadExportJob), and asks the window to open the PDF by the request
 OPENINVIEWER, the file its payload. With FILEDIA 0, or with no window, EXPORTPDF asks -EXPORT's questions on the command
 line, which are the way to choose the area (`Enter plot area [Display/Extents/Window] <Display>:`, or `[Current layout/All
-layouts]` on a layout) and to override the page setup (`Detailed plot configuration? [Yes/No] <No>:`), then `Enter file
+layouts]` on a layout) and, for Model and Current layout, to override the page setup (`Detailed plot configuration? [Yes/No] <No>:`; skipped for All layouts), then `Enter file
 name <file>:`. AutoCAD 2021's console asks nothing of EXPORTPDF, which is a dialog there, so the typed form is -EXPORT's
 with its first question answered Pdf.
 

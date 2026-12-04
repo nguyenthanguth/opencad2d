@@ -1448,10 +1448,7 @@ namespace OpenCAD2D.Wpf
                 : CadPaper.Standard
             );
 
-            if (!papers.Any(p => p.IsSameAs(settings.Paper)))
-            {
-                papers.Add(settings.Paper);
-            }
+            CadPaper.IncludeIn(papers, settings.Paper);
 
             if (settings.IsRaster)
             {
@@ -1562,14 +1559,13 @@ namespace OpenCAD2D.Wpf
             RefreshPicture();
         }
 
-        private bool HasSavedWindow =>
-            !_settings.Window.IsEmpty && (_settings.Window.Width > 0.0 || _settings.Window.Height > 0.0);
+        private bool HasSavedWindow => _settings.HasValidWindow;
 
         private void DropUnpickableWindow()
         {
             if (_settings.Area == CadPlotArea.Window && !CanPickWindow && !HasSavedWindow)
             {
-                _settings.Area = CadPlotArea.Extents;
+                _settings.Area = Space.IsModel ? CadPlotArea.Extents : CadPlotArea.Layout;
             }
         }
 

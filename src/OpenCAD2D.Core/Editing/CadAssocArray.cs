@@ -123,6 +123,9 @@ namespace OpenCAD2D
         /// <summary>Gets or sets the path method: Divide shares the path among the items, Measure sets them a distance apart.</summary>
         internal bool Divide { get; set; }
 
+        /// <summary>Gets or sets whether a Measure path array fills the entire path (AutoCAD's <c>FillPath</c> parameter: 1.0 when filled, 0.0 when an explicit count was given or in Divide mode).</summary>
+        internal bool FillPath { get; set; }
+
         /// <summary>Gets or sets whether the items begin at the end of the path nearest where it was picked.</summary>
         internal bool FromEnd { get; set; }
 
@@ -150,19 +153,17 @@ namespace OpenCAD2D
         /// <summary>The most items an array holds: AutoCAD 2021 refuses a larger one, which would also fill the drawing's memory with INSERTs.</summary>
         internal const int MostItems = 100000;
 
-        /// <summary>Gets the number of items the parameters make: columns, items round the centre or along the path, by rows by levels; a path array counts the items its path holds.</summary>
-        internal long TotalItems
-        {
-            get
-            {
-                long across =
-                    Kind == CadArrayKind.Rectangular ? Columns
-                    : Kind == CadArrayKind.Polar ? Items
-                    : Path == null ? Items
-                    : Math.Min(Items, MostAlongPath(Spacing));
-                return Math.Max(1L, across) * Math.Max(1, Rows) * Math.Max(1, Levels);
-            }
-        }
+        /// <summary>Gets the effective item count along the primary dimension: columns for a rectangular array, items for a polar or Divide path array, or the lesser of items and what fits along the path for a Measure path array.</summary>
+        internal long AcrossItems =>
+            Math.Max(
+                1L,
+                Kind == CadArrayKind.Rectangular ? Columns
+                    : Kind == CadArrayKind.Polar || Divide || Path == null ? Items
+                    : Math.Min(Items, MostAlongPath(Spacing))
+            );
+
+        /// <summary>Gets the number of items the parameters make: columns, items round the centre or along the path, by rows by levels; a Measure path array counts the items its path holds.</summary>
+        internal long TotalItems => AcrossItems * Math.Max(1, Rows) * Math.Max(1, Levels);
 
         /// <summary>Gets the radius of a polar array: the distance from its centre to its base point.</summary>
         internal double Radius => Math.Sqrt(Dx * Dx + Dy * Dy);

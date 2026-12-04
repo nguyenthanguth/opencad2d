@@ -16,12 +16,15 @@ namespace OpenCAD2D
     /// <para>
     /// They are read from the drawing when first asked for: the current systems from the header (<c>$UCSORG</c>,
     /// <c>$UCSXDIR</c>, <c>$UCSYDIR</c>, <c>$UCSNAME</c> and the <c>$PUCS</c> ones of paper space), the named ones from the UCS
-    /// table. As in AutoCAD 2021, a change of system is a step of the drawing's undo: every change (UCS in any of its forms,
+    /// table, and the UCS icon setting per space and per layout viewport — from the <c>*Active</c> VPORT record (group 74: bit
+    /// 1 on, bit 2 at origin) for model space, from each layout's paper-space viewport (id 1, group 90 bits 0x20 and 0x40) for
+    /// paper space, and from each layout viewport's own group 90 bits while working in it (MSPACE). As in
+    /// AutoCAD 2021, a change of system is a step of the drawing's undo: every change (UCS in any of its forms,
     /// a named system saved, deleted or renamed) is one step named UCS, or part of the step of the command or group it is made
     /// in, and U takes it back with the earlier systems kept for UCS Previous, REDO puts it again. A 3point UCS, then World,
-    /// then U, REDO and U gives back the 3point one with the World one in the list, as AutoCAD does. The drawing is given
-    /// them when it is saved, the table and the header written as AutoCAD writes them; one with nothing changed is saved
-    /// with its own bytes.
+    /// then U, REDO and U gives back the 3point one with the World one in the list, as AutoCAD does. Layout and viewport icon
+    /// bits are written directly into their VIEWPORT entities on change and undo/redo, while the UCS table, the header and the
+    /// <c>*Active</c> VPORT are written at save; a drawing with nothing changed is saved with its own bytes.
     /// </para>
     /// <para>
     /// All the layouts share the one system of paper space the header keeps; AutoCAD keeps one in each layout as well.
@@ -39,14 +42,22 @@ namespace OpenCAD2D
         private readonly List<CadUcs> _modelPrevious = new List<CadUcs>();
         private readonly List<CadUcs> _paperPrevious = new List<CadUcs>();
 
+        // UCSICON bits captured at open or last save for layouts and layout viewports (looked up only by IsIconModified).
+        private readonly Dictionary<string, int> _savedIcons = new Dictionary<string, int>(
+            StringComparer.OrdinalIgnoreCase
+        );
+
         // Whether each was changed since the drawing was opened, which a save writes; kept set by an undo, which writes the
         // system it goes back to again, as the drawing may have been saved with the one it left.
         private bool _modelChanged;
         private bool _paperChanged;
         private bool _tableChanged;
+        private bool _modelIconChanged;
 
-        // The systems as the drawing was opened or last saved, which IsModified is set against.
+        // The systems and UCSICON bits as the drawing was opened or last saved, which IsModified is set against.
         private CadUcsState _saved;
+        private int _modelIconBits = 3;
+        private int _savedModelIconBits;
 
         internal CadUcsManager(CadDocument document)
         {
@@ -70,7 +81,15 @@ namespace OpenCAD2D
             Model = Read(database.Ucsorg, database.Ucsxdir, database.Ucsydir, Listed(database.Ucsname)) ?? CadUcs.World;
             Paper = Read(database.Pucsorg, database.Pucsxdir, database.Pucsydir, Listed(database.Pucsname))
                 ?? CadUcs.World;
+
+            if (database.ViewportTable.Has("*Active"))
+            {
+                DxfViewportTableRecord active = database.ViewportTable["*Active"];
+                _modelIconBits = Bits(active.IconEnabled, active.IconAtOrigin);
+            }
+
             _saved = Capture();
+            CaptureSavedIcons();
         }
 
         /// <summary>Raised when a current system, a named one or the icon changes.</summary>
@@ -94,37 +113,115 @@ namespace OpenCAD2D
         /// <summary>Gets the named systems, in ordinal order of their names, letters of either case the same.</summary>
         public IReadOnlyList<CadUcs> Named => new List<CadUcs>(_named.Values);
 
-        /// <summary>Gets or sets whether the UCS icon is shown (UCSICON ON and OFF); on until set, as AutoCAD's.</summary>
+        /// <summary>Gets or sets whether the UCS icon is shown in the current space or active layout viewport (UCSICON ON and OFF: bit 1 of the <c>*Active</c> VPORT's group 74 in model space, or flag 0x20 of the layout's sheet viewport in paper space or of the active layout viewport in MSPACE); read from the drawing on open; model space's value is written into <c>*Active</c> on save, a layout's or viewport's into its viewport entity at once.</summary>
         public bool IconOn
         {
-            get => _iconOn;
-            set => Change(ref _iconOn, value);
+            get => (IconBits & 1) != 0;
+            set => SetIconBits((IconBits & ~1) | (value ? 1 : 0));
         }
 
-        private bool _iconOn = true;
-
-        /// <summary>Gets or sets whether the UCS icon is drawn at the origin of the system where the origin is in view (UCSICON ORigin), else at the lower left corner (Noorigin); at the origin until set.</summary>
+        /// <summary>Gets or sets whether the UCS icon is drawn at the origin of the system in the current space or active layout viewport where the origin is in view (UCSICON ORigin: bit 2 of the <c>*Active</c> VPORT's group 74 in model space, or flag 0x40 of the layout's sheet viewport in paper space or of the active layout viewport in MSPACE), else at the lower left corner (Noorigin); read from the drawing on open; model space's value is written into <c>*Active</c> on save, a layout's or viewport's into its viewport entity at once.</summary>
         public bool IconAtOrigin
         {
-            get => _iconAtOrigin;
-            set => Change(ref _iconAtOrigin, value);
+            get => (IconBits & 2) != 0;
+            set => SetIconBits((IconBits & ~2) | (value ? 2 : 0));
         }
 
-        private bool _iconAtOrigin = true;
+        /// <summary>Gets the UCSICON system variable value for the current space or active layout viewport: bit 1 for <see cref="IconOn"/>, bit 2 for <see cref="IconAtOrigin"/> (0 to 3).</summary>
+        internal int IconBits => IconBitsOf(_document.CurrentSpace ?? _document.ModelSpace, _document.ActiveViewport);
 
-        /// <summary>Gets the UCSICON system variable value: bit 1 for <see cref="IconOn"/>, bit 2 for <see cref="IconAtOrigin"/> (0 to 3).</summary>
-        internal int IconBits => (_iconOn ? 1 : 0) | (_iconAtOrigin ? 2 : 0);
-
-        /// <summary>Sets <see cref="IconOn"/> and <see cref="IconAtOrigin"/> from the UCSICON bits (0 to 3), raising <see cref="Changed"/> once if either changed.</summary>
-        internal void SetIconBits(int bits)
+        /// <summary>Gets the UCSICON bits (0 to 3) of a space or an active layout viewport: the viewport's group 90 bits when <paramref name="activeViewport"/> is non-null, model space's from <c>*Active</c> VPORT group 74, or a layout's from its paper-space viewport (id 1) group 90 bits 0x20 and 0x40.</summary>
+        internal int IconBitsOf(CadSpace space, DxfViewport activeViewport = null)
         {
-            bool on = (bits & 1) != 0;
-            bool atOrigin = (bits & 2) != 0;
-
-            if (_iconOn != on || _iconAtOrigin != atOrigin)
+            if (activeViewport != null)
             {
-                _iconOn = on;
-                _iconAtOrigin = atOrigin;
+                return Bits(activeViewport.UcsIconVisible, activeViewport.UcsIconAtOrigin);
+            }
+
+            if (space == null || space.IsModel || space.Layout == null)
+            {
+                return _modelIconBits;
+            }
+
+            return ReadLayoutIconBits(space.Layout);
+        }
+
+        /// <summary>Gets whether the UCS icon is shown in a space or an active layout viewport.</summary>
+        internal bool IconOnOf(CadSpace space, DxfViewport activeViewport = null) =>
+            (IconBitsOf(space, activeViewport) & 1) != 0;
+
+        /// <summary>Gets whether the UCS icon is drawn at the origin in a space or an active layout viewport.</summary>
+        internal bool IconAtOriginOf(CadSpace space, DxfViewport activeViewport = null) =>
+            (IconBitsOf(space, activeViewport) & 2) != 0;
+
+        /// <summary>Copies model space's current UCSICON bits onto a newly created layout viewport, as AutoCAD 2021's MVIEW does.</summary>
+        internal void CopyModelIconTo(DxfViewport viewport)
+        {
+            if (viewport == null)
+            {
+                return;
+            }
+
+            viewport.UcsIconVisible = (_modelIconBits & 1) != 0;
+            viewport.UcsIconAtOrigin = (_modelIconBits & 2) != 0;
+        }
+
+        /// <summary>Sets <see cref="IconOn"/> and <see cref="IconAtOrigin"/> for the current space or active layout viewport from the UCSICON bits (0 to 3), raising <see cref="Changed"/> once if either changed.</summary>
+        internal void SetIconBits(int bits) => SetIconBits(CurrentIconTarget(), bits);
+
+        private void SetIconBits(IconTarget target, int bits)
+        {
+            int normalized = bits & 3;
+
+            if (target.IsModel)
+            {
+                if (_modelIconBits != normalized)
+                {
+                    _modelIconBits = normalized;
+                    _modelIconChanged = true;
+                    Raise();
+                }
+
+                return;
+            }
+
+            DxfViewport viewport;
+
+            if (target.ViewportHandle != null)
+            {
+                viewport = FindViewport(target.ViewportHandle);
+            }
+            else
+            {
+                DxfLayout layout = FindLayout(target.LayoutKey);
+
+                if (layout == null)
+                {
+                    return;
+                }
+
+                viewport = SheetViewport(layout);
+
+                if (viewport == null)
+                {
+                    if (normalized == 1)
+                    {
+                        return;
+                    }
+
+                    viewport = InitializeSheetViewport(layout);
+                }
+            }
+
+            if (viewport == null)
+            {
+                return;
+            }
+
+            if (Bits(viewport.UcsIconVisible, viewport.UcsIconAtOrigin) != normalized)
+            {
+                viewport.UcsIconVisible = (normalized & 1) != 0;
+                viewport.UcsIconAtOrigin = (normalized & 2) != 0;
                 Raise();
             }
         }
@@ -132,7 +229,8 @@ namespace OpenCAD2D
         /// <summary>The edit record that replays a change of <see cref="IconBits"/> on undo and redo, shared by the UCSICON system variable and the UCSICON command.</summary>
         internal CadEditRecord IconBitsRecord(int bits)
         {
-            int was = IconBits;
+            IconTarget target = CurrentIconTarget();
+            int was = ReadIconBits(target);
             return new CadEditRecord(
                 CadEditRecordKind.SettingChanged,
                 null,
@@ -141,7 +239,7 @@ namespace OpenCAD2D
                 bits.ToString(CultureInfo.InvariantCulture)
             )
             {
-                Replay = ReplayIcon(was, bits),
+                Replay = ReplayIcon(target, was, bits),
             };
         }
 
@@ -164,22 +262,23 @@ namespace OpenCAD2D
         internal CadEditResult ChangeIconAtOrigin(bool atOrigin, string stepName = CadDocument.UcsIconProperty) =>
             ChangeIconBits((IconBits & ~2) | (atOrigin ? 2 : 0), stepName);
 
-        /// <summary>Changes <see cref="IconBits"/> as one undo step (or part of the group open) using the same replay as <see cref="IconBitsRecord"/>.</summary>
+        /// <summary>Changes <see cref="IconBits"/> for the current space or active layout viewport as one undo step (or part of the group open) using the same replay as <see cref="IconBitsRecord"/>.</summary>
         private CadEditResult ChangeIconBits(int bits, string stepName)
         {
-            int was = IconBits;
+            IconTarget target = CurrentIconTarget();
+            int was = ReadIconBits(target);
             return _document.ApplySetting(
                 stepName,
                 CadDocument.UcsIconProperty,
-                () => IconBits.ToString(CultureInfo.InvariantCulture),
-                () => SetIconBits(bits),
-                ReplayIcon(was, bits),
+                () => ReadIconBits(target).ToString(CultureInfo.InvariantCulture),
+                () => SetIconBits(target, bits),
+                ReplayIcon(target, was, bits),
                 false
             );
         }
 
-        private static Action<CadDocument, bool> ReplayIcon(int was, int bits) =>
-            (document, forward) => document.Ucs.SetIconBits(forward ? bits : was);
+        private static Action<CadDocument, bool> ReplayIcon(IconTarget target, int was, int bits) =>
+            (document, forward) => document.Ucs.SetIconBits(target, forward ? bits : was);
 
         /// <summary>Gets or sets whether the UCS icon can be selected (UCSSELECTMODE, "Allow Selecting UCS icon" of the UCS dialog); on until set, as AutoCAD's. The presenter draws the icon and does not select it, so the setting is kept and changes nothing else.</summary>
         public bool IconSelectable
@@ -208,8 +307,8 @@ namespace OpenCAD2D
 
         private bool _followToPlan;
 
-        /// <summary>Gets whether the systems differ from those the drawing was opened or last saved with: a change taken back by U is none.</summary>
-        public bool IsModified => !Capture().SameAs(_saved);
+        /// <summary>Gets whether the systems or the UCS icon of any space differ from those the drawing was opened or last saved with: a change taken back by U is none.</summary>
+        public bool IsModified => !Capture().SameAs(_saved) || IsIconModified();
 
         /// <summary>Gets the current system of a space: <see cref="Model"/> for model space, <see cref="Paper"/> for a layout.</summary>
         /// <param name="space">The space.</param>
@@ -577,10 +676,12 @@ namespace OpenCAD2D
             return current.WithName(name);
         }
 
-        /// <summary>Writes the systems into the drawing as AutoCAD writes them, where one has changed: the UCS table, then the header.</summary>
+        /// <summary>Writes the systems and model space's UCS icon into the drawing as AutoCAD writes them, where one has changed: the UCS table, the header and the <c>*Active</c> VPORT (layout and floating viewport icon bits are already written on their VIEWPORT entities).</summary>
         internal void WriteTo(DxfDatabase database)
         {
-            if (!(_modelChanged || _paperChanged || _tableChanged))
+            WriteIconTo(database);
+
+            if (!_modelChanged && !_paperChanged && !_tableChanged)
             {
                 return;
             }
@@ -642,11 +743,35 @@ namespace OpenCAD2D
             }
         }
 
+        private void WriteIconTo(DxfDatabase database)
+        {
+            if (!_modelIconChanged)
+            {
+                return;
+            }
+
+            bool on = (_modelIconBits & 1) != 0;
+            bool atOrigin = (_modelIconBits & 2) != 0;
+
+            foreach (DxfViewportTableRecord viewport in database.ViewportTable)
+            {
+                if (string.Equals(viewport.Name, "*Active", StringComparison.OrdinalIgnoreCase))
+                {
+                    viewport.IconEnabled = on;
+                    viewport.IconAtOrigin = atOrigin;
+                }
+            }
+        }
+
         /// <summary>
-        /// The drawing was saved with the systems written: nothing is changed since. What was changed before is written again at
-        /// each save, as an undo reads back a drawing kept before it was.
+        /// The drawing was saved with the systems and UCS icon written: nothing is changed since. What was changed before is
+        /// written again at each save, as an undo reads back a drawing kept before it was.
         /// </summary>
-        internal void Saved() => _saved = Capture();
+        internal void Saved()
+        {
+            _saved = Capture();
+            CaptureSavedIcons();
+        }
 
         /// <summary>A system read from the drawing; null, with a warning, where its axes do not make one.</summary>
         private static CadUcs Read(GeoPoint3 origin, GeoVector3 xAxis, GeoVector3 yAxis, string name)
@@ -738,6 +863,195 @@ namespace OpenCAD2D
             }
 
             Raise();
+        }
+
+        private void CaptureSavedIcons()
+        {
+            _savedModelIconBits = _modelIconBits;
+            _savedIcons.Clear();
+
+            foreach (CadSpace space in _document.Spaces)
+            {
+                if (!space.IsModel && space.Layout != null)
+                {
+                    _savedIcons[SavedLayoutKey(space.Layout)] = ReadLayoutIconBits(space.Layout);
+
+                    foreach (DxfViewport viewport in space.Layout.GetViewports())
+                    {
+                        if (!viewport.IsErased && viewport.Id > 1 && !string.IsNullOrEmpty(viewport.Handle))
+                        {
+                            _savedIcons[SavedViewportKey(viewport.Handle)] = Bits(
+                                viewport.UcsIconVisible,
+                                viewport.UcsIconAtOrigin
+                            );
+                        }
+                    }
+                }
+            }
+        }
+
+        private bool IsIconModified()
+        {
+            if (_modelIconBits != _savedModelIconBits)
+            {
+                return true;
+            }
+
+            foreach (CadSpace space in _document.Spaces)
+            {
+                if (!space.IsModel && space.Layout != null)
+                {
+                    if (
+                        _savedIcons.TryGetValue(SavedLayoutKey(space.Layout), out int savedLayout)
+                        && ReadLayoutIconBits(space.Layout) != savedLayout
+                    )
+                    {
+                        return true;
+                    }
+
+                    foreach (DxfViewport viewport in space.Layout.GetViewports())
+                    {
+                        if (
+                            !viewport.IsErased
+                            && viewport.Id > 1
+                            && !string.IsNullOrEmpty(viewport.Handle)
+                            && _savedIcons.TryGetValue(SavedViewportKey(viewport.Handle), out int savedViewport)
+                            && Bits(viewport.UcsIconVisible, viewport.UcsIconAtOrigin) != savedViewport
+                        )
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        private IconTarget CurrentIconTarget()
+        {
+            DxfViewport active = _document.ActiveViewport;
+
+            if (active != null && !string.IsNullOrEmpty(active.Handle))
+            {
+                return IconTarget.ForViewport(active.Handle);
+            }
+
+            CadSpace space = _document.CurrentSpace ?? _document.ModelSpace;
+            return space == null || space.IsModel || space.Layout == null
+                ? IconTarget.Model
+                : IconTarget.ForLayout(LayoutKey(space.Layout));
+        }
+
+        private int ReadIconBits(IconTarget target)
+        {
+            if (target.IsModel)
+            {
+                return _modelIconBits;
+            }
+
+            if (target.ViewportHandle != null)
+            {
+                DxfViewport viewport = FindViewport(target.ViewportHandle);
+                return viewport == null ? 3 : Bits(viewport.UcsIconVisible, viewport.UcsIconAtOrigin);
+            }
+
+            return ReadLayoutIconBits(FindLayout(target.LayoutKey));
+        }
+
+        private DxfViewport FindViewport(string handle) =>
+            _document.FindEntity(handle) is DxfViewport viewport && !viewport.IsErased ? viewport : null;
+
+        private DxfLayout FindLayout(string key)
+        {
+            if (string.IsNullOrEmpty(key))
+            {
+                return null;
+            }
+
+            foreach (DxfLayout layout in _document.Database.Layouts)
+            {
+                if (
+                    !layout.ModelType
+                    && !string.Equals(layout.LayoutName, "Model", StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(LayoutKey(layout), key, StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    return layout;
+                }
+            }
+
+            return null;
+        }
+
+        private DxfViewport InitializeSheetViewport(DxfLayout layout)
+        {
+            if (
+                layout == null
+                || layout.ModelType
+                || layout.BlockTableRecord == null
+                || DxfBlockTableRecord.IsModelName(layout.BlockTableRecord.Name ?? string.Empty)
+            )
+            {
+                return null;
+            }
+
+            DxfViewport sheet = layout.Initialize();
+            _document.InvalidateHandles();
+            return sheet;
+        }
+
+        private static string LayoutKey(DxfLayout layout) =>
+            !string.IsNullOrEmpty(layout.Handle) ? layout.Handle : layout.LayoutName;
+
+        private static string SavedLayoutKey(DxfLayout layout) => "L:" + LayoutKey(layout);
+
+        private static string SavedViewportKey(string handle) => "V:" + handle;
+
+        private static int ReadLayoutIconBits(DxfLayout layout)
+        {
+            DxfViewport sheet = SheetViewport(layout);
+            return sheet == null ? 1 : Bits(sheet.UcsIconVisible, sheet.UcsIconAtOrigin);
+        }
+
+        private static DxfViewport SheetViewport(DxfLayout layout)
+        {
+            if (layout == null)
+            {
+                return null;
+            }
+
+            foreach (DxfViewport viewport in layout.GetViewports())
+            {
+                if (!viewport.IsErased && viewport.Id == 1)
+                {
+                    return viewport;
+                }
+            }
+
+            return null;
+        }
+
+        private static int Bits(bool on, bool atOrigin) => (on ? 1 : 0) | (atOrigin ? 2 : 0);
+
+        private readonly struct IconTarget
+        {
+            public readonly string ViewportHandle;
+            public readonly string LayoutKey;
+
+            private IconTarget(string viewportHandle, string layoutKey)
+            {
+                ViewportHandle = viewportHandle;
+                LayoutKey = layoutKey;
+            }
+
+            public bool IsModel => ViewportHandle == null && LayoutKey == null;
+
+            public static IconTarget Model => default;
+
+            public static IconTarget ForViewport(string handle) => new IconTarget(handle, null);
+
+            public static IconTarget ForLayout(string key) => new IconTarget(null, key);
         }
 
         private void Change(ref bool field, bool value)

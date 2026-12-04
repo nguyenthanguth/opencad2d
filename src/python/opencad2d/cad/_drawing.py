@@ -3679,9 +3679,12 @@ class Change:
     properties: tuple[str, ...]
     """The names of what differs (``layer``, ``color``, ``box``, ``start``, ``text`` ...); empty for an added or removed object."""
     box_before: Box | None
-    """The box it took in the first drawing, in millimetres; None for an added object or one that draws nothing."""
+    """The box it took in the first drawing, in millimetres (drawn bounds, the loops' box for a hatch that draws nothing, or
+    the library's extents for a block piece or an entity on an off or frozen layer); None for an added object or one with no
+    extents (such as a hatch with no loops or a polyline with no vertices)."""
     box_after: Box | None
-    """The box it takes in the second drawing; None for a removed object or one that draws nothing."""
+    """The box it takes in the second drawing, on the same rules as ``box_before``; None for a removed object or one with no
+    extents (such as a hatch with no loops or a polyline with no vertices)."""
     moved_by: tuple[float, float] | None
     """How far its box moved, ``(dx, dy)`` in millimetres, where it kept its width and height; None where it did not move, or changed
     its size, or has no box in one of the drawings."""
@@ -3816,7 +3819,8 @@ class Diff:
 
     @property
     def before_boxes(self) -> NDArray[np.float64] | None:
-        """The boxes of ``changed`` in this drawing, ``nan`` for an object that draws nothing; None without numpy.
+        """The boxes of ``changed`` in this drawing (including the loops' box for a hatch that draws nothing), ``nan`` only for an
+        object with no extents; None without numpy.
 
         Example:
             diff.before_boxes.shape                       # (2, 4)

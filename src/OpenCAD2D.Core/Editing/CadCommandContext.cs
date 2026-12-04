@@ -343,7 +343,7 @@ namespace OpenCAD2D
 
         /// <summary>
         /// "Select objects:" (or its words as given) that says the objects on a locked layer each pick or window took right after
-        /// its "N found" line, as AutoCAD 2021 says them; <see cref="Unlocked"/> then leaves them out without saying them again.
+        /// its "N found" line, as AutoCAD 2021 says them; <see cref="Unlocked(IReadOnlyList{string})"/> then leaves them out without saying them again.
         /// </summary>
         private CadPrompt AskingObjects(string message = null)
         {
@@ -353,7 +353,7 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Says how many of the objects just found lie on a locked layer right after their "N found" line, as AutoCAD 2021
-        /// does, and remembers that it has been said so <see cref="Unlocked"/> does not say it again.
+        /// does, and remembers that it has been said so <see cref="Unlocked(IReadOnlyList{string})"/> does not say it again.
         /// </summary>
         internal void ReportLocked(IReadOnlyList<string> found)
         {
@@ -391,10 +391,16 @@ namespace OpenCAD2D
             locked.ToString(CultureInfo.InvariantCulture) + (locked == 1 ? " was" : " were") + " on a locked layer.";
 
         /// <summary>The handles of entities not on a locked layer, saying how many were unless the selection said them as it took them.</summary>
-        internal IReadOnlyList<string> Unlocked(IReadOnlyList<string> handles)
+        internal IReadOnlyList<string> Unlocked(IReadOnlyList<string> handles) => Unlocked(handles, out _);
+
+        /// <summary>
+        /// The handles of entities not on a locked layer, saying how many were unless the selection said them as it took them,
+        /// and reporting the count of skipped locked-layer entities.
+        /// </summary>
+        internal IReadOnlyList<string> Unlocked(IReadOnlyList<string> handles, out int locked)
         {
             var kept = new List<string>();
-            int locked = 0;
+            locked = 0;
             bool said = _lockedSaid;
             _lockedSaid = false;
 

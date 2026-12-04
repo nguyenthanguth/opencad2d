@@ -287,7 +287,7 @@ namespace OpenCAD2D.UnitTest
         [InlineData("FRAME", "A whole number from 0 to 2.", "Whole number", "NotSaved")]
         [InlineData("PDFFRAME", "A whole number from 0 to 2.", "Whole number", "NotSaved")]
         [InlineData("PDFOSNAP", "0 or 1.", "Whole number", "NotSaved")]
-        [InlineData("UCSICON", "A whole number from 0 to 3.", "Whole number", "NotSaved")]
+        [InlineData("UCSICON", "A whole number from 0 to 3.", "Whole number", "Drawing")]
         [InlineData("REVCLOUDMAXARCLENGTH", "A real number.", "Real number", "App")]
         public void TheRuleTheKindAndWhereItIsKept_AreThoseOfTheVariable(
             string name,

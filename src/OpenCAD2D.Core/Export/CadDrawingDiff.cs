@@ -57,10 +57,10 @@ namespace OpenCAD2D
         /// </summary>
         public IReadOnlyList<string> Properties { get; }
 
-        /// <summary>Gets the box it took in the first drawing, <c>[minX, minY, maxX, maxY]</c> in millimetres; null for an added object or one that draws nothing.</summary>
+        /// <summary>Gets the box it took in the first drawing, <c>[minX, minY, maxX, maxY]</c> in millimetres, as <see cref="CadDrawingJson"/> writes it (drawn bounds, the loops' box for a hatch that draws nothing, or the library's extents for a block piece or an entity on an off or frozen layer); null for an added object or one with no extents (such as a hatch with no loops or a polyline with no vertices).</summary>
         public double[] BoxBefore { get; }
 
-        /// <summary>Gets the box it takes in the second drawing; null for a removed object or one that draws nothing.</summary>
+        /// <summary>Gets the box it takes in the second drawing, as <see cref="CadDrawingJson"/> writes it; null for a removed object or one with no extents (such as a hatch with no loops or a polyline with no vertices).</summary>
         public double[] BoxAfter { get; }
 
         /// <summary>

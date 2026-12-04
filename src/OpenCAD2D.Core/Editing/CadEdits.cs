@@ -95,6 +95,7 @@ namespace OpenCAD2D
                     var copies = copy ? new Dictionary<string, DxfEntity>(StringComparer.OrdinalIgnoreCase) : null;
                     var together = new HashSet<string>(handles, StringComparer.OrdinalIgnoreCase);
                     var clippedViewports = new List<DxfViewport>();
+                    var redrawDimensions = new List<DxfDimension>();
                     Dictionary<string, CadCommands.ReadableMirror> readAhead = ReadAhead(s, handles, copy, readable);
 
                     foreach (string handle in handles)
@@ -136,18 +137,26 @@ namespace OpenCAD2D
                             // A clipped viewport copied with its boundary is not moved itself: it is tied to the copy of the boundary and
                             // fitted to it afterwards, as a turn or a mirror cannot move a viewport.
                             bool paired = entity is DxfViewport shown && CadViewportClips.IsPaired(shown, together);
+                            GeoTransform3 applied = paired ? GeoTransform3.Identity : kept?.Transform ?? transform;
                             DxfEntity copied;
 
                             using (Mirroring(kept))
                             {
-                                copied = CadCommands.AppendCopy(
-                                    s,
-                                    handle,
-                                    paired ? GeoTransform3.Identity : kept?.Transform ?? transform
-                                );
+                                copied = CadCommands.AppendCopy(s, handle, applied);
                             }
 
                             kept?.Finish(copied);
+
+                            if (kept == null)
+                            {
+                                CadCommands.CollectTurnedDimension(
+                                    copied,
+                                    applied,
+                                    Tolerance.Default,
+                                    redrawDimensions
+                                );
+                            }
+
                             copies[handle] = copied;
                         }
                         else if (entity is DxfViewport clipped && clipped.NonRectClipEntity != null)
@@ -162,23 +171,37 @@ namespace OpenCAD2D
                         }
                         else
                         {
+                            GeoTransform3 applied = kept?.Transform ?? transform;
+
                             if (entity is DxfOle2Frame ole)
                             {
-                                CadOleFrames.Transform(ole, kept?.Transform ?? transform);
+                                CadOleFrames.Transform(ole, applied);
                             }
                             else
                             {
                                 using (Mirroring(kept))
                                 {
-                                    entity.TransformBy(kept?.Transform ?? transform);
+                                    entity.TransformBy(applied);
                                 }
 
-                                CadCommands.CarryManualBreaks(s.Document, entity, kept?.Transform ?? transform);
+                                CadCommands.CarryManualBreaks(s.Document, entity, applied);
                             }
 
                             kept?.Finish(entity);
+
+                            if (kept == null)
+                            {
+                                CadCommands.CollectTurnedDimension(
+                                    entity,
+                                    applied,
+                                    Tolerance.Default,
+                                    redrawDimensions
+                                );
+                            }
                         }
                     }
+
+                    CadCommands.RedrawDimensions(s.Database, redrawDimensions);
 
                     foreach (DxfViewport clipped in clippedViewports)
                     {

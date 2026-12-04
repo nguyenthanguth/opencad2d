@@ -277,6 +277,9 @@ namespace OpenCAD2D
         /// <summary>Gets or sets the window plotted where <see cref="Area"/> is <see cref="CadPlotArea.Window"/>, in drawing units.</summary>
         public DisplayBox Window { get; set; } = DisplayBox.Empty;
 
+        /// <summary>Gets whether <see cref="Window"/> is a non-empty rectangle of positive width and height, as AutoCAD requires to plot a window.</summary>
+        internal bool HasValidWindow => !Window.IsEmpty && Window.Width > 0.0 && Window.Height > 0.0;
+
         private string _viewName = string.Empty;
 
         /// <summary>

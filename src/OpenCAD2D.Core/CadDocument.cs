@@ -774,6 +774,12 @@ namespace OpenCAD2D
                 : null;
         }
 
+        internal void InvalidateHandles()
+        {
+            _byHandle = null;
+            _blockByHandle = null;
+        }
+
         private void IndexHandles()
         {
             if (_byHandle != null)

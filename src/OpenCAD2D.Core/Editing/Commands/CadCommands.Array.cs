@@ -278,7 +278,8 @@ namespace OpenCAD2D
                             "Enter total distance between start and end rows",
                             up,
                             rows,
-                            distance
+                            distance,
+                            offerExpressionDefault: true
                         )
                     )
                     {
@@ -287,7 +288,7 @@ namespace OpenCAD2D
 
                     up = distance.Value ?? up;
 
-                    foreach (CadPrompt prompt in AskArrayElevation(c, 0.0, distance, true))
+                    foreach (CadPrompt prompt in AskArrayElevation(c, elevation, distance, true))
                     {
                         yield return prompt;
                     }
@@ -352,7 +353,8 @@ namespace OpenCAD2D
                             "Enter total distance between start and end levels",
                             deep,
                             levels,
-                            distance
+                            distance,
+                            offerExpressionDefault: true
                         )
                     )
                     {
@@ -579,7 +581,8 @@ namespace OpenCAD2D
                             "Enter total distance between start and end rows",
                             apart,
                             rows,
-                            distance
+                            distance,
+                            offerExpressionDefault: true
                         )
                     )
                     {
@@ -588,7 +591,7 @@ namespace OpenCAD2D
 
                     apart = distance.Value ?? apart;
 
-                    foreach (CadPrompt prompt in AskArrayElevation(c, 0.0, distance, true))
+                    foreach (CadPrompt prompt in AskArrayElevation(c, elevation, distance, true))
                     {
                         yield return prompt;
                     }
@@ -616,7 +619,8 @@ namespace OpenCAD2D
                             "Enter total distance between start and end levels",
                             deep,
                             levels,
-                            distance
+                            distance,
+                            offerExpressionDefault: true
                         )
                     )
                     {
@@ -1039,13 +1043,18 @@ namespace OpenCAD2D
 
             c.Apply(null, s =>
             {
+                var redrawDimensions = new List<DxfDimension>();
+
                 foreach (GeoTransform3 move in moves)
                 {
                     foreach (string handle in handles)
                     {
-                        AppendCopy(s, handle, move);
+                        DxfEntity copy = AppendCopy(s, handle, move);
+                        CollectTurnedDimension(copy, move, c.Session.Tolerance, redrawDimensions);
                     }
                 }
+
+                RedrawDimensions(s.Database, redrawDimensions);
             });
         }
 
@@ -1104,61 +1113,111 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>The most items along one array dimension that keeps total items within <see cref="CadAssocArray.MostItems"/> (100 000).</summary>
-        private static int MaxArrayCount(long otherItems) =>
-            (int)Math.Max(1L, Math.Min((long)MostItems, CadAssocArray.MostItems / Math.Max(1L, otherItems)));
-
         /// <summary>
         /// Asks a number of columns, rows, items or levels, one or more up to 32767 (and keeping total array items within
         /// <see cref="CadAssocArray.MostItems"/> = 100 000 when <paramref name="otherItems"/> is given), as ARRAYRECT,
-        /// ARRAYPOLAR and ARRAYPATH ask it: text that is no whole number, or 2.5, is "Requires a positive nonzero integer or
-        /// option keyword.", nought or less "Value must be positive and nonzero.", more than 32767 "Requires an integer
-        /// between 1 and 32767, or option keyword.", and a product above 100 000 re-asks with no message (matching AutoCAD
-        /// 2021). The result is null where Enter or a keyword answered.
+        /// ARRAYPOLAR, ARRAYPATH and ARRAYEDIT ask it: text that is no whole number, or 2.5, is "Requires a positive nonzero
+        /// integer or option keyword.", nought or less "Value must be positive and nonzero.", more than 32767 "Requires an
+        /// integer between 1 and 32767, or option keyword.", and a product above 100 000 re-asks with no message (matching
+        /// AutoCAD 2021). When <paramref name="pathMax"/> is set (path Measure), prints <c>Maximum items = N</c>, offers
+        /// <c>Fill entire path</c>, clamps accepted counts to <paramref name="pathMax"/> before checking the 100 000 total,
+        /// and applies AutoCAD 2021's Measure Expression rules (refusing &lt; 1 or &gt; 32767 with the zero-parameter message
+        /// and truncating fractions). When <paramref name="reaskExpressionOverLimit"/> is true (ARRAYEDIT Rows, Levels and
+        /// polar Items), an Expression whose total exceeds 100 000 re-asks <c>Enter expression&lt;n&gt;:</c> with no message
+        /// instead of returning to the count prompt. The result is null where Enter answered or Fill entire path would exceed
+        /// 100 000 items. When <paramref name="expressionCount"/> is given, it receives the <c>Expression</c>'s unclamped whole
+        /// count (before clamping to <paramref name="pathMax"/>), or null when the count was typed, answered by
+        /// <c>Fill entire path</c>, or left on Enter.
         /// </summary>
         private static IEnumerable<CadPrompt> Count(
             CadCommandContext c,
             string message,
             int now,
             Ref<int?> result,
-            long otherItems = 1
+            long otherItems = 1,
+            int? pathMax = null,
+            bool reaskExpressionOverLimit = false,
+            Ref<int?> expressionCount = null
         )
         {
             result.Value = null;
+
+            if (expressionCount != null)
+            {
+                expressionCount.Value = null;
+            }
             long factor = Math.Max(1L, otherItems);
+            string[] keywords = pathMax.HasValue ? new[] { "Fill entire path", "Expression" } : new[] { "Expression" };
+            string offered = now.ToString(CultureInfo.InvariantCulture);
+
+            int Whole(double v) => pathMax.HasValue ? (int)Math.Floor(v) : (int)Math.Round(v);
+
+            int Effective(double v)
+            {
+                int chosen = Whole(v);
+                return pathMax.HasValue ? Math.Min(chosen, pathMax.Value) : chosen;
+            }
+
+            string ValidateExpression(double v)
+            {
+                string err = pathMax.HasValue ? ValidatePathMeasureCountExpression(v) : ValidateArrayCount(c, v);
+
+                if (err != null)
+                {
+                    return err;
+                }
+
+                return reaskExpressionOverLimit && (long)Effective(v) * factor > CadAssocArray.MostItems
+                    ? string.Empty
+                    : null;
+            }
 
             while (true)
             {
+                if (pathMax.HasValue)
+                {
+                    c.Write("Maximum items = " + pathMax.Value.ToString(CultureInfo.InvariantCulture));
+                }
+
                 yield return CadPrompt
-                    .ForInteger(message, new[] { "Expression" }, now.ToString(CultureInfo.InvariantCulture))
+                    .ForInteger(message, keywords, offered)
                     .Refusing("Requires a positive nonzero integer or option keyword.");
+
+                if (pathMax.HasValue && c.Input.Is("Fill entire path"))
+                {
+                    if ((long)pathMax.Value * factor <= CadAssocArray.MostItems)
+                    {
+                        result.Value = pathMax.Value;
+                    }
+
+                    yield break;
+                }
 
                 if (c.Input.Is("Expression"))
                 {
                     var evaluated = new Ref<double?>();
 
-                    foreach (
-                        CadPrompt prompt in AskArrayExpression(
-                            c,
-                            now.ToString(CultureInfo.InvariantCulture),
-                            v => ValidateArrayCount(c, v),
-                            evaluated
-                        )
-                    )
+                    foreach (CadPrompt prompt in AskArrayExpression(c, offered, ValidateExpression, evaluated))
                     {
                         yield return prompt;
                     }
 
                     if (evaluated.Value.HasValue)
                     {
-                        int chosen = (int)Math.Round(evaluated.Value.Value);
+                        int whole = Whole(evaluated.Value.Value);
+                        int effective = pathMax.HasValue ? Math.Min(whole, pathMax.Value) : whole;
 
-                        if ((long)chosen * factor > CadAssocArray.MostItems)
+                        if ((long)effective * factor > CadAssocArray.MostItems)
                         {
                             continue;
                         }
 
-                        result.Value = chosen;
+                        result.Value = effective;
+
+                        if (expressionCount != null)
+                        {
+                            expressionCount.Value = whole;
+                        }
                     }
 
                     yield break;
@@ -1177,14 +1236,19 @@ namespace OpenCAD2D
                 {
                     c.Write("Requires an integer between 1 and 32767, or option keyword.");
                 }
-                else if ((long)c.Input.Number * factor > CadAssocArray.MostItems)
-                {
-                    // AutoCAD 2021 refuses counts whose total exceeds 100 000 by re-asking with no message.
-                    continue;
-                }
                 else
                 {
-                    result.Value = (int)c.Input.Number;
+                    int effective = pathMax.HasValue
+                        ? Math.Min((int)c.Input.Number, pathMax.Value)
+                        : (int)c.Input.Number;
+
+                    if ((long)effective * factor > CadAssocArray.MostItems)
+                    {
+                        // AutoCAD 2021 refuses counts whose total exceeds 100 000 by re-asking with no message.
+                        continue;
+                    }
+
+                    result.Value = effective;
                     yield break;
                 }
             }
@@ -1234,7 +1298,8 @@ namespace OpenCAD2D
             string total,
             double now,
             int count,
-            Ref<double?> result
+            Ref<double?> result,
+            bool offerExpressionDefault = false
         )
         {
             result.Value = null;
@@ -1271,7 +1336,7 @@ namespace OpenCAD2D
                     foreach (
                         CadPrompt prompt in AskArrayExpression(
                             c,
-                            null,
+                            offerExpressionDefault ? Length(now) : null,
                             v =>
                                 IsNought(c, v)
                                     ? "The parameter cannot be set to 0.  Enter a non-zero number or expression."
@@ -1504,7 +1569,11 @@ namespace OpenCAD2D
 
                 if (error != null)
                 {
-                    c.Write(error);
+                    if (error.Length > 0)
+                    {
+                        c.Write(error);
+                    }
+
                     continue;
                 }
 
@@ -1541,6 +1610,12 @@ namespace OpenCAD2D
             value >= 1.0 && value <= MostItems && Math.Abs(value - Math.Round(value)) <= c.Session.Tolerance.EqualPoint
                 ? null
                 : "Requires an integer between 1 an 32767, or option keyword.";
+
+        // AutoCAD 2021's path Measure count Expression refuses 0 and > 32767 with the zero-parameter message and truncates fractions (2.5 -> 2, 2.9 -> 2).
+        private static string ValidatePathMeasureCountExpression(double value) =>
+            value >= 1.0 && value <= MostItems
+                ? null
+                : "The parameter cannot be set to 0.  Enter a non-zero number or expression.";
 
         /// <summary>Asks an angle of a polar array, or with EXpression an expression in degrees turned by ANGDIR.</summary>
         private static IEnumerable<CadPrompt> AskArrayAngle(
@@ -1590,7 +1665,7 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Asks the incrementing elevation between rows of an array, matching AutoCAD 2021's <c>[Expresson]</c> prompt
-        /// spelling while accepting both <c>Expresson</c> and <c>Expression</c>.
+        /// spelling in ARRAYRECT, ARRAYPOLAR, ARRAYPATH and ARRAYEDIT while accepting both <c>Expresson</c> and <c>Expression</c>.
         /// </summary>
         private static IEnumerable<CadPrompt> AskArrayElevation(
             CadCommandContext c,

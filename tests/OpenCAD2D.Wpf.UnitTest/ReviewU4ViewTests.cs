@@ -614,7 +614,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             {
                 SystemVariableRow row = dialog.Rows.Single(r => r.Name == "UCSICON");
                 Assert.Equal("3", row.Value);
-                Assert.Equal("Not saved", row.Kept);
+                Assert.Equal("Drawing", row.Kept);
 
                 dialog.Selected = row;
                 dialog.TypedText = "1";

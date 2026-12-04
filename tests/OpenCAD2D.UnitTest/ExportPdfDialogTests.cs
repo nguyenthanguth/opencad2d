@@ -137,6 +137,30 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void AllLayouts_WithNoOverride_PlotsNonCurrentDisplayLayoutByItsViewport1SavedView()
+        {
+            CadDocument document = ExportCommandTests.LayoutWithNonCurrentDisplayView(
+                Path.Combine(_folder, "sheets-display.dxf")
+            );
+            var window = new Window();
+            string file = Path.Combine(_folder, "all-display.pdf");
+            CadCommandSession session = Stubbed(document, file, o => o.Export = CadExportPdfOptions.AllLayouts, window);
+
+            Run(session, "EXPORTPDF");
+
+            var book = Assert.IsType<CadPlotBook>(Assert.Single(window.Written));
+            Assert.Equal(2, book.Pages.Count);
+            CadPlotJob layout2Job = book.Pages[1];
+            Assert.Equal("Layout2", layout2Job.Space.Name);
+            Assert.Equal(CadPlotArea.Display, layout2Job.Settings.Area);
+            CadPlotPage page = CadPlotPage.Compute(document, layout2Job.Space, layout2Job.Settings, layout2Job.Display);
+            Assert.Equal(-1.53, page.Area.MinX, 6);
+            Assert.Equal(0.0, page.Area.MinY, 6);
+            Assert.Equal(5.53, page.Area.MaxX, 6);
+            Assert.Equal(4.0, page.Area.MaxY, 6);
+        }
+
+        [Fact]
         public void PageSetupOverride_ReplacesThePageSetupInUse_AndCurrentKeepsIt()
         {
             CadDocument document = Sheets();
