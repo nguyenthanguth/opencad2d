@@ -606,9 +606,10 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// VPLAYER Ltype value prompt: "Enter loaded linetype name or [?] &lt;Continuous&gt;:", listing loaded linetypes on ?
-        /// and refusing ByLayer/ByBlock; leaves <paramref name="linetype"/> null when ? or an unloaded name returns to the main
-        /// prompt.
+        /// VPLAYER Ltype value prompt: "Enter loaded linetype name or [?] &lt;Continuous&gt;:", listing loaded linetypes on ?,
+        /// refusing ByLayer/ByBlock, and loading a built-in linetype when absent from the drawing via
+        /// <see cref="FindOrLoadLinetype"/>; leaves <paramref name="linetype"/> null when ? or an unknown name returns
+        /// silently to the main prompt.
         /// </summary>
         private static IEnumerable<CadPrompt> AskViewportLayerLinetype(CadCommandContext c, Ref<string> linetype)
         {
@@ -678,22 +679,15 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                foreach (DxfLinetypeTableRecord record in c.Database.LinetypeTable)
-                {
-                    if (string.Equals(record.Name, typed, StringComparison.OrdinalIgnoreCase))
-                    {
-                        linetype.Value = record.Name;
-                        yield break;
-                    }
-                }
-
+                linetype.Value = FindOrLoadLinetype(c, typed, false);
                 yield break;
             }
         }
 
         /// <summary>
-        /// VPLAYER LWeight value prompt: "Enter lineweight (0.0mm - 2.11mm):", accepting Default, any standard width (with
-        /// optional mm suffix), or any non-negative number rounded to the nearest valid AutoCAD lineweight; Enter returns null.
+        /// VPLAYER LWeight value prompt: "Enter lineweight (0.0mm - 2.11mm):", refusing ByLayer/ByBlock and reusing
+        /// <see cref="ChangeWeight"/> for Default, standard widths (with optional mm suffix), and nearest-valid rounding;
+        /// Enter returns null.
         /// </summary>
         private static IEnumerable<CadPrompt> AskViewportLayerLineWeight(
             CadCommandContext c,
@@ -725,74 +719,24 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                if (
-                    CadPropertyEditor.ParseLineWeight(typed, out DxfLineWeight parsed) == null
-                    && parsed != DxfLineWeight.ByLayer
-                    && parsed != DxfLineWeight.ByBlock
-                    && parsed != DxfLineWeight.ByDIPs
-                )
+                string candidate = typed;
+
+                if (typed.EndsWith("mm", StringComparison.OrdinalIgnoreCase))
+                {
+                    string stripped = typed.Substring(0, typed.Length - 2).Trim();
+
+                    if (double.TryParse(stripped, NumberStyles.Float, CultureInfo.InvariantCulture, out _))
+                    {
+                        candidate = stripped;
+                    }
+                }
+
+                if (ChangeWeight(c, candidate, out DxfLineWeight parsed))
                 {
                     weight.Value = parsed;
                     yield break;
                 }
-
-                string number = typed.EndsWith("mm", StringComparison.OrdinalIgnoreCase)
-                    ? typed.Substring(0, typed.Length - 2).Trim()
-                    : typed;
-
-                if (
-                    !double.TryParse(number, NumberStyles.Float, CultureInfo.InvariantCulture, out double millimetres)
-                    || double.IsNaN(millimetres)
-                    || double.IsInfinity(millimetres)
-                )
-                {
-                    c.Write("A weight in lineweight units is required.");
-                    continue;
-                }
-
-                if (millimetres < 0.0)
-                {
-                    c.Write("Invalid lweight number.");
-                    continue;
-                }
-
-                DxfLineWeight nearest = NearestLineWeight(millimetres);
-                c.Write(
-                    "Lineweight rounded to nearest valid value of "
-                        + ((int)nearest / 100.0).ToString("0.00", CultureInfo.InvariantCulture)
-                        + " mm"
-                );
-                weight.Value = nearest;
-                yield break;
             }
-        }
-
-        /// <summary>The valid non-negative AutoCAD lineweight closest to <paramref name="millimetres"/>, smaller width winning a tie.</summary>
-        private static DxfLineWeight NearestLineWeight(double millimetres)
-        {
-            double hundredths = millimetres * 100.0;
-            DxfLineWeight best = DxfLineWeight.LineWeight000;
-            double bestGap = double.MaxValue;
-
-            foreach (DxfLineWeight candidate in (DxfLineWeight[])Enum.GetValues(typeof(DxfLineWeight)))
-            {
-                int value = (int)candidate;
-
-                if (value < 0)
-                {
-                    continue;
-                }
-
-                double gap = Math.Abs(value - hundredths);
-
-                if (gap < bestGap || (gap == bestGap && value < (int)best))
-                {
-                    bestGap = gap;
-                    best = candidate;
-                }
-            }
-
-            return best;
         }
 
         /// <summary>

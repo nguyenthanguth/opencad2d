@@ -362,7 +362,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void Vplayer_Ltype_OverridesLoadedLinetype_ListsWithQuestionMark_AndRefusesByLayerOrUnloaded()
+        public void Vplayer_Ltype_OverridesLoadedAndBuiltInLinetypes_ListsWithQuestionMark_AndIgnoresUnknown()
         {
             CadDocument document = TwoViewports(out CadCommandSession session, out string first, out string second);
             CadLinetypeDefinition dashed = CadLinetypeFile.BuiltIn.First(l => l.Name == "DASHED");
@@ -392,14 +392,35 @@ namespace OpenCAD2D.UnitTest
             Run(session, "byblock");
             Assert.Equal("Invalid linetype name.", session.History.Last());
 
-            // Unloaded linetype returns to the main prompt without overriding.
-            Run(session, "CENTER");
+            // Unknown linetype in neither the drawing nor acad.lin returns silently to the main prompt without overriding.
+            int historyBeforeUnknown = session.History.Count;
+            Run(session, "NOSUCH");
+            Assert.Equal(historyBeforeUnknown + 1, session.History.Count);
+            Assert.EndsWith("NOSUCH", session.History.Last());
+            Assert.Equal(
+                "Enter an option [?/Color/Ltype/LWeight/TRansparency/Freeze/Thaw/Reset/reMoveoverrides/Newfrz/Vpvisdflt]:",
+                session.PromptText
+            );
+            Assert.False(document.Database.LinetypeTable.Has("NOSUCH"));
             Assert.False(Dim(document).GetViewportOverrides(Entity<DxfViewport>(document, first)).IsLinetypeOverridden);
+
+            // Built-in linetype not yet in the drawing is loaded from acad.lin and applied as override.
+            Assert.False(document.Database.LinetypeTable.Has("CENTER"));
+            Run(session, "L", "CENTER");
+            Assert.Equal(
+                "Enter layer name(s) to receive VP property override or <specify layers by object selection>:",
+                session.PromptText
+            );
+            Run(session, "DIM", "C");
+            Assert.True(document.Database.LinetypeTable.Has("CENTER"));
+            DxfLayerViewportProperties inFirst = Dim(document)
+                .GetViewportOverrides(Entity<DxfViewport>(document, first));
+            Assert.True(inFirst.IsLinetypeOverridden);
+            Assert.Equal("CENTER", inFirst.Linetype);
 
             // Loaded linetype on Current, Continuous on eXcept current (X), DASHED on Select (S).
             Run(session, "L", "dashed", "DIM", "C");
-            DxfLayerViewportProperties inFirst = Dim(document)
-                .GetViewportOverrides(Entity<DxfViewport>(document, first));
+            inFirst = Dim(document).GetViewportOverrides(Entity<DxfViewport>(document, first));
             Assert.True(inFirst.IsLinetypeOverridden);
             Assert.Equal("DASHED", inFirst.Linetype);
 
