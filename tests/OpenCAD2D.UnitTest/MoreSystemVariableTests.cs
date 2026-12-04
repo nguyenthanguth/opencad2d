@@ -171,7 +171,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void FillmodeZero_DrawsSolidsWidePolylinesAndSolidHatchesByTheirOutlines_AndOneBringsTheFillsBack()
+        public void FillmodeZero_DrawsSolidsAndWidePolylinesByTheirOutlinesAndHidesSolidHatches_AndOneBringsTheFillsBack()
         {
             var database = new DxfDatabase("AC1027");
             database.ModelSpace.AppendEntity(
@@ -204,11 +204,11 @@ namespace OpenCAD2D.UnitTest
 
             Assert.False(document.Database.Fillmode);
             Assert.Equal("70=0", Header(document, "$FILLMODE"));
-            Assert.Empty(document.GetDisplay(document.ModelSpace).Items.OfType<DisplayFill2>());
-            Assert.Equal(
-                3,
-                document.GetDisplay(document.ModelSpace).Items.OfType<DisplayPolyline2>().Count(p => p.Closed)
-            );
+            DisplayList2 list = document.GetDisplay(document.ModelSpace);
+            Assert.Empty(list.Items.OfType<DisplayFill2>());
+            Assert.Equal(2, list.Items.OfType<DisplayPolyline2>().Count(p => p.Closed));
+            Assert.DoesNotContain(list.Items, item => item.Handle == hatch.Handle);
+            Assert.Equal(60.0, list.Bounds.MaxX, 9);
 
             Assert.True(document.Undo());
             Assert.Equal(3, document.GetDisplay(document.ModelSpace).Items.OfType<DisplayFill2>().Count());

@@ -449,5 +449,82 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(30.0, list.Bounds.MaxX, 9);
             Assert.Equal(20.0, list.Bounds.MaxY, 9);
         }
+
+        [Theory]
+        [InlineData("SOLID")]
+        [InlineData("GRADIENT")]
+        [InlineData("ANSI31")]
+        public void AHatchWithFillmodeZeroDrawsNothingCannotBePickedOrSnappedAndKeepsExtents(string kind)
+        {
+            // AutoCAD 2021 (accoreconsole): with FILLMODE 0 after REGEN, SOLID, gradient and patterned hatches draw
+            // nothing (ssget C/W/pt = 0, osnap = nil) while remaining in ssget X and ZOOM Extents / ZOOM Object.
+            var database = new DxfDatabase("AC1027");
+            database.Fillmode = true;
+            var hatch = new DxfHatch();
+
+            if (kind == "SOLID")
+            {
+                hatch.SetHatchPattern(DxfHatchPatternType.PreDefined, "SOLID");
+            }
+            else if (kind == "GRADIENT")
+            {
+                hatch.SetGradient(DxfGradientPatternType.PreDefinedGradient, "LINEAR");
+            }
+            else
+            {
+                hatch.SetHatchPattern(DxfHatchPatternType.UserDefined, "_USER");
+                hatch.PatternAngle = Math.PI / 4.0;
+                hatch.PatternSpace = 3.175;
+            }
+
+            hatch.AppendLoop(DxfHatchLoopTypes.External, Square, null);
+            database.ModelSpace.AppendEntity(hatch);
+            CadDocument document = CadDocument.From(database);
+
+            DisplayList2 fillOneBefore = document.GetDisplay(document.ModelSpace);
+            DisplayItem2 beforeItem = Assert.Single(fillOneBefore.Items);
+
+            CadCommandSession session = EditingDrawings.Session(document);
+            EditingDrawings.Run(session, "FILLMODE", "0");
+
+            DisplayList2 fillZero = document.GetDisplay(document.ModelSpace);
+            PickIndex index = document.GetPickIndex(document.ModelSpace);
+
+            Assert.Empty(fillZero.Items);
+            Assert.Empty(index.Pick(0.0, 10.0, 1.0));
+            Assert.Empty(index.Pick(15.0, 10.0, 1.0));
+            Assert.Empty(index.Crossing(new DisplayBox(-1.0, 9.0, 1.0, 11.0)));
+            Assert.Empty(index.Crossing(new DisplayBox(10.0, 5.0, 20.0, 15.0)));
+            Assert.Empty(index.Window(new DisplayBox(-1.0, -1.0, 31.0, 21.0)));
+
+            var snap = new ObjectSnap(Tolerance.Default)
+            {
+                Modes = CadSnapModes.Endpoint | CadSnapModes.Midpoint | CadSnapModes.Nearest,
+            };
+            Assert.Equal(CadSnapKind.None, snap.Snap(index, new GeoPoint2(0.0, 0.0), 2.0).Kind);
+            Assert.Equal(CadSnapKind.None, snap.Snap(index, new GeoPoint2(15.0, 0.0), 2.0).Kind);
+
+            Assert.Equal(new[] { hatch.Handle }, new CadEditor(session).SelectAll());
+            Assert.Equal(0.0, fillZero.Bounds.MinX, 9);
+            Assert.Equal(0.0, fillZero.Bounds.MinY, 9);
+            Assert.Equal(30.0, fillZero.Bounds.MaxX, 9);
+            Assert.Equal(20.0, fillZero.Bounds.MaxY, 9);
+            DisplayBox objectBox = CadZoom.ObjectsBox(document, document.ModelSpace, new[] { hatch.Handle });
+            Assert.Equal(0.0, objectBox.MinX, 9);
+            Assert.Equal(30.0, objectBox.MaxX, 9);
+            Assert.Equal(20.0, objectBox.MaxY, 9);
+
+            // FILLMODE 1 brings back the exact same display item bit-for-bit.
+            EditingDrawings.Run(session, "FILLMODE", "1");
+            DisplayItem2 afterItem = Assert.Single(document.GetDisplay(document.ModelSpace).Items);
+            Assert.Equal(beforeItem.GetType(), afterItem.GetType());
+            Assert.Equal(beforeItem.Style.Rgb, afterItem.Style.Rgb);
+
+            if (beforeItem is DisplayFill2 beforeFill)
+            {
+                var afterFill = Assert.IsType<DisplayFill2>(afterItem);
+                Assert.Equal(Assert.Single(beforeFill.Rings), Assert.Single(afterFill.Rings));
+            }
+        }
     }
 }

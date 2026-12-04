@@ -347,5 +347,131 @@ namespace OpenCAD2D.UnitTest
             Run(session, "A", "15", P(40, 60));
             Assert.Equal(15.0, Made(session).TextRotation * 180 / Math.PI, 9);
         }
+
+        [Theory]
+        [InlineData(0.0, 0.0, 10.0, 0.0, "90", 5.0, 5.0, 180.0, 10.0, 10.0, 5.0)]
+        [InlineData(10.0, 0.0, 0.0, 0.0, "90", 5.0, 5.0, 180.0, 10.0, 0.0, 5.0)]
+        [InlineData(0.0, 0.0, 10.0, 0.0, "270", 5.0, 5.0, 0.0, 10.0, 10.0, 5.0)]
+        [InlineData(0.0, 0.0, 10.0, 0.0, "-90", 5.0, 5.0, 0.0, 10.0, 10.0, 5.0)]
+        [InlineData(0.0, 0.0, 0.0, 10.0, "0", 5.0, 5.0, 90.0, 10.0, 5.0, 10.0)]
+        [InlineData(0.0, 0.0, -10.0, 10.0, "45", 5.0, 5.0, 135.0, 14.142135623730951, -5.0, 15.0)]
+        [InlineData(
+            0.0,
+            0.0,
+            -5.0,
+            8.660254037844386,
+            "30",
+            5.0,
+            5.0,
+            120.0,
+            10.0,
+            0.915063509461096,
+            12.075317547305482
+        )]
+        [InlineData(0.0, 0.0, 5.0, 8.660254037844386, "150", 10.0, 0.0, 240.0, 10.0, 12.5, 4.330127018922193)]
+        public void DimLinear_RotatedWithZeroProjection_TurnsNinetyDegreesAndMeasuresTheFullSpan_AsAutoCad(
+            double x1,
+            double y1,
+            double x2,
+            double y2,
+            string rotationDegrees,
+            double locX,
+            double locY,
+            double expectedDegrees,
+            double expectedMeasurement,
+            double expectedDimX,
+            double expectedDimY
+        )
+        {
+            // AutoCAD 2021 (accoreconsole): DIMLINEAR R 90 on (0,0)-(10,0) at (5,5) creates g50=180, g42=10, g10=(10,5,0);
+            // R 0 on (0,0)-(0,10) creates g50=90, g42=10; any R perpendicular to p2-p1 adds 90 degrees mod 360.
+            CadCommandSession session = Metric(s => { });
+            Run(session, "DLI", P(x1, y1), P(x2, y2), "R", rotationDegrees, P(locX, locY));
+
+            Assert.DoesNotContain(session.History, line => line.Contains("measures nothing"));
+            var dimension = (DxfRotatedDimension)Made(session);
+            Assert.Equal(expectedDegrees, dimension.Rotation * 180.0 / Math.PI, 6);
+            Assert.Equal(expectedMeasurement, dimension.Measurement, 6);
+            Near(new GeoPoint3(x1, y1, 0.0), dimension.XLine1Point);
+            Near(new GeoPoint3(x2, y2, 0.0), dimension.XLine2Point);
+            Near(new GeoPoint3(expectedDimX, expectedDimY, 0.0), dimension.DimLinePoint);
+            Assert.Equal(
+                expectedDegrees,
+                double.Parse(Group(session.Document, dimension.Handle, 50), CultureInfo.InvariantCulture),
+                6
+            );
+            Assert.Equal(
+                expectedMeasurement,
+                double.Parse(Group(session.Document, dimension.Handle, 42), CultureInfo.InvariantCulture),
+                6
+            );
+            Assert.StartsWith("Dimension text = ", session.History.Last(), StringComparison.Ordinal);
+            AssertReopens(session.Document);
+        }
+
+        [Fact]
+        public void DimLinear_RotatedWithZeroProjectionInTurnedUcs_AddsUcsAngleAndNinetyDegrees_AsAutoCad()
+        {
+            // AutoCAD 2021 (accoreconsole): UCS Z 30, DIMLINEAR 0,0 10,0 R 90 5,5 gives g50=210, g42=10,
+            // g13=(0,0,0), g14=(8.66025,5,0), g10=(6.16025,9.33013,0).
+            CadCommandSession session = Metric(s => { });
+            Run(session, "UCS", "Z", "30");
+            Run(session, "DLI", "0,0", "10,0", "R", "90", "5,5");
+
+            var dimension = (DxfRotatedDimension)Made(session);
+            Assert.Equal(210.0, dimension.Rotation * 180.0 / Math.PI, 6);
+            Assert.Equal(10.0, dimension.Measurement, 6);
+            Near(new GeoPoint3(0.0, 0.0, 0.0), dimension.XLine1Point);
+            Near(new GeoPoint3(10.0 * Math.Cos(Math.PI / 6.0), 5.0, 0.0), dimension.XLine2Point);
+            Near(
+                new GeoPoint3(
+                    10.0 * Math.Cos(Math.PI / 6.0) - 5.0 * Math.Sin(Math.PI / 6.0),
+                    5.0 + 5.0 * Math.Cos(Math.PI / 6.0),
+                    0.0
+                ),
+                dimension.DimLinePoint
+            );
+            AssertReopens(session.Document);
+        }
+
+        [Fact]
+        public void DimLinear_VerticalOnLevelOrHorizontalOnPlumb_CreatesZeroDimension_AndAutoKeepsNonZeroAxis_AsAutoCad()
+        {
+            // AutoCAD 2021 (accoreconsole): explicit V on level points (0,0)-(10,0) at (15,5) creates a 0 dimension
+            // (g50=90, g42=0, g10=(15,0,0)); explicit H on plumb points (0,0)-(0,10) at (5,15) creates g50=0, g42=0,
+            // g10=(0,15,0); unfixed auto on level points at (20,1) stays horizontal (g50=0, g42=10).
+            CadCommandSession session = Metric(s => { });
+            Run(session, "DLI", P(0, 0), P(10, 0), "V", P(15, 5));
+            var verticalZero = (DxfRotatedDimension)All<DxfDimension>(session.Document.ModelSpace).Last();
+            Assert.Equal(90.0, verticalZero.Rotation * 180.0 / Math.PI, 6);
+            Assert.Equal(0.0, verticalZero.Measurement, 6);
+            Near(new GeoPoint3(15.0, 0.0, 0.0), verticalZero.DimLinePoint);
+            Assert.Equal("0", Words(verticalZero).Contents);
+            Assert.Equal("Dimension text = 0", session.History.Last());
+
+            Run(session, "DLI", P(0, 0), P(0, 10), "H", P(5, 15));
+            var horizontalZero = (DxfRotatedDimension)All<DxfDimension>(session.Document.ModelSpace).Last();
+            Assert.Equal(0.0, horizontalZero.Rotation * 180.0 / Math.PI, 6);
+            Assert.Equal(0.0, horizontalZero.Measurement, 6);
+            Near(new GeoPoint3(0.0, 15.0, 0.0), horizontalZero.DimLinePoint);
+            Assert.Equal("0", Words(horizontalZero).Contents);
+
+            Run(session, "DLI", P(0, 0), P(10, 0), "R", "90", "V", P(15, 5));
+            var rotatedThenVertical = (DxfRotatedDimension)All<DxfDimension>(session.Document.ModelSpace).Last();
+            Assert.Equal(90.0, rotatedThenVertical.Rotation * 180.0 / Math.PI, 6);
+            Assert.Equal(0.0, rotatedThenVertical.Measurement, 6);
+
+            Run(session, "DLI", P(0, 0), P(10, 0), P(20, 1));
+            var autoLevel = (DxfRotatedDimension)All<DxfDimension>(session.Document.ModelSpace).Last();
+            Assert.Equal(0.0, autoLevel.Rotation * 180.0 / Math.PI, 6);
+            Assert.Equal(10.0, autoLevel.Measurement, 6);
+
+            Run(session, "DLI", P(0, 0), P(0, 10), P(1, 20));
+            var autoPlumb = (DxfRotatedDimension)All<DxfDimension>(session.Document.ModelSpace).Last();
+            Assert.Equal(90.0, autoPlumb.Rotation * 180.0 / Math.PI, 6);
+            Assert.Equal(10.0, autoPlumb.Measurement, 6);
+
+            AssertReopens(session.Document);
+        }
     }
 }

@@ -4,6 +4,10 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `DIMLINEAR` with `Rotated` perpendicular to the two extension origins (such as `R 90` on two level points 10 mm apart, `R 0` on two plumb points, or `R 30` on points along 120 degrees) no longer refuses with `*Invalid* The dimension measures nothing.`; it turns the dimension line by +90 degrees (mod 360, e.g. 180 degrees for `R 90` on level points, 90 degrees for `R 0` on plumb points, and 210 degrees in a UCS turned 30 degrees) and measures the full span, matching AutoCAD 2021. Explicit `Vertical` on level points or `Horizontal` on plumb points creates a `0` dimension instead of refusing, and unfixed `DIMLINEAR` on level or plumb points stays along the non-zero axis.
+
+- **FIXED.** Setting `FILLMODE` to `0` (`FILL` `OFF`) now draws nothing for `SOLID`, gradient and patterned hatches instead of drawing a `SOLID` or gradient hatch's outline, so pick, window, crossing and object snap ignore them while `SELECT` `ALL`, Quick Select, `ZOOM` Extents and `ZOOM` Object keep them, matching AutoCAD 2021; `SOLID` entities and wide polylines still draw their outlines at `FILLMODE` `0`, and `FILLMODE` `1` is unchanged.
+
 - **FIXED.** A hatch whose pattern puts no line inside its boundary (such as a 325 mm loop hatched with `ANGLE` at scale 100, whose lines lie 698.5 mm apart, or a degenerate two-vertex zero-area loop) is no longer drawn by its boundary, and a pick, window or crossing selection no longer takes it, as in AutoCAD 2021; the hatch remains in the drawing for `SELECT` `ALL`, Quick Select, the Properties palette, `ZOOM` Extents and `ZOOM` Object. A pattern the drawing holds no lines of (or with zero line spacing at offset (0, 0), or a zero dash period) likewise draws nothing; a pattern past OpenCAD2D's 250 000-line limit (AutoCAD's `HPMAXLINES` defaults to 100 000) is filled solid when `FILLMODE` is 1 and draws nothing when `FILLMODE` is 0, as in AutoCAD 2021.
 
 ## 2.4.1 (2026-12-04)

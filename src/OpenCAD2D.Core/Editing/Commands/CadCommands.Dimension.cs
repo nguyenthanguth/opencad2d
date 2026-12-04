@@ -220,6 +220,7 @@ namespace OpenCAD2D
 
             string text = null;
             double? fixedAngle = null;
+            bool rotated = false;
             double? textAngle = null;
 
             while (true)
@@ -230,6 +231,7 @@ namespace OpenCAD2D
                     : new[] { "Mtext", "Text", "Angle", "Horizontal", "Vertical", "Rotated" };
                 string words = text;
                 double? fixedTo = fixedAngle;
+                bool isRotated = rotated;
                 double? turned = textAngle;
                 CadPrompt location = CadPrompt.ForPoint("Specify dimension line location", p2, keywords);
 
@@ -249,7 +251,20 @@ namespace OpenCAD2D
                             CircleOrigins(c, pickedCircle, input.Point, fixedTo, out a, out b);
                         }
 
-                        return LinearMade(c, style, aligned, a, b, input.Point, words, fixedTo, turned, out _, out _);
+                        return LinearMade(
+                            c,
+                            style,
+                            aligned,
+                            a,
+                            b,
+                            input.Point,
+                            words,
+                            fixedTo,
+                            turned,
+                            out _,
+                            out _,
+                            isRotated
+                        );
                     }));
 
                 if (c.Input.Is("Mtext") || c.Input.Is("Text"))
@@ -279,12 +294,14 @@ namespace OpenCAD2D
                 if (c.Input.Is("Horizontal"))
                 {
                     fixedAngle = 0.0;
+                    rotated = false;
                     continue;
                 }
 
                 if (c.Input.Is("Vertical"))
                 {
                     fixedAngle = Math.PI / 2.0;
+                    rotated = false;
                     continue;
                 }
 
@@ -293,6 +310,7 @@ namespace OpenCAD2D
                     // The angle of the line in the UCS, 0 on Enter, as AutoCAD 2021 asks it.
                     yield return CadPrompt.ForAngle("Specify angle of dimension line", null, null, Number(0.0));
                     fixedAngle = c.Input.Kind == CadInputKind.Number ? c.Input.Number : 0.0;
+                    rotated = true;
                     continue;
                 }
 
@@ -312,7 +330,7 @@ namespace OpenCAD2D
 
             CadDimAssociation.Tie(
                 c,
-                MakeLinear(c, style, aligned, p1, p2, c.Input.Point, text, fixedAngle, textAngle),
+                MakeLinear(c, style, aligned, p1, p2, c.Input.Point, text, fixedAngle, textAngle, rotated),
                 tied
             );
         }
@@ -480,7 +498,8 @@ namespace OpenCAD2D
             GeoPoint2 location,
             string text,
             double? fixedAngle,
-            double? textAngle
+            double? textAngle,
+            bool rotated = false
         )
         {
             List<DxfEntity> picture = LinearMade(
@@ -494,7 +513,8 @@ namespace OpenCAD2D
                 fixedAngle,
                 textAngle,
                 out DxfDimension made,
-                out string words
+                out string words,
+                rotated
             );
 
             if (picture == null)
@@ -523,23 +543,46 @@ namespace OpenCAD2D
             double? fixedAngle,
             double? textAngle,
             out DxfDimension made,
-            out string words
+            out string words,
+            bool rotated = false
         )
         {
             // A linear dimension measures along the X or Y axis of the UCS, as AutoCAD's: in a UCS turned 30 degrees it is a
             // rotated dimension of 30 or 120 degrees.
             CadUcs ucs = c.Session.Ucs;
+            double equal = c.Session.Tolerance.EqualPoint;
             double angle = aligned
                 ? Math.Atan2(p2.Y - p1.Y, p2.X - p1.X)
-                : ucs.AngleToWorld(fixedAngle ?? LinearAngle(ucs.ToUcs(p1), ucs.ToUcs(p2), ucs.ToUcs(location)));
+                : Turned(
+                    ucs.AngleToWorld(
+                        fixedAngle ?? LinearAngle(ucs.ToUcs(p1), ucs.ToUcs(p2), ucs.ToUcs(location), equal)
+                    )
+                );
             var along = new GeoVector2(Math.Cos(angle), Math.Sin(angle));
             double measured = Math.Abs((p2 - p1).X * along.X + (p2 - p1).Y * along.Y);
             made = null;
             words = null;
 
-            if (measured <= c.Session.Tolerance.EqualPoint)
+            if (measured <= equal)
             {
-                return null;
+                if (aligned)
+                {
+                    return null;
+                }
+
+                // AutoCAD 2021: DIMLINEAR Rotated perpendicular to p2-p1 turns by +90 degrees (mod 360) and measures the
+                // full span; explicit Horizontal on plumb points or Vertical on level points creates a 0 dimension.
+                if (rotated)
+                {
+                    angle = Turned(angle + Math.PI / 2.0);
+                    along = new GeoVector2(Math.Cos(angle), Math.Sin(angle));
+                    measured = Math.Abs((p2 - p1).X * along.X + (p2 - p1).Y * along.Y);
+                }
+
+                if (measured <= equal)
+                {
+                    measured = 0.0;
+                }
             }
 
             GeoPoint2 q1 = location + along * ((p1 - location).X * along.X + (p1 - location).Y * along.Y);
@@ -551,7 +594,7 @@ namespace OpenCAD2D
             double textHeight = TextHeight(c, style);
             return WithTextAngle(
                 made,
-                Linear(style, Dimscale(c), textHeight, p1, p2, q1, q2, words, turned: textAngle),
+                Linear(style, Dimscale(c), textHeight, p1, p2, q1, q2, words, turned: textAngle, lineAngle: angle),
                 textAngle
             );
         }
@@ -1430,11 +1473,25 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// The angle of a linear dimension AutoCAD takes from where its line is put: level where the point lies above or below
-        /// the two origins, upright where it lies to their left or right, else by which way it lies farther out.
+        /// The angle of a linear dimension AutoCAD takes from where its line is put: level where the origins lie level or the
+        /// point lies above or below them, upright where the origins lie plumb or the point lies to their left or right, else
+        /// by which way it lies farther out.
         /// </summary>
-        private static double LinearAngle(GeoPoint2 p1, GeoPoint2 p2, GeoPoint2 location)
+        private static double LinearAngle(GeoPoint2 p1, GeoPoint2 p2, GeoPoint2 location, double equal = 0.0)
         {
+            double dx = Math.Abs(p2.X - p1.X);
+            double dy = Math.Abs(p2.Y - p1.Y);
+
+            if (dy <= equal && dx > equal)
+            {
+                return 0.0;
+            }
+
+            if (dx <= equal && dy > equal)
+            {
+                return Math.PI / 2.0;
+            }
+
             double outX = Math.Max(Math.Min(p1.X, p2.X) - location.X, location.X - Math.Max(p1.X, p2.X));
             double outY = Math.Max(Math.Min(p1.Y, p2.Y) - location.Y, location.Y - Math.Max(p1.Y, p2.Y));
             return outX > outY ? Math.PI / 2.0 : 0.0;

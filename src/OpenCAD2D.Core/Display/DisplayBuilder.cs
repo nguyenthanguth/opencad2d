@@ -85,7 +85,7 @@ namespace OpenCAD2D
         private readonly int _attmode;
         private readonly double _pdsize;
 
-        // FILLMODE: whether solids, wide polylines and solid or gradient hatches are filled (1) or drawn by their outlines (0).
+        // FILLMODE: whether solids and wide polylines are filled (1) or drawn by their outlines (0), and whether hatches are drawn (1) or hidden (0).
         private readonly bool _fill = true;
 
         // QTEXTMODE: whether texts are shown as their boxes alone (1) or as their letters (0).
@@ -4546,6 +4546,14 @@ namespace OpenCAD2D
                 return;
             }
 
+            if (!_fill)
+            {
+                // When FILLMODE is 0, AutoCAD 2021 draws nothing for any hatch (solid, gradient or patterned) while
+                // keeping its boundary extents for ZOOM Extents and ZOOM Object.
+                AddHiddenRingBounds(list, handle, rings);
+                return;
+            }
+
             if (hatch.IsGradient)
             {
                 // A gradient is filled with the colour halfway along it.
@@ -4576,16 +4584,8 @@ namespace OpenCAD2D
             if (pattern.Kind == HatchPatternKind.Solid)
             {
                 // Past MaxHatchLines (ours; AutoCAD's HPMAXLINES is 100 000), a pattern is drawn as AutoCAD 2021 draws one past
-                // its limit: a solid fill when FILLMODE is 1 and nothing when FILLMODE is 0.
-                if (_fill)
-                {
-                    AddFilled(list, rings, style, handle, layerName);
-                }
-                else
-                {
-                    AddHiddenRingBounds(list, handle, rings);
-                }
-
+                // its limit: a solid fill when FILLMODE is 1 (FILLMODE 0 already returned above with extents only).
+                AddFilled(list, rings, style, handle, layerName);
                 return;
             }
 
