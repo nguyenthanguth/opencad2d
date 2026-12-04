@@ -424,6 +424,65 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(-90, Entity<DxfRotatedDimension>(document, dimensions[2].Handle).DimLinePoint.Y, 9);
         }
 
+        [Theory]
+        [InlineData(200.0, 60.0, 0.0, 100.0)]
+        [InlineData(150.0, 25.0, 90.0, 50.0)]
+        [InlineData(100.0, 25.0, 90.0, 50.0)]
+        [InlineData(0.0, 25.0, 90.0, 50.0)]
+        [InlineData(-50.0, 25.0, 90.0, 50.0)]
+        [InlineData(50.0, 25.0, 0.0, 100.0)]
+        [InlineData(50.0, 80.0, 0.0, 100.0)]
+        [InlineData(150.0, 50.0, 0.0, 100.0)]
+        public void Dim_TwoOriginLinearBranch_FollowsLinearAngleSpanRule(
+            double locX,
+            double locY,
+            double expectedDegrees,
+            double expectedMeasurement
+        )
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Run(session, "DIM", P(0, 0), P(100, 50), P(locX, locY), Enter);
+
+            DxfRotatedDimension made = Assert.Single(All<DxfRotatedDimension>(document.ModelSpace));
+            Assert.Equal(expectedDegrees, made.Rotation * 180.0 / Math.PI, 6);
+            Assert.Equal(expectedMeasurement, made.Measurement, 6);
+        }
+
+        [Fact]
+        public void Dim_PickedLineLinearBranch_FollowsLinearAngleSpanRuleOnCornersAndSides()
+        {
+            // A picked slanting line (0,0)-(100,50) placed past its ends uses MakeLinear/LinearAngle:
+            // corners such as (200,60), (-50,80), (200,-30) and y-edge (150,50) stay horizontal (100 at 0),
+            // sides (150,25) and (-50,25) go vertical (50 at 90), and beside it at (100,25) stays aligned.
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Run(session, "L", P(0, 0), P(100, 50), Enter);
+
+            foreach (
+                (double x, double y, double degrees, double measured) in new[]
+                {
+                    (200.0, 60.0, 0.0, 100.0),
+                    (150.0, 25.0, 90.0, 50.0),
+                    (-50.0, 25.0, 90.0, 50.0),
+                    (-50.0, 80.0, 0.0, 100.0),
+                    (200.0, -30.0, 0.0, 100.0),
+                    (150.0, 50.0, 0.0, 100.0),
+                }
+            )
+            {
+                Run(session, "DIM", P(50, 25), P(x, y), Enter);
+                var made = (DxfRotatedDimension)All<DxfDimension>(document.ModelSpace).Last();
+                Assert.Equal(degrees, made.Rotation * 180.0 / Math.PI, 6);
+                Assert.Equal(measured, made.Measurement, 6);
+            }
+
+            // On the x-edge at (100,25), t = 0.9 is beside the slanting line, so DIM makes an aligned dimension.
+            Run(session, "DIM", P(50, 25), P(100, 25), Enter);
+            var aligned = Assert.IsType<DxfAlignedDimension>(All<DxfDimension>(document.ModelSpace).Last());
+            Assert.Equal(Math.Sqrt(12500.0), aligned.Measurement, 6);
+        }
+
         [Fact]
         public void TheNewCommandsAndTheirAliasesAreAutoCads()
         {

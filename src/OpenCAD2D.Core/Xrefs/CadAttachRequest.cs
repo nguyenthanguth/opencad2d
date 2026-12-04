@@ -59,6 +59,9 @@ namespace OpenCAD2D
                 Drawing = null;
                 PixelWidth = 0;
                 PixelHeight = 0;
+                MillimetresPerPixelX = 0.0;
+                MillimetresPerPixelY = 0.0;
+                ResolutionUnits = DxfUnit.None;
                 BaseWidth = 0.0;
                 BaseHeight = 0.0;
                 HasResolution = false;
@@ -163,6 +166,15 @@ namespace OpenCAD2D
 
         /// <summary>Gets whether the picture read gives its resolution, which sizes it in the drawing's unit.</summary>
         public bool HasResolution { get; private set; }
+
+        /// <summary>Gets the millimetres a pixel is across from the picture's own header; nought where none is given.</summary>
+        internal double MillimetresPerPixelX { get; private set; }
+
+        /// <summary>Gets the millimetres a pixel is up from the picture's own header; nought where none is given.</summary>
+        internal double MillimetresPerPixelY { get; private set; }
+
+        /// <summary>Gets the resolution unit read from the picture's header, for IMAGEDEF group 281.</summary>
+        internal DxfUnit ResolutionUnits { get; private set; }
 
         /// <summary>Gets the unit: of the drawing read for an external reference (Block Unit), of this drawing for an image.</summary>
         public DxfUnits Units { get; private set; }
@@ -298,19 +310,22 @@ namespace OpenCAD2D
                 return;
             }
 
-            if (!CadImageFile.TryRead(_fileName, out int width, out int height, out double mx, out double my))
+            if (!CadImageFile.TryDescribe(_fileName, out CadRaster picture))
             {
                 Error = "Invalid image file.";
                 return;
             }
 
-            PixelWidth = width;
-            PixelHeight = height;
+            PixelWidth = picture.Width;
+            PixelHeight = picture.Height;
+            MillimetresPerPixelX = picture.MillimetresX;
+            MillimetresPerPixelY = picture.MillimetresY;
+            ResolutionUnits = picture.ResolutionUnits;
             HasResolution = ImageBaseSize(
-                width,
-                height,
-                mx,
-                my,
+                picture.Width,
+                picture.Height,
+                picture.MillimetresX,
+                picture.MillimetresY,
                 Document.Database.Insunits,
                 out double baseWidth,
                 out double baseHeight

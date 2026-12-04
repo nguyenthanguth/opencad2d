@@ -325,7 +325,9 @@ mirror crosses the plane's x axis: "ABC" held top left at (30.45, 20.09), landed
 held top right at (169.55, 20.09), its base point at the left of the words less the landing gap. A mirror line at 45
 degrees turns the plane's x axis square to itself, not back, and the words are held by the same side. At 1 the words are
 mirrored with the rest and say they run against the plane's x axis. A multileader of a block is based where a leader from
-the left meets the block, the box from 150 to 180 at (150, 25).
+the left meets the block, the box from 150 to 180 at (150, 25). A plan dimension likewise keeps normal `(0, 0, 1)` under
+either MIRRTEXT, normalises its stored rotation / horizontal direction to `[0, 360°)`, reflects any oblique slant (`DIMEDIT`
+Oblique) so its extension lines and text position mirror as in AutoCAD 2021, and redraws its picture.
 
 ### Selecting first
 
@@ -422,7 +424,13 @@ says `Cannot insert dependent block.` and -BLOCK refuses its name. -INSERT's `?`
 user blocks and unnamed blocks (`User     Unnamed`), as AutoCAD 2021 lists what it can insert. -INSERT writes
 `Units: Millimeters   Conversion:    1.0000` with the conversion in a field of ten and offers `[Basepoint/Scale/X/Y/Z/Rotate/Explode/REpeat]` at the insertion
 point: Explode asks `Explode block [Yes/No] <Yes>:` and the point again, and the block is exploded where it is placed; REpeat
-(typed `RE`, as `R` is Rotate) places the block again and again until Enter; Scale and X offer `<1>`. AUDIT asks `Fix any errors
+(typed `RE`, as `R` is Rotate) places the block again and again until Enter; Scale and X offer `<1>`, and a negative X scale
+factor defaults Z to `|X|` as AutoCAD 2021 does. EXPLODE, BURST and `-INSERT` with Explode of a block reference keep every
+exploded plan dimension's stored rotation / horizontal direction in `[0, 360°)`; when the reference is mirrored they also
+restore each flipped dimension's normal from `(0, 0, -1)` back to `(0, 0, 1)`, reflect any oblique slant, clear group 12
+and redraw a fresh `*D` block so the exploded dimension sits where the inserted one was drawn (an explicit text rotation,
+group 53, is still turned with the insert where AutoCAD keeps it unchanged, and a non-uniformly scaled insert does not write
+group 51). AUDIT asks `Fix any errors
 detected? [Yes/No] <N>:` and reports as AutoCAD 2021's console does: `Auditing Header`, `Auditing Tables`, `Auditing Entities
 Pass 1`, `Pass 1 100     objects audited` (the count of objects rounded up to a hundred, from the presenter's own count),
 `Auditing Entities Pass 2` and its count, `Auditing Blocks`, ` 0       Blocks audited`, `Auditing AcDsRecords`, a line for each
@@ -1379,8 +1387,12 @@ degrees; 0,0 to 10,0.0001 with R 90 gives 10 at 180 degrees at (5, 5) and 0.0001
 with R 90 gives 10 at 180 degrees anywhere; 0,0 to 0,10 with R 0 gives 10 at 90 degrees; unfixed 0,0 to 100,50 gives
 100 at 0 degrees in the corners such as (200, 60) and 50 at 90 degrees beside the span at (150, 25)). QDIM uses the same
 rule with base angle 0 except that it stays level on the X-span edge (flips only strictly outside the X span and
-strictly inside the Y span: (0, 0) to (100, 50) at (100, 25) gives 100 at 0 degrees). Explicit Horizontal and Vertical
-never flip, creating a 0 dimension when the origins have zero projection along them, as in AutoCAD 2021. Two origins typed or picked with no snap that holds on to an object make a dimension nothing follows, and DIMLINEAR says `Non-associative dimension created.` before it asks the line's place (DIMASSOC 2). Words turned by Angle stand centred on the line whatever DIMTAD says, the line broken where their turned box
+strictly inside the Y span: (0, 0) to (100, 50) at (100, 25) gives 100 at 0 degrees) and stores upright dimensions at 270
+degrees in the UCS (normalised to [0, 360) in world space, e.g. 300 degrees in a UCS turned 30 degrees) with the same
+drawn picture, stepping upright Baseline and Staggered rows outward. Explicit Horizontal and Vertical never flip,
+creating a 0 dimension when the origins have zero projection along them, and drop Horizontal/Vertical/Rotated and the
+line break from the prompt (`Specify dimension line location or [Mtext/Text/Angle]:`), while Rotated keeps all six
+options until Horizontal or Vertical is chosen, as in AutoCAD 2021. Two origins typed or picked with no snap that holds on to an object make a dimension nothing follows, and DIMLINEAR says `Non-associative dimension created.` before it asks the line's place (DIMASSOC 2). Words turned by Angle stand centred on the line whatever DIMTAD says, the line broken where their turned box
 and the gap cross it: "100" 5.25 wide and 2.5 high turned 45 breaks it 2.65 each side of the middle. Turned words
 fit between the extension lines by the reach of their box, grown by DIMGAP, along the line (its width over the cosine of
 the turn and its height over the sine: "100" turned 30 needs 7.55, turned 60 6.56, turned 90 3.8), more than the chord the
@@ -2752,7 +2764,10 @@ not write the records again from the file when it opens a drawing of VISRETAIN 0
 `"grid|X" is an invalid layer name.` (-LAYER New). -LAYER Make asks `Enter name for new layer (becomes the current layer) <0>:` and makes the layer where the drawing has none, as a routine's `(command "layer" "m" "T1" "c" "3" "" "")` types it; Color asks `New color [Truecolor/COlorbook] :` (a space before the colon, as AutoCAD 2021 writes it) (a number 1 to 255 or a name from red to white, else `A color number or standard color name is required.` or `Invalid color number.` and the question again), then `Enter name list of layer(s) for color 3 (green) <T1>:`; Ltype asks `Enter loaded linetype name or [?] <Continuous>:`, loads one the presenter's own set has (HIDDEN, CENTER and the rest of OpenCAD2D.lin, whose names AutoCAD users type have AutoCAD's dash lengths: HIDDEN is `6.35, -3.175` in a metric drawing and `0.25, -0.125` in one whose MEASUREMENT is 0) and asks `Enter name list of layer(s) for linetype "HIDDEN" <T1>:`, one no set has being `Linetype "zzz" not found.  Use LINETYPE command to load it.`; Set asks `Enter layer name to make current or <select object>:` and Enter picks an object whose layer it takes; a name that is not valid at Set, Make or Rename (it holds a back quote, `*`, `?` or another character a layer name cannot) is `Invalid layer name.` and the same prompt again, and a valid name the drawing lacks is `Cannot find layer "nosuch".` and the prompt again. A name list (Freeze, Thaw, ON, OFF, LOck, Unlock, Color, Ltype, LWeight, TRansparency, Plot, PStyle and Description; not New, Make, Set or Rename, which take one name as typed) is a list of `wcmatch` patterns in any case, `*`, `?`, `#`, `@`, `.`, `~` and `[...]`, with a back quote before a character that makes it itself: `-LAYER Thaw *` thaws every layer and `Unlock *` unlocks them all, and a layer named `Pl#1.b@[2]~` is ``Pl`#1`.b`@`[2]`~`` in a list, as AutoCAD reads it (typed as it is, `Pl#1.b@[2]~` is a pattern that matches nothing). A name that matches no layer is passed over, and `No matching layer names found.` is said once where none of them matches; the layer a prompt offers, the current one, is taken by its name as it is. Freeze, OFF, LOck and Unlock offer `<select objects>` (`Enter name list of layer(s) to freeze or <select objects>:`): Enter there asks `Select objects:` and takes the layers of the objects selected, each by its name; Thaw and ON do not. OFF of the current layer, by name or by its objects, first asks `Really want layer "0" (the CURRENT layer) off? <N>`, and N or Enter leaves it on. Rename asks `Enter old layer name:` and `Enter new layer name:`, each asked again for a name that is not valid or an old name the drawing lacks, LWeight `Enter lineweight (0.0mm - 2.11mm):` and `Enter name list of layers(s) for lineweight 0.30mm <T1>:`, with the "(s)" as AutoCAD spells it. The list offers all of AutoCAD 2021's words: `?` asks `Enter layer name(s) to list <*>:` and prints the matching layers in alphabetical order with AutoCAD 2021's five columns (`Layer name`, `State`, `Color`, `Linetype`, `Lineweight`) followed by `Current layer: "..."` (or `No matching layer names found.`), while MATerial, rEconcile and Xref say they are not available here (the Layer manager reconciles the layers). -STYLE asks as AutoCAD 2021's console words it: `Enter name of text style or [?] <Standard>:`, `New style.` or `Existing style.` (`Existing style. Full font name = Arial` for a style with a TrueType font), `Specify font name or font filename (for SHX) <txt>:` (the same words for a TrueType default), `Specify height of text or [Annotative] <0.0000>:`, `Specify width factor <1.0000>:`, `Specify obliquing angle <0>:`, the two Yes/No questions for backwards and upside down and, for an SHX font, `Vertical? [Yes/No] <No>:` (Annotative is described below). IMAGEATTACH
 and -IMAGE Attach place a picture of any of AutoCAD 2021's raster types at its size: BMP, DIB, RLE, GIF, JPEG, PCX, PNG,
 TGA and TIFF (see Raster types below). 40 by 30 pixels saved at 3 779 pixels a metre are
-10.584811 by 7.938608 mm, one of no resolution one unit wide. The picture is drawn by its pixels, decoded once off the
+10.584811 by 7.938608 mm, one of no resolution or in a unitless drawing (INSUNITS 0) one unit wide; the IMAGEDEF
+records the file's pixel size in millimetres (groups 11 and 21) and resolution unit (group 281: 5 for inch-based JPEG,
+TIFF and PCX headers, 2 for metric JPEG, TIFF, PNG and BMP/DIB/RLE headers, 0 with `1/width` pixel size when no
+resolution is given), surviving DXF and DWG save and reopen so Properties `Scale` reads `1.0000` after attach. The picture is drawn by its pixels, decoded once off the
 window's thread, clipped by IMAGECLIP (Rectangular, Polygonal, Select polyline, Invert clip), its frame shown by
 IMAGEFRAME 1 or 2 (2 kept as frames shown and not plotted, 70 of 3, as AutoCAD 2021 writes it, the frame left out of a plot; a drawing with no image yet given its RASTERVARIABLES when IMAGEFRAME is first changed, 72 the unit of the drawing, 1 for millimetres), its transparent pixels showing what is under it with TRANSPARENCY ON; one not found is its frame with
 its file's name. A drawing of 100 000 entities shown as a reference is read and drawn in 0.90 s, where opening it alone
@@ -3503,7 +3518,7 @@ with the document for the session, as AutoCAD keeps it; no file holds it. DELCON
 selected objects`) takes every constraint of the objects selected away and prints `n constraint(s) removed`; a constraint's
 dimension goes with it.
 
-**Dimensional constraints.** DCLINEAR (a horizontal or vertical distance, by where the line is drawn), DCHORIZONTAL, DCVERTICAL,
+**Dimensional constraints.** DCLINEAR (a horizontal or vertical distance using unfixed DIMLINEAR's span rule: vertical when the two points are plumb within 1e-6 or the location lies outside or on the X span and strictly inside the Y span, horizontal otherwise — e.g. (0, 0) to (100, 50) gives horizontal 100 at (200, 60) and vertical 50 at (150, 25) and (100, 25)), DCHORIZONTAL, DCVERTICAL,
 DCALIGNED, DCANGULAR (two lines, the angle from the first to the second), DCRADIUS and DCDIAMETER ask `Specify first constraint
 point or [Object] <Object>:` and the rest as AutoCAD does, then the place of the dimension line, then `Enter name or value
 <d1=10>:` (Enter keeps it; `50` makes the value 50, `width=2*d2` names it and gives it an expression). The parameter is named d1,
@@ -3511,7 +3526,7 @@ d2 ... for a distance, ang1, rad1 and dia1; the dimension that shows it carries 
 `*ADSK_CONSTRAINTS` in the dynamic form and on the current layer in the annotational form (CCONSTRAINTFORM 0 and 1, DCFORM), and
 is drawn by the style's variables; a value typed moves the objects at once. DIMCONSTRAINT shows `Current settings:  Constraint
 form = Dynamic` and asks which. DCCONVERT turns associative dimensions (linear, aligned, radius, diameter) into constraints
-(`1 associative dimensions converted`). DCDISPLAY (`Enter an option [Show/Hide]<Show>:`, and hidden `Showall`/`Hideall` at `Select objects:`) shows or hides the dynamic ones of the objects selected (or all dynamic constraints of the working space). The distance to a
+(`1 associative dimensions converted`). DCDISPLAY (`Enter an option [Show/Hide]<Show>:`, and hidden `Showall`/`Hideall` at both `Select objects:` and `Enter an option [Show/Hide]<Show>:`) shows or hides the dynamic ones of the objects selected, or — for `Showall`/`Hideall` — all dynamic constraints of the drawing. The distance to a
 line (Point & line, 2Lines) and the angle of three points are not solved yet.
 
 **Parameters.** `-PARAMETERS` is AutoCAD's: `Enter a parameter option [New/Edit/Rename/Delete/?]:`, with `?` listing
@@ -5567,7 +5582,7 @@ only `Enter an option [Newfrz/Vpvisdflt]:` (refusing layout-only options with `I
 step. Freeze, Thaw and Reset take layer names, with commas and wild cards (`D*,TEXT`), or on Enter the layers of objects
 selected, then the viewports: `[All/Select/Current/Except current] <Current>:`, All being those of the layout shown.
 Reset sets each layer as its New VP Freeze says; Newfrz adds layers frozen in all viewports (a name with a character a layer cannot hold says `Invalid layer name.` and the command goes on with the next);
-Vpvisdflt sets New VP Freeze; `?` lists the layers frozen in a viewport. LAYVPI, through a viewport, freezes the layer of
+Vpvisdflt asks `Enter layer name(s) to change viewport visibility or <specify layers by object selection>:` (as Freeze and Reset also ask `or <specify layers by object selection>:`) and sets New VP Freeze; `?` lists the layers frozen in a viewport. LAYVPI, through a viewport, freezes the layer of
 each object picked in every other viewport, of all layouts or of the current one (Settings), and Undo thaws the last again.
 
 ## See also

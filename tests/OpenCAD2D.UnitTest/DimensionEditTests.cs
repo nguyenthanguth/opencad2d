@@ -169,10 +169,10 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(new[] { 150.0, 400.0 }, staggered.Select(d => Math.Round(d.Measurement, 9)));
             Assert.Equal(new[] { -40.0, -40.0 - spacing }, staggered.Select(d => Math.Round(d.DimLinePoint.Y, 9)));
 
-            // Upright where the line is put to the right of the points.
+            // Upright where the line is put to the right of the points (AutoCAD 2021 writes QDIM upright at 270 degrees).
             Run(session, "QDIM", lines, Enter, P(500, 25));
             Assert.All(All<DxfRotatedDimension>(document.ModelSpace).Skip(8), d =>
-                Assert.Equal(Math.PI / 2.0, d.Rotation, 12)
+                Assert.Equal(3.0 * Math.PI / 2.0, d.Rotation, 12)
             );
             Assert.Single(All<DxfRotatedDimension>(document.ModelSpace).Skip(8));
         }

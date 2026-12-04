@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using GeometryHelper.Dxf;
 
 namespace OpenCAD2D
 {
@@ -145,10 +146,11 @@ namespace OpenCAD2D
             int height = 0;
             double mx = 0.0;
             double my = 0.0;
+            DxfUnit resolutionUnits = DxfUnit.None;
             bool bitonal = false;
             bool read2 =
-                Png(head, ref width, ref height, ref mx, ref my, ref bitonal)
-                || Jpeg(head, ref width, ref height, ref mx, ref my);
+                Png(head, ref width, ref height, ref mx, ref my, ref resolutionUnits, ref bitonal)
+                || Jpeg(head, ref width, ref height, ref mx, ref my, ref resolutionUnits);
 
             if (read2 && width > 0 && height > 0)
             {
@@ -158,6 +160,7 @@ namespace OpenCAD2D
                     Height = height,
                     MillimetresX = mx,
                     MillimetresY = my,
+                    ResolutionUnits = resolutionUnits,
                     IsBitonal = bitonal,
                 };
                 return true;
@@ -167,7 +170,15 @@ namespace OpenCAD2D
             return CadRasterReader.TryRead(head, path, false, out picture) && picture.Width > 0 && picture.Height > 0;
         }
 
-        private static bool Png(byte[] b, ref int width, ref int height, ref double mx, ref double my, ref bool bitonal)
+        private static bool Png(
+            byte[] b,
+            ref int width,
+            ref int height,
+            ref double mx,
+            ref double my,
+            ref DxfUnit resolutionUnits,
+            ref bool bitonal
+        )
         {
             byte[] signature = { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A };
 
@@ -201,13 +212,14 @@ namespace OpenCAD2D
                     break;
                 }
 
-                // pHYs: pixels a unit across and up, the unit a metre where its byte is 1.
+                // pHYs: pixels a unit across and up, the unit a metre where its byte is 1; AutoCAD writes 281 as Centimeter (2).
                 if (type == "pHYs" && length >= 9 && at + 17 <= b.Length && b[at + 16] == 1)
                 {
                     int x = BigEndian(b, at + 8);
                     int y = BigEndian(b, at + 12);
                     mx = x > 0 ? 1000.0 / x : 0.0;
                     my = y > 0 ? 1000.0 / y : 0.0;
+                    resolutionUnits = mx > 0.0 && my > 0.0 ? DxfUnit.Centimeter : DxfUnit.None;
                 }
 
                 // The next chunk, summed as a long: a length near the top of an int must stop the walk, not wrap round.
@@ -224,7 +236,14 @@ namespace OpenCAD2D
             return true;
         }
 
-        private static bool Jpeg(byte[] b, ref int width, ref int height, ref double mx, ref double my)
+        private static bool Jpeg(
+            byte[] b,
+            ref int width,
+            ref int height,
+            ref double mx,
+            ref double my,
+            ref DxfUnit resolutionUnits
+        )
         {
             if (b.Length < 4 || b[0] != 0xFF || b[1] != 0xD8)
             {
@@ -270,6 +289,8 @@ namespace OpenCAD2D
                         : 0.0;
                     mx = per > 0.0 && x > 0 ? per / x : 0.0;
                     my = per > 0.0 && y > 0 ? per / y : 0.0;
+                    resolutionUnits =
+                        mx > 0.0 && my > 0.0 ? (units == 1 ? DxfUnit.Inch : DxfUnit.Centimeter) : DxfUnit.None;
                 }
 
                 // A start of frame, not of the Huffman (C4), arithmetic (CC) tables or JPG (C8): its height, then width.

@@ -597,6 +597,85 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void DcDisplay_AtOptionPrompt_AcceptsShowallAndHideall_ForAllDynamicConstraintsOfDrawing()
+        {
+            CadDocument document = LineOfTen(out CadCommandSession session);
+            string line1 = LineAt(document, 0).Handle;
+            string dim1 = SetOf(document).Dimensional[0].DimensionHandle;
+
+            // A second dynamic constraint in model space (left unselected) and an annotational constraint.
+            Run(session, "LINE", P(0, 10), P(10, 10), Enter);
+            Run(session, "DCHORIZONTAL", P(0, 10), P(10, 10), P(5, 14), Enter);
+            string line2 = LineAt(document, 1).Handle;
+            string dim2 = SetOf(document).Dimensional[1].DimensionHandle;
+
+            Run(session, "LINE", P(0, 20), P(10, 20), Enter, "CCONSTRAINTFORM", "1");
+            Run(session, "DCHORIZONTAL", P(0, 20), P(10, 20), P(5, 24), Enter, "CCONSTRAINTFORM", "0");
+            string annotational = SetOf(document).Dimensional[2].DimensionHandle;
+
+            // A dynamic constraint on Layout1 as well: AutoCAD 2021 toggles all dynamic constraints of the drawing.
+            CadSpace layout = document.Spaces[1];
+            document.CurrentSpace = layout;
+            Run(session, "LINE", P(0, 0), P(10, 0), Enter);
+            Run(session, "DCHORIZONTAL", P(0, 0), P(10, 0), P(5, 3), Enter);
+            string layoutDim = CadConstraints.Open(document, layout).Set.Dimensional[0].DimensionHandle;
+            document.CurrentSpace = document.ModelSpace;
+
+            Assert.True(document.FindEntity(dim1).Visible);
+            Assert.True(document.FindEntity(dim2).Visible);
+            Assert.True(document.FindEntity(annotational).Visible);
+            Assert.True(document.FindEntity(layoutDim).Visible);
+
+            // Selecting only line1 and answering Hideall at [Show/Hide]<Show>: ends the command and hides every dynamic constraint.
+            Run(session, "DCDISPLAY", new[] { line1 }, Enter, "Hideall");
+            Assert.False(session.IsRunning);
+            Assert.False(document.FindEntity(dim1).Visible);
+            Assert.False(document.FindEntity(dim2).Visible);
+            Assert.False(document.FindEntity(layoutDim).Visible);
+            Assert.True(document.FindEntity(annotational).Visible);
+
+            // One undo step restores every space.
+            Assert.True(document.Undo());
+            Assert.True(document.FindEntity(dim1).Visible);
+            Assert.True(document.FindEntity(dim2).Visible);
+            Assert.True(document.FindEntity(layoutDim).Visible);
+
+            // Hide only line1, then select only line2 and answer Showall: shows line1 as well.
+            Run(session, "DCDISPLAY", new[] { line1 }, Enter, "Hide");
+            Assert.False(document.FindEntity(dim1).Visible);
+            Assert.True(document.FindEntity(dim2).Visible);
+
+            Run(session, "DCDISPLAY", new[] { line2 }, Enter, "Showall");
+            Assert.False(session.IsRunning);
+            Assert.True(document.FindEntity(dim1).Visible);
+            Assert.True(document.FindEntity(dim2).Visible);
+            Assert.True(document.FindEntity(layoutDim).Visible);
+
+            // Underscored forms and unambiguous prefixes work at the option prompt too.
+            Run(session, "DCDISPLAY", new[] { line1 }, Enter, "_Hideall");
+            Assert.False(session.IsRunning);
+            Assert.False(document.FindEntity(dim1).Visible);
+            Assert.False(document.FindEntity(dim2).Visible);
+            Assert.False(document.FindEntity(layoutDim).Visible);
+
+            Run(session, "DCDISPLAY", new[] { line1 }, Enter, "_Showall");
+            Assert.False(session.IsRunning);
+            Assert.True(document.FindEntity(dim1).Visible);
+            Assert.True(document.FindEntity(dim2).Visible);
+            Assert.True(document.FindEntity(layoutDim).Visible);
+
+            Run(session, "DCDISPLAY", new[] { line1 }, Enter, "Hidea");
+            Assert.False(session.IsRunning);
+            Assert.False(document.FindEntity(dim1).Visible);
+            Assert.False(document.FindEntity(dim2).Visible);
+
+            Run(session, "DCDISPLAY", new[] { line1 }, Enter, "Showa");
+            Assert.False(session.IsRunning);
+            Assert.True(document.FindEntity(dim1).Visible);
+            Assert.True(document.FindEntity(dim2).Visible);
+        }
+
+        [Fact]
         public void AnIconOfABar_CanBeDeleted_AsOneUndoStep()
         {
             CadDocument document = Blank();
@@ -642,6 +721,100 @@ namespace OpenCAD2D.UnitTest
 
             session = Start(document, "PARAMETERSSTATUS");
             Assert.Contains(session.History, h => h == "PARAMETERSSTATUS = 0 (read only)");
+        }
+
+        [Theory]
+        [InlineData(200.0, 60.0, false, 100.0)]
+        [InlineData(150.0, 25.0, true, 50.0)]
+        [InlineData(100.0, 25.0, true, 50.0)]
+        [InlineData(0.0, 25.0, true, 50.0)]
+        [InlineData(-50.0, 25.0, true, 50.0)]
+        [InlineData(50.0, 25.0, false, 100.0)]
+        [InlineData(50.0, 80.0, false, 100.0)]
+        [InlineData(150.0, 50.0, false, 100.0)]
+        [InlineData(110.0, 200.0, false, 100.0)]
+        public void DcLinear_PicksHorizontalOrVerticalByLinearAngleRule_AsAutoCad(
+            double locX,
+            double locY,
+            bool vertical,
+            double expectedValue
+        )
+        {
+            // AutoCAD 2021 (accoreconsole) DCLINEAR on (0,0)-(100,50) follows DIMLINEAR's span rule:
+            // vertical iff x <= 0 or x >= 100 and 0 < y < 50; horizontal everywhere else including corners.
+            CadDocument document = Blank();
+            Start(document, "LINE", P(0, 0), P(100, 50), Enter, "DCLINEAR", P(0, 0), P(100, 50), P(locX, locY), Enter);
+
+            CadConstraintSet set = SetOf(document);
+            CadDimConstraint dim = Assert.Single(set.Dimensional);
+            Assert.Equal(vertical ? CadDimKind.Vertical : CadDimKind.Horizontal, dim.Kind);
+            Assert.Equal(expectedValue, set.Parameter(dim.Name).Value, 6);
+        }
+
+        [Fact]
+        public void DcLinear_ObjectModeAndPlumbOrLevelLines_FollowAutoCadSpanRule()
+        {
+            // Object mode on (0,0)-(100,50) at corner (200,60), beside (150,25) and x-edge (100,25).
+            foreach (
+                (double x, double y, CadDimKind kind, double value) in new[]
+                {
+                    (200.0, 60.0, CadDimKind.Horizontal, 100.0),
+                    (150.0, 25.0, CadDimKind.Vertical, 50.0),
+                    (100.0, 25.0, CadDimKind.Vertical, 50.0),
+                }
+            )
+            {
+                CadDocument doc = Blank();
+                Start(doc, "LINE", P(0, 0), P(100, 50), Enter, "DCLINEAR", "Object", P(50, 25), P(x, y), Enter);
+                CadConstraintSet set = SetOf(doc);
+                CadDimConstraint dim = Assert.Single(set.Dimensional);
+                Assert.Equal(kind, dim.Kind);
+                Assert.Equal(value, set.Parameter(dim.Name).Value, 6);
+            }
+
+            // Plumb (0,0)-(0,50) placed above at (50,80) -> Vertical 50; level (0,0)-(100,0) placed beside at (150,25) -> Horizontal 100.
+            CadDocument plumb = Blank();
+            Start(plumb, "LINE", P(0, 0), P(0, 50), Enter, "DCLINEAR", P(0, 0), P(0, 50), P(50, 80), Enter);
+            Assert.Equal(CadDimKind.Vertical, Assert.Single(SetOf(plumb).Dimensional).Kind);
+            Assert.Equal(50.0, SetOf(plumb).Parameter("d1").Value, 6);
+
+            CadDocument level = Blank();
+            Start(level, "LINE", P(0, 0), P(100, 0), Enter, "DCLINEAR", P(0, 0), P(100, 0), P(150, 25), Enter);
+            Assert.Equal(CadDimKind.Horizontal, Assert.Single(SetOf(level).Dimensional).Kind);
+            Assert.Equal(100.0, SetOf(level).Parameter("d1").Value, 6);
+
+            // Near-plumb at 1e-6 flips to Vertical 10; 1e-5 keeps Horizontal 1e-5 (measured in AutoCAD 2021).
+            CadDocument nearPlumbFlip = Blank();
+            Start(
+                nearPlumbFlip,
+                "LINE",
+                P(0, 0),
+                P(1E-6, 10),
+                Enter,
+                "DCLINEAR",
+                P(0, 0),
+                P(1E-6, 10),
+                P(5, 20),
+                Enter
+            );
+            Assert.Equal(CadDimKind.Vertical, Assert.Single(SetOf(nearPlumbFlip).Dimensional).Kind);
+            Assert.Equal(10.0, SetOf(nearPlumbFlip).Parameter("d1").Value, 6);
+
+            CadDocument nearPlumbKeep = Blank();
+            Start(
+                nearPlumbKeep,
+                "LINE",
+                P(0, 0),
+                P(1E-5, 10),
+                Enter,
+                "DCLINEAR",
+                P(0, 0),
+                P(1E-5, 10),
+                P(5, 20),
+                Enter
+            );
+            Assert.Equal(CadDimKind.Horizontal, Assert.Single(SetOf(nearPlumbKeep).Dimensional).Kind);
+            Assert.Equal(1E-5, SetOf(nearPlumbKeep).Parameter("d1").Value, 9);
         }
 
         #endregion

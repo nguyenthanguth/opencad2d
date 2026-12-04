@@ -79,9 +79,14 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
   - Wave 3 MERGED fix3/int (r4a autosave of untitled drawings + recovery at start; l1 ARRAYEDIT Key point/Expression,
     DIMREASSOCIATE objects, TEXT, PURGE Regapps; F3INT green: unit 17522, wpf 4257, python 1783 x2). Reviewed MERGE,
     for the next integration: hatch0, l2, dim12 (GH fix3/dim12), arrassoc. Rounds 2 running: u12ad, u12b; spd09 in review.
+  - Wave 3 MERGED fix3/int5: img0 (IMAGEDEF 11/21/281 written as AutoCAD), prm2 (DCDISPLAY Showall at Show/Hide,
+    VPLAYER Vpvisdflt prompt), alias (a removed settings alias gives back the one it replaced), expl (EXPLODE/BURST of a
+    mirrored INSERT holding dimensions; MIRROR of an oblique dimension), fill0 (tests), l4x (DCLINEAR rule, DIMLINEAR
+    prompt after H/V, QDIM 270); F3INT5 green: unit 17735, wpf 4370, mcp 692, python green. Next fix3/int6: bedas, psw
+    (MERGE); arr2 round 2; ghdim (GeometryHelper 53/51) and vpl2 (VPLAYER layout options) running.
   - Wave 3 MERGED fix3/int4: prm1 (DCDISPLAY [Show/Hide]<Show>, VPLAYER on Model), u12c (Properties transparency and
     the style boxes follow the selection), u78f (shell XAML, External References, Properties hidden on the start screen);
-    F3INT4 green: unit 17686, wpf 4365, mcp 692, python green. Next fix3/int5: img0, prm2, alias, expl, fill0; l4x round 2.
+    F3INT4 green: unit 17686, wpf 4365, mcp 692, python green.
   - Wave 3 MERGED fix3/int3: tsf (WPF test hosts load no TSF: taskhostw leak gone, Wpf 15m13s -> ~12-14m), spd09
     (GH 6cd221c7 DWG save without the text copy), u12ad, u12b, u34ae, u34b, u34c, u34d, l3, l4 (DIMLINEAR/QDIM/MCP/Python
     span rule), u56a-d, u78a-e (UI review U1-U8 fixes); F3INT3B green: unit 17681, wpf 4349, mcp 692, python 1789 x2.
@@ -122,8 +127,10 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
   - DIMLINEAR placement rule (l3 review finding 3, .reports/gemini/fix3-l3/REVIEW.md): AutoCAD uses R+90 when the
     dimension line lies outside the two points span along R but inside it across R (40 measured cases), also with no
     H/V/R; ours only flips an exact zero projection. Package l4 next.
-  - Page setup saved as Window with an empty window: ours falls back to Extents in the manager (u56b); AutoCAD on a
-    layout may use Layout: check in accoreconsole. Plot dialog paper list shows a non-standard ISO A3 beside the standard one.
+  - psw leftovers (fix3/psw MERGE): -EXPORT Pdf of a layout saved as an empty Window: AutoCAD prints `Invalid Window
+    Area` and writes nothing, ours forces Layout (CadCommands.Export.cs:284; a real window unmeasured); the Page Setup
+    Manager's listing of such a setup needs a GUI look; the paper list is ours (10 sheets), AutoCAD's DWG To PDF.pc3
+    lists about 94.
   - prm1 (DCDISPLAY [Show/Hide]<Show>, VPLAYER on Model [Newfrz/Vpvisdflt]) reviewed MERGE; leftovers: AutoCAD also
     takes Showall at DCDISPLAY's Show/Hide prompt (ours refuses); VPLAYER Vpvisdflt asks `<select objects>` where AutoCAD
     asks `<specify layers by object selection>`; VPLAYER on a layout lacks Color/Ltype/LWeight/TRansparency/reMoveoverrides.

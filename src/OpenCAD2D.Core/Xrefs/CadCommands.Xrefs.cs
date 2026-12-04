@@ -1878,6 +1878,9 @@ namespace OpenCAD2D
             var v = new GeoVector3(-height * Math.Sin(angle), height * Math.Cos(angle), 0.0);
             string saved = request.SavedPath;
             var pixels = new GeoVector2(request.PixelWidth, request.PixelHeight);
+            double mmX = request.MillimetresPerPixelX;
+            double mmY = request.MillimetresPerPixelY;
+            DxfUnit resolutionUnits = request.ResolutionUnits;
             CadSpace space = c.Space;
             c.Apply(null, s =>
             {
@@ -1892,6 +1895,18 @@ namespace OpenCAD2D
                 else
                 {
                     definition = new DxfRasterImageDef(saved, pixels);
+
+                    if (resolutionUnits != DxfUnit.None && mmX > 0.0 && mmY > 0.0)
+                    {
+                        definition.ResolutionMMPerPixel = new GeoVector2(mmX, mmY);
+                        definition.ResolutionUnits = resolutionUnits;
+                    }
+                    else if (pixels.X > 0.0)
+                    {
+                        double perPixel = 1.0 / pixels.X;
+                        definition.ResolutionMMPerPixel = new GeoVector2(perPixel, perPixel);
+                    }
+
                     dictionary.SetAt(name, definition);
                 }
 

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
+using GeometryHelper.Dxf;
 
 namespace OpenCAD2D
 {
@@ -131,12 +132,15 @@ namespace OpenCAD2D
                 unit == 2 ? 25.4
                 : unit == 3 ? 10.0
                 : 0.0;
+            double mx = perUnit > 0.0 && xres.Length > 0 && xres[0] > 0.0 ? perUnit / xres[0] : 0.0;
+            double my = perUnit > 0.0 && yres.Length > 0 && yres[0] > 0.0 ? perUnit / yres[0] : 0.0;
             raster = new CadRaster
             {
                 Width = width,
                 Height = height,
-                MillimetresX = perUnit > 0.0 && xres.Length > 0 && xres[0] > 0.0 ? perUnit / xres[0] : 0.0,
-                MillimetresY = perUnit > 0.0 && yres.Length > 0 && yres[0] > 0.0 ? perUnit / yres[0] : 0.0,
+                MillimetresX = mx,
+                MillimetresY = my,
+                ResolutionUnits = mx > 0.0 && my > 0.0 ? (unit == 2 ? DxfUnit.Inch : DxfUnit.Centimeter) : DxfUnit.None,
                 IsBitonal = samples == 1 && bits == 1,
             };
 
