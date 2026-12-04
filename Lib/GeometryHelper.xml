@@ -67740,18 +67740,34 @@
         </member>
         <member name="T:GeometryHelper.Dxf.DxfViewportTableRecord">
             <summary>
-            A tiled viewport of model space, as AutoCAD's <c>ViewportTableRecord</c>, read from its VPORT record: the snap and the
-            grid AutoCAD keeps there for the drawing, SNAPMODE, GRIDMODE, SNAPUNIT, GRIDUNIT, SNAPBASE, SNAPANG, SNAPSTYL,
-            SNAPISOPAIR, GRIDDISPLAY and GRIDMAJOR of the <c>*Active</c> viewport.
+            A tiled viewport of model space, as AutoCAD's <c>ViewportTableRecord</c>, read from its VPORT record: the UCS icon,
+            snap and grid AutoCAD keeps there for the drawing, UCSICON, SNAPMODE, GRIDMODE, SNAPUNIT, GRIDUNIT, SNAPBASE,
+            SNAPANG, SNAPSTYL, SNAPISOPAIR, GRIDDISPLAY and GRIDMAJOR of the <c>*Active</c> viewport.
             </summary>
             <remarks>
-            AutoCAD 2021 opened a drawing whose <c>*Active</c> has the groups 75 and 76 of 1, 14 and 24 of 2.5 and 5, 15 and 25 of 10
-            and 20, 13 and 23 of 1 and 2, 50 of 15, 60 of 5 and 61 of 7 with SNAPMODE 1, GRIDMODE 1, SNAPUNIT (2.5, 5), GRIDUNIT
-            (10, 20), SNAPBASE (1, 2), SNAPANG 15 degrees, GRIDDISPLAY 5 and GRIDMAJOR 7; one with none of 60 and 61 with
-            GRIDDISPLAY 3 and GRIDMAJOR 5, which these properties give too. A setter writes its groups in place, every other group
-            kept, so that the drawing saved keeps the value, as AutoCAD saves it; a setter given the value its getter gives changes
-            nothing.
+            AutoCAD 2021 opened a drawing whose <c>*Active</c> has the groups 74 of 0 to 3 (bit 1 on, bit 2 at origin), 75 and 76
+            of 1, 14 and 24 of 2.5 and 5, 15 and 25 of 10 and 20, 13 and 23 of 1 and 2, 50 of 15, 60 of 5 and 61 of 7 with
+            UCSICON matching 74, SNAPMODE 1, GRIDMODE 1, SNAPUNIT (2.5, 5), GRIDUNIT (10, 20), SNAPBASE (1, 2), SNAPANG 15
+            degrees, GRIDDISPLAY 5 and GRIDMAJOR 7; one with no group 74 with UCSICON 1 (on, not at origin) and one with none of
+            60 and 61 with GRIDDISPLAY 3 and GRIDMAJOR 5, which these properties give too. A setter writes its groups in place,
+            every other group kept, so that the drawing saved keeps the value, as AutoCAD saves it; a setter given the value its
+            getter gives changes nothing.
             </remarks>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfViewportTableRecord.IconEnabled">
+            <summary>
+            Gets or sets whether the UCS icon is shown (bit 1 of group 74), as AutoCAD's <c>IconEnabled</c> and bit 1 of
+            UCSICON; on where the record gives no group 74, as AutoCAD 2021 reads such a drawing.
+            </summary>
+            <exception cref="T:System.InvalidOperationException">Thrown when the viewport is erased.</exception>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfViewportTableRecord.IconAtOrigin">
+            <summary>
+            Gets or sets whether the UCS icon is drawn at the UCS origin where in view (bit 2 of group 74), as AutoCAD's
+            <c>IconAtOrigin</c> and bit 2 of UCSICON; off where the record gives no group 74, as AutoCAD 2021 reads such a
+            drawing.
+            </summary>
+            <exception cref="T:System.InvalidOperationException">Thrown when the viewport is erased.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfViewportTableRecord.SnapEnabled">
             <summary>Gets or sets whether the snap is on (group 75 of 1), as AutoCAD's <c>SnapEnabled</c> and SNAPMODE; off where the record gives none.</summary>
