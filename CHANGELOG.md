@@ -14,6 +14,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 - **FIXED.** PURGE dialog's Find Non-Purgeable Items now lists non-purgeable registered applications (`Registered Applications`) with the reasons they cannot be purged (`Registered application ACAD cannot be purged: AutoCAD keeps it in every drawing.`, external-reference origin, entity/attribute XDATA counts in model space and layouts, layer XDATA, block XDATA, or `It is referenced by another named object.`) and supports `Select Objects` for entities in the current space carrying that application's XDATA.
 
+- **FIXED.** A hatch whose pattern puts no line inside its boundary (such as a 325 mm loop hatched with `ANGLE` at scale 100, whose lines lie 698.5 mm apart, or a degenerate two-vertex zero-area loop) is no longer drawn by its boundary, and a pick, window or crossing selection no longer takes it, as in AutoCAD 2021; the hatch remains in the drawing for `SELECT` `ALL`, Quick Select, the Properties palette, `ZOOM` Extents and `ZOOM` Object. A pattern the drawing holds no lines of (or with zero line spacing at offset (0, 0), or a zero dash period) likewise draws nothing; a pattern past OpenCAD2D's 250 000-line limit (AutoCAD's `HPMAXLINES` defaults to 100 000) is filled solid when `FILLMODE` is 1 and draws nothing when `FILLMODE` is 0, as in AutoCAD 2021.
+
 ## 2.4.1 (2026-12-04)
 
 - **FIXED.** The Insertion (`INS`) object snap now still finds the base point of a clipped block reference (`XCLIP`) when the aperture is on its clip boundary with `XCLIPFRAME` set to `0`, matching AutoCAD 2021; all other object snap modes (`END`, `MID`, `NEA`, `INT`, `GCE`, `PER`, and the rest) continue to ignore the hidden frame.
