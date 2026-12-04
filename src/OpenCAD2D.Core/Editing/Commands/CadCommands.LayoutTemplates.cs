@@ -267,14 +267,20 @@ namespace OpenCAD2D
         private static void CopySheet(DxfDatabase source, DxfDatabase target, DxfLayout from, DxfLayout layout)
         {
             layout.CopyFrom(from);
-            bool sheet = from.BlockTableRecord.OfType<DxfViewport>().Any(v => v.Number == 1);
+            DxfViewport sheet = from
+                .BlockTableRecord.OfType<DxfViewport>()
+                .FirstOrDefault(v => !v.IsErased && v.Number == 1);
 
-            if (sheet)
+            if (sheet != null)
             {
-                layout.Initialize();
+                DxfViewport copy = layout.Initialize();
+                copy.UcsIconVisible = sheet.UcsIconVisible;
+                copy.UcsIconAtOrigin = sheet.UcsIconAtOrigin;
             }
 
-            var entities = from.BlockTableRecord.Where(e => !(sheet && e is DxfViewport v && v.Number == 1)).ToList();
+            var entities = from
+                .BlockTableRecord.Where(e => !(sheet != null && e is DxfViewport v && v.Number == 1))
+                .ToList();
 
             if (entities.Count > 0)
             {

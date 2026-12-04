@@ -147,6 +147,8 @@ namespace OpenCAD2D.Wpf.UnitTest
             };
             layout.BlockTableRecord.AppendEntity(frame);
             frame.On = true;
+            frame.UcsIconVisible = true;
+            frame.UcsIconAtOrigin = true;
             viewport = frame.Handle;
             return db;
         }

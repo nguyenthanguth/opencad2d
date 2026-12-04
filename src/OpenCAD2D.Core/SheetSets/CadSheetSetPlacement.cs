@@ -564,6 +564,7 @@ namespace OpenCAD2D.SheetSets
             viewport.ViewCenter = view;
             viewport.ViewHeight = plan.Box.Height * prepared.Factor;
             viewport.On = true;
+            s.Document.Ucs.CopyModelIconTo(viewport);
 
             // The named view of the layout the sheet view points at: the frame of the viewport, a number added to the name where the
             // drawing has the name.

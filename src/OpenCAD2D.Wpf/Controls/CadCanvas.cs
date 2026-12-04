@@ -6207,7 +6207,15 @@ namespace OpenCAD2D.Wpf
             CadDocument document = Document;
             CadView view = WorkView;
 
-            if (document == null || WorkSpace == null || view == null || !document.Ucs.IconOnOf(WorkSpace))
+            DxfViewport through = Through;
+
+            if (
+                document == null
+                || Space == null
+                || WorkSpace == null
+                || view == null
+                || !document.Ucs.IconOnOf(Space, through)
+            )
             {
                 return false;
             }
@@ -6230,7 +6238,7 @@ namespace OpenCAD2D.Wpf
             // In the Block Editor the icon stands at the block's base point, as AutoCAD's.
             CadBlockEditor editor = WorkSpace.IsBlockEditor ? document.BlockEditor : null;
 
-            if (document.Ucs.IconAtOriginOf(WorkSpace) || editor != null)
+            if (document.Ucs.IconAtOriginOf(Space, through) || editor != null)
             {
                 GeoPoint2 at =
                     editor != null
