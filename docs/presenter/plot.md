@@ -45,6 +45,9 @@ the same with it on or off.
 
 A sheet the layout names is the standard one of its name and margins, else one made of the layout's size and margins,
 so a layout of `LAYOUT New`, A3 with margins of 7.5 at the sides and 20 above and below, plots on the sheet its tab shows.
+In the Plot dialog and Page Setup Override, a layout's sheet whose name and size match a listed sheet of the plotter (such as
+AutoCAD's `DWG To PDF.pc3` `ISO A3 (420.00 x 297.00 MM)` with 5 and 17 mm margins, or a metric layout's 7.5 and 20 mm margins)
+replaces that entry in place rather than adding a duplicate label beside it, keeping the layout's margins.
 The page setups of the drawing's ACAD_PLOTSETTINGS are listed by
 [`PageSetupNames`](xref:OpenCAD2D.CadPlotSettings) and read by
 [`ReadPageSetup`](xref:OpenCAD2D.CadPlotSettings); keeping them is under
@@ -71,6 +74,7 @@ CadPlotPage page = CadPlotPage.Compute(document, document.ModelSpace, settings, 
 | Upside down | the sheet turned half round about its middle after the plot is laid: (120, 60) at (397.5, 281) |
 | Not centred | the area's lower left corner at the printable corner plus the offset: (3, 4) puts (120, 60) at (8, 9) |
 | Layout | a layout's sheet, its origin at the printable corner plus the offset, at 1:1 unless fitted: the paper (-7.5, -20) to (412.5, 277) of an A3 layout lies on the whole sheet |
+| Window | the window given; an empty one (0, 0) to (0, 0) gives an empty page, which plots nothing, as AutoCAD's -PLOT answers it with `Invalid Window` |
 | Limits | LIMMIN to LIMMAX in model space, a layout's own limits in a layout |
 | Display | what the view shows, the extents where no view is given; -PLOT of a space other than the one shown plots that space's own last view, as AutoCAD does (Model from Layout1 plots the Model tab's view, Layout1 from Model the layout's), or its extents where the window has not shown it |
 | View | the window of a named view of the space's kind (`CadPlotSettings.ViewName`): a view 2 000 wide and 1 000 high about (3 000, 2 000) plots (2 000, 1 500) to (4 000, 2 500), at 0.205 on A3 fitted; a view the drawing lacks plots the extents; a twist is not applied |
@@ -269,7 +273,7 @@ area offers Layout in place of Limits, and the last prompts are Scale lineweight
 paperspace objects; the last two, like the shade plot, change nothing in a 2D plot. View is always offered, as AutoCAD's
 console offers it, and asks `Enter view name <>:` (the view the page setup names stands in the brackets): a name the drawing has not, or none, says `<x> not found.` or `No view specified.  You must enter a view name.` and asks again; letters of either case find a view. A layout, paper size, plot style table or page setup that is not there says `<x> not found.` (a device that is not there says which devices the presenter plots with), a scale that is not a ratio `<x> not a valid scale.` and an offset that is not a pair `<x> not a valid offset.`, each with the question again, as AutoCAD 2021 words them; `?` at the layout, device, paper size and plot style table questions lists them under `Layout(s) in drawing:`, `Available plot devices.`, `Available media sizes.` and `Available plot style tables.`. The plot area Layout offers no Center for the offset (`Enter plot offset (x,y) <0.00,0.00>:`, and Center typed is `<Center> not a valid offset.`). The file is written by the window, which holds the PDF writer.
 
--PAGESETUP, which AutoCAD 2021 has as well, asks the same questions from the output device to the last of the page's (the shade plot setting in Model, Hide paperspace objects in a layout), in detail, for the current layout (the Model tab or the layout shown, even with a viewport worked through), and keeps the answers in it, as one undo step, as the Page Setup Manager would: no layout, file, saving or proceeding is asked, and nothing is plotted.
+-PAGESETUP, which AutoCAD 2021 has as well, asks the same questions from the output device to the last of the page's (the shade plot setting in Model, Hide paperspace objects in a layout), in detail, for the current layout (the Model tab or the layout shown, even with a viewport worked through), and keeps the answers in it, as one undo step, as the Page Setup Manager would: no layout, file, saving or proceeding is asked, and nothing is plotted. Both -PAGESETUP and detailed -PLOT keep `<Window>` as the default when a space is saved as Window with an empty `(0, 0)` to `(0, 0)` window and cancel without saving or plotting if `(0, 0)` and `(0, 0)` are given; -PLOT refuses to plot any empty or zero-area window (including from a saved layout or named page setup in Model or a layout) with `Invalid Window` and plots nothing, matching AutoCAD 2021.
 
 ## Printing on a printer of Windows
 
@@ -358,7 +362,7 @@ drawing's full path, with a tick, the Name and the Location (Model or Layout) of
 copies those left ticked. In the Page Setup dialog OK stays enabled even on an empty drawing, Preview… is kept, and the
 plot-only controls (Apply to Layout, Plot to file, Number of copies, Plot in background, Plot stamp on and Save changes
 to layout) are hidden; opened from the manager, Window&lt; and Add… are greyed, and Window is omitted from What to plot
-when no window is saved: a page setup saved as Window with no window shows Extents, which Modify and OK then save.
+when no window is saved: a page setup saved as Window with no valid window shows Extents in Model and Layout in a layout, which Modify and OK then save.
 
 Right-click on a page setup gives Set Current, Rename and Delete. Rename turns its name into a box to type in (Enter or a click
 away takes it, Escape leaves it) and Delete takes the page setup out; each is one undo step named PAGESETUP. The layout's own

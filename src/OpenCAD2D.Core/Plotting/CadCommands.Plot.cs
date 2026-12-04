@@ -369,9 +369,16 @@ namespace OpenCAD2D
 
             if (detailed)
             {
-                foreach (CadPrompt prompt in PlotDetails(c, space, settings, sheets))
+                bool cancelled = false;
+
+                foreach (CadPrompt prompt in PlotDetails(c, space, settings, sheets, () => cancelled = true))
                 {
                     yield return prompt;
+                }
+
+                if (cancelled)
+                {
+                    yield break;
                 }
             }
 
@@ -431,6 +438,12 @@ namespace OpenCAD2D
 
             if (!proceed)
             {
+                yield break;
+            }
+
+            if (settings.Area == CadPlotArea.Window && !settings.HasValidWindow)
+            {
+                c.Write("Invalid Window");
                 yield break;
             }
 
@@ -514,7 +527,8 @@ namespace OpenCAD2D
             CadCommandContext c,
             CadSpace space,
             CadPlotSettings settings,
-            IReadOnlyList<CadPaper> sheets
+            IReadOnlyList<CadPaper> sheets,
+            Action cancel
         )
         {
             foreach (CadPrompt prompt in PlotPaperSize(c, settings, sheets))
@@ -607,6 +621,14 @@ namespace OpenCAD2D
                 second = c.Input.IsPoint
                     ? (through ? OnPaper(c.Document, c.Input, givenPicked, first) : c.Input.Point)
                     : second;
+
+                if (first.X == 0.0 && first.Y == 0.0 && second.X == 0.0 && second.Y == 0.0)
+                {
+                    // AutoCAD 2021 cancels -PAGESETUP and detailed -PLOT right after (0,0)-(0,0) without saving or plotting.
+                    cancel();
+                    yield break;
+                }
+
                 settings.Window = new DisplayBox(
                     Math.Min(first.X, second.X),
                     Math.Min(first.Y, second.Y),
