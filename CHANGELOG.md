@@ -4,7 +4,7 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
-- **FIXED.** Picking a layer state whose name contains a space (such as `"Floor Plan"`) in Home › Layers › Layer State now restores the state in one undo step and finishes `-LAYER` cleanly instead of splitting the name at the space and leaving `-LAYER` running; `-LAYER` `stAte`'s `Save`, `Restore`, `Edit`, `Name`, `Delete` and `EXport` state-name prompts now accept spaces, matching AutoCAD 2021.
+- **FIXED.** Picking a layer state whose name contains a space (such as `"Floor Plan"`) in Home › Layers ▾ › Layer State now feeds the name whole so it restores the state in one undo step and finishes `-LAYER` cleanly instead of splitting the name at the space and leaving `-LAYER` running.
 
 - **FIXED.** `PDFATTACH` and `-PDFATTACH` are now refused inside the Block Editor (`BEDIT`) with `Not allowed in the Block Editor.`, matching `XATTACH` and `IMAGEATTACH`.
 

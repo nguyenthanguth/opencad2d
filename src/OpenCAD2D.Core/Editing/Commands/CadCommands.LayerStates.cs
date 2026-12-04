@@ -281,7 +281,7 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Save"))
                 {
-                    yield return CadPrompt.ForString("Enter new layer state name").AllowingSpaces();
+                    yield return CadPrompt.ForString("Enter new layer state name");
                     string name = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : string.Empty;
 
                     if (!CadLayerStates.IsName(name))
@@ -398,7 +398,7 @@ namespace OpenCAD2D
 
                         break;
                     case "Name":
-                        yield return CadPrompt.ForString("Enter new layer state name").AllowingSpaces();
+                        yield return CadPrompt.ForString("Enter new layer state name");
                         string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : string.Empty;
                         string taken = CadLayerStates.NameOf(c.Database, typed);
 
@@ -464,7 +464,7 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForKeywordOrText(message, new[] { "?" }, null).AllowingSpaces();
+                yield return CadPrompt.ForKeywordOrText(message, new[] { "?" }, null);
 
                 if (c.Input.Is("?"))
                 {

@@ -149,52 +149,47 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void LayerStateNamesWithSpaces_AreTakenWholeBySaveRestoreEditRenameAndDelete()
+        public void LayerStateRestoreInAScript_EndsAtASpace_SplittingFloorPlanIntoTwoUnknownNames()
         {
             CadDocument document = Abc();
-            CadCommandSession session = Session(document);
-            Assert.True(session.FeedLine("-LAYER stAte Save"));
-            Assert.True(session.Prompt.TakesSpaces);
-            Assert.True(session.FeedLine("Floor Plan"));
-            session.Enter();
-            session.Enter();
-            session.Enter();
-            Assert.False(session.IsRunning);
-            Assert.Equal(new[] { "Floor Plan" }, document.Database.LayerStateManager.GetLayerStateNames(false, false));
-
+            Run(Session(document), "-LAYER", "stAte", "Save", "Floor Plan", Enter, Enter, Enter);
             Assert.True(CadLayerEditor.SetLocked(document, "A", true).Succeeded);
-            Assert.True(session.FeedLine("-LAYER stAte Restore"));
-            Assert.True(session.Prompt.TakesSpaces);
-            Assert.True(session.FeedLine("Floor Plan"));
+
+            string file = Path.Combine(Path.GetTempPath(), "gh-las-space-" + Guid.NewGuid().ToString("N") + ".scr");
+            File.WriteAllText(file, "-LAYER A R Floor Plan\n");
+
+            try
+            {
+                CadCommandSession session = Session(document);
+                Run(session, "SCRIPT", file);
+
+                Assert.Equal(2, session.History.Count(line => line == "Unknown layer state name."));
+                Assert.True(document.Database.LayerTable["A"].IsLocked);
+                Assert.True(session.IsRunning);
+                Assert.False(session.Prompt.TakesSpaces);
+            }
+            finally
+            {
+                File.Delete(file);
+            }
+        }
+
+        [Fact]
+        public void LayerStateRestoreFedWhole_RestoresAStateWithSpacesInItsNameAsOneUndoStep()
+        {
+            CadDocument document = Abc();
+            Run(Session(document), "-LAYER", "stAte", "Save", "Floor Plan", Enter, Enter, Enter);
+            Assert.True(CadLayerEditor.SetLocked(document, "A", true).Succeeded);
+
+            CadCommandSession session = Run(Session(document), "-LAYER", "stAte", "Restore");
+            Assert.True(session.Feed("Floor Plan"));
             session.Enter();
             session.Enter();
+
             Assert.False(session.IsRunning);
             Assert.False(document.Database.LayerTable["A"].IsLocked);
-
             Assert.True(document.Undo());
             Assert.True(document.Database.LayerTable["A"].IsLocked);
-
-            Assert.True(session.FeedLine("-LAYER stAte Edit"));
-            Assert.True(session.Prompt.TakesSpaces);
-            Assert.True(session.FeedLine("Floor Plan"));
-            Assert.True(session.FeedLine("Lock"));
-            session.Enter();
-            Assert.StartsWith("91=2043 ", Groups(State(document, "Floor Plan")));
-
-            Assert.True(session.FeedLine("Name"));
-            Assert.True(session.Prompt.TakesSpaces);
-            Assert.True(session.FeedLine("Floor Plan"));
-            Assert.True(session.Prompt.TakesSpaces);
-            Assert.True(session.FeedLine("Second Plan"));
-            Assert.Equal(new[] { "Second Plan" }, document.Database.LayerStateManager.GetLayerStateNames(false, false));
-
-            Assert.True(session.FeedLine("Delete"));
-            Assert.True(session.Prompt.TakesSpaces);
-            Assert.True(session.FeedLine("Second Plan"));
-            session.Enter();
-            session.Enter();
-            Assert.False(session.IsRunning);
-            Assert.Empty(document.Database.LayerStateManager.GetLayerStateNames(false, false));
         }
 
         [Fact]
