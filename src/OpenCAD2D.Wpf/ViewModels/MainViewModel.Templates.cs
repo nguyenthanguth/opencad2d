@@ -96,11 +96,33 @@ namespace OpenCAD2D.Wpf
         /// <returns>The document; null where the template could not be read.</returns>
         public CadDocument NewDrawingFrom(string template)
         {
-            DxfDatabase database;
+            CadDocument document = ReadUntitledDocument(template, NextDrawingName, out Exception failure);
 
+            if (document == null)
+            {
+                Say("Cannot read the template " + template + ": " + failure.Message);
+                return null;
+            }
+
+            OpenDocument(document, document.FileName);
+            Say("Started from the template " + Path.GetFileName(template) + ".");
+            return document;
+        }
+
+        /// <summary>
+        /// Reads a drawing or template file into an untitled <see cref="CadDocument"/> (no file of its own), giving it the
+        /// default annotation scale list where absent; returns null with <paramref name="failure"/> set when reading fails.
+        /// </summary>
+        private static CadDocument ReadUntitledDocument(string path, Func<string> name, out Exception failure)
+        {
             try
             {
-                database = CadDrawingFile.Open(Path.GetFullPath(template));
+                DxfDatabase database = CadDrawingFile.Open(Path.GetFullPath(path));
+
+                // A file with no list of scales gives the drawing the default list, as AutoCAD 2021 reads it.
+                CadAnnotationScale.EnsureList(database);
+                failure = null;
+                return CadDocument.From(database, name());
             }
             catch (Exception ex)
                 when (ex is IOException
@@ -108,20 +130,12 @@ namespace OpenCAD2D.Wpf
                     || ex is ArgumentException
                     || ex is NotSupportedException
                     || ex is FormatException
+                    || ex is InvalidDataException
                 )
             {
-                Say("Cannot read the template " + template + ": " + ex.Message);
+                failure = ex;
                 return null;
             }
-
-            // A template with no list of scales gives the drawing the default list, as AutoCAD 2021 reads it.
-            CadAnnotationScale.EnsureList(database);
-
-            string name = NextDrawingName();
-            CadDocument document = CadDocument.From(database, name);
-            OpenDocument(document, name);
-            Say("Started from the template " + Path.GetFileName(template) + ".");
-            return document;
         }
 
         /// <summary>

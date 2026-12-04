@@ -34,31 +34,84 @@ namespace OpenCAD2D.Wpf
         public static void Show(Window owner, DrawingRecoveryViewModel model) => Open(owner, model, w => w.Show());
 
         private static DrawingRecoveryWindow _open;
+        private static Window _pendingOwner;
+        private static DrawingRecoveryViewModel _pendingModel;
+        private static Action<DrawingRecoveryWindow> _pendingShow;
 
         /// <summary>The palette of <see cref="Show"/>, with the showing of a new window left to <paramref name="show"/>.</summary>
         /// <param name="owner">The window it is shown over; null for none.</param>
         /// <param name="model">The view model.</param>
         /// <param name="show">Shows a window made here; not called for the palette open already.</param>
-        /// <returns>The palette that holds the model.</returns>
+        /// <returns>The palette that holds the model, or null when deferred until an unshown owner finishes rendering.</returns>
         internal static DrawingRecoveryWindow Open(
             Window owner,
             DrawingRecoveryViewModel model,
             Action<DrawingRecoveryWindow> show
         )
         {
+            if (model == null)
+            {
+                throw new ArgumentNullException(nameof(model));
+            }
+
             if (_open != null)
             {
-                _open.Model = model ?? throw new ArgumentNullException(nameof(model));
+                _open.Model = model;
                 _open.DataContext = model;
                 _open.Activate();
                 return _open;
             }
 
+            // When start-up recovery triggers before the main window is shown, wait until ContentRendered so Owner is valid.
+            if (owner != null && !owner.IsVisible)
+            {
+                if (_pendingOwner != owner)
+                {
+                    ClearPending();
+                    _pendingOwner = owner;
+                    owner.ContentRendered += OnPendingOwnerRendered;
+                    owner.Closed += OnPendingOwnerClosed;
+                }
+
+                _pendingModel = model;
+                _pendingShow = show;
+                return null;
+            }
+
+            ClearPending();
             var window = new DrawingRecoveryWindow(model) { Owner = owner };
             _open = window;
             window.Closed += (s, e) => _open = null;
             show(window);
             return window;
+        }
+
+        private static void OnPendingOwnerRendered(object sender, EventArgs e)
+        {
+            Window owner = _pendingOwner;
+            DrawingRecoveryViewModel model = _pendingModel;
+            Action<DrawingRecoveryWindow> show = _pendingShow;
+            ClearPending();
+
+            if (owner != null && owner.IsVisible && model != null && show != null)
+            {
+                Open(owner, model, show);
+            }
+        }
+
+        private static void OnPendingOwnerClosed(object sender, EventArgs e) => ClearPending();
+
+        private static void ClearPending()
+        {
+            if (_pendingOwner != null)
+            {
+                _pendingOwner.ContentRendered -= OnPendingOwnerRendered;
+                _pendingOwner.Closed -= OnPendingOwnerClosed;
+                _pendingOwner = null;
+            }
+
+            _pendingModel = null;
+            _pendingShow = null;
         }
 
         private void OnHeaderDown(object sender, MouseButtonEventArgs e)

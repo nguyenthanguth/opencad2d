@@ -220,6 +220,7 @@ namespace OpenCAD2D.Wpf
             }
 
             SaveCommandUse();
+            CloseAutosaveSessionMarker();
             return true;
         }
 
@@ -410,6 +411,10 @@ namespace OpenCAD2D.Wpf
             if (document.HasFile)
             {
                 DeleteAutosaveCopies(document.FileName);
+            }
+            else
+            {
+                DeleteUntitledAutosaveCopies(document);
             }
         }
 

@@ -71,6 +71,43 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
   - Wave 3, after a design or a decision: U-C workspace shell and U-D dialogs (design first: UI-04, 05, 07, 08, 09, 10,
     12, 14); R4A autosave of untitled drawings; ARRAYASSOCIATIVITY; DWG save memory (SPD-09, GeometryHelper); installer
     (R12); MATCHPROP and BREAK after a GUI check of AutoCAD (CMD-12, 19); optional R6-R13 leftovers, PY-1, tests (SPD-12).
+  - Wave 3 STARTED 2026-12-04 (the maintainer: decide everything left myself and finish it): fix3/r4a (R4A autosave of
+    untitled drawings + recovery at start, Gemini other1) and fix3/l1 (ARRAYEDIT Key point/Expression, DIMREASSOCIATE
+    objects, TEXT height wording + last justification, PURGE dialog Regapps reasons, Gemini G4) RUNNING; fix3/l2
+    (C-A ClipPolygon/HATCH draW one routine, C-B leftovers, U-B palette, LISP -3 XDATA; Gemini 1997flowersshopp) RUNNING; next fix3/spd09 (GeometryHelper DWG
+    save without the text copy), ARRAYASSOCIATIVITY, U-C/U-D after a design, the UI review U1-U10, H4.
+  - Wave 3 MERGED fix3/int (r4a autosave of untitled drawings + recovery at start; l1 ARRAYEDIT Key point/Expression,
+    DIMREASSOCIATE objects, TEXT, PURGE Regapps; F3INT green: unit 17522, wpf 4257, python 1783 x2). Reviewed MERGE,
+    for the next integration: hatch0, l2, dim12 (GH fix3/dim12), arrassoc. Rounds 2 running: u12ad, u12b; spd09 in review.
+  - Wave 3 leftovers (l1 review 2): ARRAYPOLAR elevation prompt shows `[Expresson]` like ARRAYRECT but AutoCAD was not
+    measured there; DIMLINEAR `R 90` on two level points refuses ("The dimension measures nothing.") while AutoCAD
+    makes a 10-long dimension at 180 degrees. hatch0 review 2: a SOLID hatch at FILLMODE 0 draws nothing in AutoCAD
+    (SOLID_103_FILL0), main draws its outline; zero spacing with an offset along the lines not measured.
+  - Wave 3 leftovers (dim12 review 2): EXPLODE of a mirrored INSERT (scale -1,1,1) holding dimensions skips the redraw
+    (normal 0,0,-1) and the picture lands ~10 km off (also on main): check against AutoCAD, fix.
+  - UI review U1-U2 (.reports/gemini/uireview-u12/VERIFY.md): U12-A+D (fix3/u12ad, G1) and U12-B (fix3/u12b, G2)
+    RUNNING; U12-C ribbon boxes follow the selection (U12-05/06, M-L) with the U3 review; U12-04 modeless Layer
+    Properties Manager needs a design; U12-07 AutoCAD undoes PICKSTYLE/PICKADD (our ~40 no-undo variables: decide per
+    AutoCAD measurement); External References palette greys "Attach DWG" while the guide says DWG attaches (unprobed).
+  - UI review U3-U4 (.reports/gemini/uireview-u34/VERIFY.md): 6 new (U34-03 MEDIUM: VPORTS in the Block Editor splits
+    model space after BCLOSE; U34-01/04/08/10/12 LOW), 5 already known, U34-02 not real. Packages u34a (named view
+    undo), u34d (empty-drawing constraint toggles), u34e (UCSICON) can start; u34b after u12ad; u34c (ribbon XAML)
+    after u12b+u34d; U34-05 decided with U12-07; U34-11 needs AutoCAD's window.
+  - UI review U5-U6 (.reports/gemini/uireview-u56/VERIFY.md): 15 real (6 MEDIUM: saves in the Block Editor write the
+    file, a removed alias stays, Page Setup OK off on an empty drawing, spaces lost in search/Publish, start screen Open
+    cut at 150 %, Save As PDF drops a custom ctb). u56a (saves, G 1997) and u56b (plot, other1) RUNNING; u56c text boxes
+    and u56d Global Settings next; u56e Block Editor output refusals after u12ad (decision: refuse EXPORTPDF/PUBLISH as
+    PLOT); u56f start screen scroll needs a design (S1StartDxf board).
+  - ARRAYEDIT count prompts do not re-ask past 100 000 items (ARRAYRECT/POLAR/PATH do since fix3/arrassoc): accepted, then
+    "too large" at the end (CadCommands.ArrayEdit.cs:271..463); probe AutoCAD's ARRAYEDIT first. ARRAYPATH Measure caps a
+    typed count by rows x levels silently (unprobed).
+  - ARRAYPATH along an ellipse or spline makes separate objects even at ARRAYASSOCIATIVITY 1 (an associative path array
+    takes a line, arc, circle or polyline only): full support later.
+  - Investigations 2026-12-04 (PS-001 as installed 2.4.1): dimensions in block zw$DF47 drawn off place (right after
+    EXPLODE), 8 HATCH shown that AutoCAD does not show; DONE (.reports/gemini/dim-block-ps001,
+    hatch-ghost-ps001): hatch = a pattern with no line inside the boundary drawn by its boundary (fix3/hatch0, G2
+    RUNNING); dimension = group 12 (DimBlockPosition) lost by the DWG reader and ignored by DisplayBuilder, EXPLODE keeps
+    the 1.0 picture (fix3/dim12, GeometryHelper + OpenCAD2D, G1 RUNNING).
 
 - RELEASED 2.4.0 2026-12-03 (Plans H, N, P, B, L, E merged). RESUMED 2026-12-03 (the maintainer): HOLD lifted. Coder work goes to Gemini (gemini-4-neon-high) through agyp (agy-parallel, profiles nguyenthanguth1/2, one job each), every Gemini branch is reviewed by a reviewer agent before merge; when the Gemini quota runs low, Claude coder agents as before. Then release 2.4.0 when Plans H, N, P, B, L, E are all merged.
 - PLAN H + N (the maintainer, 2026-12-02; reviewed against this list). H: help for people and for AI agents, instead of
@@ -390,6 +427,8 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
       2.2.1 of its own).
 
 ## Left to the maintainer (checks that need a real desktop or the AutoCAD GUI)
+
+DROPPED 2026-12-04 (the maintainer: not needed); kept for the record.
 
 - [ ] The 2.2.0 features in the run copy: the start-up window, typing a command right after the first NEW, the window
       reopening where it was closed (checked by the maintainer 2026-11-30, the maximise button fixed after), the

@@ -2928,6 +2928,8 @@ namespace OpenCAD2D.Wpf
                     DeleteAutosaveCopies(file.Document.FileName);
                 }
 
+                DeleteUntitledAutosaveCopies(file.Document);
+
                 foreach (CadWorkspaceExtension extension in _extensions)
                 {
                     extension.DocumentSaved(file.Document, file.Document.FileName);
@@ -3915,6 +3917,9 @@ namespace OpenCAD2D.Wpf
 
             /// <summary>Whether the drawing changed since autosave last wrote its copy or the drawing was saved: what autosave looks at before it writes the copy again.</summary>
             public bool AutosaveDue { get; set; } = true;
+
+            /// <summary>Stable 8-hex-character tag distinguishing an untitled drawing's autosave copy from another app's or drawing's; null until autosaved.</summary>
+            public string AutosaveToken { get; set; }
 
             /// <summary>The drawing's SNAP, GRID, ORTHO, lineweights and spacings, shown while it is.</summary>
             public DraftingState Drafting { get; set; } = new DraftingState();
