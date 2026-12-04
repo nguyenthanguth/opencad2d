@@ -686,7 +686,7 @@ namespace OpenCAD2D
 
         /// <summary>
         /// VPLAYER LWeight value prompt: "Enter lineweight (0.0mm - 2.11mm):", refusing ByLayer/ByBlock and reusing
-        /// <see cref="ChangeWeight"/> for Default, standard widths (with optional mm suffix), and nearest-valid rounding;
+        /// <see cref="ChangeWeight"/> for Default, standard widths and nearest-valid rounding;
         /// Enter returns null.
         /// </summary>
         private static IEnumerable<CadPrompt> AskViewportLayerLineWeight(
@@ -719,19 +719,7 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                string candidate = typed;
-
-                if (typed.EndsWith("mm", StringComparison.OrdinalIgnoreCase))
-                {
-                    string stripped = typed.Substring(0, typed.Length - 2).Trim();
-
-                    if (double.TryParse(stripped, NumberStyles.Float, CultureInfo.InvariantCulture, out _))
-                    {
-                        candidate = stripped;
-                    }
-                }
-
-                if (ChangeWeight(c, candidate, out DxfLineWeight parsed))
+                if (ChangeWeight(c, typed, out DxfLineWeight parsed))
                 {
                     weight.Value = parsed;
                     yield break;

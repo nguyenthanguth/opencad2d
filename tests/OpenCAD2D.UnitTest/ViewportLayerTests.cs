@@ -454,6 +454,8 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Invalid weight.", session.History.Last());
             Run(session, "abc");
             Assert.Equal("A weight in lineweight units is required.", session.History.Last());
+            Run(session, "0.50mm");
+            Assert.Equal("A weight in lineweight units is required.", session.History.Last());
             Run(session, "-1");
             Assert.Equal("Invalid lweight number.", session.History.Last());
 
