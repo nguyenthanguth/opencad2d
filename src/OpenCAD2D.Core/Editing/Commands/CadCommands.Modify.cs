@@ -751,10 +751,10 @@ namespace OpenCAD2D
             {
                 // AutoCAD 2021 (accoreconsole, Standard and Quick, EDGEMODE 0 and 1): LINE, ARC, LWPOLYLINE,
                 // 2D POLYLINE (simple, curve-fit and spline-fit) and 3D POLYLINE write "Path does not intersect
-                // with the bounding edge."; an elliptical arc (and a zero-length end segment above) writes
+                // with the bounding edge."; an elliptical arc and a ray (and a zero-length end segment above) write
                 // "Object does not intersect an edge.".
                 c.Write(
-                    curve is DxfEllipse
+                    curve is DxfEllipse || curve is DxfRay
                         ? "Object does not intersect an edge."
                         : "Path does not intersect with the bounding edge."
                 );

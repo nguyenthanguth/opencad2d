@@ -632,7 +632,7 @@ goes to (10, 30) on a line at y 30, the handle kept; a curve-fit old-style 2D po
 end bulge along the end arc or line segment, keeping its fit, and a spline-fit old-style 2D polyline adds the intersection
 along the end control-frame segment and refits by the drawing's `SPLINETYPE` and `SPLINESEGS`. When the run-on path misses
 every bounding edge, `LINE`, `ARC`, `LWPOLYLINE`, old-style 2D polylines and 3D polylines write `Path does not intersect with
-the bounding edge.`, while elliptical arcs and zero-length end segments write `Object does not intersect an edge.`. EXTEND
+the bounding edge.`, while elliptical arcs, rays and zero-length end segments write `Object does not intersect an edge.`. EXTEND
 also runs a ray's start end back to the nearest boundary behind its base point (a ray from (0, 0) along (1, 0) picked at
 (5, 0) or (100, 0) moves to (-10, 0) on a line at x = -10, then (-20, 0) on x = -20, keeping its handle, or says `Object does
 not intersect an edge.` when no boundary lies behind its start). For objects that cannot be extended, EXTEND uses AutoCAD
