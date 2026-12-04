@@ -434,86 +434,63 @@ namespace OpenCAD2D
                     // The objects scaled so that a reference length becomes a new one, each typed or given by two points;
                     // both lengths are kept per drawing across commands as AutoCAD 2021 keeps them.
                     double lastReference = c.Remembered("scale.reference", 1.0);
-                    double length;
+                    var reference = new Ref<double?>();
 
-                    while (true)
+                    foreach (
+                        CadPrompt prompt in Measured(
+                            c,
+                            "Specify reference length",
+                            Length(c, lastReference),
+                            false,
+                            reference,
+                            lastReference
+                        )
+                    )
                     {
-                        var reference = new Ref<double?>();
+                        yield return prompt;
+                    }
 
+                    if (!reference.Value.HasValue)
+                    {
+                        yield break;
+                    }
+
+                    double length = reference.Value.Value;
+                    c.Remember("scale.reference", length);
+
+                    double lastNew = c.Remembered("scale.new", 1.0);
+                    yield return CadPrompt
+                        .ForDistance("Specify new length", center, new[] { "Points" }, Length(c, lastNew))
+                        .PositiveOnly()
+                        .Previewing(
+                            CadPreview.MovingOne(c, c.Selected, input => Scaled(input.Number / length), true, !copy)
+                        );
+                    var target = new Ref<double?>();
+
+                    if (c.Input.Is("Points"))
+                    {
                         foreach (
-                            CadPrompt prompt in Measured(
-                                c,
-                                "Specify reference length",
-                                Length(c, lastReference),
-                                false,
-                                reference,
-                                lastReference
-                            )
+                            CadPrompt prompt in TwoPoints(c, false, target, value => Scaled(value / length), !copy)
                         )
                         {
                             yield return prompt;
                         }
-
-                        if (!reference.Value.HasValue)
-                        {
-                            yield break;
-                        }
-
-                        if (reference.Value.Value > 0.0)
-                        {
-                            length = reference.Value.Value;
-                            break;
-                        }
-
-                        c.Write("Value must be positive and nonzero.");
                     }
-
-                    c.Remember("scale.reference", length);
-
-                    double lastNew = c.Remembered("scale.new", 1.0);
-                    double wanted;
-
-                    while (true)
+                    else if (c.Input.Kind == CadInputKind.Number)
                     {
-                        yield return CadPrompt
-                            .ForDistance("Specify new length", center, new[] { "Points" }, Length(c, lastNew))
-                            .Previewing(
-                                CadPreview.MovingOne(c, c.Selected, input => Scaled(input.Number / length), true, !copy)
-                            );
-                        var target = new Ref<double?>();
-
-                        if (c.Input.Is("Points"))
-                        {
-                            foreach (
-                                CadPrompt prompt in TwoPoints(c, false, target, value => Scaled(value / length), !copy)
-                            )
-                            {
-                                yield return prompt;
-                            }
-                        }
-                        else if (c.Input.Kind == CadInputKind.Number)
-                        {
-                            target.Value = c.Input.Number;
-                        }
-                        else if (c.Input.IsNone)
-                        {
-                            target.Value = lastNew;
-                        }
-
-                        if (!target.Value.HasValue)
-                        {
-                            yield break;
-                        }
-
-                        if (target.Value.Value > 0.0)
-                        {
-                            wanted = target.Value.Value;
-                            break;
-                        }
-
-                        c.Write("Value must be positive and nonzero.");
+                        target.Value = c.Input.Number;
+                    }
+                    else if (c.Input.IsNone)
+                    {
+                        target.Value = lastNew;
                     }
 
+                    if (!target.Value.HasValue)
+                    {
+                        yield break;
+                    }
+
+                    double wanted = target.Value.Value;
                     c.Remember("scale.new", wanted);
                     factor = wanted / length;
                 }
@@ -1574,7 +1551,7 @@ namespace OpenCAD2D
         {
             yield return angle
                 ? CadPrompt.ForAngle(message, null, null, offered)
-                : CadPrompt.ForDistance(message, null, null, offered);
+                : CadPrompt.ForDistance(message, null, null, offered).PositiveOnly();
 
             if (c.Input.Kind == CadInputKind.Number)
             {
@@ -1615,6 +1592,12 @@ namespace OpenCAD2D
             }
 
             CadPrompt second = CadPrompt.ForPoint("Specify second point", first);
+
+            if (!angle)
+            {
+                second = second.Refusing("Requires numeric distance or two points.").PositiveOnly();
+            }
+
             yield return moved == null
                 ? second
                 : second.Previewing(

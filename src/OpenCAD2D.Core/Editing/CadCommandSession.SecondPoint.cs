@@ -35,7 +35,7 @@ namespace OpenCAD2D
             _secondFrom = first;
             _secondLast = LastPoint;
             LastPoint = first;
-            Prompt = CadPrompt
+            CadPrompt second = CadPrompt
                 .ForPoint(
                     ReferenceEquals(outer, _lispAskPrompt) ? " Specify second point" : "Specify second point",
                     first
@@ -44,6 +44,7 @@ namespace OpenCAD2D
                 .Refusing(
                     outer.Kind == CadPromptKind.Angle ? "Requires valid numeric angle or two points." : Refused(outer)
                 );
+            Prompt = outer.Kind == CadPromptKind.Distance && outer.RequiresPositive ? second.PositiveOnly() : second;
             Changed();
             return true;
         }

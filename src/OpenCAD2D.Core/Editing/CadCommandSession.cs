@@ -1086,6 +1086,11 @@ namespace OpenCAD2D
                     // An argument of AutoLISP's command is a number, not a distance towards a cursor it has not got (q2).
                     if (!_lispFeeding && measured != null && TryLength(typed, out double along))
                     {
+                        if (Prompt.RequiresPositive && !(along > 0.0))
+                        {
+                            return Invalid("Value must be positive and nonzero.", echo);
+                        }
+
                         GeoPoint2 reached = AlongTheBand(measured.Value, along);
                         return Answer(new CadInput(CadInputKind.Point, reached, 0.0, typed, null), echo, reached);
                     }
@@ -1104,16 +1109,12 @@ namespace OpenCAD2D
                 case CadPromptKind.Distance:
                     if (TryLength(typed, out double distance))
                     {
-                        return Answer(new CadInput(CadInputKind.Number, default, distance, typed, null), echo, null);
+                        return AnswerDistance(distance, default, typed, echo, null);
                     }
 
                     if (Prompt.BasePoint != null && TryPoint(typed, out GeoPoint2 far))
                     {
-                        return Answer(
-                            new CadInput(CadInputKind.Number, far, (far - Prompt.BasePoint.Value).Length, typed, null),
-                            echo,
-                            far
-                        );
+                        return AnswerDistance((far - Prompt.BasePoint.Value).Length, far, typed, echo, far);
                     }
 
                     // AutoCAD 2021's words: a distance asked with no base point is given by a number or two points.
@@ -1801,14 +1802,7 @@ namespace OpenCAD2D
                         return StartSecondPoint(point, echo);
                     }
 
-                    return Answer(
-                        new CadInput(CadInputKind.Number, point, (point - Prompt.BasePoint.Value).Length, null, null)
-                        {
-                            Control = control,
-                        },
-                        echo,
-                        point
-                    );
+                    return AnswerDistance((point - Prompt.BasePoint.Value).Length, point, null, echo, point, control);
                 default:
                     if (Prompt.BasePoint == null)
                     {
@@ -1827,8 +1821,46 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>
+        /// Answers a distance prompt with a typed or measured distance, refusing zero or negative values with AutoCAD's
+        /// wording when <see cref="CadPrompt.RequiresPositive"/> is set.
+        /// </summary>
+        private bool AnswerDistance(
+            double distance,
+            GeoPoint2 point,
+            string text,
+            string echo,
+            GeoPoint2? recentPoint,
+            bool control = false
+        )
+        {
+            if (Prompt.RequiresPositive && !(distance > 0.0))
+            {
+                return Invalid("Value must be positive and nonzero.", echo);
+            }
+
+            return Answer(
+                new CadInput(CadInputKind.Number, point, distance, text, null) { Control = control },
+                echo,
+                recentPoint
+            );
+        }
+
         private bool Answer(CadInput input, string echo, GeoPoint2? point)
         {
+            // A positive-only second point prompt refuses a point coinciding with its first point and stays on it.
+            if (
+                Prompt.Kind == CadPromptKind.Point
+                && Prompt.RequiresPositive
+                && Prompt.BasePoint.HasValue
+                && _modifiers.Count == 0
+                && input.IsPoint
+                && !((input.Point - Prompt.BasePoint.Value).Length > 0.0)
+            )
+            {
+                return Invalid("Value must be positive and nonzero.", echo);
+            }
+
             // "Specify second point:" of a distance or an angle given by two points hands the prompt that asked its answer.
             if (_secondFor != null && _modifiers.Count == 0)
             {

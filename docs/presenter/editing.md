@@ -637,9 +637,11 @@ also runs a ray's start end back to the nearest boundary behind its base point (
 (5, 0) or (100, 0) moves to (-10, 0) on a line at x = -10, then (-20, 0) on x = -20, keeping its handle, or says `Object does
 not intersect an edge.` when no boundary lies behind its start). For objects that cannot be extended, EXTEND uses AutoCAD
 2021's wording per kind, without the library's exception words: `Cannot EXTEND this object.` in capitals for a circle, a
-construction line, a closed lightweight polyline, a closed ellipse or a closed spline, and `Cannot extend a closed polyline.`
-for a closed old-style 2D polyline or a closed 3D polyline. An open spline, which AutoCAD 2021 extends, is not extended yet
-and is refused with `Cannot EXTEND this object.`.
+construction line, a closed lightweight polyline, a closed ellipse, a closed spline, and non-curve objects (text, MTEXT,
+block reference, hatch, point, solid, leader, wipeout, attribute definition, radial/diameter dimension), and `Cannot extend
+a closed polyline.` for a closed old-style 2D polyline or a closed 3D polyline (keeping `Object is on a locked layer.` on
+locked layers). An open spline, which AutoCAD 2021 extends, is not extended yet and is refused with `Cannot EXTEND this
+object.`.
 LENGTHEN Percent and Total say `Value must be positive and nonzero.` for 0 or less and ask the value again, as AutoCAD 2021
 does, not the first question. LENGTHEN Total Angle requires an angle strictly between 0 and 360 degrees: 0 or less, 360 or more,
 and a positive turn when ANGDIR is 1 say `Value must be greater than 0 and less than 360.` and ask `Specify total angle` again.
@@ -2668,8 +2670,10 @@ Boundaries and Define window ask two corners and bring the dialog back, Cancel t
 and its Direction Control, writing LUNITS, LUPREC, AUNITS, AUPREC, ANGDIR, INSUNITS and ANGBASE on OK as one step; typed as `'UNITS` while a command waits at a non-text prompt (or picked from Drawing Utilities › Units), it opens Drawing Units over the command and resumes it afterwards when a window is attached, and runs `-UNITS`'s typed prompts inside a script, in AutoLISP, in a program call (Remote, MCP, tools) or with no dialog host. Typed
 lengths and angles are read in those units, `1'3-1/2"` in architectural units and `100` as grads where AUNITS is 2; a distance
 typed at OFFSET or XLINE Offset, a radius at POLYGON, a spacing at MINSERT, the reference and new lengths of SCALE and of a grip's
-Scale (their `<...>` defaults shown in LUNITS/LUPREC, e.g. `<0'-1">` or `<0'-2">` in architectural units), and the reference and new angles of ROTATE and of a grip's Rotate (re-asking with `Requires valid numeric angle or two points.` on invalid text) are read the same way, with angle defaults formatted in AUNITS/AUPREC (e.g. `<0d0'0">`, `<0.00g>`, `<50.00g>`, `<0.0000r>` or `<E>`) across ROTATE (including its `ANGBASE=` header), grip-edit Rotate, TEXT/-TEXT/ATTDEF rotation, XLINE Angle, INSERT and CHANGE rotation, -HATCH angle, RECTANG `Rotation=` and PLINE arc chord direction (OFFSET `1'6"` in architectural units offsets by 18, and the distances Recent Input offers there,
-`0'-7"`, can be chosen again); ROTATE Reference and SCALE Reference also remember both their last reference value and their last new value per drawing across commands (starting from 0 and 1, formatted in the current angle or length units, reused on Enter, kept for the reference value even if cancelled before the new value, and left untouched by non-Reference runs; SCALE Reference re-asks non-positive reference or new lengths with `Value must be positive and nonzero.` without overwriting the remembered default);
+Scale (their `<...>` defaults shown in LUNITS/LUPREC, e.g. `<0'-1">` or `<0'-2">` in architectural units; zero, negative, base-point or
+coinciding-point lengths refuse immediately with `Value must be positive and nonzero.` and re-ask the prompt without overwriting the remembered default,
+re-asking ` Specify second point:` with AutoCAD 2021's leading space and clearing the first point so a following point starts a new pair while a positive number or Enter answers directly; `Points`'s `Specify first point:` also accepts a typed positive length), and the reference and new angles of ROTATE and of a grip's Rotate (re-asking with `Requires valid numeric angle or two points.` on invalid text, accepting a typed angle at `Points`'s `Specify first point:`, and accepting coinciding points as 0° as AutoCAD 2021 does) are read the same way, with angle defaults formatted in AUNITS/AUPREC (e.g. `<0d0'0">`, `<0.00g>`, `<50.00g>`, `<0.0000r>` or `<E>`) across ROTATE (including its `ANGBASE=` header), grip-edit Rotate, TEXT/-TEXT/ATTDEF rotation, XLINE Angle, INSERT and CHANGE rotation, -HATCH angle, RECTANG `Rotation=` and PLINE arc chord direction (OFFSET `1'6"` in architectural units offsets by 18, and the distances Recent Input offers there,
+`0'-7"`, can be chosen again); ROTATE Reference and SCALE Reference also remember both their last reference value and their last new value per drawing across commands (starting from 0 and 1, formatted in the current angle or length units, reused on Enter, kept for the reference value even if cancelled before the new value, and left untouched by non-Reference runs);
 a number past the largest double, or `NaNg`, is not read as one.
 A typed angle is counted as AutoCAD counts it. A direction (the angle of `@100<30`, a text's rotation, an xline's
 angle, a hatch pattern's, the new angle of ROTATE's Reference, DIMEDIT's Rotate and Oblique) is from ANGBASE and, with

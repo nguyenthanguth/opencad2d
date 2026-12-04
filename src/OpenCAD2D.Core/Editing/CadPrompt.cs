@@ -96,6 +96,20 @@ namespace OpenCAD2D
         /// </summary>
         internal bool FromLastPoint { get; private set; }
 
+        /// <summary>
+        /// Whether a distance asked by this prompt must be strictly above zero: zero or negative values (typed, measured
+        /// from <see cref="BasePoint"/>, or given by two coinciding points) write "Value must be positive and nonzero." and
+        /// ask the same prompt again, keeping the first point when already at "Specify second point:".
+        /// </summary>
+        internal bool RequiresPositive { get; private set; }
+
+        /// <summary>Refuses zero and negative distances with "Value must be positive and nonzero." (<see cref="RequiresPositive"/>).</summary>
+        internal CadPrompt PositiveOnly()
+        {
+            RequiresPositive = true;
+            return this;
+        }
+
         /// <summary>Makes a number typed a distance from the last point (<see cref="FromLastPoint"/>).</summary>
         internal CadPrompt MeasuringFromLastPoint()
         {
