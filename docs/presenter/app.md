@@ -804,13 +804,17 @@ kinds of content AutoCAD lists, **Blocks, Dimstyles, Layers, Layouts, Linetypes,
 and **Xrefs**; the list on the right shows what the row selected holds (the folders and drawings of a folder, the kinds of a
 drawing, or the things of a kind), each with a picture where there is one (a block drawn, a drawing's model space) and its
 description, and under it the preview and the description of the first row selected. **Load…** shows a file in the tree,
-**Back**, **Forward** and **Up** walk the places visited, and the Tree, Preview and Description buttons hide the parts; Search
+**Back**, **Forward** and **Up** walk the places visited, and the Tree, Preview and Description buttons hide the parts
+(turning both Preview and Description off collapses the bottom pane so the list takes its height); Search
 and Favorites are greyed.
 
 A double click does the first of the right-click menu's items. A block: **Insert Block** starts INSERT with the block (and
 the file it is in, read without opening it) chosen, the insertion point asked on the command line; **Insert Block…** shows the
 Blocks palette on that file for the insertion options; **Add Block Definition** copies the definition into the drawing without
-placing it. A layer, linetype, text, dimension, multileader or table style, or layout: **Add Layer(s)**, **Load Linetype(s)**,
+placing it. A block of a drawing open and not saved yet has the same three items: INSERT copies the definition into the
+drawing itself, once the block is chosen, so that the copy and the reference are one undo step (one **U** takes both back,
+as with a saved file), nothing is said about a block added, and a cancelled **Insert Block…** leaves the drawing as it was.
+A layer, linetype, text, dimension, multileader or table style, or layout: **Add Layer(s)**, **Load Linetype(s)**,
 **Add Textstyle(s)**, **Add Dimstyle(s)**, **Add Multileaderstyle(s)**, **Add Tablestyle(s)** and **Add Layout(s)** copy the
 rows selected into the drawing shown as one undo step named ADCENTER, a thing the drawing has by the name kept as it is (the
 layer WALL of the drawing keeps its colour whatever the library's WALL has) and a layout of a name it has taking `Layout3-Plan`

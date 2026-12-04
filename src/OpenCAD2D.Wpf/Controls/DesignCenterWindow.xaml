@@ -155,8 +155,6 @@
                     </Setter.Value>
                 </Setter>
             </Style>
-
-            <local:BoolToVisibilityConverter x:Key="HiddenWhen" Invert="True" />
         </ResourceDictionary>
     </Window.Resources>
 
@@ -345,14 +343,22 @@
                 BorderBrush="{StaticResource GhBorder}"
                 BorderThickness="0,1,0,0"
                 Padding="12,8"
-                Visibility="{Binding ShowPreview, Converter={StaticResource HiddenWhen}}"
             >
-                <TextBlock
-                    TextWrapping="Wrap"
-                    Foreground="{StaticResource GhTextMuted}"
-                    Visibility="{Binding ShowDescription, Converter={StaticResource Shown}}"
-                    Text="{Binding Description}"
-                />
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding ShowPreview}" Value="False" />
+                                    <Condition Binding="{Binding ShowDescription}" Value="True" />
+                                </MultiDataTrigger.Conditions>
+                                <Setter Property="Visibility" Value="Visible" />
+                            </MultiDataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <TextBlock TextWrapping="Wrap" Foreground="{StaticResource GhTextMuted}" Text="{Binding Description}" />
             </Border>
 
             <DockPanel Margin="12,8,12,8">
