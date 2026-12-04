@@ -75772,6 +75772,21 @@
             <see cref="P:GeometryHelper.Tolerance.Default"/>: a shear whose axes come out of one length, as S(2, 1) R(45°), is not.
             </summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfOcsTransform.ScaleUniform3D">
+            <summary>
+            Whether the transformation scales alike in all three directions (x, y and z of the system) and keeps them
+            pairwise square, as AutoCAD 2021's EXPLODE does (measured: an insert scaled (2, 2, 1) and turned 30 degrees writes
+            a horizontal direction (group 51) of 330 degrees, one scaled (2, 2, 2) and turned 30 degrees gives 0): a scaling of
+            (2, 2, 1) is uniform in the plane (<see cref="P:GeometryHelper.Dxf.DxfOcsTransform.ScaleUniform"/>) but not in 3D.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfOcsTransform.IsUniform3D(GeometryHelper.Geometry.GeoTransform3)">
+            <summary>
+            Whether a transformation scales alike in all three world axes and keeps them pairwise square, as AutoCAD 2021's
+            EXPLODE does (measured: scaled (2, 2, 1) and turned 30 degrees writes group 51 of 330 degrees, scaled (2, 2, 2) and
+            turned 30 degrees gives 0).
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfOcsTransform.Shears(GeometryHelper.Geometry.GeoTransform3,GeometryHelper.Geometry.GeoVector3,GeometryHelper.Geometry.GeoVector3)">
             <summary>
             Whether a transformation leans the frame of a text: the images of its direction and of its upright (the normal crossed
@@ -80436,6 +80451,23 @@
             before any of them is exploded.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockReference.TransformExploded(GeometryHelper.Dxf.DxfEntity,GeometryHelper.Geometry.GeoTransform3)">
+            <summary>
+            Transforms a block entity into its exploded placement: resets group 51 (<see cref="P:GeometryHelper.Dxf.DxfDimension.HorizontalRotation"/>)
+            to 0 on non-ordinate dimensions exploded from a 3D-uniform insert, matching AutoCAD 2021, and unlinks any MTEXT
+            columns.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockReference.PlaceShearedNested(GeometryHelper.Dxf.DxfBlockReference,GeometryHelper.Geometry.GeoTransform3,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Dxf.DxfFile,System.Int32,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity})">
+            <summary>
+            Explodes a nested INSERT that could not hold <paramref name="outerPlacing"/> (sheared). A dimension in it is
+            transformed once by the composed transform <c>outerPlacing * innerPlacing</c>, so its horizontal direction (51)
+            reflects the whole placing and not an inner uniform mirror or turn alone. Every other entity, a nested INSERT
+            included, is placed by the INSERT's own placing first and by this one's after, as before, so each placing
+            is applied: a circle two levels down, in a block turned 30 degrees inside a block turned 30 degrees, stays
+            with the line beside it.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockReference.BlockToExplode(GeometryHelper.Dxf.DxfFile)">
             <summary>The block the INSERT explodes: its block found in a file where the INSERT is a copy in none.</summary>
         </member>
@@ -82823,6 +82855,9 @@
             record gives no group 12.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDimension.ClearHorizontalRotation">
+            <summary>Removes group 51 (the horizontal direction) from the record.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDimension.ClearDimBlockPosition">
             <summary>Takes out the block's placement (groups 12, 22, 32) when the picture is drawn anew at the dimension's own points.</summary>
         </member>
@@ -83374,9 +83409,10 @@
             is, as AutoCAD 2021 keeps it through ROTATE, SCALE, MIRROR and EXPLODE. The horizontal direction (51), the
             negative of the angle from the system's x to the user's, is turned as the negative of the new angle of that x
             for an ordinate (written where it was nought too when moving, so that the ordinate measures along the same axes),
-            for any other dimension under a non-uniform transformation (written in [0, 360), as AutoCAD 2021 writes 51 on a
-            non-uniform EXPLODE), and when changing normal on a record that holds 51; a uniform transformation of a
-            non-ordinate leaves 51 as it is, as AutoCAD 2021's ROTATE, SCALE and MIRROR leave it.
+            for any other dimension under a 3D non-uniform transformation (written in [0, 360), as AutoCAD 2021 writes 51
+            on a non-uniform EXPLODE, including when |sx| == |sy| != |sz|), and when changing normal on a record that holds
+            51; a 3D-uniform transformation of a non-ordinate leaves 51 as it is, as AutoCAD 2021's ROTATE, SCALE and
+            MIRROR leave it.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDimension.MovePicture(GeometryHelper.Dxf.DxfBlockTableRecord,GeometryHelper.Geometry.GeoVector3,GeometryHelper.Geometry.GeoVector3,GeometryHelper.Geometry.GeoTransform3)">

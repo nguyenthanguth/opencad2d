@@ -97,7 +97,10 @@ namespace OpenCAD2D
             DxfDimension dimension,
             GeoTransform3 mirror,
             Tolerance tolerance
-        ) => Flat(dimension.Normal, tolerance) ? new ReadableMirror(mirror, null, null, true) : null;
+        ) =>
+            Flat(dimension.Normal, tolerance)
+                ? new ReadableMirror(mirror, null, null, true, keepHorizontal: dimension.HorizontalRotation)
+                : null;
 
         /// <summary>
         /// How MIRROR with MIRRTEXT 0 moves a TOLERANCE, as AutoCAD 2021 moves one (probed in its console, GHTOL4): its point and
@@ -428,6 +431,7 @@ namespace OpenCAD2D
             private readonly DxfAttachmentPoint? _attachment;
             private readonly List<GeoTransform3> _attributes;
             private readonly bool _upright;
+            private readonly double? _keepHorizontal;
             private readonly Action<DxfEntity> _then;
 
             public ReadableMirror(
@@ -436,13 +440,15 @@ namespace OpenCAD2D
                 List<GeoTransform3> attributes,
                 bool upright = false,
                 Action<DxfEntity> then = null,
-                bool mirrorsPattern = false
+                bool mirrorsPattern = false,
+                double? keepHorizontal = null
             )
             {
                 Transform = transform;
                 _attachment = attachment;
                 _attributes = attributes;
                 _upright = upright;
+                _keepHorizontal = keepHorizontal;
                 _then = then;
                 MirrorsPattern = mirrorsPattern;
             }
@@ -461,12 +467,18 @@ namespace OpenCAD2D
             {
                 if (_upright && moved is DxfDimension dimension)
                 {
-                    double horizontal = dimension.HorizontalRotation;
                     UprightMirroredDimension(dimension);
 
-                    if (!(dimension is DxfOrdinateDimension))
+                    if (_keepHorizontal.HasValue)
                     {
-                        dimension.HorizontalRotation = horizontal;
+                        if (_keepHorizontal.Value == 0.0)
+                        {
+                            dimension.ClearHorizontalRotation();
+                        }
+                        else
+                        {
+                            dimension.HorizontalRotation = _keepHorizontal.Value;
+                        }
                     }
 
                     Redraw(dimension);
