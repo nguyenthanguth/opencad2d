@@ -287,7 +287,7 @@
                         Foreground="{StaticResource GhTextMuted}"
                         Margin="0,4,0,0"
                         Visibility="{Binding HasViewportColumns, Converter={StaticResource Shown}}"
-                        Text="The VP columns show only while a layout is current; on the Model tab they are hidden. They act on the current viewport, or on the viewport selected in paper space."
+                        Text="The VP columns show only while a layout is current; on the Model tab they are hidden. They act on the current viewport, or on the viewport selected in paper space (New VP Freeze needs neither)."
                     />
                 </StackPanel>
                 <!-- The filters: the tree (All, the filters of the drawing, the three AutoCAD makes), Invert filter, Apply to layers toolbar. -->
@@ -877,17 +877,17 @@
                                                 ToolTip="Description of the layer"
                                                 AutomationProperties.Name="Description"
                                             />
-                                            <!-- The VP cells, acting on the viewport worked through or selected; an override marked. -->
+                                            <!-- The VP cells, acting on the viewport worked through or selected (New VP Freeze needs no viewport); an override marked. -->
                                             <StackPanel
                                                 Grid.Column="12"
                                                 Orientation="Horizontal"
                                                 Visibility="{Binding DataContext.HasViewportColumns, RelativeSource={RelativeSource AncestorType=ListBox}, Converter={StaticResource Shown}}"
-                                                IsEnabled="{Binding DataContext.HasTargetViewport, RelativeSource={RelativeSource AncestorType=ListBox}}"
                                             >
                                                 <Border
                                                     Width="74"
                                                     Style="{StaticResource VpCell}"
                                                     Tag="{Binding IsVpFrozen}"
+                                                    IsEnabled="{Binding DataContext.HasTargetViewport, RelativeSource={RelativeSource AncestorType=ListBox}}"
                                                 >
                                                     <CheckBox
                                                         Style="{StaticResource Check}"
@@ -908,6 +908,7 @@
                                                     Width="110"
                                                     Style="{StaticResource VpCell}"
                                                     Tag="{Binding IsVpColorOverridden}"
+                                                    IsEnabled="{Binding DataContext.HasTargetViewport, RelativeSource={RelativeSource AncestorType=ListBox}}"
                                                 >
                                                     <Button
                                                         Style="{StaticResource GhFlatButton}"
@@ -940,6 +941,7 @@
                                                     Width="110"
                                                     Style="{StaticResource VpCell}"
                                                     Tag="{Binding IsVpLinetypeOverridden}"
+                                                    IsEnabled="{Binding DataContext.HasTargetViewport, RelativeSource={RelativeSource AncestorType=ListBox}}"
                                                 >
                                                     <Button
                                                         Style="{StaticResource GhFlatButton}"
@@ -960,6 +962,7 @@
                                                     Width="104"
                                                     Style="{StaticResource VpCell}"
                                                     Tag="{Binding IsVpWeightOverridden}"
+                                                    IsEnabled="{Binding DataContext.HasTargetViewport, RelativeSource={RelativeSource AncestorType=ListBox}}"
                                                 >
                                                     <ComboBox
                                                         Style="{StaticResource GhComboBox}"
@@ -974,6 +977,7 @@
                                                     Width="116"
                                                     Style="{StaticResource VpCell}"
                                                     Tag="{Binding IsVpTransparencyOverridden}"
+                                                    IsEnabled="{Binding DataContext.HasTargetViewport, RelativeSource={RelativeSource AncestorType=ListBox}}"
                                                 >
                                                     <ComboBox
                                                         Style="{StaticResource GhComboBox}"
@@ -988,6 +992,7 @@
                                                     Width="110"
                                                     Style="{StaticResource VpCell}"
                                                     Tag="{Binding IsVpPlotStyleOverridden}"
+                                                    IsEnabled="{Binding DataContext.HasTargetViewport, RelativeSource={RelativeSource AncestorType=ListBox}}"
                                                 >
                                                     <Grid>
                                                         <TextBlock
