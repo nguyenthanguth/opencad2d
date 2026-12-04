@@ -69005,6 +69005,12 @@
             as the 2.675 its 15 figures give.
             </remarks>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDimFormat.ScaleLength(System.Double,System.Double,System.Boolean)">
+            <summary>
+            Multiplies a length measurement by DIMLFAC as AutoCAD 2021 does: a negative factor applies its magnitude in paper
+            space and acts as 1 in model space.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDimFormat.Text(System.String,System.Double,System.Boolean,System.Boolean,System.Func{System.String,System.Object})">
             <summary>
             The text a dimension of the variables given writes for a measurement and a text of its own: the measurement for an
@@ -82538,6 +82544,13 @@
             rotated dimension of 100 along x.
             </summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfDimension.RecordedMeasurement">
+            <summary>
+            The measurement as AutoCAD 2021 writes it in group 42 with the dimension's block: <see cref="P:GeometryHelper.Dxf.DxfDimension.Measurement"/> scaled by
+            <see cref="P:GeometryHelper.Dxf.DxfDimension.Dimlfac"/> for a length (a negative factor taken as its magnitude in paper space and 1 in model space, not
+            rounded by <see cref="P:GeometryHelper.Dxf.DxfDimension.Dimrnd"/>), and <see cref="P:GeometryHelper.Dxf.DxfDimension.Measurement"/> itself for an angular dimension.
+            </summary>
+        </member>
         <member name="P:GeometryHelper.Dxf.DxfDimension.DimensionText">
             <summary>
             Gets or sets the text the dimension writes (group 1), as AutoCAD's <c>DimensionText</c>: empty or <c>&lt;&gt;</c> for the
@@ -83296,6 +83309,9 @@
             </summary>
             <returns>The entities, in no file, to be added to a drawing by <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AppendEntity(GeometryHelper.Dxf.DxfEntity)"/>.</returns>
             <exception cref="T:System.InvalidOperationException">Thrown when the drawing has no block of the name the dimension is drawn by.</exception>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDimension.HasFlatNormal">
+            <summary>Whether the dimension lies in the world XY plane (<see cref="P:GeometryHelper.Dxf.DxfDimension.Normal"/> is (0, 0, 1) within <see cref="P:GeometryHelper.Tolerance.EqualVector"/>).</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDimension.PicturePlacing(GeometryHelper.Dxf.DxfBlockTableRecord)">
             <summary>The transformation that places the entities of the block that draws the dimension where the dimension draws them (<see cref="M:GeometryHelper.Dxf.DxfDimension.Explode"/>, <see cref="P:GeometryHelper.Dxf.DxfDimension.GeometricExtents"/>).</summary>
