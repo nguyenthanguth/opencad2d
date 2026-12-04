@@ -305,6 +305,7 @@ namespace OpenCAD2D
             _windowInSelection = false;
             _windowWritten = false;
             _secondFor = null;
+            _secondFrom = null;
             _modifiers.Clear();
             _trackPoints.Clear();
             AngleOverride = null;
@@ -328,7 +329,7 @@ namespace OpenCAD2D
             private readonly string _windowAfter;
             private readonly bool _windowWritten;
             private readonly CadPrompt _secondFor;
-            private readonly GeoPoint2 _secondFrom;
+            private readonly GeoPoint2? _secondFrom;
             private readonly GeoPoint2 _secondLast;
             private readonly List<PointModifier> _modifiers;
             private readonly List<GeoPoint2> _trackPoints;

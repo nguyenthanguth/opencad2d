@@ -99,7 +99,8 @@ namespace OpenCAD2D
         /// <summary>
         /// Whether a distance asked by this prompt must be strictly above zero: zero or negative values (typed, measured
         /// from <see cref="BasePoint"/>, or given by two coinciding points) write "Value must be positive and nonzero." and
-        /// ask the same prompt again, keeping the first point when already at "Specify second point:".
+        /// ask again; at " Specify second point:" the first point is cleared as AutoCAD 2021's <c>acedGetDist</c> does, so
+        /// a following point starts a new pair while a positive number or Enter answers directly.
         /// </summary>
         internal bool RequiresPositive { get; private set; }
 
@@ -107,6 +108,20 @@ namespace OpenCAD2D
         internal CadPrompt PositiveOnly()
         {
             RequiresPositive = true;
+            return this;
+        }
+
+        /// <summary>
+        /// Builds the live preview shown while " Specify second point:" waits after a first point has been given at a
+        /// two-point distance or angle prompt with no base point (such as SCALE or ROTATE Reference's Points option); null
+        /// where the second point shows only its rubber band.
+        /// </summary>
+        internal Func<GeoPoint2, CadPreview> SecondPointPreview { get; private set; }
+
+        /// <summary>Gives a two-point distance or angle prompt the preview its second point draws (<see cref="SecondPointPreview"/>).</summary>
+        internal CadPrompt PreviewingSecondPoint(Func<GeoPoint2, CadPreview> make)
+        {
+            SecondPointPreview = make;
             return this;
         }
 

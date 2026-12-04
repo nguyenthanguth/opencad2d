@@ -1088,7 +1088,9 @@ namespace OpenCAD2D
                     {
                         if (Prompt.RequiresPositive && !(along > 0.0))
                         {
-                            return Invalid("Value must be positive and nonzero.", echo);
+                            return _secondFor != null
+                                ? RestartSecondPoint("Value must be positive and nonzero.", echo)
+                                : Invalid("Value must be positive and nonzero.", echo);
                         }
 
                         GeoPoint2 reached = AlongTheBand(measured.Value, along);
@@ -1848,7 +1850,7 @@ namespace OpenCAD2D
 
         private bool Answer(CadInput input, string echo, GeoPoint2? point)
         {
-            // A positive-only second point prompt refuses a point coinciding with its first point and stays on it.
+            // A positive-only second point prompt refuses a point coinciding with its first point and restarts the pair.
             if (
                 Prompt.Kind == CadPromptKind.Point
                 && Prompt.RequiresPositive
@@ -1858,7 +1860,9 @@ namespace OpenCAD2D
                 && !((input.Point - Prompt.BasePoint.Value).Length > 0.0)
             )
             {
-                return Invalid("Value must be positive and nonzero.", echo);
+                return _secondFor != null
+                    ? RestartSecondPoint("Value must be positive and nonzero.", echo)
+                    : Invalid("Value must be positive and nonzero.", echo);
             }
 
             // "Specify second point:" of a distance or an angle given by two points hands the prompt that asked its answer.

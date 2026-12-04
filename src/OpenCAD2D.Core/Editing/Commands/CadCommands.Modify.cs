@@ -2373,7 +2373,7 @@ namespace OpenCAD2D
             }
             catch (NotSupportedException)
             {
-                c.Write(done == "extended" ? "Cannot EXTEND this object." : "This object cannot be " + done + ".");
+                c.Write("This object cannot be " + done + ".");
                 return false;
             }
         }

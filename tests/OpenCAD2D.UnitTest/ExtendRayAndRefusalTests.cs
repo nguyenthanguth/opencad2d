@@ -240,6 +240,14 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = CadDocument.From(database, "extend-noncurve.dxf");
             document.Regen();
             Start(document, "DIMRADIUS", P(5, 270), P(15, 270));
+            Start(document, "WIPEOUT", P(0, 340), P(10, 340), P(10, 350), P(0, 350), Enter);
+
+            // Confirm the radial dimension pick (14, 270) hits the dimension (well off the circle at x<=5)
+            // and the wipeout pick (5, 340) hits the wipeout itself.
+            string dimPick = document.GetPickIndex(document.ModelSpace).Pick(14, 270, 1.0)[0];
+            Assert.IsType<DxfRadialDimension>(document.FindEntity(dimPick));
+            string wipeoutPick = document.GetPickIndex(document.ModelSpace).Pick(5, 340, 1.0)[0];
+            Assert.IsType<DxfWipeout>(document.FindEntity(wipeoutPick));
 
             GeoPoint2[] picks =
             {
@@ -251,7 +259,8 @@ namespace OpenCAD2D.UnitTest
                 P(5, 165),
                 P(5, 200),
                 P(2, 232),
-                P(10, 270),
+                P(14, 270),
+                P(5, 340),
             };
 
             // Standard mode
@@ -296,6 +305,31 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession lockedSession = Start(document, "EXTEND", P(2, 312), Enter);
             Assert.Contains("Object is on a locked layer.", lockedSession.History);
             Assert.DoesNotContain("Cannot EXTEND this object.", lockedSession.History);
+        }
+
+        [Fact]
+        public void ExtendFallbackCurveFailure_SplineFitThreeDPolyline_WritesAutoCadCapitals()
+        {
+            // A fitted open 3D polyline passes the curve-kind check and meets the boundary, then ExtendCurve's
+            // fallback catch writes AutoCAD 2021's capitals "Cannot EXTEND this object." (not lowercase).
+            var boundary = new DxfLine(new GeoPoint3(50, -50, 0), new GeoPoint3(50, 50, 0));
+            var fitted3d = new DxfPolyline3d(
+                DxfPoly3dType.SimplePoly,
+                new[]
+                {
+                    new GeoPoint3(0, 0, 0),
+                    new GeoPoint3(10, 5, 0),
+                    new GeoPoint3(20, 0, 0),
+                    new GeoPoint3(30, 0, 0),
+                },
+                false
+            );
+            fitted3d.ConvertToPolyType(DxfPoly3dType.CubicSplinePoly);
+            CadDocument document = Drawing(boundary, fitted3d);
+
+            CadCommandSession session = Start(document, "EXTEND", P(28, 0), Enter);
+            Assert.Contains("Cannot EXTEND this object.", session.History);
+            Assert.DoesNotContain("Cannot extend this object.", session.History);
         }
     }
 }

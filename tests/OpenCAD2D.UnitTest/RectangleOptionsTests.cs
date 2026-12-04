@@ -311,7 +311,7 @@ namespace OpenCAD2D.UnitTest
             Run(session, "RECTANG", P(10, 10), "R", "P");
             Assert.Equal("Specify first point:", session.PromptText);
             Run(session, P(0, 0));
-            Assert.Equal("Specify second point:", session.PromptText);
+            Assert.Equal(" Specify second point:", session.PromptText);
             Run(session, P(10, 10), "D", "20", "10", P(0, 50));
 
             // 20 along the 45 degree direction, 10 across it, to the side of the turned axes the other corner is on.

@@ -1564,9 +1564,10 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Asks two points and gives the angle of the line from the first to the second, or its length; the second point
-        /// previewing the objects selected moved as <paramref name="moved"/> moves them by the value to the cursor, where given,
-        /// and with <paramref name="fade"/> the objects themselves faded where they stand.
+        /// Asks two points (or a typed angle or positive length directly at "Specify first point:", as AutoCAD 2021 does) and
+        /// gives the angle of the line from the first to the second, or its length; the second point previewing the objects
+        /// selected moved as <paramref name="moved"/> moves them by the value to the cursor, where given, and with
+        /// <paramref name="fade"/> the objects themselves faded where they stand.
         /// </summary>
         private static IEnumerable<CadPrompt> TwoPoints(
             CadCommandContext c,
@@ -1576,37 +1577,33 @@ namespace OpenCAD2D
             bool fade = false
         )
         {
-            yield return CadPrompt.ForPoint("Specify first point");
+            CadPrompt first = angle
+                ? CadPrompt.ForAngle("Specify first point")
+                : CadPrompt.ForDistance("Specify first point").PositiveOnly();
 
-            if (!c.Input.IsPoint)
+            if (moved != null)
             {
-                yield break;
-            }
-
-            GeoPoint2 first = c.Input.Point;
-
-            double Between(GeoPoint2 to)
-            {
-                GeoVector2 between = to - first;
-                return angle ? c.Session.Ucs.AngleToUcs(Math.Atan2(between.Y, between.X)) : between.Length;
-            }
-
-            CadPrompt second = CadPrompt.ForPoint("Specify second point", first);
-
-            if (!angle)
-            {
-                second = second.Refusing("Requires numeric distance or two points.").PositiveOnly();
-            }
-
-            yield return moved == null
-                ? second
-                : second.Previewing(
-                    CadPreview.MovingOne(c, c.Selected, input => moved(Between(input.Point)), true, fade)
+                first = first.PreviewingSecondPoint(from =>
+                    CadPreview.MovingOne(
+                        c,
+                        c.Selected,
+                        input =>
+                        {
+                            GeoVector2 between = input.Point - from;
+                            double value = angle ? c.Session.PickedAngle(first, between) : between.Length;
+                            return moved(value);
+                        },
+                        true,
+                        fade
+                    )
                 );
+            }
 
-            if (c.Input.IsPoint)
+            yield return first;
+
+            if (c.Input.Kind == CadInputKind.Number)
             {
-                result.Value = Between(c.Input.Point);
+                result.Value = c.Input.Number;
             }
         }
 

@@ -5,21 +5,21 @@ namespace OpenCAD2D
 {
     /// <summary>
     /// A distance or an angle asked with no base point and given by two points, as AutoCAD 2021 takes them: a point typed or
-    /// picked at "Enter new value for POLARDIST &lt;0.0000&gt;:" asks "Specify second point:", a rubber band drawn from the first,
+    /// picked at "Enter new value for POLARDIST &lt;0.0000&gt;:" asks " Specify second point:", a rubber band drawn from the first,
     /// and the distance between the two, or the direction from the first to the second, answers the prompt. 0,0 then 3,4
     /// sets POLARDIST to 5; 0,0 then 1,1 sets SNAPANG to 45.
     /// </summary>
     public sealed partial class CadCommandSession
     {
-        // The prompt for a distance or an angle a first point answered, while "Specify second point:" asks the other; null else.
+        // The prompt for a distance or an angle a first point answered, while " Specify second point:" asks the other; null else.
         private CadPrompt _secondFor;
 
-        // The first point, and the last point (LASTPOINT) as it was before it, which the two points leave as they found it.
-        private GeoPoint2 _secondFrom;
+        // The first point (null after a PositiveOnly refusal restarts the pair), and the last point (LASTPOINT) as it was before it.
+        private GeoPoint2? _secondFrom;
         private GeoPoint2 _secondLast;
 
         /// <summary>
-        /// A first point given at a prompt for a distance or an angle with no base point: "Specify second point:" asked, its
+        /// A first point given at a prompt for a distance or an angle with no base point: " Specify second point:" asked, its
         /// rubber band from the point. A point typed there as @dx,dy is measured from the first, and the prompt's keywords are
         /// taken there too, as AutoCAD takes T for OFFSET's Through.
         /// </summary>
@@ -30,27 +30,74 @@ namespace OpenCAD2D
                 Write(echo);
             }
 
-            CadPrompt outer = Prompt;
-            _secondFor = outer;
+            CadPrompt outer;
+
+            if (_secondFor != null)
+            {
+                outer = _secondFor;
+            }
+            else
+            {
+                outer = Prompt;
+                _secondFor = outer;
+                _secondLast = LastPoint;
+            }
+
             _secondFrom = first;
-            _secondLast = LastPoint;
             LastPoint = first;
-            CadPrompt second = CadPrompt
-                .ForPoint(
-                    ReferenceEquals(outer, _lispAskPrompt) ? " Specify second point" : "Specify second point",
-                    first
-                )
-                .Hiding(outer.Keywords.ToArray())
-                .Refusing(
-                    outer.Kind == CadPromptKind.Angle ? "Requires valid numeric angle or two points." : Refused(outer)
-                );
-            Prompt = outer.Kind == CadPromptKind.Distance && outer.RequiresPositive ? second.PositiveOnly() : second;
+            Prompt = SecondPointPrompt(outer, first);
             Changed();
             return true;
         }
 
         /// <summary>
-        /// The answer to "Specify second point:": a point gives the distance to it from the first, or its direction, and the
+        /// Refuses a non-positive distance at " Specify second point:" as AutoCAD 2021's <c>acedGetDist</c> does: writes the
+        /// reason and re-asks " Specify second point:" with the first point cleared, so a following point starts a new pair
+        /// while a positive number or Enter answers the outer prompt directly.
+        /// </summary>
+        private bool RestartSecondPoint(string reason, string echo)
+        {
+            _secondFrom = null;
+            LastPoint = _secondLast;
+            Prompt = SecondPointPrompt(_secondFor, null);
+            return Invalid(reason, echo);
+        }
+
+        private static CadPrompt SecondPointPrompt(CadPrompt outer, GeoPoint2? first)
+        {
+            string[] hidden = outer.Keywords.ToArray();
+
+            if (!first.HasValue)
+            {
+                return CadPrompt
+                    .ForDistance(" Specify second point")
+                    .Hiding(hidden)
+                    .Refusing(Refused(outer))
+                    .PositiveOnly();
+            }
+
+            CadPrompt second = CadPrompt
+                .ForPoint(" Specify second point", first.Value)
+                .Hiding(hidden)
+                .Refusing(
+                    outer.Kind == CadPromptKind.Angle ? "Requires valid numeric angle or two points." : Refused(outer)
+                );
+
+            if (outer.Kind == CadPromptKind.Distance && outer.RequiresPositive)
+            {
+                second = second.PositiveOnly();
+            }
+
+            if (outer.SecondPointPreview != null)
+            {
+                second = second.Previewing(outer.SecondPointPreview(first.Value));
+            }
+
+            return second;
+        }
+
+        /// <summary>
+        /// The answer to " Specify second point:": a point gives the distance to it from the first, or its direction, and the
         /// prompt that asked takes that; a keyword is the prompt's own, and Enter its default, as though answered there. The
         /// last point is put back as it was.
         /// </summary>
@@ -62,15 +109,16 @@ namespace OpenCAD2D
             }
 
             CadPrompt outer = _secondFor;
-            GeoPoint2 first = _secondFrom;
+            GeoPoint2? first = _secondFrom;
             LastPoint = _secondLast;
             _secondFor = null;
+            _secondFrom = null;
             Prompt = outer;
             CadInput answer = input;
 
-            if (input.IsPoint)
+            if (input.IsPoint && first.HasValue)
             {
-                GeoVector2 way = input.Point - first;
+                GeoVector2 way = input.Point - first.Value;
                 double number = outer.Kind == CadPromptKind.Angle ? PickedAngle(outer, way) : way.Length;
                 answer = new CadInput(CadInputKind.Number, input.Point, number, input.Text, null)
                 {
@@ -99,6 +147,7 @@ namespace OpenCAD2D
             {
                 LastPoint = _secondLast;
                 _secondFor = null;
+                _secondFrom = null;
             }
         }
 

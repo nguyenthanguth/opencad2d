@@ -269,9 +269,9 @@ namespace OpenCAD2D.Wpf.UnitTest
 
         [Theory]
         [InlineData("MIRROR|ALL||1000,1000", "Specify second point of mirror line")]
-        [InlineData("ROTATE|ALL||0,0|R|1000,1000", "Specify second point")]
-        [InlineData("ROTATE|ALL||0,0|R|0|P|1000,1000", "Specify second point")]
-        [InlineData("SCALE|ALL||0,0|R|1000,1000", "Specify second point")]
+        [InlineData("ROTATE|ALL||0,0|R|1000,1000", " Specify second point")]
+        [InlineData("ROTATE|ALL||0,0|R|0|P|1000,1000", " Specify second point")]
+        [InlineData("SCALE|ALL||0,0|R|1000,1000", " Specify second point")]
         [InlineData("ALIGN|ALL||1000,1000", "Specify first destination point")]
         [InlineData("BREAK|2000,0|F|1000,0", "Specify second break point")]
         [InlineData("DIST|1000,1000", "Specify second point")]

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
@@ -9,8 +10,8 @@ using static OpenCAD2D.UnitTest.EditingDrawings;
 namespace OpenCAD2D.UnitTest
 {
     /// <summary>
-    /// SCALE Reference and ROTATE Reference with coinciding points and non-positive lengths, including New length's
-    /// Points option, checked against AutoCAD 2021 (accoreconsole).
+    /// SCALE Reference, Grip Scale Reference and ROTATE Reference with coinciding points and non-positive lengths,
+    /// including New length's and New angle's Points option, checked against AutoCAD 2021 (accoreconsole).
     /// </summary>
     public sealed class ScaleRotateReferenceCoincidentTests
     {
@@ -30,51 +31,70 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void ScaleReference_CoincidingTwoPoints_WritesPositiveNonzeroAndReAsksSecondPointKeepingFirst()
+        public void ScaleReference_CoincidingTwoPoints_WritesPositiveNonzeroAndRestartsPairAsAutoCad()
         {
             CadDocument document = Blank();
             string line = AddLine(document, 0, 0, 10, 0);
 
-            // Typed coinciding points at Specify reference length: writes "Value must be positive and nonzero." and
-            // stays on "Specify second point:" keeping (1, 0) as the first point.
+            // Exact AutoCAD 2021 script: R 1,0 1,0 4,0 4,4 12 -> reference length 4, line ends at length 30.
             CadCommandSession session = Start(document, "SCALE", new[] { line }, Enter, P(0, 0), "R", "1,0");
-            Assert.Equal("Specify second point:", session.PromptText);
+            Assert.Equal(" Specify second point:", session.PromptText);
             Assert.Equal(P(1, 0), session.Prompt.BasePoint);
 
             Run(session, "1,0");
             Assert.True(session.IsRunning);
             Assert.Equal("Value must be positive and nonzero.", session.History.Last());
-            Assert.Equal("Specify second point:", session.PromptText);
-            Assert.Equal(P(1, 0), session.Prompt.BasePoint);
+            Assert.Equal(" Specify second point:", session.PromptText);
+            Assert.Null(session.Prompt.BasePoint);
             Assert.DoesNotContain("1.0000,0.0000", session.RecentInput);
 
-            // Non-positive typed lengths at Specify second point are refused the same way, keeping (1, 0).
+            // Non-positive typed lengths at the restarted prompt are refused the same way.
             foreach (string bad in new[] { "0", "-5" })
             {
                 Run(session, bad);
                 Assert.True(session.IsRunning);
                 Assert.Equal("Value must be positive and nonzero.", session.History.Last());
-                Assert.Equal("Specify second point:", session.PromptText);
-                Assert.Equal(P(1, 0), session.Prompt.BasePoint);
+                Assert.Equal(" Specify second point:", session.PromptText);
+                Assert.Null(session.Prompt.BasePoint);
             }
 
-            // A second point apart from (1, 0) gives distance 3 and advances to Specify new length.
+            // The next point (4, 0) starts a new pair, and (4, 4) gives reference length 4.
             Run(session, "4,0");
+            Assert.Equal(" Specify second point:", session.PromptText);
+            Assert.Equal(P(4, 0), session.Prompt.BasePoint);
+
+            Run(session, "4,4");
             Assert.Equal("Specify new length or [Points] <1.0000>:", session.PromptText);
 
             Run(session, "12");
             Assert.False(session.IsRunning);
-            Near(new GeoPoint3(40, 0, 0), Entity<DxfLine>(document, line).EndPoint, 1E-6);
+            Near(new GeoPoint3(30, 0, 0), Entity<DxfLine>(document, line).EndPoint, 1E-6);
 
-            // Picked coinciding points also re-ask only Specify second point, and a positive number recovers cleanly.
-            CadCommandSession picked = Start(document, "SCALE", new[] { line }, Enter, P(0, 0), "R", P(2, 0), P(2, 0));
-            Assert.Equal("Value must be positive and nonzero.", picked.History.Last());
-            Assert.Equal("Specify second point:", picked.PromptText);
-            Assert.Equal(P(2, 0), picked.Prompt.BasePoint);
+            // Typing 0 at the second point before a coinciding pick also restarts the pair (4,0 -> 4,4 gives ref 4).
+            string line2 = AddLine(document, 0, 20, 10, 20);
+            Run(session, "SCALE", new[] { line2 }, Enter, P(0, 20), "R", "1,0", "0");
+            Assert.Equal("Value must be positive and nonzero.", session.History.Last());
+            Assert.Equal(" Specify second point:", session.PromptText);
+            Assert.Null(session.Prompt.BasePoint);
+            Run(session, "4,0", "4,4", "12");
+            Assert.False(session.IsRunning);
+            Near(new GeoPoint3(30, 20, 0), Entity<DxfLine>(document, line2).EndPoint, 1E-6);
 
-            Run(picked, "8", "4");
-            Assert.False(picked.IsRunning);
-            Near(new GeoPoint3(20, 0, 0), Entity<DxfLine>(document, line).EndPoint, 1E-6);
+            // After picked coinciding points, a positive typed number answers directly (ref = 5, new = 20 -> length 40),
+            // and Enter takes the remembered default reference length (5 -> new 20 -> length 40).
+            string line3 = AddLine(document, 0, 40, 10, 40);
+            Run(session, "SCALE", new[] { line3 }, Enter, P(0, 40), "R", P(2, 0), P(2, 0));
+            Assert.Equal("Value must be positive and nonzero.", session.History.Last());
+            Assert.Equal(" Specify second point:", session.PromptText);
+            Assert.Null(session.Prompt.BasePoint);
+            Run(session, "5", "20");
+            Assert.False(session.IsRunning);
+            Near(new GeoPoint3(40, 40, 0), Entity<DxfLine>(document, line3).EndPoint, 1E-6);
+
+            string line4 = AddLine(document, 0, 60, 10, 60);
+            Run(session, "SCALE", new[] { line4 }, Enter, P(0, 60), "R", "1,0", "1,0", Enter, "20");
+            Assert.False(session.IsRunning);
+            Near(new GeoPoint3(40, 60, 0), Entity<DxfLine>(document, line4).EndPoint, 1E-6);
         }
 
         [Fact]
@@ -112,49 +132,83 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void ScaleReference_NewLengthPointsOption_CoincidingSecondPoint_ReAsksSecondPointKeepingFirst()
+        public void ScaleReference_NewLengthPointsOption_TypedLengthRefusalsAndCoincidingRestart()
         {
             CadDocument document = Blank();
             string line = AddLine(document, 0, 0, 10, 0);
 
+            // At Points -> Specify first point:, 0 and -5 refuse with Value must be positive and nonzero., while a
+            // positive typed number (25) answers directly as the new length (AutoCAD 2021).
+            CadCommandSession direct = Start(document, "SCALE", new[] { line }, Enter, P(0, 0), "R", "10", "P");
+            Assert.Equal("Specify first point:", direct.PromptText);
+
+            foreach (string bad in new[] { "0", "-5" })
+            {
+                Run(direct, bad);
+                Assert.True(direct.IsRunning);
+                Assert.Equal("Value must be positive and nonzero.", direct.History.Last());
+                Assert.Equal("Specify first point:", direct.PromptText);
+            }
+
+            Run(direct, "25");
+            Assert.False(direct.IsRunning);
+            Near(new GeoPoint3(25, 0, 0), Entity<DxfLine>(document, line).EndPoint, 1E-6);
+
+            // Invalid text at Points' second point writes AutoCAD's "Requires numeric distance or two points.".
+            string line2 = AddLine(document, 0, 20, 10, 20);
             CadCommandSession session = Start(
                 document,
                 "SCALE",
-                new[] { line },
+                new[] { line2 },
                 Enter,
-                P(0, 0),
+                P(0, 20),
                 "R",
                 "10",
                 "P",
                 P(1, 0)
             );
-            Assert.Equal("Specify second point:", session.PromptText);
+            Assert.Equal(" Specify second point:", session.PromptText);
             Assert.Equal(P(1, 0), session.Prompt.BasePoint);
             Assert.NotNull(session.Prompt.Preview);
 
-            // Coinciding second point (picked or typed) and non-positive numbers stay on Specify second point with (1, 0).
-            foreach (object bad in new object[] { P(1, 0), "1,0", "0", "-5" })
+            Run(session, "_LIST");
+            Assert.True(session.IsRunning);
+            Assert.Equal("Requires numeric distance or two points.", session.History.Last());
+            Assert.Equal(" Specify second point:", session.PromptText);
+
+            // Coinciding second point writes Value must be positive and nonzero. and restarts the pair with no base point.
+            Run(session, P(1, 0));
+            Assert.True(session.IsRunning);
+            Assert.Equal("Value must be positive and nonzero.", session.History.Last());
+            Assert.Equal(" Specify second point:", session.PromptText);
+            Assert.Null(session.Prompt.BasePoint);
+            Assert.Null(session.Prompt.Preview);
+
+            foreach (string bad in new[] { "0", "-5" })
             {
                 Run(session, bad);
-                Assert.True(session.IsRunning);
                 Assert.Equal("Value must be positive and nonzero.", session.History.Last());
-                Assert.Equal("Specify second point:", session.PromptText);
-                Assert.Equal(P(1, 0), session.Prompt.BasePoint);
-                Assert.NotNull(session.Prompt.Preview);
+                Assert.Equal(" Specify second point:", session.PromptText);
+                Assert.Null(session.Prompt.BasePoint);
             }
 
-            // A point 20 units from (1, 0) finishes SCALE with new length 20.
-            Run(session, P(21, 0));
-            Assert.False(session.IsRunning);
-            Near(new GeoPoint3(20, 0, 0), Entity<DxfLine>(document, line).EndPoint, 1E-6);
+            // A point starts a new pair (with preview restored), and the next point 20 units away finishes SCALE.
+            Run(session, P(4, 0));
+            Assert.Equal(" Specify second point:", session.PromptText);
+            Assert.Equal(P(4, 0), session.Prompt.BasePoint);
+            Assert.NotNull(session.Prompt.Preview);
 
-            // A positive typed number after coinciding points in Points option also finishes SCALE.
+            Run(session, P(4, 20));
+            Assert.False(session.IsRunning);
+            Near(new GeoPoint3(20, 20, 0), Entity<DxfLine>(document, line2).EndPoint, 1E-6);
+
+            // A positive typed number after coinciding points in Points also finishes SCALE directly.
             CadCommandSession typed = Start(
                 document,
                 "SCALE",
-                new[] { line },
+                new[] { line2 },
                 Enter,
-                P(0, 0),
+                P(0, 20),
                 "R",
                 "10",
                 "P",
@@ -162,29 +216,24 @@ namespace OpenCAD2D.UnitTest
                 "1,0"
             );
             Assert.Equal("Value must be positive and nonzero.", typed.History.Last());
-            Assert.Equal("Specify second point:", typed.PromptText);
+            Assert.Equal(" Specify second point:", typed.PromptText);
+            Assert.Null(typed.Prompt.BasePoint);
             Run(typed, "15");
             Assert.False(typed.IsRunning);
-            Near(new GeoPoint3(30, 0, 0), Entity<DxfLine>(document, line).EndPoint, 1E-6);
+            Near(new GeoPoint3(30, 20, 0), Entity<DxfLine>(document, line2).EndPoint, 1E-6);
         }
 
         [Fact]
-        public void RotateReference_CoincidingPoints_AreAcceptedAsZeroAngleWithoutError()
+        public void RotateReference_CoincidingPointsAndPointsTypedAngle_MatchAutoCad()
         {
-            // AutoCAD 2021 accepts coinciding points in both ROTATE Reference angle and New angle -> Points as 0 deg (East).
+            // AutoCAD 2021 accepts coinciding points in both ROTATE Reference angle and New angle -> Points as 0 deg (East),
+            // and accepts a typed angle at New angle -> Points' "Specify first point:".
             CadDocument document = Blank();
             string line = AddLine(document, 0, 0, 10, 0);
 
-            CadCommandSession refCoincident = Start(
-                document,
-                "ROTATE",
-                new[] { line },
-                Enter,
-                P(0, 0),
-                "R",
-                "1,0",
-                "1,0"
-            );
+            CadCommandSession refCoincident = Start(document, "ROTATE", new[] { line }, Enter, P(0, 0), "R", "1,0");
+            Assert.Equal(" Specify second point:", refCoincident.PromptText);
+            Run(refCoincident, "1,0");
             Assert.Equal("Specify the new angle or [Points] <0>:", refCoincident.PromptText);
             Assert.DoesNotContain("Value must be positive and nonzero.", refCoincident.History);
             Run(refCoincident, "90");
@@ -201,12 +250,29 @@ namespace OpenCAD2D.UnitTest
                 "R",
                 "90",
                 "P",
-                "1,0",
                 "1,0"
             );
+            Assert.Equal(" Specify second point:", newCoincident.PromptText);
+            Run(newCoincident, "1,0");
             Assert.False(newCoincident.IsRunning);
             Assert.DoesNotContain("Value must be positive and nonzero.", newCoincident.History);
             Near(new GeoPoint3(10, 0, 0), Entity<DxfLine>(document, line).EndPoint, 1E-6);
+
+            // New angle -> Points accepts a typed angle directly at Specify first point: (AutoCAD 2021).
+            CadCommandSession typedAngle = Start(
+                document,
+                "ROTATE",
+                new[] { line },
+                Enter,
+                P(0, 0),
+                "R",
+                "0",
+                "P",
+                "45"
+            );
+            Assert.False(typedAngle.IsRunning);
+            double s = 10.0 / Math.Sqrt(2.0);
+            Near(new GeoPoint3(s, s, 0), Entity<DxfLine>(document, line).EndPoint, 1E-6);
 
             // With ANGBASE=90 and ANGDIR=1 (clockwise from North), coinciding points still give world 0 deg (East).
             document.Database.Angbase = Math.PI / 2.0;
@@ -223,8 +289,63 @@ namespace OpenCAD2D.UnitTest
                 "45"
             );
             Assert.False(angbase.IsRunning);
-            double s = 10.0 / Math.Sqrt(2.0);
-            Near(new GeoPoint3(s, s, 0), Entity<DxfLine>(document, line).EndPoint, 1E-6);
+            Near(new GeoPoint3(0, 10, 0), Entity<DxfLine>(document, line).EndPoint, 1E-6);
+        }
+
+        [Fact]
+        public void GripScaleReference_NonPositiveAndCoincidingLengths_MatchScaleReference()
+        {
+            CadDocument document = Blank();
+            string line = AddLine(document, 0, 0, 10, 0);
+            document.Selection.Set(new[] { line });
+
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+            Assert.True(session.StartGripEdit(new[] { new KeyValuePair<string, int>(line, 0) }));
+            Run(session, "SC", "R");
+            Assert.Equal("Specify reference length <1.0000>:", session.PromptText);
+
+            // Reference length: 0, -5 refused at prompt; coinciding points restart the pair (4,0 -> 4,4 gives ref 4).
+            foreach (string bad in new[] { "0", "-5" })
+            {
+                Run(session, bad);
+                Assert.Equal("Value must be positive and nonzero.", session.History.Last());
+                Assert.Equal("Specify reference length <1.0000>:", session.PromptText);
+            }
+
+            Run(session, "1,0", "1,0");
+            Assert.Equal("Value must be positive and nonzero.", session.History.Last());
+            Assert.Equal(" Specify second point:", session.PromptText);
+            Assert.Null(session.Prompt.BasePoint);
+            Run(session, "4,0", "4,4");
+            Assert.Equal("Specify new length or [Points] <1.0000>:", session.PromptText);
+
+            // New length: 0, -5 and picking the base point (0, 0) refuse immediately at the prompt.
+            foreach (object bad in new object[] { "0", "-5", "0,0", P(0, 0) })
+            {
+                Run(session, bad);
+                Assert.Equal("Value must be positive and nonzero.", session.History.Last());
+                Assert.Equal("Specify new length or [Points] <1.0000>:", session.PromptText);
+            }
+
+            // Points option: 0/-5 refused at Specify first point:, coinciding points restart the pair, 2,0 -> 2,12 gives 12.
+            Run(session, "P", "0");
+            Assert.Equal("Value must be positive and nonzero.", session.History.Last());
+            Assert.Equal("Specify first point:", session.PromptText);
+
+            Run(session, "1,0", "1,0");
+            Assert.Equal("Value must be positive and nonzero.", session.History.Last());
+            Assert.Equal(" Specify second point:", session.PromptText);
+            Assert.Null(session.Prompt.BasePoint);
+            Run(session, "2,0", "2,12");
+            Assert.False(session.IsRunning);
+            Near(new GeoPoint3(30, 0, 0), Entity<DxfLine>(document, line).EndPoint, 1E-6);
+
+            // Points option in Grip Scale also accepts a positive typed length directly at Specify first point:.
+            Assert.True(session.StartGripEdit(new[] { new KeyValuePair<string, int>(line, 0) }));
+            Run(session, "SC", "R", "10", "P", "20");
+            Assert.False(session.IsRunning);
+            Near(new GeoPoint3(60, 0, 0), Entity<DxfLine>(document, line).EndPoint, 1E-6);
         }
     }
 }

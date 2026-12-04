@@ -279,7 +279,8 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, P(0, 0), P(0, 0));
             Assert.Equal("Value must be positive and nonzero.", session.History.Last());
-            Assert.Equal("Specify reference length <9.0000>:", session.PromptText);
+            Assert.Equal(" Specify second point:", session.PromptText);
+            Assert.Null(session.Prompt.BasePoint);
 
             Run(session, "2");
             Assert.Equal("Specify new length or [Points] <5.0000>:", session.PromptText);
@@ -295,7 +296,8 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "P", P(0, 0), P(0, 0));
             Assert.Equal("Value must be positive and nonzero.", session.History.Last());
-            Assert.Equal("Specify new length or [Points] <5.0000>:", session.PromptText);
+            Assert.Equal(" Specify second point:", session.PromptText);
+            Assert.Null(session.Prompt.BasePoint);
 
             Run(session, "4");
             Near(new GeoPoint3(50, 0, 0), Entity<DxfLine>(document, line).EndPoint, 1E-6);
