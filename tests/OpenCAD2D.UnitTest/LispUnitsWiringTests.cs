@@ -22,6 +22,10 @@ namespace OpenCAD2D.UnitTest
         [InlineData("(rtos 12.5 2 9)", "\"12.500000000\"")] // AutoCAD 2021: "12.500000000"
         [InlineData("(rtos 123.456 2)", "\"123.4560\"")] // blank drawing: LUPREC 4
         [InlineData("(rtos 5)", "\"5.0000\"")]
+        [InlineData("(rtos (* 1e99 1e99) 2 2)", "\"1.00E+99\"")] // AutoCAD 2021: "1.00E+99"
+        [InlineData("(rtos 9999999999999998.0 2 8)", "\"1.00000000E+16\"")] // AutoCAD 2021: "1.00000000E+16"
+        [InlineData("(progn (princ 9999999999999998) (princ))", "1.0e+16")] // AutoCAD 2021: 1.0e+16
+        [InlineData("(progn (princ 9999999999999998.0) (princ))", "1.0e+16")] // AutoCAD 2021: 1.0e+16
         [InlineData("(angtos 0.5 0 4)", "\"28.6479\"")] // AutoCAD 2021: "28.6479"
         [InlineData("(angtos 0.5 1 2)", "\"28d39'\"")] // AutoCAD 2021: "28d39'"
         [InlineData("(angtos 0.5 4 2)", "\"N 61d21' E\"")] // AutoCAD 2021: "N 61d21' E"
@@ -72,6 +76,9 @@ namespace OpenCAD2D.UnitTest
 
         [Theory]
         [InlineData("(rtos 12.5 6 2)", "; error: bad argument value: rtos mode: 6")] // AutoCAD 2021
+        [InlineData("(rtos 12.5 7 2)", "; error: bad argument value: rtos mode: 7")] // AutoCAD 2021
+        [InlineData("(rtos 12.5 -1 2)", "; error: bad argument value: rtos mode: -1")] // AutoCAD 2021
+        [InlineData("(rtos 12.5 6 -1)", "; error: bad argument value: rtos mode: 6")] // AutoCAD 2021
         [InlineData("(rtos 12.5 2 -1)", "; error: bad argument value: rtos prec: -1")] // AutoCAD 2021
         [InlineData("(rtos \"a\")", "; error: bad argument type: numberp: \"a\"")] // AutoCAD 2021
         [InlineData("(angtos 0.5 5 2)", "; error: bad argument value: angtos mode: 5")] // AutoCAD 2021

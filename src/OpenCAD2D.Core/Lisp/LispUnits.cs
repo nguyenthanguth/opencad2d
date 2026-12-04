@@ -9,7 +9,8 @@ namespace OpenCAD2D.Lisp
     /// Pure functions of the value, the mode, the precision and DIMZIN; the interpreter fetches the defaults from the
     /// drawing (LUNITS, LUPREC, AUNITS, AUPREC, DIMZIN). A real is rounded half away from zero on its decimal digits
     /// (1.005 to 2 places is 1.01, 2.5 to none is 3, -0.0004 to 3 places is 0.000), at most 16 significant digits are
-    /// written, and a length of 1E+16 or more is written in scientific form in every mode (1E+16 in decimal is 1.00E+16).
+    /// written, a length from 9999999999999998 (1E+16 - 2) up is written in scientific form in every mode (1E+16 in decimal
+    /// is 1.00E+16), and scientific exponents are clamped to +-99 (1E+198 is 1.00E+99, 1E-100 is 1.00E-99).
     /// </summary>
     internal static class LispUnits
     {
@@ -27,6 +28,15 @@ namespace OpenCAD2D.Lisp
 
         /// <summary>A length from this is written in scientific form in every mode.</summary>
         private const double ScientificFrom = 1E16;
+
+        /// <summary>
+        /// The largest double strictly below <see cref="ScientificFrom"/> (1E+16 - 2), which AutoCAD 2021's rtos rounds up
+        /// to 1E+16 in every mode and precision (even scientific to 15 places gives 1.000000000000000E+16).
+        /// </summary>
+        private const double ScientificEdge = 9999999999999998.0;
+
+        /// <summary>The largest magnitude of a two-digit scientific exponent AutoCAD 2021's rtos writes.</summary>
+        private const int MaxExponent = 99;
 
         /// <summary>
         /// Writes a length as AutoLISP's rtos: LUNITS 1 scientific, 2 decimal, 3 engineering (inches written as feet and
@@ -83,6 +93,11 @@ namespace OpenCAD2D.Lisp
 
             bool negative = value < 0.0;
             double size = Math.Abs(value);
+
+            if (size >= ScientificEdge && size < ScientificFrom)
+            {
+                size = ScientificFrom;
+            }
 
             if (mode == 1 || size >= ScientificFrom)
             {
@@ -370,11 +385,12 @@ namespace OpenCAD2D.Lisp
                 mantissa = new string(kept);
             }
 
+            int clamped = Math.Max(-MaxExponent, Math.Min(MaxExponent, exponent));
             return mantissa.Substring(0, 1)
                 + (places > 0 ? "." + mantissa.Substring(1) : string.Empty)
                 + "E"
-                + (exponent < 0 ? "-" : "+")
-                + Math.Abs(exponent).ToString("00", CultureInfo.InvariantCulture);
+                + (clamped < 0 ? "-" : "+")
+                + Math.Abs(clamped).ToString("00", CultureInfo.InvariantCulture);
         }
 
         /// <summary>DIMZIN on a decimal: bit 8 drops the trailing zeros and the point they leave, bit 4 the 0 of 0.5.</summary>
