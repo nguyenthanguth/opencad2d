@@ -38,7 +38,7 @@ namespace OpenCAD2D
             CadSpace space = c.Document.CurrentSpace;
             CadPlotSettings read = CadPlotSettings.Read(c.Document, space);
             WithOutputOptions(c, read);
-            var job = new CadPlotJob(space, read, c.Session.View?.VisibleBox ?? DisplayBox.Empty, null);
+            var job = new CadPlotJob(space, read, DisplayOf(c, space), null);
             bool dialogs = name != "PLOT" || Kept(c.Session, "cmddia", 1.0) != 0.0;
 
             while (true)
@@ -491,25 +491,32 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// What a plot of <see cref="CadPlotArea.Display"/> takes of a space: the canvas's view where the space is the one
-        /// shown, else the view the window keeps of that space (<see cref="CadCommandSession.ViewOfSpace"/>), else for a
-        /// layout its saved view from paper-space viewport 1 (centre, view height and aspect), as AutoCAD plots the last
-        /// view of Model from a layout and of a layout from Model or in All layouts; empty, the space's extents, where none
-        /// is kept.
+        /// What a plot of <see cref="CadPlotArea.Display"/> takes of a space: the live view of the space (the canvas's view
+        /// where <paramref name="space"/> is the current space of <paramref name="document"/>, else the view the window keeps
+        /// of that space via <see cref="CadCommandSession.ViewOfSpace"/>) when <paramref name="document"/> is the session's
+        /// open drawing, else for a layout its saved view from paper-space viewport 1 (centre via
+        /// <see cref="CadViewports.FromView"/>, view height and aspect), as AutoCAD 2021 plots the live view for PLOT,
+        /// -EXPORT and PUBLISH of an open drawing and viewport 1's saved view for a closed or never-shown layout; empty, the
+        /// space's extents, where none is kept.
         /// </summary>
-        private static DisplayBox DisplayOf(CadCommandContext c, CadSpace space)
+        internal static DisplayBox DisplayOf(CadCommandSession session, CadDocument document, CadSpace space)
         {
-            CadView view = ReferenceEquals(space, c.Document.CurrentSpace)
-                ? c.Session.View
-                : c.Session.ViewOfSpace?.Invoke(space);
+            bool open = session != null && ReferenceEquals(document, session.Document);
+            CadView view =
+                !open ? null
+                : ReferenceEquals(space, document.CurrentSpace) ? session.View
+                : session.ViewOfSpace?.Invoke(space);
 
             if (view != null)
             {
                 return view.VisibleBox;
             }
 
-            return SavedLayoutView(space, c.Session.View);
+            return SavedLayoutView(space, open ? session.View : null);
         }
+
+        private static DisplayBox DisplayOf(CadCommandContext c, CadSpace space) =>
+            DisplayOf(c.Session, c.Document, space);
 
         /// <summary>
         /// The saved view of a layout's paper-space viewport 1: a box of its view height and aspect (<c>Width / Height</c>,

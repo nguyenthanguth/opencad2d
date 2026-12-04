@@ -711,5 +711,137 @@ namespace OpenCAD2D.UnitTest
             Assert.Null(displayStep.Skipped);
             Assert.Equal(CadPlotArea.Display, displayStep.Settings.Area);
         }
+
+        [Fact]
+        public void PublishAndDashPublish_DisplayLayoutAndModelUseLiveViewBeforeSavedViewport1_AndMatchPlotAndExport_AsAutoCad()
+        {
+            // AutoCAD 2021 (accoreconsole): after zooming Layout1 from saved VP1 (30,20) h=60 to live (280,180) h=80
+            // without saving, -PLOT, -EXPORT Pdf All layouts, and -PUBLISH (on the open drawing, from Layout1, Layout2
+            // or Model) all plot the live view, while -PUBLISH on a closed file plots saved VP1; Model Display also
+            // plots Model's live view.
+            DxfDatabase database = CadTemplate.CreateMetric();
+            database.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(10, 10, 0), new GeoPoint3(50, 30, 0)));
+            database.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(250, 150, 0), new GeoPoint3(310, 210, 0)));
+            DxfLayout modelLayout = database.Layouts.Single(l => l.LayoutName == "Model");
+            modelLayout.PlotType = DxfPlotType.Display;
+
+            DxfLayout layout1 = database.Layouts.Single(l => l.LayoutName == "Layout1");
+            DxfViewport vp1 = layout1.GetViewports().FirstOrDefault(v => v.Number == 1) ?? layout1.Initialize();
+            layout1.PlotType = DxfPlotType.Display;
+            vp1.ViewCenter = new GeoPoint2(30.0, 20.0);
+            vp1.ViewHeight = 60.0;
+            vp1.Width = 100.0;
+            vp1.Height = 60.0;
+            layout1.BlockTableRecord.AppendEntity(new DxfLine(new GeoPoint3(10, 10, 0), new GeoPoint3(50, 30, 0)));
+            layout1.BlockTableRecord.AppendEntity(new DxfLine(new GeoPoint3(250, 150, 0), new GeoPoint3(310, 210, 0)));
+
+            var layout2 = new DxfLayout { LayoutName = "Layout2" };
+            layout2.AddToLayoutDictionary(database, null);
+            DxfViewport vp2 = layout2.Initialize();
+            layout2.PlotType = DxfPlotType.Display;
+            vp2.ViewCenter = new GeoPoint2(30.0, 20.0);
+            vp2.ViewHeight = 60.0;
+            vp2.Width = 100.0;
+            vp2.Height = 60.0;
+
+            string openPath = Path.Combine(_folder, "open-live.dxf");
+            string closedPath = Path.Combine(_folder, "closed-saved.dxf");
+            CadDocument document = CadDocument.From(database, openPath);
+            document.SaveAs(openPath);
+            File.Copy(openPath, closedPath, true);
+            document = CadDocument.Open(openPath);
+
+            CadSpace l1 = document.Spaces.Single(s => s.Name == "Layout1");
+            CadSpace l2 = document.Spaces.Single(s => s.Name == "Layout2");
+            document.CurrentSpace = l1;
+
+            // Live views panned/zoomed after save: Layout1 active at (280,180) h=80, Layout2 kept at (200,120) h=40,
+            // Model kept at (280,180) h=80.
+            var l1Live = new CadView(942.0, 534.0);
+            l1Live.ZoomToHeight(280.0, 180.0, 80.0);
+            var l2Live = new CadView(942.0, 534.0);
+            l2Live.ZoomToHeight(200.0, 120.0, 40.0);
+            var modelLive = new CadView(942.0, 534.0);
+            modelLive.ZoomToHeight(280.0, 180.0, 80.0);
+
+            CadCommandSession session = Session(document);
+            session.View = l1Live;
+            session.ViewOfSpace = s =>
+                ReferenceEquals(s, l2) ? l2Live
+                : ReferenceEquals(s, document.ModelSpace) ? modelLive
+                : null;
+
+            CadPublishList publishedDialog = null;
+            CadPublishList publishedDash = null;
+            CadPlotJob plotted = null;
+            CadPlotBook exported = null;
+            session.UiRequested += (sender, e) =>
+            {
+                if (e.Name == "PUBLISH")
+                {
+                    publishedDialog = (CadPublishList)e.Payload;
+                    e.Handled = true;
+                }
+                else if (e.Name == "-PUBLISH")
+                {
+                    publishedDash = (CadPublishList)e.Payload;
+                    e.Handled = true;
+                }
+                else if (e.Name == "-PLOT")
+                {
+                    if (e.Payload is CadPlotBook book)
+                    {
+                        exported = book;
+                    }
+                    else
+                    {
+                        plotted = e.Plot;
+                    }
+
+                    e.Handled = true;
+                }
+            };
+
+            // 1. PUBLISH on the open drawing (plus a sheet from the closed copy on disk).
+            Run(session, "PUBLISH");
+            Assert.NotNull(publishedDialog);
+            publishedDialog.AddLayout(closedPath, "Layout1", "closed-Layout1");
+            IReadOnlyList<CadPublishStep> pubSteps = publishedDialog.Plan(null);
+
+            CadPublishStep pubModel = pubSteps.Single(s => s.Sheet.Name == "open-live-Model");
+            CadPublishStep pubL1 = pubSteps.Single(s => s.Sheet.Name == "open-live-Layout1");
+            CadPublishStep pubL2 = pubSteps.Single(s => s.Sheet.Name == "open-live-Layout2");
+            CadPublishStep pubClosed = pubSteps.Single(s => s.Sheet.Name == "closed-Layout1");
+
+            Assert.Equal(modelLive.VisibleBox, pubModel.Display);
+            Assert.Equal(l1Live.VisibleBox, pubL1.Display);
+            Assert.Equal(l2Live.VisibleBox, pubL2.Display);
+            // Closed file on disk has no live session view -> uses saved viewport 1 (-20,-10)-(80,50).
+            Assert.Equal(new DisplayBox(-20.0, -10.0, 80.0, 50.0), pubClosed.Display);
+
+            // 2. -PUBLISH from a .dsd targeting the open drawing uses the same live views.
+            string dsd = Path.Combine(_folder, "open-live.dsd");
+            publishedDialog.Save(dsd);
+            Run(session, "-PUBLISH", dsd);
+            Assert.NotNull(publishedDash);
+            IReadOnlyList<CadPublishStep> dashSteps = publishedDash.Plan(null);
+            Assert.Equal(l1Live.VisibleBox, dashSteps.Single(s => s.Sheet.Name == "open-live-Layout1").Display);
+            Assert.Equal(l2Live.VisibleBox, dashSteps.Single(s => s.Sheet.Name == "open-live-Layout2").Display);
+            Assert.Equal(
+                new DisplayBox(-20.0, -10.0, 80.0, 50.0),
+                dashSteps.Single(s => s.Sheet.Name == "closed-Layout1").Display
+            );
+
+            // 3. -PLOT and -EXPORT Pdf All layouts produce the exact same Display boxes for Layout1 and Layout2.
+            Run(session, "FILEDIA", "0");
+            Run(session, "-PLOT", "N", "Layout1", Enter, Enter, Path.Combine(_folder, "p.pdf"), "N", "Y");
+            Assert.NotNull(plotted);
+            Assert.Equal(l1Live.VisibleBox, plotted.Display);
+
+            Run(session, "-EXPORT", "P", "A", Path.Combine(_folder, "e.pdf"));
+            Assert.NotNull(exported);
+            Assert.Equal(l1Live.VisibleBox, exported.Pages.Single(p => p.Space.Name == "Layout1").Display);
+            Assert.Equal(l2Live.VisibleBox, exported.Pages.Single(p => p.Space.Name == "Layout2").Display);
+        }
     }
 }

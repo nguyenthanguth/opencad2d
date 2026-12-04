@@ -76,7 +76,7 @@ CadPlotPage page = CadPlotPage.Compute(document, document.ModelSpace, settings, 
 | Layout | a layout's sheet, its origin at the printable corner plus the offset, at 1:1 unless fitted: the paper (-7.5, -20) to (412.5, 277) of an A3 layout lies on the whole sheet |
 | Window | the window given; an empty one (0, 0) to (0, 0) gives an empty page, which plots nothing, as AutoCAD's -PLOT answers it with `Invalid Window` |
 | Limits | LIMMIN to LIMMAX in model space, a layout's own limits in a layout |
-| Display | what the view shows, the extents where no view is given; -PLOT of a space other than the one shown plots that space's own last view, as AutoCAD does (Model from Layout1 plots the Model tab's view, Layout1 from Model the layout's), or for a layout its paper-space viewport 1's saved view (centre via `CadViewports.FromView`, height and aspect) where the window has not shown it or in a windowless session, else its extents |
+| Display | what the view shows, the extents where no view is given; PLOT, -PLOT, -EXPORT, EXPORTPDF, PUBLISH and -PUBLISH all share one lookup that takes the open drawing's live view first (the canvas's view of the current space, else the window's kept view of another space — Model from Layout1 plots Model's live view, Layout1 from Model or Layout2 plots Layout1's live view), else for a layout its paper-space viewport 1's saved view (centre via `CadViewports.FromView`, height and aspect) where the window has not shown it, in a windowless session, or for a closed drawing read from disk, else its extents |
 | View | the window of a named view of the space's kind (`CadPlotSettings.ViewName`): a view 2 000 wide and 1 000 high about (3 000, 2 000) plots (2 000, 1 500) to (4 000, 2 500), at 0.205 on A3 fitted; a view the drawing lacks plots the extents; a twist is not applied |
 
 [`CadPlotScale.ListFor`](xref:OpenCAD2D.CadPlotScale) gives the Scale list: 1:1, 1:2, 1:5, 1:10, 1:20,
@@ -506,14 +506,20 @@ answering No to detailed configuration keeps the layout's saved page setup plot 
 exports that window rather than the whole layout, and one saved with an empty or zero-width/zero-height Window prints
 `Invalid Window Area` and writes nothing, matching AutoCAD 2021); answering Yes overrides the area to Layout. All layouts
 skips `Detailed plot configuration?` and goes straight to the file, as AutoCAD 2021 does. Window on Model asks
-`Specify first corner:` and `Specify opposite corner:`; two coinciding corners end `-EXPORT` straight after the second
-corner with no message and no file, whereas a non-coinciding zero-width or zero-height window (such as `20,20` to `20,60`)
-asks detailed configuration and the file name, then prints `Invalid Window Area` and writes no file, matching AutoCAD
-2021's first such window. A window narrower or lower than the session's tolerance (0.001 by default) is refused the same
-way here, on layouts too, where AutoCAD 2021 still plots a window 0.0005 wide (and refuses one 1e-7 wide). An empty
-`Extents` or `Display` area on Model is refused with `Nothing to export: the plot area is empty.` and writes no file
-(where AutoCAD 2021 writes a blank page). Yes at the detailed configuration asks the paper size, its units,
-the orientation, the scale, the plot styles, the style table and the lineweights, in -PLOT's words. The file is then asked
+`Specify first corner:` and `Specify opposite corner:`. With no earlier valid window, two coinciding corners end
+`-EXPORT` straight after the second corner with no message and no file, whereas a non-coinciding zero-width or
+zero-height window (such as `20,20` to `20,60`) asks detailed configuration and the file name, then prints `Invalid
+Window Area` and writes no file, matching AutoCAD 2021. Once a valid window exists (from an earlier `-EXPORT` `Window`
+in the session — kept in session memory without altering Model's saved `PlotWindowArea` — or from Model's saved
+`PlotWindowArea`), any invalid window (zero-width, zero-height, or coinciding corners) prints `Invalid window
+specification.` right after the second corner, continues through detailed configuration and the file name, and plots the
+earlier valid window, matching AutoCAD 2021. A window narrower or lower than the session's tolerance (0.001 by default)
+counts as invalid here in the same way (with no earlier valid window it writes no file; with one, it plots that window),
+on layouts too, where AutoCAD 2021 still plots a window 0.0005 wide (and refuses one 1e-7 wide). An empty `Extents` or
+`Display` area on Model is refused with `Nothing to export: the plot area is empty.` and writes no file (where AutoCAD
+2021 writes a blank page, for example `358.50 wide by 297.00 high` with `**Plotting area truncated to maximum**` for
+empty `Extents` on ISO A3). Yes at the detailed configuration asks the paper size, its units, the orientation, the
+scale, the plot styles, the style table and the lineweights, in -PLOT's words. The file is then asked
 in the window's Save As PDF dialog, or with FILEDIA 0 as `Enter file name <C:\Plans\plan-level2-Model.pdf>:`. -PLOT's
 PDF writer writes it from the page setup of the space, with the area and the answers given. The format answered becomes
 the default of the next -EXPORT, as AutoCAD keeps EXPORTEPLOTFORMAT. Dwf and dwfX have no writer; -EXPORT refuses both and
@@ -651,8 +657,10 @@ and a sheet added twice from files of one name is numbered (`plan-level2-Model (
 - **Page Setup** of a row is its own list: `<Default: None>` (the page setup its layout is set to, `<Default: A4 sheet>` where it
   has been set to one), the page setups of that sheet's drawing by name, and **Import…**, which asks another drawing and, where
   it holds several page setups, which one (Import Page Setups for Publishing); the row then reads `Imported: Big`. A sheet
-  plots by that page setup: its plotter, sheet, area, scale and offset (a layout whose page setup area is Display plots its
-  paper-space viewport 1's saved view, matching AutoCAD 2021's -PUBLISH, or its extents where there is none). **Status** is `Loaded` for a sheet that can be
+  plots by that page setup: its plotter, sheet, area, scale and offset (a Display sheet of the open drawing plots its live
+  view first — the canvas's view for the active space or the window's kept view for another space, matching AutoCAD 2021's
+  -PUBLISH, -EXPORT All layouts and -PLOT — falling back to paper-space viewport 1's saved view for a never-shown layout
+  or a closed drawing read from disk, or its extents where there is none). **Status** is `Loaded` for a sheet that can be
   published, else why not (`Drawing not found`, `Drawing failed to load`, `Layout not found`, `Page setup not found`).
 - **Publish to** is the plotter named in the page setup, or PDF. For PDF, **Multi-sheet file** writes one file of a page for
   each sheet, each page the size of its own sheet; **Single-sheet files** writes a file for each sheet, named by the sheet

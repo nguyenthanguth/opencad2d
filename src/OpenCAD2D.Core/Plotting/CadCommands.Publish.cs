@@ -28,7 +28,7 @@ namespace OpenCAD2D
         /// <summary>The list a publish starts from: empty, given the session's plot stamp where it is on and the PDFSHX text.</summary>
         private static CadPublishList NewPublishList(CadCommandContext c)
         {
-            var list = new CadPublishList(c.Document);
+            var list = new CadPublishList(c.Document) { Session = c.Session };
             WithOutputOptions(c, list);
             return list;
         }

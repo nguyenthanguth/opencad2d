@@ -23,6 +23,8 @@ namespace OpenCAD2D
 
         private const string InvalidWindowArea = "Invalid Window Area";
 
+        private const string InvalidWindowSpecification = "Invalid window specification.";
+
         internal static void AddExportTo(CadCommandRegistry registry)
         {
             registry.Add(new CadCommand("EXPORT", Export));
@@ -254,6 +256,7 @@ namespace OpenCAD2D
 
                 if (settings.Area == CadPlotArea.Window)
                 {
+                    DisplayBox earlier = RememberedExportWindow(c.Session, settings);
                     yield return CadPrompt.ForPoint("Specify first corner");
 
                     if (!c.Input.IsPoint)
@@ -270,19 +273,38 @@ namespace OpenCAD2D
                     }
 
                     GeoPoint2 second = c.Input.Point;
-
-                    // AutoCAD 2021: two coinciding Window corners end -EXPORT straight after the second corner, with no message.
-                    if ((second - first).Length <= c.Session.Tolerance.EqualPoint)
-                    {
-                        yield break;
-                    }
-
-                    settings.Window = new DisplayBox(
+                    var picked = new DisplayBox(
                         Math.Min(first.X, second.X),
                         Math.Min(first.Y, second.Y),
                         Math.Max(first.X, second.X),
                         Math.Max(first.Y, second.Y)
                     );
+
+                    if (IsValidExportWindow(picked, c.Session.Tolerance))
+                    {
+                        settings.Window = picked;
+                        RememberExportWindow(c.Session, picked);
+                    }
+                    else if (!earlier.IsEmpty)
+                    {
+                        // AutoCAD 2021: once a valid window exists (from an earlier -EXPORT Window in this session or
+                        // Model's saved PlotWindowArea), an invalid window prints "Invalid window specification.",
+                        // continues through Detailed and file name, and plots the earlier valid window.
+                        c.Write(InvalidWindowSpecification);
+                        settings.Window = earlier;
+                    }
+                    else
+                    {
+                        // AutoCAD 2021: two coinciding Window corners with no earlier valid window end -EXPORT straight
+                        // after the second corner with no message; non-coinciding zero-width/zero-height continue and
+                        // print "Invalid Window Area".
+                        if ((second - first).Length <= c.Session.Tolerance.EqualPoint)
+                        {
+                            yield break;
+                        }
+
+                        settings.Window = picked;
+                    }
                 }
             }
             else
@@ -447,16 +469,46 @@ namespace OpenCAD2D
             return file;
         }
 
+        /// <summary>Whether <paramref name="window"/> is non-empty and finite with width and height above <paramref name="tolerance"/>.</summary>
+        private static bool IsValidExportWindow(DisplayBox window, Tolerance tolerance) =>
+            !window.IsEmpty
+            && window.Width > tolerance.EqualPoint
+            && window.Height > tolerance.EqualPoint
+            && !double.IsInfinity(window.Width)
+            && !double.IsInfinity(window.Height);
+
         /// <summary>Whether the settings ask for a Window whose box is empty or whose width or height is not above <paramref name="tolerance"/>.</summary>
         private static bool HasInvalidExportWindow(CadPlotSettings settings, Tolerance tolerance) =>
-            settings.Area == CadPlotArea.Window
-            && (
-                settings.Window.IsEmpty
-                || !(settings.Window.Width > tolerance.EqualPoint)
-                || !(settings.Window.Height > tolerance.EqualPoint)
-                || double.IsInfinity(settings.Window.Width)
-                || double.IsInfinity(settings.Window.Height)
-            );
+            settings.Area == CadPlotArea.Window && !IsValidExportWindow(settings.Window, tolerance);
+
+        /// <summary>The earlier valid Model export window remembered in <paramref name="session"/>, else <paramref name="settings"/>'s saved window where valid, else empty.</summary>
+        private static DisplayBox RememberedExportWindow(CadCommandSession session, CadPlotSettings settings)
+        {
+            if (
+                session.Remembered.TryGetValue("export.window.minx", out double minX)
+                && session.Remembered.TryGetValue("export.window.miny", out double minY)
+                && session.Remembered.TryGetValue("export.window.maxx", out double maxX)
+                && session.Remembered.TryGetValue("export.window.maxy", out double maxY)
+            )
+            {
+                var kept = new DisplayBox(minX, minY, maxX, maxY);
+
+                if (IsValidExportWindow(kept, session.Tolerance))
+                {
+                    return kept;
+                }
+            }
+
+            return IsValidExportWindow(settings.Window, session.Tolerance) ? settings.Window : DisplayBox.Empty;
+        }
+
+        private static void RememberExportWindow(CadCommandSession session, DisplayBox window)
+        {
+            session.Remembered["export.window.minx"] = window.MinX;
+            session.Remembered["export.window.miny"] = window.MinY;
+            session.Remembered["export.window.maxx"] = window.MaxX;
+            session.Remembered["export.window.maxy"] = window.MaxY;
+        }
 
         /// <summary>
         /// The PDF of a plot handed to the window's writer, and what became of it said on the command line. Gives the file
