@@ -221,7 +221,7 @@ namespace OpenCAD2D
 
             if (turn != 0.0)
             {
-                made.HorizontalRotation = -turn;
+                made.HorizontalRotation = WholeTurnRadians(-turn);
             }
 
             var axis = xDatum

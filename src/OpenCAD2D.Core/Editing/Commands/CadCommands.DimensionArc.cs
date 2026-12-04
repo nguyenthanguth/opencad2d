@@ -314,7 +314,7 @@ namespace OpenCAD2D
 
             if (textAngle.HasValue)
             {
-                made.TextRotation = textAngle.Value;
+                made.TextRotation = StoredTextRotation(made, textAngle);
             }
 
             return AddedHandle(Place(c, style, textHeight, made, picture));
@@ -733,7 +733,7 @@ namespace OpenCAD2D
                 symbol = style.Dimarcsym;
             }
 
-            double? turned = dimension.TextRotation != 0.0 ? dimension.TextRotation : (double?)null;
+            double? turned = ExplicitTextRotation(dimension);
             return ArcLength(
                 style,
                 style.Dimscale,

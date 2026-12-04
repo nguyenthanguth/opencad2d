@@ -461,7 +461,14 @@ namespace OpenCAD2D
             {
                 if (_upright && moved is DxfDimension dimension)
                 {
+                    double horizontal = dimension.HorizontalRotation;
                     UprightMirroredDimension(dimension);
+
+                    if (!(dimension is DxfOrdinateDimension))
+                    {
+                        dimension.HorizontalRotation = horizontal;
+                    }
+
                     Redraw(dimension);
                 }
 

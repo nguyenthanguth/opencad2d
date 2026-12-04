@@ -88,7 +88,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Records a dimension exploded from a block reference for redraw: a plan dimension from a mirrored INSERT whose
-        /// normal was flipped to (0, 0, -1) is restored to (0, 0, 1) first so it matches AutoCAD 2021's EXPLODE.
+        /// normal was flipped to (0, 0, -1) is restored to (0, 0, 1) first, and a non-ordinate dimension from a uniformly
+        /// scaled INSERT has its horizontal direction (group 51) reset to 0, matching AutoCAD 2021's EXPLODE.
         /// </summary>
         internal static void CollectExplodedDimension(
             DxfBlockReference insert,
@@ -101,24 +102,43 @@ namespace OpenCAD2D
                 return;
             }
 
+            GeoVector3 factors = insert.ScaleFactors;
+            bool resetHorizontal =
+                !(dimension is DxfOrdinateDimension)
+                && DxfOcsTransform.IsUniform(new GeoVector3(factors.X, 0.0, 0.0), new GeoVector3(0.0, factors.Y, 0.0));
+
             if (dimension.HasFlatNormal)
             {
                 NormalizeDimensionAngles(dimension, reflectOblique: false);
+
+                if (resetHorizontal && dimension.HorizontalRotation != 0.0)
+                {
+                    dimension.HorizontalRotation = 0.0;
+                }
+
                 dimensions.Add(dimension);
                 return;
             }
 
-            GeoVector3 factors = insert.ScaleFactors;
-
             if (factors.X * factors.Y * factors.Z < 0.0 && IsFlippedFlatNormal(dimension.Normal))
             {
                 UprightMirroredDimension(dimension);
+
+                if (resetHorizontal && dimension.HorizontalRotation != 0.0)
+                {
+                    dimension.HorizontalRotation = 0.0;
+                }
+
                 dimensions.Add(dimension);
             }
         }
 
         /// <summary>Redraws dimensions collected while exploding block references, scanning shared picture blocks once.</summary>
-        internal static void RedrawExplodedDimensions(DxfDatabase database, List<DxfDimension> dimensions)
+        internal static void RedrawExplodedDimensions(DxfDatabase database, List<DxfDimension> dimensions) =>
+            RedrawDimensions(database, dimensions);
+
+        /// <summary>Redraws a batch of dimensions, scanning shared picture blocks once.</summary>
+        internal static void RedrawDimensions(DxfDatabase database, List<DxfDimension> dimensions)
         {
             if (dimensions.Count == 0)
             {
@@ -130,6 +150,28 @@ namespace OpenCAD2D
             foreach (DxfDimension dimension in dimensions)
             {
                 Redraw(dimension, database, sharedPictures);
+            }
+        }
+
+        /// <summary>
+        /// Records a plan dimension with an explicit text rotation (group 53) whose picture was turned or mirrored by
+        /// <paramref name="transform"/> for redraw, so its <c>*D</c> block agrees with the kept group 53 (at <c>53 - 51</c>).
+        /// </summary>
+        internal static void CollectTurnedDimension(
+            DxfEntity entity,
+            GeoTransform3 transform,
+            Tolerance tolerance,
+            List<DxfDimension> dimensions
+        )
+        {
+            if (
+                entity is DxfDimension dimension
+                && dimension.HasFlatNormal
+                && dimension.TextRotation != 0.0
+                && Turns(transform, tolerance)
+            )
+            {
+                dimensions.Add(dimension);
             }
         }
 
@@ -170,6 +212,38 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// The angle a dimension's explicit text rotation (group 53) draws at in the world XY plane: <c>TextRotation -
+        /// HorizontalRotation</c> wrapped into <c>[0, 2*pi)</c>, matching AutoCAD 2021; null when no explicit rotation is set.
+        /// </summary>
+        private static double? ExplicitTextRotation(DxfDimension dimension)
+        {
+            if (dimension.TextRotation == 0.0)
+            {
+                return null;
+            }
+
+            double horizontal = IsFiniteNumber(dimension.HorizontalRotation) ? dimension.HorizontalRotation : 0.0;
+            return WholeTurnRadians(dimension.TextRotation - horizontal);
+        }
+
+        /// <summary>
+        /// The group 53 (<see cref="DxfDimension.TextRotation"/>) value that draws a dimension's text at
+        /// <paramref name="worldAngle"/> in the world XY plane: <c>worldAngle + HorizontalRotation</c> wrapped into
+        /// <c>[0, 2*pi)</c>, so <see cref="ExplicitTextRotation"/> (<c>53 - 51</c>) draws at <paramref name="worldAngle"/>;
+        /// null clears group 53 to zero (the style's default).
+        /// </summary>
+        private static double StoredTextRotation(DxfDimension dimension, double? worldAngle)
+        {
+            if (!worldAngle.HasValue)
+            {
+                return 0.0;
+            }
+
+            double horizontal = IsFiniteNumber(dimension.HorizontalRotation) ? dimension.HorizontalRotation : 0.0;
+            return WholeTurnRadians(worldAngle.Value + horizontal);
+        }
+
+        /// <summary>
         /// The picture of a dimension of the drawing from its points, as its command made it; null for a kind the commands do
         /// not make. The words are the measurement as the dimension writes it, put in place of the &lt;&gt; of its own text,
         /// dressed as its variables say (DIMTFILL's mask, DIMTXTDIRECTION; see <see cref="Dressed"/>).
@@ -199,9 +273,11 @@ namespace OpenCAD2D
                 words.Location = dimension.TextPosition;
             }
 
-            if (words != null && dimension.TextRotation != 0.0)
+            double? explicitTextRotation = ExplicitTextRotation(dimension);
+
+            if (words != null && explicitTextRotation.HasValue)
             {
-                words.Rotation = Turned(dimension.TextRotation);
+                words.Rotation = explicitTextRotation.Value;
             }
 
             // The box of a DIMGAP below nought goes with the words: the four sides after them drawn again about them.
@@ -372,7 +448,7 @@ namespace OpenCAD2D
                 placed,
                 jog,
                 jog.HasValue ? JogHeight(dimension, style, textHeight) : 0.0,
-                dimension.TextRotation != 0.0 ? Turned(dimension.TextRotation) : (double?)null,
+                ExplicitTextRotation(dimension),
                 dimension.FlipFirstArrow,
                 dimension.FlipSecondArrow,
                 angle

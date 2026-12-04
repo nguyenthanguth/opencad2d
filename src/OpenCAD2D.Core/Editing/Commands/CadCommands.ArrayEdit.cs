@@ -260,7 +260,7 @@ namespace OpenCAD2D
                     if (picked.Value.HasValue)
                     {
                         GeoPoint3 at = P3(picked.Value.Value);
-                        Commit(now => RebaseArray(now, array, at, turnBefore));
+                        Commit(now => RebaseArray(c.Database, now, array, at, turnBefore));
                     }
 
                     continue;
@@ -658,7 +658,13 @@ namespace OpenCAD2D
         /// those of the point and the sources keep their place from it, and a path array's sources are held from the point,
         /// which the first item then puts on the path.
         /// </summary>
-        private static void RebaseArray(DxfBlockReference insert, CadAssocArray array, GeoPoint3 at, double turnBefore)
+        private static void RebaseArray(
+            DxfDatabase database,
+            DxfBlockReference insert,
+            CadAssocArray array,
+            GeoPoint3 at,
+            double turnBefore
+        )
         {
             GeoTransform3 world = insert.BlockTransform;
             GeoPoint3 local = array.Kind == CadArrayKind.Path ? at : world.Inverse().Transform(at);
@@ -695,10 +701,15 @@ namespace OpenCAD2D
                         * GeoTransform3.Translation(new GeoVector3(-at.X, -at.Y, -at.Z))
                         * first;
 
+                    var redrawDimensions = new List<DxfDimension>();
+
                     foreach (DxfEntity entity in sources)
                     {
                         entity.TransformBy(to);
+                        CollectTurnedDimension(entity, to, Tolerance.Default, redrawDimensions);
                     }
+
+                    RedrawDimensions(database, redrawDimensions);
 
                     array.BasePoint = at;
                     break;
@@ -808,6 +819,8 @@ namespace OpenCAD2D
                     entity.Erase();
                 }
 
+                var redrawDimensions = new List<DxfDimension>();
+
                 foreach (string h in chosen)
                 {
                     DxfEntity entity = s.Document.FindEntity(h);
@@ -820,8 +833,16 @@ namespace OpenCAD2D
                     DxfEntity copy = entity.GetTransformedCopy(into);
                     CadOwnerTag.Remove(copy);
                     source.AppendEntity(copy);
+
+                    if (copy is DxfDimension dimension && dimension.HasFlatNormal)
+                    {
+                        redrawDimensions.Add(dimension);
+                    }
+
                     entity.Erase();
                 }
+
+                RedrawDimensions(s.Database, redrawDimensions);
 
                 CadArrays.Rebuild(s.Document, old, model, now, before);
             });

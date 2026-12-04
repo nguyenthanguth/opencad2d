@@ -41,6 +41,7 @@ namespace OpenCAD2D
 
             string text = null;
             double angle = 0.0;
+            double? textAngle = null;
             bool slanted = false;
 
             if (kind == "New")
@@ -57,7 +58,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                angle = TextAngle(c, c.Input.Number);
+                textAngle = TextAngle(c, c.Input.Number);
             }
 
             foreach (CadPrompt prompt in c.SelectObjects())
@@ -88,7 +89,7 @@ namespace OpenCAD2D
             string value =
                 kind == "New" ? text
                 : kind == "Home" ? "Home"
-                : Values(angle);
+                : Values(kind == "Rotate" ? (textAngle ?? 0.0) : angle);
             List<DxfDimension> dimensions = Changeable(c, c.Selected, property, d =>
                 kind != "Oblique" || d is DxfRotatedDimension || d is DxfAlignedDimension
             );
@@ -116,7 +117,7 @@ namespace OpenCAD2D
                         d.DimensionText = text;
                         break;
                     case "Rotate":
-                        d.TextRotation = angle;
+                        d.TextRotation = StoredTextRotation(d, textAngle);
                         break;
                     default:
                         double oblique = slanted ? Turned(angle - LineAngleOf(d)) : 0.0;
@@ -197,8 +198,10 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                double angle = TextAngle(c, c.Input.Number);
-                ChangeDimensions(c, only, "Text rotation", Values(angle), d => d.TextRotation = angle);
+                double? angle = TextAngle(c, c.Input.Number);
+                ChangeDimensions(c, only, "Text rotation", Values(angle ?? 0.0), d =>
+                    d.TextRotation = StoredTextRotation(d, angle)
+                );
             }
         }
 
@@ -428,9 +431,12 @@ namespace OpenCAD2D
         private static string Modified(int count) =>
             count.ToString(CultureInfo.InvariantCulture) + (count == 1 ? " object modified" : " objects modified");
 
-        /// <summary>An angle typed or picked for the words, in the UCS, as the turn of the text in the world; 0 stays 0, the style's own.</summary>
-        private static double TextAngle(CadCommandContext c, double ucsAngle) =>
-            ucsAngle == 0.0 ? 0.0 : Turned(c.Session.Ucs.AngleToWorld(ucsAngle));
+        /// <summary>
+        /// An angle typed or picked for the words, in the UCS, as the turn of the text in the world in <c>[0, 2*pi)</c>;
+        /// null when 0 was typed (the style's own default), even where a non-zero typed angle wraps to world 0.
+        /// </summary>
+        private static double? TextAngle(CadCommandContext c, double ucsAngle) =>
+            ucsAngle == 0.0 ? (double?)null : WholeTurnRadians(c.Session.Ucs.AngleToWorld(ucsAngle));
 
         /// <summary>
         /// The dimensions of a list that are of a kind an edit takes and whose owner lets them be changed, in the order given; a
