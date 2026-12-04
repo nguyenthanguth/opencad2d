@@ -274,7 +274,8 @@ namespace OpenCAD2D
                             "Enter the number of rows",
                             array.Rows,
                             count,
-                            AcrossCount(array) * Math.Max(1, array.Levels)
+                            array.AcrossItems * Math.Max(1, array.Levels),
+                            reaskExpressionOverLimit: true
                         )
                     )
                     {
@@ -317,7 +318,8 @@ namespace OpenCAD2D
                             "Enter the number of levels",
                             array.Levels,
                             count,
-                            AcrossCount(array) * Math.Max(1, array.Rows)
+                            array.AcrossItems * Math.Max(1, array.Rows),
+                            reaskExpressionOverLimit: true
                         )
                     )
                     {
@@ -391,7 +393,8 @@ namespace OpenCAD2D
                             "Enter number of items in array",
                             array.Items,
                             count,
-                            (long)Math.Max(1, array.Rows) * Math.Max(1, array.Levels)
+                            (long)Math.Max(1, array.Rows) * Math.Max(1, array.Levels),
+                            reaskExpressionOverLimit: true
                         )
                     )
                     {
@@ -482,7 +485,11 @@ namespace OpenCAD2D
                     {
                         array.Divide = c.Input.Is("Divide");
 
-                        if (!array.Divide)
+                        if (array.Divide)
+                        {
+                            array.FillPath = false;
+                        }
+                        else
                         {
                             array.Items = Math.Min(array.Items, array.MostAlongPath(array.Spacing));
                         }
@@ -519,7 +526,7 @@ namespace OpenCAD2D
 
                     var spacingRef = new Ref<double> { Value = array.Spacing };
                     var itemsRef = new Ref<int> { Value = array.Items };
-                    var fillRef = new Ref<bool> { Value = array.Items >= array.MostAlongPath(array.Spacing) };
+                    var fillRef = new Ref<bool> { Value = array.FillPath };
 
                     foreach (
                         CadPrompt prompt in AskPathMeasureItems(
@@ -540,6 +547,7 @@ namespace OpenCAD2D
 
                     array.Spacing = spacingRef.Value;
                     array.Items = itemsRef.Value;
+                    array.FillPath = fillRef.Value;
                     Commit();
                     continue;
                 }
@@ -579,12 +587,6 @@ namespace OpenCAD2D
                 }
             }
         }
-
-        /// <summary>The effective item count along the primary dimension of an associative array (columns, polar items, or path items).</summary>
-        private static long AcrossCount(CadAssocArray array) =>
-            array.Kind == CadArrayKind.Rectangular ? Math.Max(1, array.Columns)
-            : array.Kind == CadArrayKind.Polar || array.Divide || array.Path == null ? Math.Max(1, array.Items)
-            : Math.Max(1, Math.Min(array.Items, array.MostAlongPath(array.Spacing)));
 
         /// <summary>
         /// Resolves an ARRAYEDIT Key point pick on any item of the associative array to the corresponding nearest

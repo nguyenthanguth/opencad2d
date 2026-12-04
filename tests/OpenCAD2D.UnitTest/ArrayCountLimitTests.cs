@@ -81,7 +81,7 @@ namespace OpenCAD2D.UnitTest
             AssertNoTooLarge(session.History.Skip(beforeRows));
 
             Run(session, "E", "1000+1");
-            Assert.Equal("Enter the number of rows or [Expression] <10>:", session.PromptText);
+            Assert.Equal("Enter expression<10>:", session.PromptText);
 
             Run(session, "20", "10", "0");
             Assert.Equal(
@@ -89,18 +89,18 @@ namespace OpenCAD2D.UnitTest
                 session.PromptText
             );
 
-            // Columns: 5001 * 20 = 100 020 > 100 000 -> re-asks without message.
+            // Columns: 5001 * 20 = 100 020 > 100 000 -> re-asks count prompt without message (both integer and Expression).
             Run(session, "COL", "5001");
             Assert.Equal("Enter the number of columns or [Expression] <100>:", session.PromptText);
             Run(session, "E", "5000+1");
             Assert.Equal("Enter the number of columns or [Expression] <100>:", session.PromptText);
             Run(session, "100", "10");
 
-            // Levels: 100 * 20 * 51 = 102 000 > 100 000 -> re-asks without message.
+            // Levels: 100 * 20 * 51 = 102 000 > 100 000 -> integer re-asks count prompt, Expression re-asks Enter expression<1>:.
             Run(session, "L", "51");
             Assert.Equal("Enter the number of levels or [Expression] <1>:", session.PromptText);
             Run(session, "E", "50+1");
-            Assert.Equal("Enter the number of levels or [Expression] <1>:", session.PromptText);
+            Assert.Equal("Enter expression<1>:", session.PromptText);
             Run(session, "1", "10", "X");
 
             Assert.False(session.IsRunning);
@@ -133,25 +133,25 @@ namespace OpenCAD2D.UnitTest
             );
             string arrayHandle = SingleInsert(document).Handle;
 
-            // Items: 10001 * 10 = 100 010 > 100 000 -> re-asks without message.
+            // Items: 10001 * 10 = 100 010 > 100 000 -> integer re-asks count prompt, Expression re-asks Enter expression<100>:.
             Run(session, "ARRAYEDIT", new[] { arrayHandle }, "I", "10001");
             Assert.Equal("Enter number of items in array or [Expression] <100>:", session.PromptText);
             Run(session, "E", "10000+1");
-            Assert.Equal("Enter number of items in array or [Expression] <100>:", session.PromptText);
+            Assert.Equal("Enter expression<100>:", session.PromptText);
             Run(session, "100");
 
-            // Rows: 100 * 1001 = 100 100 > 100 000 -> re-asks without message.
+            // Rows: 100 * 1001 = 100 100 > 100 000 -> Expression re-asks Enter expression<10>:.
             Run(session, "R", "1001");
             Assert.Equal("Enter the number of rows or [Expression] <10>:", session.PromptText);
             Run(session, "E", "1000+1");
-            Assert.Equal("Enter the number of rows or [Expression] <10>:", session.PromptText);
+            Assert.Equal("Enter expression<10>:", session.PromptText);
             Run(session, "10", "10", "0");
 
-            // Levels: 100 * 10 * 101 = 101 000 > 100 000 -> re-asks without message.
+            // Levels: 100 * 10 * 101 = 101 000 > 100 000 -> Expression re-asks Enter expression<1>:.
             Run(session, "L", "101");
             Assert.Equal("Enter the number of levels or [Expression] <1>:", session.PromptText);
             Run(session, "E", "100+1");
-            Assert.Equal("Enter the number of levels or [Expression] <1>:", session.PromptText);
+            Assert.Equal("Enter expression<1>:", session.PromptText);
             Run(session, "1", "10", "X");
 
             Assert.False(session.IsRunning);
@@ -188,25 +188,25 @@ namespace OpenCAD2D.UnitTest
             );
             string arrayHandle = SingleInsert(document).Handle;
 
-            // Items (Divide): 10001 * 10 = 100 010 > 100 000 -> re-asks without message.
+            // Items (Divide): 10001 * 10 = 100 010 > 100 000 -> re-asks count prompt without message (both integer and Expression).
             Run(session, "ARRAYEDIT", new[] { arrayHandle }, "I", "10001");
             Assert.Equal("Enter number of items along path or [Expression] <100>:", session.PromptText);
             Run(session, "E", "10000+1");
             Assert.Equal("Enter number of items along path or [Expression] <100>:", session.PromptText);
             Run(session, "100");
 
-            // Rows: 100 * 1001 = 100 100 > 100 000 -> re-asks without message.
+            // Rows: 100 * 1001 = 100 100 > 100 000 -> Expression re-asks Enter expression<10>:.
             Run(session, "R", "1001");
             Assert.Equal("Enter the number of rows or [Expression] <10>:", session.PromptText);
             Run(session, "E", "1000+1");
-            Assert.Equal("Enter the number of rows or [Expression] <10>:", session.PromptText);
+            Assert.Equal("Enter expression<10>:", session.PromptText);
             Run(session, "10", "10", "0");
 
-            // Levels: 100 * 10 * 101 = 101 000 > 100 000 -> re-asks without message.
+            // Levels: 100 * 10 * 101 = 101 000 > 100 000 -> Expression re-asks Enter expression<1>:.
             Run(session, "L", "101");
             Assert.Equal("Enter the number of levels or [Expression] <1>:", session.PromptText);
             Run(session, "E", "100+1");
-            Assert.Equal("Enter the number of levels or [Expression] <1>:", session.PromptText);
+            Assert.Equal("Enter expression<1>:", session.PromptText);
             Run(session, "1", "10", "X");
 
             Assert.False(session.IsRunning);
@@ -503,8 +503,14 @@ namespace OpenCAD2D.UnitTest
             );
             Assert.Equal(4, ReadArray(document, out _).Items);
 
-            // Method switch Divide -> Measure also keeps 4 items rather than jumping to 10001 and failing Commit.
-            Run(session, "M", "D", "M", "M", "I", "1", "5", "X");
+            // Method switch Divide -> Measure keeps 4 items at each step rather than jumping to 10001 and failing Commit.
+            Run(session, "M", "D");
+            Assert.Equal(4, ReadArray(document, out _).Items);
+            Assert.True(ReadArray(document, out _).Divide);
+            Run(session, "M", "M");
+            Assert.Equal(4, ReadArray(document, out _).Items);
+            Assert.False(ReadArray(document, out _).Divide);
+            Run(session, "I", "1", "5", "X");
             Assert.False(session.IsRunning);
             AssertNoTooLarge(session.History);
             CadAssocArray edited = ReadArray(document, out List<CadArrayItem> items);
@@ -534,6 +540,232 @@ namespace OpenCAD2D.UnitTest
             Run(shortSession, Enter, "X");
             Assert.Equal(6, ReadArray(shortDoc, out List<CadArrayItem> shortItems).Items);
             Assert.Equal(6, shortItems.Count);
+        }
+
+        [Fact]
+        public void ArrayEdit_PathMeasure_DistinguishesStoredFillPathFromExplicitCount_AcrossDxfSaveReopen()
+        {
+            // R1: ARRAYPATH path 100, I 20, F -> FillPath = 1.0 survives DXF round-trip; ARRAYEDIT I 10 offers <11> and Enter makes 11.
+            CadDocument r1Doc = WithLines((0, 0, 0, 1), (0, 0, 100, 0));
+            List<DxfLine> r1Lines = All<DxfLine>(r1Doc.ModelSpace);
+            Start(
+                r1Doc,
+                "ARRAYPATH",
+                new[] { r1Lines[0].Handle },
+                Enter,
+                new[] { r1Lines[1].Handle },
+                "I",
+                "20",
+                "F",
+                "X"
+            );
+            CadDocument r1Reopened = CadDocument.From(DxfDatabase.Parse(r1Doc.Database.ToText()), "r1.dxf");
+            string r1Handle = SingleInsert(r1Reopened).Handle;
+            CadCommandSession r1Edit = Start(r1Reopened, "ARRAYEDIT", new[] { r1Handle }, "I", "10");
+            Assert.Contains("Maximum items = 11", r1Edit.History);
+            Assert.Equal("Specify number of items or [Fill entire path/Expression] <11>:", r1Edit.PromptText);
+            Run(r1Edit, Enter, "X");
+            Assert.Equal(11, ReadArray(r1Reopened, out List<CadArrayItem> r1Items).Items);
+            Assert.Equal(11, r1Items.Count);
+
+            // R2: ARRAYPATH path 100, I 20, typed 6 (equals fit, but NOT Fill) -> FillPath = 0.0 survives DXF round-trip; ARRAYEDIT I 10 offers <6> and Enter makes 6.
+            CadDocument r2Doc = WithLines((0, 0, 0, 1), (0, 0, 100, 0));
+            List<DxfLine> r2Lines = All<DxfLine>(r2Doc.ModelSpace);
+            Start(
+                r2Doc,
+                "ARRAYPATH",
+                new[] { r2Lines[0].Handle },
+                Enter,
+                new[] { r2Lines[1].Handle },
+                "I",
+                "20",
+                "6",
+                "X"
+            );
+            CadDocument r2Reopened = CadDocument.From(DxfDatabase.Parse(r2Doc.Database.ToText()), "r2.dxf");
+            string r2Handle = SingleInsert(r2Reopened).Handle;
+            CadCommandSession r2Edit = Start(r2Reopened, "ARRAYEDIT", new[] { r2Handle }, "I", "10");
+            Assert.Contains("Maximum items = 11", r2Edit.History);
+            Assert.Equal("Specify number of items or [Fill entire path/Expression] <6>:", r2Edit.PromptText);
+            Run(r2Edit, Enter, "X");
+            Assert.Equal(6, ReadArray(r2Reopened, out List<CadArrayItem> r2Items).Items);
+            Assert.Equal(6, r2Items.Count);
+
+            // R4: ARRAYPATH I 20 3 -> ARRAYEDIT I 20 10 (clamped to 6, FillPath stays false) -> I 5 offers <6> (not <21>) and Enter makes 6.
+            CadDocument r4Doc = WithLines((0, 0, 0, 1), (0, 0, 100, 0));
+            List<DxfLine> r4Lines = All<DxfLine>(r4Doc.ModelSpace);
+            Start(
+                r4Doc,
+                "ARRAYPATH",
+                new[] { r4Lines[0].Handle },
+                Enter,
+                new[] { r4Lines[1].Handle },
+                "I",
+                "20",
+                "3",
+                "X"
+            );
+            string r4Handle = SingleInsert(r4Doc).Handle;
+            CadCommandSession r4Edit = Start(r4Doc, "ARRAYEDIT", new[] { r4Handle }, "I", "20", "10", "I", "5");
+            Assert.Contains("Maximum items = 21", r4Edit.History);
+            Assert.Equal("Specify number of items or [Fill entire path/Expression] <6>:", r4Edit.PromptText);
+            Run(r4Edit, Enter, "X");
+            Assert.Equal(6, ReadArray(r4Doc, out List<CadArrayItem> r4Items).Items);
+            Assert.Equal(6, r4Items.Count);
+
+            // R7: path 10000, I 1000, typed 11 (equals fit 11, NOT Fill), R 200 -> ARRAYEDIT I 1 keeps spacing 1, prints Maximum items = 10001 and <11>.
+            CadDocument r7Doc = WithLines((0, 0, 0, 1), (0, 0, 10000, 0));
+            List<DxfLine> r7Lines = All<DxfLine>(r7Doc.ModelSpace);
+            Start(
+                r7Doc,
+                "ARRAYPATH",
+                new[] { r7Lines[0].Handle },
+                Enter,
+                new[] { r7Lines[1].Handle },
+                "I",
+                "1000",
+                "11",
+                "R",
+                "200",
+                "10",
+                "0",
+                "X"
+            );
+            string r7Handle = SingleInsert(r7Doc).Handle;
+            CadCommandSession r7Edit = Start(r7Doc, "ARRAYEDIT", new[] { r7Handle }, "I", "1");
+            Assert.Contains("Maximum items = 10001", r7Edit.History);
+            Assert.Equal("Specify number of items or [Fill entire path/Expression] <11>:", r7Edit.PromptText);
+            Run(r7Edit, Enter, "X");
+            CadAssocArray r7Read = ReadArray(r7Doc, out List<CadArrayItem> r7Items);
+            Assert.Equal(1.0, r7Read.Spacing, 6);
+            Assert.Equal(11, r7Read.Items);
+            Assert.Equal(2200, r7Items.Count);
+        }
+
+        [Fact]
+        public void PathMeasure_CountExpression_RefusesZeroAndOver32767WithZeroMessage_AndTruncatesFractions()
+        {
+            // ARRAYPATH Measure: E -> 0 and 40000 refuse with AutoCAD's zero-parameter message; 2.5 truncates to 2 (P4-5).
+            CadDocument pathDoc = WithLines((0, 0, 0, 1), (0, 0, 100, 0));
+            List<DxfLine> pathLines = All<DxfLine>(pathDoc.ModelSpace);
+            CadCommandSession pathSession = Start(
+                pathDoc,
+                "ARRAYPATH",
+                new[] { pathLines[0].Handle },
+                Enter,
+                new[] { pathLines[1].Handle },
+                "I",
+                "20",
+                "E"
+            );
+            Assert.Equal("Enter expression<6>:", pathSession.PromptText);
+
+            foreach (string bad in new[] { "0", "40000" })
+            {
+                int before = pathSession.History.Count;
+                Run(pathSession, bad);
+                Assert.Contains(
+                    "The parameter cannot be set to 0.  Enter a non-zero number or expression.",
+                    pathSession.History.Skip(before)
+                );
+                Assert.Equal("Enter expression<6>:", pathSession.PromptText);
+            }
+
+            Run(pathSession, "2.5", "X");
+            Assert.False(pathSession.IsRunning);
+            CadAssocArray created = ReadArray(pathDoc, out List<CadArrayItem> createdItems);
+            Assert.Equal(2, created.Items);
+            Assert.Equal(2, createdItems.Count);
+
+            // ARRAYEDIT Measure: E -> 0 and 40000 refuse with the same message; 2.9 truncates to 2 (P6-2).
+            string arrayHandle = SingleInsert(pathDoc).Handle;
+            CadCommandSession editSession = Start(pathDoc, "ARRAYEDIT", new[] { arrayHandle }, "I", "20", "E");
+            Assert.Equal("Enter expression<2>:", editSession.PromptText);
+
+            int beforeEditZero = editSession.History.Count;
+            Run(editSession, "0");
+            Assert.Contains(
+                "The parameter cannot be set to 0.  Enter a non-zero number or expression.",
+                editSession.History.Skip(beforeEditZero)
+            );
+            Assert.Equal("Enter expression<2>:", editSession.PromptText);
+
+            int beforeEditBig = editSession.History.Count;
+            Run(editSession, "40000");
+            Assert.Contains(
+                "The parameter cannot be set to 0.  Enter a non-zero number or expression.",
+                editSession.History.Skip(beforeEditBig)
+            );
+            Assert.Equal("Enter expression<2>:", editSession.PromptText);
+
+            Run(editSession, "2.9", "X");
+            Assert.False(editSession.IsRunning);
+            CadAssocArray edited = ReadArray(pathDoc, out List<CadArrayItem> editedItems);
+            Assert.Equal(2, edited.Items);
+            Assert.Equal(2, editedItems.Count);
+        }
+
+        [Fact]
+        public void PathArray_SwitchMethodToDivide_KeepsCurrentCount_InArrayPathAndArrayEdit()
+        {
+            // R3 (ARRAYPATH): Measure 3 items -> M D -> I offers <3> (not path fit 6) and makes 3 Divide items.
+            CadDocument r3Doc = WithLines((0, 0, 0, 1), (0, 0, 100, 0));
+            List<DxfLine> r3Lines = All<DxfLine>(r3Doc.ModelSpace);
+            CadCommandSession r3 = Start(
+                r3Doc,
+                "ARRAYPATH",
+                new[] { r3Lines[0].Handle },
+                Enter,
+                new[] { r3Lines[1].Handle },
+                "I",
+                "20",
+                "3",
+                "M",
+                "D",
+                "I"
+            );
+            Assert.Equal("Enter number of items along path or [Expression] <3>:", r3.PromptText);
+            Run(r3, Enter, "X");
+            CadAssocArray r3Array = ReadArray(r3Doc, out List<CadArrayItem> r3Items);
+            Assert.True(r3Array.Divide);
+            Assert.Equal(3, r3Array.Items);
+            Assert.Equal(3, r3Items.Count);
+
+            // R5 (ARRAYEDIT): Measure 3 items -> ARRAYEDIT M D keeps 3 items and I offers <3>.
+            CadDocument r5Doc = WithLines((0, 0, 0, 1), (0, 0, 100, 0));
+            List<DxfLine> r5Lines = All<DxfLine>(r5Doc.ModelSpace);
+            Start(
+                r5Doc,
+                "ARRAYPATH",
+                new[] { r5Lines[0].Handle },
+                Enter,
+                new[] { r5Lines[1].Handle },
+                "I",
+                "20",
+                "3",
+                "X"
+            );
+            string r5Handle = SingleInsert(r5Doc).Handle;
+            CadCommandSession r5 = Start(r5Doc, "ARRAYEDIT", new[] { r5Handle }, "M", "D");
+            CadAssocArray r5Mid = ReadArray(r5Doc, out List<CadArrayItem> r5MidItems);
+            Assert.True(r5Mid.Divide);
+            Assert.Equal(3, r5Mid.Items);
+            Assert.Equal(3, r5MidItems.Count);
+
+            Run(r5, "I");
+            Assert.Equal("Enter number of items along path or [Expression] <3>:", r5.PromptText);
+            Run(r5, Enter, "X");
+
+            // CadAssocArray.TotalItems counts Divide items without clamping by MostAlongPath(Spacing).
+            CadEditResult tooBigDivide = CadArrays.Edit(r5Doc, r5Handle, a =>
+            {
+                a.Divide = true;
+                a.Spacing = 100.0; // MostAlongPath(100) == 2, but Divide uses Items == 1001.
+                a.Items = 1001;
+                a.Rows = 100;
+            });
+            Assert.False(tooBigDivide.Succeeded);
+            Assert.Equal("An array of more than 100000 items is too large.", tooBigDivide.Message);
         }
     }
 }

@@ -154,7 +154,11 @@ namespace OpenCAD2D
                     {
                         array.Divide = c.Input.Is("Divide");
 
-                        if (!array.Divide)
+                        if (array.Divide)
+                        {
+                            fillPath = false;
+                        }
+                        else
                         {
                             array.Items = Math.Min(array.Items, array.MaxItems(array.Spacing));
                         }
@@ -391,6 +395,7 @@ namespace OpenCAD2D
                         PathClosed = closed,
                         FromEnd = array.FromEnd,
                         Divide = array.Divide,
+                        FillPath = !array.Divide && fillPath,
                         Spacing = array.Spacing,
                         Items = array.Items,
                         Tangent = array.Tangent,

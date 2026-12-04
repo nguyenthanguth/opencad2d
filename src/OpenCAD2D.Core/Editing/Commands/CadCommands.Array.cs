@@ -1111,8 +1111,12 @@ namespace OpenCAD2D
         /// integer or option keyword.", nought or less "Value must be positive and nonzero.", more than 32767 "Requires an
         /// integer between 1 and 32767, or option keyword.", and a product above 100 000 re-asks with no message (matching
         /// AutoCAD 2021). When <paramref name="pathMax"/> is set (path Measure), prints <c>Maximum items = N</c>, offers
-        /// <c>Fill entire path</c>, and clamps accepted counts to <paramref name="pathMax"/> before checking the 100 000
-        /// total. The result is null where Enter answered or Fill entire path would exceed 100 000 items.
+        /// <c>Fill entire path</c>, clamps accepted counts to <paramref name="pathMax"/> before checking the 100 000 total,
+        /// and applies AutoCAD 2021's Measure Expression rules (refusing &lt; 1 or &gt; 32767 with the zero-parameter message
+        /// and truncating fractions). When <paramref name="reaskExpressionOverLimit"/> is true (ARRAYEDIT Rows, Levels and
+        /// polar Items), an Expression whose total exceeds 100 000 re-asks <c>Enter expression&lt;n&gt;:</c> with no message
+        /// instead of returning to the count prompt. The result is null where Enter answered or Fill entire path would exceed
+        /// 100 000 items.
         /// </summary>
         private static IEnumerable<CadPrompt> Count(
             CadCommandContext c,
@@ -1120,13 +1124,34 @@ namespace OpenCAD2D
             int now,
             Ref<int?> result,
             long otherItems = 1,
-            int? pathMax = null
+            int? pathMax = null,
+            bool reaskExpressionOverLimit = false
         )
         {
             result.Value = null;
             long factor = Math.Max(1L, otherItems);
             string[] keywords = pathMax.HasValue ? new[] { "Fill entire path", "Expression" } : new[] { "Expression" };
             string offered = now.ToString(CultureInfo.InvariantCulture);
+
+            int Effective(double v)
+            {
+                int chosen = pathMax.HasValue ? (int)Math.Floor(v) : (int)Math.Round(v);
+                return pathMax.HasValue ? Math.Min(chosen, pathMax.Value) : chosen;
+            }
+
+            string ValidateExpression(double v)
+            {
+                string err = pathMax.HasValue ? ValidatePathMeasureCountExpression(v) : ValidateArrayCount(c, v);
+
+                if (err != null)
+                {
+                    return err;
+                }
+
+                return reaskExpressionOverLimit && (long)Effective(v) * factor > CadAssocArray.MostItems
+                    ? string.Empty
+                    : null;
+            }
 
             while (true)
             {
@@ -1153,17 +1178,14 @@ namespace OpenCAD2D
                 {
                     var evaluated = new Ref<double?>();
 
-                    foreach (
-                        CadPrompt prompt in AskArrayExpression(c, offered, v => ValidateArrayCount(c, v), evaluated)
-                    )
+                    foreach (CadPrompt prompt in AskArrayExpression(c, offered, ValidateExpression, evaluated))
                     {
                         yield return prompt;
                     }
 
                     if (evaluated.Value.HasValue)
                     {
-                        int chosen = (int)Math.Round(evaluated.Value.Value);
-                        int effective = pathMax.HasValue ? Math.Min(chosen, pathMax.Value) : chosen;
+                        int effective = Effective(evaluated.Value.Value);
 
                         if ((long)effective * factor > CadAssocArray.MostItems)
                         {
@@ -1521,7 +1543,11 @@ namespace OpenCAD2D
 
                 if (error != null)
                 {
-                    c.Write(error);
+                    if (error.Length > 0)
+                    {
+                        c.Write(error);
+                    }
+
                     continue;
                 }
 
@@ -1558,6 +1584,12 @@ namespace OpenCAD2D
             value >= 1.0 && value <= MostItems && Math.Abs(value - Math.Round(value)) <= c.Session.Tolerance.EqualPoint
                 ? null
                 : "Requires an integer between 1 an 32767, or option keyword.";
+
+        // AutoCAD 2021's path Measure count Expression refuses 0 and > 32767 with the zero-parameter message and truncates fractions (2.5 -> 2, 2.9 -> 2).
+        private static string ValidatePathMeasureCountExpression(double value) =>
+            value >= 1.0 && value <= MostItems
+                ? null
+                : "The parameter cannot be set to 0.  Enter a non-zero number or expression.";
 
         /// <summary>Asks an angle of a polar array, or with EXpression an expression in degrees turned by ANGDIR.</summary>
         private static IEnumerable<CadPrompt> AskArrayAngle(

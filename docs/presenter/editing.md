@@ -3435,7 +3435,7 @@ disallowed zero values with AutoCAD 2021's messages. The parameters live in the 
 `ACDBASSOCACTION` with an `ACDBASSOCARRAYACTIONBODY` (the parameters' class, each item's index, matrix and INSERT, and the INSERT's
 own matrix), the values of the parameters by name (`Items`, `ItemSpacing`, `Rows`, `RowSpacing`, `RowElevation`, `Levels`,
 `LevelSpacing`; `AxesAngle` for a rectangular array, `FillAngle`, `Radius` and `StartAngle` for a polar one, `Direction` and
-`AlignItems` where they are not the defaults; `AlignItems`, `MaintainZ`, `Orientation`, `TangentOrientationAngle`,
+`AlignItems` where they are not the defaults; `AlignItems`, `FillPath`, `MaintainZ`, `Orientation`, `TangentOrientationAngle`,
 `PathDirection` and `Method` for a path), dependencies on the two blocks, the INSERT and, for a path array, the path curve, and
 the vertex parameters `BaseNormal`, `Origin` and `basePoint` and the edge `RowProfile` (the path curve as a line, an arc, a circle
 or a chain of them for a polyline; for a rectangular array whose rows are turned, the line along its column axis). A path that is
@@ -3464,9 +3464,11 @@ Columns asks `Enter the number of columns or [Expression] <3>:` and `Specify the
 <20.0000>:`; Rows adds `Specify the incrementing elevation between rows or [Expresson] <0.0000>:` (spelt so by AutoCAD,
 accepting `Expression` typed in full as well and evaluating arithmetic expressions and drawing parameters, as ARRAYRECT
 does); Items, Angle between, Fill angle, ROTate items, Method (`Enter path method [Divide/Measure] <Measure>:`), Align
-items and Z direction ask as the grip prompts of ARRAYPOLAR and ARRAYPATH do (including refusing Columns, Rows, Levels and
-Items counts that would exceed 100 000 total items by asking the prompt again with no message, and matching ARRAYPATH's
-Measure clamping and limit rules). 3 columns 20 apart edited to 5 columns 40
+items and Z direction ask as the grip prompts of ARRAYPOLAR and ARRAYPATH do (refusing Columns, Rows, Levels and
+Items counts that would exceed 100 000 total items with no message — re-asking `Enter expression<n>:` for Rows, Levels and
+polar Items expressions and the count prompt for Columns and path Items — keeping the current count when switching Method to
+Divide, preserving the stored `FillPath` state across DXF save/reopen, and matching ARRAYPATH's Measure clamping and limit
+rules). 3 columns 20 apart edited to 5 columns 40
 apart have their columns at 0, 40, 80, 120 and 160; 6 items of a polar array edited to 8 filling 120 degrees are
 17.142857 apart. Base point (`Specify base point or [Key point] :`) re-anchors the array on the point (or with
 `Key point`, the nearest constraint point on the source objects, refusing picks on another object with
@@ -3583,9 +3585,13 @@ objects), says `Maximum items = 4` (the count that fits along the path at that s
 [Fill entire path/Expression] <4>:`: a path of 100 measured by 30 holds 4 items, at 0, 30, 60 and 90, and a circle of radius
 50 measured by 100 holds 3. Typing a count larger than fits along the path (up to 32 767) clamps silently to the path fit when
 the resulting total items stay within 100 000 (for instance typing `10` on `Maximum items = 6` makes 6 items, and `600` with
-200 rows makes 6 x 200 = 1 200); counts `<= 0` or `> 32 767` re-ask with AutoCAD 2021's messages, counts whose clamped total
+200 rows makes 6 x 200 = 1 200); counts `<= 0` or `> 32 767` re-ask with AutoCAD 2021's messages (in `Expression`, `0` and
+values past 32 767 print `The parameter cannot be set to 0.  Enter a non-zero number or expression.` and fractional values
+truncate to whole items, such as `2.5` to 2), counts whose clamped total
 exceeds 100 000 (for instance `600` or `15000` on `Maximum items = 10001` with 200 rows) re-ask with no message, and `Fill
-entire path` (or shrinking spacing in fill mode) keeps the current count or spacing rather than exceeding 100 000. Divide asks `Enter
+entire path` (or shrinking spacing in fill mode) keeps the current count or spacing rather than exceeding 100 000. Switching
+`Method` to `Divide` keeps the current item count (for instance 3 Measure items switched to Divide still offer `<3>:` at
+`Items`). Divide asks `Enter
 number of items along path or [Expression] <7>:` and spreads them evenly, the last at the end of an open path: 7 items on a
 path of 100 are 16.6667 apart. Each item carries the place of the objects relative to the start of the path with it, so
 objects 100 below the path stay 100 below it all along; Base point (`Specify base point or [Key point] <end of path
