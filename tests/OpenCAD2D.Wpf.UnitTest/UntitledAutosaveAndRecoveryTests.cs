@@ -64,8 +64,11 @@ namespace OpenCAD2D.Wpf.UnitTest
             AddLine(model, 2);
             IReadOnlyList<string> second = model.Autosave();
             Assert.Equal(new[] { copy }, second);
-            Assert.Single(Directory.GetFiles(AutosaveDir()));
+            Assert.Single(Directory.GetFiles(AutosaveDir(), "*.autosave*"));
             Assert.Equal(2, CadDocument.Open(copy).EntityCount);
+
+            model.AskSaveAll = _ => CadSaveChoice.DontSave;
+            Assert.True(model.ConfirmExit());
         }
 
         [Fact]
@@ -92,13 +95,16 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             string copyB = Assert.Single(appB.Autosave());
             Assert.DoesNotContain(copyB, copiesA, StringComparer.OrdinalIgnoreCase);
-            Assert.Equal(3, Directory.GetFiles(AutosaveDir()).Length);
+            Assert.Equal(3, Directory.GetFiles(AutosaveDir(), "*.autosave*").Length);
 
             // Closing appA cleanly removes only appA's copies, leaving appB's copy intact.
             appA.AskSaveAll = _ => CadSaveChoice.DontSave;
             Assert.True(appA.ConfirmExit());
             Assert.All(copiesA, p => Assert.False(File.Exists(p)));
             Assert.True(File.Exists(copyB));
+
+            appB.AskSaveAll = _ => CadSaveChoice.DontSave;
+            Assert.True(appB.ConfirmExit());
         }
 
         [Fact]
@@ -125,6 +131,8 @@ namespace OpenCAD2D.Wpf.UnitTest
             string savedPath = Path.Combine(_folder.FullPath, "saved.dxf");
             Assert.True(model.SaveAs(savedPath));
             Assert.False(File.Exists(secondCopy));
+
+            Assert.True(model.ConfirmExit());
         }
 
         [Fact]
@@ -138,6 +146,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             AddLine(beforeCrash, 2);
             string crashCopy = Assert.Single(beforeCrash.Autosave());
             Assert.True(File.Exists(crashCopy));
+            beforeCrash.AbandonAutosaveSessionForTest();
 
             // Next start: recovery palette opens automatically once.
             var afterRestart = new MainViewModel { SettingsPath = SettingsFile() };
@@ -175,6 +184,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             AddLine(beforeCrash, 1);
             string copy = Assert.Single(beforeCrash.Autosave());
             beforeCrash.Settings.Save(settingsPath);
+            beforeCrash.AbandonAutosaveSessionForTest();
 
             var afterRestart = new MainViewModel { SettingsPath = settingsPath };
             var palettes = new List<DrawingRecoveryViewModel>();
@@ -257,6 +267,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.True(model.CloseDocument());
             Assert.False(File.Exists(copy));
             Assert.False(File.Exists(dwgCopy));
+            Assert.True(model.ConfirmExit());
         }
 
         [Fact]
@@ -270,6 +281,147 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             Assert.Empty(model.Autosave());
             Assert.False(Directory.Exists(customFolder));
+        }
+
+        [Fact]
+        public void Startup_WhileAnotherAppIsAliveWithAutosavedCopies_DoesNotOpenRecoveryManager()
+        {
+            string drawing = _folder.Write("plan.dxf", TestFiles.Room(out _, out _));
+            string settingsPath = SettingsFile();
+
+            var liveApp = new MainViewModel { SettingsPath = settingsPath };
+            liveApp.ApplySettings(new GlobalSettings { AutosaveMinutes = 5 });
+            Assert.True(liveApp.Open(drawing));
+            AddLine(liveApp, 1);
+            liveApp.NewDrawing();
+            AddLine(liveApp, 2);
+            Assert.Equal(2, liveApp.Autosave().Count);
+            liveApp.Settings.Save(settingsPath);
+
+            try
+            {
+                var secondApp = new MainViewModel { SettingsPath = settingsPath };
+                var palettes = new List<DrawingRecoveryViewModel>();
+                secondApp.ShowDrawingRecovery = vm => palettes.Add(vm);
+                secondApp.ApplySettings(GlobalSettings.Load(settingsPath));
+
+                Assert.Empty(palettes);
+            }
+            finally
+            {
+                liveApp.AskSaveAll = _ => CadSaveChoice.DontSave;
+                liveApp.ConfirmExit();
+            }
+        }
+
+        [Fact]
+        public void Startup_AfterCrash_OffersRecoveryOnceAndNotOnFollowingStart()
+        {
+            string settingsPath = SettingsFile();
+            var beforeCrash = new MainViewModel { SettingsPath = settingsPath };
+            beforeCrash.ApplySettings(new GlobalSettings { AutosaveMinutes = 5 });
+            beforeCrash.NewDrawing();
+            AddLine(beforeCrash, 1);
+            string crashCopy = Assert.Single(beforeCrash.Autosave());
+            Assert.True(File.Exists(crashCopy));
+            beforeCrash.AbandonAutosaveSessionForTest();
+
+            // Simulate the first start after crash (still on disk; user does not delete the crash copy).
+            var firstStart = new MainViewModel { SettingsPath = settingsPath };
+            var firstPalettes = new List<DrawingRecoveryViewModel>();
+            firstStart.ShowDrawingRecovery = vm => firstPalettes.Add(vm);
+            firstStart.ApplySettings(new GlobalSettings { AutosaveMinutes = 5 });
+            Assert.Single(firstPalettes);
+
+            // Second start: the crash was already offered once, so the palette does not open again.
+            var secondStart = new MainViewModel { SettingsPath = settingsPath };
+            var secondPalettes = new List<DrawingRecoveryViewModel>();
+            secondStart.ShowDrawingRecovery = vm => secondPalettes.Add(vm);
+            secondStart.ApplySettings(new GlobalSettings { AutosaveMinutes = 5 });
+            Assert.Empty(secondPalettes);
+        }
+
+        [Fact]
+        public void Startup_WithLegacyNumberedBackupAndNoStaleMarker_DoesNotOpenRecoveryManager()
+        {
+            string drawing = _folder.Write("plan.dxf", TestFiles.Room(out _, out _));
+            string legacy = Path.Combine(_folder.FullPath, "plan.autosave1.dxf");
+            File.Copy(drawing, legacy);
+
+            var settings = new GlobalSettings { AutosaveMinutes = 5 };
+            settings.NoteFileOpened(drawing, new DateTime(2026, 12, 1, 8, 0, 0, DateTimeKind.Utc));
+            string settingsPath = SettingsFile();
+            settings.Save(settingsPath);
+
+            var model = new MainViewModel { SettingsPath = settingsPath };
+            var palettes = new List<DrawingRecoveryViewModel>();
+            model.ShowDrawingRecovery = vm => palettes.Add(vm);
+            model.ApplySettings(GlobalSettings.Load(settingsPath));
+
+            Assert.Empty(palettes);
+
+            // Typing DRAWINGRECOVERY still lists the legacy numbered backup on demand.
+            model.Execute("DRAWINGRECOVERY");
+            DrawingRecoveryViewModel manual = Assert.Single(palettes);
+            Assert.Equal("plan.autosave1.dxf", Assert.Single(manual.Copies).Name);
+        }
+
+        [Fact]
+        public void RelativeAutosaveFolder_IsTreatedAsUnset_SoCopiesGoToDefaultAndAreFoundByRecovery()
+        {
+            var settings = new GlobalSettings { AutosaveMinutes = 5, AutosaveFolder = "backup" };
+            Assert.Equal(GlobalSettings.DefaultAutosaveFolder, settings.EffectiveAutosaveFolder);
+
+            var model = new MainViewModel { SettingsPath = SettingsFile() };
+            model.ApplySettings(settings);
+            model.NewDrawing();
+            AddLine(model, 1);
+
+            string copy = Assert.Single(model.Autosave());
+            Assert.Equal(
+                Path.GetFullPath(AutosaveDir()),
+                Path.GetFullPath(Path.GetDirectoryName(copy)),
+                StringComparer.OrdinalIgnoreCase
+            );
+
+            DrawingRecoveryViewModel palette = null;
+            model.ShowDrawingRecovery = vm => palette = vm;
+            model.Execute("DRAWINGRECOVERY");
+            Assert.NotNull(palette);
+            Assert.Contains(palette.Copies, c =>
+                string.Equals(Path.GetFullPath(c.Path), Path.GetFullPath(copy), StringComparison.OrdinalIgnoreCase)
+            );
+
+            model.AskSaveAll = _ => CadSaveChoice.DontSave;
+            Assert.True(model.ConfirmExit());
+        }
+
+        [Fact]
+        public void DamagedUntitledRecoveryCopy_IsNotAddedToRecentDocuments()
+        {
+            string autosave = AutosaveDir();
+            Directory.CreateDirectory(autosave);
+            string fullDxf = _folder.Write("source.dxf", TestFiles.Room(out _, out _));
+            string text = File.ReadAllText(fullDxf);
+
+            // Truncate after the first LINE entity so normal Open fails while CadRecovery can repair and recover it.
+            int cut = text.IndexOf("CIRCLE", StringComparison.Ordinal);
+            Assert.True(cut > 0);
+            string damaged = Path.Combine(autosave, "Drawing1.dwg_a1b2c3d4.autosave.dxf");
+            File.WriteAllText(damaged, text.Substring(0, cut));
+
+            var model = new MainViewModel { SettingsPath = SettingsFile() };
+            model.ApplySettings(new GlobalSettings { AutosaveMinutes = 5 });
+
+            DrawingRecoveryViewModel palette = null;
+            model.ShowDrawingRecovery = vm => palette = vm;
+            model.Execute("DRAWINGRECOVERY");
+
+            Assert.NotNull(palette);
+            Assert.True(palette.Open());
+            Assert.True(model.HasDocument);
+            Assert.False(model.Document.HasFile);
+            Assert.Empty(model.RecentDocuments);
         }
     }
 }

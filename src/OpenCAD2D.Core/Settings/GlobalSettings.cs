@@ -1131,10 +1131,38 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Gets the folder autosave writes copies of untitled drawings to: <see cref="AutosaveFolder"/>, or
-        /// <see cref="DefaultAutosaveFolder"/> where it names none.
+        /// Gets the folder autosave writes copies of untitled drawings to: <see cref="AutosaveFolder"/> when it is a rooted
+        /// path, or <see cref="DefaultAutosaveFolder"/> where it is empty, relative or malformed.
         /// </summary>
-        public string EffectiveAutosaveFolder => _autosaveFolder.Length == 0 ? DefaultAutosaveFolder : _autosaveFolder;
+        public string EffectiveAutosaveFolder => RootedFolder(_autosaveFolder) ?? DefaultAutosaveFolder;
+
+        /// <summary>Returns the full path of a rooted folder, or null when empty, relative or malformed.</summary>
+        internal static string RootedFolder(string folder)
+        {
+            if (string.IsNullOrWhiteSpace(folder))
+            {
+                return null;
+            }
+
+            try
+            {
+                if (!Path.IsPathRooted(folder))
+                {
+                    return null;
+                }
+
+                return Path.GetFullPath(folder);
+            }
+            catch (Exception ex)
+                when (ex is ArgumentException
+                    || ex is NotSupportedException
+                    || ex is PathTooLongException
+                    || ex is System.Security.SecurityException
+                )
+            {
+                return null;
+            }
+        }
 
         /// <summary>
         /// Gets or sets whether QSAVE, SAVEAS and SAVE keep the file they replace as the .bak of the same name beside it (<c>plan.bak</c>

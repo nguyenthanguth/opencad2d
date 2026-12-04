@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Windows.Input;
 using GeometryHelper;
 using OpenCAD2D.Plugins;
@@ -250,46 +251,44 @@ namespace OpenCAD2D.Wpf
         private readonly HashSet<string> _autosaveCopies = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<CadDocument, HashSet<string>> _untitledAutosaveCopies =
             new Dictionary<CadDocument, HashSet<string>>();
+        private FileStream _sessionMarkerStream;
+        private string _sessionMarkerPath;
+        private string _sessionMarkerFolder;
 
         /// <summary>
-        /// Gets the folder autosave writes copies of untitled drawings to: <see cref="GlobalSettings.AutosaveFolder"/> when
-        /// set; otherwise <see cref="GlobalSettings.DefaultAutosaveFolder"/> for the user's settings file, or an
-        /// <c>Autosave</c> folder beside <see cref="SettingsPath"/> when another settings file is in use (such as in tests).
+        /// Gets the folder autosave writes copies of untitled drawings to: <see cref="GlobalSettings.EffectiveAutosaveFolder"/>
+        /// when <see cref="GlobalSettings.AutosaveFolder"/> is a rooted path or <see cref="SettingsPath"/> is the user's own
+        /// settings file; otherwise <c>Autosave</c> beside <see cref="SettingsPath"/>. Tests that create a
+        /// <see cref="MainViewModel"/> with a <see cref="SettingsPath"/> of their own get isolated folders; tests sharing
+        /// <see cref="DefaultSettingsPath"/> share its folder.
         /// </summary>
         internal string AutosaveFolder
         {
             get
             {
-                if (!string.IsNullOrWhiteSpace(_settings.AutosaveFolder))
+                string configured = GlobalSettings.RootedFolder(_settings.AutosaveFolder);
+
+                if (configured != null)
                 {
-                    return _settings.AutosaveFolder.Trim();
+                    return configured;
                 }
 
-                if (!string.IsNullOrWhiteSpace(SettingsPath))
+                string settingsFile = string.IsNullOrWhiteSpace(SettingsPath)
+                    ? GlobalSettings.DefaultPath
+                    : System.IO.Path.GetFullPath(SettingsPath);
+
+                if (
+                    string.Equals(
+                        settingsFile,
+                        System.IO.Path.GetFullPath(GlobalSettings.DefaultPath),
+                        StringComparison.OrdinalIgnoreCase
+                    )
+                )
                 {
-                    try
-                    {
-                        string settingsFull = System.IO.Path.GetFullPath(SettingsPath);
-                        string defaultFull = System.IO.Path.GetFullPath(GlobalSettings.DefaultPath);
-
-                        if (!string.Equals(settingsFull, defaultFull, StringComparison.OrdinalIgnoreCase))
-                        {
-                            string beside = System.IO.Path.GetDirectoryName(settingsFull);
-
-                            if (!string.IsNullOrEmpty(beside))
-                            {
-                                return System.IO.Path.Combine(beside, "Autosave");
-                            }
-                        }
-                    }
-                    catch (Exception ex)
-                        when (ex is ArgumentException || ex is NotSupportedException || ex is PathTooLongException)
-                    {
-                        // A malformed SettingsPath falls back to the default autosave folder.
-                    }
+                    return _settings.EffectiveAutosaveFolder;
                 }
 
-                return GlobalSettings.DefaultAutosaveFolder;
+                return System.IO.Path.Combine(System.IO.Path.GetDirectoryName(settingsFile), "Autosave");
             }
         }
 
@@ -396,10 +395,191 @@ namespace OpenCAD2D.Wpf
 
             if (written.Count > 0)
             {
+                RecordAutosaveSessionMarker();
                 GeometryHelperLog.Info("MainViewModel: autosaved " + written.Count + " drawing(s).");
             }
 
             return written;
+        }
+
+        /// <summary>
+        /// Keeps a per-session lock marker (<c>session-&lt;guid&gt;.lock</c>) held open with <see cref="FileShare.None"/> in
+        /// <see cref="AutosaveFolder"/> listing every autosave copy this session has written, so the next start after a crash
+        /// offers only dead sessions' copies and ignores live sessions.
+        /// </summary>
+        private void RecordAutosaveSessionMarker()
+        {
+            string folder = AutosaveFolder;
+
+            try
+            {
+                if (
+                    _sessionMarkerStream != null
+                    && !string.Equals(_sessionMarkerFolder, folder, StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    CloseAutosaveSessionMarker();
+                }
+
+                if (_sessionMarkerStream == null)
+                {
+                    Directory.CreateDirectory(folder);
+                    _sessionMarkerPath = System.IO.Path.Combine(
+                        folder,
+                        "session-" + Guid.NewGuid().ToString("N") + ".lock"
+                    );
+                    _sessionMarkerStream = new FileStream(
+                        _sessionMarkerPath,
+                        FileMode.CreateNew,
+                        FileAccess.ReadWrite,
+                        FileShare.None
+                    );
+                    _sessionMarkerFolder = folder;
+                }
+
+                _sessionMarkerStream.Seek(0, SeekOrigin.Begin);
+                _sessionMarkerStream.SetLength(0);
+
+                var active = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+
+                foreach (string copy in _autosaveCopies)
+                {
+                    active.Add(copy);
+                }
+
+                foreach (HashSet<string> copies in _untitledAutosaveCopies.Values)
+                {
+                    foreach (string copy in copies)
+                    {
+                        active.Add(copy);
+                    }
+                }
+
+                using (var writer = new StreamWriter(_sessionMarkerStream, new UTF8Encoding(false), 1024, true))
+                {
+                    foreach (string copy in active)
+                    {
+                        writer.WriteLine(copy);
+                    }
+
+                    writer.Flush();
+                }
+
+                _sessionMarkerStream.Flush();
+            }
+            catch (Exception ex)
+                when (ex is IOException
+                    || ex is UnauthorizedAccessException
+                    || ex is NotSupportedException
+                    || ex is ArgumentException
+                )
+            {
+                GeometryHelperLog.Warn("MainViewModel: the autosave session marker could not be written.", ex);
+            }
+        }
+
+        /// <summary>Releases and deletes this session's autosave lock marker on a normal shutdown.</summary>
+        private void CloseAutosaveSessionMarker()
+        {
+            string path = _sessionMarkerPath;
+            FileStream stream = _sessionMarkerStream;
+            _sessionMarkerStream = null;
+            _sessionMarkerPath = null;
+            _sessionMarkerFolder = null;
+
+            if (stream != null)
+            {
+                stream.Dispose();
+            }
+
+            if (!string.IsNullOrEmpty(path))
+            {
+                DeleteAutosaveFile(path);
+            }
+        }
+
+        /// <summary>
+        /// Releases the session lock handle without deleting the marker or any autosave copies, matching what Windows does
+        /// when the process terminates abnormally in a crash (for window-free recovery tests).
+        /// </summary>
+        internal void AbandonAutosaveSessionForTest()
+        {
+            FileStream stream = _sessionMarkerStream;
+            _sessionMarkerStream = null;
+            _sessionMarkerPath = null;
+            _sessionMarkerFolder = null;
+
+            if (stream != null)
+            {
+                stream.Dispose();
+            }
+        }
+
+        /// <summary>
+        /// Reads and deletes stale <c>session-*.lock</c> markers left by dead sessions in <paramref name="folder"/>,
+        /// skipping any marker still held open by a live app. Returns the copy paths listed in dead markers.
+        /// </summary>
+        private IReadOnlyList<string> TakeDeadSessionAutosavePaths(string folder)
+        {
+            var paths = new List<string>();
+
+            if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder))
+            {
+                return paths;
+            }
+
+            string[] markers;
+
+            try
+            {
+                markers = Directory.GetFiles(folder, "session-*.lock");
+            }
+            catch (Exception ex)
+                when (ex is IOException || ex is UnauthorizedAccessException || ex is System.Security.SecurityException)
+            {
+                return paths;
+            }
+
+            Array.Sort(markers, StringComparer.OrdinalIgnoreCase);
+
+            foreach (string marker in markers)
+            {
+                if (
+                    !string.IsNullOrEmpty(_sessionMarkerPath)
+                    && string.Equals(marker, _sessionMarkerPath, StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    continue;
+                }
+
+                try
+                {
+                    using (var stream = new FileStream(marker, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                    using (var reader = new StreamReader(stream, Encoding.UTF8))
+                    {
+                        string line;
+
+                        while ((line = reader.ReadLine()) != null)
+                        {
+                            string trimmed = line.Trim();
+
+                            if (trimmed.Length > 0)
+                            {
+                                paths.Add(trimmed);
+                            }
+                        }
+                    }
+                }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                {
+                    // Held open by another running app: skip it and its copies.
+                    continue;
+                }
+
+                DeleteAutosaveFile(marker);
+            }
+
+            return paths;
         }
 
         /// <summary>
@@ -513,23 +693,6 @@ namespace OpenCAD2D.Wpf
             foreach (string copy in copies)
             {
                 DeleteAutosaveFile(copy);
-            }
-        }
-
-        /// <summary>Removes autosave copies of any untitled drawing this run autosaved that has since been closed normally.</summary>
-        private void DeleteClosedUntitledAutosaveCopies()
-        {
-            if (_untitledAutosaveCopies.Count == 0)
-            {
-                return;
-            }
-
-            var open = new HashSet<CadDocument>(_files.Values.Where(f => f.Document != null).Select(f => f.Document));
-            List<CadDocument> closed = _untitledAutosaveCopies.Keys.Where(d => !open.Contains(d)).ToList();
-
-            foreach (CadDocument document in closed)
-            {
-                DeleteUntitledAutosaveCopies(document);
             }
         }
 

@@ -4,7 +4,7 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
-- **NEW.** Untitled drawings (`Drawing1.dwg`, `Drawing2.dwg`, never saved) are now autosaved every `SAVETIME` minutes to `%LocalAppData%\OpenCAD2D\Autosave` (`GlobalSettings.AutosaveFolder`, `saveAndExport.autosaveFolder` in `settings.json`), with a name that keeps the drawing's title and a per-drawing tag so separate drawings and separate running instances of the app never clash; each copy is deleted when the drawing is saved or closed normally and kept after a crash. On the next start, when crash autosave copies exist (for untitled or named drawings), OpenCAD2D opens the Drawing Recovery Manager once automatically, matching AutoCAD 2021, and opening an untitled recovery copy opens it as an untitled drawing so Save asks where to save.
+- **NEW.** Untitled drawings (`Drawing1.dwg`, `Drawing2.dwg`, never saved) are now autosaved every `SAVETIME` minutes to `%LocalAppData%\OpenCAD2D\Autosave` (`GlobalSettings.AutosaveFolder`, `saveAndExport.autosaveFolder` in `settings.json`). Each copy carries the drawing's title and a per-drawing tag so separate drawings and running instances never clash, and is removed on a normal close or Save As. On the first start after the app ended without closing normally, OpenCAD2D opens the Drawing Recovery Manager automatically with the copies left by that session, matching AutoCAD 2021; opening an untitled recovery copy opens it as an untitled drawing so Save asks where to save.
 
 ## 2.4.1 (2026-12-04)
 

@@ -19,7 +19,7 @@ namespace OpenCAD2D.Wpf
         /// only said, and so is a DWG, which is no DXF to repair: "Cannot open plan.dwg:" and the DWG reader's words, as that
         /// a DWG of AC1014 (R14) is not read.
         /// </summary>
-        private bool OpenRecovered(string full, Exception why)
+        private bool OpenRecovered(string full, Exception why, bool noteRecent = true)
         {
             string name = Path.GetFileName(full);
 
@@ -51,7 +51,7 @@ namespace OpenCAD2D.Wpf
             }
 
             // A second drawing recovered from the same name is "room.dxf (recovered 2)" to the extensions and the list alike.
-            PresentRecovered(document, full);
+            PresentRecovered(document, noteRecent ? full : null);
             Say("Cannot open " + name + " as it is: " + why.Message);
             Say(
                 "The file could not be read as it is; opening what could be recovered: "

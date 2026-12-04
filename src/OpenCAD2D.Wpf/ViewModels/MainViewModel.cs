@@ -999,7 +999,6 @@ namespace OpenCAD2D.Wpf
                         // The document shown under the key before is closed, as CLOSE closes it: its command ended, its plugins,
                         // its routines' reactors and files, and the extensions let go.
                         EndCommands(known.Session);
-                        DeleteUntitledAutosaveCopies(known.Document);
                         LetGoOfDocument(known);
                     }
 
@@ -3733,7 +3732,6 @@ namespace OpenCAD2D.Wpf
 
         private void RebuildRows()
         {
-            DeleteClosedUntitledAutosaveCopies();
             FileRows.Clear();
 
             bool openOnly = _settings.DrawingsShowOpenOnly;

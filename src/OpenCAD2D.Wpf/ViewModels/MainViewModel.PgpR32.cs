@@ -33,8 +33,9 @@ namespace OpenCAD2D.Wpf
         public Action<DrawingRecoveryViewModel> ShowDrawingRecovery { get; set; }
 
         /// <summary>
-        /// Opens the Drawing Recovery Manager palette once at start when crash autosave copies exist (untitled or named),
-        /// matching AutoCAD 2021. Does nothing when no palette handler is attached, when no copies exist, or once already run.
+        /// Opens the Drawing Recovery Manager palette once at start when a dead session left a stale lock marker in
+        /// <see cref="AutosaveFolder"/> whose autosave copies still exist on disk, matching AutoCAD 2021. Skips live
+        /// sessions' markers and scans nothing when no stale marker exists.
         /// </summary>
         internal bool OfferRecoveryAtStart()
         {
@@ -44,14 +45,57 @@ namespace OpenCAD2D.Wpf
             }
 
             _startupRecoveryOffered = true;
-            IReadOnlyList<BackupCopy> copies = BackupCopies();
+            string autosaveFolder = AutosaveFolder;
+            IReadOnlyList<string> crashedPaths = TakeDeadSessionAutosavePaths(autosaveFolder);
+
+            if (crashedPaths.Count == 0)
+            {
+                return false;
+            }
+
+            string autosaveKey = Path.GetDirectoryName(Path.GetFullPath(Path.Combine(autosaveFolder, "x")));
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var copies = new List<BackupCopy>();
+
+            foreach (string rawPath in crashedPaths)
+            {
+                try
+                {
+                    if (!Path.IsPathRooted(rawPath))
+                    {
+                        continue;
+                    }
+
+                    string full = Path.GetFullPath(rawPath);
+
+                    if (
+                        seen.Add(full)
+                        && File.Exists(full)
+                        && TryMakeBackupCopy(full, autosaveKey, out BackupCopy copy)
+                    )
+                    {
+                        copies.Add(copy);
+                    }
+                }
+                catch (Exception ex)
+                    when (ex is ArgumentException
+                        || ex is NotSupportedException
+                        || ex is PathTooLongException
+                        || ex is IOException
+                        || ex is UnauthorizedAccessException
+                        || ex is System.Security.SecurityException
+                    )
+                {
+                    // Skip unreadable or malformed entries from a stale marker.
+                }
+            }
 
             if (copies.Count == 0)
             {
                 return false;
             }
 
-            ShowRecoveryPalette(copies);
+            ShowRecoveryPalette(SortBackupCopies(copies));
             return true;
         }
 
@@ -109,22 +153,15 @@ namespace OpenCAD2D.Wpf
         {
             string full = Path.GetFullPath(copy.Path);
             string title = Path.HasExtension(copy.Original) ? copy.Original : copy.Original + ".dxf";
+            CadDocument untitled = ReadUntitledDocument(full, () => title, out Exception failure);
 
-            try
+            if (untitled != null)
             {
-                CadDocument opened = CadDocument.Open(full);
-                CadDocument untitled = CadDocument.From(opened.Database, title);
                 PresentRecovered(untitled, null);
             }
-            catch (Exception ex)
-                when (ex is IOException
-                    || ex is UnauthorizedAccessException
-                    || ex is InvalidDataException
-                    || ex is FormatException
-                    || ex is NotSupportedException
-                )
+            else
             {
-                OpenRecovered(full, ex);
+                OpenRecovered(full, failure, noteRecent: false);
             }
         }
 
@@ -346,38 +383,6 @@ namespace OpenCAD2D.Wpf
             public bool IsUntitled { get; }
         }
 
-        /// <summary>Normalizes a rooted folder path, trimming trailing separators except on a drive root; null when unusable.</summary>
-        private static string NormalizeRootedFolder(string folderPath)
-        {
-            if (string.IsNullOrWhiteSpace(folderPath))
-            {
-                return null;
-            }
-
-            try
-            {
-                if (!Path.IsPathRooted(folderPath))
-                {
-                    return null;
-                }
-
-                string full = Path.GetFullPath(folderPath);
-                string root = Path.GetPathRoot(full);
-                return !string.IsNullOrEmpty(root) && full.Length > root.Length
-                    ? full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
-                    : full;
-            }
-            catch (Exception ex)
-                when (ex is ArgumentException
-                    || ex is NotSupportedException
-                    || ex is PathTooLongException
-                    || ex is System.Security.SecurityException
-                )
-            {
-                return null;
-            }
-        }
-
         /// <summary>Adds the folder of a rooted drawing path to <paramref name="folders"/>; empty, relative or malformed paths are skipped.</summary>
         private static void AddBackupFolder(ISet<string> folders, string path)
         {
@@ -393,7 +398,7 @@ namespace OpenCAD2D.Wpf
                     return;
                 }
 
-                string folder = NormalizeRootedFolder(Path.GetDirectoryName(Path.GetFullPath(path)));
+                string folder = Path.GetDirectoryName(Path.GetFullPath(path));
 
                 if (!string.IsNullOrEmpty(folder))
                 {
@@ -410,6 +415,52 @@ namespace OpenCAD2D.Wpf
                 // A malformed or unreadable path names no folder to scan.
             }
         }
+
+        /// <summary>Parses one autosave file path into a <see cref="BackupCopy"/>, stripping untitled tokens inside <paramref name="autosaveKey"/>.</summary>
+        private static bool TryMakeBackupCopy(string path, string autosaveKey, out BackupCopy copy)
+        {
+            copy = null;
+
+            if (!TryParseAutosaveCopy(path, out string original, out int age))
+            {
+                return false;
+            }
+
+            string folder = Path.GetDirectoryName(path);
+            bool inAutosaveFolder =
+                !string.IsNullOrEmpty(autosaveKey)
+                && string.Equals(folder, autosaveKey, StringComparison.OrdinalIgnoreCase);
+            bool isUntitled = false;
+
+            if (inAutosaveFolder)
+            {
+                if (TryStripAutosaveToken(original, out string stripped))
+                {
+                    original = stripped;
+                    isUntitled = true;
+                }
+                else
+                {
+                    string namedPath = Path.Combine(folder, Path.HasExtension(original) ? original : original + ".dxf");
+                    isUntitled = !File.Exists(namedPath);
+                }
+            }
+
+            copy = new BackupCopy(path, original, age, isUntitled);
+            return true;
+        }
+
+        /// <summary>Orders backup copies deterministically by folder, original drawing name, age (newest first) and full path.</summary>
+        private static IReadOnlyList<BackupCopy> SortBackupCopies(IEnumerable<BackupCopy> copies) =>
+            copies
+                .OrderBy(b => Path.GetDirectoryName(b.Path), StringComparer.OrdinalIgnoreCase)
+                .ThenBy(b => Path.GetDirectoryName(b.Path), StringComparer.Ordinal)
+                .ThenBy(b => b.Original, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(b => b.Original, StringComparer.Ordinal)
+                .ThenBy(b => b.Age)
+                .ThenBy(b => b.Path, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(b => b.Path, StringComparer.Ordinal)
+                .ToList();
 
         /// <summary>
         /// The copies autosave left beside the drawings listed and in <see cref="AutosaveFolder"/>, in the order of the folder,
@@ -439,13 +490,9 @@ namespace OpenCAD2D.Wpf
                 AddBackupFolder(folders, recent.Path);
             }
 
-            string normalizedAutosave = NormalizeRootedFolder(AutosaveFolder);
-
-            if (!string.IsNullOrEmpty(normalizedAutosave))
-            {
-                folders.Add(normalizedAutosave);
-            }
-
+            string autosaveProbe = Path.Combine(AutosaveFolder, "x");
+            AddBackupFolder(folders, autosaveProbe);
+            string autosaveKey = Path.GetDirectoryName(Path.GetFullPath(autosaveProbe));
             var copies = new List<BackupCopy>();
 
             foreach (string folder in folders)
@@ -467,47 +514,16 @@ namespace OpenCAD2D.Wpf
                     continue;
                 }
 
-                bool inAutosaveFolder =
-                    normalizedAutosave != null
-                    && string.Equals(folder, normalizedAutosave, StringComparison.OrdinalIgnoreCase);
-
                 foreach (string path in names)
                 {
-                    if (TryParseAutosaveCopy(path, out string original, out int age))
+                    if (TryMakeBackupCopy(path, autosaveKey, out BackupCopy copy))
                     {
-                        bool isUntitled = false;
-
-                        if (inAutosaveFolder)
-                        {
-                            if (TryStripAutosaveToken(original, out string stripped))
-                            {
-                                original = stripped;
-                                isUntitled = true;
-                            }
-                            else
-                            {
-                                string namedPath = Path.Combine(
-                                    folder,
-                                    Path.HasExtension(original) ? original : original + ".dxf"
-                                );
-                                isUntitled = !File.Exists(namedPath);
-                            }
-                        }
-
-                        copies.Add(new BackupCopy(path, original, age, isUntitled));
+                        copies.Add(copy);
                     }
                 }
             }
 
-            return copies
-                .OrderBy(b => Path.GetDirectoryName(b.Path), StringComparer.OrdinalIgnoreCase)
-                .ThenBy(b => Path.GetDirectoryName(b.Path), StringComparer.Ordinal)
-                .ThenBy(b => b.Original, StringComparer.OrdinalIgnoreCase)
-                .ThenBy(b => b.Original, StringComparer.Ordinal)
-                .ThenBy(b => b.Age)
-                .ThenBy(b => b.Path, StringComparer.OrdinalIgnoreCase)
-                .ThenBy(b => b.Path, StringComparer.Ordinal)
-                .ToList();
+            return SortBackupCopies(copies);
         }
 
         /// <summary>The lines that list the copies: "  1  plan.autosave.dxf  12 KB  saved 2026-11-13 08:12", or that there are none; copies removed or unreadable meanwhile are skipped.</summary>
