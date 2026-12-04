@@ -422,7 +422,11 @@ says `Cannot insert dependent block.` and -BLOCK refuses its name. -INSERT's `?`
 user blocks and unnamed blocks (`User     Unnamed`), as AutoCAD 2021 lists what it can insert. -INSERT writes
 `Units: Millimeters   Conversion:    1.0000` with the conversion in a field of ten and offers `[Basepoint/Scale/X/Y/Z/Rotate/Explode/REpeat]` at the insertion
 point: Explode asks `Explode block [Yes/No] <Yes>:` and the point again, and the block is exploded where it is placed; REpeat
-(typed `RE`, as `R` is Rotate) places the block again and again until Enter; Scale and X offer `<1>`. AUDIT asks `Fix any errors
+(typed `RE`, as `R` is Rotate) places the block again and again until Enter; Scale and X offer `<1>`, and a negative X scale
+factor defaults Z to `|X|` as AutoCAD 2021 does. EXPLODE, BURST and `-INSERT` with Explode of a mirrored block reference holding
+plan dimensions restore each flipped dimension's normal from `(0, 0, -1)` back to `(0, 0, 1)`, keep its angles in `[0, 360°)`
+(reflecting any oblique slant), clear group 12 and redraw a fresh `*D` block so the exploded dimension sits where the inserted one
+was drawn. AUDIT asks `Fix any errors
 detected? [Yes/No] <N>:` and reports as AutoCAD 2021's console does: `Auditing Header`, `Auditing Tables`, `Auditing Entities
 Pass 1`, `Pass 1 100     objects audited` (the count of objects rounded up to a hundred, from the presenter's own count),
 `Auditing Entities Pass 2` and its count, `Auditing Blocks`, ` 0       Blocks audited`, `Auditing AcDsRecords`, a line for each

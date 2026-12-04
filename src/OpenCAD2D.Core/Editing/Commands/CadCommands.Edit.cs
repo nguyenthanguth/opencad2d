@@ -714,25 +714,13 @@ namespace OpenCAD2D
                     foreach (DxfEntity piece in pair.Value)
                     {
                         s.Append(space, piece);
-
-                        if (entity is DxfBlockReference && piece is DxfDimension dimension && dimension.HasFlatNormal)
-                        {
-                            explodedDimensions.Add(dimension);
-                        }
+                        CollectExplodedDimension(entity as DxfBlockReference, piece, explodedDimensions);
                     }
 
                     entity.Erase();
                 }
 
-                if (explodedDimensions.Count > 0)
-                {
-                    HashSet<string> sharedPictures = CadPropertyEditor.SharedPictures(s.Database);
-
-                    foreach (DxfDimension dimension in explodedDimensions)
-                    {
-                        Redraw(dimension, s.Database, sharedPictures);
-                    }
-                }
+                RedrawExplodedDimensions(s.Database, explodedDimensions);
             });
         }
 

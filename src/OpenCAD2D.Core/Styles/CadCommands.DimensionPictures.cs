@@ -76,6 +76,100 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Restores a mirrored plan dimension whose normal was turned over to (0, 0, -1) by a reflection back to the world
+        /// XY plane (0, 0, 1), keeps its stored angles in [0, 2*pi), and reflects any oblique slant, matching AutoCAD 2021
+        /// on MIRROR and on EXPLODE of a mirrored INSERT.
+        /// </summary>
+        internal static void UprightMirroredDimension(DxfDimension dimension)
+        {
+            dimension.Normal = new GeoVector3(0.0, 0.0, 1.0);
+            NormalizeDimensionAngles(dimension, reflectOblique: true);
+        }
+
+        /// <summary>
+        /// Records a dimension exploded from a block reference for redraw: a plan dimension from a mirrored INSERT whose
+        /// normal was flipped to (0, 0, -1) is restored to (0, 0, 1) first so it matches AutoCAD 2021's EXPLODE.
+        /// </summary>
+        internal static void CollectExplodedDimension(
+            DxfBlockReference insert,
+            DxfEntity piece,
+            List<DxfDimension> dimensions
+        )
+        {
+            if (insert == null || !(piece is DxfDimension dimension))
+            {
+                return;
+            }
+
+            if (dimension.HasFlatNormal)
+            {
+                NormalizeDimensionAngles(dimension, reflectOblique: false);
+                dimensions.Add(dimension);
+                return;
+            }
+
+            GeoVector3 factors = insert.ScaleFactors;
+
+            if (factors.X * factors.Y * factors.Z < 0.0 && IsFlippedFlatNormal(dimension.Normal))
+            {
+                UprightMirroredDimension(dimension);
+                dimensions.Add(dimension);
+            }
+        }
+
+        /// <summary>Redraws dimensions collected while exploding block references, scanning shared picture blocks once.</summary>
+        internal static void RedrawExplodedDimensions(DxfDatabase database, List<DxfDimension> dimensions)
+        {
+            if (dimensions.Count == 0)
+            {
+                return;
+            }
+
+            HashSet<string> sharedPictures = CadPropertyEditor.SharedPictures(database);
+
+            foreach (DxfDimension dimension in dimensions)
+            {
+                Redraw(dimension, database, sharedPictures);
+            }
+        }
+
+        private static bool IsFlippedFlatNormal(GeoVector3 normal)
+        {
+            double slack = Tolerance.Default.EqualVector;
+            return Math.Abs(normal.X) <= slack && Math.Abs(normal.Y) <= slack && Math.Abs(normal.Z + 1.0) <= slack;
+        }
+
+        private static void NormalizeDimensionAngles(DxfDimension dimension, bool reflectOblique)
+        {
+            if (dimension is DxfRotatedDimension rotated)
+            {
+                rotated.Rotation = WholeTurnRadians(rotated.Rotation);
+
+                if (reflectOblique && rotated.Oblique != 0.0)
+                {
+                    rotated.Oblique = WholeTurnRadians(-rotated.Oblique);
+                }
+            }
+            else if (dimension is DxfAlignedDimension aligned)
+            {
+                if (reflectOblique && aligned.Oblique != 0.0)
+                {
+                    aligned.Oblique = WholeTurnRadians(-aligned.Oblique);
+                }
+            }
+            else if (dimension is DxfOrdinateDimension ordinate)
+            {
+                ordinate.HorizontalRotation = WholeTurnRadians(ordinate.HorizontalRotation);
+            }
+        }
+
+        private static double WholeTurnRadians(double angle)
+        {
+            double turn = Turned(angle);
+            return Math.Abs(turn) <= 1E-12 || Math.Abs(turn - 2.0 * Math.PI) <= 1E-12 ? 0.0 : turn;
+        }
+
+        /// <summary>
         /// The picture of a dimension of the drawing from its points, as its command made it; null for a kind the commands do
         /// not make. The words are the measurement as the dimension writes it, put in place of the &lt;&gt; of its own text,
         /// dressed as its variables say (DIMTFILL's mask, DIMTXTDIRECTION; see <see cref="Dressed"/>).

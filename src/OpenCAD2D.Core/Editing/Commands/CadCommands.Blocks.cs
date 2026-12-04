@@ -1693,7 +1693,7 @@ namespace OpenCAD2D
                         yield break;
                     }
 
-                    placing.Scale = new GeoVector3(x.Value, y.Value, z ?? x.Value);
+                    placing.Scale = new GeoVector3(x.Value, y.Value, z ?? Math.Abs(x.Value));
                 }
             }
 
@@ -1795,12 +1795,16 @@ namespace OpenCAD2D
                     throw new InvalidOperationException("The block " + name + " may not be exploded.");
                 }
 
+                var explodedDimensions = new List<DxfDimension>();
+
                 foreach (DxfEntity piece in insert.Explode())
                 {
                     s.Append(space, piece);
+                    CollectExplodedDimension(insert, piece, explodedDimensions);
                 }
 
                 insert.Erase();
+                RedrawExplodedDimensions(s.Database, explodedDimensions);
             });
 
             placing.Placed = result.Succeeded;

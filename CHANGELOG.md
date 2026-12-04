@@ -4,6 +4,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `EXPLODE`, `BURST`, and `-INSERT` with `Explode` of a mirrored block reference (such as X scale `-1` or Y scale `-1`, rotated or not) holding dimensions now restore each flipped plan dimension's normal from `(0, 0, -1)` back to `(0, 0, 1)`, keep its stored rotation / horizontal direction in `[0, 360°)` and reflect any oblique angle, and redraw a fresh `*D` picture block with group 12 cleared so the exploded dimension sits where the inserted one was drawn and matches AutoCAD 2021; `-INSERT` with a negative X scale factor now also defaults the Z scale factor to `|X|` (for example `(41 -1, 42 1, 43 1)` instead of `43 -1`), matching AutoCAD 2021.
+
 - **FIXED.** `DCDISPLAY` now asks AutoCAD 2021's `Enter an option [Show/Hide]<Show>:` after `Select objects:` (defaulting to `Show` on Enter and refusing `Display`/`D` with `Invalid option keyword.`), while keeping the hidden `Showall` and `Hideall` options at `Select objects:`.
 
 - **FIXED.** `VPLAYER` on the Model tab now offers only AutoCAD 2021's `Enter an option [Newfrz/Vpvisdflt]:` (refusing `?`, `Freeze`, `Thaw` and `Reset` with `Invalid option keyword.`), while layout tabs continue to offer `[?/Freeze/Thaw/Reset/Newfrz/Vpvisdflt]`.
