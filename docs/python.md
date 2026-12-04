@@ -414,7 +414,9 @@ raised, the outer block finds none left and neither ends nor cancels one: the fi
 saves through `CadDocument.SavingInGroup(save)`, which closes the group for the save and opens it again, so that a block of
 two circles, a `save()` and a third circle is still one undo step, and one `Undo()` takes back all three. The file holds the
 two circles; the drawing is modified, for the third is not in it. A block that raises after a `save()` takes back only what
-followed it, since the file cannot be taken back.
+followed it, since the file cannot be taken back. On a drawing of a running app (through `connect()` or a tool),
+`drawing.save()` and `drawing.save_as(path)` are refused with `Not allowed in the Block Editor.` while the Block Editor is
+open, matching the app's own save paths.
 
 ## The Drawing API
 

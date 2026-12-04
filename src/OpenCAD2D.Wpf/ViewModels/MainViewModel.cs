@@ -1462,7 +1462,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>Asks the window for the Save Drawing As dialog (Ctrl+Shift+S), ending the command running first, as SAVEAS's ^C^C does.</summary>
         internal void RequestSaveAs()
         {
-            if (_current == null)
+            if (_current == null || RefusedInBlockEditor())
             {
                 return;
             }
@@ -1817,11 +1817,11 @@ namespace OpenCAD2D.Wpf
             return step != null && !ReferenceEquals(step, _current.Document.NextRedo);
         }
 
-        /// <summary>Saves the drawing to its file (Ctrl+S); one with no file yet raises <see cref="SaveAsRequested"/>.</summary>
+        /// <summary>Saves the drawing to its file (Ctrl+S); one with no file yet ends any command running (outside a tool run) and raises <see cref="SaveAsRequested"/>.</summary>
         /// <returns>Whether it was saved.</returns>
         public bool Save()
         {
-            if (_current == null)
+            if (_current == null || RefusedInBlockEditor())
             {
                 return false;
             }
@@ -1834,11 +1834,28 @@ namespace OpenCAD2D.Wpf
                     return false;
                 }
 
+                if (!_current.Session.SavingForRun)
+                {
+                    CancelRunningCommand();
+                }
+
                 SaveAsRequested(this, EventArgs.Empty);
                 return !HasUnsavedChanges;
             }
 
             return SaveAs(_current.Document.FileName);
+        }
+
+        /// <summary>Refuses a drawing save while the Block Editor is open, in typed QSAVE's words.</summary>
+        private bool RefusedInBlockEditor()
+        {
+            if (!IsBlockEditing)
+            {
+                return false;
+            }
+
+            Say(CadBlockEditor.NotAllowed);
+            return true;
         }
 
         /// <summary>
@@ -1859,7 +1876,7 @@ namespace OpenCAD2D.Wpf
         /// <returns>Whether it was saved; why not is said on the command line.</returns>
         public bool SaveAs(string path, string fileType)
         {
-            if (_current == null || string.IsNullOrWhiteSpace(path))
+            if (_current == null || string.IsNullOrWhiteSpace(path) || RefusedInBlockEditor())
             {
                 return false;
             }
@@ -1894,6 +1911,13 @@ namespace OpenCAD2D.Wpf
             // queued on it, which may show another drawing or close this one before the file is written.
             KnownFile file = _current;
             CadDocument document = file.Document;
+
+            // Edits inside the Block Editor go into the block at once while BSAVE has not made them final: saving the drawing
+            // here is refused as typed QSAVE and SAVEAS are.
+            if (RefusedInBlockEditor())
+            {
+                return false;
+            }
 
             // The working set stands in the drawing among its own objects while a reference is edited in place: a file written
             // now would hold the copies, so the Save button, Ctrl+S and the Save As dialog are refused as QSAVE and SAVEAS are.

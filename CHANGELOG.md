@@ -66,6 +66,14 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 - **FIXED.** A hatch whose pattern puts no line inside its boundary (such as a 325 mm loop hatched with `ANGLE` at scale 100, whose lines lie 698.5 mm apart, or a degenerate two-vertex zero-area loop) is no longer drawn by its boundary, and a pick, window or crossing selection no longer takes it, as in AutoCAD 2021; the hatch remains in the drawing for `SELECT` `ALL`, Quick Select, the Properties palette, `ZOOM` Extents and `ZOOM` Object. A pattern the drawing holds no lines of (or with zero line spacing at offset (0, 0), or a zero dash period) likewise draws nothing; a pattern past OpenCAD2D's 250 000-line limit (AutoCAD's `HPMAXLINES` defaults to 100 000) is filled solid when `FILLMODE` is 1 and draws nothing when `FILLMODE` is 0, as in AutoCAD 2021.
 
+- **FIXED.** Saving from the window while the Block Editor is open (Quick Access Save, Ctrl+S, Ctrl+Shift+S, application menu Save and Save As › Drawing Template, file-list Save, Save All, and closing a drawing answered Save) is now refused with `Not allowed in the Block Editor.`, matching typed `QSAVE` and `SAVEAS`; uncommitted block edits are no longer written to disk, and a close answered Save keeps the drawing and Block Editor open.
+
+- **CHANGED.** Remote `save` and `saveAs` on an attached app (Python `drawing.save()` / `drawing.save_as()`, MCP `save` with or without `path`) are now also refused with `Not allowed in the Block Editor.` while the Block Editor is open; `saveCopy` (MCP `save_as`) still writes a copy.
+
+- **FIXED.** Saving an untitled drawing while a command such as `LINE` is running now ends the running command before opening Save Drawing As (outside a tool run), matching Save As (`Ctrl+Shift+S`).
+
+- **FIXED.** `New...` in the DRAWINGS list right-click menus now runs `NEW` (opening Select Template), matching the other New buttons and its ellipsis.
+
 ## 2.4.1 (2026-12-04)
 
 - **FIXED.** The Insertion (`INS`) object snap now still finds the base point of a clipped block reference (`XCLIP`) when the aperture is on its clip boundary with `XCLIPFRAME` set to `0`, matching AutoCAD 2021; all other object snap modes (`END`, `MID`, `NEA`, `INT`, `GCE`, `PER`, and the rest) continue to ignore the hidden frame.

@@ -142,7 +142,7 @@ namespace OpenCAD2D.Wpf
             bool hasPath = path != null && System.IO.Path.IsPathRooted(path);
             var menu = new List<CadMenuItemViewModel>
             {
-                new CadMenuItemViewModel("New...", () => NewCommand.Execute(null)),
+                new CadMenuItemViewModel("New...", () => NewFromTemplateCommand.Execute(null)),
                 new CadMenuItemViewModel("Open...", () => OpenOrShowDialog(row, isOpen)),
                 new CadMenuItemViewModel("Save", () => SaveRow(file), isOpen),
                 new CadMenuItemViewModel("Save As...", () => SaveFileAs(file), isOpen),
@@ -192,7 +192,7 @@ namespace OpenCAD2D.Wpf
             bool any = _files.Values.Any(f => f.Document != null);
             return new[]
             {
-                new CadMenuItemViewModel("New...", () => NewCommand.Execute(null)),
+                new CadMenuItemViewModel("New...", () => NewFromTemplateCommand.Execute(null)),
                 new CadMenuItemViewModel("Open...", () => OpenCommand.Execute(null)),
                 new CadMenuItemViewModel("Save All", () => SaveAllDocuments(), any),
                 new CadMenuItemViewModel("Close All", () => CloseAllDocuments(), any),
