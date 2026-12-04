@@ -84,6 +84,14 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     All layouts default `<drawing-Layout.pdf>`, `Invalid Window Area` on Model), misc12 (dimension text prompts default
     to the measurement; DIM two origins measures at the cursor), misc13 (DIMLINEAR Rotated tests). F3INT7 green: unit
     17977 (3 timing tests green alone), wpf 4385, mcp 692, remote 400, python 1789 x2; misc13 after: ~Dim 1363.
+  - Wave 3 MERGED fix3/int8 (GeometryHelper 70f69307): ghload (PDF definitions under AutoCAD's ACAD_PDFDEFINITIONS,
+    unloaded PDF/image state saved, unloaded xref images hidden), ghpdf2 (old ACAD_PDFUNDERLAYS moved on read), misc14
+    (UCSICON viewport 1 in one undo step, index-free IsModified), misc18 (IsModified with reused handles), misc15 and
+    misc17 (ROTATE/SCALE Reference remember and restart as AutoCAD, grip Scale), misc16 (DIMANGULAR Quadrant arc
+    point, dimension options lines), ghdimt (dimension 51/53 under MIRROR/EXPLODE), ghspl (EXTEND open SPLINE),
+    misc19 (PUBLISH/-EXPORT/PLOT Display by the live view). F3INT8B green: unit 18078 + wpf 4385 (2 timing tests
+    green alone), mcp 692, remote 400, plugins 149, python 1789 x2. Parked: ghvp. Next:
+    arrpe (associative ARRAYPATH on ellipse/spline, GH fix3/arrpe b683f665) reviewed MERGE, for fix3/int9.
     Running: ghload (round 2, GeometryHelper ACAD_PDFDEFINITIONS), misc14 (UCSICON bookkeeping).
   - Wave 3 MERGED fix3/int6: bedas (autosave skips a drawing in the Block Editor), psw (empty Window
     page setups), vpl2 (VPLAYER layout options Color/Ltype/LWeight/TRansparency/reMoveoverrides), arr2 (ARRAYEDIT/
@@ -150,12 +158,12 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     asks `<specify layers by object selection>`; VPLAYER on a layout lacks Color/Ltype/LWeight/TRansparency/reMoveoverrides.
   - Image at INSUNITS 0: fix3/img0 (MERGE) found AutoCAD gives base 1 x 0.75 Unitless there, as ours; the earlier 0.416667
     ran at INSUNITS 1. img0 writes IMAGEDEF 11/21/281 as AutoCAD.
-  - GeometryHelper (expl review): DxfDimension.TurnAngles turns text rotation 53 (AutoCAD keeps it: 25 deg stays 25
+  - DONE (fix3/ghdimt): GeometryHelper (expl review): DxfDimension.TurnAngles turns text rotation 53 (AutoCAD keeps it: 25 deg stays 25
     for X -1, X -1 R30, Y -1; ours 155/185/335, unmirrored R30 55), and a non-uniform transform writes no 51 (AutoCAD:
     150 for (-1,2,R30), 180 for (-2,1), 330 for (2,1,R30)); nested mirrored inserts exploded by GH unprobed.
   - FILL ON/OFF (fill0 review): AutoCAD 2021 needs a REGEN before a SOLID hatch hides or shows again; ours redraws
     at once (documented in editing.md). Kept as a deliberate difference unless the maintainer wants AutoCAD's.
-  - u78a review: CadXrefManager copies GeometryHelper's private DxfRasterImageDef.Order and calls SetValues (add an
+  - DONE (fix3/ghload): u78a review: CadXrefManager copies GeometryHelper's private DxfRasterImageDef.Order and calls SetValues (add an
     IsLoaded setter in GeometryHelper); a PDF underlay's unloaded state is not saved (AutoCAD unmeasured headless).
   - Standalone ETRANSMIT (u78b review 2): AutoCAD 2021's Sheet Set Manager Model Views > eTransmit packages the chosen
     drawing; ours greys it, as CadTransmittal works on a sheet set only (.dst, sheets by id, private Visit).
@@ -163,11 +171,11 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     read TEXTSTYLE (ours leaves the current style alone); with nothing of that kind selected the box shows the current style.
   - Removing a settings alias that overrode a plugin or window alias (DS -> DSETTINGS moved to DIST) deletes it instead
     of restoring it in open drawings (u56d review finding 1, MainViewModel.Settings.cs ~1116-1180): record the replaced value.
-  - l4x leftovers (fix3/l4x review): AutoCAD's DIMALIGNED puts `[Mtext/Text/Angle]` on a second line (ours one line,
+  - DONE (already on main, checked by fix3/misc16): l4x leftovers (fix3/l4x review): AutoCAD's DIMALIGNED puts `[Mtext/Text/Angle]` on a second line (ours one line,
     pinned in DimensionPictureFollowUpTests.cs:346; measure first); AutoCAD's DIM asks `Specify dimension line location
     or second line for angle [Mtext/Text/text aNgle/Undo]:` after two origins (ours shows DIMLINEAR's prompt); DIM's
     linear direction unmeasured headless (accoreconsole's DIM made nothing).
-  - ARRAYEDIT count prompts do not re-ask past 100 000 items (ARRAYRECT/POLAR/PATH do since fix3/arrassoc): accepted, then
+  - DONE (already on main, checked by fix3/misc16): ARRAYEDIT count prompts do not re-ask past 100 000 items (ARRAYRECT/POLAR/PATH do since fix3/arrassoc): accepted, then
     "too large" at the end (CadCommands.ArrayEdit.cs:271..463); probe AutoCAD's ARRAYEDIT first. ARRAYPATH Measure caps a
     typed count by rows x levels silently (unprobed).
   - gh74 review: a DXF with no tables at all has no *Active VPORT, so UCSICON OFF marks it modified but is not saved
@@ -179,7 +187,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     EXPORTPDF Current layout still forces Layout (OutputBatch.cs:140); All layouts offers `<drawing.pdf>` where AutoCAD
     offers `<drawing-CurrentLayout.pdf>`; a zero-width Model window prints our own words where AutoCAD says `There were
     no plottable sheets in the current operation.`; SavedLayoutView (Plot.cs:528) could reuse CadViewports.FromView.
-  - misc6 review: AutoCAD remembers the last ROTATE/SCALE reference angle and length (`<50.00g>`, `<0'-2">`); ours
+  - DONE (fix3/misc15): misc6 review: AutoCAD remembers the last ROTATE/SCALE reference angle and length (`<50.00g>`, `<0'-2">`); ours
     always offers 0 and 1.
   - misc7 review (MERGE): LispUnits rounds at the 16th digit unlike AutoCAD ($(+,1e15,0.5) gives ...001, AutoCAD
     ...000; 9999999999999996 stays, AutoCAD prints ...998); rtos fractions at precision 31+ (AutoCAD wraps: 0.3 -> 77/256)
@@ -187,15 +195,15 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
   - misc6 review 2 (MERGE): EXTEND refuses an open SPLINE and a RAY (`Cannot extend this object.`, Modify.cs:696-709)
     where AutoCAD extends a SPLINE (`Object does not intersect an edge.` on a miss); for a CIRCLE AutoCAD writes
     `Cannot EXTEND this object.` (capitals).
-  - gh74 review 3 (MERGE): IsIconModified (CadUcsManager.cs:899-928) walks every paper block twice per layout on
+  - DONE (fix3/misc14): gh74 review 3 (MERGE): IsIconModified (CadUcsManager.cs:899-928) walks every paper block twice per layout on
     each IsModified (check only the saved viewport handles); SetIconBits adds a missing viewport 1 outside the undo
     record (harmless, not drawn); CopySheet's filter tests Number == 1 alone (an erased viewport 1); AutoCAD's DWG
     read-back of our UCSICON files not run (accoreconsole /i refused files with ErrorStatus 76 this evening).
-  - EXTEND of an open SPLINE (misc10 review): AutoCAD 2021 extends it keeping every old control point and adding a
+  - DONE (fix3/ghspl): EXTEND of an open SPLINE (misc10 review): AutoCAD 2021 extends it keeping every old control point and adding a
     straight span (fit spline (0,0),(10,10),(20,0) to x=25: flag 70 1064 -> 1288, fit points 3 -> 0, control points
     5 -> 8, end tangent kept; CV spline degree 3 to x=22: 4 -> 7 control points, end (22,194.496), end knot 1.15841);
     GeometryHelper's DxfSpline.Extend changes the old span instead. Needs a GeometryHelper extend that matches.
-  - misc11 review: PUBLISH plots a Display layout by viewport 1's saved view (CadPublishList.cs:798) while -EXPORT All
+  - DONE (fix3/misc19): misc11 review: PUBLISH plots a Display layout by viewport 1's saved view (CadPublishList.cs:798) while -EXPORT All
     layouts uses the window's kept view first (AutoCAD plots the live view for both); AutoCAD's `Invalid window
     specification.` for a degenerate window after an earlier valid one (it plots the earlier window) and its blank page
     for an empty Model by Extents are not matched.
@@ -207,6 +215,33 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
   - misc13 review: AutoCAD's DIM on two diagonal origins may not follow DIMLINEAR's placement rule (Gemini probe: DIM
     0,0 100,50 at (200,60) gives 50 at 90 degrees, ours 100 at 0; 0,0 -10,10 gives an aligned one); headless DIM ignored
     the location in the reviewer's run: needs a GUI probe.
+  - misc15 review (MERGE): SCALE Reference with coinciding points: AutoCAD writes `Value must be positive and nonzero.`
+    and re-asks only ` Specify second point:` keeping the first; ours re-asks the whole reference-length prompt. The
+    remembered ROTATE/SCALE reference values are kept per drawing (CadCommandSession.Remembered); AutoCAD's scope
+    (per drawing or session) needs a two-drawing GUI probe.
+  - misc14 review 2 (MERGE): after U past a save frees a floating viewport's handle and UCSICON on another layout makes
+    viewport 1 with that handle, CadUcsManager.IsModified answers false where the old walk gave true
+    (CadUcsManager.cs ~226-233, ~1073: compare SavedIcon.LayoutKey); CadDocument.IsModified is true anyway, so the title
+    and save prompt are unaffected.
+  - misc17 review: AutoCAD 2021 EXTENDs a DIMLINEAR (ours refuses); on a locked layer AutoCAD says `1 was on a locked
+    layer.` where ours says `Object is on a locked layer.`
+  - misc17 review 2: AutoCAD 2021 EXTENDs a spline-fit 3D polyline (adds the control vertex and refits; 17 spline
+    vertices in the probe); ours refuses it with `Cannot EXTEND this object.`
+  - misc19 review (MERGE): after one -EXPORT AutoCAD offers `<Window>` as the default plot area (ours `<Display>`);
+    CadOutputJobs.PlotPdf plots a Display layout to its extents while PublishPdf uses viewport 1 (neither the live
+    view); Sheet Set Publish's Plan reads the session view inside Task.Run (modal window, no race found).
+  - misc17 review 3 (MERGE): CadCommandSession.SecondPoint.cs:77 copies AcceptsText only onto the restarted second-point
+    prompt (initget 134 text accepted there, refused at the first); (initget 2) or (initget 4) alone still re-ask the
+    outer prompt after coinciding points (AutoCAD unprobed).
+  - misc18 review 2 (MERGE): fuzz seed 119 (EXTRA=2) differs from the 9807379f oracle after LAYOUT Copy reuses an
+    undone layout's handle: an oracle artefact (CadDocument.IsModified is true there); LayoutKeysByBlockHandle()
+    (CadUcsManager.cs:1070) might reuse CadDocument.FindSpace.
+  - PARKED fix3/ghvp (three rounds; branches kept: GH fix3/ghvp 842ebb4a, OpenCAD2D fix3/ghvp 7b10769c; reviews in
+    .reports/gemini/fix3-ghvp/REVIEW*.md): DWG writer fills missing tables (VPORT/*Active, LAYER/STYLE by name),
+    handles for ownerless entities, 72 = 1000, corpus byte-equal. Blocker left: a DXF with user blocks but no
+    BLOCK_RECORD table (any R12 DXF with a block) writes a DWG whose block entities land in model space and INSERTs
+    point at no block (accoreconsole: BTR Id invalid); fix = a BLOCK_RECORD per block without one, owners set before
+    the orphan pass, R12 INSERT test, AUDIT 0. Then UCSICON on a tables-less drawing saves.
   - ARRAYPATH along an ellipse or spline makes separate objects even at ARRAYASSOCIATIVITY 1 (an associative path array
     takes a line, arc, circle or polyline only): full support later.
   - Investigations 2026-12-04 (PS-001 as installed 2.4.1): dimensions in block zw$DF47 drawn off place (right after

@@ -454,6 +454,7 @@ namespace OpenCAD2D
                     return CadPrompt.ForPoint(text, basePoint, keywords, null, anyText).AsRaw();
                 case LispAskKind.Distance:
                     CadPrompt distance = CadPrompt.ForDistance(text, basePoint, keywords).AsRaw();
+                    distance = (ask.Flags & 6) == 6 ? distance.PositiveOnly() : distance;
                     return anyText ? distance.AcceptingText() : distance;
                 case LispAskKind.Angle:
                 case LispAskKind.Orient:

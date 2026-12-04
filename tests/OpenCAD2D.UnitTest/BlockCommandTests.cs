@@ -480,6 +480,39 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void ExplodeOfAnInsertHoldingAShearedNestedInsertThreeLevelsDeep_KeepsTheCircleWithItsLine()
+        {
+            // INNER holds a circle at (10, 0) of radius 5 and a line from (0, 0) to (10, 0); MID holds INNER turned by 30
+            // degrees; OUTER holds MID at (100, 0) turned by 30 degrees. OUTER inserted scaled (2, 1, 1) shears MID, which
+            // no INSERT holds. The point (10, 0) of INNER ends at (210, 8.6603): the line ends there and the ellipse that was
+            // the circle is centred there. (AutoCAD refuses to explode such an insert; the earlier presenter gave this.)
+            DxfDatabase database = CadTemplate.CreateMetric();
+            var inner = new DxfBlockTableRecord { Name = "INNER" };
+            database.BlockTable.Add(inner);
+            inner.AppendEntity(new DxfCircle(new GeoPoint3(10, 0, 0), new GeoVector3(0, 0, 1), 5.0));
+            inner.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0)));
+            var mid = new DxfBlockTableRecord { Name = "MID" };
+            database.BlockTable.Add(mid);
+            mid.AppendEntity(new DxfBlockReference(new GeoPoint3(0, 0, 0), inner) { Rotation = Math.PI / 6.0 });
+            var outer = new DxfBlockTableRecord { Name = "OUTER" };
+            database.BlockTable.Add(outer);
+            outer.AppendEntity(new DxfBlockReference(new GeoPoint3(100, 0, 0), mid) { Rotation = Math.PI / 6.0 });
+            var insert = new DxfBlockReference(new GeoPoint3(0, 0, 0), outer)
+            {
+                ScaleFactors = new GeoVector3(2, 1, 1),
+            };
+            database.ModelSpace.AppendEntity(insert);
+            CadDocument document = CadDocument.From(database, "sheared.dxf");
+
+            Start(document, "EXPLODE", new[] { insert.Handle }, Enter);
+
+            Assert.Empty(All<DxfBlockReference>(document.ModelSpace));
+            var wanted = new GeoPoint3(210, 10.0 * Math.Sin(Math.PI / 3.0), 0);
+            Near(wanted, Assert.Single(All<DxfEllipse>(document.ModelSpace)).Center, 1E-9);
+            Near(wanted, Assert.Single(All<DxfLine>(document.ModelSpace)).EndPoint, 1E-9);
+        }
+
+        [Fact]
         public void ExplodeOfABlockNotAllowedToExplode_IsRefused()
         {
             CadDocument document = WithGridBubble();

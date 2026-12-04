@@ -54,7 +54,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             // As AutoCAD 2021: "Enter new value for POLARDIST <0.0000>: 0,0  Specify second point: 3,4" sets 5.
             model.Execute("POLARDIST");
             model.Execute("0,0");
-            Assert.Equal("Specify second point:", model.Prompt);
+            Assert.Equal(" Specify second point:", model.Prompt);
             model.Execute("abc");
             Assert.Equal("Requires numeric distance or two points.", model.History.Last());
             model.Execute("3,4");

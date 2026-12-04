@@ -34,12 +34,12 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "FILLETRAD", "0,0");
             Assert.Equal("Enter new value for FILLETRAD <10.0000>: 0,0", session.History.Last());
-            Assert.Equal("Specify second point:", session.PromptText);
+            Assert.Equal(" Specify second point:", session.PromptText);
             Assert.Equal(new GeoPoint2(0, 0), session.Prompt.BasePoint);
             Run(session, "3,4");
 
             Assert.False(session.IsRunning);
-            Assert.Equal("Specify second point: 3,4", session.History.Last());
+            Assert.Equal(" Specify second point: 3,4", session.History.Last());
             Assert.Equal(5.0, document.Database.Filletrad);
         }
 
@@ -68,7 +68,7 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Start(document);
 
             Run(session, "FILLETRAD", new GeoPoint2(10, 10));
-            Assert.Equal("Specify second point:", session.PromptText);
+            Assert.Equal(" Specify second point:", session.PromptText);
             Run(session, new GeoPoint2(10, 22));
 
             Assert.False(session.IsRunning);
@@ -83,7 +83,7 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "FILLETRAD", "0,0", "abc");
             Assert.Equal("Requires numeric distance or two points.", session.History.Last());
-            Assert.Equal("Specify second point:", session.PromptText);
+            Assert.Equal(" Specify second point:", session.PromptText);
             Run(session, "20,0");
             Assert.Equal(20.0, document.Database.Filletrad);
 
@@ -114,7 +114,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(Math.Sqrt(125.0), document.Database.Filletrad, 12);
 
             Run(session, "FILLETRAD", "FROM", "10,0", "@0,5");
-            Assert.Equal("Specify second point:", session.PromptText);
+            Assert.Equal(" Specify second point:", session.PromptText);
             Run(session, "10,0");
             Assert.Equal(5.0, document.Database.Filletrad, 12);
         }
@@ -159,7 +159,7 @@ namespace OpenCAD2D.UnitTest
             Run(session, "GHANGLE", "abc");
             Assert.Equal("Requires valid numeric angle or two points.", session.History.Last());
             Run(session, "0,0");
-            Assert.Equal("Specify second point:", session.PromptText);
+            Assert.Equal(" Specify second point:", session.PromptText);
             Run(session, "1,1");
 
             Assert.False(session.IsRunning);

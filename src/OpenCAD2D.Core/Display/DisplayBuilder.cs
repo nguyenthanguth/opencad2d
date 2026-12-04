@@ -3117,13 +3117,11 @@ namespace OpenCAD2D
             DxfRasterImageDef definition = image.ImageDef;
             string saved = definition?.SourceFileName ?? string.Empty;
             string found = null;
-            bool loaded = definition != null && image.ShowImage;
+            bool loaded = definition != null && image.ShowImage && definition.IsLoaded;
 
             if (loaded && _document != null)
             {
-                string name = CadXrefManager.ImageName(_database, definition);
-                loaded = _host != null || name == null || _document.Xrefs.IsImageLoaded(name, definition);
-                found = loaded ? _document.Xrefs.Locate(saved, Folder) : null;
+                found = _document.Xrefs.Locate(saved, Folder);
             }
 
             var picture = new DisplayImage2(

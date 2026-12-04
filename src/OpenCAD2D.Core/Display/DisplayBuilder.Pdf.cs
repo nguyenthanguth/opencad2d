@@ -88,13 +88,7 @@ namespace OpenCAD2D
         {
             DxfPdfDefinition definition = underlay.Definition;
             string saved = definition?.SourceFileName ?? string.Empty;
-            string name = definition == null ? null : CadXrefManager.PdfName(_database, definition);
-            bool shown = definition != null && underlay.IsOn;
-
-            if (shown && _document != null && _host == null && name != null)
-            {
-                shown = _document.Xrefs.IsPdfLoaded(name);
-            }
+            bool shown = definition != null && underlay.IsOn && definition.IsLoaded;
 
             string found = null;
             PdfDocument pdf = null;

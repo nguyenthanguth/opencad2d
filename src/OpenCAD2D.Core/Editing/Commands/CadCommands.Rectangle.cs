@@ -436,19 +436,25 @@ namespace OpenCAD2D
 
                     if (c.Input.Is("Pick points"))
                     {
-                        var picked = new Ref<double?>();
+                        // AutoCAD 2021 asks RECTANG's Pick points as plain points (no leading space on the second
+                        // prompt, and a typed number does not answer the rotation directly as getangle does).
+                        yield return CadPrompt.ForPoint("Specify first point");
 
-                        foreach (CadPrompt prompt in TwoPoints(c, true, picked))
-                        {
-                            yield return prompt;
-                        }
-
-                        if (!picked.Value.HasValue)
+                        if (!c.Input.IsPoint)
                         {
                             yield break;
                         }
 
-                        rotation = picked.Value.Value;
+                        GeoPoint2 first = c.Input.Point;
+                        yield return CadPrompt.ForPoint("Specify second point", first);
+
+                        if (!c.Input.IsPoint)
+                        {
+                            yield break;
+                        }
+
+                        GeoVector2 between = c.Input.Point - first;
+                        rotation = c.Session.Ucs.AngleToUcs(Math.Atan2(between.Y, between.X));
                     }
                     else if (c.Input.Kind == CadInputKind.Number)
                     {

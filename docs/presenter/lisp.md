@@ -764,7 +764,7 @@ Next: @2,0
 |---|---|---|
 | `(getpoint [pt] [msg])` | a list of three reals in the UCS: `3,4` is `(3.0 4.0 0.0)`, and `3,4,5` keeps its Z | `Invalid point.` |
 | `(getcorner pt [msg])` | the same, the opposite corner of a rectangle from `pt` | `Invalid point.` |
-| `(getdist [pt] [msg])` | a real: a number, or two points (`0,0` then ` Specify second point: 3,4` gives `5.0`); with a base point one point is enough (`6,8` from `(0 0)` gives `10.0`) | `Requires numeric distance or two points.` |
+| `(getdist [pt] [msg])` | a real: a number, or two points (`0,0` then ` Specify second point: 3,4` gives `5.0`; with `(initget 6)`, coinciding points write `Value must be positive and nonzero.` and re-ask ` Specify second point:` clearing the first point, so `1,0`, `1,0`, `4,0`, `4,4` gives `4.0`); with a base point one point is enough (`6,8` from `(0 0)` gives `10.0`) | `Requires numeric distance or two points.` |
 | `(getangle [pt] [msg])` | radians, counted from ANGBASE in the sense of ANGDIR: `45` is `0.785398` | `Requires valid numeric angle or two points.` |
 | `(getorient [pt] [msg])` | radians from east, counter-clockwise, whatever ANGBASE and ANGDIR are | as `getangle` |
 | `(getint [msg])` | an integer from -32768 to 32767 | `Requires an integer value.` and `Requires an integer between -32768 and 32767.` |

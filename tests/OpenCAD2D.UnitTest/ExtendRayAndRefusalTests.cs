@@ -159,5 +159,179 @@ namespace OpenCAD2D.UnitTest
                 Assert.DoesNotContain("Cannot EXTEND this object.", session.History);
             }
         }
+
+        [Fact]
+        public void ExtendRefusedNonCurveObjects_TextMtextBlockReferenceAndOthers_WriteAutoCadCapitals()
+        {
+            // AutoCAD 2021 prints "Cannot EXTEND this object." (capitals) for non-curve objects such as TEXT, MTEXT,
+            // INSERT (block reference), HATCH, POINT, SOLID, LEADER, WIPEOUT, ATTDEF, and radial/diameter DIMENSION,
+            // in both Quick and Standard modes (and Shift-select in TRIM).
+            var database = new DxfDatabase("AC1027");
+            var boundary = new DxfLine(new GeoPoint3(50, -50, 0), new GeoPoint3(50, 350, 0));
+            database.ModelSpace.AppendEntity(boundary);
+
+            var text = new DxfDBText
+            {
+                Position = new GeoPoint3(0, 0, 0),
+                Height = 5,
+                TextString = "HELLO",
+            };
+            database.ModelSpace.AppendEntity(text);
+
+            var mtext = new DxfMText
+            {
+                Location = new GeoPoint3(0, 30, 0),
+                TextHeight = 5,
+                Width = 20,
+                Contents = "WORLD",
+            };
+            database.ModelSpace.AppendEntity(mtext);
+
+            var block = new DxfBlockTableRecord { Name = "B1" };
+            database.BlockTable.Add(block);
+            block.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0)));
+            var insert = new DxfBlockReference(new GeoPoint3(0, 60, 0), block);
+            database.ModelSpace.AppendEntity(insert);
+
+            var hatch = new DxfHatch();
+            hatch.SetHatchPattern(DxfHatchPatternType.PreDefined, "SOLID");
+            hatch.AppendLoop(DxfHatchLoopTypes.External, new[] { P(0, 90), P(10, 90), P(10, 100), P(0, 100) }, null);
+            database.ModelSpace.AppendEntity(hatch);
+
+            var point = new DxfDBPoint(new GeoPoint3(5, 130, 0));
+            database.ModelSpace.AppendEntity(point);
+
+            var solid = new DxfSolid(
+                new GeoPoint3(0, 160, 0),
+                new GeoPoint3(10, 160, 0),
+                new GeoPoint3(0, 170, 0),
+                new GeoPoint3(10, 170, 0)
+            );
+            database.ModelSpace.AppendEntity(solid);
+
+            var leader = new DxfLeader();
+            leader.AppendVertex(new GeoPoint3(0, 200, 0));
+            leader.AppendVertex(new GeoPoint3(10, 200, 0));
+            database.ModelSpace.AppendEntity(leader);
+
+            var attdef = new DxfAttributeDefinition
+            {
+                Position = new GeoPoint3(0, 230, 0),
+                Height = 5,
+                Tag = "T",
+                Prompt = "P",
+                TextString = "DEF",
+            };
+            database.ModelSpace.AppendEntity(attdef);
+
+            var dimCircle = new DxfCircle(new GeoPoint3(0, 270, 0), GeoVector3.ZAxis, 5);
+            database.ModelSpace.AppendEntity(dimCircle);
+
+            database.LayerTable.Add(new DxfLayerTableRecord { Name = "LCK", IsLocked = true });
+            var lockedText = new DxfDBText
+            {
+                Position = new GeoPoint3(0, 310, 0),
+                Height = 5,
+                TextString = "LOCK",
+                Layer = "LCK",
+            };
+            database.ModelSpace.AppendEntity(lockedText);
+
+            CadDocument document = CadDocument.From(database, "extend-noncurve.dxf");
+            document.Regen();
+            Start(document, "DIMRADIUS", P(5, 270), P(15, 270));
+            Start(document, "WIPEOUT", P(0, 340), P(10, 340), P(10, 350), P(0, 350), Enter);
+
+            // Confirm the radial dimension pick (14, 270) hits the dimension (well off the circle at x<=5)
+            // and the wipeout pick (5, 340) hits the wipeout itself.
+            string dimPick = document.GetPickIndex(document.ModelSpace).Pick(14, 270, 1.0)[0];
+            Assert.IsType<DxfRadialDimension>(document.FindEntity(dimPick));
+            string wipeoutPick = document.GetPickIndex(document.ModelSpace).Pick(5, 340, 1.0)[0];
+            Assert.IsType<DxfWipeout>(document.FindEntity(wipeoutPick));
+
+            GeoPoint2[] picks =
+            {
+                P(2, 2),
+                P(3, 28),
+                P(5, 60),
+                P(5, 95),
+                P(5, 130),
+                P(5, 165),
+                P(5, 200),
+                P(2, 232),
+                P(14, 270),
+                P(5, 340),
+            };
+
+            // Standard mode
+            foreach (GeoPoint2 pick in picks)
+            {
+                CadCommandSession session = Start(
+                    document,
+                    "EXTEND",
+                    "MO",
+                    "S",
+                    new[] { boundary.Handle },
+                    Enter,
+                    pick,
+                    Enter
+                );
+                Assert.Contains("Cannot EXTEND this object.", session.History);
+                Assert.DoesNotContain(session.History, line =>
+                    line.IndexOf("cannot be extended", StringComparison.OrdinalIgnoreCase) >= 0
+                );
+            }
+
+            // Quick mode on TEXT and INSERT
+            foreach (GeoPoint2 pick in new[] { P(2, 2), P(5, 60) })
+            {
+                CadCommandSession session = Start(document, "EXTEND", "MO", "Q", pick, Enter);
+                Assert.Contains("Cannot EXTEND this object.", session.History);
+                Assert.DoesNotContain(session.History, line =>
+                    line.IndexOf("cannot be extended", StringComparison.OrdinalIgnoreCase) >= 0
+                );
+            }
+
+            // Shift-select in TRIM on INSERT
+            CadCommandSession trimShift = Start(document, "TRIM");
+            trimShift.Feed(P(5, 60), true);
+            Run(trimShift, Enter);
+            Assert.Contains("Cannot EXTEND this object.", trimShift.History);
+            Assert.DoesNotContain(trimShift.History, line =>
+                line.IndexOf("cannot be extended", StringComparison.OrdinalIgnoreCase) >= 0
+            );
+
+            // Locked layer check still precedes non-extendable refusal.
+            CadCommandSession lockedSession = Start(document, "EXTEND", P(2, 312), Enter);
+            Assert.Contains("Object is on a locked layer.", lockedSession.History);
+            Assert.DoesNotContain("Cannot EXTEND this object.", lockedSession.History);
+        }
+
+        [Fact]
+        public void ExtendFallbackCurveFailure_WritesCapitals_SplineFit3dPolylineNotExtendedYet()
+        {
+            // Leftover gap: AutoCAD 2021 extends a spline-fit 3D polyline (adding control vertex (50, 0) and refitting),
+            // whereas OpenCAD2D does not extend spline-fit 3D polylines yet and hits ExtendCurve's catch-all fallback.
+            // This test pins the fallback's capitals wording ("Cannot EXTEND this object.", not lowercase) until
+            // spline-fit 3D polyline extension is implemented.
+            var boundary = new DxfLine(new GeoPoint3(50, -50, 0), new GeoPoint3(50, 50, 0));
+            var fitted3d = new DxfPolyline3d(
+                DxfPoly3dType.SimplePoly,
+                new[]
+                {
+                    new GeoPoint3(0, 0, 0),
+                    new GeoPoint3(10, 5, 0),
+                    new GeoPoint3(20, 0, 0),
+                    new GeoPoint3(30, 0, 0),
+                },
+                false
+            );
+            fitted3d.ConvertToPolyType(DxfPoly3dType.CubicSplinePoly);
+            CadDocument document = Drawing(boundary, fitted3d);
+
+            CadCommandSession session = Start(document, "EXTEND", P(28, 0), Enter);
+            Assert.Contains("Cannot EXTEND this object.", session.History);
+            Assert.DoesNotContain("Cannot extend this object.", session.History);
+        }
     }
 }

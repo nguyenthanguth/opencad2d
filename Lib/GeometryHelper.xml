@@ -65094,7 +65094,7 @@
         <member name="T:GeometryHelper.Dxf.DxfPdfDefinition">
             <summary>
             A PDFDEFINITION of a DXF file, as AutoCAD's <c>PdfDefinition</c>: the page of a PDF file the PDFUNDERLAYs of a drawing
-            show, under its name in the dictionary of PDF underlays (<see cref="M:GeometryHelper.Dxf.DxfPdfDefinition.GetPdfDictionary(GeometryHelper.Dxf.DxfDatabase)"/>, ACAD_PDFUNDERLAYS).
+            show, under its name in the dictionary of PDF underlays (<see cref="M:GeometryHelper.Dxf.DxfPdfDefinition.GetPdfDictionary(GeometryHelper.Dxf.DxfDatabase)"/>, ACAD_PDFDEFINITIONS).
             </summary>
             <remarks>
             <para>
@@ -65134,6 +65134,19 @@
             the first; empty where the record gives none.
             </summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfPdfDefinition.IsLoaded">
+            <summary>
+            Gets or sets whether the PDF underlay is loaded, as AutoCAD's <c>UnderlayDefinition.Loaded</c>: true where the record
+            has no <c>NOLOAD</c> string in its <c>ACAD</c> extended data, and for a definition made in code.
+            </summary>
+            <value>
+            Set false, writes the string <c>NOLOAD</c> (group 1000) under application <c>ACAD</c> (group 1001) in the definition's
+            extended data, keeping every other group of <c>ACAD</c> and of any other application, as AutoCAD 2021's
+            <c>PdfDefinition.Unload</c> writes it; set true, removes <c>NOLOAD</c> (and the <c>ACAD</c> entry itself when nothing
+            else remains under it), as AutoCAD 2021's <c>PdfDefinition.Load</c> does.
+            </value>
+            <exception cref="T:System.InvalidOperationException">Thrown when the definition is erased.</exception>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfPdfDefinition.GetEntityCount">
             <summary>
             Gets how many underlays of the drawing show the definition: those whose handle (340) it is, an underlay in a block as
@@ -65150,8 +65163,9 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfPdfDefinition.GetPdfDictionary(GeometryHelper.Dxf.DxfDatabase)">
             <summary>
-            Gets the dictionary of the PDF underlays of a drawing: ACAD_PDFUNDERLAYS of the named object dictionary, each
-            <see cref="T:GeometryHelper.Dxf.DxfPdfDefinition"/> under its name; null where the drawing has none.
+            Gets the dictionary of the PDF underlays of a drawing: ACAD_PDFDEFINITIONS of the named object dictionary (any legacy
+            ACAD_PDFUNDERLAYS written by older releases of this library is moved into ACAD_PDFDEFINITIONS when the drawing is
+            read), each <see cref="T:GeometryHelper.Dxf.DxfPdfDefinition"/> under its name; null where the drawing has none.
             </summary>
             <param name="database">The drawing.</param>
             <returns>The dictionary, or null.</returns>
@@ -65159,14 +65173,21 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfPdfDefinition.CreatePdfDictionary(GeometryHelper.Dxf.DxfDatabase)">
             <summary>
-            Gets the dictionary of the PDF underlays of a drawing, made where it has none: ACAD_PDFUNDERLAYS of the named object
-            dictionary, owned by it, of entries kept (281 of 1), as AutoCAD 2021 writes it.
+            Gets the dictionary of the PDF underlays of a drawing, made where it has none: ACAD_PDFDEFINITIONS of the named
+            object dictionary, owned by it, of entries kept (281 of 1), as AutoCAD 2021 writes it.
             </summary>
             <param name="database">The drawing, of R2010 (AC1024) or later.</param>
             <returns>The dictionary.</returns>
             <exception cref="T:System.ArgumentNullException">Thrown when the drawing is null.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the drawing is older than R2010, which has no PDF underlays,
             or has no named object dictionary.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfPdfDefinition.MigrateLegacyDictionary(GeometryHelper.Dxf.DxfDatabase)">
+            <summary>
+            Moves any entries of the legacy ACAD_PDFUNDERLAYS dictionary (written by older releases of this library) into
+            AutoCAD 2021's ACAD_PDFDEFINITIONS when a drawing is read, renaming clashing keys as <see cref="M:GeometryHelper.Dxf.DxfPdfDefinition.SuggestName(GeometryHelper.Dxf.DxfDBDictionary,System.String,System.String)"/> does,
+            updating every <see cref="T:GeometryHelper.Dxf.DxfPdfUnderlay"/> that pointed to a moved definition, and dropping the old dictionary.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfPdfDefinition.SuggestName(GeometryHelper.Dxf.DxfDBDictionary,System.String,System.String)">
             <summary>
@@ -65186,7 +65207,10 @@
             <returns>The line, such as <c>PDFDEFINITION 79 C:\plans\sample.pdf 1</c>.</returns>
         </member>
         <member name="F:GeometryHelper.Dxf.DxfPdfDefinition.DictionaryName">
-            <summary>The name of the dictionary of PDF underlays in the named object dictionary.</summary>
+            <summary>The name of the dictionary of PDF underlays in the named object dictionary, as AutoCAD 2021 writes it.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfPdfDefinition.LegacyDictionaryName">
+            <summary>The dictionary name older releases of this library wrote before matching AutoCAD 2021's ACAD_PDFDEFINITIONS.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfPdfDefinition.MadeGroups">
             <summary>The groups a definition made in code is written with, after its subclass marker, in AutoCAD's order.</summary>
@@ -65681,7 +65705,12 @@
             <exception cref="T:System.InvalidOperationException">Thrown when the definition is erased.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfRasterImageDef.IsLoaded">
-            <summary>Gets whether AutoCAD had the picture loaded when it saved the drawing (group 280), as AutoCAD's <c>IsLoaded</c> was then; true where the record gives none, and for a definition made in code.</summary>
+            <summary>
+            Gets or sets whether the picture is loaded (group 280), as AutoCAD's <c>IsLoaded</c>: true where the record gives none,
+            and for a definition made in code.
+            </summary>
+            <value>Set, written as group 280 (<c>1</c> when loaded, <c>0</c> when unloaded), as AutoCAD 2021 writes it on <c>-IMAGE</c> Unload and Reload.</value>
+            <exception cref="T:System.InvalidOperationException">Thrown when the definition is erased.</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfRasterImageDef.GetEntityCount(System.Boolean@)">
             <summary>
@@ -72098,6 +72127,9 @@
         <member name="M:GeometryHelper.Dxf.DxfFile.FirstDictionary(System.Collections.Generic.List{GeometryHelper.Dxf.DxfFile.Piece},System.Int32)">
             <summary>The first DICTIONARY among the records of the first pieces of a slot; null where there is none.</summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.HasRootDictionaryEntry(System.String)">
+            <summary>Whether the named object dictionary holds an entry of a name, without indexing the OBJECTS section.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.Entry(System.Nullable{GeometryHelper.Dxf.DxfFile.Rec},System.String)">
             <summary>The handle a DICTIONARY gives an entry name (its 3, then 350 or 360), letters of either case the same; null where it has none.</summary>
         </member>
@@ -75556,18 +75588,46 @@
             times more as the steps, so that the curve is as smooth there as it was.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfNurbsEdit.Extend(System.Int32,System.Collections.Generic.List{System.Double},System.Collections.Generic.List{System.Double[]},System.Double)">
+        <member name="T:GeometryHelper.Dxf.DxfNurbsEdit.SplineExtensionEnd">
             <summary>
-            Runs a clamped spline on past one of its ends to a parameter, the polynomial of its end span carried on: the knot
-            that starts the span raised to the degree, which leaves that span a Bézier piece, whose points are then those of the
-            same polynomial over the longer span, found by de Casteljau's rule at the share past the end.
+            The position, outward velocity, second derivative and curvature-decay span of one end of an open spline, as
+            AutoCAD 2021 extends a spline (<c>EXTEND</c>): for outward parameter <c>t</c> from 0 to <see cref="F:GeometryHelper.Dxf.DxfNurbsEdit.SplineExtensionEnd.Transition"/>,
+            <c>E(t) = P + V t + (1/2) A t^2 - (1/(6 T)) A t^3</c> decays <c>E''</c> linearly at unit rate to zero; past
+            <see cref="F:GeometryHelper.Dxf.DxfNurbsEdit.SplineExtensionEnd.Transition"/> (and from 0 when <see cref="F:GeometryHelper.Dxf.DxfNurbsEdit.SplineExtensionEnd.Transition"/> is 0) it runs straight along <c>E'(T)</c>.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfNurbsEdit.LeftPart(System.Double[][],System.Double)">
-            <summary>The points of a Bézier piece over [0, s] of its parameter, s past 1 running it on: the first of each row of de Casteljau's triangle.</summary>
+        <member name="M:GeometryHelper.Dxf.DxfNurbsEdit.ExtensionEnd(System.Int32,System.Collections.Generic.IReadOnlyList{System.Double},System.Collections.Generic.IReadOnlyList{GeometryHelper.Geometry.GeoPoint3},System.Collections.Generic.IReadOnlyList{System.Double},System.Boolean)">
+            <summary>Evaluates the extension end data of a clamped spline at its start or end.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfNurbsEdit.BezierAt(System.Double[][],System.Double)">
-            <summary>The point of a Bézier piece in homogeneous form at a share of its parameter, by de Casteljau's rule.</summary>
+        <member name="M:GeometryHelper.Dxf.DxfNurbsEdit.ReachCap(GeometryHelper.Dxf.DxfNurbsEdit.SplineExtensionEnd,System.Double)">
+            <summary>
+            Parameter cap <c>tCap &lt;= end.Transition</c> beyond which every point on the extension path lies at least
+            <paramref name="reach"/> away from <see cref="F:GeometryHelper.Dxf.DxfNurbsEdit.SplineExtensionEnd.Origin"/>.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfNurbsEdit.FindExtensionParameter(GeometryHelper.Dxf.DxfNurbsEdit.SplineExtensionEnd,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Tolerance,System.Double@,System.Boolean@)">
+            <summary>
+            Finds the smallest positive outward parameter along an extension end whose point lies within
+            <paramref name="tolerance"/> of <paramref name="target"/>; false when the point lies off the extension or at the
+            end itself (with <paramref name="onCurve"/> true when it lies at the end or back along a straight ray).
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfNurbsEdit.Extend(System.Int32@,System.Collections.Generic.List{System.Double},System.Collections.Generic.List{GeometryHelper.Geometry.GeoPoint3},System.Collections.Generic.List{System.Double},System.Boolean,System.Boolean,System.Double)">
+            <summary>
+            Extends a clamped open spline past one end by outward parameter <paramref name="dt"/>, matching AutoCAD 2021:
+            keeps every old control point unchanged (elevating degree 2 to 3 only when the end has curvature), lowers the
+            seam knot multiplicity from p + 1 to p, and appends or prepends the C2 curvature-decay cubic span and/or straight
+            span.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfNurbsEdit.StraightBezier(GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,System.Int32)">
+            <summary>The Bézier control points of a straight segment of degree <paramref name="degree"/>.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfNurbsEdit.CurvedSpan(GeometryHelper.Dxf.DxfNurbsEdit.SplineExtensionEnd,System.Double,System.Int32)">
+            <summary>
+            The Bézier control points of the curvature-decay cubic <c>E(t)</c> over <c>[0, dt]</c>, elevated to
+            <paramref name="degree"/> when above 3.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfNurbsEdit.BasisDerivatives(System.Int32,System.Collections.Generic.IReadOnlyList{System.Double},System.Int32,System.Double,System.Int32)">
             <summary>
@@ -75738,6 +75798,21 @@
             <summary>
             Whether the plane of the system is scaled alike along its x and y, within 1E-9, and its axes stay square, to
             <see cref="P:GeometryHelper.Tolerance.Default"/>: a shear whose axes come out of one length, as S(2, 1) R(45°), is not.
+            </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfOcsTransform.ScaleUniform3D">
+            <summary>
+            Whether the transformation scales alike in all three directions (x, y and z of the system) and keeps them
+            pairwise square, as AutoCAD 2021's EXPLODE does (measured: an insert scaled (2, 2, 1) and turned 30 degrees writes
+            a horizontal direction (group 51) of 330 degrees, one scaled (2, 2, 2) and turned 30 degrees gives 0): a scaling of
+            (2, 2, 1) is uniform in the plane (<see cref="P:GeometryHelper.Dxf.DxfOcsTransform.ScaleUniform"/>) but not in 3D.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfOcsTransform.IsUniform3D(GeometryHelper.Geometry.GeoTransform3)">
+            <summary>
+            Whether a transformation scales alike in all three world axes and keeps them pairwise square, as AutoCAD 2021's
+            EXPLODE does (measured: scaled (2, 2, 1) and turned 30 degrees writes group 51 of 330 degrees, scaled (2, 2, 2) and
+            turned 30 degrees gives 0).
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfOcsTransform.Shears(GeometryHelper.Geometry.GeoTransform3,GeometryHelper.Geometry.GeoVector3,GeometryHelper.Geometry.GeoVector3)">
@@ -80404,6 +80479,23 @@
             before any of them is exploded.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockReference.TransformExploded(GeometryHelper.Dxf.DxfEntity,GeometryHelper.Geometry.GeoTransform3)">
+            <summary>
+            Transforms a block entity into its exploded placement: resets group 51 (<see cref="P:GeometryHelper.Dxf.DxfDimension.HorizontalRotation"/>)
+            to 0 on non-ordinate dimensions exploded from a 3D-uniform insert, matching AutoCAD 2021, and unlinks any MTEXT
+            columns.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockReference.PlaceShearedNested(GeometryHelper.Dxf.DxfBlockReference,GeometryHelper.Geometry.GeoTransform3,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Dxf.DxfFile,System.Int32,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity})">
+            <summary>
+            Explodes a nested INSERT that could not hold <paramref name="outerPlacing"/> (sheared). A dimension in it is
+            transformed once by the composed transform <c>outerPlacing * innerPlacing</c>, so its horizontal direction (51)
+            reflects the whole placing and not an inner uniform mirror or turn alone. Every other entity, a nested INSERT
+            included, is placed by the INSERT's own placing first and by this one's after, as before, so each placing
+            is applied: a circle two levels down, in a block turned 30 degrees inside a block turned 30 degrees, stays
+            with the line beside it.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockReference.BlockToExplode(GeometryHelper.Dxf.DxfFile)">
             <summary>The block the INSERT explodes: its block found in a file where the INSERT is a copy in none.</summary>
         </member>
@@ -82791,6 +82883,9 @@
             record gives no group 12.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDimension.ClearHorizontalRotation">
+            <summary>Removes group 51 (the horizontal direction) from the record.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDimension.ClearDimBlockPosition">
             <summary>Takes out the block's placement (groups 12, 22, 32) when the picture is drawn anew at the dimension's own points.</summary>
         </member>
@@ -83342,9 +83437,10 @@
             is, as AutoCAD 2021 keeps it through ROTATE, SCALE, MIRROR and EXPLODE. The horizontal direction (51), the
             negative of the angle from the system's x to the user's, is turned as the negative of the new angle of that x
             for an ordinate (written where it was nought too when moving, so that the ordinate measures along the same axes),
-            for any other dimension under a non-uniform transformation (written in [0, 360), as AutoCAD 2021 writes 51 on a
-            non-uniform EXPLODE), and when changing normal on a record that holds 51; a uniform transformation of a
-            non-ordinate leaves 51 as it is, as AutoCAD 2021's ROTATE, SCALE and MIRROR leave it.
+            for any other dimension under a 3D non-uniform transformation (written in [0, 360), as AutoCAD 2021 writes 51
+            on a non-uniform EXPLODE, including when |sx| == |sy| != |sz|), and when changing normal on a record that holds
+            51; a 3D-uniform transformation of a non-ordinate leaves 51 as it is, as AutoCAD 2021's ROTATE, SCALE and
+            MIRROR leave it.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDimension.MovePicture(GeometryHelper.Dxf.DxfBlockTableRecord,GeometryHelper.Geometry.GeoVector3,GeometryHelper.Geometry.GeoVector3,GeometryHelper.Geometry.GeoTransform3)">
@@ -92773,7 +92869,7 @@
         <member name="P:GeometryHelper.Dxf.DxfPdfUnderlay.Name">
             <summary>
             Gets the name of the underlay, as AutoCAD's <c>Name</c>: the name its PDFDEFINITION has in the dictionary of PDF
-            underlays (ACAD_PDFUNDERLAYS), such as <c>sample - Page_1</c>; null where it shows no definition of the dictionary.
+            underlays (ACAD_PDFDEFINITIONS), such as <c>sample - Page_1</c>; null where it shows no definition of the dictionary.
             </summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfPdfUnderlay.Path">
@@ -97283,25 +97379,37 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfSpline.Extend(System.Double)">
             <summary>
-            Runs the spline on past one of its ends to a parameter, as AutoCAD's <c>Extend</c>: the polynomial of its end span
-            carried on, so that the spline keeps its curve and runs on as smoothly as it ran; below
-            <see cref="P:GeometryHelper.Dxf.DxfCurve.StartParam"/> it starts earlier, above <see cref="P:GeometryHelper.Dxf.DxfCurve.EndParam"/> it ends later. The fit
-            data are taken out.
+            Runs the spline on past one of its ends to a parameter, as AutoCAD 2021's <c>EXTEND</c>: every old control point is
+            kept unchanged (a curved quadratic is elevated to cubic first), the seam knot's multiplicity is lowered from degree + 1
+            to degree, and a C2 curvature-decay cubic span (over parameter length equal to the end second derivative's magnitude)
+            and/or a straight span along the resulting tangent is appended or prepended. A spline of fit data drops its fit points,
+            tangents and fit tolerance and sets flags 1024 and 256 of group 70 (its fit points read at its knots, as AutoCAD 2021
+            writes 70 1288).
             </summary>
             <param name="newParameter">The knot value to reach, below the start or above the end.</param>
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the parameter lies on the spline, or is not finite.</exception>
-            <exception cref="T:System.InvalidOperationException">Thrown when the spline is closed, which has no end, has no data that make a spline, is erased, or is rational and a weight would reach nought so far on ("cannot run on: a weight would reach nought").</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the spline is closed, which has no end, has no data that make a spline, or is erased.</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfSpline.Extend(System.Boolean,GeometryHelper.Geometry.GeoPoint3)">
             <summary>
-            Runs the spline on past one of its ends to a point on its run carried on, as AutoCAD's <c>Extend</c>: as
-            <see cref="M:GeometryHelper.Dxf.DxfSpline.Extend(System.Double)"/> to the parameter of the point there, found by Newton's steps along the polynomial of
-            the end span.
+            Runs the spline on past one of its ends to a point on its AutoCAD 2021 extension path: as
+            <see cref="M:GeometryHelper.Dxf.DxfSpline.Extend(System.Double)"/> to the smallest positive outward parameter whose point lies within
+            <see cref="P:GeometryHelper.Tolerance.Default"/> of <paramref name="toPoint"/>.
             </summary>
             <param name="extendStart">Whether the start is moved back, else the end on.</param>
             <param name="toPoint">The point, within the point tolerance of the spline run on past that end.</param>
             <exception cref="T:System.ArgumentException">Thrown when the point is not on the spline run on, or is on the spline itself.</exception>
-            <exception cref="T:System.InvalidOperationException">Thrown when the spline is closed, has no data that make a spline, is erased, or is rational and a weight would reach nought so far on.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the spline is closed, has no data that make a spline, or is erased.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfSpline.TryExtensionPath(System.Boolean,System.Double,GeometryHelper.Dxf.DxfSpline@,System.Double@,System.Double@,GeometryHelper.Dxf.DxfRay@,System.Double@)">
+            <summary>
+            Builds the run-on curves of AutoCAD 2021's <c>EXTEND</c> past one end of an open spline, for intersection with
+            boundary edges: an optional curved cubic <see cref="T:GeometryHelper.Dxf.DxfSpline"/> over outward parameter <c>[0, curvedEndT]</c>
+            (clipped to reach radius <paramref name="reach"/> when the curvature-decay span is very large) and an optional
+            straight <see cref="T:GeometryHelper.Dxf.DxfRay"/> from <c>E(transitionT)</c> at speed <paramref name="straightSpeed"/>. Returns
+            <c>false</c> for closed/periodic splines and for a multi-span degree-1 spline (3+ control points) at its end,
+            matching AutoCAD 2021.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfSpline.Clamped(System.Int32@,System.Collections.Generic.List{System.Double}@,System.Collections.Generic.List{System.Double[]}@)">
             <summary>The spline's data made clamped over its domain, its control points in homogeneous form.</summary>
@@ -97396,15 +97504,6 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfSpline.Open">
             <summary>Refuses a closed spline, which has no end to be extended.</summary>
-        </member>
-        <member name="M:GeometryHelper.Dxf.DxfSpline.Nearest(System.Double[][],GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3@)">
-            <summary>
-            The share along a Bézier piece of homogeneous points (0 its first, 1 its last, past 1 run on) of its point nearest a
-            point, from past its last by Newton's steps on the distance squared; and that point.
-            </summary>
-        </member>
-        <member name="M:GeometryHelper.Dxf.DxfSpline.Reversed(System.Collections.Generic.List{System.Double})">
-            <summary>The knots in the other order.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfSpline.Cut(System.Int32,System.Collections.Generic.List{System.Double},System.Collections.Generic.List{System.Double[]},System.Collections.Generic.List{System.Double})">
             <summary>Cuts clamped data at parameters inside it, in increasing order: each piece's knots and homogeneous points.</summary>

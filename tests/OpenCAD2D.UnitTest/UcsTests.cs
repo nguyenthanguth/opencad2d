@@ -1274,5 +1274,526 @@ namespace OpenCAD2D.UnitTest
                 Directory.Delete(folder, true);
             }
         }
+
+        [Fact]
+        public void UcsIcon_OffOnUninitializedLayout_AddsViewport1InsideUndoStepAndNotifiesDisplay()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            CadSpace layout1 = document.Spaces.Single(s => s.Name == "Layout1");
+            Assert.Empty(layout1.Layout.GetViewports());
+
+            Run(session, "(setvar \"CTAB\" \"Layout1\")");
+            Assert.Empty(layout1.Layout.GetViewports());
+
+            CadDocumentChangedEventArgs lastChange = null;
+            document.Changed += (_, e) => lastChange = e;
+
+            Run(session, "UCSICON", "OFF");
+            DxfViewport sheet = Assert.Single(layout1.Layout.GetViewports());
+            Assert.Equal(1, sheet.Number);
+            Assert.False(sheet.UcsIconVisible);
+            Assert.False(sheet.UcsIconAtOrigin);
+            Assert.NotNull(lastChange);
+            Assert.Equal(CadChangeKind.Edit, lastChange.Kind);
+            Assert.Contains(sheet.Handle, lastChange.Handles);
+            Assert.Contains(layout1, lastChange.Spaces);
+            Assert.Contains(lastChange.Records, r => r.Kind == CadEditRecordKind.Added && r.Handle == sheet.Handle);
+            Assert.True(document.Ucs.IsModified);
+
+            // U removes viewport 1 from the layout and tells the display.
+            lastChange = null;
+            Run(session, "U");
+            Assert.Empty(layout1.Layout.GetViewports());
+            Assert.NotNull(lastChange);
+            Assert.Equal(CadChangeKind.Undo, lastChange.Kind);
+            Assert.Contains(layout1, lastChange.Spaces);
+            Assert.False(document.Ucs.IsModified);
+            Run(session, "(getvar \"UCSICON\")");
+            Assert.Equal("1", session.History.Last());
+
+            // REDO restores viewport 1 with bits 0.
+            lastChange = null;
+            Run(session, "REDO");
+            DxfViewport restored = Assert.Single(layout1.Layout.GetViewports());
+            Assert.Equal(1, restored.Number);
+            Assert.False(restored.UcsIconVisible);
+            Assert.False(restored.UcsIconAtOrigin);
+            Assert.NotNull(lastChange);
+            Assert.Equal(CadChangeKind.Redo, lastChange.Kind);
+            Assert.Contains(layout1, lastChange.Spaces);
+            Assert.True(document.Ucs.IsModified);
+            Run(session, "(getvar \"UCSICON\")");
+            Assert.Equal("0", session.History.Last());
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void UcsIcon_SetvarOnUninitializedLayout_AddsViewport1InsideUndoStepAndNotifiesDisplay(bool viaLisp)
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            CadSpace layout1 = document.Spaces.Single(s => s.Name == "Layout1");
+            Run(session, "(setvar \"CTAB\" \"Layout1\")");
+            Assert.Empty(layout1.Layout.GetViewports());
+
+            CadDocumentChangedEventArgs lastChange = null;
+            document.Changed += (_, e) => lastChange = e;
+
+            if (viaLisp)
+            {
+                Run(session, "(setvar \"UCSICON\" 0)");
+            }
+            else
+            {
+                Run(session, "SETVAR", "UCSICON", "0");
+            }
+
+            DxfViewport sheet = Assert.Single(layout1.Layout.GetViewports());
+            Assert.Equal(1, sheet.Number);
+            Assert.False(sheet.UcsIconVisible);
+            Assert.NotNull(lastChange);
+            Assert.Contains(sheet.Handle, lastChange.Handles);
+            Assert.Contains(layout1, lastChange.Spaces);
+            Assert.Contains(lastChange.Records, r => r.Kind == CadEditRecordKind.Added && r.Handle == sheet.Handle);
+
+            Run(session, "U");
+            Assert.Empty(layout1.Layout.GetViewports());
+            Assert.False(document.Ucs.IsModified);
+            Run(session, "(getvar \"UCSICON\")");
+            Assert.Equal("1", session.History.Last());
+
+            Run(session, "REDO");
+            DxfViewport restored = Assert.Single(layout1.Layout.GetViewports());
+            Assert.Equal(1, restored.Number);
+            Assert.False(restored.UcsIconVisible);
+            Assert.True(document.Ucs.IsModified);
+        }
+
+        [Fact]
+        public void UcsIcon_InGroupOnUninitializedLayout_SecondChangeAndUndo_RemovesViewport1()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            CadSpace layout1 = document.Spaces.Single(s => s.Name == "Layout1");
+            Run(session, "(setvar \"CTAB\" \"Layout1\")");
+            Assert.Empty(layout1.Layout.GetViewports());
+
+            document.BeginGroup("ICONBATCH");
+            document.Ucs.ChangeIconOn(false);
+            document.Ucs.ChangeIconAtOrigin(true);
+            document.EndGroup();
+
+            DxfViewport sheet = Assert.Single(layout1.Layout.GetViewports());
+            Assert.False(sheet.UcsIconVisible);
+            Assert.True(sheet.UcsIconAtOrigin);
+
+            // Undoing the group must remove viewport 1 rather than recreating it during MoveUcs replay.
+            Run(session, "U");
+            Assert.Empty(layout1.Layout.GetViewports());
+            Assert.False(document.Ucs.IsModified);
+            Run(session, "(getvar \"UCSICON\")");
+            Assert.Equal("1", session.History.Last());
+
+            Run(session, "REDO");
+            DxfViewport restored = Assert.Single(layout1.Layout.GetViewports());
+            Assert.False(restored.UcsIconVisible);
+            Assert.True(restored.UcsIconAtOrigin);
+            Assert.True(document.Ucs.IsModified);
+        }
+
+        [Fact]
+        public void UcsIcon_IsModified_TracksInitializedUninitializedAndSavedPastUndo()
+        {
+            string folder = Path.Combine(
+                Path.GetTempPath(),
+                "gk",
+                "drawing",
+                "ucs-tests",
+                Guid.NewGuid().ToString("N")
+            );
+            Directory.CreateDirectory(folder);
+
+            try
+            {
+                CadDocument document = Blank();
+                CadCommandSession session = Session(document);
+                Run(session, "(setvar \"CTAB\" \"Layout1\")");
+                Assert.False(document.Ucs.IsModified);
+
+                // Uninitialized layout modified to 0, then saved, then undone past save.
+                Run(session, "UCSICON", "OFF");
+                Assert.True(document.Ucs.IsModified);
+
+                string path = Path.Combine(folder, "icon-saved.dxf");
+                document.SaveAs(path);
+                Assert.False(document.Ucs.IsModified);
+                Assert.False(document.IsModified);
+
+                // Undo past save removes viewport 1 (bits back to default 1 != saved 0).
+                Run(session, "U");
+                Assert.True(document.Ucs.IsModified);
+                Assert.True(document.IsModified);
+
+                // Redo back to saved state clears IsModified again.
+                Run(session, "REDO");
+                Assert.False(document.Ucs.IsModified);
+                Assert.False(document.IsModified);
+            }
+            finally
+            {
+                Directory.Delete(folder, true);
+            }
+        }
+
+        [Fact]
+        public void UcsIcon_IsModified_WithNoHandleIndex_TracksChangesWithoutBuildingIndex()
+        {
+            string folder = Path.Combine(
+                Path.GetTempPath(),
+                "gk",
+                "drawing",
+                "ucs-tests",
+                Guid.NewGuid().ToString("N")
+            );
+            Directory.CreateDirectory(folder);
+
+            try
+            {
+                CadDocument document = Blank();
+                CadCommandSession session = Session(document);
+                Run(session, "(setvar \"CTAB\" \"Layout1\")");
+                // Add a floating viewport (which also initializes viewport 1) and save.
+                Run(session, "MVIEW", P(10, 10), P(100, 100));
+                CadSpace layout1 = document.Spaces.Single(s => s.Name == "Layout1");
+                DxfViewport sheet = layout1.Layout.GetViewports().Single(v => v.Number == 1);
+                DxfViewport floating = layout1.Layout.GetViewports().Single(v => v.Number > 1);
+                string sheetHandle = sheet.Handle;
+                string floatingHandle = floating.Handle;
+
+                // Change viewport 1 to OFF, save, and drop the handle index.
+                Run(session, "UCSICON", "OFF");
+                string path = Path.Combine(folder, "no-index.dxf");
+                document.SaveAs(path);
+                document.InvalidateHandles();
+                Assert.False(document.TryPeekKept(sheetHandle, out _));
+
+                // Unchanged with no handle index: stays false without building the index.
+                Assert.False(document.Ucs.IsModified);
+                Assert.False(document.IsModified);
+                Assert.False(document.TryPeekKept(sheetHandle, out _));
+
+                // Modify floating viewport while in MSPACE, drop index, check IsModified.
+                Run(session, "MSPACE");
+                Run(session, "UCSICON", "OFF");
+                document.InvalidateHandles();
+                Assert.True(document.Ucs.IsModified);
+                Assert.False(document.TryPeekKept(floatingHandle, out _));
+
+                // Undo floating viewport change and MSPACE, drop index, back to unmodified at save point.
+                Run(session, "U");
+                Run(session, "U");
+                Assert.Null(document.ActiveViewport);
+                document.InvalidateHandles();
+                Assert.False(document.Ucs.IsModified);
+                Assert.False(document.TryPeekKept(floatingHandle, out _));
+
+                // Erase floating viewport: Ucs.IsModified stays false (does not compare missing floating viewport to viewport 1).
+                Run(session, "ERASE", new[] { floatingHandle }, Enter);
+                Assert.Single(layout1.Layout.GetViewports());
+                document.InvalidateHandles();
+                Assert.False(document.Ucs.IsModified);
+                Assert.False(document.TryPeekKept(sheetHandle, out _));
+
+                // Undo erase, then undo past save (back to before UCSICON OFF on viewport 1): Ucs.IsModified is true without building index.
+                Run(session, "U");
+                Assert.Equal(2, layout1.Layout.GetViewports().Count);
+                Run(session, "U");
+                document.InvalidateHandles();
+                Assert.True(document.Ucs.IsModified);
+                Assert.False(document.TryPeekKept(sheetHandle, out _));
+
+                // Undo MVIEW too (removes viewport 1 entirely, past save): fallback to layout default 1 != saved 0 without building index.
+                Run(session, "U");
+                Assert.Empty(layout1.Layout.GetViewports());
+                document.InvalidateHandles();
+                Assert.True(document.Ucs.IsModified);
+                Assert.False(document.TryPeekKept(sheetHandle, out _));
+
+                // Also verify a fresh uninitialized layout: UCSICON OFF and U both work with no handle index.
+                CadDocument fresh = Blank();
+                CadCommandSession freshSession = Session(fresh);
+                Run(freshSession, "(setvar \"CTAB\" \"Layout1\")");
+                Assert.False(fresh.Ucs.IsModified);
+                Run(freshSession, "UCSICON", "OFF");
+                CadSpace freshLayout1 = fresh.Spaces.Single(s => s.Name == "Layout1");
+                string addedSheetHandle = Assert.Single(freshLayout1.Layout.GetViewports()).Handle;
+                fresh.InvalidateHandles();
+                Assert.True(fresh.Ucs.IsModified);
+                Assert.False(fresh.TryPeekKept(addedSheetHandle, out _));
+
+                Run(freshSession, "U");
+                fresh.InvalidateHandles();
+                Assert.False(fresh.Ucs.IsModified);
+                Assert.False(fresh.TryPeekKept(addedSheetHandle, out _));
+            }
+            finally
+            {
+                Directory.Delete(folder, true);
+            }
+        }
+
+        [Fact]
+        public void UcsIcon_IsModified_TracksDefaultLayoutSheetWhenItReusesUndoneFloatingViewportHandle()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+
+            // Layout1 starts uninitialized (default bits 1); Layout2 starts initialized with sheet viewport 1.
+            Run(session, "LAYOUT", "New", "Layout2");
+            Run(session, "(setvar \"CTAB\" \"Layout2\")");
+            Run(session, "MVIEW", P(10, 10), P(100, 100));
+
+            CadSpace layout1 = document.Spaces.Single(s => s.Name == "Layout1");
+            CadSpace layout2 = document.Spaces.Single(s => s.Name == "Layout2");
+            Assert.Empty(layout1.Layout.GetViewports());
+            string floatingHandle = layout2.Layout.GetViewports().Single(v => v.Number > 1).Handle;
+
+            // Save with the floating viewport present on Layout2 and no sheet viewport on Layout1.
+            Saved(document);
+            Assert.False(document.Ucs.IsModified);
+
+            // Undo past the save frees the floating viewport's handle.
+            Run(session, "U");
+            Assert.Single(layout2.Layout.GetViewports());
+
+            // UCSICON OFF on uninitialized Layout1 creates viewport 1 reusing the freed handle.
+            Run(session, "(setvar \"CTAB\" \"Layout1\")");
+            Run(session, "UCSICON", "OFF");
+            DxfViewport reusedSheet = Assert.Single(layout1.Layout.GetViewports());
+            Assert.Equal(1, reusedSheet.Number);
+            Assert.Equal(floatingHandle, reusedSheet.Handle);
+
+            // With no handle index, IsModified must still see Layout1 changed (saved 1 -> now 0) without indexing.
+            document.InvalidateHandles();
+            Assert.False(document.TryPeekKept(reusedSheet.Handle, out _));
+            Assert.True(document.Ucs.IsModified);
+            Assert.False(document.TryPeekKept(reusedSheet.Handle, out _));
+
+            // With the handle index built, IsModified agrees.
+            Assert.NotNull(document.FindEntity(reusedSheet.Handle));
+            Assert.True(document.Ucs.IsModified);
+
+            // Undoing UCSICON OFF on Layout1 returns Layout1 to default 1 (matches save), index-free.
+            Run(session, "U");
+            Assert.Empty(layout1.Layout.GetViewports());
+            document.InvalidateHandles();
+            Assert.False(document.Ucs.IsModified);
+            Assert.False(document.TryPeekKept(reusedSheet.Handle, out _));
+        }
+
+        private static CadDocument BlankWithExtraUninitializedLayout(string name = "Sheet2")
+        {
+            var database = new DxfDatabase("AC1027");
+            var extra = new DxfLayout { LayoutName = name };
+            extra.AddToLayoutDictionary(database, null);
+            return CadDocument.From(database, "two-layouts.dxf");
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void UcsIcon_IsModified_KeepsSavedSheetBitsWhenAnotherLayoutReusesUndoneSheetHandle(
+            bool undoOnSecondLayout
+        )
+        {
+            CadDocument document = BlankWithExtraUninitializedLayout();
+            CadCommandSession session = Session(document);
+            CadSpace layout1 = document.Spaces.Single(s => s.Name == "Layout1");
+            CadSpace sheet2 = document.Spaces.Single(s => s.Name == "Sheet2");
+            Assert.Empty(layout1.Layout.GetViewports());
+            Assert.Empty(sheet2.Layout.GetViewports());
+
+            // Save with Layout1's sheet viewport at bits 0 and Sheet2 uninitialized (default 1).
+            Run(session, "(setvar \"CTAB\" \"Layout1\")");
+            Run(session, "UCSICON", "OFF");
+            string savedSheetHandle = Assert.Single(layout1.Layout.GetViewports()).Handle;
+            Saved(document);
+            Assert.False(document.Ucs.IsModified);
+
+            // Undo past the save frees Layout1's sheet handle; Layout1 returns to default 1 (!= saved 0).
+            Run(session, "U");
+            Assert.Empty(layout1.Layout.GetViewports());
+
+            // Sheet2 reuses Layout1's freed sheet handle, then returns to its own saved default 1.
+            Run(session, "(setvar \"CTAB\" \"Sheet2\")");
+            Run(session, "UCSICON", "OFF");
+            DxfViewport reusedSheet = Assert.Single(sheet2.Layout.GetViewports());
+            Assert.Equal(savedSheetHandle, reusedSheet.Handle);
+
+            if (undoOnSecondLayout)
+            {
+                Run(session, "U");
+                Assert.Empty(sheet2.Layout.GetViewports());
+            }
+            else
+            {
+                Run(session, "UCSICON", "ON");
+            }
+
+            // Layout1 is still at 1 (saved 0), so Ucs.IsModified must be true both without and with the handle index.
+            document.InvalidateHandles();
+            Assert.False(document.TryPeekKept(savedSheetHandle, out _));
+            Assert.True(document.Ucs.IsModified);
+            Assert.False(document.TryPeekKept(savedSheetHandle, out _));
+
+            document.FindEntity("1");
+            Assert.True(document.TryPeekKept(savedSheetHandle, out _));
+            Assert.True(document.Ucs.IsModified);
+        }
+
+        [Fact]
+        public void UcsIcon_IsModified_IgnoresReusedHandleOnCopiedLayoutWhenIndexBuilt()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Saved(document);
+            Assert.False(document.Ucs.IsModified);
+
+            // Layout1 starts uninitialized (saved 1); switch to it before copying so two U steps undo both Copy and UCSICON.
+            Run(session, "(setvar \"CTAB\" \"Layout1\")");
+            Run(session, "LAYOUT", "Copy", "Layout1", "C2");
+            Run(session, "UCSICON", "OFF");
+            CadSpace layout1 = document.Spaces.Single(s => s.Name == "Layout1");
+            string undoneSheetHandle = Assert.Single(layout1.Layout.GetViewports()).Handle;
+            Run(session, "U");
+            Run(session, "U");
+            Assert.Empty(layout1.Layout.GetViewports());
+            Assert.DoesNotContain(document.Spaces, s => s.Name == "C2");
+
+            // A newly copied layout reuses the freed handle for its own sheet and changes its UCSICON to 3.
+            Run(session, "LAYOUT", "Copy", "Layout1", "C3");
+            Run(session, "(setvar \"CTAB\" \"C3\")");
+            Run(session, "UCSICON", "ORigin");
+            CadSpace c3 = document.Spaces.Single(s => s.Name == "C3");
+            DxfViewport c3Sheet = Assert.Single(c3.Layout.GetViewports());
+            Assert.Equal(undoneSheetHandle, c3Sheet.Handle);
+
+            // C3 did not exist at save and Layout1 is at its saved 1, so Ucs.IsModified is false with and without index.
+            Assert.NotNull(document.FindEntity(c3Sheet.Handle));
+            Assert.False(document.Ucs.IsModified);
+
+            document.InvalidateHandles();
+            Assert.False(document.TryPeekKept(c3Sheet.Handle, out _));
+            Assert.False(document.Ucs.IsModified);
+            Assert.False(document.TryPeekKept(c3Sheet.Handle, out _));
+        }
+
+        [Fact]
+        public void UcsIcon_IsModified_IgnoresRealSavedViewportHandleReusedOnAnotherLayoutWhenIndexBuilt()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+
+            // Layout2 and Layout3 both start initialized; Layout2 gets a floating viewport (bits 3) before save.
+            Run(session, "LAYOUT", "New", "Layout2");
+            Run(session, "LAYOUT", "New", "Layout3");
+            Run(session, "(setvar \"CTAB\" \"Layout2\")");
+            Run(session, "MVIEW", P(10, 10), P(100, 100));
+            CadSpace layout2 = document.Spaces.Single(s => s.Name == "Layout2");
+            CadSpace layout3 = document.Spaces.Single(s => s.Name == "Layout3");
+            string savedFloatingHandle = layout2.Layout.GetViewports().Single(v => v.Number > 1).Handle;
+            Saved(document);
+            Assert.False(document.Ucs.IsModified);
+
+            // Undo past the save frees Layout2's floating viewport handle.
+            Run(session, "U");
+            Assert.Single(layout2.Layout.GetViewports());
+
+            // Layout3 creates a new floating viewport reusing that handle and turns its UCSICON off.
+            Run(session, "(setvar \"CTAB\" \"Layout3\")");
+            Run(session, "MVIEW", P(10, 10), P(100, 100));
+            DxfViewport reusedFloating = layout3.Layout.GetViewports().Single(v => v.Number > 1);
+            Assert.Equal(savedFloatingHandle, reusedFloating.Handle);
+            Run(session, "MSPACE");
+            Run(session, "UCSICON", "OFF");
+            Run(session, "PSPACE");
+
+            // Layout3's floating viewport was not saved and Layout2's saved floating viewport is gone, so false on both paths.
+            Assert.NotNull(document.FindEntity(reusedFloating.Handle));
+            Assert.False(document.Ucs.IsModified);
+
+            document.InvalidateHandles();
+            Assert.False(document.TryPeekKept(reusedFloating.Handle, out _));
+            Assert.False(document.Ucs.IsModified);
+            Assert.False(document.TryPeekKept(reusedFloating.Handle, out _));
+        }
+
+        [Fact]
+        public void UcsIcon_IsModified_ComparesSavedSheetBitsWhenAFloatingViewportReusesTheSheetHandle()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            CadSpace layout1 = document.Spaces.Single(s => s.Name == "Layout1");
+            Run(session, "(setvar \"CTAB\" \"Layout1\")");
+            Run(session, "LINE", P(0, 0), P(10, 0), Enter);
+            Run(session, "UCSICON", "ORigin");
+            DxfViewport savedSheet = Assert.Single(layout1.Layout.GetViewports());
+            string savedSheetHandle = savedSheet.Handle;
+            Assert.True(savedSheet.UcsIconVisible && savedSheet.UcsIconAtOrigin);
+            Saved(document);
+            Assert.False(document.Ucs.IsModified);
+            Run(session, "U");
+            Run(session, "U");
+            Assert.Empty(layout1.Layout.GetViewports());
+            Run(session, "MVIEW", P(10, 10), P(100, 100));
+            DxfViewport sheet = layout1.Layout.GetViewports().Single(v => v.Number == 1);
+            DxfViewport floating = layout1.Layout.GetViewports().Single(v => v.Number > 1);
+            Assert.Equal(savedSheetHandle, floating.Handle);
+            Assert.True(sheet.UcsIconVisible && !sheet.UcsIconAtOrigin);
+            Assert.True(floating.UcsIconVisible && floating.UcsIconAtOrigin);
+            document.InvalidateHandles();
+            Assert.True(document.Ucs.IsModified);
+            Assert.False(document.TryPeekKept(floating.Handle, out _));
+            Assert.NotNull(document.FindEntity(floating.Handle));
+            Assert.True(document.Ucs.IsModified);
+        }
+
+        [Fact]
+        public void UcsIcon_IsModified_IgnoresDefaultLayoutHandleReusedByFloatingViewportOnSameLayout()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            CadSpace layout1 = document.Spaces.Single(s => s.Name == "Layout1");
+            Assert.Empty(layout1.Layout.GetViewports());
+
+            // Touch Layout1's default sheet viewport after a line so its handle is second in the freed pair.
+            Run(session, "(setvar \"CTAB\" \"Layout1\")");
+            Run(session, "LINE", P(0, 0), P(10, 0), Enter);
+            Run(session, "UCSICON", "OFF");
+            string undoneSheetHandle = Assert.Single(layout1.Layout.GetViewports()).Handle;
+
+            // Undo both steps, then MVIEW on the same layout: sheet takes the first handle, floating takes the second.
+            Run(session, "U");
+            Run(session, "U");
+            Assert.Empty(layout1.Layout.GetViewports());
+
+            Run(session, "MVIEW", P(10, 10), P(100, 100));
+            DxfViewport sheet = layout1.Layout.GetViewports().Single(v => v.Number == 1);
+            DxfViewport floating = layout1.Layout.GetViewports().Single(v => v.Number > 1);
+            Assert.Equal(undoneSheetHandle, floating.Handle);
+            Assert.True(sheet.UcsIconVisible && !sheet.UcsIconAtOrigin);
+            Assert.True(floating.UcsIconVisible && floating.UcsIconAtOrigin);
+
+            // Layout1's sheet is still at its saved default 1 and the floating viewport was not saved: false on both paths.
+            document.InvalidateHandles();
+            Assert.False(document.TryPeekKept(floating.Handle, out _));
+            Assert.False(document.Ucs.IsModified);
+            Assert.False(document.TryPeekKept(floating.Handle, out _));
+
+            Assert.NotNull(document.FindEntity(floating.Handle));
+            Assert.False(document.Ucs.IsModified);
+        }
     }
 }

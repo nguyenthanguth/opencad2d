@@ -128,6 +128,8 @@ namespace OpenCAD2D
         }
 
         private static readonly string[] DimLineLocationKeywords = { "Mtext", "Text", "text aNgle", "Undo" };
+        private static readonly string[] DimTextAngleKeywords = { "Mtext", "Text", "Angle" };
+        private static readonly string[] DimAngularLocationKeywords = { "Mtext", "Text", "Angle", "Quadrant" };
 
         private static IEnumerable<CadPrompt> DimLinear(CadCommandContext c) => DimLine(c, false);
 
@@ -280,7 +282,7 @@ namespace OpenCAD2D
                     bool fixedByHV = fixedAngle.HasValue && !rotated;
                     string[] keywords =
                         aligned || fixedByHV
-                            ? new[] { "Mtext", "Text", "Angle" }
+                            ? DimTextAngleKeywords
                             : new[] { "Mtext", "Text", "Angle", "Horizontal", "Vertical", "Rotated" };
                     location = CadPrompt
                         .ForPoint("Specify dimension line location", p2, keywords)
@@ -334,13 +336,8 @@ namespace OpenCAD2D
 
                 if (c.Input.Is(fromDim ? "text aNgle" : "Angle"))
                 {
-                    yield return CadPrompt.ForAngle("Specify angle of dimension text");
-
-                    if (c.Input.Kind == CadInputKind.Number)
-                    {
-                        textAngle = TextAngle(c, c.Input.Number);
-                    }
-
+                    yield return DimTextAnglePrompt();
+                    ReadDimTextAngle(c, ref textAngle);
                     continue;
                 }
 
@@ -746,23 +743,33 @@ namespace OpenCAD2D
                 ? (DxfDimension)new DxfDiametricDimension(P3(center), P3(center), 0.0, string.Empty, null)
                 : new DxfRadialDimension(P3(center), P3(center), 0.0, string.Empty, null);
             string text = null;
+            double? textAngle = null;
             c.Write("Dimension text = " + Words(style, probe, measured, null, prefix));
 
             while (true)
             {
                 string words = text;
+                double? turned = textAngle;
                 yield return CadPrompt
-                    .ForPoint("Specify dimension line location", center, new[] { "Text" })
+                    .ForPoint("Specify dimension line location", center, DimTextAngleKeywords)
+                    .Refusing("Invalid point input.")
                     .Previewing(
                         DimPreview(c, input =>
-                            RadialMade(c, style, center, radius, diameter, input.Point, words, null, pickedAt, out _)
+                            RadialMade(c, style, center, radius, diameter, input.Point, words, turned, pickedAt, out _)
                         )
                     );
 
-                if (c.Input.Is("Text"))
+                if (c.Input.Is("Mtext") || c.Input.Is("Text"))
                 {
                     yield return DimTextPrompt(c, style, measured);
                     ReadDimText(c, ref text);
+                    continue;
+                }
+
+                if (c.Input.Is("Angle"))
+                {
+                    yield return DimTextAnglePrompt();
+                    ReadDimTextAngle(c, ref textAngle);
                     continue;
                 }
 
@@ -776,7 +783,7 @@ namespace OpenCAD2D
 
             CadDimAssociation.Tie(
                 c,
-                MakeRadial(c, style, center, radius, diameter, c.Input.Point, text, null, pickedAt),
+                MakeRadial(c, style, center, radius, diameter, c.Input.Point, text, textAngle, pickedAt),
                 CadDimAssociation.CenterOf(picked)
             );
         }
@@ -953,13 +960,15 @@ namespace OpenCAD2D
         /// gives the object it was answered with as <paramref name="given"/>, and the second line where one was picked as
         /// <paramref name="secondGiven"/>, and the command goes on from there. DIM's angle of an arc gives the <paramref name="back"/>
         /// it keeps its words in: it asks "Specify angular dimension location or [Radius/Diameter/Mtext/Text/text aNgle/Undo]:" and
-        /// answers Radius or Diameter by handing control back to DIM's radius or diameter prompt.
+        /// answers Radius or Diameter by handing control back to DIM's radius or diameter prompt. DIM's line-then-line path sets
+        /// <paramref name="fromDim"/> so it keeps its existing <c>[Text]</c> prompt without DIMANGULAR's extra options.
         /// </summary>
         private static IEnumerable<CadPrompt> DimAngularFrom(
             CadCommandContext c,
             DxfEntity given,
             DxfLine secondGiven,
-            DimBack back
+            DimBack back,
+            bool fromDim = false
         )
         {
             DxfDimStyleTableRecord style = DimStyle(c);
@@ -1090,12 +1099,21 @@ namespace OpenCAD2D
 
             string text = back?.Text;
             double? textAngle = back?.TextAngle;
+            GeoPoint2? quadrant = null;
 
             // The picture of the angular dimension of an arc through a point, and the dimension, as it is previewed and made;
             // null where it measures nothing.
-            List<DxfEntity> AngularMade(GeoPoint2 location, string typed, out DxfDimension made, out string words)
+            List<DxfEntity> AngularMade(
+                GeoPoint2 location,
+                string typed,
+                GeoPoint2? lockedQuadrant,
+                double? turned,
+                out DxfDimension made,
+                out string words
+            )
             {
                 double radius = (location - vertex).Length;
+                GeoPoint2 sectorPoint = lockedQuadrant ?? location;
                 double a1 = Math.Atan2(points[0].Y - vertex.Y, points[0].X - vertex.X);
 
                 // Two points along one ray measure nothing wherever the arc is put, its point on the ray as far out as the point
@@ -1109,7 +1127,7 @@ namespace OpenCAD2D
 
                 if (oneRay)
                 {
-                    location = vertex + new GeoVector2(Math.Cos(a1), Math.Sin(a1)) * radius;
+                    sectorPoint = vertex + new GeoVector2(Math.Cos(a1), Math.Sin(a1)) * radius;
                 }
 
                 AngularSector(
@@ -1117,7 +1135,7 @@ namespace OpenCAD2D
                     second,
                     vertex,
                     points,
-                    location,
+                    sectorPoint,
                     rays,
                     near,
                     far,
@@ -1171,17 +1189,28 @@ namespace OpenCAD2D
                     near,
                     far,
                     words,
-                    null,
+                    lockedQuadrant.HasValue ? location : (GeoPoint2?)null,
                     0.0,
                     null,
                     out bool wordsOutside,
                     out _
                 );
 
-                // Where its words do not fit between the extension lines AutoCAD 2021 writes the arc point two thirds of the way
-                // round, not a third: an angle of 20 degrees at 1 with its arc put 1.2 out, in text 0.18 high, has it at
-                // 13.33 degrees from its first ray.
-                if (wordsOutside)
+                bool twoThirds = wordsOutside;
+
+                if (!twoThirds && lockedQuadrant.HasValue)
+                {
+                    double delta = AlongSweep(Math.Atan2(location.Y - vertex.Y, location.X - vertex.X), from) - from;
+                    double past = delta - sweep;
+                    double before = 2.0 * Math.PI - delta;
+                    twoThirds = past > 0.0 && before < past - 1E-9;
+                }
+
+                // Where its words do not fit between the extension lines, or a locked Quadrant location lies outside the sector
+                // strictly nearer its first ray than its second, AutoCAD 2021 writes the arc point two thirds of the way round,
+                // not a third: an angle of 20 degrees at 1 with its arc put 1.2 out, in text 0.18 high, has it at 13.33 degrees
+                // from its first ray.
+                if (twoThirds)
                 {
                     GeoPoint2 outer =
                         vertex
@@ -1198,37 +1227,69 @@ namespace OpenCAD2D
                     }
                 }
 
-                return WithTextAngle(made, laid, textAngle);
+                if (lockedQuadrant.HasValue)
+                {
+                    made.TextPosition = P3(location);
+                    made.UsingDefaultTextPosition = false;
+                }
+
+                return WithTextAngle(made, laid, turned);
             }
 
             while (true)
             {
                 string shown = text;
+                GeoPoint2? lockedQuadrant = quadrant;
+                double? turned = textAngle;
                 CadPrompt ask =
-                    back == null
-                        ? CadPrompt.ForPoint("Specify dimension arc line location", vertex, new[] { "Text" })
-                        : CadPrompt.ForPoint(
+                    back != null
+                        ? CadPrompt.ForPoint(
                             "Specify angular dimension location",
                             vertex,
                             new[] { "Radius", "Diameter", "Mtext", "Text", "text aNgle", "Undo" }
-                        );
-                yield return ask.Previewing(DimPreview(c, input => AngularMade(input.Point, shown, out _, out _)));
+                        )
+                    : fromDim ? CadPrompt.ForPoint("Specify dimension arc line location", vertex, new[] { "Text" })
+                    : CadPrompt
+                        .ForPoint("Specify dimension arc line location", vertex, DimAngularLocationKeywords)
+                        .Refusing("Invalid point input.");
+                yield return ask.Previewing(
+                    DimPreview(c, input => AngularMade(input.Point, shown, lockedQuadrant, turned, out _, out _))
+                );
 
-                if (c.Input.Is("Text") || c.Input.Is("Mtext"))
+                if (c.Input.Is("Text") || (!fromDim && c.Input.Is("Mtext")))
                 {
-                    double sweep = AngularPromptMeasurement(c, first, second, tiedArc, vertex, points);
+                    double sweep = AngularPromptMeasurement(c, first, second, tiedArc, vertex, points, quadrant);
                     yield return DimTextPrompt(c, style, sweep, angular: true);
                     ReadDimText(c, ref text);
                     continue;
                 }
 
-                if (back != null && c.Input.Is("text aNgle"))
+                if (back != null ? c.Input.Is("text aNgle") : !fromDim && c.Input.Is("Angle"))
                 {
-                    yield return CadPrompt.ForAngle("Specify angle of dimension text");
+                    yield return DimTextAnglePrompt();
+                    ReadDimTextAngle(c, ref textAngle);
+                    continue;
+                }
 
-                    if (c.Input.Kind == CadInputKind.Number)
+                if (back == null && !fromDim && c.Input.Is("Quadrant"))
+                {
+                    // AutoCAD 2021 silently re-asks "Specify quadrant:" on invalid text or Enter until a point is given.
+                    while (true)
                     {
-                        textAngle = TextAngle(c, c.Input.Number);
+                        yield return CadPrompt.ForPoint("Specify quadrant", vertex).Refusing(string.Empty);
+
+                        if (c.Input.IsPoint)
+                        {
+                            quadrant = c.Input.Point;
+                            break;
+                        }
+
+                        if (c.Input.IsNone)
+                        {
+                            continue;
+                        }
+
+                        yield break;
                     }
 
                     continue;
@@ -1250,7 +1311,14 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            List<DxfEntity> picture = AngularMade(c.Input.Point, text, out DxfDimension made, out string words);
+            List<DxfEntity> picture = AngularMade(
+                c.Input.Point,
+                text,
+                quadrant,
+                textAngle,
+                out DxfDimension made,
+                out string words
+            );
 
             if (picture == null)
             {
@@ -1568,6 +1636,18 @@ namespace OpenCAD2D
             bool angular = false
         ) => CadPrompt.ForString("Enter dimension text", DimTextDefault(c, style, measured, angular)).AllowingSpaces();
 
+        /// <summary>Prompts for a dimension's text angle (<c>Specify angle of dimension text:</c>).</summary>
+        private static CadPrompt DimTextAnglePrompt() => CadPrompt.ForAngle("Specify angle of dimension text");
+
+        /// <summary>Reads the answer to <see cref="DimTextAnglePrompt"/> into <paramref name="textAngle"/>.</summary>
+        private static void ReadDimTextAngle(CadCommandContext c, ref double? textAngle)
+        {
+            if (c.Input.Kind == CadInputKind.Number)
+            {
+                textAngle = TextAngle(c, c.Input.Number);
+            }
+        }
+
         /// <summary>
         /// Reads the answer to <see cref="DimTextPrompt"/>: typed text becomes the override, while Enter restores the
         /// associative measurement (empty override), matching AutoCAD 2021.
@@ -1696,17 +1776,20 @@ namespace OpenCAD2D
             DxfLine second,
             DxfArc tiedArc,
             GeoPoint2 vertex,
-            GeoPoint2[] points
+            GeoPoint2[] points,
+            GeoPoint2? quadrant = null
         )
         {
-            if (c.Session.Cursor.HasValue && (c.Session.Cursor.Value - vertex).Length > c.Session.Tolerance.EqualPoint)
+            GeoPoint2? toward = quadrant ?? c.Session.Cursor;
+
+            if (toward.HasValue && (toward.Value - vertex).Length > c.Session.Tolerance.EqualPoint)
             {
                 AngularSector(
                     first,
                     second,
                     vertex,
                     points,
-                    c.Session.Cursor.Value,
+                    toward.Value,
                     new GeoVector2[2],
                     new double[2],
                     new double[2],

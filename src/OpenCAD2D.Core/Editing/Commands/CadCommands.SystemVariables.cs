@@ -702,7 +702,7 @@ namespace OpenCAD2D
                         0,
                         3,
                         s => s.Document.Ucs.IconBits,
-                        (c, v) => c.Document.Ucs.SetIconBits(v),
+                        (c, s, v) => c.Document.Ucs.SetIconBits(v, s),
                         CadDocument.UcsIconProperty
                     )
                     .KeptIn(CadVariableStorage.Drawing)
