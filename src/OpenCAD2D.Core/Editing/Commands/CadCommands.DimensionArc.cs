@@ -120,24 +120,15 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Mtext") || c.Input.Is("Text"))
                 {
+                    double shownStart = start;
                     double shownSweep = sweep;
-
-                    if (
-                        c.Session.Cursor.HasValue
-                        && (c.Session.Cursor.Value - center).Length > c.Session.Tolerance.EqualPoint
-                        && sweep < 2.0 * Math.PI
-                    )
-                    {
-                        double toward = Turned(
-                            Math.Atan2(c.Session.Cursor.Value.Y - center.Y, c.Session.Cursor.Value.X - center.X) - start
-                        );
-
-                        if (toward > sweep)
-                        {
-                            shownSweep = 2.0 * Math.PI - sweep;
-                        }
-                    }
-
+                    ArcLengthSpanAt(
+                        center,
+                        c.Session.Cursor,
+                        c.Session.Tolerance.EqualPoint,
+                        ref shownStart,
+                        ref shownSweep
+                    );
                     yield return DimTextPrompt(c, style, radius * shownSweep);
                     ReadDimText(c, ref text);
                     continue;
@@ -234,6 +225,31 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// The arc sector measured when the location lies at <paramref name="location"/>: a point outside the arc's
+        /// sweep (and away from <paramref name="center"/>) switches to the rest of the circle, matching AutoCAD 2021.
+        /// Shared by <see cref="DimArc"/>'s text prompt and <see cref="MakeArcLength"/>.
+        /// </summary>
+        private static void ArcLengthSpanAt(
+            GeoPoint2 center,
+            GeoPoint2? location,
+            double equalPoint,
+            ref double start,
+            ref double sweep
+        )
+        {
+            if (location.HasValue && (location.Value - center).Length > equalPoint && sweep < 2.0 * Math.PI)
+            {
+                double toward = Turned(Math.Atan2(location.Value.Y - center.Y, location.Value.X - center.X) - start);
+
+                if (toward > sweep)
+                {
+                    start += sweep;
+                    sweep = 2.0 * Math.PI - sweep;
+                }
+            }
+        }
+
+        /// <summary>
         /// Makes an arc length dimension of an arc about a centre from an angle through a sweep, its own arc through a point; its
         /// words given or the measurement, turned where <paramref name="textAngle"/> says. A point outside the sector of the
         /// sweep dimensions the rest of the circle, as AutoCAD 2021 does. Its first and second points stand at the angles of
@@ -257,13 +273,7 @@ namespace OpenCAD2D
             bool leader
         )
         {
-            double toward = Turned(Math.Atan2(location.Y - center.Y, location.X - center.X) - start);
-
-            if (toward > sweep && sweep < 2.0 * Math.PI)
-            {
-                start += sweep;
-                sweep = 2.0 * Math.PI - sweep;
-            }
+            ArcLengthSpanAt(center, location, c.Session.Tolerance.EqualPoint, ref start, ref sweep);
 
             double distance = Math.Max((location - center).Length, 1E-9);
             ArcLengthPlace(center, radius, start, sweep, distance, false, out GeoPoint2 arcPoint);

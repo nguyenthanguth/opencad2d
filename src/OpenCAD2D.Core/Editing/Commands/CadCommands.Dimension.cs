@@ -326,16 +326,7 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Mtext") || c.Input.Is("Text"))
                 {
-                    double measured = LinearPromptMeasurement(
-                        c,
-                        aligned,
-                        fromDim,
-                        p1,
-                        p2,
-                        fixedAngle,
-                        rotated,
-                        pickedCircle
-                    );
+                    double measured = LinearPromptMeasurement(c, aligned, p1, p2, fixedAngle, rotated, pickedCircle);
                     yield return DimTextPrompt(c, style, measured);
                     ReadDimText(c, ref text);
                     continue;
@@ -623,39 +614,15 @@ namespace OpenCAD2D
             // A linear dimension measures along the X or Y axis of the UCS, as AutoCAD's: in a UCS turned 30 degrees it is a
             // rotated dimension of 30 or 120 degrees. Unfixed (base 0) and Rotated (base R) both pick base or base + 90 by
             // where the dimension line goes; explicit Horizontal and Vertical stay fixed.
-            CadUcs ucs = c.Session.Ucs;
             double equal = c.Session.Tolerance.EqualPoint;
-            double zeroProjection = Math.Min(equal, LinearZeroProjection);
-            double angle = aligned
-                ? Math.Atan2(p2.Y - p1.Y, p2.X - p1.X)
-                : Turned(
-                    ucs.AngleToWorld(
-                        fixedAngle.HasValue && !rotated
-                            ? fixedAngle.Value
-                            : LinearAngle(
-                                ucs.ToUcs(p1),
-                                ucs.ToUcs(p2),
-                                ucs.ToUcs(location),
-                                fixedAngle ?? 0.0,
-                                zeroProjection
-                            )
-                    )
-                );
+            double angle = LinearDimensionAngle(c, aligned, p1, p2, location, fixedAngle, rotated, out double measured);
             var along = new GeoVector2(Math.Cos(angle), Math.Sin(angle));
-            double measured = Math.Abs((p2 - p1).X * along.X + (p2 - p1).Y * along.Y);
             made = null;
             words = null;
 
-            if (aligned)
+            if (aligned && measured <= equal)
             {
-                if (measured <= equal)
-                {
-                    return null;
-                }
-            }
-            else if (measured <= zeroProjection)
-            {
-                measured = 0.0;
+                return null;
             }
 
             GeoPoint2 q1 = location + along * ((p1 - location).X * along.X + (p1 - location).Y * along.Y);
@@ -1649,12 +1616,61 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// The world angle and measured length of a linear (or aligned) dimension from its two origins, placement point
+        /// (null before placement when no cursor is available, falling back to the origins' midpoint), and
+        /// Horizontal/Vertical/Rotated constraint. Shared by <see cref="LinearMade"/> and
+        /// <see cref="LinearPromptMeasurement"/> so the prompt and picture never drift.
+        /// </summary>
+        private static double LinearDimensionAngle(
+            CadCommandContext c,
+            bool aligned,
+            GeoPoint2 p1,
+            GeoPoint2 p2,
+            GeoPoint2? location,
+            double? fixedAngle,
+            bool rotated,
+            out double measured
+        )
+        {
+            double zeroProjection = Math.Min(c.Session.Tolerance.EqualPoint, LinearZeroProjection);
+            double angle;
+
+            if (aligned)
+            {
+                angle = Math.Atan2(p2.Y - p1.Y, p2.X - p1.X);
+            }
+            else
+            {
+                CadUcs ucs = c.Session.Ucs;
+                double ucsAngle =
+                    fixedAngle.HasValue && !rotated
+                        ? fixedAngle.Value
+                        : LinearAngle(
+                            ucs.ToUcs(p1),
+                            ucs.ToUcs(p2),
+                            ucs.ToUcs(location ?? new GeoPoint2((p1.X + p2.X) / 2.0, (p1.Y + p2.Y) / 2.0)),
+                            fixedAngle ?? 0.0,
+                            zeroProjection
+                        );
+                angle = Turned(ucs.AngleToWorld(ucsAngle));
+            }
+
+            measured = Math.Abs((p2 - p1).X * Math.Cos(angle) + (p2 - p1).Y * Math.Sin(angle));
+
+            if (!aligned && measured <= zeroProjection)
+            {
+                measured = 0.0;
+            }
+
+            return angle;
+        }
+
+        /// <summary>
         /// The length offered at DIMLINEAR, DIMALIGNED or DIM's <c>Enter dimension text</c> prompt before placement.
         /// </summary>
         private static double LinearPromptMeasurement(
             CadCommandContext c,
             bool aligned,
-            bool fromDim,
             GeoPoint2 p1,
             GeoPoint2 p2,
             double? fixedAngle,
@@ -1667,40 +1683,8 @@ namespace OpenCAD2D
                 return 2.0 * pickedCircle.Radius;
             }
 
-            if (aligned || fromDim)
-            {
-                return (p2 - p1).Length;
-            }
-
-            CadUcs ucs = c.Session.Ucs;
-            GeoVector2 u = ucs.ToUcs(p2 - p1);
-            double zeroProjection = Math.Min(c.Session.Tolerance.EqualPoint, LinearZeroProjection);
-            double ucsAngle;
-
-            if (fixedAngle.HasValue && !rotated)
-            {
-                ucsAngle = fixedAngle.Value;
-            }
-            else if (c.Session.Cursor.HasValue)
-            {
-                ucsAngle = LinearAngle(
-                    ucs.ToUcs(p1),
-                    ucs.ToUcs(p2),
-                    ucs.ToUcs(c.Session.Cursor.Value),
-                    fixedAngle ?? 0.0,
-                    zeroProjection
-                );
-            }
-            else if (fixedAngle.HasValue)
-            {
-                ucsAngle = fixedAngle.Value;
-            }
-            else
-            {
-                ucsAngle = Math.Abs(u.X) <= zeroProjection ? Math.PI / 2.0 : 0.0;
-            }
-
-            return Math.Abs(u.X * Math.Cos(ucsAngle) + u.Y * Math.Sin(ucsAngle));
+            LinearDimensionAngle(c, aligned, p1, p2, c.Session.Cursor, fixedAngle, rotated, out double measured);
+            return measured;
         }
 
         /// <summary>

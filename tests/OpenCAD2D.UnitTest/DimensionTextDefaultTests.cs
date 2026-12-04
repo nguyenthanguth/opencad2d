@@ -128,9 +128,13 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Enter dimension text <50.0000>:", session.PromptText);
             session.Escape();
 
-            // DIMARC offers full arc length, and partial arc length after Partial.
+            // DIMARC offers full arc length, complement when cursor is outside sweep, and partial arc length after Partial.
             Run(session, "DIMARC", new[] { arc }, "T");
             Assert.Equal("Enter dimension text <78.5398>:", session.PromptText);
+            session.Cursor = P(250, -50);
+            Run(session, Enter, "T");
+            Assert.Equal("Enter dimension text <235.6194>:", session.PromptText);
+            session.Cursor = null;
             Run(session, Enter, "P", P(350, 0), P(300 + 50 * Math.Cos(Math.PI / 4), 50 * Math.Sin(Math.PI / 4)), "T");
             Assert.Equal("Enter dimension text <39.2699>:", session.PromptText);
             session.Escape();
@@ -161,11 +165,6 @@ namespace OpenCAD2D.UnitTest
             AddCircle(session, 200, 0, 50);
             AddArc(session, 300, 0, 50, 0, 90);
 
-            // Two-origin linear branch (aligned distance for slanted pair, matching AutoCAD 2021).
-            Run(session, "DIM", P(60, 25), P(250, 0), "T");
-            Assert.Equal("Enter dimension text <191.6377>:", session.PromptText);
-            session.Escape();
-
             // Pick circle: diameter 100.0000, switch to Radius -> 50.0000.
             Run(session, "DIM", P(250, 0), "T");
             Assert.Equal("Enter dimension text <100.0000>:", session.PromptText);
@@ -190,6 +189,22 @@ namespace OpenCAD2D.UnitTest
             // DIM -> Ordinate -> Ydatum -> 50.0000.
             Run(session, "DIM", "O", P(100, 50), "Y", "T");
             Assert.Equal("Enter dimension text <50.0000>:", session.PromptText);
+            session.Escape();
+
+            // Two-origin linear branch measures what LinearMade places at the cursor (vertical 25.0000 at (300, 10),
+            // matching AutoCAD 2021), and OpenCAD's horizontal fallback (190.0000) when no cursor is set.
+            Run(session, "DIM", P(60, 25), P(250, 0));
+            session.Cursor = P(300, 10);
+            Run(session, "T");
+            Assert.Equal("Enter dimension text <25.0000>:", session.PromptText);
+            Run(session, Enter, P(300, 10));
+            session.Escape();
+            DxfRotatedDimension placed = Assert.Single(All<DxfRotatedDimension>(session.Document.ModelSpace));
+            Assert.Equal(25.0, placed.Measurement, 4);
+
+            session.Cursor = null;
+            Run(session, "DIM", P(60, 25), P(250, 0), "T");
+            Assert.Equal("Enter dimension text <190.0000>:", session.PromptText);
             session.Escape();
         }
 
