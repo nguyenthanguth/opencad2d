@@ -3676,7 +3676,8 @@ the memory lines of AutoCAD's report are not written: the presenter keeps no und
 a drawing.
 
 **FILL** and **QTEXT** ask `Enter mode [ON/OFF] <ON>:` and set FILLMODE and QTEXTMODE; each draws every space again. FILL off draws a
-SOLID, a trace and a wide polyline by its outline, and draws nothing for hatches (solid, gradient or patterned, keeping their extents for ZOOM Extents and ZOOM Object), as in AutoCAD 2021. QTEXT on draws each text, MTEXT and attribute as the box that
+SOLID, a trace and a wide polyline by its outline, and draws nothing for hatches (solid, gradient or patterned), as in AutoCAD 2021; ours keep their extents for ZOOM Extents and ZOOM
+Object, where AutoCAD 2021 is not consistent. QTEXT on draws each text, MTEXT and attribute as the box that
 holds its lines, in the colour of its line, turned with it, the words and the grips kept.
 
 A text too small to read is not left out, as AutoCAD draws it: the canvas draws a text under 5 pixels high as a solid bar of its colour,
