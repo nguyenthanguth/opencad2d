@@ -65094,7 +65094,7 @@
         <member name="T:GeometryHelper.Dxf.DxfPdfDefinition">
             <summary>
             A PDFDEFINITION of a DXF file, as AutoCAD's <c>PdfDefinition</c>: the page of a PDF file the PDFUNDERLAYs of a drawing
-            show, under its name in the dictionary of PDF underlays (<see cref="M:GeometryHelper.Dxf.DxfPdfDefinition.GetPdfDictionary(GeometryHelper.Dxf.DxfDatabase)"/>, ACAD_PDFUNDERLAYS).
+            show, under its name in the dictionary of PDF underlays (<see cref="M:GeometryHelper.Dxf.DxfPdfDefinition.GetPdfDictionary(GeometryHelper.Dxf.DxfDatabase)"/>, ACAD_PDFDEFINITIONS).
             </summary>
             <remarks>
             <para>
@@ -65134,6 +65134,19 @@
             the first; empty where the record gives none.
             </summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfPdfDefinition.IsLoaded">
+            <summary>
+            Gets or sets whether the PDF underlay is loaded, as AutoCAD's <c>UnderlayDefinition.Loaded</c>: true where the record
+            has no <c>NOLOAD</c> string in its <c>ACAD</c> extended data, and for a definition made in code.
+            </summary>
+            <value>
+            Set false, writes the string <c>NOLOAD</c> (group 1000) under application <c>ACAD</c> (group 1001) in the definition's
+            extended data, keeping every other group of <c>ACAD</c> and of any other application, as AutoCAD 2021's
+            <c>PdfDefinition.Unload</c> writes it; set true, removes <c>NOLOAD</c> (and the <c>ACAD</c> entry itself when nothing
+            else remains under it), as AutoCAD 2021's <c>PdfDefinition.Load</c> does.
+            </value>
+            <exception cref="T:System.InvalidOperationException">Thrown when the definition is erased.</exception>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfPdfDefinition.GetEntityCount">
             <summary>
             Gets how many underlays of the drawing show the definition: those whose handle (340) it is, an underlay in a block as
@@ -65150,8 +65163,9 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfPdfDefinition.GetPdfDictionary(GeometryHelper.Dxf.DxfDatabase)">
             <summary>
-            Gets the dictionary of the PDF underlays of a drawing: ACAD_PDFUNDERLAYS of the named object dictionary, each
-            <see cref="T:GeometryHelper.Dxf.DxfPdfDefinition"/> under its name; null where the drawing has none.
+            Gets the dictionary of the PDF underlays of a drawing: ACAD_PDFDEFINITIONS of the named object dictionary (falling
+            back to ACAD_PDFUNDERLAYS for drawings older releases of this library wrote), each <see cref="T:GeometryHelper.Dxf.DxfPdfDefinition"/>
+            under its name; null where the drawing has none.
             </summary>
             <param name="database">The drawing.</param>
             <returns>The dictionary, or null.</returns>
@@ -65159,8 +65173,8 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfPdfDefinition.CreatePdfDictionary(GeometryHelper.Dxf.DxfDatabase)">
             <summary>
-            Gets the dictionary of the PDF underlays of a drawing, made where it has none: ACAD_PDFUNDERLAYS of the named object
-            dictionary, owned by it, of entries kept (281 of 1), as AutoCAD 2021 writes it.
+            Gets the dictionary of the PDF underlays of a drawing, made where it has none: ACAD_PDFDEFINITIONS of the named
+            object dictionary, owned by it, of entries kept (281 of 1), as AutoCAD 2021 writes it.
             </summary>
             <param name="database">The drawing, of R2010 (AC1024) or later.</param>
             <returns>The dictionary.</returns>
@@ -65186,7 +65200,10 @@
             <returns>The line, such as <c>PDFDEFINITION 79 C:\plans\sample.pdf 1</c>.</returns>
         </member>
         <member name="F:GeometryHelper.Dxf.DxfPdfDefinition.DictionaryName">
-            <summary>The name of the dictionary of PDF underlays in the named object dictionary.</summary>
+            <summary>The name of the dictionary of PDF underlays in the named object dictionary, as AutoCAD 2021 writes it.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfPdfDefinition.LegacyDictionaryName">
+            <summary>The dictionary name older releases of this library wrote before matching AutoCAD 2021's ACAD_PDFDEFINITIONS.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfPdfDefinition.MadeGroups">
             <summary>The groups a definition made in code is written with, after its subclass marker, in AutoCAD's order.</summary>
@@ -65681,7 +65698,12 @@
             <exception cref="T:System.InvalidOperationException">Thrown when the definition is erased.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfRasterImageDef.IsLoaded">
-            <summary>Gets whether AutoCAD had the picture loaded when it saved the drawing (group 280), as AutoCAD's <c>IsLoaded</c> was then; true where the record gives none, and for a definition made in code.</summary>
+            <summary>
+            Gets or sets whether the picture is loaded (group 280), as AutoCAD's <c>IsLoaded</c>: true where the record gives none,
+            and for a definition made in code.
+            </summary>
+            <value>Set, written as group 280 (<c>1</c> when loaded, <c>0</c> when unloaded), as AutoCAD 2021 writes it on <c>-IMAGE</c> Unload and Reload.</value>
+            <exception cref="T:System.InvalidOperationException">Thrown when the definition is erased.</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfRasterImageDef.GetEntityCount(System.Boolean@)">
             <summary>
@@ -75740,6 +75762,19 @@
             <see cref="P:GeometryHelper.Tolerance.Default"/>: a shear whose axes come out of one length, as S(2, 1) R(45°), is not.
             </summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfOcsTransform.ScaleUniform3D">
+            <summary>
+            Whether the transformation scales alike in all three directions (x, y and z of the system) and keeps them
+            pairwise square, matching AutoCAD's <c>AcGeMatrix3d::isUniScaledOrtho()</c>: a scaling of (2, 2, 1) is
+            uniform in the plane (<see cref="P:GeometryHelper.Dxf.DxfOcsTransform.ScaleUniform"/>) but not in 3D.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfOcsTransform.IsUniform3D(GeometryHelper.Geometry.GeoTransform3)">
+            <summary>
+            Whether a transformation scales alike in all three world axes and keeps them pairwise square, matching
+            AutoCAD's <c>AcGeMatrix3d::isUniScaledOrtho()</c>.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfOcsTransform.Shears(GeometryHelper.Geometry.GeoTransform3,GeometryHelper.Geometry.GeoVector3,GeometryHelper.Geometry.GeoVector3)">
             <summary>
             Whether a transformation leans the frame of a text: the images of its direction and of its upright (the normal crossed
@@ -80404,6 +80439,21 @@
             before any of them is exploded.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockReference.TransformExploded(GeometryHelper.Dxf.DxfEntity,GeometryHelper.Geometry.GeoTransform3)">
+            <summary>
+            Transforms a block entity into its exploded placement: resets group 51 (<see cref="P:GeometryHelper.Dxf.DxfDimension.HorizontalRotation"/>)
+            to 0 on non-ordinate dimensions exploded from a 3D-uniform insert, matching AutoCAD 2021, and unlinks any MTEXT
+            columns.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockReference.PlaceShearedNested(GeometryHelper.Dxf.DxfBlockReference,GeometryHelper.Geometry.GeoTransform3,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Dxf.DxfFile,System.Int32,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity})">
+            <summary>
+            Explodes a nested INSERT that could not hold <paramref name="outerPlacing"/> (sheared): dimensions inside it
+            are transformed once by the composed transform <c>outerPlacing * innerPlacing</c> so horizontal direction (51)
+            reflects the full transform instead of losing an inner uniform mirror or turn; other entities keep the
+            two-step placing path so sheared curves still fall back to <see cref="M:GeometryHelper.Dxf.DxfBlockReference.PlacedAlone(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Dxf.DxfFile)"/>.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockReference.BlockToExplode(GeometryHelper.Dxf.DxfFile)">
             <summary>The block the INSERT explodes: its block found in a file where the INSERT is a copy in none.</summary>
         </member>
@@ -82791,6 +82841,9 @@
             record gives no group 12.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDimension.ClearHorizontalRotation">
+            <summary>Takes out the horizontal direction (group 51) when a non-ordinate dimension is exploded from a 3D-uniform insert.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDimension.ClearDimBlockPosition">
             <summary>Takes out the block's placement (groups 12, 22, 32) when the picture is drawn anew at the dimension's own points.</summary>
         </member>
@@ -83342,9 +83395,10 @@
             is, as AutoCAD 2021 keeps it through ROTATE, SCALE, MIRROR and EXPLODE. The horizontal direction (51), the
             negative of the angle from the system's x to the user's, is turned as the negative of the new angle of that x
             for an ordinate (written where it was nought too when moving, so that the ordinate measures along the same axes),
-            for any other dimension under a non-uniform transformation (written in [0, 360), as AutoCAD 2021 writes 51 on a
-            non-uniform EXPLODE), and when changing normal on a record that holds 51; a uniform transformation of a
-            non-ordinate leaves 51 as it is, as AutoCAD 2021's ROTATE, SCALE and MIRROR leave it.
+            for any other dimension under a 3D non-uniform transformation (written in [0, 360), as AutoCAD 2021 writes 51
+            on a non-uniform EXPLODE, including when |sx| == |sy| != |sz|), and when changing normal on a record that holds
+            51; a 3D-uniform transformation of a non-ordinate leaves 51 as it is, as AutoCAD 2021's ROTATE, SCALE and
+            MIRROR leave it.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDimension.MovePicture(GeometryHelper.Dxf.DxfBlockTableRecord,GeometryHelper.Geometry.GeoVector3,GeometryHelper.Geometry.GeoVector3,GeometryHelper.Geometry.GeoTransform3)">
@@ -92773,7 +92827,7 @@
         <member name="P:GeometryHelper.Dxf.DxfPdfUnderlay.Name">
             <summary>
             Gets the name of the underlay, as AutoCAD's <c>Name</c>: the name its PDFDEFINITION has in the dictionary of PDF
-            underlays (ACAD_PDFUNDERLAYS), such as <c>sample - Page_1</c>; null where it shows no definition of the dictionary.
+            underlays (ACAD_PDFDEFINITIONS), such as <c>sample - Page_1</c>; null where it shows no definition of the dictionary.
             </summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfPdfUnderlay.Path">
