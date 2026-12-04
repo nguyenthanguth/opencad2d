@@ -511,7 +511,9 @@ namespace OpenCAD2D
                     yield return prompt;
                 }
 
-                // AutoCAD 2021 lets Object selection run transparently, then refuses the regen and resumes the outer command.
+                // AutoCAD 2021 lets transparent 'ZOOM Object ask "Select objects:", then refuses to zoom and resumes the outer
+                // command. A command nested by a host via BeginNested (e.g. a Remote tool) is a top-level command, not a
+                // transparent 'ZOOM, so !IsNested lets it zoom normally.
                 if (c.Session.IsTransparent && !c.Session.IsNested)
                 {
                     c.Write("** Requires a regen, cannot be transparent.");

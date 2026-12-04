@@ -217,10 +217,8 @@ namespace OpenCAD2D
 
             // A form of AutoLISP typed at a prompt that waited for the user ends by answering the prompt with its value, as
             // L1's decision 9 says; the command it interrupted does not end with it, nor does it say it is resuming.
-            string result =
-                outer.Nested ? null
-                : outer.ForLisp ? LispAnswer(_lispValue)
-                : _context?.TransparentResult;
+            object lispValue = outer.ForLisp ? _lispValue : null;
+            string result = outer.Nested || outer.ForLisp ? null : _context?.TransparentResult;
             _lispValue = null;
 
             if (outer.Nested)
@@ -275,17 +273,17 @@ namespace OpenCAD2D
             // The lines of a SCRIPT that ran here are read at the prompt that was waiting.
             RunQueuedScript(outcome);
 
-            // 'CAL's value is typed at the prompt that was waiting.
-            if (result != null)
+            // 'CAL's value, or the value returned by an AutoLISP form typed at the prompt, answers the prompt that was waiting.
+            if (outer.ForLisp)
             {
-                if (outer.ForLisp)
+                if (lispValue != null)
                 {
-                    Refeed(result);
+                    FeedLispAnswer(lispValue);
                 }
-                else
-                {
-                    Feed(result);
-                }
+            }
+            else if (result != null)
+            {
+                Feed(result);
             }
         }
 

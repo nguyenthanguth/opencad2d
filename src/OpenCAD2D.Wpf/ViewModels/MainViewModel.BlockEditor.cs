@@ -15,6 +15,8 @@ namespace OpenCAD2D.Wpf
     {
         private CadBlockEditorTab _blockEditorTab;
         private CadBlockEditor _shownEditor;
+        private CadDocument _shownEditorDocument;
+        private bool _authoringPaletteOpen;
 
         /// <summary>
         /// Gets or sets how the workspace shows the Edit Block Definition dialog, and the same window titled Save Block As; the
@@ -153,6 +155,7 @@ namespace OpenCAD2D.Wpf
                     e.Handled = true;
                     break;
                 case CadAuthoringPaletteRequest palette when ShowAuthoringPalette != null:
+                    _authoringPaletteOpen = palette.Show;
                     ShowAuthoringPalette(palette.Show ? new AuthoringPaletteViewModel(this) : null);
                     e.Handled = true;
                     break;
@@ -179,11 +182,16 @@ namespace OpenCAD2D.Wpf
         /// <summary>Follows the Block Editor of the drawing shown: its tab shown and chosen when a block opens, hidden when it closes; the tabs under the canvas with it.</summary>
         private void SyncBlockEditor()
         {
-            CadBlockEditor editor = _current?.Document.BlockEditor;
+            CadDocument document = _current?.Document;
+            CadBlockEditor editor = document?.BlockEditor;
+            bool closePalette = false;
 
             if (!ReferenceEquals(editor, _shownEditor))
             {
+                closePalette =
+                    _shownEditor != null && (document == null || ReferenceEquals(document, _shownEditorDocument));
                 _shownEditor = editor;
+                _shownEditorDocument = editor != null ? document : null;
 
                 if (editor != null)
                 {
@@ -207,6 +215,13 @@ namespace OpenCAD2D.Wpf
                     SyncSpaceTabs();
                     RaiseSpace();
                 }
+            }
+
+            // Close the Block Authoring Palettes on BCLOSE or when the last drawing closes (not on a tab switch).
+            if (closePalette || (document == null && _authoringPaletteOpen))
+            {
+                _authoringPaletteOpen = false;
+                ShowAuthoringPalette?.Invoke(null);
             }
 
             (_blockEditorTab?.TabContent as BlockEditorRibbonViewModel)?.Refresh();

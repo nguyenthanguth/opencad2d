@@ -16,6 +16,14 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 - **FIXED.** A hatch whose pattern puts no line inside its boundary (such as a 325 mm loop hatched with `ANGLE` at scale 100, whose lines lie 698.5 mm apart, or a degenerate two-vertex zero-area loop) is no longer drawn by its boundary, and a pick, window or crossing selection no longer takes it, as in AutoCAD 2021; the hatch remains in the drawing for `SELECT` `ALL`, Quick Select, the Properties palette, `ZOOM` Extents and `ZOOM` Object. A pattern the drawing holds no lines of (or with zero line spacing at offset (0, 0), or a zero dash period) likewise draws nothing; a pattern past OpenCAD2D's 250 000-line limit (AutoCAD's `HPMAXLINES` defaults to 100 000) is filled solid when `FILLMODE` is 1 and draws nothing when `FILLMODE` is 0, as in AutoCAD 2021.
 
+- **FIXED.** `CIRCLE Ttr` and `CIRCLE 3P` with the `_tan` snap now accept old-style 2D polylines (`DxfPolyline2d`), straight and arc segments alike, just as they accept lightweight polylines (`LWPOLYLINE`).
+
+- **FIXED.** AutoLISP forms typed at `"Select objects:"` or a single-object prompt (such as `OFFSET`) that return a selection set or entity name (such as `(ssget)`, `(ssget "_L")` or `(entlast)`) now feed those objects back to the prompt instead of dropping them (taking the last object of a selection set at a single-object prompt), without duplicating the prompt line, matching AutoCAD 2021 (`MOVE`, pick A, `(ssget)`, pick B, Enter moves both A and B while keeping `(ssget)`'s own set isolated to B).
+
+- **FIXED.** The Block Authoring Palettes window now closes automatically when the Block Editor closes (`BCLOSE`) or when the last drawing closes, and closing a drawing with table cells selected while another drawing stays open now hides the Table Cell contextual tab.
+
+- **FIXED.** AutoLISP `(entmake)` of a complex entity (`POLYLINE` head and its `VERTEX` records, or an attributed `INSERT` with `(66 . 1)` and its `ATTRIB` records) with `-3` extended data now keeps the XDATA on the head and each part (and drops the pending entity on an unregistered application, matching AutoCAD 2021), and `(entmakex)` / `(entmake)` of an `XRECORD` or `DICTIONARY` now accepts and stores `-3` extended data instead of failing with `bad DXF group`.
+
 ## 2.4.1 (2026-12-04)
 
 - **FIXED.** The Insertion (`INS`) object snap now still finds the base point of a clipped block reference (`XCLIP`) when the aperture is on its clip boundary with `XCLIPFRAME` set to `0`, matching AutoCAD 2021; all other object snap modes (`END`, `MID`, `NEA`, `INT`, `GCE`, `PER`, and the rest) continue to ignore the hidden frame.

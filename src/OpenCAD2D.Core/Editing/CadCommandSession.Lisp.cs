@@ -421,8 +421,51 @@ namespace OpenCAD2D
             }
 
             // At the prompt of a command the value answers it, with no echo of its own: the line above was the echo.
-            string answer = result.Failed ? null : LispAnswer(result.Value);
+            return !result.Failed && FeedLispAnswer(result.Value);
+        }
+
+        /// <summary>
+        /// Feeds the value of an AutoLISP form typed at a prompt back to that prompt: a selection set or entity name at a
+        /// selection/entity prompt (as AutoCAD 2021 feeds <c>(ssget)</c> or <c>(entlast)</c> back into <c>Select objects:</c>),
+        /// otherwise text/numbers/points through <see cref="LispAnswer"/>.
+        /// </summary>
+        private bool FeedLispAnswer(object value)
+        {
+            if (value is LispSelectionSet set)
+            {
+                List<string> live = LiveHandles(set);
+
+                // AutoCAD 2021 (offset_order.log): a selection set at a single-object prompt takes its last entity.
+                if (Prompt?.Kind == CadPromptKind.Entity && live.Count > 1)
+                {
+                    live = new List<string> { live[live.Count - 1] };
+                }
+
+                return FeedLispSelection(live);
+            }
+
+            if (value is LispEntityName name)
+            {
+                return FeedLispSelection(new[] { name.Handle });
+            }
+
+            string answer = LispAnswer(value);
             return answer != null && Refeed(answer);
+        }
+
+        /// <summary>Feeds a selection set or entity name returned by an AutoLISP form without duplicating the prompt line already echoed.</summary>
+        private bool FeedLispSelection(IEnumerable<string> handles)
+        {
+            string promptText = Prompt?.Text;
+            int mark = _history.Count;
+            bool took = FeedSelection(handles);
+
+            if (promptText != null && _history.Count > mark && _history[mark] == promptText)
+            {
+                TakeBackHistory(mark, 1);
+            }
+
+            return took;
         }
 
         /// <summary>The text a prompt is answered with by a value of AutoLISP: <c>x,y</c> or <c>x,y,z</c> for a list of two or three numbers, a number as it is, a string as it is; null for nil and the rest.</summary>
