@@ -1099,7 +1099,7 @@ tuple(circle.box_after)                              # (50.0, 40.0, 70.0, 60.0)
 ```
 
 The boxes come as NumPy arrays too, one row of `[min_x, min_y, max_x, max_y]` for each object of a list, in the order of the handles
-(`nan` for an object that draws nothing): `added_boxes`, `removed_boxes`, `before_boxes` and `after_boxes` (of `changed`, row for row)
+(`nan` only for an object with no extents, such as a hatch with no loops): `added_boxes`, `removed_boxes`, `before_boxes` and `after_boxes` (of `changed`, row for row)
 and `moved_by`, `(n, 2)` of `[dx, dy]`; each is `None` without numpy. `len(diff)` is the number of objects that differ, so `if diff:` asks
 whether the two differ, and `diff.is_same` says it the other way:
 
