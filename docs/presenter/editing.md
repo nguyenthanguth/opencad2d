@@ -3487,7 +3487,7 @@ first and turn the second about its start.
 
 **Constraint bars.** A bar of small icons stands by each object whose bar is shown, one icon for each geometric constraint on it
 (CONSTRAINTBARDISPLAY: 1 the objects selected, 2 those a constraint was just made on, 3 both; CONSTRAINTBARMODE the types shown,
-4095 for all twelve). CONSTRAINTBAR (`Enter an option [Show/Hide/Reset] <Show>:`) shows or hides the bars of objects for good, as
+4095 for all twelve). CONSTRAINTBAR (`Enter an option [Show/Hide/Reset] <Show>:`, and hidden `Showall`/`Hideall` at `Select objects:`) shows or hides the bars of objects for good, as
 the ribbon's Show All, Hide All and Show/Hide do; a right click on an icon opens Delete, Hide and Hide All. What is hidden is kept
 with the document for the session, as AutoCAD keeps it; no file holds it. DELCONSTRAINT (`All constraints will be removed from
 selected objects`) takes every constraint of the objects selected away and prints `n constraint(s) removed`; a constraint's
@@ -3501,7 +3501,7 @@ d2 ... for a distance, ang1, rad1 and dia1; the dimension that shows it carries 
 `*ADSK_CONSTRAINTS` in the dynamic form and on the current layer in the annotational form (CCONSTRAINTFORM 0 and 1, DCFORM), and
 is drawn by the style's variables; a value typed moves the objects at once. DIMCONSTRAINT shows `Current settings:  Constraint
 form = Dynamic` and asks which. DCCONVERT turns associative dimensions (linear, aligned, radius, diameter) into constraints
-(`1 associative dimensions converted`). DCDISPLAY shows or hides the dynamic ones of the objects selected. The distance to a
+(`1 associative dimensions converted`). DCDISPLAY shows or hides the dynamic ones of the objects selected (and takes hidden `Showall`/`Hideall` at `Select objects:` to show or hide all dynamic constraints of the working space). The distance to a
 line (Point & line, 2Lines) and the angle of three points are not solved yet.
 
 **Parameters.** `-PARAMETERS` is AutoCAD's: `Enter a parameter option [New/Edit/Rename/Delete/?]:`, with `?` listing
