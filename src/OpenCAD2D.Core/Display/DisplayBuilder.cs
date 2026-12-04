@@ -4575,7 +4575,8 @@ namespace OpenCAD2D
 
             if (pattern.Kind == HatchPatternKind.Solid)
             {
-                // Past MaxHatchLines, AutoCAD 2021 draws a solid fill when FILLMODE is 1 and nothing when FILLMODE is 0.
+                // Past MaxHatchLines (ours; AutoCAD's HPMAXLINES is 100 000), a pattern is drawn as AutoCAD 2021 draws one past
+                // its limit: a solid fill when FILLMODE is 1 and nothing when FILLMODE is 0.
                 if (_fill)
                 {
                     AddFilled(list, rings, style, handle, layerName);
