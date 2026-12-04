@@ -782,7 +782,7 @@ namespace OpenCAD2D
                     || exception is NotSupportedException
                 )
             {
-                c.Write("Cannot extend this object.");
+                c.Write("Cannot EXTEND this object.");
                 return false;
             }
 
@@ -2358,7 +2358,11 @@ namespace OpenCAD2D
                 && !(CadMlineEdit.IsMline(entity) && (done == "trimmed" || done == "extended"))
             )
             {
-                c.Write("This " + CadOwnerEditGate.Describe(entity) + " cannot be " + done + ".");
+                c.Write(
+                    done == "extended"
+                        ? "Cannot EXTEND this object."
+                        : "This " + CadOwnerEditGate.Describe(entity) + " cannot be " + done + "."
+                );
                 return false;
             }
 

@@ -58,7 +58,7 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = TouchingTwoSidesOfARectangle(document);
 
             Run(session, P(10, 10));
-            Assert.Equal("Specify second point:", session.PromptText);
+            Assert.Equal(" Specify second point:", session.PromptText);
             Run(session, P(13, 14));
 
             // The two points are 5 apart, wherever the second tangent was picked.

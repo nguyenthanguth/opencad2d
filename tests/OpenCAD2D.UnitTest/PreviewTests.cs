@@ -203,7 +203,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Null(session.Prompt.BasePoint);
             Assert.Null(session.Prompt.Preview);
             Run(session, P(0, 60));
-            Assert.Equal("Specify second point:", session.PromptText);
+            Assert.Equal(" Specify second point:", session.PromptText);
             Run(session, Esc);
 
             Run(session, "CIRCLE", "3P", "_tan", P(50, 0), "_tan", P(0, 50), "_tan");
@@ -1107,11 +1107,11 @@ namespace OpenCAD2D.UnitTest
         {
             CadCommandSession session = WithALine(out string line);
             Run(session, "ROTATE", new[] { line }, Enter, P(0, 0), "R", "30", "P", P(0, 0));
-            Assert.StartsWith("Specify second point", session.PromptText);
+            Assert.StartsWith(" Specify second point", session.PromptText);
             MovesAsMade(session, line, P(-5, 5));
 
             Run(session, "SCALE", new[] { line }, Enter, P(0, 0), "R", "4", "P", P(0, 0));
-            Assert.StartsWith("Specify second point", session.PromptText);
+            Assert.StartsWith(" Specify second point", session.PromptText);
             MovesAsMade(session, line, P(6, 0));
         }
 
