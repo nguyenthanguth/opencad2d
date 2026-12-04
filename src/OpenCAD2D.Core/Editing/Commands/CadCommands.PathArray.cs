@@ -97,9 +97,13 @@ namespace OpenCAD2D
 
             bool closed = curve.Closed || curve.StartPoint.DistanceTo(curve.EndPoint) <= 1E-10 * Math.Max(1.0, total);
             bool fromEnd =
-                !closed
-                && pickedAt.HasValue
-                && Flat(curve.EndPoint).DistanceTo(pickedAt.Value) < Flat(curve.StartPoint).DistanceTo(pickedAt.Value);
+                pickedAt.HasValue
+                && (
+                    closed
+                        ? PickPastHalf(curve, pickedAt.Value, total)
+                        : Flat(curve.EndPoint).DistanceTo(pickedAt.Value)
+                            < Flat(curve.StartPoint).DistanceTo(pickedAt.Value)
+                );
             var array = new CadPathArray(curve, total, closed, fromEnd);
             GeoAabb3 box = Extents(c, c.Selected);
             double wide =
@@ -384,7 +388,9 @@ namespace OpenCAD2D
             if (associative.Value && !CadArrays.CanBePath(curve))
             {
                 associative.Value = false;
-                c.Write("The path is not a line, arc, circle or polyline: the items are made as separate objects.");
+                c.Write(
+                    "The path is not a line, arc, circle, ellipse, polyline or spline: the items are made as separate objects."
+                );
             }
 
             if (associative.Value && CadCommands.MakeAssociative(c, () => new CadAssocArray
@@ -415,6 +421,24 @@ namespace OpenCAD2D
             }
 
             PathCopies(c, c.Selected, array.Moves());
+        }
+
+        /// <summary>
+        /// Whether a pick on a closed path curve lies past half its length (so AutoCAD 2021 runs the array clockwise with
+        /// <c>PathDirection = 0</c>).
+        /// </summary>
+        private static bool PickPastHalf(DxfCurve curve, GeoPoint2 pick, double total)
+        {
+            try
+            {
+                GeoPoint3 nearest = curve.GetClosestPointTo(P3(pick), false);
+                return curve.GetDistAtPoint(nearest) > 0.5 * total;
+            }
+            catch (Exception e)
+                when (e is InvalidOperationException || e is ArgumentException || e is NotSupportedException)
+            {
+                return false;
+            }
         }
 
         /// <summary>

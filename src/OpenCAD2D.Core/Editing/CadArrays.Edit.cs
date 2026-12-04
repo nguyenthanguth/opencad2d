@@ -307,6 +307,12 @@ namespace OpenCAD2D
 
                     array.Path = path;
                     array.PathLength = CurveLength(path);
+
+                    if (!(array.PathLength > 0.0))
+                    {
+                        return null;
+                    }
+
                     array.PathClosed =
                         path is DxfCircle
                         || path.Closed
@@ -696,6 +702,13 @@ namespace OpenCAD2D
 
                     if (array != null)
                     {
+                        if (!array.Divide && array.FillPath)
+                        {
+                            long other = (long)Math.Max(1, array.Rows) * Math.Max(1, array.Levels);
+                            int fit = array.MostAlongPath(array.Spacing);
+                            array.Items = (int)Math.Max(1L, Math.Min(fit, CadAssocArray.MostItems / other));
+                        }
+
                         double turn = array.SourceTurn();
                         Rebuild(document, record, array, insert, turn);
                         followed.Add(new CadEditRecord(CadEditRecordKind.Reshaped, insert.Handle) { Space = space });

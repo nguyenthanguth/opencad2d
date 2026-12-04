@@ -20,11 +20,13 @@ namespace OpenCAD2D
 
     /// <summary>
     /// The items of one path array, as AutoCAD 2021's ARRAYPATH places them (probed over its console): the items follow the
-    /// path from the end nearest the pick (a closed path from its start), each a step of the Measure distance or an equal
-    /// share of the path (Divide) from the one before, each carrying the first item's place with it, so that a first item away
-    /// from the path stays that far from it all along. The base point, the first item's point that stands on the path where
-    /// the array begins, is the path's start unless the user gave one; the items are turned by how the path turns unless
-    /// Align items is No; the rows lie to the left of the way the path runs and the levels above, along Z.
+    /// path from the end nearest the pick (a closed path from its start, running along its own direction or against the
+    /// path's own direction (PathDirection = 0) when picked past half its length),
+    /// each a step of the Measure distance or an equal share of the path (Divide) from the one before, each carrying the first
+    /// item's place with it, so that a first item away from the path stays that far from it all along. The base point, the
+    /// first item's point that stands on the path where the array begins, is the path's start unless the user gave one; the
+    /// items are turned by how the path turns unless Align items is No; the rows lie to the left of the way the path runs and
+    /// the levels above, along Z.
     /// </summary>
     internal sealed class CadPathArray
     {
@@ -35,13 +37,13 @@ namespace OpenCAD2D
         /// <param name="path">The path curve.</param>
         /// <param name="length">Its length.</param>
         /// <param name="closed">Whether it is closed: its start is the first item's place, and its last item stops short of its start.</param>
-        /// <param name="fromEnd">Whether the items begin at the end of the path, as the pick was nearer to it.</param>
+        /// <param name="fromEnd">Whether the items begin at the end of an open path, or run against the path's own direction (PathDirection = 0) round a closed path, as the pick was nearer the end (past half the length for a closed path).</param>
         internal CadPathArray(DxfCurve path, double length, bool closed, bool fromEnd)
         {
             Path = path ?? throw new ArgumentNullException(nameof(path));
             Length = length;
             Closed = closed;
-            FromEnd = fromEnd && !closed;
+            FromEnd = fromEnd;
         }
 
         /// <summary>Gets the path curve.</summary>
@@ -161,8 +163,20 @@ namespace OpenCAD2D
             {
                 double at = FromEnd ? Length - distances[k] : distances[k];
                 at = Math.Min(Math.Max(at, 0.0), Length);
-                GeoPoint3 point = Path.GetPointAtDist(at);
-                GeoVector3 along = Path.GetFirstDerivative(Path.GetParameterAtDistance(at));
+                GeoPoint3 point;
+                GeoVector3 along;
+
+                if (Path is DxfSpline || Path is DxfEllipse)
+                {
+                    double param = Path.GetParameterAtDistance(at);
+                    point = Path.GetPointAtParameter(param);
+                    along = Path.GetFirstDerivative(param);
+                }
+                else
+                {
+                    point = Path.GetPointAtDist(at);
+                    along = Path.GetFirstDerivative(Path.GetParameterAtDistance(at));
+                }
                 double flat = Math.Sqrt(along.X * along.X + along.Y * along.Y);
                 GeoVector2 tangent = flat > 1E-12 ? new GeoVector2(along.X / flat, along.Y / flat) : last;
                 tangent = FromEnd ? new GeoVector2(-tangent.X, -tangent.Y) : tangent;
