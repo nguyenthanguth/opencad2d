@@ -185,18 +185,12 @@ namespace OpenCAD2D.Wpf
             DetachCommand = new DelegateCommand(_ => Run("Detach"), _ => OwnRows.Count > 0);
             RefreshCommand = new DelegateCommand(_ => Refresh());
             ReloadAllCommand = new DelegateCommand(_ => ReloadAll(), _ => Document != null);
-            MakeAbsoluteCommand = new DelegateCommand(
-                _ => SetPathType(CadPathType.Full),
-                _ => IsOwn && Selected.Reference.FoundAt != null
-            );
+            MakeAbsoluteCommand = new DelegateCommand(_ => SetPathType(CadPathType.Full), _ => HasFoundOwnRow);
             MakeRelativeCommand = new DelegateCommand(
                 _ => SetPathType(CadPathType.Relative),
-                _ => IsOwn && Selected.Reference.FoundAt != null && Document?.HasFile == true
+                _ => HasFoundOwnRow && Document?.HasFile == true
             );
-            RemovePathCommand = new DelegateCommand(
-                _ => SetPathType(CadPathType.None),
-                _ => IsOwn && Selected.Reference.FoundAt != null
-            );
+            RemovePathCommand = new DelegateCommand(_ => SetPathType(CadPathType.None), _ => HasFoundOwnRow);
             BindCommand = new DelegateCommand(_ => Bind(), _ => SelectedRows.Any(IsBindable));
             Refresh();
         }
@@ -220,6 +214,7 @@ namespace OpenCAD2D.Wpf
                     Raise(nameof(Details));
                     Raise(nameof(Preview));
                     Raise(nameof(IsReference));
+                    Raise(nameof(IsOwn));
                     RaiseCommands();
                 }
             }
@@ -261,12 +256,14 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>Whether the row selected is a reference or image of the drawing's own, which Unload, Reload, Detach and Change Path act on; a nested one is not.</summary>
-        private bool IsOwn => IsReference && !_selected.IsNested;
+        /// <summary>Gets whether the row selected is a reference or image of the drawing's own, which Unload, Reload, Detach and Change Path act on; false for the drawing itself or a nested reference.</summary>
+        public bool IsOwn => IsReference && !_selected.IsNested;
 
-        /// <summary>The rows selected that are a reference or image of the drawing's own, in the palette's order: what Unload, Reload and Detach act on.</summary>
+        /// <summary>The rows selected that are a reference or image of the drawing's own, in the palette's order: what Unload, Reload, Detach and Change Path act on.</summary>
         private IReadOnlyList<ReferenceRowViewModel> OwnRows =>
             SelectedRows.Where(r => r.Reference != null && !r.IsNested).OrderBy(r => Rows.IndexOf(r)).ToList();
+
+        private bool HasFoundOwnRow => OwnRows.Any(r => r.Reference.FoundAt != null);
 
         /// <summary>Gets or sets whether the lower pane shows a preview of the row selected rather than its details.</summary>
         public bool IsPreview
@@ -433,6 +430,7 @@ namespace OpenCAD2D.Wpf
                 Raise(nameof(Details));
                 Raise(nameof(Preview));
                 Raise(nameof(IsReference));
+                Raise(nameof(IsOwn));
                 RaiseCommands();
             }
         }
@@ -462,18 +460,20 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            string name = _selected.Name;
+            ApplyPath(_selected, path);
+            Refresh();
+        }
+
+        private void ApplyPath(ReferenceRowViewModel row, string path) =>
             _model.RunWithAnswers(
-                _selected.IsPdf ? "-PDFUNDERLAY"
-                    : _selected.IsImage ? "-IMAGE"
+                row.IsPdf ? "-PDFUNDERLAY"
+                    : row.IsImage ? "-IMAGE"
                     : "-XREF",
                 "P",
-                Pattern(name),
+                Pattern(row.Name),
                 path,
                 string.Empty
             );
-            Refresh();
-        }
 
         /// <summary>The words of the palette for a path type: Relative path, Full path, No path.</summary>
         internal static string PathTypeName(CadPathType type) =>
@@ -575,13 +575,7 @@ namespace OpenCAD2D.Wpf
             string images = Patterns(own.Where(r => r.IsImage));
             string pdfs = Patterns(own.Where(r => r.IsPdf));
             bool both = (xrefs.Length > 0 ? 1 : 0) + (images.Length > 0 ? 1 : 0) + (pdfs.Length > 0 ? 1 : 0) > 1;
-
-            if (both)
-            {
-                Document.BeginGroup("-XREF");
-            }
-
-            try
+            RunGrouped(both, () =>
             {
                 if (xrefs.Length > 0)
                 {
@@ -597,16 +591,28 @@ namespace OpenCAD2D.Wpf
                 {
                     _model.RunWithAnswers("-PDFUNDERLAY", answer, pdfs);
                 }
+            });
+            Refresh();
+        }
+
+        private void RunGrouped(bool group, Action body)
+        {
+            if (group)
+            {
+                Document.BeginGroup("-XREF");
+            }
+
+            try
+            {
+                body();
             }
             finally
             {
-                if (both)
+                if (group)
                 {
                     Document.EndGroup();
                 }
             }
-
-            Refresh();
         }
 
         /// <summary>The names of the rows, in the palette's order, each once, as a list of patterns that take each whole.</summary>
@@ -674,46 +680,74 @@ namespace OpenCAD2D.Wpf
 
         private void ReloadAll()
         {
-            if (Rows.Any(r => r.Reference != null && !r.IsImage && !r.IsPdf))
+            bool xrefs = Rows.Any(r => r.Reference != null && !r.IsNested && !r.IsImage && !r.IsPdf);
+            bool images = Rows.Any(r => r.IsImage && !r.IsNested);
+            bool pdfs = Rows.Any(r => r.IsPdf && !r.IsNested);
+            int kinds = (xrefs ? 1 : 0) + (images ? 1 : 0) + (pdfs ? 1 : 0);
+
+            if (kinds == 0)
             {
-                _model.RunWithAnswers("-XREF", "R", "*");
+                return;
             }
 
-            if (Rows.Any(r => r.IsImage))
+            RunGrouped(kinds > 1, () =>
             {
-                _model.RunWithAnswers("-IMAGE", "R", "*");
-            }
+                if (xrefs)
+                {
+                    _model.RunWithAnswers("-XREF", "R", "*");
+                }
 
-            if (Rows.Any(r => r.IsPdf))
-            {
-                _model.RunWithAnswers("-PDFUNDERLAY", "R", "*");
-            }
+                if (images)
+                {
+                    _model.RunWithAnswers("-IMAGE", "R", "*");
+                }
 
+                if (pdfs)
+                {
+                    _model.RunWithAnswers("-PDFUNDERLAY", "R", "*");
+                }
+            });
             Refresh();
         }
 
         private void SetPathType(CadPathType type)
         {
-            if (!IsReference || _selected.Reference.FoundAt == null)
+            if (type == CadPathType.Relative && Document?.HasFile != true)
             {
                 return;
             }
 
-            if (!_selected.IsImage && !_selected.IsPdf)
+            List<ReferenceRowViewModel> own = OwnRows.Where(r => r.Reference.FoundAt != null).ToList();
+
+            if (own.Count == 0)
             {
-                _model.RunWithAnswers("-XREF", "T", Pattern(_selected.Name), type.ToString());
-                Refresh();
                 return;
             }
 
-            // -IMAGE has no path type of its own: Path is given the path the type writes.
-            SetPath(
-                CadXrefManager.PathFor(
-                    _selected.Reference.FoundAt,
-                    type,
-                    Document.HasFile ? Path.GetDirectoryName(Document.FileName) : null
-                )
-            );
+            string xrefs = Patterns(own.Where(r => !r.IsImage && !r.IsPdf));
+            List<ReferenceRowViewModel> others = own.Where(r => r.IsImage || r.IsPdf).ToList();
+            int runs = (xrefs.Length > 0 ? 1 : 0) + others.Count;
+            string drawingFolder = Document.HasFile ? Path.GetDirectoryName(Document.FileName) : null;
+
+            RunGrouped(runs > 1, () =>
+            {
+                if (xrefs.Length > 0)
+                {
+                    _model.RunWithAnswers("-XREF", "T", xrefs, type.ToString());
+                }
+
+                // -IMAGE and -PDFUNDERLAY have no path type of their own: Path is given the path the type writes.
+                foreach (ReferenceRowViewModel row in others)
+                {
+                    string path = CadXrefManager.PathFor(row.Reference.FoundAt, type, drawingFolder);
+
+                    if (!string.IsNullOrWhiteSpace(path))
+                    {
+                        ApplyPath(row, path);
+                    }
+                }
+            });
+            Refresh();
         }
     }
 

@@ -138,7 +138,7 @@
                     Style="{StaticResource GhMenuItem}"
                     Header="Select New Path…"
                     Click="OnSelectNewPath"
-                    IsEnabled="{Binding IsReference}"
+                    IsEnabled="{Binding IsOwn}"
                 />
             </ContextMenu>
         </ResourceDictionary>

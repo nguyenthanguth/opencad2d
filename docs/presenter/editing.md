@@ -1319,7 +1319,7 @@ QUICKPROPERTIES (`QP`) shows the Quick Properties panel near the cursor over the
 where none are): the kind and count, then Color, Layer and Linetype, edited as in Properties, one undo step each. QPMODE starts
 at -1, as AutoCAD 2021's does; above nought the panel comes up whenever objects are picked with no command running, and
 Ctrl+Shift+P switches its sign, saying `<Quick Properties panel on>` or `<Quick Properties panel off>`. QPLOCATION starts at 0 and takes 0 or 1 (`Requires 0 or 1 only.` for the rest) as AutoCAD 2021's does, but is only kept: the panel is always
-placed by the cursor. The panel's customization (the CUI's lists by object kind) is not built; QPMODE and QPLOCATION last for the
+placed by the cursor and clamped inside the work area of the monitor the window is on so it stays clear of the monitor edges and taskbar. The panel's customization (the CUI's lists by object kind) is not built; QPMODE and QPLOCATION last for the
 session.
 
 A dimension's picture is laid out from its style as AutoCAD 2021 lays it out: DIMTAD puts the words on the line, which
@@ -2681,11 +2681,11 @@ Each reference the drawing places is followed by those its drawing attaches, nes
 leaves them: the External References palette lists a nested one once, of the type Nested, and its tree view shows it
 under its parent, 16 pixels further in, of its own type. One whose parent is unloaded, not found or unresolved is
 Orphaned. The record AutoCAD writes in the drawing for a nested reference is listed under its parent alone, not as
-Unreferenced. A nested one is opened from the palette but not unloaded, reloaded, detached or given a path there; typed, -XREF
+Unreferenced. A nested one is opened from the palette but not unloaded, reloaded, detached or given a path there (`Select New Path…` is enabled only for the drawing's own references); typed, -XREF
 Unload and Reload name it as AutoCAD 2021's console does (below). The palette's
-Unload, Reload and Detach act on every row selected (Ctrl or Shift), the references in one -XREF and the images in one
--IMAGE, so that grid and axes selected and unloaded are one undo step, and a selection of a reference and an image detached
-is one too; a nested row in the selection is left out of Unload and Reload, and Detach names it to -XREF, which refuses it
+Unload, Reload, Detach and Change Path (`Make Absolute`, `Make Relative`, `Remove Path`) act on every own row selected (Ctrl or Shift), the references in one -XREF and the images and PDFs in one
+undo group, so that grid and axes selected and unloaded, or changed to absolute, relative or no path together, are one undo step, and a selection of a reference and an image detached
+is one too; `Reload All References` likewise groups its `-XREF`, `-IMAGE` and `-PDFUNDERLAY` reloads into one undo step so a single `U` undoes them all. A nested row in the selection is left out of Unload, Reload and Change Path, and Detach names it to -XREF, which refuses it
 as AutoCAD 2021 does ("Xref column has multiple references. Not detached." and the reference that places it, `"plan"`,
 quoted). A selection of nested rows alone leaves all three greyed. The palette gives -XREF and -IMAGE each name with a
 back quote before every character AutoCAD reads as a wildcard (`# @ . * ? ~ [ ] -` and the back quote), as AutoCAD's own
