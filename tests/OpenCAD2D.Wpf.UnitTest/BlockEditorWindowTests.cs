@@ -198,5 +198,55 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             Assert.Equal(0x3B4049, new CanvasOptions().BlockEditorBackground);
         }
+
+        [Fact]
+        public void ExportPdfAndPublishButtons_AreRefusedInTheBlockEditor_FromRibbonAndApplicationMenu()
+        {
+            CadDocument document = Plan();
+            MainViewModel model = Open(document);
+            var dialogs = new System.Collections.Generic.List<string>();
+            model.ShowSaveAsPdf = dialog =>
+            {
+                dialogs.Add("EXPORTPDF");
+                return false;
+            };
+            model.ShowPublish = dialog =>
+            {
+                dialogs.Add("PUBLISH");
+                return false;
+            };
+
+            model.Execute("-BEDIT");
+            model.Execute("DOOR_900");
+            Assert.True(model.IsBlockEditing);
+
+            void AssertRefused(Action press)
+            {
+                int before = model.History.Count;
+                press();
+                Assert.True(model.History.Count > before);
+                Assert.Equal("Not allowed in the Block Editor.", model.History.Last());
+                Assert.False(model.Session.IsRunning);
+            }
+
+            // Output ribbon tab: Batch Plot (PUBLISH) and Export PDF (EXPORTPDF).
+            AssertRefused(() => model.StartCommandCommand.Execute("EXPORTPDF"));
+            AssertRefused(() => model.StartCommandCommand.Execute("PUBLISH"));
+
+            // Application menu: Export, Export › PDF and Print › Batch Plot.
+            AppMenuViewModel menu = model.CreateAppMenu();
+            AppMenuItemViewModel export = menu.Items.Single(i => i.Key == "export");
+            AppMenuItemViewModel exportPdf = export.Items.Single(i => i.Name == "PDF");
+            AppMenuItemViewModel batchPlot = menu
+                .Items.Single(i => i.Key == "print")
+                .Items.Single(i => i.Name == "Batch Plot");
+
+            AssertRefused(() => export.Command.Execute(null));
+            AssertRefused(() => exportPdf.Command.Execute(null));
+            AssertRefused(() => batchPlot.Command.Execute(null));
+
+            Assert.Empty(dialogs);
+            Assert.True(model.IsBlockEditing);
+        }
     }
 }
