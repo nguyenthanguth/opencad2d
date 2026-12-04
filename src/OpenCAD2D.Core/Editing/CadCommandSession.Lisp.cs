@@ -421,7 +421,27 @@ namespace OpenCAD2D
             }
 
             // At the prompt of a command the value answers it, with no echo of its own: the line above was the echo.
-            string answer = result.Failed ? null : LispAnswer(result.Value);
+            return !result.Failed && FeedLispAnswer(result.Value);
+        }
+
+        /// <summary>
+        /// Feeds the value of an AutoLISP form typed at a prompt back to that prompt: a selection set or entity name at a
+        /// selection/entity prompt (as AutoCAD 2021 feeds <c>(ssget)</c> or <c>(entlast)</c> back into <c>Select objects:</c>),
+        /// otherwise text/numbers/points through <see cref="LispAnswer"/>.
+        /// </summary>
+        private bool FeedLispAnswer(object value)
+        {
+            if (value is LispSelectionSet set)
+            {
+                return FeedSelection(LiveHandles(set));
+            }
+
+            if (value is LispEntityName name)
+            {
+                return FeedSelection(new[] { name.Handle });
+            }
+
+            string answer = LispAnswer(value);
             return answer != null && Refeed(answer);
         }
 

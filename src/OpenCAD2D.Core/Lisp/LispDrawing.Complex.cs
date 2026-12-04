@@ -20,11 +20,17 @@ namespace OpenCAD2D.Lisp
         /// <summary>A polyline or a block reference with attributes that has been begun: its head, and the vertices or attributes given since.</summary>
         private sealed class PendingComplex
         {
-            internal PendingComplex(string type, string layer, List<KeyValuePair<int, object>> head)
+            internal PendingComplex(
+                string type,
+                string layer,
+                List<KeyValuePair<int, object>> head,
+                XdataChange headXdata
+            )
             {
                 Type = type;
                 Layer = layer;
                 Head = head;
+                HeadXdata = headXdata;
             }
 
             internal string Type { get; }
@@ -33,7 +39,13 @@ namespace OpenCAD2D.Lisp
 
             internal List<KeyValuePair<int, object>> Head { get; }
 
+            internal XdataChange HeadXdata { get; }
+
             internal List<List<KeyValuePair<int, object>>> Parts { get; } = new List<List<KeyValuePair<int, object>>>();
+
+            internal List<XdataChange> PartXdata { get; } = new List<XdataChange>();
+
+            internal bool HasXdata => HeadXdata != null || PartXdata.Exists(x => x != null);
         }
 
         /// <summary>A block that has been begun: what its BLOCK gave, and the entities made since, to be put into it by ENDBLK.</summary>
@@ -97,13 +109,13 @@ namespace OpenCAD2D.Lisp
                     result =
                         pending.Complex != null
                             ? Refuse(lisp, pending)
-                            : BeginComplex(session, pending, type, given, list);
+                            : BeginComplex(lisp, session, pending, type, given, list);
                     return true;
                 case "INSERT" when given.Exists(p => p.Key == 66 && p.Value is int attributes && attributes != 0):
                     result =
                         pending.Complex != null
                             ? Refuse(lisp, pending)
-                            : BeginComplex(session, pending, type, given, list);
+                            : BeginComplex(lisp, session, pending, type, given, list);
                     return true;
                 case "BLOCK":
                     result = pending.Complex != null ? Refuse(lisp, pending) : BeginBlock(pending, given, list);
@@ -142,6 +154,7 @@ namespace OpenCAD2D.Lisp
         /// polyline needs no group 66 and no point (it is at 0,0,0); a block reference needs its block and its point.
         /// </summary>
         private static object BeginComplex(
+            LispInterpreter lisp,
             CadCommandSession session,
             Pending pending,
             string type,
@@ -150,6 +163,12 @@ namespace OpenCAD2D.Lisp
         )
         {
             CadDocument document = session.Document;
+
+            if (!TryXdata(lisp, document, given, out XdataChange headXdata))
+            {
+                return null;
+            }
+
             List<KeyValuePair<int, object>> groups = EntityChangesOf(given);
             CompletePoints(type, groups);
             TakeLinetypeAndColour(document.Database, groups);
@@ -175,7 +194,7 @@ namespace OpenCAD2D.Lisp
             int layerAt = groups.FindIndex(p => p.Key == 8);
             string layer = layerAt >= 0 ? (string)groups[layerAt].Value : document.Database.Clayer;
             groups.RemoveAll(p => p.Key == 8);
-            pending.Complex = new PendingComplex(type, layer, groups);
+            pending.Complex = new PendingComplex(type, layer, groups, headXdata);
             return list;
         }
 
@@ -209,6 +228,12 @@ namespace OpenCAD2D.Lisp
                 return Refuse(lisp, pending);
             }
 
+            if (!TryXdata(lisp, session.Document, given, out XdataChange partXdata))
+            {
+                pending.Complex = null;
+                return null;
+            }
+
             List<KeyValuePair<int, object>> part =
                 type == "VERTEX" ? CheckedVertex(given) : CheckedAttribute(session.Document, given);
 
@@ -219,6 +244,7 @@ namespace OpenCAD2D.Lisp
             }
 
             complex.Parts.Add(part);
+            complex.PartXdata.Add(partXdata);
             return list;
         }
 
@@ -427,7 +453,41 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
-            return PlaceFragment(fragment);
+            Placement placed = PlaceFragment(fragment);
+
+            if (placed == null || !complex.HasXdata)
+            {
+                return placed;
+            }
+
+            return (s, block, space) =>
+            {
+                DxfEntity made = placed(s, block, space);
+
+                if (made == null)
+                {
+                    return null;
+                }
+
+                DxfFile file = made.Item.File;
+
+                if (complex.HeadXdata != null)
+                {
+                    WriteXdata(file, made.Item, complex.HeadXdata);
+                }
+
+                int records = file.RecordCount(made.Item);
+
+                for (int i = 0; i < complex.PartXdata.Count && i + 1 < records; i++)
+                {
+                    if (complex.PartXdata[i] != null)
+                    {
+                        WriteXdata(file, file.FollowerOf(made.Item, i + 1), complex.PartXdata[i]);
+                    }
+                }
+
+                return made;
+            };
         }
 
         private static void WriteGroup(StringBuilder text, int code, string value) =>

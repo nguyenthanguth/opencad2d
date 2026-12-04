@@ -507,7 +507,7 @@ command again.
 PAN, ZOOM, CAL, SETVAR and the settings ORTHO, POLAR, OSNAP, GRID and SNAP run inside a command, typed with an apostrophe
 at any prompt but one for text, or (Pan and Zoom) chosen from the Command menu, as AutoCAD 2021 runs 'PAN and 'ZOOM: their prompts are written after ">>"
 (">>Specify first corner:"), and once they end "Resuming LINE command." is written and the command's prompt asked
-again, what "Select objects:" gathered still gathered and the last point as it was. 'ZOOM inside a transparent PAN
+again, what "Select objects:" gathered still gathered and the last point as it was. `'ZOOM` `Object` lets its selection run while another selection is in progress, then refuses with `** Requires a regen, cannot be transparent.` without zooming and resumes the outer command. 'ZOOM inside a transparent PAN
 nests in it, each resumed in turn; 'ZOOM at ZOOM's own prompt gets ZOOM's "Requires a distance, numberX, or option
 keyword."; 'SETVAR asks ">>Enter variable name or [?]:" and its value, and 'ORTHO, 'POLAR, 'GRID and 'SNAP do what they do at the Command prompt, while 'OSNAP opens Drafting Settings on the Object Snap tab and the command resumes (it does not toggle the object snaps: F3 and the status bar do); 'CAL is the third: its prompts read ">>>> Expression:", it writes no value, and once the command resumes the value is
 typed at the prompt that was waiting (a point as 11,21,0, a distance as 7); another command typed with an apostrophe gets

@@ -4,6 +4,14 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `CIRCLE Ttr` and `CIRCLE 3P` with the `_tan` snap now accept old-style 2D polylines (`DxfPolyline2d`), straight and arc segments alike, just as they accept lightweight polylines (`LWPOLYLINE`).
+
+- **FIXED.** AutoLISP forms typed at `"Select objects:"` that return a selection set or entity name (such as `(ssget)`, `(ssget "_L")` or `(entlast)`) now add those objects to the outer command's selection gathering instead of dropping them, matching AutoCAD 2021 (`MOVE`, pick A, `(ssget)`, pick B, Enter moves both A and B while keeping `(ssget)`'s own set isolated to B).
+
+- **FIXED.** The Block Authoring Palettes window now closes automatically when the Block Editor closes (`BCLOSE`) or when the last drawing closes, and closing a drawing with table cells selected while another drawing stays open now hides the Table Cell contextual tab.
+
+- **FIXED.** AutoLISP `(entmake)` of a `VERTEX` with `-3` extended data now keeps the XDATA on each vertex (and drops the pending polyline on an unregistered application, matching AutoCAD 2021), and `(entmakex)` / `(entmake)` of an `XRECORD` or `DICTIONARY` now accepts and stores `-3` extended data instead of failing with `bad DXF group`.
+
 ## 2.4.1 (2026-12-04)
 
 - **FIXED.** The Insertion (`INS`) object snap now still finds the base point of a clipped block reference (`XCLIP`) when the aperture is on its clip boundary with `XCLIPFRAME` set to `0`, matching AutoCAD 2021; all other object snap modes (`END`, `MID`, `NEA`, `INT`, `GCE`, `PER`, and the rest) continue to ignore the hidden frame.

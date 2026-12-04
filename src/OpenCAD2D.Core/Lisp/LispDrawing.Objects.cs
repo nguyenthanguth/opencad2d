@@ -116,6 +116,7 @@ namespace OpenCAD2D.Lisp
             string marker = type == "XRECORD" ? "AcDbXrecord" : "AcDbDictionary";
             var head = new List<LispCons>();
             var body = new List<LispCons>();
+            var xdataGiven = new List<KeyValuePair<int, object>>();
             bool marked = false;
 
             for (object cell = list; cell is LispCons item; cell = item.Cdr)
@@ -123,6 +124,12 @@ namespace OpenCAD2D.Lisp
                 if (!(item.Car is LispCons group) || !(group.Car is int code))
                 {
                     return true;
+                }
+
+                if (code == -3)
+                {
+                    xdataGiven.Add(new KeyValuePair<int, object>(-3, group.Cdr));
+                    continue;
                 }
 
                 if (!marked && code == 100)
@@ -162,6 +169,13 @@ namespace OpenCAD2D.Lisp
                 }
             }
 
+            XdataChange xdata = null;
+
+            if (xdataGiven.Count > 0 && !TryXdata(session.Lisp, session.Document, xdataGiven, out xdata))
+            {
+                return true;
+            }
+
             List<KeyValuePair<int, string>> groups = type == "XRECORD" ? XrecordGroups(body) : null;
             List<DictEntry> entries = type == "DICTIONARY" ? DictionaryGroups(body, out groups) : null;
 
@@ -194,6 +208,11 @@ namespace OpenCAD2D.Lisp
                         }
                     });
                     made = item.Handle;
+
+                    if (xdata != null)
+                    {
+                        WriteXdata(file, item, xdata);
+                    }
 
                     foreach (DictEntry entry in entries ?? new List<DictEntry>())
                     {

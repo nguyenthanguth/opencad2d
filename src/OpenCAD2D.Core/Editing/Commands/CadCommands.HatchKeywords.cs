@@ -97,211 +97,27 @@ namespace OpenCAD2D
 
             while (true)
             {
-                var points = new List<GeoPoint2> { c.Input.Point };
+                var points = new List<GeoPoint2>();
 
                 // The bulge of the segment leaving each point, nought for a line; the last stays nought unless Close drew an arc.
-                var bulges = new List<double> { 0.0 };
-
-                // The way the shape leaves each point, which an arc segment drawn next starts along: east at the first point, or the
-                // way the line, arc or polyline drawn last left its end, as AutoCAD 2021 starts a first arc segment along it.
-                var tangents = new List<GeoVector2> { c.Session.LastSegment ?? new GeoVector2(1.0, 0.0) };
+                var bulges = new List<double>();
                 bool closed = false;
-                bool arcs = false;
 
-                while (true)
-                {
-                    GeoPoint2 last = points[points.Count - 1];
-                    GeoVector2 along = tangents[tangents.Count - 1];
-                    int segments = points.Count - 1;
-
-                    if (arcs)
-                    {
-                        yield return CadPrompt
-                            .ForPoint(
-                                "Enter an arc boundary option",
-                                last,
-                                segments >= 1
-                                    ? new[]
-                                    {
-                                        "Angle",
-                                        "CEnter",
-                                        "CLose",
-                                        "Direction",
-                                        "Line",
-                                        "Radius",
-                                        "Second pt",
-                                        "Undo",
-                                        "Endpoint of arc",
-                                    }
-                                    : new[]
-                                    {
-                                        "Angle",
-                                        "CEnter",
-                                        "Direction",
-                                        "Line",
-                                        "Radius",
-                                        "Second pt",
-                                        "Undo",
-                                        "Endpoint of arc",
-                                    },
-                                "Endpoint"
-                            )
-                            .WithoutOr();
-                    }
-                    else
-                    {
-                        yield return CadPrompt.ForPoint(
-                            "Specify next point",
-                            last,
-                            segments >= 1
-                                ? new[] { "Arc", "Close", "Length", "Undo" }
-                                : new[] { "Arc", "Length", "Undo" }
-                        );
-                    }
-
-                    if (c.Input.Is("Arc"))
-                    {
-                        arcs = true;
-                        continue;
-                    }
-
-                    if (c.Input.Is("Line"))
-                    {
-                        arcs = false;
-                        continue;
-                    }
-
-                    if (c.Input.Is("Undo"))
-                    {
-                        if (segments == 0)
-                        {
-                            c.Write("All segments already undone.");
-                            continue;
-                        }
-
-                        // AutoCAD takes the last segment off and goes on in line mode, whichever it was in.
-                        points.RemoveAt(points.Count - 1);
-                        tangents.RemoveAt(tangents.Count - 1);
-                        bulges.RemoveAt(bulges.Count - 1);
-                        bulges[bulges.Count - 1] = 0.0;
-                        arcs = false;
-
-                        // The vertex left last is the last point again, so that a relative point goes on from it.
-                        c.Session.LastPoint = points[points.Count - 1];
-                        continue;
-                    }
-
-                    // Enter at the arc prompt answers its default, which is no segment: the shape ends.
-                    if (c.Input.Is("Endpoint of arc"))
-                    {
-                        break;
-                    }
-
-                    bool close = c.Input.Is("Close") || c.Input.Is("CLose");
-                    GeoPoint2 next;
-                    double sweep = 0.0;
-
-                    if (close || c.Input.IsPoint)
-                    {
-                        next = close ? points[0] : c.Input.Point;
-
-                        // The arc that leaves along the way the shape came and ends at the point; Ctrl held takes the other way.
-                        if (arcs)
-                        {
-                            sweep = SweepLeaving(
-                                c.Session.Tolerance,
-                                c.Input.Control ? along * -1.0 : along,
-                                next - last
-                            );
-                        }
-                    }
-                    else if (!arcs && c.Input.Is("Length"))
-                    {
-                        yield return CadPrompt.ForDistance("Specify length of line", last);
-
-                        if (c.Input.Kind != CadInputKind.Number || c.Input.Number <= 0.0)
-                        {
-                            continue;
-                        }
-
-                        next = last + along * c.Input.Number;
-                    }
-                    else if (arcs && !c.Input.IsNone)
-                    {
-                        var end = new PlineArcEnd();
-
-                        foreach (CadPrompt prompt in PlineArc(c, c.Input.Text, last, along, end, new[] { 0.0, 0.0 }))
-                        {
-                            yield return prompt;
-                        }
-
-                        if (!end.Done)
-                        {
-                            continue;
-                        }
-
-                        next = end.End;
-                        sweep = end.Sweep;
-                    }
-                    else
-                    {
-                        break;
-                    }
-
-                    GeoVector2 span = next - last;
-
-                    if (arcs && NoArc(c, sweep))
-                    {
-                        continue;
-                    }
-
-                    // An arc segment ending straight back along the way the shape came is no arc (said above), nor is one ending where
-                    // the shape leaves its last point or at it: AutoCAD says "*Invalid*". A line segment of no length is kept, as
-                    // AutoCAD keeps it.
-                    if (
-                        span.Length <= c.Session.Tolerance.EqualPoint
-                        || (arcs && Math.Abs(sweep) <= c.Session.Tolerance.EqualAngleRad)
+                // The way the shape leaves its first point: east, or the way the line, arc or polyline drawn last left its end,
+                // as AutoCAD 2021 starts a first arc segment along it.
+                foreach (
+                    CadPrompt prompt in TracePolylineBoundary(
+                        c,
+                        c.Input.Point,
+                        c.Session.LastSegment ?? new GeoVector2(1.0, 0.0),
+                        points,
+                        bulges,
+                        hatchMode: true,
+                        onClosed: () => closed = true
                     )
-                    {
-                        if (arcs)
-                        {
-                            c.Write("*Invalid*");
-                        }
-                        else if (!close)
-                        {
-                            points.Add(next);
-                            bulges.Add(0.0);
-                            tangents.Add(along);
-                        }
-                        else if (points.Count == 2)
-                        {
-                            // Close after a line of no length ends the shape and makes no loop, as AutoCAD does.
-                            closed = true;
-                            break;
-                        }
-
-                        continue;
-                    }
-
-                    bulges[bulges.Count - 1] = Math.Tan(sweep / 4.0);
-
-                    if (close)
-                    {
-                        closed = true;
-                        break;
-                    }
-
-                    GeoVector2 leaving = span / span.Length;
-
-                    if (arcs)
-                    {
-                        double outAngle = Math.Atan2(span.Y, span.X) + sweep / 2.0;
-                        leaving = new GeoVector2(Math.Cos(outAngle), Math.Sin(outAngle));
-                    }
-
-                    points.Add(next);
-                    bulges.Add(0.0);
-                    tangents.Add(leaving);
+                )
+                {
+                    yield return prompt;
                 }
 
                 // One point and Enter leaves draW boundary for the main prompt, keeping the shapes drawn, as AutoCAD does.

@@ -3237,6 +3237,7 @@ namespace OpenCAD2D.Wpf
 
             if (old != file.Document)
             {
+                HideTableCell();
                 file.Document.Selection.Changed += OnSelectionChanged;
             }
 
@@ -3271,6 +3272,7 @@ namespace OpenCAD2D.Wpf
             Raise(nameof(IsGroupSelectionOn));
             SyncHistory();
             SyncInPlace();
+            SyncTableCell();
             SyncBlockEditor();
         }
 

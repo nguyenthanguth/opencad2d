@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
@@ -192,7 +193,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void LispSsget_TypedAtMoveSelectObjects_DoesNotLeakOrEmptyOuterGathering()
+        public void LispSsget_TypedAtMoveSelectObjects_AddsReturnedSetToOuterGathering_AndIsolatesLispSet()
         {
             CadDocument document = Blank();
             CadCommandSession session = Session(document);
@@ -207,26 +208,165 @@ namespace OpenCAD2D.UnitTest
             session.FeedSelection(new[] { a });
             Assert.Equal(new[] { a }, session.Gathering);
 
-            // Type an AutoLISP (ssget) form while MOVE is gathering objects.
+            // AutoCAD 2021: (setq picked (ssget)) starts its own selection (only B), then feeds the returned
+            // selection set back to MOVE's "Select objects:" prompt, so MOVE takes A+B while picked holds B alone.
             Run(session, "(setq picked (ssget))");
             Assert.Empty(session.Gathering);
             session.FeedSelection(new[] { b });
             session.Enter();
 
-            // MOVE resumes with only A gathered.
             Assert.Equal("MOVE", session.Current.Name);
             Assert.Equal("Select objects:", session.PromptText);
-            Assert.Equal(new[] { a }, session.Gathering);
+            Assert.Equal(
+                new[] { a, b }.OrderBy(h => h, StringComparer.Ordinal),
+                session.Gathering.OrderBy(h => h, StringComparer.Ordinal)
+            );
 
-            // Completing MOVE shifts A by (0, 25) and leaves B untouched.
+            // Completing MOVE shifts both A and B by (0, 25).
             Run(session, Enter, "0,0", "0,25");
             Assert.False(session.IsRunning);
             Near(new GeoPoint3(0, 25, 0), Entity<DxfLine>(document, a).StartPoint);
-            Near(new GeoPoint3(0, 100, 0), Entity<DxfLine>(document, b).StartPoint);
+            Near(new GeoPoint3(0, 125, 0), Entity<DxfLine>(document, b).StartPoint);
 
             // The LISP selection holds only B (not A).
             Assert.Equal("1", LispEntityTests.Value(session, "(sslength picked)"));
             Assert.Equal("\"" + b + "\"", LispEntityTests.Value(session, "(cdr (assoc 5 (entget (ssname picked 0))))"));
+        }
+
+        [Fact]
+        public void LispSsgetReturningNil_TypedAtMoveSelectObjects_KeepsOuterGatheringOnly()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+
+            Run(session, "LINE", P(0, 0), P(20, 0), Enter);
+            string a = All<DxfLine>(document.ModelSpace).Last().Handle;
+            Run(session, "LINE", P(0, 100), P(20, 100), Enter);
+            string b = All<DxfLine>(document.ModelSpace).Last().Handle;
+
+            Run(session, "MOVE");
+            session.FeedSelection(new[] { a });
+            Run(session, "(progn (setq p2 (ssget)) nil)");
+            Assert.Empty(session.Gathering);
+            session.FeedSelection(new[] { b });
+            session.Enter();
+
+            Assert.Equal("MOVE", session.Current.Name);
+            Assert.Equal("Select objects:", session.PromptText);
+            Assert.Equal(new[] { a }, session.Gathering);
+
+            Run(session, Enter, "0,0", "0,25");
+            Assert.False(session.IsRunning);
+            Near(new GeoPoint3(0, 25, 0), Entity<DxfLine>(document, a).StartPoint);
+            Near(new GeoPoint3(0, 100, 0), Entity<DxfLine>(document, b).StartPoint);
+            Assert.Equal("1", LispEntityTests.Value(session, "(sslength p2)"));
+        }
+
+        [Fact]
+        public void LispSelectionSetAndEntityName_ReturnedAtMoveSelectObjects_AreAddedToGathering()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+
+            Run(session, "LINE", P(0, 0), P(20, 0), Enter);
+            string a = All<DxfLine>(document.ModelSpace).Last().Handle;
+            Run(session, "LINE", P(0, 100), P(20, 100), Enter);
+            string b = All<DxfLine>(document.ModelSpace).Last().Handle;
+            Run(session, "LINE", P(0, 200), P(20, 200), Enter);
+            string c = All<DxfLine>(document.ModelSpace).Last().Handle;
+
+            Run(session, "MOVE");
+            session.FeedSelection(new[] { a });
+            Run(session, "(ssget \"_L\")");
+            Assert.Equal(
+                new[] { a, c }.OrderBy(h => h, StringComparer.Ordinal),
+                session.Gathering.OrderBy(h => h, StringComparer.Ordinal)
+            );
+            Run(session, "(entnext (entnext))");
+            Assert.Equal(
+                new[] { a, b, c }.OrderBy(h => h, StringComparer.Ordinal),
+                session.Gathering.OrderBy(h => h, StringComparer.Ordinal)
+            );
+
+            Run(session, Enter, "0,0", "0,10");
+            Assert.False(session.IsRunning);
+            Near(new GeoPoint3(0, 10, 0), Entity<DxfLine>(document, a).StartPoint);
+            Near(new GeoPoint3(0, 110, 0), Entity<DxfLine>(document, b).StartPoint);
+            Near(new GeoPoint3(0, 210, 0), Entity<DxfLine>(document, c).StartPoint);
+        }
+
+        [Fact]
+        public void EscapeDuringLispSsget_AtMoveSelectObjects_CancelsLispAndRestoresOuterGathering()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+
+            Run(session, "LINE", P(0, 0), P(20, 0), Enter);
+            string a = All<DxfLine>(document.ModelSpace).Last().Handle;
+            Run(session, "LINE", P(0, 100), P(20, 100), Enter);
+            string b = All<DxfLine>(document.ModelSpace).Last().Handle;
+
+            Run(session, "MOVE");
+            session.FeedSelection(new[] { a });
+            Run(session, "(ssget)");
+            Assert.Empty(session.Gathering);
+            session.FeedSelection(new[] { b });
+            Assert.Equal(new[] { b }, session.Gathering);
+
+            // Esc cancels (ssget) with Function cancelled and restores MOVE with only A gathered.
+            session.Escape();
+            Assert.False(session.Lisp.IsWaiting);
+            Assert.Contains("; error: Function cancelled", session.History);
+            Assert.Equal("MOVE", session.Current.Name);
+            Assert.Equal("Select objects:", session.PromptText);
+            Assert.Equal(new[] { a }, session.Gathering);
+
+            Run(session, Enter, "0,0", "0,25");
+            Assert.False(session.IsRunning);
+            Near(new GeoPoint3(0, 25, 0), Entity<DxfLine>(document, a).StartPoint);
+            Near(new GeoPoint3(0, 100, 0), Entity<DxfLine>(document, b).StartPoint);
+        }
+
+        [Fact]
+        public void NestedHostZoomObject_ZoomsToSelectedObject_NotRefusedAsTransparent()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+            var view = new CadView(1000, 500);
+            session.View = view;
+
+            Run(session, "LINE", P(0, 0), P(20, 0), Enter);
+            string a = All<DxfLine>(document.ModelSpace).Last().Handle;
+            Run(session, "LINE", P(500, 500), P(520, 500), Enter);
+            view.ZoomTo(new DisplayBox(0, 0, 1000, 1000));
+            DisplayBox beforeZoom = view.VisibleBox;
+
+            // A host command waiting at ForWaiting nests ZOOM via BeginNested (as Remote tools do).
+            IEnumerable<CadPrompt> HostBody(CadCommandContext c)
+            {
+                yield return CadPrompt.ForWaiting("Waiting");
+            }
+
+            var host = new CadCommand("HOSTWAIT", HostBody);
+            session.Begin(host);
+            Assert.True(session.BeginNested(host, session.Registry.Find("ZOOM")));
+            Assert.True(session.IsTransparent);
+            Assert.True(session.IsNested);
+
+            Run(session, "O");
+            session.FeedSelection(new[] { a });
+            session.Enter();
+
+            Assert.DoesNotContain("** Requires a regen, cannot be transparent.", session.History);
+            Assert.NotEqual(beforeZoom, view.VisibleBox);
+            Assert.True(view.VisibleBox.Width < 100.0);
+            Assert.False(session.IsNested);
+            Assert.Equal("HOSTWAIT", session.Current.Name);
+            session.Escape();
         }
 
         [Fact]

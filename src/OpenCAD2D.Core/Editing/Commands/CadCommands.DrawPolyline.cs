@@ -270,13 +270,7 @@ namespace OpenCAD2D
                 }
 
                 double bulge = Math.Tan(sweep / 4.0);
-                GeoVector2 leaving = span / span.Length;
-
-                if (arcs)
-                {
-                    double outAngle = Math.Atan2(span.Y, span.X) + sweep / 2.0;
-                    leaving = new GeoVector2(Math.Cos(outAngle), Math.Sin(outAngle));
-                }
+                GeoVector2 leaving = LeavingTangent(span, arcs, sweep);
 
                 double w0 = widths[0];
                 double w1 = widths[1];
@@ -391,6 +385,304 @@ namespace OpenCAD2D
         /// where the chord runs straight back along the way, within the point tolerance across it (a way along +X and a chord
         /// from 0, 0 to -10, 0), which no arc leaves by: its sweep would be a whole turn of an endless radius.
         /// </summary>
+        /// <summary>The unit tangent leaving a segment of a polyline: along the chord for a line, turned by half the sweep for an arc.</summary>
+        private static GeoVector2 LeavingTangent(GeoVector2 span, bool arcs, double sweep)
+        {
+            if (arcs)
+            {
+                double outAngle = Math.Atan2(span.Y, span.X) + sweep / 2.0;
+                return new GeoVector2(Math.Cos(outAngle), Math.Sin(outAngle));
+            }
+
+            return span / span.Length;
+        }
+
+        /// <summary>
+        /// Asks the segments of a polyline-like boundary from a start point, shared by VPCLIP/MVIEW Polygonal and -HATCH draW
+        /// boundary: line and arc modes, Undo, Close/CLose, Length and the PLINE arc options (<see cref="PlineArc"/>). Leaves
+        /// the vertices and bulges in <paramref name="points"/> and <paramref name="bulges"/> and calls <paramref name="onClosed"/>
+        /// when the user closed the shape explicitly.
+        /// </summary>
+        private static IEnumerable<CadPrompt> TracePolylineBoundary(
+            CadCommandContext c,
+            GeoPoint2 start,
+            GeoVector2 startTangent,
+            List<GeoPoint2> points,
+            List<double> bulges,
+            bool hatchMode,
+            Action onClosed = null
+        )
+        {
+            var tangents = new List<GeoVector2> { startTangent };
+            points.Add(start);
+            bulges.Add(0.0);
+            bool arcs = false;
+            var plain = new[] { 0.0, 0.0 };
+
+            while (true)
+            {
+                GeoPoint2 last = points[points.Count - 1];
+                GeoVector2 along = tangents[tangents.Count - 1];
+                int segments = points.Count - 1;
+
+                // The polygon so far with the segment the cursor would add, drawn as the rubber band.
+                DxfPolyline Band(GeoPoint2 to, double sweep)
+                {
+                    if ((to - last).Length <= c.Session.Tolerance.EqualPoint || double.IsNaN(sweep))
+                    {
+                        return null;
+                    }
+
+                    var band = new DxfPolyline();
+
+                    for (int i = 0; i < points.Count; i++)
+                    {
+                        band.AddVertexAt(
+                            i,
+                            points[i],
+                            i == points.Count - 1 ? Math.Tan(sweep / 4.0) : bulges[i],
+                            0.0,
+                            0.0
+                        );
+                    }
+
+                    band.AddVertexAt(points.Count, to, 0.0, 0.0, 0.0);
+                    return Current(c, band);
+                }
+
+                if (arcs)
+                {
+                    string[] keywords = hatchMode
+                        ? (
+                            segments >= 1
+                                ? new[]
+                                {
+                                    "Angle",
+                                    "CEnter",
+                                    "CLose",
+                                    "Direction",
+                                    "Line",
+                                    "Radius",
+                                    "Second pt",
+                                    "Undo",
+                                    "Endpoint of arc",
+                                }
+                                : new[]
+                                {
+                                    "Angle",
+                                    "CEnter",
+                                    "Direction",
+                                    "Line",
+                                    "Radius",
+                                    "Second pt",
+                                    "Undo",
+                                    "Endpoint of arc",
+                                }
+                        )
+                        : (
+                            segments >= 1
+                                ? new[]
+                                {
+                                    "Angle",
+                                    "CEnter",
+                                    "CLose",
+                                    "Direction",
+                                    "Line",
+                                    "Radius",
+                                    "Second pt",
+                                    "Undo",
+                                }
+                                : new[] { "Angle", "CEnter", "Direction", "Line", "Radius", "Second pt", "Undo" }
+                        );
+                    yield return hatchMode
+                        ? CadPrompt.ForPoint("Enter an arc boundary option", last, keywords, "Endpoint").WithoutOr()
+                        : CadPrompt
+                            .ForPoint("Enter an arc boundary option", last, keywords)
+                            .Previewing(
+                                CadPreview.MakingOne(c, input =>
+                                    Band(input.Point, SweepLeaving(c.Session.Tolerance, along, input.Point - last))
+                                )
+                            );
+                }
+                else
+                {
+                    CadPrompt nextPrompt = CadPrompt.ForPoint(
+                        "Specify next point",
+                        last,
+                        segments >= 1 ? new[] { "Arc", "Close", "Length", "Undo" } : new[] { "Arc", "Length", "Undo" }
+                    );
+                    yield return hatchMode
+                        ? nextPrompt
+                        : nextPrompt.Previewing(CadPreview.MakingOne(c, input => Band(input.Point, 0.0)));
+                }
+
+                if (c.Input.Is("Arc"))
+                {
+                    arcs = true;
+                    continue;
+                }
+
+                if (c.Input.Is("Line"))
+                {
+                    arcs = false;
+                    bulges[bulges.Count - 1] = 0.0;
+                    continue;
+                }
+
+                if (c.Input.Is("Undo"))
+                {
+                    if (segments == 0)
+                    {
+                        c.Write("All segments already undone.");
+                        continue;
+                    }
+
+                    points.RemoveAt(points.Count - 1);
+                    bulges.RemoveAt(bulges.Count - 1);
+                    tangents.RemoveAt(tangents.Count - 1);
+                    bulges[bulges.Count - 1] = 0.0;
+
+                    if (hatchMode)
+                    {
+                        // AutoCAD takes the last segment off and goes on in line mode, whichever it was in.
+                        arcs = false;
+                    }
+
+                    // The vertex left last is the last point again, so that a relative point goes on from it.
+                    c.Session.LastPoint = points[points.Count - 1];
+                    continue;
+                }
+
+                // Enter at HATCH's arc prompt answers its default, which is no segment: the shape ends.
+                if (c.Input.Is("Endpoint of arc"))
+                {
+                    yield break;
+                }
+
+                bool close = c.Input.Is("Close") || c.Input.Is("CLose");
+                GeoPoint2 next;
+                double sweep = 0.0;
+
+                if (close || c.Input.IsPoint)
+                {
+                    next = close ? points[0] : c.Input.Point;
+
+                    if (arcs)
+                    {
+                        sweep = SweepLeaving(c.Session.Tolerance, c.Input.Control ? along * -1.0 : along, next - last);
+                    }
+                }
+                else if (!arcs && c.Input.Is("Length"))
+                {
+                    CadPrompt lengthPrompt = CadPrompt.ForDistance("Specify length of line", last);
+                    yield return hatchMode
+                        ? lengthPrompt
+                        : lengthPrompt.Previewing(
+                            CadPreview.MakingOne(c, input => Band(last + along * input.Number, 0.0), true)
+                        );
+
+                    if (c.Input.Kind != CadInputKind.Number || (hatchMode && c.Input.Number <= 0.0))
+                    {
+                        continue;
+                    }
+
+                    next = last + along * c.Input.Number;
+                }
+                else if (arcs && !c.Input.IsNone)
+                {
+                    var end = new PlineArcEnd();
+
+                    foreach (CadPrompt prompt in PlineArc(c, c.Input.Text, last, along, end, plain))
+                    {
+                        yield return prompt;
+                    }
+
+                    if (!end.Done)
+                    {
+                        continue;
+                    }
+
+                    next = end.End;
+                    sweep = end.Sweep;
+                }
+                else
+                {
+                    // Enter in VPCLIP/MVIEW: the polygon closes with a straight edge if it has at least three vertices.
+                    if (!hatchMode && points.Count < 3)
+                    {
+                        c.Write("Clip polyline must have at least 3 vertices.");
+                        points.Clear();
+                        bulges.Clear();
+                    }
+
+                    yield break;
+                }
+
+                GeoVector2 span = next - last;
+
+                if (hatchMode)
+                {
+                    if (arcs && NoArc(c, sweep))
+                    {
+                        continue;
+                    }
+
+                    // An arc segment ending straight back along the way the shape came is no arc (said above), nor is one ending where
+                    // the shape leaves its last point or at it: AutoCAD says "*Invalid*". A line segment of no length is kept, as
+                    // AutoCAD keeps it.
+                    if (
+                        span.Length <= c.Session.Tolerance.EqualPoint
+                        || (arcs && Math.Abs(sweep) <= c.Session.Tolerance.EqualAngleRad)
+                    )
+                    {
+                        if (arcs)
+                        {
+                            c.Write("*Invalid*");
+                        }
+                        else if (!close)
+                        {
+                            points.Add(next);
+                            bulges.Add(0.0);
+                            tangents.Add(along);
+                        }
+                        else if (points.Count == 2)
+                        {
+                            // Close after a line of no length ends the shape and makes no loop, as AutoCAD does.
+                            onClosed?.Invoke();
+                            yield break;
+                        }
+
+                        continue;
+                    }
+                }
+                else
+                {
+                    if (span.Length <= c.Session.Tolerance.EqualPoint)
+                    {
+                        c.Write("Invalid point: a segment needs two points apart.");
+                        continue;
+                    }
+
+                    if (arcs && NoArc(c, sweep))
+                    {
+                        continue;
+                    }
+                }
+
+                bulges[bulges.Count - 1] = Math.Tan(sweep / 4.0);
+
+                if (close)
+                {
+                    onClosed?.Invoke();
+                    yield break;
+                }
+
+                points.Add(next);
+                bulges.Add(0.0);
+                tangents.Add(LeavingTangent(span, arcs, sweep));
+            }
+        }
+
         private static double SweepLeaving(Tolerance tolerance, GeoVector2 way, GeoVector2 chord)
         {
             double turn = Math.Atan2(way.X * chord.Y - way.Y * chord.X, Dot(way, chord));

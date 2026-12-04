@@ -190,14 +190,20 @@ namespace OpenCAD2D.Wpf
                     ((CadBlockEditorTab)BlockEditorTab).Show(new BlockEditorRibbonViewModel(this, editor));
                     SelectedTab = BlockEditorTab;
                 }
-                else if (_blockEditorTab != null && _blockEditorTab.IsTabVisible)
+                else
                 {
-                    _blockEditorTab.Hide();
-
-                    if (SelectedTab == _blockEditorTab || SelectedTab == null)
+                    if (_blockEditorTab != null && _blockEditorTab.IsTabVisible)
                     {
-                        SelectedTab = null;
+                        _blockEditorTab.Hide();
+
+                        if (SelectedTab == _blockEditorTab || SelectedTab == null)
+                        {
+                            SelectedTab = null;
+                        }
                     }
+
+                    // Close the Block Authoring Palettes when the Block Editor closes or the last drawing closes.
+                    ShowAuthoringPalette?.Invoke(null);
                 }
 
                 Raise(nameof(IsBlockEditing));

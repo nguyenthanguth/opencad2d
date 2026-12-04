@@ -112,6 +112,21 @@ namespace OpenCAD2D
                 }
 
                 if (
+                    entity is DxfPolyline2d heavy
+                    && Math.Abs(Math.Abs(heavy.Normal.Z) - 1.0) <= Tolerance.Default.EqualVector
+                )
+                {
+                    DxfEntity side = SideAt2d(heavy, at, c.Session.Tolerance);
+
+                    if (side != null)
+                    {
+                        return side;
+                    }
+
+                    continue;
+                }
+
+                if (
                     entity is DxfLine line
                     && (P2(line.EndPoint) - P2(line.StartPoint)).Length > c.Session.Tolerance.EqualPoint
                 )
@@ -169,6 +184,21 @@ namespace OpenCAD2D
                     ?? SideRun(polyline, segments - 1, -1, segments, out chosen)
                 : SideRun(polyline, vertex - 1, -1, segments, out chosen)
                     ?? SideRun(polyline, vertex, 1, segments, out chosen);
+        }
+
+        /// <summary>The side of an old-style 2D polyline nearest a point, taken through <see cref="SideAt"/>.</summary>
+        private static DxfEntity SideAt2d(DxfPolyline2d polyline, GeoPoint2 at, Tolerance tolerance)
+        {
+            try
+            {
+                var light = new DxfPolyline();
+                light.SetFromGeCurve(polyline.ToGeoPolylineArc2(tolerance));
+                return SideAt(light, at, tolerance, out _);
+            }
+            catch (Exception exception) when (exception is InvalidOperationException || exception is ArgumentException)
+            {
+                return null;
+            }
         }
 
         /// <summary>The first side that has length (a line or an arc) from a segment on, going by a step, as a line or an arc of its own; null where there is none.</summary>
