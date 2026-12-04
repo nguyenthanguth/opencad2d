@@ -516,13 +516,13 @@ namespace OpenCAD2D
                 if (preview != null)
                 {
                     var run = (DxfCurve)curve.Clone();
-                    run.Extend(atStart, to);
+                    ExtendCurve(run, atStart, to);
                     preview.Add(run);
                     return true;
                 }
 
                 return c.Apply(new[] { new CadEditRecord(CadEditRecordKind.Reshaped, handle, "Extend") }, s =>
-                    ((DxfCurve)s.Document.FindEntity(handle)).Extend(atStart, to)
+                    ExtendCurve((DxfCurve)s.Document.FindEntity(handle), atStart, to)
                 ).Succeeded;
             }
 
@@ -741,14 +741,22 @@ namespace OpenCAD2D
 
             if (!found)
             {
-                c.Write("Object does not intersect an edge.");
+                // AutoCAD 2021 (accoreconsole, Standard and Quick, EDGEMODE 0 and 1): LINE, ARC, LWPOLYLINE,
+                // 2D POLYLINE (simple, curve-fit and spline-fit) and 3D POLYLINE write "Path does not intersect
+                // with the bounding edge."; an elliptical arc (and a zero-length end segment above) writes
+                // "Object does not intersect an edge.".
+                c.Write(
+                    curve is DxfEllipse
+                        ? "Object does not intersect an edge."
+                        : "Path does not intersect with the bounding edge."
+                );
                 return false;
             }
 
             // Tried on a copy first, so that an extension the curve refuses is said and leaves the command's step whole.
             try
             {
-                ((DxfCurve)curve.Clone()).Extend(atStart, to);
+                ExtendCurve((DxfCurve)curve.Clone(), atStart, to);
             }
             catch (Exception exception)
                 when (exception is ArgumentException
@@ -756,11 +764,129 @@ namespace OpenCAD2D
                     || exception is NotSupportedException
                 )
             {
-                c.Write("Cannot extend this object: " + exception.Message);
+                c.Write("Cannot extend this object.");
                 return false;
             }
 
             return true;
+        }
+
+        /// <summary>
+        /// Extends a curve at one end to a point on its run-on shape. An open fitted old-style 2D polyline is extended as
+        /// AutoCAD 2021 extends it (checked in accoreconsole): a curve-fit polyline moves its end vertex along its end arc or
+        /// line segment and updates that segment's bulge, keeping its fit; a spline-fit polyline adds the point to its control
+        /// frame along the end frame segment and refits by the drawing's SPLINETYPE and SPLINESEGS.
+        /// </summary>
+        private static void ExtendCurve(DxfCurve curve, bool atStart, GeoPoint3 to)
+        {
+            if (!(curve is DxfPolyline2d heavy) || heavy.PolyType == DxfPoly2dType.SimplePoly)
+            {
+                curve.Extend(atStart, to);
+                return;
+            }
+
+            if (heavy.PolyType == DxfPoly2dType.FitCurvePoly)
+            {
+                List<DxfVertex2d> drawn = heavy
+                    .Where(v => v.VertexType != DxfVertex2dType.SplineControlVertex)
+                    .ToList();
+                int index = FindEndSegment(drawn, atStart);
+
+                if (index < 0)
+                {
+                    throw new InvalidOperationException("Polyline has no end segment to extend.");
+                }
+
+                DxfVertex2d startVertex = drawn[index];
+                DxfVertex2d endVertex = drawn[index + 1];
+                var segment = new DxfPolyline { Normal = heavy.Normal, Elevation = heavy.Elevation };
+                segment.AddVertexAt(
+                    0,
+                    new GeoPoint2(startVertex.Position.X, startVertex.Position.Y),
+                    startVertex.Bulge,
+                    0.0,
+                    0.0
+                );
+                segment.AddVertexAt(1, new GeoPoint2(endVertex.Position.X, endVertex.Position.Y), 0.0, 0.0, 0.0);
+                segment.Extend(atStart, to);
+
+                GeoPoint2 moved = segment.GetPoint2dAt(atStart ? 0 : 1);
+                GeoPoint3 movedPosition = new GeoPoint3(moved.X, moved.Y, heavy.Elevation);
+
+                if (atStart)
+                {
+                    for (int i = 0; i <= index; i++)
+                    {
+                        drawn[i].Position = movedPosition;
+                    }
+                }
+                else
+                {
+                    for (int i = index + 1; i < drawn.Count; i++)
+                    {
+                        drawn[i].Position = movedPosition;
+                    }
+                }
+
+                startVertex.Bulge = segment.GetBulgeAt(0);
+                return;
+            }
+
+            List<PeditPoint> frame = PeditFrame(heavy);
+
+            if (frame.Count < 2)
+            {
+                throw new InvalidOperationException("Polyline has fewer than two control vertices.");
+            }
+
+            GeoPoint3 local = heavy.Ecs.Inverse().Transform(to);
+            double width = atStart ? frame[0].Start : frame[frame.Count - 1].End;
+            var added = new PeditPoint
+            {
+                At = new GeoPoint2(local.X, local.Y),
+                Start = width,
+                End = width,
+            };
+
+            if (atStart)
+            {
+                frame.Insert(0, added);
+            }
+            else
+            {
+                frame.Add(added);
+            }
+
+            PeditWrite(heavy, frame, false, DxfPoly2dType.SimplePoly);
+            heavy.SplineFit();
+        }
+
+        private static int FindEndSegment(List<DxfVertex2d> drawn, bool atStart)
+        {
+            double eps = Tolerance.Default.EqualPoint;
+
+            if (atStart)
+            {
+                for (int i = 0; i < drawn.Count - 1; i++)
+                {
+                    if (drawn[i].Position.DistanceTo(drawn[i + 1].Position) > eps)
+                    {
+                        return i;
+                    }
+                }
+            }
+            else
+            {
+                for (int i = drawn.Count - 2; i >= 0; i--)
+                {
+                    if (drawn[i].Position.DistanceTo(drawn[i + 1].Position) > eps)
+                    {
+                        return i;
+                    }
+                }
+            }
+
+            return -1;
         }
 
         /// <summary>
@@ -777,6 +903,37 @@ namespace OpenCAD2D
             out double sweep
         )
         {
+            // A spline-fit old-style 2D polyline runs on along its end control-frame segment, as AutoCAD 2021 extends it.
+            if (
+                curve is DxfPolyline2d spline
+                && (spline.PolyType == DxfPoly2dType.QuadSplinePoly || spline.PolyType == DxfPoly2dType.CubicSplinePoly)
+            )
+            {
+                List<PeditPoint> frame = PeditFrame(spline);
+                sweep = 0.0;
+
+                if (frame.Count < 2)
+                {
+                    way = default;
+                    return null;
+                }
+
+                GeoPoint2 endAt = frame[atStart ? 0 : frame.Count - 1].At;
+                GeoPoint2 innerAt = frame[atStart ? 1 : frame.Count - 2].At;
+                GeoPoint3 endPoint = spline.Ecs.Transform(new GeoPoint3(endAt.X, endAt.Y, spline.Elevation));
+                GeoPoint3 innerPoint = spline.Ecs.Transform(new GeoPoint3(innerAt.X, innerAt.Y, spline.Elevation));
+                GeoVector3 direction = innerPoint.GetVectorTo(endPoint);
+
+                if (!(direction.Length > Slack(c)))
+                {
+                    way = default;
+                    return null;
+                }
+
+                way = direction.Normalize();
+                return new DxfRay { BasePoint = endPoint, UnitDir = way };
+            }
+
             GeoVector3 tangent = atStart
                 ? curve.GetFirstDerivative(curve.StartParam).Negate()
                 : curve.GetFirstDerivative(curve.EndParam);
