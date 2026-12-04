@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using GeometryHelper;
 using GeometryHelper.Geometry;
 
 namespace OpenCAD2D
@@ -17,6 +18,10 @@ namespace OpenCAD2D
     {
         private const string WritersNote =
             "PNGOUT, JPGOUT and BMPOUT write images, WMFOUT a metafile, PSOUT a PostScript file, WBLOCK a block, ATTEXT an attribute extract, PLOT and -EXPORT a PDF, SAVEAS a DXF.";
+
+        private const string EmptyExportArea = "Nothing to export: the plot area is empty.";
+
+        private const string InvalidWindowArea = "Invalid Window Area";
 
         internal static void AddExportTo(CadCommandRegistry registry)
         {
@@ -223,8 +228,8 @@ namespace OpenCAD2D
         /// The questions of a PDF export on the command line, -EXPORT's after its format and EXPORTPDF's with FILEDIA 0: the plot
         /// area, the detailed configuration (skipped for All layouts, as AutoCAD 2021 skips it), then the file and the writing.
         /// <paramref name="request"/> is the name the window is asked the file's dialog by. All layouts writes one PDF of a page
-        /// for each layout, in the order of the tabs, each by its own page setup; the file offered is the drawing's name,
-        /// plan-level2.pdf.
+        /// for each layout, in the order of the tabs, each by its own page setup; the file offered is the drawing's name and
+        /// the current layout's, plan-level2-Layout1.pdf.
         /// </summary>
         private static IEnumerable<CadPrompt> ExportPdf(CadCommandContext c, string request)
         {
@@ -338,15 +343,6 @@ namespace OpenCAD2D
             }
 
             string offered = PlotFileName(c.Document, space);
-
-            if (all)
-            {
-                offered = Path.Combine(
-                    Path.GetDirectoryName(offered) ?? string.Empty,
-                    Path.GetFileNameWithoutExtension(c.Document.Title) + ".pdf"
-                );
-            }
-
             var job = new CadExportJob("Save As PDF", new[] { CadExportJob.Pdf }, CadExportJob.Pdf, offered);
             string file;
 
@@ -412,9 +408,9 @@ namespace OpenCAD2D
                 {
                     settings.Area = CadPlotArea.Layout;
                 }
-                else if (HasInvalidExportWindow(settings))
+                else if (HasInvalidExportWindow(settings, c.Session.Tolerance))
                 {
-                    c.Write("Invalid Window Area");
+                    c.Write(InvalidWindowArea);
                     return null;
                 }
 
@@ -437,7 +433,7 @@ namespace OpenCAD2D
 
             if (pages.Count == 0)
             {
-                c.Write("Nothing to export: the plot area is empty.");
+                c.Write(EmptyExportArea);
                 return null;
             }
 
@@ -451,13 +447,13 @@ namespace OpenCAD2D
             return file;
         }
 
-        /// <summary>Whether the settings ask for a Window whose box is empty or has zero width or height.</summary>
-        private static bool HasInvalidExportWindow(CadPlotSettings settings) =>
+        /// <summary>Whether the settings ask for a Window whose box is empty or whose width or height is not above <paramref name="tolerance"/>.</summary>
+        private static bool HasInvalidExportWindow(CadPlotSettings settings, Tolerance tolerance) =>
             settings.Area == CadPlotArea.Window
             && (
                 settings.Window.IsEmpty
-                || !(settings.Window.Width > 0.0)
-                || !(settings.Window.Height > 0.0)
+                || !(settings.Window.Width > tolerance.EqualPoint)
+                || !(settings.Window.Height > tolerance.EqualPoint)
                 || double.IsInfinity(settings.Window.Width)
                 || double.IsInfinity(settings.Window.Height)
             );
@@ -468,9 +464,9 @@ namespace OpenCAD2D
         /// </summary>
         private static string ExportedPdf(CadCommandContext c, CadSpace space, CadPlotSettings settings, string file)
         {
-            if (!space.IsModel && HasInvalidExportWindow(settings))
+            if (HasInvalidExportWindow(settings, c.Session.Tolerance))
             {
-                c.Write("Invalid Window Area");
+                c.Write(InvalidWindowArea);
                 return null;
             }
 
@@ -484,7 +480,7 @@ namespace OpenCAD2D
 
             if (page.IsEmpty)
             {
-                c.Write("Nothing to export: the plot area is empty.");
+                c.Write(EmptyExportArea);
                 return null;
             }
 

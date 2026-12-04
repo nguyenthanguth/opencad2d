@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using GeometryHelper;
 using Xunit;
 using static OpenCAD2D.UnitTest.EditingDrawings;
 
@@ -283,6 +284,92 @@ namespace OpenCAD2D.UnitTest
             window = new Window();
             Run(Stubbed(TwoLines(), Path.Combine(_folder, "r.pdf"), null, window), "EXPORTPDF");
             Assert.True(Assert.IsType<CadPlotJob>(Assert.Single(window.Written)).Settings.PdfHyperlinks);
+        }
+
+        [Fact]
+        public void CurrentLayout_WithNoOverride_KeepsSavedPageSetupPlotArea_AndOverrideForcesLayout()
+        {
+            // With Page Setup = Current (no override), Current layout follows the layout's own saved page setup
+            // plot area (Display, valid Window, or refusing an empty Window with "Invalid Window Area"), like the
+            // measured -EXPORT Current layout with Detailed No and like All layouts; Page Setup Override forces
+            // Layout. AutoCAD's EXPORTPDF dialog cannot be run in accoreconsole, so it was not measured directly.
+            CadDocument displayDoc = ExportCommandTests.LayoutWithNonCurrentDisplayView(
+                Path.Combine(_folder, "current-display.dxf")
+            );
+            displayDoc.CurrentSpace = displayDoc.Spaces.Single(s => s.Name == "Layout2");
+            var window = new Window();
+            Run(Stubbed(displayDoc, Path.Combine(_folder, "cur-display.pdf"), null, window), "EXPORTPDF");
+
+            CadPlotJob displayJob = Assert.IsType<CadPlotJob>(Assert.Single(window.Written));
+            Assert.Equal(CadPlotArea.Display, displayJob.Settings.Area);
+            CadPlotPage page = CadPlotPage.Compute(
+                displayDoc,
+                displayJob.Space,
+                displayJob.Settings,
+                displayJob.Display
+            );
+            Assert.Equal(-1.53, page.Area.MinX, 6);
+            Assert.Equal(0.0, page.Area.MinY, 6);
+            Assert.Equal(5.53, page.Area.MaxX, 6);
+            Assert.Equal(4.0, page.Area.MaxY, 6);
+
+            // Layout saved with a valid Window keeps that Window when Override is off.
+            CadDocument winDoc = Sheets();
+            CadSpace layout = winDoc.CurrentSpace;
+            layout.Layout.PlotType = GeometryHelper.Dxf.DxfPlotType.Window;
+            layout.Layout.PlotWindowArea = new GeometryHelper.Dxf.DxfExtents2d(
+                new GeometryHelper.Geometry.GeoPoint2(10.0, 10.0),
+                new GeometryHelper.Geometry.GeoPoint2(100.0, 80.0)
+            );
+            window = new Window();
+            Run(Stubbed(winDoc, Path.Combine(_folder, "cur-win.pdf"), null, window), "EXPORTPDF");
+
+            CadPlotJob winJob = Assert.IsType<CadPlotJob>(Assert.Single(window.Written));
+            Assert.Equal(CadPlotArea.Window, winJob.Settings.Area);
+            Assert.Equal(new DisplayBox(10.0, 10.0, 100.0, 80.0), winJob.Settings.Window);
+
+            // Layout saved with an empty Window prints "Invalid Window Area" when Override is off,
+            // and plots Layout when Override is on.
+            layout.Layout.PlotWindowArea = new GeometryHelper.Dxf.DxfExtents2d(
+                new GeometryHelper.Geometry.GeoPoint2(0.0, 0.0),
+                new GeometryHelper.Geometry.GeoPoint2(0.0, 0.0)
+            );
+            window = new Window();
+            CadCommandSession emptySession = Stubbed(winDoc, Path.Combine(_folder, "cur-empty.pdf"), null, window);
+            Run(emptySession, "EXPORTPDF");
+
+            Assert.Empty(window.Written);
+            Assert.Equal("Invalid Window Area", emptySession.History.Last());
+
+            window = new Window();
+            Run(
+                Stubbed(winDoc, Path.Combine(_folder, "cur-ovr.pdf"), o => o.OverridePageSetup = true, window),
+                "EXPORTPDF"
+            );
+            CadPlotJob ovrJob = Assert.IsType<CadPlotJob>(Assert.Single(window.Written));
+            Assert.Equal(CadPlotArea.Layout, ovrJob.Settings.Area);
+        }
+
+        [Fact]
+        public void ModelWindow_WithZeroWidthOrWithinTolerance_PrintsInvalidWindowArea()
+        {
+            var window = new Window();
+            CadCommandSession session = Stubbed(
+                TwoLines(),
+                Path.Combine(_folder, "model-zerow.pdf"),
+                o => o.Export = CadExportPdfOptions.Window,
+                window
+            );
+            Run(session, "EXPORTPDF", "20,20", "20,60");
+            Assert.False(session.IsRunning);
+            Assert.Empty(window.Written);
+            Assert.Equal("Invalid Window Area", session.History.Last());
+
+            session.Tolerance = new Tolerance(1e-3, 1e-3);
+            Run(session, "EXPORTPDF", "20,20", "20.0005,60");
+            Assert.False(session.IsRunning);
+            Assert.Empty(window.Written);
+            Assert.Equal("Invalid Window Area", session.History.Last());
         }
     }
 }

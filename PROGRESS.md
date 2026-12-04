@@ -79,6 +79,12 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
   - Wave 3 MERGED fix3/int (r4a autosave of untitled drawings + recovery at start; l1 ARRAYEDIT Key point/Expression,
     DIMREASSOCIATE objects, TEXT, PURGE Regapps; F3INT green: unit 17522, wpf 4257, python 1783 x2). Reviewed MERGE,
     for the next integration: hatch0, l2, dim12 (GH fix3/dim12), arrassoc. Rounds 2 running: u12ad, u12b; spd09 in review.
+  - Wave 3 MERGED fix3/int7: misc10 (EXTEND of a RAY; closed polyline/XLINE/CIRCLE refusals in AutoCAD's words; a RAY
+    miss says `Object does not intersect an edge.`), misc11 (PUBLISH plots a Display layout by its saved view, -EXPORT
+    All layouts default `<drawing-Layout.pdf>`, `Invalid Window Area` on Model), misc12 (dimension text prompts default
+    to the measurement; DIM two origins measures at the cursor), misc13 (DIMLINEAR Rotated tests). F3INT7 green: unit
+    17977 (3 timing tests green alone), wpf 4385, mcp 692, remote 400, python 1789 x2; misc13 after: ~Dim 1363.
+    Running: ghload (round 2, GeometryHelper ACAD_PDFDEFINITIONS), misc14 (UCSICON bookkeeping).
   - Wave 3 MERGED fix3/int6: bedas (autosave skips a drawing in the Block Editor), psw (empty Window
     page setups), vpl2 (VPLAYER layout options Color/Ltype/LWeight/TRansparency/reMoveoverrides), arr2 (ARRAYEDIT/
     ARRAYPATH count limits, FillPath by Expression), dimp (DIM/DIMALIGNED prompts, -EXPORT windows and All layouts),
@@ -86,7 +92,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     Reference AUNITS, EXTEND fitted polylines, UNGROUP All), misc8 (Recent Input drops refused answers), misc9 (-TEXT),
     gh74 (UCSICON saved per space and viewport), ghdim (dimension 53/51 under transforms), Lib GeometryHelper afde7435.
     F3INT6B green: unit 17961, wpf 4383 (StylePreview timing 72.8 ms under load, green alone), mcp 692, plugins 149,
-    remote 400, python 1789 x2. Next fix3/int7: misc10 (MERGE); misc11, misc12 in round 2.
+    remote 400, python 1789 x2.
   - Wave 3 MERGED fix3/int5: img0 (IMAGEDEF 11/21/281 written as AutoCAD), prm2 (DCDISPLAY Showall at Show/Hide,
     VPLAYER Vpvisdflt prompt), alias (a removed settings alias gives back the one it replaced), expl (EXPLODE/BURST of a
     mirrored INSERT holding dimensions; MIRROR of an oblique dimension), fill0 (tests), l4x (DCLINEAR rule, DIMLINEAR
@@ -103,7 +109,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     F3INT2B green: wpf 4266, mcp 691, python 1783 x2). Leftover: CadDrawingDiff.BoxBefore/BoxAfter and CadFlatten.BoxOf
     docs still say null for one that draws nothing: check what they give for a hatch that draws nothing.
   - Wave 3 leftovers (l1 review 2): ARRAYPOLAR elevation prompt shows `[Expresson]` like ARRAYRECT but AutoCAD was not
-    measured there; DIMLINEAR `R 90` on two level points refuses ("The dimension measures nothing.") while AutoCAD
+    measured there; DIMLINEAR `R 90` on two level points (DONE in fix3/misc12, pinned by misc13) refused while AutoCAD
     makes a 10-long dimension at 180 degrees. hatch0 review 2: a SOLID hatch at FILLMODE 0 draws nothing in AutoCAD
     (SOLID_103_FILL0), main draws its outline; zero spacing with an offset along the lines not measured.
   - Wave 3 leftovers (dim12 review 2): EXPLODE of a mirrored INSERT (scale -1,1,1) holding dimensions skips the redraw
@@ -193,6 +199,14 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     layouts uses the window's kept view first (AutoCAD plots the live view for both); AutoCAD's `Invalid window
     specification.` for a degenerate window after an earlier valid one (it plots the earlier window) and its blank page
     for an empty Model by Extents are not matched.
+  - misc12 review 2 (MERGE): DIMARC placed exactly on the arc's centre (CEN) no longer flips to the complement (old
+    code flipped a 45-135 arc, not a 0-90 one, from Atan2(0,0)); AutoCAD unprobed for that degenerate pick.
+  - misc11 review 2 (MERGE): AutoCAD's limit for a plot window's width lies between 1e-7 and 5e-4 (it plots 0.0005);
+    ours refuses under EqualPoint (0.001 by default), on layouts too; EXPORTPDF dialog with two coinciding picks on
+    Model now says Invalid Window Area (AutoCAD's dialog unmeasured).
+  - misc13 review: AutoCAD's DIM on two diagonal origins may not follow DIMLINEAR's placement rule (Gemini probe: DIM
+    0,0 100,50 at (200,60) gives 50 at 90 degrees, ours 100 at 0; 0,0 -10,10 gives an aligned one); headless DIM ignored
+    the location in the reviewer's run: needs a GUI probe.
   - ARRAYPATH along an ellipse or spline makes separate objects even at ARRAYASSOCIATIVITY 1 (an associative path array
     takes a line, arc, circle or polyline only): full support later.
   - Investigations 2026-12-04 (PS-001 as installed 2.4.1): dimensions in block zw$DF47 drawn off place (right after

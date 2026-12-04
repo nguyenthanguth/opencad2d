@@ -628,7 +628,18 @@ and a 3D polyline are erased and drawn again, as AutoCAD 2021 makes new objects 
 LENGTHEN lengthens an old-style or a 3D polyline too, in place with the handle kept (a 3D one along its own direction: the end
 of (0, 0, 0), (10, 0, 0), (10, 10, 5) given Delta 3 goes to (10, 12.6833, 6.3416)). EXTEND runs an open old-style 2D polyline or
 a 3D polyline on as well, as AutoCAD 2021 does (checked in its console): the end of (0, 0), (10, 0), (10, 10) picked at (10, 9)
-goes to (10, 30) on a line at y 30, the handle kept; a curve-fit old-style 2D polyline moves its end vertex and updates its end bulge along the end arc or line segment, keeping its fit, and a spline-fit old-style 2D polyline adds the intersection along the end control-frame segment and refits by the drawing's `SPLINETYPE` and `SPLINESEGS` (refusals write `Cannot extend this object.` without library exception wording; when the run-on path misses every bounding edge, `LINE`, `ARC`, `LWPOLYLINE`, old-style 2D polylines and 3D polylines write `Path does not intersect with the bounding edge.`, while elliptical arcs and zero-length end segments write `Object does not intersect an edge.`).
+goes to (10, 30) on a line at y 30, the handle kept; a curve-fit old-style 2D polyline moves its end vertex and updates its
+end bulge along the end arc or line segment, keeping its fit, and a spline-fit old-style 2D polyline adds the intersection
+along the end control-frame segment and refits by the drawing's `SPLINETYPE` and `SPLINESEGS`. When the run-on path misses
+every bounding edge, `LINE`, `ARC`, `LWPOLYLINE`, old-style 2D polylines and 3D polylines write `Path does not intersect with
+the bounding edge.`, while elliptical arcs, rays and zero-length end segments write `Object does not intersect an edge.`. EXTEND
+also runs a ray's start end back to the nearest boundary behind its base point (a ray from (0, 0) along (1, 0) picked at
+(5, 0) or (100, 0) moves to (-10, 0) on a line at x = -10, then (-20, 0) on x = -20, keeping its handle, or says `Object does
+not intersect an edge.` when no boundary lies behind its start). For objects that cannot be extended, EXTEND uses AutoCAD
+2021's wording per kind, without the library's exception words: `Cannot EXTEND this object.` in capitals for a circle, a
+construction line, a closed lightweight polyline, a closed ellipse or a closed spline, and `Cannot extend a closed polyline.`
+for a closed old-style 2D polyline or a closed 3D polyline. An open spline, which AutoCAD 2021 extends, is not extended yet
+and is refused with `Cannot EXTEND this object.`.
 LENGTHEN Percent and Total say `Value must be positive and nonzero.` for 0 or less and ask the value again, as AutoCAD 2021
 does, not the first question. LENGTHEN Total Angle requires an angle strictly between 0 and 360 degrees: 0 or less, 360 or more,
 and a positive turn when ANGDIR is 1 say `Value must be greater than 0 and less than 360.` and ask `Specify total angle` again.
@@ -1399,16 +1410,25 @@ origins and `<select object>`), as AutoCAD 2021: `<select object>` (Enter at the
 segment of a light polyline (straight or arc, tied directly to the picked segment's ends), a circle (measuring its
 diameter along the chosen horizontal, vertical or rotated direction for DIMLINEAR, or through the pick point for
 DIMALIGNED, tied as Quadrant at each end's angle) or an arc (its chord ends), refusing any other object with
-`Object selected is not a line, arc or circle.` and asking `Select object to dimension:` again. Mtext and Text ask for
-the words, Angle turns them (`Specify angle of dimension text:`), and Rotated sets the line's angle (`Specify angle of
-dimension line <0>:`): 0,0 to 100,0 rotated 30 at (50, 40) measures 86.6025. Both unfixed DIMLINEAR (base angle 0) and
+`Object selected is not a line, arc or circle.` and asking `Select object to dimension:` again. Mtext and Text ask
+`Enter dimension text <measured>:` (in DIMLINEAR, DIMALIGNED, DIMRADIUS, DIMDIAMETER, DIMANGULAR, DIMARC, DIMORDINATE,
+DIMJOGGED and DIM, with Enter restoring the associative measurement): lengths follow the current dimension style's
+DIMLFAC (negative factors applying only in paper space), DIMLUNIT (6 as decimal), DIMDEC and DIMZIN (`<100.0000>` for a
+100-long DIMLINEAR at DIMLUNIT 2 DIMDEC 4, `<250>` at DIMLFAC 2.5 DIMDEC 2 DIMZIN 8, `<8'-4.00">` at
+DIMLUNIT 3 DIMDEC 2), and angles follow DIMAUNIT, DIMADEC (DIMDEC at -1) and DIMZIN (`<45>` at DIMAUNIT 0
+DIMADEC 0, `<45d30'>` at DIMAUNIT 1 DIMADEC 2, `<50.00g>` at DIMAUNIT 2 DIMADEC 2, `<0.785r>` at DIMAUNIT 3
+DIMADEC 3), omitting DIMPOST, DIMDSEP, DIMRND, DIMALT and prefix/degree symbols as AutoCAD 2021 does
+(DIMEDIT New keeps `<<>>` before objects are selected, and QDIM has no Text option). Angle turns the words
+(`Specify angle of dimension text:`), and Rotated sets the line's angle (`Specify angle of dimension line <0>:`):
+0,0 to 100,0 rotated 30 at (50, 40) measures 86.6025. Both unfixed DIMLINEAR (base angle 0) and
 Rotated (base angle R) pick between R and R + 90 degrees (mod 360) in the UCS frame turned by R: the line flips to
 R + 90 when the location lies outside (or on the edge of) the origins' span along R and strictly inside their span
 across R, or when the projection along R is at most 1e-6, and otherwise keeps R (0,0 to 100,0 with R 60 gives 86.6025
 at 150 degrees at (50, 30) and 50 at 60 degrees at (50, 5); 0,0 to 10,0 with R 89 at (5, 5) gives 9.9985 at 179
 degrees; 0,0 to 10,0.0001 with R 90 gives 10 at 180 degrees at (5, 5) and 0.0001 at 90 degrees at (20, 5); 0,0 to 10,0
-with R 90 gives 10 at 180 degrees anywhere; 0,0 to 0,10 with R 0 gives 10 at 90 degrees; unfixed 0,0 to 100,50 gives
-100 at 0 degrees in the corners such as (200, 60) and 50 at 90 degrees beside the span at (150, 25)). QDIM uses the same
+with R 90 gives 10 at 180 degrees anywhere (and 10 at 0 degrees with R 270); 0,0 to 0,10 with R 0 gives 10 at 90
+degrees; 0,0 to -10,10 with R 45 gives 14.1421 at 135 degrees; unfixed 0,0 to 100,50 gives 100 at 0 degrees in the
+corners such as (200, 60) and 50 at 90 degrees beside the span at (150, 25)). QDIM uses the same
 rule with base angle 0 except that it stays level on the X-span edge (flips only strictly outside the X span and
 strictly inside the Y span: (0, 0) to (100, 50) at (100, 25) gives 100 at 0 degrees) and stores upright dimensions at 270
 degrees in the UCS (normalised to [0, 360) in world space, e.g. 300 degrees in a UCS turned 30 degrees) with the same

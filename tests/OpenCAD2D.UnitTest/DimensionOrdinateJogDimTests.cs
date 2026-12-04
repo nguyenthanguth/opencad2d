@@ -542,6 +542,45 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(20.0, made.TextRotation * 180.0 / Math.PI, 9);
         }
 
+        [Theory]
+        [InlineData(0.0, 0.0, 10.0, 0.0, 5.0, 5.0, 0.0, 10.0, 10.0, 5.0)]
+        [InlineData(0.0, 0.0, 10.0, 0.0, 20.0, 0.0, 0.0, 10.0, 10.0, 0.0)]
+        [InlineData(0.0, 0.0, 10.0, 0.0, 20.0, 5.0, 0.0, 10.0, 10.0, 5.0)]
+        [InlineData(0.0, 0.0, 0.0, 10.0, 5.0, 5.0, 90.0, 10.0, 5.0, 10.0)]
+        [InlineData(0.0, 0.0, 0.0, 10.0, 5.0, 20.0, 90.0, 10.0, 5.0, 10.0)]
+        public void Dim_TwoOriginLinearBranch_OnLevelAndVerticalPoints_KeepsNonZeroAxisAndOffersMeasuredText_AsAutoCad(
+            double x1,
+            double y1,
+            double x2,
+            double y2,
+            double locX,
+            double locY,
+            double expectedDegrees,
+            double expectedMeasurement,
+            double expectedDimX,
+            double expectedDimY
+        )
+        {
+            // AutoCAD 2021 (accoreconsole): DIM on two level or vertical origins silently ignores R, offers <10.0000>
+            // at Text, and places a 10.0000 dimension along the non-zero axis (0 deg for level, 90 deg for vertical).
+            CadDocument document = Blank();
+            StandardCurrent(document.Database);
+            CadCommandSession session = Session(document);
+
+            Run(session, "DIM", P(x1, y1), P(x2, y2), "R", "T");
+            Assert.Equal("Enter dimension text <10.0000>:", session.PromptText);
+            Run(session, Enter, P(locX, locY), Enter);
+
+            Assert.DoesNotContain(session.History, line => line.Contains("measures nothing"));
+            Assert.Contains("Non-associative dimension created.", session.History);
+            DxfRotatedDimension made = Assert.Single(All<DxfRotatedDimension>(document.ModelSpace));
+            Assert.Equal(expectedDegrees, made.Rotation * 180.0 / Math.PI, 6);
+            Assert.Equal(expectedMeasurement, made.Measurement, 6);
+            Assert.Equal(expectedDimX, made.DimLinePoint.X, 6);
+            Assert.Equal(expectedDimY, made.DimLinePoint.Y, 6);
+            Assert.Equal("10.0000", made.DimBlock.OfType<DxfMText>().Single().Contents);
+        }
+
         [Fact]
         public void Dim_TwoOriginLinearBranch_UndoStepsBackThroughOriginsAndEnterExitsDim_AsAutoCad()
         {

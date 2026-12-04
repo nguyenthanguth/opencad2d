@@ -338,7 +338,7 @@ namespace OpenCAD2D.UnitTest
         {
             CadCommandSession session = Metric(s => { });
             Run(session, "DLI", P(0, 0), P(100, 0), "M");
-            Assert.Equal("Enter dimension text <<>>:", session.PromptText);
+            Assert.Equal("Enter dimension text <100>:", session.PromptText);
             Run(session, "AB <>", P(50, -30));
             Assert.Equal("AB <>", Made(session).DimensionText);
 
@@ -354,6 +354,7 @@ namespace OpenCAD2D.UnitTest
         [InlineData(0.0, 0.0, 10.0, 0.0, "90", 15.0, 5.0, 180.0, 10.0, 10.0, 5.0)]
         [InlineData(0.0, 0.0, 10.0, 0.0, "90", -5.0, 5.0, 180.0, 10.0, 10.0, 5.0)]
         [InlineData(0.0, 0.0, 10.0, 0.0, "90", 5.0, 0.0, 180.0, 10.0, 10.0, 0.0)]
+        [InlineData(0.0, 0.0, 10.0, 0.0, "450", 5.0, 5.0, 180.0, 10.0, 10.0, 5.0)]
         [InlineData(10.0, 0.0, 0.0, 0.0, "90", 5.0, 5.0, 180.0, 10.0, 0.0, 5.0)]
         [InlineData(0.0, 0.0, 10.0, 0.0, "270", 5.0, 5.0, 0.0, 10.0, 10.0, 5.0)]
         [InlineData(0.0, 0.0, 10.0, 0.0, "270", 5.0, -5.0, 0.0, 10.0, 10.0, -5.0)]
@@ -364,6 +365,10 @@ namespace OpenCAD2D.UnitTest
         [InlineData(0.0, 0.0, 0.0, 10.0, "0", 5.0, 15.0, 90.0, 10.0, 5.0, 10.0)]
         [InlineData(0.0, 0.0, 0.0, 10.0, "180", 5.0, 5.0, 270.0, 10.0, 5.0, 10.0)]
         [InlineData(0.0, 0.0, -10.0, 10.0, "45", 5.0, 5.0, 135.0, 14.142135623730951, -5.0, 15.0)]
+        [InlineData(0.0, 0.0, 10.0, -10.0, "45", 5.0, 5.0, 135.0, 14.142135623730951, 15.0, -5.0)]
+        [InlineData(0.0, 0.0, -10.0, 10.0, "45", -5.0, 5.0, 135.0, 14.142135623730951, -10.0, 10.0)]
+        [InlineData(0.0, 0.0, -10.0, 10.0, "45", -15.0, 15.0, 135.0, 14.142135623730951, -10.0, 10.0)]
+        [InlineData(0.0, 0.0, -10.0, 10.0, "225", 5.0, 5.0, 315.0, 14.142135623730951, -5.0, 15.0)]
         [InlineData(
             0.0,
             0.0,
@@ -401,6 +406,7 @@ namespace OpenCAD2D.UnitTest
             var dimension = (DxfRotatedDimension)Made(session);
             Assert.Equal(expectedDegrees, dimension.Rotation * 180.0 / Math.PI, 6);
             Assert.Equal(expectedMeasurement, dimension.Measurement, 6);
+            Assert.Equal(string.Empty, dimension.DimensionText);
             Near(new GeoPoint3(x1, y1, 0.0), dimension.XLine1Point);
             Near(new GeoPoint3(x2, y2, 0.0), dimension.XLine2Point);
             Near(new GeoPoint3(expectedDimX, expectedDimY, 0.0), dimension.DimLinePoint);
@@ -414,7 +420,29 @@ namespace OpenCAD2D.UnitTest
                 double.Parse(Group(session.Document, dimension.Handle, 42), CultureInfo.InvariantCulture),
                 6
             );
-            Assert.StartsWith("Dimension text = ", session.History.Last(), StringComparison.Ordinal);
+            string expectedText = Math.Round(expectedMeasurement).ToString(CultureInfo.InvariantCulture);
+            Assert.Equal(expectedText, Words(dimension).Contents);
+            Assert.Equal("Dimension text = " + expectedText, session.History.Last());
+            AssertReopens(session.Document);
+        }
+
+        [Fact]
+        public void DimLinear_SelectLevelLineWithRotated90_TurnsTo180AndMeasuresFullLength_AsAutoCad()
+        {
+            // AutoCAD 2021 (accoreconsole): DIMLINEAR <select object> on LINE (0,0)-(10,0) with R 90 at (5,5)
+            // creates g50=180, g42=10, g10=(10,5,0), mtxt=10.0000 and prints "Dimension text = 10.0000".
+            CadCommandSession session = Metric(s => { });
+            Run(session, "L", P(0, 0), P(10, 0), Enter);
+            string line = All<DxfLine>(session.Document.ModelSpace).Single().Handle;
+            Run(session, "DLI", Enter, new[] { line }, "R", "90", P(5, 5));
+
+            Assert.DoesNotContain(session.History, h => h.Contains("measures nothing"));
+            var dimension = (DxfRotatedDimension)Made(session);
+            Assert.Equal(180.0, dimension.Rotation * 180.0 / Math.PI, 6);
+            Assert.Equal(10.0, dimension.Measurement, 6);
+            Near(new GeoPoint3(10.0, 5.0, 0.0), dimension.DimLinePoint);
+            Assert.Equal("10", Words(dimension).Contents);
+            Assert.Equal("Dimension text = 10", session.History.Last());
             AssertReopens(session.Document);
         }
 

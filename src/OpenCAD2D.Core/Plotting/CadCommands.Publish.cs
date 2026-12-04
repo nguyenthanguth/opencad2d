@@ -17,6 +17,8 @@ namespace OpenCAD2D
     /// </summary>
     internal static partial class CadCommands
     {
+        internal const string NoPlottableSheets = "There were no plottable sheets in the current operation.";
+
         internal static void AddPublishTo(CadCommandRegistry registry)
         {
             registry.Add(new CadCommand("PUBLISH", PublishDialog));
@@ -108,7 +110,7 @@ namespace OpenCAD2D
 
             if (!list.Sheets.Any(s => s.IsLoaded))
             {
-                c.Write("There were no plottable sheets in the current operation.");
+                c.Write(NoPlottableSheets);
                 yield break;
             }
 
