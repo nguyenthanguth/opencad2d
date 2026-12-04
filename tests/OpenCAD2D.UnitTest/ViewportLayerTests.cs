@@ -233,6 +233,40 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void Vplayer_Vpvisdflt_AsksSpecifyLayersByObjectSelection_OnModelAndLayout()
+        {
+            CadDocument document = TwoViewports(out CadCommandSession session, out _, out _);
+
+            // Layout tab: Vpvisdflt, Freeze and Reset all ask AutoCAD 2021's "<specify layers by object selection>".
+            Run(session, "VPLAYER", "V");
+            Assert.Equal(
+                "Enter layer name(s) to change viewport visibility or <specify layers by object selection>:",
+                session.PromptText
+            );
+            Run(session, "DIM", "F", "F");
+            Assert.Equal("Enter layer name(s) to freeze or <specify layers by object selection>:", session.PromptText);
+            Run(session, "DIM", "A", "R");
+            Assert.Equal("Enter layer name(s) to reset or <specify layers by object selection>:", session.PromptText);
+            Run(session, "DIM", "A", Enter);
+            Assert.False(session.IsRunning);
+            Assert.True(Dim(document).ViewportVisibilityDefault);
+
+            // Model tab: Vpvisdflt asks the same prompt, and Enter selects objects to take their layers.
+            document.CurrentSpace = document.ModelSpace;
+            string line = All<DxfLine>(document.ModelSpace).Single().Handle;
+            Run(session, "VPLAYER", "Vpvisdflt");
+            Assert.Equal(
+                "Enter layer name(s) to change viewport visibility or <specify layers by object selection>:",
+                session.PromptText
+            );
+            Run(session, Enter);
+            Assert.Equal("Select objects:", session.PromptText);
+            Run(session, new[] { line }, Enter, "T", Enter);
+            Assert.False(session.IsRunning);
+            Assert.False(Dim(document).ViewportVisibilityDefault);
+        }
+
+        [Fact]
         public void Layvpi_FreezesThePickedLayerInEveryViewportButTheOneWorkedThrough()
         {
             CadDocument document = TwoViewports(out CadCommandSession session, out string first, out string second);

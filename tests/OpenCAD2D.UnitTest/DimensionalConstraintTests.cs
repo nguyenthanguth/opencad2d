@@ -597,6 +597,85 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void DcDisplay_AtOptionPrompt_AcceptsShowallAndHideall_ForAllDynamicConstraintsOfDrawing()
+        {
+            CadDocument document = LineOfTen(out CadCommandSession session);
+            string line1 = LineAt(document, 0).Handle;
+            string dim1 = SetOf(document).Dimensional[0].DimensionHandle;
+
+            // A second dynamic constraint in model space (left unselected) and an annotational constraint.
+            Run(session, "LINE", P(0, 10), P(10, 10), Enter);
+            Run(session, "DCHORIZONTAL", P(0, 10), P(10, 10), P(5, 14), Enter);
+            string line2 = LineAt(document, 1).Handle;
+            string dim2 = SetOf(document).Dimensional[1].DimensionHandle;
+
+            Run(session, "LINE", P(0, 20), P(10, 20), Enter, "CCONSTRAINTFORM", "1");
+            Run(session, "DCHORIZONTAL", P(0, 20), P(10, 20), P(5, 24), Enter, "CCONSTRAINTFORM", "0");
+            string annotational = SetOf(document).Dimensional[2].DimensionHandle;
+
+            // A dynamic constraint on Layout1 as well: AutoCAD 2021 toggles all dynamic constraints of the drawing.
+            CadSpace layout = document.Spaces[1];
+            document.CurrentSpace = layout;
+            Run(session, "LINE", P(0, 0), P(10, 0), Enter);
+            Run(session, "DCHORIZONTAL", P(0, 0), P(10, 0), P(5, 3), Enter);
+            string layoutDim = CadConstraints.Open(document, layout).Set.Dimensional[0].DimensionHandle;
+            document.CurrentSpace = document.ModelSpace;
+
+            Assert.True(document.FindEntity(dim1).Visible);
+            Assert.True(document.FindEntity(dim2).Visible);
+            Assert.True(document.FindEntity(annotational).Visible);
+            Assert.True(document.FindEntity(layoutDim).Visible);
+
+            // Selecting only line1 and answering Hideall at [Show/Hide]<Show>: ends the command and hides every dynamic constraint.
+            Run(session, "DCDISPLAY", new[] { line1 }, Enter, "Hideall");
+            Assert.False(session.IsRunning);
+            Assert.False(document.FindEntity(dim1).Visible);
+            Assert.False(document.FindEntity(dim2).Visible);
+            Assert.False(document.FindEntity(layoutDim).Visible);
+            Assert.True(document.FindEntity(annotational).Visible);
+
+            // One undo step restores every space.
+            Assert.True(document.Undo());
+            Assert.True(document.FindEntity(dim1).Visible);
+            Assert.True(document.FindEntity(dim2).Visible);
+            Assert.True(document.FindEntity(layoutDim).Visible);
+
+            // Hide only line1, then select only line2 and answer Showall: shows line1 as well.
+            Run(session, "DCDISPLAY", new[] { line1 }, Enter, "Hide");
+            Assert.False(document.FindEntity(dim1).Visible);
+            Assert.True(document.FindEntity(dim2).Visible);
+
+            Run(session, "DCDISPLAY", new[] { line2 }, Enter, "Showall");
+            Assert.False(session.IsRunning);
+            Assert.True(document.FindEntity(dim1).Visible);
+            Assert.True(document.FindEntity(dim2).Visible);
+            Assert.True(document.FindEntity(layoutDim).Visible);
+
+            // Underscored forms and unambiguous prefixes work at the option prompt too.
+            Run(session, "DCDISPLAY", new[] { line1 }, Enter, "_Hideall");
+            Assert.False(session.IsRunning);
+            Assert.False(document.FindEntity(dim1).Visible);
+            Assert.False(document.FindEntity(dim2).Visible);
+            Assert.False(document.FindEntity(layoutDim).Visible);
+
+            Run(session, "DCDISPLAY", new[] { line1 }, Enter, "_Showall");
+            Assert.False(session.IsRunning);
+            Assert.True(document.FindEntity(dim1).Visible);
+            Assert.True(document.FindEntity(dim2).Visible);
+            Assert.True(document.FindEntity(layoutDim).Visible);
+
+            Run(session, "DCDISPLAY", new[] { line1 }, Enter, "Hidea");
+            Assert.False(session.IsRunning);
+            Assert.False(document.FindEntity(dim1).Visible);
+            Assert.False(document.FindEntity(dim2).Visible);
+
+            Run(session, "DCDISPLAY", new[] { line1 }, Enter, "Showa");
+            Assert.False(session.IsRunning);
+            Assert.True(document.FindEntity(dim1).Visible);
+            Assert.True(document.FindEntity(dim2).Visible);
+        }
+
+        [Fact]
         public void AnIconOfABar_CanBeDeleted_AsOneUndoStep()
         {
             CadDocument document = Blank();
