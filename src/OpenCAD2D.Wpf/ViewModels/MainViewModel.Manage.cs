@@ -30,6 +30,22 @@ namespace OpenCAD2D.Wpf
                     Raise(nameof(CanLoadApplication));
                     (FindNonPurgeableCommand as DelegateCommand)?.RaiseCanExecuteChanged();
                 }
+
+                if (
+                    e.PropertyName == nameof(MainViewModel.HasDocument)
+                    || e.PropertyName == nameof(MainViewModel.Plugins)
+                )
+                {
+                    Raise(nameof(CanLoadPlugin));
+                }
+
+                if (
+                    e.PropertyName == nameof(MainViewModel.HasDocument)
+                    || e.PropertyName == nameof(MainViewModel.UsesPython)
+                )
+                {
+                    Raise(nameof(CanLoadPython));
+                }
             };
         }
 
@@ -38,6 +54,12 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets whether Load Manager can be pressed: a drawing is open and the window can show Load/Unload Applications.</summary>
         public bool CanLoadApplication => Model.HasDocument && Model.ShowAppLoad != null;
+
+        /// <summary>Gets whether Load Plugin can be pressed: a drawing is open and command plugins are attached.</summary>
+        public bool CanLoadPlugin => Model.HasDocument && Model.Plugins != null;
+
+        /// <summary>Gets whether Load Python can be pressed: a drawing is open and Python is in use.</summary>
+        public bool CanLoadPython => Model.HasDocument && Model.UsesPython;
 
         /// <summary>Gets the command of Find Non-Purgeable Items: PURGE started, its window opening on the named items in use and why each cannot be purged.</summary>
         public ICommand FindNonPurgeableCommand { get; }

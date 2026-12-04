@@ -187,7 +187,7 @@ namespace OpenCAD2D.Wpf
     /// (the DRAWINGS list and Properties shown or hidden) and the drafting toggles GRID, SNAP, ORTHO, POLAR and OSNAP, the
     /// very toggles of the status bar.
     /// </summary>
-    public sealed class ViewRibbonViewModel
+    public sealed class ViewRibbonViewModel : ObservableObject
     {
         private readonly MainViewModel _model;
 
@@ -195,14 +195,37 @@ namespace OpenCAD2D.Wpf
         {
             _model = model;
             RunCommand = new DelegateCommand(p => model.RunCommandLine(p as string));
-            ModelSpaceCommand = new DelegateCommand(_ => model.SelectSpace(model.Document?.ModelSpace));
-            LayoutCommand = new DelegateCommand(_ =>
-                model.SelectSpace(model.Document?.Spaces.FirstOrDefault(s => !s.IsModel))
+            var modelSpace = new DelegateCommand(
+                _ => model.SelectSpace(model.Document?.ModelSpace),
+                _ => model.CanAddLayout
             );
+            var layout = new DelegateCommand(
+                _ => model.SelectSpace(model.Document?.Spaces.FirstOrDefault(s => !s.IsModel)),
+                _ => model.CanAddLayout
+            );
+            ModelSpaceCommand = modelSpace;
+            LayoutCommand = layout;
+            model.PropertyChanged += (s, e) =>
+            {
+                if (
+                    e.PropertyName == nameof(MainViewModel.HasDocument)
+                    || e.PropertyName == nameof(MainViewModel.IsModelSpace)
+                    || e.PropertyName == nameof(MainViewModel.IsBlockEditing)
+                    || e.PropertyName == nameof(MainViewModel.CanAddLayout)
+                )
+                {
+                    Raise(nameof(CanUseModelViewports));
+                    modelSpace.RaiseCanExecuteChanged();
+                    layout.RaiseCanExecuteChanged();
+                }
+            };
         }
 
         /// <summary>Gets the window's view model.</summary>
         public MainViewModel Model => _model;
+
+        /// <summary>Gets whether the Model Viewports controls can be used: in model space, outside the Block Editor.</summary>
+        public bool CanUseModelViewports => _model.CanUseModelViewports;
 
         /// <summary>Gets the command that runs a line of the command line, given it, as "ZOOM 2X": ZOOM and PAN run transparently while another command waits, and other commands (as REGEN) end any running.</summary>
         public ICommand RunCommand { get; }

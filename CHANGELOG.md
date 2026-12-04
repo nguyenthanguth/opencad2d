@@ -4,6 +4,16 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Annotate › Dimensions › Text Angle now runs `DIMTEDIT \ A` (asking for the dimension first and then the text angle, with tooltip `Text Angle (DIMTEDIT, Angle)`), matching AutoCAD 2021, instead of `DIMEDIT R`.
+
+- **FIXED.** View › Model Viewports (`Viewport Configuration`, its split arrow, `Named`, `Join`, `Restore`) and View › Views (`Model` and `Layout`, together with `ViewRibbonViewModel.ModelSpaceCommand` and `LayoutCommand`) are now disabled inside the Block Editor (and with no drawing open), and View › Drafting toggles (`Grid`, `Snap`, `Ortho`, `Polar`, `Osnap`) are now disabled with no drawing open.
+
+- **FIXED.** Annotate and View ribbon input boxes (`StyleBoxCombo`, `PropertyCombo`, `NamedViewBox`, and `RibbonBox` for Find Text and Text Height) now set `ToolTipService.ShowOnDisabled="True"` so their tooltips still show when disabled.
+
+- **FIXED.** Parametric › Manage › Parameters Manager is now a large toggle button (`BigToggle`) lit while the Parameters Manager palette is open (`MainViewModel.IsParametersShown`), matching Tool Palettes and Quick Calculator.
+
+- **FIXED.** Manage › Applications › Load Plugin and Load Python are now enabled only when a drawing is open and plugins (`ManageRibbonViewModel.CanLoadPlugin`) or Python (`ManageRibbonViewModel.CanLoadPython`) are attached.
+
 - **CHANGED.** Arrays created by `ARRAYRECT`, `ARRAYPOLAR`, `ARRAYPATH` and `ARRAY` now follow `ARRAYASSOCIATIVITY` (1 by default, making associative arrays by default in drawings of R2010 or later as in AutoCAD 2021, or separate objects when set to 0). `ARRAYASSOCIATIVITY` is kept in Global settings (`GlobalSettings.ArrayAssociativity`, `support.arrayAssociativity` in `settings.json`), shared across open drawings and persisted between sessions like AutoCAD's user profile. The header line (`Type = ...  Associative = Yes/No`) and the `ASsociative` prompt default reflect the current setting, answering `ASsociative` `Yes` or `No` updates `ARRAYASSOCIATIVITY` immediately, counts that would exceed 100 000 total items are refused at the count prompt by re-asking as in AutoCAD 2021 (for both associative and non-associative arrays), associative path arrays still require a line, arc, circle or polyline path (ellipse and spline paths fall back to separate objects with a message), and the classic `-ARRAY` command remains unaffected and always creates separate objects.
 
 - **FIXED.** Typing a space in the title bar search box, the application menu search box, or the Publish dialog's **Output folder** and **File name** boxes no longer drops the space on every keystroke (`draw circle` now stays `draw circle` and finds `CIRCLE`, and paths or names such as `D:\My Drawings` and `Floor Plan` keep their spaces); leading and trailing spaces are trimmed where the text is used, and the Publish dialog's **File name** tooltip (`FileNameHint`) now updates live when either **Output folder** or **File name** changes.

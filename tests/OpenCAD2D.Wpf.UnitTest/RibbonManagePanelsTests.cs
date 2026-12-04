@@ -136,7 +136,12 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Assert.Equal(Pitch, Top(controls[4], applications.Body) - Top(controls[3], applications.Body), 0.5);
                     Assert.All(controls, c => Assert.True(HasText(c), NameOf(c) + " shows no label."));
                     Assert.All(controls.OfType<ButtonBase>(), b => Assert.Same(model.StartCommandCommand, b.Command));
-                    Assert.All(controls, c => Assert.True(c.IsEnabled, NameOf(c) + " is not enabled."));
+                    // Load Plugin and Load Python stay greyed until plugins / Python are attached (U34-12).
+                    Assert.False(controls[3].IsEnabled);
+                    Assert.False(controls[4].IsEnabled);
+                    Assert.All(controls.Where((c, i) => i != 3 && i != 4), c =>
+                        Assert.True(c.IsEnabled, NameOf(c) + " is not enabled.")
+                    );
 
                     // Load Manager shows Load/Unload Applications and From Share shows Download from Share; each window is answered Cancel here.
                     int shown = 0;
