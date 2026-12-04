@@ -27,30 +27,42 @@ namespace OpenCAD2D.UnitTest
             categories.Single(k => k.Name == kind).Items.Single(i => i.Name == name);
 
         [Fact]
-        public void ArrayEditRowsElevationPrompt_SpellsExpressionAndEvaluatesArithmetic()
+        public void ArrayEditRowsElevationPrompt_MatchesAutoCadExpressonAndAcceptsExpressionInFull()
         {
             CadDocument document = Blank();
             CadCommandSession session = Start(document, "LINE", P(0, 0), P(10, 0), Enter);
             string line = Assert.Single(All<DxfLine>(document.ModelSpace)).Handle;
-            Run(session, "ARRAYRECT", new[] { line }, Enter, "AS", "Y", "COL", "2", "20", "R", "2", "15", "0", "X");
-            DxfBlockReference arrayInsert = Assert.Single(All<DxfBlockReference>(document.ModelSpace));
 
+            // ARRAYRECT prints AutoCAD's [Expresson] and accepts Expression typed in full.
+            Run(session, "ARRAYRECT", new[] { line }, Enter, "AS", "Y", "COL", "2", "20", "R", "2", "15");
+            Assert.Equal(
+                "Specify the incrementing elevation between rows or [Expresson] <0.0000>:",
+                session.PromptText
+            );
+            Run(session, "Expression");
+            Assert.Equal("Enter expression<0.0000>:", session.PromptText);
+            Run(session, "1+1", "X");
+            DxfBlockReference arrayInsert = Assert.Single(All<DxfBlockReference>(document.ModelSpace));
+            CadArrays.Record initRecord = CadArrays.Find(document.Database, arrayInsert);
+            Assert.Equal(2.0, CadArrays.ReadArray(document, initRecord, out _).RowElevation, 6);
+
+            // ARRAYEDIT prints AutoCAD's [Expresson] and accepts Expression typed in full as well as E / Expresson.
             Run(session, "ARRAYEDIT", new[] { arrayInsert.Handle }, "R", "2", "20");
             Assert.Equal(
-                "Specify the incrementing elevation between rows or [Expression] <0.0000>:",
+                "Specify the incrementing elevation between rows or [Expresson] <2.0000>:",
                 session.PromptText
             );
 
-            Run(session, "E");
-            Assert.Equal("Enter expression<0.0000>:", session.PromptText);
+            Run(session, "Expression");
+            Assert.Equal("Enter expression<2.0000>:", session.PromptText);
 
-            Run(session, "2+3", "X");
+            Run(session, "2+3", "R", "2", "20", "Expresson", "3+4", "X");
             Assert.False(session.IsRunning);
 
             CadArrays.Record record = CadArrays.Find(document.Database, arrayInsert);
             Assert.NotNull(record);
             CadAssocArray model = CadArrays.ReadArray(document, record, out _);
-            Assert.Equal(5.0, model.RowElevation, 6);
+            Assert.Equal(7.0, model.RowElevation, 6);
         }
 
         [Fact]
@@ -58,20 +70,48 @@ namespace OpenCAD2D.UnitTest
         {
             // Rectangular associative array: line (0,0)-(10,0), 3 columns 20 apart, default centroid base (5,0).
             CadDocument document = Blank();
-            CadCommandSession session = Start(document, "LINE", P(0, 0), P(10, 0), Enter);
-            string line = Assert.Single(All<DxfLine>(document.ModelSpace)).Handle;
-            Run(session, "ARRAYRECT", new[] { line }, Enter, "AS", "Y", "COL", "3", "20", "R", "1", Enter, Enter, "X");
+            CadCommandSession session = Start(
+                document,
+                "LINE",
+                P(0, 0),
+                P(10, 0),
+                Enter,
+                "LINE",
+                P(0, 50),
+                P(10, 50),
+                Enter
+            );
+            string line = All<DxfLine>(document.ModelSpace).Single(l => Math.Abs(l.StartPoint.Y) < 1E-6).Handle;
+
+            // ARRAYRECT Key point: pick on another line vs empty space.
+            Run(session, "ARRAYRECT", new[] { line }, Enter, "AS", "Y", "B", "K", P(5, 50));
+            Assert.Contains("A key point on the source object of the array must be specified.", session.History);
+            Assert.Equal("Specify a key point on a source object as the base point:", session.PromptText);
+            int beforeRectEmpty = session.History.Count;
+            Run(session, P(50, 50));
+            Assert.Contains("No valid constraint point found.", session.History.Skip(beforeRectEmpty));
+            Run(session, Enter, "COL", "3", "20", "R", "1", Enter, Enter, "X");
+
             DxfBlockReference rectInsert = Assert.Single(All<DxfBlockReference>(document.ModelSpace));
             Near(new GeoPoint3(5, 0, 0), rectInsert.Position, 1E-6);
 
             Run(session, "ARRAYEDIT", new[] { rectInsert.Handle }, "B");
-            Assert.Equal("Specify base point or [Key point]:", session.PromptText);
+            Assert.Equal("Specify base point or [Key point] :", session.PromptText);
 
             Run(session, "K");
             Assert.Equal("Specify a key point on a source object as the base point:", session.PromptText);
 
+            int beforeEditEmpty = session.History.Count;
             Run(session, P(50, 50));
-            Assert.Contains("No valid constraint point found.", session.History);
+            Assert.Contains("No valid constraint point found.", session.History.Skip(beforeEditEmpty));
+            Assert.Equal("Specify a key point on a source object as the base point:", session.PromptText);
+
+            int beforeEditOther = session.History.Count;
+            Run(session, P(5, 50));
+            Assert.Contains(
+                "A key point on the source object of the array must be specified.",
+                session.History.Skip(beforeEditOther)
+            );
             Assert.Equal("Specify a key point on a source object as the base point:", session.PromptText);
 
             // Pick near start (0,0) of source line (0,0)-(10,0): insert moves to (0,0,0).
@@ -85,6 +125,10 @@ namespace OpenCAD2D.UnitTest
             Near(new GeoPoint3(10, 0, 0), rectInsert.Position, 1E-6);
 
             // Path associative array: source (0,100)-(10,100) along path (0,200)-(100,200).
+            // Measured in AutoCAD 2021 (probe_review2.out): picking path line (1,200) writes
+            // "A key point on the source object of the array must be specified.", empty (50,50) writes
+            // "No valid constraint point found.", and (3,100) snaps to midpoint (5,100) placing items at
+            // (-5,200)-(5,200), (45,200)-(55,200), (95,200)-(105,200).
             CadDocument pathDoc = Blank();
             CadCommandSession pathSession = Start(
                 pathDoc,
@@ -113,18 +157,30 @@ namespace OpenCAD2D.UnitTest
             );
             DxfBlockReference pathInsert = Assert.Single(All<DxfBlockReference>(pathDoc.ModelSpace));
 
-            // Pick P(3, 100) on first item (0,100)-(10,100): nearest constraint point is midpoint (5,100), which moves
-            // to the path start (0,200), putting the source line at (-5,0)-(5,0) and item 0 at (-5,200)-(5,200).
-            Run(pathSession, "ARRAYEDIT", new[] { pathInsert.Handle }, "B", "K", P(3, 100), "X");
+            Run(pathSession, "ARRAYEDIT", new[] { pathInsert.Handle }, "B", "K", P(1, 200));
+            Assert.Contains("A key point on the source object of the array must be specified.", pathSession.History);
+            Run(pathSession, P(50, 50));
+            Assert.Contains("No valid constraint point found.", pathSession.History);
+            Run(pathSession, P(3, 100), "X");
             Assert.False(pathSession.IsRunning);
             DxfLine rebasedSource = Assert.IsType<DxfLine>(Assert.Single(CadArrays.SourcesOf(pathInsert)));
             Near(new GeoPoint3(-5, 0, 0), rebasedSource.StartPoint, 1E-6);
             Near(new GeoPoint3(5, 0, 0), rebasedSource.EndPoint, 1E-6);
             CadArrays.Record pathRec = CadArrays.Find(pathDoc.Database, pathInsert);
             CadArrays.ReadArray(pathDoc, pathRec, out List<CadArrayItem> pathItems);
-            GeoTransform3 firstWorld = pathInsert.BlockTransform * pathItems[0].Matrix;
-            Near(new GeoPoint3(-5, 200, 0), firstWorld.Transform(rebasedSource.StartPoint), 1E-6);
-            Near(new GeoPoint3(5, 200, 0), firstWorld.Transform(rebasedSource.EndPoint), 1E-6);
+            Assert.Equal(3, pathItems.Count);
+            double[] expectedStarts = { -5.0, 45.0, 95.0 };
+
+            for (int i = 0; i < expectedStarts.Length; i++)
+            {
+                GeoTransform3 itemWorld = pathInsert.BlockTransform * pathItems[i].Matrix;
+                Near(new GeoPoint3(expectedStarts[i], 200, 0), itemWorld.Transform(rebasedSource.StartPoint), 1E-6);
+                Near(
+                    new GeoPoint3(expectedStarts[i] + 10.0, 200, 0),
+                    itemWorld.Transform(rebasedSource.EndPoint),
+                    1E-6
+                );
+            }
         }
 
         [Fact]
@@ -265,8 +321,31 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(Math.PI / 2.0, cVRefs[0].NearParameter, 6);
             Assert.Equal(3.0 * Math.PI / 2.0, cVRefs[1].NearParameter, 6);
 
-            // Circle on 45-degree DIMALIGNED picked at -30 degrees (clear of horiz/vert dim lines): preserves dimension direction (5*pi/4 and pi/4).
+            // Non-orthogonal rotated DIMLINEARs (30, 45, -30 deg) on circle: AutoCAD 2021 (probe_review2.out) ties
+            // every non-zero rotation to the vertical quadrants (pi/2 and 3*pi/2), regardless of pick location.
             GeoPoint2 circlePickOther = P(100.0 + 10.0 * Math.Cos(-Math.PI / 6.0), 10.0 * Math.Sin(-Math.PI / 6.0));
+
+            foreach (string angleText in new[] { "30", "45", "-30" })
+            {
+                Run(session, "DIMLINEAR", P(0, -50), P(10, -50), "R", angleText, P(5, -60));
+                string rotHandle = All<DxfRotatedDimension>(document.ModelSpace).Last().Handle;
+                Run(session, "DIMREASSOCIATE", new[] { rotHandle }, Enter, "S", circlePickOther);
+                Assert.False(session.IsRunning);
+                DxfRotatedDimension rotDim = Entity<DxfRotatedDimension>(document, rotHandle);
+                Near(new GeoPoint3(100, 10, 0), rotDim.XLine1Point, 1E-6);
+                Near(new GeoPoint3(100, -10, 0), rotDim.XLine2Point, 1E-6);
+                DxfOsnapPointRef[] rotRefs = rotDim.DimAssoc.PointReferences.ToArray();
+                Assert.All(rotRefs, r =>
+                {
+                    Assert.Equal(circleHandle, r.ObjectHandle);
+                    Assert.Equal(DxfOsnapType.Quadrant, r.OsnapType);
+                });
+                Assert.Equal(Math.PI / 2.0, rotRefs[0].NearParameter, 6);
+                Assert.Equal(3.0 * Math.PI / 2.0, rotRefs[1].NearParameter, 6);
+                Run(session, "ERASE", new[] { rotHandle }, Enter);
+            }
+
+            // Circle on 45-degree DIMALIGNED picked at -30 degrees (clear of horiz/vert dim lines): preserves dimension direction (5*pi/4 and pi/4).
             Run(session, "DIMREASSOCIATE", new[] { alignedHandle }, Enter, "S", circlePickOther);
             DxfAlignedDimension aligned = Entity<DxfAlignedDimension>(document, alignedHandle);
             double d = 10.0 / Math.Sqrt(2.0);
@@ -323,6 +402,29 @@ namespace OpenCAD2D.UnitTest
             DxfDBText second = All<DxfDBText>(document.ModelSpace).Single(t => t.TextString == "SECOND");
             Assert.Equal(DxfAttachmentPoint.MiddleCenter, second.Justify);
             Near(new GeoPoint3(20, 20, 0), second.AlignmentPoint, 1E-6);
+
+            // LISP (command "TEXT" ...) starts from Left and does not overwrite the remembered MC justification.
+            int beforeLisp = session.History.Count;
+            Run(session, "(command \"TEXT\" '(20 20) 5 0 \"LSP\")");
+            Assert.Contains(
+                "Current text style:  \"Standard\"  Text height:  5.0000  Annotative:  No  Justify:  Left",
+                session.History.Skip(beforeLisp)
+            );
+            DxfDBText lispLeft = All<DxfDBText>(document.ModelSpace).Single(t => t.TextString == "LSP");
+            Assert.Equal(DxfAttachmentPoint.BaseLeft, lispLeft.Justify);
+
+            Run(session, "(command \"TEXT\" \"J\" \"TR\" '(30 30) 5 0 \"LSPTR\")");
+            DxfDBText lispTr = All<DxfDBText>(document.ModelSpace).Single(t => t.TextString == "LSPTR");
+            Assert.Equal(DxfAttachmentPoint.TopRight, lispTr.Justify);
+
+            int afterLisp = session.History.Count;
+            Run(session, "TEXT");
+            Assert.Contains(
+                "Current text style:  \"Standard\"  Text height:  5.0000  Annotative:  No  Justify:  MC",
+                session.History.Skip(afterLisp)
+            );
+            Assert.Equal("Specify middle point of text or [Justify/Style]:", session.PromptText);
+            Run(session, Esc);
 
             // Align (two-point justification) is also remembered and prompts for first baseline endpoint.
             Run(session, "TEXT", "J", "A", P(0, 30), P(20, 30), "ALIGN1", Enter);

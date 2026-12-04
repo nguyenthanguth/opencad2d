@@ -3388,9 +3388,11 @@ at (0, 30) and the last at (40, 90), and the circle in `*U1` at (0, 0). The base
 INSERT of a rectangular array stands on it, a polar array's on its centre, a path array's at the origin of the drawing);
 the Base point option of ARRAYRECT, ARRAYPOLAR and ARRAYPATH (`Specify base point or [Key point] <centroid>:`) names
 another, and `Key point` picks the nearest constraint point (end, middle or centre) on one of the source objects
-(`Specify a key point on a source object as the base point:`, refusing picks off the source objects with
+(`Specify a key point on a source object as the base point:`, refusing picks on another object with
+`A key point on the source object of the array must be specified.` and picks on nothing with
 `No valid constraint point found.`). Every count, spacing, angle and elevation prompt of ARRAYRECT, ARRAYPOLAR and
-ARRAYPATH offering `[Expression]` or `[EXpression]` asks `Enter expression<default>:` (or `Enter expression:` for
+ARRAYPATH offering `[Expression]`, `[EXpression]` or `[Expresson]` (spelt so by AutoCAD at row elevation, with
+`Expression` typed in full also accepted) asks `Enter expression<default>:` (or `Enter expression:` for
 spacing) and evaluates arithmetic expressions and drawing parameters, refusing invalid syntax, out-of-range counts or
 disallowed zero values with AutoCAD 2021's messages. The parameters live in the drawing's associative network, in an
 `ACDBASSOCACTION` with an `ACDBASSOCARRAYACTIONBODY` (the parameters' class, each item's index, matrix and INSERT, and the INSERT's
@@ -3422,15 +3424,17 @@ items made again, the INSERT keeping its handle): `Enter an option [Source/REPla
 <eXit>:` for a rectangular array, `[Source/REPlace/Base point/Items/Angle between/Fill angle/Rows/Levels/ROTate items/RESet/eXit]`
 for a polar one and `[Source/REPlace/Method/Base point/Items/Rows/Levels/Align items/Z direction/RESet/eXit]` for a path array.
 Columns asks `Enter the number of columns or [Expression] <3>:` and `Specify the distance between columns or [Total/Expression]
-<20.0000>:`; Rows adds `Specify the incrementing elevation between rows or [Expression] <0.0000>:` (evaluating arithmetic
-expressions and drawing parameters, as ARRAYRECT does); Items,
-Angle between, Fill angle, ROTate items, Method (`Enter path method [Divide/Measure] <Measure>:`), Align items and Z direction ask
-as the grip prompts of ARRAYPOLAR and ARRAYPATH do. 3 columns 20 apart edited to 5 columns 40 apart have their columns at 0, 40,
-80, 120 and 160; 6 items of a polar array edited to 8 filling 120 degrees are 17.142857 apart. Base point (`Specify base point or
-[Key point]:`) re-anchors the array on the point (or with `Key point`, the nearest constraint point on the picked item, refusing
-picks off the array with `No valid constraint point found.`) and leaves the items where they are (a rectangular array's INSERT
-moves to the point and the circle in `*U1` to (-40, -40) for the point (50, 50); a polar array's radius and start angle become the
-point's; a path array's source objects are held from the point, which the first item then puts on the path). REPlace asks `Select replacement objects:`, `Select base point
+<20.0000>:`; Rows adds `Specify the incrementing elevation between rows or [Expresson] <0.0000>:` (spelt so by AutoCAD,
+accepting `Expression` typed in full as well and evaluating arithmetic expressions and drawing parameters, as ARRAYRECT
+does); Items, Angle between, Fill angle, ROTate items, Method (`Enter path method [Divide/Measure] <Measure>:`), Align
+items and Z direction ask as the grip prompts of ARRAYPOLAR and ARRAYPATH do. 3 columns 20 apart edited to 5 columns 40
+apart have their columns at 0, 40, 80, 120 and 160; 6 items of a polar array edited to 8 filling 120 degrees are
+17.142857 apart. Base point (`Specify base point or [Key point] :`) re-anchors the array on the point (or with
+`Key point`, the nearest constraint point on the picked item, refusing picks on another object with
+`A key point on the source object of the array must be specified.` and picks on nothing with
+`No valid constraint point found.`) and leaves the items where they are (a rectangular array's INSERT moves to the point
+and the circle in `*U1` to (-40, -40) for the point (50, 50); a polar array's radius and start angle become the point's;
+a path array's source objects are held from the point, which the first item then puts on the path). REPlace asks `Select replacement objects:`, `Select base point
 of replacement objects or [Key Point] <centroid>:` and `Select an item in the array to replace or [Source objects]:`: Source
 objects puts the replacement in every item, held from the array's base point as the sources were, the replacement objects taken
 into the array. RESet makes the items again from the parameters. Source (editing the source objects in place, with ARRAYCLOSE),

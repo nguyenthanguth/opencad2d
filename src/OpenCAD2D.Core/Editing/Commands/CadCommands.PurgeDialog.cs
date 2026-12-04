@@ -79,6 +79,7 @@ namespace OpenCAD2D
         private static void ReadPurge(CadCommandContext c, CadPurgeRequest request)
         {
             Dictionary<string, PurgeUse> uses = PurgeUses(c);
+            Dictionary<string, DxfItem> regApps = RegAppsByName(c.Database);
             var purgeable = new List<CadPurgeCategory>();
             var inUse = new List<CadPurgeCategory>();
 
@@ -94,13 +95,19 @@ namespace OpenCAD2D
                 var free = new HashSet<string>(unused.Select(u => u.Key), StringComparer.OrdinalIgnoreCase);
                 var used = new List<CadPurgeItem>();
 
-                foreach (string name in AllNamed(c, kind.Key))
+                foreach (string name in AllNamed(c, kind.Key, regApps))
                 {
                     if (!free.Contains(name))
                     {
                         uses.TryGetValue(kind.Key + "|" + name.ToUpperInvariant(), out PurgeUse use);
                         used.Add(
-                            new CadPurgeItem(kind.Value, kind.Key, name, Reasons(c, kind.Key, name, use), use?.Objects)
+                            new CadPurgeItem(
+                                kind.Value,
+                                kind.Key,
+                                name,
+                                Reasons(c, kind.Key, name, use, regApps),
+                                use?.Objects
+                            )
                         );
                     }
                 }
@@ -216,7 +223,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>The names of a kind of named object the drawing holds, in ordinal order, as the dialog's Find Non-Purgeable mode lists them.</summary>
-        private static List<string> AllNamed(CadCommandContext c, string kind)
+        private static List<string> AllNamed(CadCommandContext c, string kind, Dictionary<string, DxfItem> regApps)
         {
             DxfDatabase db = c.Database;
             var names = new List<string>();
@@ -271,21 +278,7 @@ namespace OpenCAD2D
                     names.AddRange(c.Document.Groups().Select(g => g.Name));
                     break;
                 case "Regapps":
-                    foreach (DxfItem item in db.File.TableItems("APPID"))
-                    {
-                        if (item.IsRemoved)
-                        {
-                            continue;
-                        }
-
-                        string app = Lisp.LispDrawing.NameOfRecord(item);
-
-                        if (app.Length > 0)
-                        {
-                            names.Add(app);
-                        }
-                    }
-
+                    names.AddRange(regApps.Keys);
                     break;
             }
 
@@ -330,22 +323,6 @@ namespace OpenCAD2D
                 return use;
             }
 
-            void AddXDataApps(IReadOnlyList<DxfTypedValue> xdata, HashSet<string> target)
-            {
-                if (xdata == null)
-                {
-                    return;
-                }
-
-                foreach (DxfTypedValue group in xdata)
-                {
-                    if (group.TypeCode == 1001 && !string.IsNullOrWhiteSpace(group.Value))
-                    {
-                        target.Add(group.Value.Trim());
-                    }
-                }
-            }
-
             foreach (DxfLayerTableRecord layer in c.Database.LayerTable)
             {
                 if (!string.IsNullOrEmpty(layer.LinetypeName))
@@ -354,7 +331,7 @@ namespace OpenCAD2D
                 }
 
                 var layerApps = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                AddXDataApps(layer.XData, layerApps);
+                CollectXDataApps(layer.XData, layerApps);
 
                 foreach (string app in layerApps)
                 {
@@ -414,13 +391,13 @@ namespace OpenCAD2D
                     }
 
                     var entityApps = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                    AddXDataApps(entity.XData, entityApps);
+                    CollectXDataApps(entity.XData, entityApps);
 
                     if (entity is DxfBlockReference blockRef)
                     {
                         foreach (DxfAttributeReference attrib in blockRef.AttributeCollection)
                         {
-                            AddXDataApps(attrib.XData, entityApps);
+                            CollectXDataApps(attrib.XData, entityApps);
                         }
                     }
 
@@ -478,7 +455,13 @@ namespace OpenCAD2D
         /// external reference, used by objects of model space and the layouts, by layers, by blocks; a group, that it holds
         /// objects; "It is referenced by another named object." where none of these is found.
         /// </summary>
-        private static IReadOnlyList<string> Reasons(CadCommandContext c, string kind, string name, PurgeUse use)
+        private static IReadOnlyList<string> Reasons(
+            CadCommandContext c,
+            string kind,
+            string name,
+            PurgeUse use,
+            Dictionary<string, DxfItem> regApps
+        )
         {
             string what = PurgeKinds.First(k => k[0] == kind)[1];
             string label = char.ToUpperInvariant(what[0]) + what.Substring(1) + " " + name;
@@ -507,21 +490,13 @@ namespace OpenCAD2D
                 reasons.Add(label + " is the current " + what + ".");
             }
 
-            bool fromXref =
-                name.IndexOf('|') > 0
-                || (
-                    kind == "Regapps"
-                    && db.File.TableItems("APPID")
-                        .Any(item =>
-                            !item.IsRemoved
-                            && string.Equals(
-                                Lisp.LispDrawing.NameOfRecord(item),
-                                name,
-                                StringComparison.OrdinalIgnoreCase
-                            )
-                            && IsDependentRecord(item)
-                        )
-                );
+            bool fromXref = name.IndexOf('|') > 0;
+
+            if (!fromXref && kind == "Regapps")
+            {
+                DxfItem app = FindRegApp(db, name, regApps);
+                fromXref = app != null && IsDependentRecord(app);
+            }
 
             if (fromXref)
             {

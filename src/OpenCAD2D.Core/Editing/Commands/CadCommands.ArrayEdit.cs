@@ -245,8 +245,12 @@ namespace OpenCAD2D
                     var live = c.Document.FindEntity(handle) as DxfBlockReference;
 
                     foreach (
-                        CadPrompt prompt in AskArrayBasePoint(c, null, picked, pick =>
-                            TryKeyPointOnArray(c, live, array, pick)
+                        CadPrompt prompt in AskArrayBasePoint(
+                            c,
+                            null,
+                            picked,
+                            pick => TryKeyPointOnArray(c, live, array, pick),
+                            handle
                         )
                     )
                     {

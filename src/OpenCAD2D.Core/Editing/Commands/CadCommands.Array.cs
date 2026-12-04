@@ -1237,17 +1237,26 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Asks the base point of an array, or with Key point a point on one of the source objects, as AutoCAD 2021 asks it:
-        /// a key point off every source object writes "No valid constraint point found." and asks again.
+        /// a key point on another object writes "A key point on the source object of the array must be specified.", and one
+        /// on nothing writes "No valid constraint point found.", asking again each time.
         /// </summary>
         private static IEnumerable<CadPrompt> AskArrayBasePoint(
             CadCommandContext c,
             string offered,
             Ref<GeoPoint2?> result,
-            Func<GeoPoint2, GeoPoint2?> resolveKeyPoint = null
+            Func<GeoPoint2, GeoPoint2?> resolveKeyPoint = null,
+            string arrayHandle = null
         )
         {
             result.Value = null;
-            yield return CadPrompt.ForPoint("Specify base point", null, new[] { "Key point" }, offered);
+            CadPrompt basePrompt = CadPrompt.ForPoint("Specify base point", null, new[] { "Key point" }, offered);
+
+            if (offered == null)
+            {
+                basePrompt.WithSpaceBeforeColon();
+            }
+
+            yield return basePrompt;
 
             if (c.Input.IsPoint)
             {
@@ -1269,9 +1278,10 @@ namespace OpenCAD2D
                     yield break;
                 }
 
+                GeoPoint2 pick = c.Input.Point;
                 GeoPoint2? keyPoint =
-                    resolveKeyPoint != null ? resolveKeyPoint(c.Input.Point)
-                    : TryKeyPointOnSource(c, c.Input.Point, out GeoPoint2 found) ? found
+                    resolveKeyPoint != null ? resolveKeyPoint(pick)
+                    : TryKeyPointOnSource(c, pick, out GeoPoint2 found) ? found
                     : (GeoPoint2?)null;
 
                 if (keyPoint.HasValue)
@@ -1280,8 +1290,47 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                c.Write("No valid constraint point found.");
+                double aperture = Math.Max(c.Session.PickAperture, c.Session.Tolerance.EqualPoint);
+                IReadOnlyList<string> hits = c.Document.GetPickIndex(c.Space).Pick(pick.X, pick.Y, aperture);
+                bool hitSource = false;
+                bool hitOther = false;
+
+                foreach (string h in hits)
+                {
+                    bool own =
+                        arrayHandle != null
+                            ? string.Equals(arrayHandle, h, StringComparison.OrdinalIgnoreCase)
+                            : ContainsHandle(c.Selected, h);
+
+                    if (own)
+                    {
+                        hitSource = true;
+                    }
+                    else
+                    {
+                        hitOther = true;
+                    }
+                }
+
+                c.Write(
+                    hitOther && !hitSource
+                        ? "A key point on the source object of the array must be specified."
+                        : "No valid constraint point found."
+                );
             }
+        }
+
+        private static bool ContainsHandle(IReadOnlyList<string> handles, string target)
+        {
+            foreach (string handle in handles)
+            {
+                if (string.Equals(handle, target, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         /// <summary>
@@ -1296,18 +1345,7 @@ namespace OpenCAD2D
 
             foreach (string handle in c.Document.GetPickIndex(c.Space).Pick(pick.X, pick.Y, aperture))
             {
-                bool isSource = false;
-
-                foreach (string selected in c.Selected)
-                {
-                    if (string.Equals(selected, handle, StringComparison.OrdinalIgnoreCase))
-                    {
-                        isSource = true;
-                        break;
-                    }
-                }
-
-                if (!isSource)
+                if (!ContainsHandle(c.Selected, handle))
                 {
                     continue;
                 }
@@ -1481,7 +1519,10 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Asks the incrementing elevation between rows of an array, or with Expression an expression for it.</summary>
+        /// <summary>
+        /// Asks the incrementing elevation between rows of an array, matching AutoCAD 2021's <c>[Expresson]</c> prompt
+        /// spelling while accepting both <c>Expresson</c> and <c>Expression</c>.
+        /// </summary>
         private static IEnumerable<CadPrompt> AskArrayElevation(
             CadCommandContext c,
             double now,
@@ -1491,14 +1532,11 @@ namespace OpenCAD2D
         {
             result.Value = null;
             string offered = Length(now);
-            yield return CadPrompt.ForDistance(
-                "Specify the incrementing elevation between rows",
-                null,
-                new[] { "Expression" },
-                offered
-            );
+            yield return CadPrompt
+                .ForDistance("Specify the incrementing elevation between rows", null, new[] { "Expresson" }, offered)
+                .Hiding("Expression");
 
-            if (c.Input.Is("Expression"))
+            if (c.Input.Is("Expresson") || c.Input.Is("Expression"))
             {
                 foreach (CadPrompt prompt in AskArrayExpression(c, offered, null, result))
                 {
