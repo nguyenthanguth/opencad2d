@@ -1473,8 +1473,8 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// AutoCAD 2021's projection cutoff below which a linear dimension treats the origins as having zero span along an
-        /// axis (measured in accoreconsole: 1e-6 keeps the axis, 9.9e-7 flips unconditionally across scales 1..1000).
+        /// AutoCAD 2021's projection cutoff at or below which a linear dimension treats the origins as having zero span along an
+        /// axis (measured in accoreconsole: at most 1e-6 flips unconditionally across scales 1..1000).
         /// </summary>
         private const double LinearZeroProjection = 1E-6;
 
@@ -1482,16 +1482,18 @@ namespace OpenCAD2D
         /// The angle in the UCS a linear dimension (unfixed at <paramref name="baseAngle"/> = 0, or Rotated at
         /// <paramref name="baseAngle"/>) takes from where its line is put, as AutoCAD 2021 chooses it: in the frame turned by
         /// <paramref name="baseAngle"/>, it flips to <paramref name="baseAngle"/> + 90 degrees when the two origins have zero
-        /// projection along <paramref name="baseAngle"/> (within <paramref name="equal"/>) or when <paramref name="location"/>
-        /// lies outside (or on the edge of) their span along <paramref name="baseAngle"/> and strictly inside their span across
-        /// it; otherwise it stays at <paramref name="baseAngle"/>.
+        /// projection along <paramref name="baseAngle"/> (at most <paramref name="equal"/>) or when <paramref name="location"/>
+        /// lies outside (or, when <paramref name="includeEdge"/> is true, on the edge of) their span along
+        /// <paramref name="baseAngle"/> and strictly inside their span across it; otherwise it stays at
+        /// <paramref name="baseAngle"/>.
         /// </summary>
-        private static double LinearAngle(
+        internal static double LinearAngle(
             GeoPoint2 p1,
             GeoPoint2 p2,
             GeoPoint2 location,
             double baseAngle = 0.0,
-            double equal = LinearZeroProjection
+            double equal = LinearZeroProjection,
+            bool includeEdge = true
         )
         {
             double cos = Math.Cos(baseAngle);
@@ -1517,7 +1519,7 @@ namespace OpenCAD2D
             double uMax = Math.Max(u1, u2);
             double vMin = Math.Min(v1, v2);
             double vMax = Math.Max(v1, v2);
-            bool outsideU = u <= uMin || u >= uMax;
+            bool outsideU = includeEdge ? (u <= uMin || u >= uMax) : (u < uMin || u > uMax);
             bool insideV = v > vMin && v < vMax;
             return outsideU && insideV ? baseAngle + Math.PI / 2.0 : baseAngle;
         }

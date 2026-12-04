@@ -665,5 +665,66 @@ namespace OpenCAD2D.UnitTest
 
             AssertReopens(session.Document);
         }
+
+        [Fact]
+        public void Qdim_OnHorizontalSpanEdgeStaysLevel_AndStrictlyOutsideGoesUpright_AsAutoCad()
+        {
+            // AutoCAD 2021 (accoreconsole): unlike DIMLINEAR, QDIM stays level on both x-span edges (qdim_100_25,
+            // qd_u0, and F_edgeU over (0,0)-(30,80)-(100,20) at (100,40) and (0,40)) and goes upright only strictly
+            // outside the x-span while strictly inside the y-span.
+            CadCommandSession session = Metric(s => { });
+            Run(session, "L", P(0, 0), P(100, 50), Enter);
+            string single = All<DxfLine>(session.Document.ModelSpace).Last().Handle;
+
+            foreach (GeoPoint2 edge in new[] { P(100, 25), P(0, 25) })
+            {
+                Run(session, "QDIM", new[] { single }, Enter, edge);
+                var made = (DxfRotatedDimension)All<DxfDimension>(session.Document.ModelSpace).Last();
+                Assert.Equal(0.0, made.Rotation * 180.0 / Math.PI, 6);
+                Assert.Equal(100.0, made.Measurement, 6);
+            }
+
+            foreach (GeoPoint2 outside in new[] { P(100.0001, 25), P(-0.0001, 25) })
+            {
+                Run(session, "QDIM", new[] { single }, Enter, outside);
+                var made = (DxfRotatedDimension)All<DxfDimension>(session.Document.ModelSpace).Last();
+                Assert.Equal(90.0, made.Rotation * 180.0 / Math.PI, 6);
+                Assert.Equal(50.0, made.Measurement, 6);
+            }
+
+            // Two-line chain (0,0)-(30,80)-(100,20), bbox (0,0)-(100,80): F_edgeU at (100,40) and F_u0 at (0,40)
+            // make two horizontal dimensions (30 and 70); just outside at (100.0001,40) and (-0.0001,40) make two
+            // vertical dimensions (20 and 60).
+            Run(session, "L", P(0, 0), P(30, 80), P(100, 20), Enter);
+            string[] chain = All<DxfLine>(session.Document.ModelSpace).Skip(1).Select(l => l.Handle).ToArray();
+
+            foreach (GeoPoint2 edge in new[] { P(100, 40), P(0, 40) })
+            {
+                int before = All<DxfDimension>(session.Document.ModelSpace).Count;
+                Run(session, "QDIM", chain, Enter, edge);
+                List<DxfRotatedDimension> added = All<DxfDimension>(session.Document.ModelSpace)
+                    .Skip(before)
+                    .Cast<DxfRotatedDimension>()
+                    .ToList();
+                Assert.Equal(2, added.Count);
+                Assert.All(added, d => Assert.Equal(0.0, d.Rotation * 180.0 / Math.PI, 6));
+                Assert.Equal(new[] { 30.0, 70.0 }, added.Select(d => Math.Round(d.Measurement, 6)));
+            }
+
+            foreach (GeoPoint2 outside in new[] { P(100.0001, 40), P(-0.0001, 40) })
+            {
+                int before = All<DxfDimension>(session.Document.ModelSpace).Count;
+                Run(session, "QDIM", chain, Enter, outside);
+                List<DxfRotatedDimension> added = All<DxfDimension>(session.Document.ModelSpace)
+                    .Skip(before)
+                    .Cast<DxfRotatedDimension>()
+                    .ToList();
+                Assert.Equal(2, added.Count);
+                Assert.All(added, d => Assert.Equal(90.0, d.Rotation * 180.0 / Math.PI, 6));
+                Assert.Equal(new[] { 20.0, 60.0 }, added.Select(d => Math.Round(d.Measurement, 6)));
+            }
+
+            AssertReopens(session.Document);
+        }
     }
 }
