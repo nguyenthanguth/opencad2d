@@ -129,5 +129,35 @@ namespace OpenCAD2D.UnitTest
                 Assert.DoesNotContain("Cannot extend this object.", session.History);
             }
         }
+
+        [Fact]
+        public void ExtendClosedOldStyleAndThreeDPolylines_WriteCannotExtendAClosedPolyline()
+        {
+            // AutoCAD 2021 prints "Cannot extend a closed polyline." for a closed 3DPOLY and a closed old-style 2D
+            // POLYLINE (PLINETYPE 0), whereas a closed LWPOLYLINE prints "Cannot EXTEND this object.".
+            var boundary = new DxfLine(new GeoPoint3(50, -50, 0), new GeoPoint3(50, 100, 0));
+            var closed3d = new DxfPolyline3d(
+                DxfPoly3dType.SimplePoly,
+                new[] { new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0), new GeoPoint3(10, 10, 0) },
+                true
+            );
+            var closedHeavy = new DxfPolyline2d(
+                DxfPoly2dType.SimplePoly,
+                new[] { new GeoPoint3(0, 30, 0), new GeoPoint3(10, 30, 0), new GeoPoint3(10, 40, 0) },
+                0.0,
+                true,
+                0,
+                0,
+                new double[3]
+            );
+            CadDocument document = Drawing(boundary, closed3d, closedHeavy);
+
+            foreach (GeoPoint2 pick in new[] { P(5, 0), P(5, 30) })
+            {
+                CadCommandSession session = Start(document, "EXTEND", pick, Enter);
+                Assert.Contains("Cannot extend a closed polyline.", session.History);
+                Assert.DoesNotContain("Cannot EXTEND this object.", session.History);
+            }
+        }
     }
 }

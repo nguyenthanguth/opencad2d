@@ -693,6 +693,12 @@ namespace OpenCAD2D
             to = default;
             double eps = Slack(c);
 
+            if (curve.Closed && (curve is DxfPolyline2d || curve is DxfPolyline3d))
+            {
+                c.Write("Cannot extend a closed polyline.");
+                return false;
+            }
+
             if (
                 curve.Closed
                 || !(

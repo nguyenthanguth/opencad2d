@@ -613,8 +613,11 @@ of (0, 0, 0), (10, 0, 0), (10, 10, 5) given Delta 3 goes to (10, 12.6833, 6.3416
 a 3D polyline on as well, as AutoCAD 2021 does (checked in its console): the end of (0, 0), (10, 0), (10, 10) picked at (10, 9)
 goes to (10, 30) on a line at y 30, the handle kept. EXTEND also runs a ray's start end back to the nearest boundary behind its
 base point (a ray from (0, 0) along (1, 0) picked at (5, 0) or (100, 0) moves to (-10, 0) on a line at x = -10, then (-20, 0) on
-x = -20, keeping its handle, or says `Object does not intersect an edge.` when no boundary lies behind its start), and refuses a
-circle, a construction line, a closed curve or a spline with AutoCAD 2021's `Cannot EXTEND this object.` in capitals.
+x = -20, keeping its handle, or says `Object does not intersect an edge.` when no boundary lies behind its start). For objects
+that cannot be extended, EXTEND uses AutoCAD 2021's wording per kind: `Cannot EXTEND this object.` in capitals for a circle, a
+construction line, a closed lightweight polyline, a closed ellipse or a closed spline, and `Cannot extend a closed polyline.` for
+a closed old-style 2D polyline or a closed 3D polyline. An open spline, which AutoCAD 2021 extends, is not extended yet and is
+refused with `Cannot EXTEND this object.`.
 LENGTHEN Percent and Total say `Value must be positive and nonzero.` for 0 or less and ask the value again, as AutoCAD 2021
 does, not the first question. LENGTHEN Total Angle requires an angle strictly between 0 and 360 degrees: 0 or less, 360 or more,
 and a positive turn when ANGDIR is 1 say `Value must be greater than 0 and less than 360.` and ask `Specify total angle` again.
