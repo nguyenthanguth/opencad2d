@@ -59,34 +59,23 @@ namespace OpenCAD2D.Wpf
 
             foreach (string rawPath in crashedPaths)
             {
+                string full = GlobalSettings.RootedFolder(rawPath);
+
+                if (full == null || !seen.Add(full))
+                {
+                    continue;
+                }
+
                 try
                 {
-                    if (!Path.IsPathRooted(rawPath))
-                    {
-                        continue;
-                    }
-
-                    string full = Path.GetFullPath(rawPath);
-
-                    if (
-                        seen.Add(full)
-                        && File.Exists(full)
-                        && TryMakeBackupCopy(full, autosaveKey, out BackupCopy copy)
-                    )
+                    if (File.Exists(full) && TryMakeBackupCopy(full, autosaveKey, out BackupCopy copy))
                     {
                         copies.Add(copy);
                     }
                 }
-                catch (Exception ex)
-                    when (ex is ArgumentException
-                        || ex is NotSupportedException
-                        || ex is PathTooLongException
-                        || ex is IOException
-                        || ex is UnauthorizedAccessException
-                        || ex is System.Security.SecurityException
-                    )
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
                 {
-                    // Skip unreadable or malformed entries from a stale marker.
+                    // Skip unreadable entries from a stale marker.
                 }
             }
 

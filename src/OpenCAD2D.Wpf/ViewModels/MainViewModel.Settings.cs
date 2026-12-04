@@ -436,7 +436,31 @@ namespace OpenCAD2D.Wpf
                     );
                     _sessionMarkerFolder = folder;
                 }
+            }
+            catch (Exception ex)
+                when (ex is IOException
+                    || ex is UnauthorizedAccessException
+                    || ex is NotSupportedException
+                    || ex is ArgumentException
+                )
+            {
+                GeometryHelperLog.Warn("MainViewModel: the autosave session marker could not be written.", ex);
+                return;
+            }
 
+            RewriteAutosaveSessionMarker();
+        }
+
+        /// <summary>Rewrites the active session marker with the copies this session still holds, when a marker is open.</summary>
+        private void RewriteAutosaveSessionMarker()
+        {
+            if (_sessionMarkerStream == null)
+            {
+                return;
+            }
+
+            try
+            {
                 _sessionMarkerStream.Seek(0, SeekOrigin.Begin);
                 _sessionMarkerStream.SetLength(0);
 
@@ -667,6 +691,8 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         private void DeleteAutosaveCopies(string path)
         {
+            bool removed = false;
+
             foreach (bool dwg in new[] { false, true })
             {
                 string copy = AutosaveCopy(path, dwg);
@@ -677,6 +703,12 @@ namespace OpenCAD2D.Wpf
                 }
 
                 DeleteAutosaveFile(copy);
+                removed = true;
+            }
+
+            if (removed)
+            {
+                RewriteAutosaveSessionMarker();
             }
         }
 
@@ -694,6 +726,8 @@ namespace OpenCAD2D.Wpf
             {
                 DeleteAutosaveFile(copy);
             }
+
+            RewriteAutosaveSessionMarker();
         }
 
         /// <summary>Strips the trailing <c>_&lt;8 hex chars&gt;</c> token written by <see cref="UntitledAutosaveCopy"/>, if present.</summary>

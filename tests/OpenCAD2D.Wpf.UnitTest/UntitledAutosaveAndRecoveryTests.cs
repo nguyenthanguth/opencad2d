@@ -423,5 +423,77 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.False(model.Document.HasFile);
             Assert.Empty(model.RecentDocuments);
         }
+
+        [Fact]
+        public void Startup_AfterAppAClosesNamedDrawingNormallyThenCrashes_DoesNotOfferAppBsLiveCopy()
+        {
+            string drawing = _folder.Write("plan.dxf", TestFiles.Room(out _, out _));
+            string settingsPath = SettingsFile();
+
+            var appA = new MainViewModel { SettingsPath = settingsPath };
+            appA.ApplySettings(new GlobalSettings { AutosaveMinutes = 5 });
+            Assert.True(appA.Open(drawing));
+            AddLine(appA, 1);
+            string copyA = Assert.Single(appA.Autosave());
+            Assert.True(File.Exists(copyA));
+
+            // App A closes plan.dxf normally (its copy is deleted), then keeps running.
+            appA.AskSaveChanges = _ => CadSaveChoice.DontSave;
+            Assert.True(appA.CloseDocument());
+            Assert.False(File.Exists(copyA));
+
+            // App B opens plan.dxf and autosaves its own live copy at the same path.
+            var appB = new MainViewModel { SettingsPath = settingsPath };
+            appB.ApplySettings(new GlobalSettings { AutosaveMinutes = 5 });
+            Assert.True(appB.Open(drawing));
+            AddLine(appB, 2);
+            string copyB = Assert.Single(appB.Autosave());
+            Assert.Equal(Path.GetFullPath(copyA), Path.GetFullPath(copyB), StringComparer.OrdinalIgnoreCase);
+
+            try
+            {
+                // App A crashes while App B is still alive.
+                appA.AbandonAutosaveSessionForTest();
+
+                // App C starts: A's dead marker must not list the closed drawing, so B's live copy is not offered.
+                var appC = new MainViewModel { SettingsPath = settingsPath };
+                var palettes = new List<DrawingRecoveryViewModel>();
+                appC.ShowDrawingRecovery = vm => palettes.Add(vm);
+                appC.ApplySettings(new GlobalSettings { AutosaveMinutes = 5 });
+
+                Assert.Empty(palettes);
+            }
+            finally
+            {
+                appB.AskSaveAll = _ => CadSaveChoice.DontSave;
+                appB.ConfirmExit();
+            }
+        }
+
+        [Fact]
+        public void Startup_AfterNormalExit_LeavesNoSessionMarkerAndDoesNotOpenRecoveryManager()
+        {
+            string settingsPath = SettingsFile();
+            var session = new MainViewModel { SettingsPath = settingsPath };
+            session.ApplySettings(new GlobalSettings { AutosaveMinutes = 5 });
+            session.NewDrawing();
+            AddLine(session, 1);
+
+            string copy = Assert.Single(session.Autosave());
+            Assert.True(File.Exists(copy));
+            Assert.Single(Directory.GetFiles(AutosaveDir(), "session-*.lock"));
+
+            session.AskSaveAll = _ => CadSaveChoice.DontSave;
+            Assert.True(session.ConfirmExit());
+            Assert.False(File.Exists(copy));
+            Assert.Empty(Directory.GetFiles(AutosaveDir(), "session-*.lock"));
+
+            var nextStart = new MainViewModel { SettingsPath = settingsPath };
+            var palettes = new List<DrawingRecoveryViewModel>();
+            nextStart.ShowDrawingRecovery = vm => palettes.Add(vm);
+            nextStart.ApplySettings(new GlobalSettings { AutosaveMinutes = 5 });
+
+            Assert.Empty(palettes);
+        }
     }
 }
