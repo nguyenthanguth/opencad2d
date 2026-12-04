@@ -4,9 +4,11 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+## 2.4.1 (2026-12-04)
+
 - **FIXED.** The Insertion (`INS`) object snap now still finds the base point of a clipped block reference (`XCLIP`) when the aperture is on its clip boundary with `XCLIPFRAME` set to `0`, matching AutoCAD 2021; all other object snap modes (`END`, `MID`, `NEA`, `INT`, `GCE`, `PER`, and the rest) continue to ignore the hidden frame.
 
-- **CHANGED.** Saving a drawing after moving, copying, rotating or otherwise editing an INSERT no longer places the whole block again just to check the drawing extents when the INSERT still lies inside them (GeometryHelper 3ace15e3). Saving after moving an INSERT of a block of 100 000 lines that stays inside the extents took 518 ms and now takes 36 ms; $EXTMIN and $EXTMAX are written exactly as before.
+- **CHANGED.** Saving a drawing after moving, copying, rotating or otherwise editing an INSERT no longer places the whole block again just to check the drawing extents when the INSERT still lies inside them (GeometryHelper 13.17.3). Saving after moving an INSERT of a block of 100 000 lines that stays inside the extents took 518 ms and now takes 36 ms; $EXTMIN and $EXTMAX are written exactly as before.
 
 - **CHANGED.** The Intersection object snap stays fast under many long parallel lines, such as hatch-like level lines or a long contour polyline, at any angle; before, it compared nearly every pair of them. It finds the same point as before. With 6 000 parallel lines 0.2 mm apart across a 700 mm aperture, a snap took 72 ms at 0 degrees and 317 ms at 45 degrees and now takes about 4 ms and 2 ms; a vertical polyline of 6 000 vertices went from 89 ms to 2 ms, and 6 000 vertical dashes in a row from 62 ms to 1.5 ms. Other drawings snap in about the same time as before (a dense 45-degree lattice of short dashes can take up to 0.7 ms more).
 
