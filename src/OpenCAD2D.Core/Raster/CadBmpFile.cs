@@ -1,4 +1,5 @@
 using System;
+using GeometryHelper.Dxf;
 
 namespace OpenCAD2D
 {
@@ -115,6 +116,7 @@ namespace OpenCAD2D
                 Height = height,
                 MillimetresX = mx,
                 MillimetresY = my,
+                ResolutionUnits = mx > 0.0 && my > 0.0 ? DxfUnit.Centimeter : DxfUnit.None,
                 IsBitonal = bits == 1,
             };
 

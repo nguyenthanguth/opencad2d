@@ -1,4 +1,5 @@
 using System;
+using GeometryHelper.Dxf;
 
 namespace OpenCAD2D
 {
@@ -21,6 +22,12 @@ namespace OpenCAD2D
 
         /// <summary>Gets or sets the millimetres a pixel is up; nought where the file gives no resolution.</summary>
         internal double MillimetresY { get; set; }
+
+        /// <summary>
+        /// Gets or sets the unit the file's resolution is given in, as AutoCAD 2021 writes IMAGEDEF group 281:
+        /// <see cref="DxfUnit.Inch"/> (5), <see cref="DxfUnit.Centimeter"/> (2), or <see cref="DxfUnit.None"/> (0).
+        /// </summary>
+        internal DxfUnit ResolutionUnits { get; set; }
 
         /// <summary>Gets or sets whether the picture is bitonal: one bit a pixel and one plane.</summary>
         internal bool IsBitonal { get; set; }

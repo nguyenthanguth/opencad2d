@@ -4,6 +4,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `-IMAGE` Attach and `IMAGEATTACH` now write the picture's pixel size in millimetres (IMAGEDEF groups 11/21) and resolution unit (group 281: `Inch` (5) for inch-based JPEG, TIFF and PCX headers, `Centimeter` (2) for metric JPEG, TIFF, PNG and BMP/DIB/RLE headers, `None` (0) with `1/width` pixel size when no resolution is recorded), matching AutoCAD 2021 across DXF and DWG save/reopen and keeping the Properties palette's `Scale` at `1.0000` right after attach.
+
 - **FIXED.** `DCDISPLAY` now asks AutoCAD 2021's `Enter an option [Show/Hide]<Show>:` after `Select objects:` (defaulting to `Show` on Enter and refusing `Display`/`D` with `Invalid option keyword.`), while keeping the hidden `Showall` and `Hideall` options at `Select objects:`.
 
 - **FIXED.** `VPLAYER` on the Model tab now offers only AutoCAD 2021's `Enter an option [Newfrz/Vpvisdflt]:` (refusing `?`, `Freeze`, `Thaw` and `Reset` with `Invalid option keyword.`), while layout tabs continue to offer `[?/Freeze/Thaw/Reset/Newfrz/Vpvisdflt]`.
