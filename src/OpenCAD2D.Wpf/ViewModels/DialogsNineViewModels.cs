@@ -280,31 +280,10 @@ namespace OpenCAD2D.Wpf
         {
             _settings = settings ?? throw new ArgumentNullException(nameof(settings));
             _papers = new List<CadPaper>(CadPaper.Standard);
-            CadPaper paper = _papers.FirstOrDefault(p => p.IsSameAs(settings.Paper));
-
-            if (paper == null)
-            {
-                if (settings.Paper != null && !settings.Paper.IsPixels)
-                {
-                    paper = settings.Paper;
-                    int sameLabel = _papers.FindIndex(p =>
-                        string.Equals(p.Label, paper.Label, StringComparison.OrdinalIgnoreCase)
-                    );
-
-                    if (sameLabel >= 0)
-                    {
-                        _papers[sameLabel] = paper;
-                    }
-                    else
-                    {
-                        _papers.Add(paper);
-                    }
-                }
-                else
-                {
-                    paper = CadPaper.Default;
-                }
-            }
+            CadPaper paper =
+                settings.Paper != null && !settings.Paper.IsPixels
+                    ? CadPaper.IncludeIn(_papers, settings.Paper)
+                    : CadPaper.Default;
 
             Papers = _papers.Select(p => p.Label).ToList();
             _paper = paper.Label;

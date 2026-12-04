@@ -204,7 +204,7 @@ namespace OpenCAD2D
                 case CadPlotArea.Display:
                     return display.IsEmpty ? extents : display;
                 case CadPlotArea.Window:
-                    return settings.Window.IsEmpty ? extents : settings.Window;
+                    return settings.HasValidWindow ? settings.Window : DisplayBox.Empty;
                 case CadPlotArea.Layout:
                     return space.IsModel ? extents : space.PaperBounds;
                 case CadPlotArea.View:

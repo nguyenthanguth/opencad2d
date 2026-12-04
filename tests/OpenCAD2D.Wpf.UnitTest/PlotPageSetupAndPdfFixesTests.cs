@@ -259,6 +259,94 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void PageSetupOpenedFromManager_OnLayoutWithStoredEmptyOrDegenerateWindow_FallsBackToLayout()
+        {
+            CadDocument document = CadDocument.From(CadTemplate.CreateMetric(), "plan.dxf");
+            CadSpace layout = document.Spaces.First(s => !s.IsModel);
+
+            CadPlotSettings emptyWindow = CadPlotSettings.Read(document, layout);
+            emptyWindow.Area = CadPlotArea.Window;
+            emptyWindow.Window = new DisplayBox(0, 0, 0, 0);
+            Assert.True(emptyWindow.SaveAsPageSetup(document, "LayoutEmptyWin", false).Succeeded);
+
+            CadPlotSettings zeroWidth = CadPlotSettings.Read(document, layout);
+            zeroWidth.Area = CadPlotArea.Window;
+            zeroWidth.Window = new DisplayBox(0, 0, 0, 100);
+            Assert.True(zeroWidth.SaveAsPageSetup(document, "LayoutZeroWidth", false).Succeeded);
+
+            foreach (string setupName in new[] { "LayoutEmptyWin", "LayoutZeroWidth" })
+            {
+                var manager = new PageSetupManagerViewModel(document, layout);
+                manager.Selected = manager.Items.Single(i => i.Name == setupName);
+                PlotDialogViewModel edited = null;
+                manager.ShowPageSetup = dialog =>
+                {
+                    edited = dialog;
+                    return true;
+                };
+
+                Assert.True(manager.Modify().Succeeded);
+                Assert.NotNull(edited);
+                Assert.DoesNotContain(edited.Areas, a => a.Area == CadPlotArea.Window);
+                Assert.Equal(CadPlotArea.Layout, edited.Area.Area);
+
+                CadPlotSettings saved = CadPlotSettings.ReadPageSetup(document, layout, setupName);
+                Assert.NotNull(saved);
+                Assert.Equal(CadPlotArea.Layout, saved.Area);
+            }
+        }
+
+        [Fact]
+        public void PlotDialog_WithNonStandardMarginsIsoA3_ListsSingleIsoA3AndKeepsMargins()
+        {
+            // AutoCAD 2021 DWG To PDF.pc3 writes ISO A3 (420.00 x 297.00 MM) with margins (5, 17, 5, 17);
+            // metric template Layout1 writes margins (7.5, 20, 7.5, 20). Neither should produce a duplicate
+            // "ISO A3 (420.00 x 297.00 MM)" row beside CadPaper.Standard's 5 mm sheet.
+            CadDocument document = PlotPdfTests.Plan();
+            var acadIsoA3 = new CadPaper("ISO A3", 420.0, 297.0, 5.0, 17.0, 5.0, 17.0);
+            CadPlotSettings settings = CadPlotSettings.Read(document, document.ModelSpace);
+            settings.Paper = acadIsoA3;
+            Assert.True(settings.SaveAsPageSetup(document, "AcadA3", true).Succeeded);
+
+            var job = new CadPlotJob(document.ModelSpace, settings, DisplayBox.Empty, null);
+            var dialog = new PlotDialogViewModel(document, job);
+
+            Assert.Equal(CadPaper.Standard.Count, dialog.Papers.Count);
+            Assert.Equal(1, dialog.Papers.Count(p => p.Label == acadIsoA3.Label));
+            Assert.Same(acadIsoA3, dialog.Paper);
+            Assert.Equal(5.0, dialog.Paper.MarginLeft);
+            Assert.Equal(17.0, dialog.Paper.MarginBottom);
+            Assert.Equal(5.0, dialog.Paper.MarginRight);
+            Assert.Equal(17.0, dialog.Paper.MarginTop);
+
+            // Choosing a named page setup carrying custom-margin ISO A3 also keeps a single row.
+            var freshJob = new CadPlotJob(
+                document.ModelSpace,
+                CadPlotSettings.Read(document, document.ModelSpace),
+                DisplayBox.Empty,
+                null
+            );
+            var fromSetup = new PlotDialogViewModel(document, freshJob);
+            fromSetup.PageSetup = "AcadA3";
+            Assert.Equal(CadPaper.Standard.Count, fromSetup.Papers.Count);
+            Assert.Equal(1, fromSetup.Papers.Count(p => p.Label == acadIsoA3.Label));
+            Assert.Equal(17.0, fromSetup.Paper.MarginBottom);
+
+            // Metric template Layout1 (non-standard margins on ISO A3) also has no duplicate ISO A3 row.
+            CadDocument metric = CadDocument.From(CadTemplate.CreateMetric(), "metric.dxf");
+            CadSpace layout1 = metric.Spaces.First(s => !s.IsModel);
+            CadPlotSettings layoutSettings = CadPlotSettings.Read(metric, layout1);
+            var layoutDialog = new PlotDialogViewModel(
+                metric,
+                new CadPlotJob(layout1, layoutSettings, DisplayBox.Empty, null)
+            );
+            Assert.Equal(CadPaper.Standard.Count, layoutDialog.Papers.Count);
+            Assert.Equal(1, layoutDialog.Papers.Count(p => p.Label == layoutSettings.Paper.Label));
+            Assert.Equal(layoutSettings.Paper.MarginLeft, layoutDialog.Paper.MarginLeft);
+            Assert.Equal(layoutSettings.Paper.MarginBottom, layoutDialog.Paper.MarginBottom);
+        }
+
+        [Fact]
         public void PlotPreview_ShowsActualDeviceName_AndPixelsForRasterDevice()
         {
             CadDocument document = PlotPdfTests.Plan();
