@@ -6,7 +6,7 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 - **FIXED.** `DCLINEAR` now chooses horizontal or vertical using `DIMLINEAR`'s span rule (`CadCommands.LinearAngle`), matching AutoCAD 2021: for `(0, 0)` to `(100, 50)`, placing the dimension line in a corner such as `(200, 60)` or on a Y-span edge `(150, 50)` now makes a horizontal constraint of `100`, while placing it beside the span at `(150, 25)` or on an X-span edge such as `(100, 25)` or `(0, 25)` makes a vertical constraint of `50`, and plumb or level pairs within `1e-6` stay along the non-zero axis.
 
-- **FIXED.** After `Horizontal` or `Vertical` is chosen in `DIMLINEAR` (or in `DIM`'s two-origin linear branch), the location prompt now drops `Horizontal/Vertical/Rotated` and asks `Specify dimension line location or [Mtext/Text/Angle]:` on one line (refusing `H`, `V` and `R`), matching AutoCAD 2021; `Rotated` keeps all six options until `Horizontal` or `Vertical` is chosen.
+- **FIXED.** After `Horizontal` or `Vertical` is chosen in `DIMLINEAR`, the location prompt now drops `Horizontal/Vertical/Rotated` and asks `Specify dimension line location or [Mtext/Text/Angle]:` on one line (refusing `H`, `V`, `R` and other non-options with `Invalid point input.`), matching AutoCAD 2021; `Rotated` keeps all six options until `Horizontal` or `Vertical` is chosen.
 
 - **FIXED.** `QDIM` now stores upright dimensions at `270` degrees in the UCS (normalised to `[0, 360)` in world space, e.g. `300` degrees in a UCS turned `30` degrees) instead of `90` degrees, matching AutoCAD 2021 with an unchanged dimension picture while stepping upright `Baseline` and `Staggered` rows outward away from the dimensioned points.
 

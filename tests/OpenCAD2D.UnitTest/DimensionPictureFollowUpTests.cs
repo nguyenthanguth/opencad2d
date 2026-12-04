@@ -744,11 +744,11 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Specify dimension line location or [Mtext/Text/Angle]:", session.PromptText);
 
             Run(session, "V");
-            Assert.Contains("Point or option keyword required.", session.History.Last());
+            Assert.Contains("Invalid point input.", session.History.Last());
             Assert.Equal("Specify dimension line location or [Mtext/Text/Angle]:", session.PromptText);
 
             Run(session, "R");
-            Assert.Contains("Point or option keyword required.", session.History.Last());
+            Assert.Contains("Invalid point input.", session.History.Last());
             Assert.Equal("Specify dimension line location or [Mtext/Text/Angle]:", session.PromptText);
 
             Run(session, "A", "30");
@@ -767,9 +767,9 @@ namespace OpenCAD2D.UnitTest
             Run(session, "DLI", P(0, 0), P(100, 50), "V");
             Assert.Equal("Specify dimension line location or [Mtext/Text/Angle]:", session.PromptText);
             Run(session, "H");
-            Assert.Contains("Point or option keyword required.", session.History.Last());
+            Assert.Contains("Invalid point input.", session.History.Last());
             Run(session, "R");
-            Assert.Contains("Point or option keyword required.", session.History.Last());
+            Assert.Contains("Invalid point input.", session.History.Last());
             Run(session, "A", "15");
             Assert.Equal("Specify dimension line location or [Mtext/Text/Angle]:", session.PromptText);
             Run(session, P(50, 80));

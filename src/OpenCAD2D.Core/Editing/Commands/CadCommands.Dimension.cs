@@ -226,7 +226,7 @@ namespace OpenCAD2D
             while (true)
             {
                 // AutoCAD 2021's options: [Mtext/Text/Angle/Horizontal/Vertical/Rotated] on a line of its own until
-                // Horizontal or Vertical fixes the axis, then [Mtext/Text/Angle] on one line, as DIMALIGNED asks it.
+                // Horizontal or Vertical fixes the axis, then [Mtext/Text/Angle] on one line.
                 bool lockedAxis = aligned || (fixedAngle.HasValue && !rotated);
                 string[] keywords = lockedAxis
                     ? new[] { "Mtext", "Text", "Angle" }
@@ -235,7 +235,9 @@ namespace OpenCAD2D
                 double? fixedTo = fixedAngle;
                 bool isRotated = rotated;
                 double? turned = textAngle;
-                CadPrompt location = CadPrompt.ForPoint("Specify dimension line location", p2, keywords);
+                CadPrompt location = CadPrompt
+                    .ForPoint("Specify dimension line location", p2, keywords)
+                    .Refusing("Invalid point input.");
 
                 if (!lockedAxis)
                 {
