@@ -4,7 +4,7 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
-- **FIXED.** Recent Input (`CadCommandSession.RecentInput`) no longer keeps answers refused by their prompt — points outside `LIMITS` with `LIMCHECK 1` (`**Outside limits`), zero-length or non-positive radius/distance answers (for example `CIRCLE` radius `0` or the centre point, `OFFSET` distance `0`, or a coincident two-point distance in `getdist`), collinear `RECTANG` corners, and out-of-range numbers (`POLYGON` sides `2`, `SETVAR`) — keeping only accepted input.
+- **FIXED.** Recent Input (`CadCommandSession.RecentInput`) no longer keeps points refused by `LIMITS` with `LIMCHECK 1` (`**Outside limits`) or answers whose command step writes one of the listed AutoCAD refusal messages (`Value must be ...`, `Requires ...`, `Invalid ...`, `Cannot set ...`, and similar — for example `CIRCLE` radius `0` or the centre point, `OFFSET` distance `0`, a coincident two-point distance in `getdist`, collinear `RECTANG` corners, `POLYGON` sides `2`, or an out-of-range `SETVAR` value), while still recording accepted points in the UCS and drawing units current when they were given.
 
 - **FIXED.** `-IMAGE` Attach and `IMAGEATTACH` now write the picture's pixel size in millimetres (IMAGEDEF groups 11/21) and resolution unit (group 281: `Inch` (5) for inch-based JPEG, TIFF and PCX headers, `Centimeter` (2) for metric JPEG, TIFF, PNG and BMP/DIB/RLE headers, `None` (0) with `1/width` pixel size when no resolution is recorded), matching AutoCAD 2021 across DXF and DWG save/reopen and keeping the Properties palette's `Scale` at `1.0000` right after attach.
 

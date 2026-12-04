@@ -79,19 +79,19 @@ namespace OpenCAD2D
 
         private sealed class PendingRecent
         {
-            public PendingRecent(CadPrompt prompt, string command, CadInput input, GeoPoint2? point)
+            public PendingRecent(CadPromptKind kind, string text, string command, GeoPoint2? point)
             {
-                Prompt = prompt;
+                Kind = kind;
+                Text = text;
                 Command = command;
-                Input = input;
                 Point = point;
             }
 
-            public CadPrompt Prompt { get; }
+            public CadPromptKind Kind { get; }
+
+            public string Text { get; }
 
             public string Command { get; }
-
-            public CadInput Input { get; }
 
             public GeoPoint2? Point { get; }
         }
@@ -120,10 +120,11 @@ namespace OpenCAD2D
             "Circle does not exist.",
         };
 
-        /// <summary>Holds an answer until the command step finishes without refusing it.</summary>
-        private void StageRecent(CadInput input, GeoPoint2? point) =>
-            _pendingRecent =
-                Prompt == null || InputIsUnrecorded ? null : new PendingRecent(Prompt, Current?.Name, input, point);
+        /// <summary>
+        /// Converts and formats an answer in the UCS and drawing units current when it was given, and holds it until
+        /// the command step finishes without writing a listed refusal.
+        /// </summary>
+        private void StageRecent(CadInput input, GeoPoint2? point) => _pendingRecent = PrepareRecent(input, point);
 
         /// <summary>Takes the staged answer for the step about to run and clears the slot.</summary>
         private PendingRecent TakePendingRecent()
@@ -191,9 +192,12 @@ namespace OpenCAD2D
         /// a prompt of that kind by the command running (<see cref="RecentInputOwnCount"/> of them), then those of other
         /// commands and, for a distance or an angle, the distance of each point given from the origin or its angle, newest
         /// first. Nothing is offered at Select objects, nor for what a script, a routine of AutoLISP or a menu macro answered,
-        /// nor for an answer a prompt refused (such as a point outside LIMITS with LIMCHECK 1, a zero-length distance or an
-        /// out-of-range number), nor where INPUTHISTORYMODE offers none, nor for the points a prompt that follows the cursor
-        /// (SKETCH, REVCLOUD's Freehand) is answered with; empty too where no command runs. A point is kept in the coordinates of the UCS current when
+        /// nor where INPUTHISTORYMODE offers none, nor for the points a prompt that follows the cursor
+        /// (SKETCH, REVCLOUD's Freehand) is answered with; empty too where no command runs. OpenCAD2D also leaves out points
+        /// refused by LIMITS with LIMCHECK 1 (<c>**Outside limits</c>) and answers whose command step writes one of the listed
+        /// AutoCAD refusal messages (such as <c>Value must be ...</c>, <c>Requires ...</c>, <c>Invalid ...</c>,
+        /// <c>Cannot set ...</c>, or coincident-point and zero-area refusals); whether AutoCAD 2021 drops refused answers from
+        /// Recent Input has not been measured in its window. A point is kept in the coordinates of the UCS current when
         /// it was given; whether AutoCAD keeps it in the UCS or the world's is not known. After LINE's 0,0 then 100,0 the
         /// next point offers 100.0000,0.0000 and 0.0000,0.0000, and CIRCLE's radius prompt, after a centre 2,2, 2.8284.
         /// </summary>
@@ -353,34 +357,37 @@ namespace OpenCAD2D
         /// <summary>Keeps an answer given at the prompt: a point, however it was given, or a number typed at a prompt for a distance, an angle or a whole number.</summary>
         private void RememberAnswer(CadInput input, GeoPoint2? point)
         {
-            if (Prompt == null || InputIsUnrecorded)
-            {
-                return;
-            }
+            PendingRecent prepared = PrepareRecent(input, point);
 
-            RememberAccepted(Prompt, Current?.Name, input, point);
+            if (prepared != null)
+            {
+                CommitRecent(prepared);
+            }
         }
 
-        /// <summary>Keeps an answer that a command step accepted after it was staged (<see cref="StageRecent"/>).</summary>
-        private void RememberAnswer(PendingRecent pending) =>
-            RememberAccepted(pending.Prompt, pending.Command, pending.Input, pending.Point);
+        /// <summary>Commits an answer staged by <see cref="StageRecent"/> once its command step has finished without refusing it.</summary>
+        private void RememberAnswer(PendingRecent pending) => CommitRecent(pending);
 
-        private void RememberAccepted(CadPrompt prompt, string command, CadInput input, GeoPoint2? point)
+        private PendingRecent PrepareRecent(CadInput input, GeoPoint2? point)
         {
-            if (point.HasValue)
+            if (Prompt == null || InputIsUnrecorded)
             {
-                StorePoint(point.Value);
-                return;
+                return null;
             }
 
-            CadPromptKind kind = prompt.TakesDistance ? CadPromptKind.Distance : prompt.Kind;
+            if (point.HasValue)
+            {
+                return PreparePoint(point.Value);
+            }
+
+            CadPromptKind kind = Prompt.TakesDistance ? CadPromptKind.Distance : Prompt.Kind;
             DxfDatabase database = Document.Database;
 
             // A prompt for a point that takes a distance (OFFSET's) is answered with it as text.
             bool number =
                 input.Kind == CadInputKind.Number
                 || (
-                    prompt.TakesDistance
+                    Prompt.TakesDistance
                     && input.Kind == CadInputKind.Text
                     && CadUnits.TryLength((input.Text ?? string.Empty).Trim(), database.Lunits, out _)
                 );
@@ -391,12 +398,47 @@ namespace OpenCAD2D
                 || (kind != CadPromptKind.Distance && kind != CadPromptKind.Angle && kind != CadPromptKind.Integer)
             )
             {
+                return null;
+            }
+
+            return new PendingRecent(kind, InDrawingUnits(input.Text.Trim(), kind), Current?.Name, null);
+        }
+
+        private PendingRecent PreparePoint(GeoPoint2 point)
+        {
+            DxfDatabase database = Document.Database;
+            GeoPoint2 inUcs = Ucs.ToUcs(point);
+            string text =
+                CadUnits.Length(inUcs.X, database.Lunits, database.Luprec)
+                + ","
+                + CadUnits.Length(inUcs.Y, database.Lunits, database.Luprec);
+            return new PendingRecent(CadPromptKind.Point, text, null, inUcs);
+        }
+
+        private void CommitRecent(PendingRecent pending)
+        {
+            if (pending.Kind == CadPromptKind.Point)
+            {
+                RecentEntry before = _recent.FirstOrDefault(e =>
+                    e.Kind == CadPromptKind.Point && e.Text == pending.Text
+                );
+                _recent.Remove(before);
+                long order = ++_recentOrder;
+                Keep(
+                    new RecentEntry(
+                        CadPromptKind.Point,
+                        pending.Text,
+                        null,
+                        pending.Point,
+                        order,
+                        before?.FirstOrder ?? order
+                    )
+                );
                 return;
             }
 
-            string text = InDrawingUnits(input.Text.Trim(), kind);
-            _recent.RemoveAll(e => e.Kind == kind && e.Command == command && e.Text == text);
-            Keep(new RecentEntry(kind, text, command, null, ++_recentOrder, 0));
+            _recent.RemoveAll(e => e.Kind == pending.Kind && e.Command == pending.Command && e.Text == pending.Text);
+            Keep(new RecentEntry(pending.Kind, pending.Text, pending.Command, null, ++_recentOrder, 0));
         }
 
         /// <summary>
@@ -442,21 +484,7 @@ namespace OpenCAD2D
                 return;
             }
 
-            StorePoint(point);
-        }
-
-        private void StorePoint(GeoPoint2 point)
-        {
-            DxfDatabase database = Document.Database;
-            GeoPoint2 inUcs = Ucs.ToUcs(point);
-            string text =
-                CadUnits.Length(inUcs.X, database.Lunits, database.Luprec)
-                + ","
-                + CadUnits.Length(inUcs.Y, database.Lunits, database.Luprec);
-            RecentEntry before = _recent.FirstOrDefault(e => e.Kind == CadPromptKind.Point && e.Text == text);
-            _recent.Remove(before);
-            long order = ++_recentOrder;
-            Keep(new RecentEntry(CadPromptKind.Point, text, null, inUcs, order, before?.FirstOrder ?? order));
+            CommitRecent(PreparePoint(point));
         }
 
         // Puts an entry first, and drops the oldest of its kind beyond the 20 kept.

@@ -422,5 +422,18 @@ namespace OpenCAD2D.UnitTest
             Assert.StartsWith("Enter number of sides", session.PromptText, StringComparison.Ordinal);
             Assert.Empty(session.RecentInput);
         }
+
+        [Fact]
+        public void APointWhoseOwnStepChangesTheUcs_IsKeptInTheUcsCurrentWhenGiven()
+        {
+            // Moving the UCS to 10,10 changes the UCS during that step; the point must be kept as 10.0000,10.0000
+            // (in the UCS current when given), not 0.0000,0.0000 in the new UCS.
+            CadCommandSession session = Started("UCS", "M", "10,10", "LINE");
+
+            Assert.Equal(new[] { "10.0000,10.0000" }, session.RecentInput);
+
+            Run(session, "5,5");
+            Assert.Equal(new[] { "5.0000,5.0000", "10.0000,10.0000" }, session.RecentInput);
+        }
     }
 }
