@@ -103,6 +103,52 @@ namespace OpenCAD2D.UnitTest
             session.Escape();
         }
 
+        [Theory]
+        [InlineData(0.0, 0.0, 10.0, 0.0, "R", "90", 5.0, 5.0, "10.0000", 180.0, 10.0)]
+        [InlineData(0.0, 0.0, 10.0, 0.0, "R", "270", 5.0, 5.0, "10.0000", 0.0, 10.0)]
+        [InlineData(0.0, 0.0, 0.0, 10.0, "R", "0", 5.0, 5.0, "10.0000", 90.0, 10.0)]
+        [InlineData(0.0, 0.0, -10.0, 10.0, "R", "45", 5.0, 5.0, "14.1421", 135.0, 14.142135623730951)]
+        [InlineData(0.0, 0.0, 10.0, 0.0, "V", null, 15.0, 5.0, "0.0000", 90.0, 0.0)]
+        [InlineData(0.0, 0.0, 0.0, 10.0, "H", null, 5.0, 15.0, "0.0000", 0.0, 0.0)]
+        public void DimLinear_ZeroProjectionRotatedAndExplicitAxis_OfferAutoCadMeasuredTextDefaults(
+            double x1,
+            double y1,
+            double x2,
+            double y2,
+            string option,
+            string angleArg,
+            double locX,
+            double locY,
+            string expectedText,
+            double expectedDegrees,
+            double expectedMeasurement
+        )
+        {
+            // AutoCAD 2021 (accoreconsole): LinearPromptMeasurement shares LinearDimensionAngle with LinearMade,
+            // so Text before placement offers the same flipped Rotated span (10.0000 / 14.1421) or explicit H/V zero (0.0000).
+            CadCommandSession session = Drawing();
+
+            if (angleArg != null)
+            {
+                Run(session, "DIMLINEAR", P(x1, y1), P(x2, y2), option, angleArg, "T");
+            }
+            else
+            {
+                Run(session, "DIMLINEAR", P(x1, y1), P(x2, y2), option, "T");
+            }
+
+            Assert.Equal("Enter dimension text <" + expectedText + ">:", session.PromptText);
+            Run(session, Enter, P(locX, locY));
+
+            Assert.DoesNotContain(session.History, line => line.Contains("measures nothing"));
+            Assert.Equal("Dimension text = " + expectedText, session.History.Last());
+            DxfRotatedDimension made = Assert.Single(All<DxfRotatedDimension>(session.Document.ModelSpace));
+            Assert.Equal(expectedDegrees, made.Rotation * 180.0 / Math.PI, 6);
+            Assert.Equal(expectedMeasurement, made.Measurement, 6);
+            Assert.Equal(string.Empty, made.DimensionText);
+            Assert.Equal(expectedText, made.DimBlock.OfType<DxfMText>().Single().Contents);
+        }
+
         [Fact]
         public void DimAligned_DimRadius_DimDiameter_DimJogged_DimArc_AndDimOrdinate_OfferMeasuredValues()
         {
