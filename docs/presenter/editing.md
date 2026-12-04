@@ -1426,8 +1426,9 @@ R + 90 when the location lies outside (or on the edge of) the origins' span alon
 across R, or when the projection along R is at most 1e-6, and otherwise keeps R (0,0 to 100,0 with R 60 gives 86.6025
 at 150 degrees at (50, 30) and 50 at 60 degrees at (50, 5); 0,0 to 10,0 with R 89 at (5, 5) gives 9.9985 at 179
 degrees; 0,0 to 10,0.0001 with R 90 gives 10 at 180 degrees at (5, 5) and 0.0001 at 90 degrees at (20, 5); 0,0 to 10,0
-with R 90 gives 10 at 180 degrees anywhere; 0,0 to 0,10 with R 0 gives 10 at 90 degrees; unfixed 0,0 to 100,50 gives
-100 at 0 degrees in the corners such as (200, 60) and 50 at 90 degrees beside the span at (150, 25)). QDIM uses the same
+with R 90 gives 10 at 180 degrees anywhere (and 10 at 0 degrees with R 270); 0,0 to 0,10 with R 0 gives 10 at 90
+degrees; 0,0 to -10,10 with R 45 gives 14.1421 at 135 degrees; unfixed 0,0 to 100,50 gives 100 at 0 degrees in the
+corners such as (200, 60) and 50 at 90 degrees beside the span at (150, 25)). QDIM uses the same
 rule with base angle 0 except that it stays level on the X-span edge (flips only strictly outside the X span and
 strictly inside the Y span: (0, 0) to (100, 50) at (100, 25) gives 100 at 0 degrees) and stores upright dimensions at 270
 degrees in the UCS (normalised to [0, 360) in world space, e.g. 300 degrees in a UCS turned 30 degrees) with the same
