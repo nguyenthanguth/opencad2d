@@ -215,6 +215,10 @@ namespace OpenCAD2D.UnitTest
             DisplayImage2 picture = Assert.Single(Items<DisplayImage2>(document));
             Assert.Equal(100.0, picture.X, 9);
             Assert.Equal(2 * 10.584811, picture.Ux, 5);
+            DxfRasterImage attached = Assert.Single(All<DxfRasterImage>(document.ModelSpace));
+            Assert.Equal(DxfUnit.Centimeter, attached.ImageDef.ResolutionUnits);
+            Assert.Equal(1000.0 / 3779.0, attached.ImageDef.ResolutionMMPerPixel.X, 6);
+            Assert.Equal("2.0000", ShownProperty(document, attached.Handle, "Scale"));
         }
 
         [Fact]
@@ -467,6 +471,188 @@ namespace OpenCAD2D.UnitTest
             Run(session, "U");
             Assert.Equal(2, All<DxfRasterImage>(document.ModelSpace).Count);
             Assert.All(document.Xrefs.GetReferences(), r => Assert.Equal(CadReferenceStatus.Loaded, r.Status));
+        }
+
+        /// <summary>A 40 by 30 JPEG with a JFIF density header: units 1 for dots/inch, 2 for dots/cm, 0 for none.</summary>
+        private string Jpeg(string name, byte units, ushort densityX, ushort densityY)
+        {
+            string path = Path.Combine(_folder, name);
+
+            using (var bitmap = new SKBitmap(new SKImageInfo(40, 30, SKColorType.Rgba8888, SKAlphaType.Opaque)))
+            {
+                bitmap.Erase(SKColors.Red);
+
+                using (SKData data = bitmap.Encode(SKEncodedImageFormat.Jpeg, 90))
+                {
+                    byte[] raw = data.ToArray();
+                    int i = 2;
+
+                    while (i + 4 <= raw.Length && raw[i] == 0xFF && (raw[i + 1] == 0xE0 || raw[i + 1] == 0xE1))
+                    {
+                        int segLen = (raw[i + 2] << 8) | raw[i + 3];
+                        i += 2 + segLen;
+                    }
+
+                    byte[] jfif =
+                    {
+                        0xFF,
+                        0xD8,
+                        0xFF,
+                        0xE0,
+                        0x00,
+                        0x10,
+                        (byte)'J',
+                        (byte)'F',
+                        (byte)'I',
+                        (byte)'F',
+                        0x00,
+                        0x01,
+                        0x01,
+                        units,
+                        (byte)(densityX >> 8),
+                        (byte)(densityX & 0xFF),
+                        (byte)(densityY >> 8),
+                        (byte)(densityY & 0xFF),
+                        0x00,
+                        0x00,
+                    };
+                    var output = new byte[jfif.Length + raw.Length - i];
+                    Buffer.BlockCopy(jfif, 0, output, 0, jfif.Length);
+                    Buffer.BlockCopy(raw, i, output, jfif.Length, raw.Length - i);
+                    File.WriteAllBytes(path, output);
+                }
+            }
+
+            return path;
+        }
+
+        private static string ShownProperty(CadDocument document, string handle, string label) =>
+            CadProperties
+                .Describe(document, null, new[] { handle })
+                .Groups.SelectMany(g => g.Rows)
+                .Single(r => r.Label == label)
+                .Value;
+
+        [Theory]
+        [InlineData(".dxf")]
+        [InlineData(".dwg")]
+        public void AttachingImages_WritesImageDefResolutionGroups11And281_SurvivesSaveAndReopen_AndPropertiesShowsScaleOne(
+            string extension
+        )
+        {
+            string jpgInch = Jpeg("jpg_in.jpg", 1, 96, 96);
+            string jpgCm = Jpeg("jpg_cm.jpg", 2, 100, 100);
+            string png = Png("png_res.png", true);
+            string pngNoRes = Png("png_nores.png", false);
+            string bmp = Path.Combine(_folder, "bmp_res.bmp");
+            File.WriteAllBytes(
+                bmp,
+                RasterFormatTests.Dib(24, 40, 30, (x, y) => 0xFF0000, fileHeader: true, perMetre: 10000)
+            );
+            byte[] rgba = new byte[40 * 30 * 4];
+            string tifInch = Path.Combine(_folder, "tif_in.tif");
+            File.WriteAllBytes(
+                tifInch,
+                RasterFormatTests.Tiff(
+                    40,
+                    RasterFormatTests.RgbRows(rgba, 40, 30),
+                    new RasterFormatTests.TiffOptions { Resolution = 96, ResolutionUnit = 2 }
+                )
+            );
+            string tifCm = Path.Combine(_folder, "tif_cm.tif");
+            File.WriteAllBytes(
+                tifCm,
+                RasterFormatTests.Tiff(
+                    40,
+                    RasterFormatTests.RgbRows(rgba, 40, 30),
+                    new RasterFormatTests.TiffOptions { Resolution = 100, ResolutionUnit = 3 }
+                )
+            );
+            string pcx = Path.Combine(_folder, "pcx_in.pcx");
+            File.WriteAllBytes(pcx, RasterFormatTests.Pcx(8, 3, 40, 30, (x, y, p) => 255, dpi: 96));
+
+            CadDocument document = Host();
+            CadCommandSession session = Session(document);
+
+            (string Name, string File, double ExpectedMm, DxfUnit ExpectedUnit)[] cases =
+            {
+                ("jpg_in", jpgInch, 25.4 / 96.0, DxfUnit.Inch),
+                ("jpg_cm", jpgCm, 0.1, DxfUnit.Centimeter),
+                ("png_res", png, 1000.0 / 3779.0, DxfUnit.Centimeter),
+                ("png_nores", pngNoRes, 1.0 / 40.0, DxfUnit.None),
+                ("bmp_res", bmp, 0.1, DxfUnit.Centimeter),
+                ("tif_in", tifInch, 25.4 / 96.0, DxfUnit.Inch),
+                ("tif_cm", tifCm, 0.1, DxfUnit.Centimeter),
+                ("pcx_in", pcx, 25.4 / 96.0, DxfUnit.Inch),
+            };
+
+            for (int i = 0; i < cases.Length; i++)
+            {
+                Run(session, "-IMAGE", "A", cases[i].Name + "=" + cases[i].File, (i * 20) + ",0", Enter, Enter);
+            }
+
+            void AssertAll(CadDocument target)
+            {
+                DxfDBDictionary dict = DxfRasterImageDef.GetImageDictionary(target.Database);
+                Assert.NotNull(dict);
+                List<DxfRasterImage> images = All<DxfRasterImage>(target.ModelSpace);
+                Assert.Equal(cases.Length, images.Count);
+
+                foreach ((string name, _, double expectedMm, DxfUnit expectedUnit) in cases)
+                {
+                    var def = (DxfRasterImageDef)dict.GetAt(name);
+                    Assert.Equal(expectedUnit, def.ResolutionUnits);
+                    Assert.Equal(expectedMm, def.ResolutionMMPerPixel.X, 6);
+                    Assert.Equal(expectedMm, def.ResolutionMMPerPixel.Y, 6);
+
+                    DxfRasterImage img = images.Single(im =>
+                        string.Equals(im.ImageDef.Handle, def.Handle, StringComparison.OrdinalIgnoreCase)
+                    );
+                    Assert.Equal("1.0000", ShownProperty(target, img.Handle, "Scale"));
+                }
+            }
+
+            AssertAll(document);
+
+            string saved = Path.Combine(_folder, "imagedef-res" + extension);
+            document.SaveAs(saved);
+            CadDocument reopened = CadDocument.Open(saved);
+            AssertAll(reopened);
+        }
+
+        [Fact]
+        public void AttachingAResolutionImageAtInsunitsZero_UsesBaseWidthOne_WritesRealImageDefResolution_AndMatchesAutoCadScale()
+        {
+            string jpgInch = Jpeg("dpi96.jpg", 1, 96, 96);
+            CadDocument document = Host();
+            document.Database.Insunits = DxfUnits.Undefined;
+            CadCommandSession session = Session(document);
+
+            // AutoCAD 2021 at INSUNITS 0: Base image size is Width: 1, Height: 0.75, Unitless,
+            // while IMAGEDEF still records (11 0.264583 0.264583) and (281 . 5).
+            Run(session, "-IMAGE", "A", "u0=" + jpgInch, "0,0", Enter, Enter);
+            Assert.Contains("Base image size: Width: 1, Height: 0.75, Unitless", session.History);
+
+            DxfRasterImage img0 = Assert.Single(All<DxfRasterImage>(document.ModelSpace));
+            Assert.Equal(1.0, img0.Width, 6);
+            Assert.Equal(0.75, img0.Height, 6);
+            Assert.Equal(DxfUnit.Inch, img0.ImageDef.ResolutionUnits);
+            Assert.Equal(25.4 / 96.0, img0.ImageDef.ResolutionMMPerPixel.X, 6);
+            Assert.Equal(25.4 / 96.0, img0.ImageDef.ResolutionMMPerPixel.Y, 6);
+            Assert.Equal("1.0000", ShownProperty(document, img0.Handle, "Scale"));
+
+            // At INSUNITS 1 (Inches): base width is 40/96 = 0.416667 and Scale is 1.0000.
+            document.Database.Insunits = DxfUnits.Inches;
+            Run(session, "-IMAGE", "A", "u1=" + jpgInch, "10,0", Enter, Enter);
+            Assert.Contains("Base image size: Width: 0.416667, Height: 0.3125, Inches", session.History);
+            DxfRasterImage img1 = All<DxfRasterImage>(document.ModelSpace)
+                .Single(i => !string.Equals(i.Handle, img0.Handle, StringComparison.OrdinalIgnoreCase));
+            Assert.Equal(40.0 / 96.0, img1.Width, 6);
+            Assert.Equal("1.0000", ShownProperty(document, img1.Handle, "Scale"));
+
+            // Switching INSUNITS back to 0 makes AutoCAD LIST report Scale: 0.4167 for the 0.416667-wide image.
+            document.Database.Insunits = DxfUnits.Undefined;
+            Assert.Equal("0.4167", ShownProperty(document, img1.Handle, "Scale"));
         }
     }
 }
