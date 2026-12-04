@@ -65163,9 +65163,9 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfPdfDefinition.GetPdfDictionary(GeometryHelper.Dxf.DxfDatabase)">
             <summary>
-            Gets the dictionary of the PDF underlays of a drawing: ACAD_PDFDEFINITIONS of the named object dictionary (falling
-            back to ACAD_PDFUNDERLAYS for drawings older releases of this library wrote), each <see cref="T:GeometryHelper.Dxf.DxfPdfDefinition"/>
-            under its name; null where the drawing has none.
+            Gets the dictionary of the PDF underlays of a drawing: ACAD_PDFDEFINITIONS of the named object dictionary (any legacy
+            ACAD_PDFUNDERLAYS written by older releases of this library is moved into ACAD_PDFDEFINITIONS when the drawing is
+            read), each <see cref="T:GeometryHelper.Dxf.DxfPdfDefinition"/> under its name; null where the drawing has none.
             </summary>
             <param name="database">The drawing.</param>
             <returns>The dictionary, or null.</returns>
@@ -65181,6 +65181,13 @@
             <exception cref="T:System.ArgumentNullException">Thrown when the drawing is null.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the drawing is older than R2010, which has no PDF underlays,
             or has no named object dictionary.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfPdfDefinition.MigrateLegacyDictionary(GeometryHelper.Dxf.DxfDatabase)">
+            <summary>
+            Moves any entries of the legacy ACAD_PDFUNDERLAYS dictionary (written by older releases of this library) into
+            AutoCAD 2021's ACAD_PDFDEFINITIONS when a drawing is read, renaming clashing keys as <see cref="M:GeometryHelper.Dxf.DxfPdfDefinition.SuggestName(GeometryHelper.Dxf.DxfDBDictionary,System.String,System.String)"/> does,
+            updating every <see cref="T:GeometryHelper.Dxf.DxfPdfUnderlay"/> that pointed to a moved definition, and dropping the old dictionary.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfPdfDefinition.SuggestName(GeometryHelper.Dxf.DxfDBDictionary,System.String,System.String)">
             <summary>
@@ -72119,6 +72126,9 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.FirstDictionary(System.Collections.Generic.List{GeometryHelper.Dxf.DxfFile.Piece},System.Int32)">
             <summary>The first DICTIONARY among the records of the first pieces of a slot; null where there is none.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.HasRootDictionaryEntry(System.String)">
+            <summary>Whether the named object dictionary holds an entry of a name, without indexing the OBJECTS section.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.Entry(System.Nullable{GeometryHelper.Dxf.DxfFile.Rec},System.String)">
             <summary>The handle a DICTIONARY gives an entry name (its 3, then 350 or 360), letters of either case the same; null where it has none.</summary>
@@ -97361,7 +97371,8 @@
             boundary edges: an optional curved cubic <see cref="T:GeometryHelper.Dxf.DxfSpline"/> over outward parameter <c>[0, curvedEndT]</c>
             (clipped to reach radius <paramref name="reach"/> when the curvature-decay span is very large) and an optional
             straight <see cref="T:GeometryHelper.Dxf.DxfRay"/> from <c>E(transitionT)</c> at speed <paramref name="straightSpeed"/>. Returns
-            <c>false</c> for closed/periodic splines and multi-span degree-1 splines (3+ control points), matching AutoCAD 2021.
+            <c>false</c> for closed/periodic splines and for a multi-span degree-1 spline (3+ control points) at its end,
+            matching AutoCAD 2021.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfSpline.Clamped(System.Int32@,System.Collections.Generic.List{System.Double}@,System.Collections.Generic.List{System.Double[]}@)">
