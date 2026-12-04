@@ -1387,8 +1387,12 @@ degrees; 0,0 to 10,0.0001 with R 90 gives 10 at 180 degrees at (5, 5) and 0.0001
 with R 90 gives 10 at 180 degrees anywhere; 0,0 to 0,10 with R 0 gives 10 at 90 degrees; unfixed 0,0 to 100,50 gives
 100 at 0 degrees in the corners such as (200, 60) and 50 at 90 degrees beside the span at (150, 25)). QDIM uses the same
 rule with base angle 0 except that it stays level on the X-span edge (flips only strictly outside the X span and
-strictly inside the Y span: (0, 0) to (100, 50) at (100, 25) gives 100 at 0 degrees). Explicit Horizontal and Vertical
-never flip, creating a 0 dimension when the origins have zero projection along them, as in AutoCAD 2021. Two origins typed or picked with no snap that holds on to an object make a dimension nothing follows, and DIMLINEAR says `Non-associative dimension created.` before it asks the line's place (DIMASSOC 2). Words turned by Angle stand centred on the line whatever DIMTAD says, the line broken where their turned box
+strictly inside the Y span: (0, 0) to (100, 50) at (100, 25) gives 100 at 0 degrees) and stores upright dimensions at 270
+degrees in the UCS (normalised to [0, 360) in world space, e.g. 300 degrees in a UCS turned 30 degrees) with the same
+drawn picture, stepping upright Baseline and Staggered rows outward. Explicit Horizontal and Vertical never flip,
+creating a 0 dimension when the origins have zero projection along them, and drop Horizontal/Vertical/Rotated and the
+line break from the prompt (`Specify dimension line location or [Mtext/Text/Angle]:`), while Rotated keeps all six
+options until Horizontal or Vertical is chosen, as in AutoCAD 2021. Two origins typed or picked with no snap that holds on to an object make a dimension nothing follows, and DIMLINEAR says `Non-associative dimension created.` before it asks the line's place (DIMASSOC 2). Words turned by Angle stand centred on the line whatever DIMTAD says, the line broken where their turned box
 and the gap cross it: "100" 5.25 wide and 2.5 high turned 45 breaks it 2.65 each side of the middle. Turned words
 fit between the extension lines by the reach of their box, grown by DIMGAP, along the line (its width over the cosine of
 the turn and its height over the sine: "100" turned 30 needs 7.55, turned 60 6.56, turned 90 3.8), more than the chord the
@@ -3514,7 +3518,7 @@ with the document for the session, as AutoCAD keeps it; no file holds it. DELCON
 selected objects`) takes every constraint of the objects selected away and prints `n constraint(s) removed`; a constraint's
 dimension goes with it.
 
-**Dimensional constraints.** DCLINEAR (a horizontal or vertical distance, by where the line is drawn), DCHORIZONTAL, DCVERTICAL,
+**Dimensional constraints.** DCLINEAR (a horizontal or vertical distance using unfixed DIMLINEAR's span rule: vertical when the two points are plumb within 1e-6 or the location lies outside or on the X span and strictly inside the Y span, horizontal otherwise — e.g. (0, 0) to (100, 50) gives horizontal 100 at (200, 60) and vertical 50 at (150, 25) and (100, 25)), DCHORIZONTAL, DCVERTICAL,
 DCALIGNED, DCANGULAR (two lines, the angle from the first to the second), DCRADIUS and DCDIAMETER ask `Specify first constraint
 point or [Object] <Object>:` and the rest as AutoCAD does, then the place of the dimension line, then `Enter name or value
 <d1=10>:` (Enter keeps it; `50` makes the value 50, `width=2*d2` names it and gives it an expression). The parameter is named d1,

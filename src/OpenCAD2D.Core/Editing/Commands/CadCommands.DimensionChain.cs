@@ -983,7 +983,8 @@ namespace OpenCAD2D
             GeoPoint2 at = ucs.ToUcs(location);
             bool level =
                 LinearAngle(new GeoPoint2(minX, minY), new GeoPoint2(maxX, maxY), at, includeEdge: false) == 0.0;
-            double angle = ucs.AngleToWorld(level ? 0.0 : Math.PI / 2.0);
+            // AutoCAD 2021 writes QDIM's upright dimensions at 270 degrees in the UCS (normalised to [0, 360) in world space).
+            double angle = Turned(ucs.AngleToWorld(level ? 0.0 : 3.0 * Math.PI / 2.0));
 
             // Ordered along the axis measured, then across it, then as given; one point kept of those the tolerance makes one.
             var order = new List<int>();

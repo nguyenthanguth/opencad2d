@@ -16,6 +16,12 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 - **FIXED.** `MIRROR` of a slanted (oblique) dimension under `MIRRTEXT 0` now reflects its extension lines and text position (and normalizes its stored rotation / horizontal direction to `[0, 360°)`), matching AutoCAD 2021 (for example, a horizontal `DIMLINEAR` `(0,0)-(100,0)` slanted by `DIMEDIT O 15` mirrored about `x = 200` now places its text at `(275.359, 20)` with extension lines at `165°` instead of `(424.641, 20)` at `15°`).
 
+- **FIXED.** `DCLINEAR` now chooses horizontal or vertical using `DIMLINEAR`'s span rule (`CadCommands.LinearAngle`), matching AutoCAD 2021: for `(0, 0)` to `(100, 50)`, placing the dimension line in a corner such as `(200, 60)` or on a Y-span edge `(150, 50)` now makes a horizontal constraint of `100`, while placing it beside the span at `(150, 25)` or on an X-span edge such as `(100, 25)` or `(0, 25)` makes a vertical constraint of `50`, and plumb or level pairs within `1e-6` stay along the non-zero axis.
+
+- **FIXED.** After `Horizontal` or `Vertical` is chosen in `DIMLINEAR`, the location prompt now drops `Horizontal/Vertical/Rotated` and asks `Specify dimension line location or [Mtext/Text/Angle]:` on one line (refusing `H`, `V`, `R` and other non-options with `Invalid point input.`), matching AutoCAD 2021; `Rotated` keeps all six options until `Horizontal` or `Vertical` is chosen.
+
+- **FIXED.** `QDIM` now stores upright dimensions at `270` degrees in the UCS (normalised to `[0, 360)` in world space, e.g. `300` degrees in a UCS turned `30` degrees) instead of `90` degrees, matching AutoCAD 2021 with an unchanged dimension picture while stepping upright `Baseline` and `Staggered` rows outward away from the dimensioned points.
+
 - **FIXED.** `DCDISPLAY` now asks AutoCAD 2021's `Enter an option [Show/Hide]<Show>:` after `Select objects:` (defaulting to `Show` on Enter and refusing `Display`/`D` with `Invalid option keyword.`), while keeping the hidden `Showall` and `Hideall` options at `Select objects:`.
 
 - **FIXED.** `VPLAYER` on the Model tab now offers only AutoCAD 2021's `Enter an option [Newfrz/Vpvisdflt]:` (refusing `?`, `Freeze`, `Thaw` and `Reset` with `Invalid option keyword.`), while layout tabs continue to offer `[?/Freeze/Thaw/Reset/Newfrz/Vpvisdflt]`.

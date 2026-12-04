@@ -376,17 +376,12 @@ namespace OpenCAD2D
             );
         }
 
-        /// <summary>Horizontal where the line through the location lies above or below the two points, vertical where beside them, as DIMLINEAR's.</summary>
-        private static CadDimKind LinearKind(GeoPoint2 p, GeoPoint2 q, GeoPoint2 at)
-        {
-            double left = Math.Min(p.X, q.X);
-            double right = Math.Max(p.X, q.X);
-            double low = Math.Min(p.Y, q.Y);
-            double high = Math.Max(p.Y, q.Y);
-            double sideways = at.X < left ? left - at.X : (at.X > right ? at.X - right : 0.0);
-            double upward = at.Y < low ? low - at.Y : (at.Y > high ? at.Y - high : 0.0);
-            return upward >= sideways ? CadDimKind.Horizontal : CadDimKind.Vertical;
-        }
+        /// <summary>
+        /// Horizontal or vertical from where the location lies, reusing <see cref="LinearAngle"/> as AutoCAD 2021's DCLINEAR
+        /// chooses it.
+        /// </summary>
+        private static CadDimKind LinearKind(GeoPoint2 p, GeoPoint2 q, GeoPoint2 at) =>
+            LinearAngle(p, q, at) == 0.0 ? CadDimKind.Horizontal : CadDimKind.Vertical;
 
         private static IEnumerable<CadPrompt> DcAngular(CadCommandContext c)
         {

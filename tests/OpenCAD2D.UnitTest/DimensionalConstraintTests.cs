@@ -723,6 +723,100 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains(session.History, h => h == "PARAMETERSSTATUS = 0 (read only)");
         }
 
+        [Theory]
+        [InlineData(200.0, 60.0, false, 100.0)]
+        [InlineData(150.0, 25.0, true, 50.0)]
+        [InlineData(100.0, 25.0, true, 50.0)]
+        [InlineData(0.0, 25.0, true, 50.0)]
+        [InlineData(-50.0, 25.0, true, 50.0)]
+        [InlineData(50.0, 25.0, false, 100.0)]
+        [InlineData(50.0, 80.0, false, 100.0)]
+        [InlineData(150.0, 50.0, false, 100.0)]
+        [InlineData(110.0, 200.0, false, 100.0)]
+        public void DcLinear_PicksHorizontalOrVerticalByLinearAngleRule_AsAutoCad(
+            double locX,
+            double locY,
+            bool vertical,
+            double expectedValue
+        )
+        {
+            // AutoCAD 2021 (accoreconsole) DCLINEAR on (0,0)-(100,50) follows DIMLINEAR's span rule:
+            // vertical iff x <= 0 or x >= 100 and 0 < y < 50; horizontal everywhere else including corners.
+            CadDocument document = Blank();
+            Start(document, "LINE", P(0, 0), P(100, 50), Enter, "DCLINEAR", P(0, 0), P(100, 50), P(locX, locY), Enter);
+
+            CadConstraintSet set = SetOf(document);
+            CadDimConstraint dim = Assert.Single(set.Dimensional);
+            Assert.Equal(vertical ? CadDimKind.Vertical : CadDimKind.Horizontal, dim.Kind);
+            Assert.Equal(expectedValue, set.Parameter(dim.Name).Value, 6);
+        }
+
+        [Fact]
+        public void DcLinear_ObjectModeAndPlumbOrLevelLines_FollowAutoCadSpanRule()
+        {
+            // Object mode on (0,0)-(100,50) at corner (200,60), beside (150,25) and x-edge (100,25).
+            foreach (
+                (double x, double y, CadDimKind kind, double value) in new[]
+                {
+                    (200.0, 60.0, CadDimKind.Horizontal, 100.0),
+                    (150.0, 25.0, CadDimKind.Vertical, 50.0),
+                    (100.0, 25.0, CadDimKind.Vertical, 50.0),
+                }
+            )
+            {
+                CadDocument doc = Blank();
+                Start(doc, "LINE", P(0, 0), P(100, 50), Enter, "DCLINEAR", "Object", P(50, 25), P(x, y), Enter);
+                CadConstraintSet set = SetOf(doc);
+                CadDimConstraint dim = Assert.Single(set.Dimensional);
+                Assert.Equal(kind, dim.Kind);
+                Assert.Equal(value, set.Parameter(dim.Name).Value, 6);
+            }
+
+            // Plumb (0,0)-(0,50) placed above at (50,80) -> Vertical 50; level (0,0)-(100,0) placed beside at (150,25) -> Horizontal 100.
+            CadDocument plumb = Blank();
+            Start(plumb, "LINE", P(0, 0), P(0, 50), Enter, "DCLINEAR", P(0, 0), P(0, 50), P(50, 80), Enter);
+            Assert.Equal(CadDimKind.Vertical, Assert.Single(SetOf(plumb).Dimensional).Kind);
+            Assert.Equal(50.0, SetOf(plumb).Parameter("d1").Value, 6);
+
+            CadDocument level = Blank();
+            Start(level, "LINE", P(0, 0), P(100, 0), Enter, "DCLINEAR", P(0, 0), P(100, 0), P(150, 25), Enter);
+            Assert.Equal(CadDimKind.Horizontal, Assert.Single(SetOf(level).Dimensional).Kind);
+            Assert.Equal(100.0, SetOf(level).Parameter("d1").Value, 6);
+
+            // Near-plumb at 1e-6 flips to Vertical 10; 1e-5 keeps Horizontal 1e-5 (measured in AutoCAD 2021).
+            CadDocument nearPlumbFlip = Blank();
+            Start(
+                nearPlumbFlip,
+                "LINE",
+                P(0, 0),
+                P(1E-6, 10),
+                Enter,
+                "DCLINEAR",
+                P(0, 0),
+                P(1E-6, 10),
+                P(5, 20),
+                Enter
+            );
+            Assert.Equal(CadDimKind.Vertical, Assert.Single(SetOf(nearPlumbFlip).Dimensional).Kind);
+            Assert.Equal(10.0, SetOf(nearPlumbFlip).Parameter("d1").Value, 6);
+
+            CadDocument nearPlumbKeep = Blank();
+            Start(
+                nearPlumbKeep,
+                "LINE",
+                P(0, 0),
+                P(1E-5, 10),
+                Enter,
+                "DCLINEAR",
+                P(0, 0),
+                P(1E-5, 10),
+                P(5, 20),
+                Enter
+            );
+            Assert.Equal(CadDimKind.Horizontal, Assert.Single(SetOf(nearPlumbKeep).Dimensional).Kind);
+            Assert.Equal(1E-5, SetOf(nearPlumbKeep).Parameter("d1").Value, 9);
+        }
+
         #endregion
     }
 }
