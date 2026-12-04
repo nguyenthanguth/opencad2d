@@ -20,6 +20,7 @@ namespace OpenCAD2D.Wpf
         private int _quickPropertiesLocation;
         private bool _quickPropertiesAsked;
         private bool _isQuickPropertiesShown;
+        private bool _isQuickCalcShown;
         private IReadOnlyList<PropertyRowViewModel> _quickRows = Array.Empty<PropertyRowViewModel>();
         private Action<CadCalcValue> _calcWaiting;
         private QuickCalcViewModel _quickCalc;
@@ -43,7 +44,11 @@ namespace OpenCAD2D.Wpf
         internal Action CloseQuickCalc { get; set; }
 
         /// <summary>Gets whether the QuickCalc palette is open, as its window says.</summary>
-        internal bool IsQuickCalcShown { get; private set; }
+        public bool IsQuickCalcShown
+        {
+            get => _isQuickCalcShown;
+            private set => Set(ref _isQuickCalcShown, value);
+        }
 
         /// <summary>Tells the model the QuickCalc palette is open or closed; the window calls it as it is shown and closed.</summary>
         /// <param name="shown">Whether it is open.</param>
@@ -254,11 +259,18 @@ namespace OpenCAD2D.Wpf
         {
             if (ShowQuickCalc == null)
             {
+                Raise(nameof(IsQuickCalcShown));
                 return false;
             }
 
             _quickCalc = _quickCalc ?? new QuickCalcViewModel(PickForCalc, text => CommandText = text);
             ShowQuickCalc(_quickCalc);
+
+            if (!_isQuickCalcShown)
+            {
+                Raise(nameof(IsQuickCalcShown));
+            }
+
             return true;
         }
 

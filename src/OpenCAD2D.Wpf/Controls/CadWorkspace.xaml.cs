@@ -1270,6 +1270,16 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        /// <summary>The arrow of Home › Clipboard › Paste: refreshes Paste to Original Coordinates against the clipboard before opening the menu.</summary>
+        private void OnPasteMenu(object sender, RoutedEventArgs e)
+        {
+            _model?.RefreshPasteMenu();
+            OnRibbonMenu(sender, e);
+        }
+
+        /// <summary>The Home › Clipboard › Paste menu opening: refreshes Paste to Original Coordinates against the clipboard.</summary>
+        private void OnPasteMenuOpened(object sender, RoutedEventArgs e) => _model?.RefreshPasteMenu();
+
         /// <summary>
         /// An item of a split button's menu picked: the button beside the arrow takes its label, icon and command, as AutoCAD's
         /// split buttons show the one used last, until another is picked. Extend picked from Trim's arrow leaves the button

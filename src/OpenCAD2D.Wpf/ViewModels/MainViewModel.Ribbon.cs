@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Windows.Input;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 
 namespace OpenCAD2D.Wpf
@@ -18,19 +19,23 @@ namespace OpenCAD2D.Wpf
     {
         private IReadOnlyList<BlockTileViewModel> _gallery = Array.Empty<BlockTileViewModel>();
         private bool _isGalleryOpen;
+        private bool _isHomeGalleryOpen;
 
         internal InsertRibbonViewModel(MainViewModel model)
         {
             Model = model;
             OpenGalleryCommand = new DelegateCommand(_ => IsGalleryOpen = true);
+            OpenHomeGalleryCommand = new DelegateCommand(_ => IsHomeGalleryOpen = true);
             InsertBlockCommand = new DelegateCommand(p =>
             {
                 IsGalleryOpen = false;
+                IsHomeGalleryOpen = false;
                 model.InsertBlock(p as string);
             });
             OpenPaletteCommand = new DelegateCommand(p =>
             {
                 IsGalleryOpen = false;
+                IsHomeGalleryOpen = false;
                 model.OpenBlocksPalette(p as string);
             });
             var externalReferences = new DelegateCommand(_ => model.ToggleExternalReferences(), _ => model.HasDocument);
@@ -39,6 +44,11 @@ namespace OpenCAD2D.Wpf
                 if (e.PropertyName == nameof(MainViewModel.HasDocument))
                 {
                     externalReferences.RaiseCanExecuteChanged();
+                }
+                else if (e.PropertyName == nameof(MainViewModel.SelectedTab))
+                {
+                    IsGalleryOpen = false;
+                    IsHomeGalleryOpen = false;
                 }
             };
             ExternalReferencesLauncherCommand = externalReferences;
@@ -50,8 +60,11 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the command of the launcher of Reference: EXTERNALREFERENCES where the External References palette is hidden, the palette closed where it is shown.</summary>
         public ICommand ExternalReferencesLauncherCommand { get; }
 
-        /// <summary>Gets the command of Insert ▾, which drops the gallery.</summary>
+        /// <summary>Gets the command of Insert › Block › Insert ▾, which drops the Insert tab's gallery.</summary>
         public ICommand OpenGalleryCommand { get; }
+
+        /// <summary>Gets the command of Home › Block › Insert ▾, which drops the Home tab's gallery.</summary>
+        public ICommand OpenHomeGalleryCommand { get; }
 
         /// <summary>Gets the command a tile of the gallery runs, given the block's name: INSERT started, placing that block with the palette's options.</summary>
         public ICommand InsertBlockCommand { get; }
@@ -62,7 +75,7 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         public ICommand OpenPaletteCommand { get; }
 
-        /// <summary>Gets or sets whether the gallery is dropped below Insert ▾; dropped, its tiles are read from the drawing shown.</summary>
+        /// <summary>Gets or sets whether the Insert tab's gallery is dropped below Insert ▾; dropped, its tiles are read from the drawing shown.</summary>
         public bool IsGalleryOpen
         {
             get => _isGalleryOpen;
@@ -70,6 +83,21 @@ namespace OpenCAD2D.Wpf
             {
                 if (Set(ref _isGalleryOpen, value) && value)
                 {
+                    IsHomeGalleryOpen = false;
+                    Refill();
+                }
+            }
+        }
+
+        /// <summary>Gets or sets whether the Home tab's gallery is dropped below Insert ▾; dropped, its tiles are read from the drawing shown.</summary>
+        public bool IsHomeGalleryOpen
+        {
+            get => _isHomeGalleryOpen;
+            set
+            {
+                if (Set(ref _isHomeGalleryOpen, value) && value)
+                {
+                    IsGalleryOpen = false;
                     Refill();
                 }
             }
@@ -219,6 +247,7 @@ namespace OpenCAD2D.Wpf
         private bool _fileListShown = true;
         private bool _propertiesShown = true;
         private bool _ribbonShown = true;
+        private bool _canPasteToOriginalCoordinates = true;
         private int _newDrawings;
         private DelegateCommand _startCommandWithOptionCommand;
         private DelegateCommand _startRepeatedCommand;
@@ -406,6 +435,48 @@ namespace OpenCAD2D.Wpf
         {
             get => _ribbonShown;
             set => Set(ref _ribbonShown, value);
+        }
+
+        /// <summary>
+        /// Gets whether Paste to Original Coordinates (PASTEORIG) in Home › Clipboard › Paste is enabled: false when the
+        /// clipboard holds objects copied from the drawing shown, refreshed when the Paste menu opens.
+        /// </summary>
+        public bool CanPasteToOriginalCoordinates
+        {
+            get => _canPasteToOriginalCoordinates;
+            private set => Set(ref _canPasteToOriginalCoordinates, value);
+        }
+
+        /// <summary>
+        /// Reads the session clipboard once when Home › Clipboard › Paste opens and updates
+        /// <see cref="CanPasteToOriginalCoordinates"/>: false when the clipboard holds objects copied from the drawing shown.
+        /// </summary>
+        internal void RefreshPasteMenu()
+        {
+            bool allowed = _current != null;
+
+            if (allowed)
+            {
+                try
+                {
+                    CadClipboardData data = _clipboard?.GetData();
+
+                    if (
+                        data != null
+                        && data.HasObjects
+                        && string.Equals(data.Source, CadCommands.SourceOf(_current.Document), StringComparison.Ordinal)
+                    )
+                    {
+                        allowed = false;
+                    }
+                }
+                catch (Exception exception) when (!(exception is OutOfMemoryException))
+                {
+                    GeometryHelperLog.Warn("MainViewModel: the clipboard could not be read for Paste.", exception);
+                }
+            }
+
+            CanPasteToOriginalCoordinates = allowed;
         }
 
         /// <summary>
