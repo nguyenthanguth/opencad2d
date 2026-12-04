@@ -1116,8 +1116,9 @@ namespace OpenCAD2D
         /// and truncating fractions). When <paramref name="reaskExpressionOverLimit"/> is true (ARRAYEDIT Rows, Levels and
         /// polar Items), an Expression whose total exceeds 100 000 re-asks <c>Enter expression&lt;n&gt;:</c> with no message
         /// instead of returning to the count prompt. The result is null where Enter answered or Fill entire path would exceed
-        /// 100 000 items. When <paramref name="fromExpression"/> is given, it is set to true iff the returned count came from
-        /// the <c>Expression</c> option.
+        /// 100 000 items. When <paramref name="expressionCount"/> is given, it receives the <c>Expression</c>'s unclamped whole
+        /// count (before clamping to <paramref name="pathMax"/>), or null when the count was typed, answered by
+        /// <c>Fill entire path</c>, or left on Enter.
         /// </summary>
         private static IEnumerable<CadPrompt> Count(
             CadCommandContext c,
@@ -1127,22 +1128,24 @@ namespace OpenCAD2D
             long otherItems = 1,
             int? pathMax = null,
             bool reaskExpressionOverLimit = false,
-            Ref<bool> fromExpression = null
+            Ref<int?> expressionCount = null
         )
         {
             result.Value = null;
 
-            if (fromExpression != null)
+            if (expressionCount != null)
             {
-                fromExpression.Value = false;
+                expressionCount.Value = null;
             }
             long factor = Math.Max(1L, otherItems);
             string[] keywords = pathMax.HasValue ? new[] { "Fill entire path", "Expression" } : new[] { "Expression" };
             string offered = now.ToString(CultureInfo.InvariantCulture);
 
+            int Whole(double v) => pathMax.HasValue ? (int)Math.Floor(v) : (int)Math.Round(v);
+
             int Effective(double v)
             {
-                int chosen = pathMax.HasValue ? (int)Math.Floor(v) : (int)Math.Round(v);
+                int chosen = Whole(v);
                 return pathMax.HasValue ? Math.Min(chosen, pathMax.Value) : chosen;
             }
 
@@ -1192,7 +1195,8 @@ namespace OpenCAD2D
 
                     if (evaluated.Value.HasValue)
                     {
-                        int effective = Effective(evaluated.Value.Value);
+                        int whole = Whole(evaluated.Value.Value);
+                        int effective = pathMax.HasValue ? Math.Min(whole, pathMax.Value) : whole;
 
                         if ((long)effective * factor > CadAssocArray.MostItems)
                         {
@@ -1201,9 +1205,9 @@ namespace OpenCAD2D
 
                         result.Value = effective;
 
-                        if (fromExpression != null)
+                        if (expressionCount != null)
                         {
-                            fromExpression.Value = true;
+                            expressionCount.Value = whole;
                         }
                     }
 

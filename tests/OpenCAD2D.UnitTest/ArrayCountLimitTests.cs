@@ -641,8 +641,9 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(11, r7Read.Items);
             Assert.Equal(2200, r7Items.Count);
 
-            // Filled array: ARRAYEDIT I 20 E 32767 (>= fit 6) keeps FillPath = 1.0 across DXF reopen so ARRAYEDIT I 10
-            // offers <11>; E 3 (< fit) clears FillPath to 0.0 so a later ARRAYEDIT I 10 offers <3> (AutoCAD 2021).
+            // Filled array: ARRAYEDIT I 20 E 32767 (whole count strictly above fit 6) keeps FillPath = 1.0 across DXF
+            // reopen so ARRAYEDIT I 10 offers <11>; E 3 (not above fit) clears FillPath to 0.0 so a later ARRAYEDIT
+            // I 10 offers <3> (AutoCAD 2021; same boundary holds for ARRAYPATH, tested below).
             CadDocument exprDoc = WithLines((0, 0, 0, 1), (0, 0, 100, 0));
             List<DxfLine> exprLines = All<DxfLine>(exprDoc.ModelSpace);
             Start(
@@ -810,6 +811,81 @@ namespace OpenCAD2D.UnitTest
             });
             Assert.False(tooBigDivide.Succeeded);
             Assert.Equal("An array of more than 100000 items is too large.", tooBigDivide.Message);
+        }
+
+        [Theory]
+        [InlineData(false, "32767", true, 11)]
+        [InlineData(false, "7", true, 11)]
+        [InlineData(false, "6", false, 6)]
+        [InlineData(false, "6.5", false, 6)]
+        [InlineData(true, "6", false, 6)]
+        [InlineData(true, "7", true, 11)]
+        [InlineData(true, "6.5", false, 6)]
+        public void PathMeasure_CountExpression_KeepsFillPathOnlyWhenWholeCountExceedsPathFit_InArrayPathAndArrayEdit(
+            bool viaArrayEdit,
+            string expression,
+            bool expectedFill,
+            int expectedOffered
+        )
+        {
+            // AutoCAD 2021 on path 100, I 20 (Maximum items = 6): both ARRAYPATH and ARRAYEDIT (after F) keep FillPath
+            // only when floor(Expression) > 6 (7 and 32767 keep 1.0 -> <11> on reopened ARRAYEDIT I 10; 6 and 6.5 clear
+            // to 0.0 -> <6>).
+            CadDocument document = WithLines((0, 0, 0, 1), (0, 0, 100, 0));
+            List<DxfLine> lines = All<DxfLine>(document.ModelSpace);
+
+            if (viaArrayEdit)
+            {
+                Start(
+                    document,
+                    "ARRAYPATH",
+                    new[] { lines[0].Handle },
+                    Enter,
+                    new[] { lines[1].Handle },
+                    "I",
+                    "20",
+                    "F",
+                    "X"
+                );
+                string handle = SingleInsert(document).Handle;
+                Start(document, "ARRAYEDIT", new[] { handle }, "I", "20", "E", expression, "X");
+            }
+            else
+            {
+                Start(
+                    document,
+                    "ARRAYPATH",
+                    new[] { lines[0].Handle },
+                    Enter,
+                    new[] { lines[1].Handle },
+                    "I",
+                    "20",
+                    "E",
+                    expression,
+                    "X"
+                );
+            }
+
+            CadAssocArray created = ReadArray(document, out List<CadArrayItem> createdItems);
+            Assert.Equal(6, created.Items);
+            Assert.Equal(6, createdItems.Count);
+            Assert.Equal(expectedFill, created.FillPath);
+
+            CadDocument reopened = CadDocument.From(DxfDatabase.Parse(document.Database.ToText()), "expr-boundary.dxf");
+            CadAssocArray reopenedArray = ReadArray(reopened, out _);
+            Assert.Equal(expectedFill, reopenedArray.FillPath);
+
+            string reopenedHandle = SingleInsert(reopened).Handle;
+            CadCommandSession edit = Start(reopened, "ARRAYEDIT", new[] { reopenedHandle }, "I", "10");
+            Assert.Contains("Maximum items = 11", edit.History);
+            Assert.Equal(
+                $"Specify number of items or [Fill entire path/Expression] <{expectedOffered}>:",
+                edit.PromptText
+            );
+            Run(edit, Enter, "X");
+            CadAssocArray afterEdit = ReadArray(reopened, out List<CadArrayItem> afterEditItems);
+            Assert.Equal(expectedOffered, afterEdit.Items);
+            Assert.Equal(expectedOffered, afterEditItems.Count);
         }
     }
 }
