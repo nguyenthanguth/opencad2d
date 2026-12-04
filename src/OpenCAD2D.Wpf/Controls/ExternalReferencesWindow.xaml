@@ -61,7 +61,7 @@
                                 FontSize="10"
                                 Foreground="{StaticResource GhTextMuted}"
                             />
-                            <TextBlock Text="Attach DXF…" />
+                            <TextBlock Text="Attach DWG…" />
                         </DockPanel>
                     </MenuItem.Header>
                 </MenuItem>
@@ -94,7 +94,6 @@
                     </MenuItem.Header>
                 </MenuItem>
                 <Separator Style="{StaticResource GhMenuSeparator}" />
-                <MenuItem Style="{StaticResource GhMenuItem}" IsEnabled="False" Header="Attach DWG…   not offered" />
                 <MenuItem Style="{StaticResource GhMenuItem}" IsEnabled="False" Header="Attach DWF…   not offered" />
                 <MenuItem Style="{StaticResource GhMenuItem}" IsEnabled="False" Header="Attach DGN…   not offered" />
 

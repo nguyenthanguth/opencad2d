@@ -44,6 +44,16 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 - **FIXED.** `VPORTS`, `VIEWPORTS` and `-VPORTS` (typed, through AutoLISP `(command)` and from the View ribbon's Model Viewports buttons) are now refused inside the Block Editor (`BEDIT`) with `Not allowed in the Block Editor.`, matching `MSPACE`, `PSPACE` and `MVIEW`, so model space is no longer tiled behind the Block Editor.
 
+- **FIXED.** The Insert block gallery on Home › Block and Insert › Block no longer shares one `IsGalleryOpen` flag across both tabs: each tab now has its own open state (`InsertRibbonViewModel.IsHomeGalleryOpen` and `IsGalleryOpen`) and the hidden Home gallery popup is unloaded while another tab is active, so opening the gallery on Insert no longer opens a second popup on Home.
+
+- **CHANGED.** Insert › Reference › Attach now labels `XATTACH` as `Attach DWG` (with `Attach DWG/DXF (XATTACH)` in its tooltip) and gives `Attach DWG`, `Attach Image` and `Attach PDF` their own labels and icons on the split button so the top button always shows which attachment command it will run; the External References palette's Attach menu now labels `XATTACH` as `Attach DWG…` and removes the stale greyed `Attach DWG…   not offered` item.
+
+- **CHANGED.** Home › Block › Attribute Display now shares Insert › Block's `ATTMODE`-following binding and AutoCAD 2021 menu choices (`Retain Attribute Display`, `Display All Attributes`, `Hide All Attributes`) instead of showing static `Normal` / `On` / `Off` items and running bare `ATTDISP`.
+
+- **CHANGED.** Home › Utilities › Quick Calculator and View › Palettes › Quick Calculator, Tool Palettes and Design Center are now toggle buttons that light up while their palette is open (`MainViewModel.IsQuickCalcShown` is now public and notifies changes), matching AutoCAD 2021.
+
+- **CHANGED.** Home › Clipboard › Paste, the canvas right-click Clipboard submenu and `MainViewModel.PasteMenu()` now grey out `Paste to Original Coordinates` (`PASTEORIG`) when the clipboard holds objects copied from the current drawing, matching AutoCAD 2021.
+
 ## 2.4.1 (2026-12-04)
 
 - **FIXED.** The Insertion (`INS`) object snap now still finds the base point of a clipped block reference (`XCLIP`) when the aperture is on its clip boundary with `XCLIPFRAME` set to `0`, matching AutoCAD 2021; all other object snap modes (`END`, `MID`, `NEA`, `INT`, `GCE`, `PER`, and the rest) continue to ignore the hidden frame.

@@ -21,8 +21,21 @@ namespace OpenCAD2D
         CadClipboardData GetData();
     }
 
+    /// <summary>
+    /// Internal fast path on built-in clipboards to read only the drawing-source header of
+    /// <see cref="CadClipboardData.Format"/> without reading the DXF body, plain text or a bitmap picture.
+    /// </summary>
+    internal interface ICadClipboardSourceProbe
+    {
+        /// <summary>
+        /// Gets the drawing source id when the clipboard holds drawing objects of <see cref="CadClipboardData.Format"/>;
+        /// null when it holds none, holds only text or a picture, or could not be read.
+        /// </summary>
+        string GetObjectsSource();
+    }
+
     /// <summary>A clipboard held in memory, for a test or a host with no Windows clipboard.</summary>
-    public sealed class CadMemoryClipboard : ICadClipboard
+    public sealed class CadMemoryClipboard : ICadClipboard, ICadClipboardSourceProbe
     {
         private CadClipboardData _data;
 
@@ -31,6 +44,11 @@ namespace OpenCAD2D
 
         /// <inheritdoc/>
         public CadClipboardData GetData() => _data;
+
+        /// <summary>Gets the drawing source id when this clipboard holds drawing objects; null otherwise.</summary>
+        internal string GetObjectsSource() => _data != null && _data.HasObjects ? _data.Source : null;
+
+        string ICadClipboardSourceProbe.GetObjectsSource() => GetObjectsSource();
     }
 
     /// <summary>
@@ -138,45 +156,74 @@ namespace OpenCAD2D
                 return text == null ? null : new CadClipboardData(null, text);
             }
 
-            string source = null;
-            string name = null;
-            string space = null;
-            int count = 0;
+            using (var reader = new StringReader(format))
+            {
+                ReadHeader(reader, out string source, out string name, out string space, out int count);
+                return new CadClipboardData(reader.ReadToEnd(), text, source, name, space, count);
+            }
+        }
+
+        /// <summary>
+        /// Reads only the drawing source id from the header of <see cref="ToFormat"/> without reading the DXF body;
+        /// null when <paramref name="format"/> is not this format or carries no source id.
+        /// </summary>
+        internal static string SourceFromFormat(string format)
+        {
+            if (format == null || !format.StartsWith(Header + "\n", StringComparison.Ordinal))
+            {
+                return null;
+            }
 
             using (var reader = new StringReader(format))
             {
-                reader.ReadLine();
-                string line;
+                ReadHeader(reader, out string source, out _, out _, out _);
+                return source;
+            }
+        }
 
-                while ((line = reader.ReadLine()) != null && line.Length > 0)
+        /// <summary>Reads the header lines of <see cref="ToFormat"/> up to the blank line before the DXF body.</summary>
+        private static void ReadHeader(
+            StringReader reader,
+            out string source,
+            out string name,
+            out string space,
+            out int count
+        )
+        {
+            source = null;
+            name = null;
+            space = null;
+            count = 0;
+
+            reader.ReadLine();
+            string line;
+
+            while ((line = reader.ReadLine()) != null && line.Length > 0)
+            {
+                int equals = line.IndexOf('=');
+
+                if (equals < 0)
                 {
-                    int equals = line.IndexOf('=');
-
-                    if (equals < 0)
-                    {
-                        continue;
-                    }
-
-                    string value = line.Substring(equals + 1);
-
-                    switch (line.Substring(0, equals))
-                    {
-                        case "source":
-                            source = value.Length == 0 ? null : value;
-                            break;
-                        case "name":
-                            name = value.Length == 0 ? null : value;
-                            break;
-                        case "space":
-                            space = value.Length == 0 ? null : value;
-                            break;
-                        case "count":
-                            int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out count);
-                            break;
-                    }
+                    continue;
                 }
 
-                return new CadClipboardData(reader.ReadToEnd(), text, source, name, space, count);
+                string value = line.Substring(equals + 1);
+
+                switch (line.Substring(0, equals))
+                {
+                    case "source":
+                        source = value.Length == 0 ? null : value;
+                        break;
+                    case "name":
+                        name = value.Length == 0 ? null : value;
+                        break;
+                    case "space":
+                        space = value.Length == 0 ? null : value;
+                        break;
+                    case "count":
+                        int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out count);
+                        break;
+                }
             }
         }
     }

@@ -214,5 +214,37 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("The Clipboard holds nothing to paste.", session.History);
             Assert.False(document.IsModified);
         }
+
+        [Fact]
+        public void SourceFromFormat_AndMemoryClipboardSourceProbe_ReadOnlyTheDrawingSourceHeader()
+        {
+            CadDocument docA = Plan();
+            CadDocument docB = Blank();
+            var clipboard = new CadMemoryClipboard();
+
+            Assert.Null(clipboard.GetObjectsSource());
+            Assert.False(CadCommands.CameFrom(clipboard, docA));
+
+            Run(Session(docA, clipboard), "COPYCLIP", new[] { "A1" }, Enter);
+            CadClipboardData data = clipboard.GetData();
+
+            Assert.Equal(data.Source, CadClipboardData.SourceFromFormat(data.ToFormat()));
+            Assert.Equal(data.Source, clipboard.GetObjectsSource());
+            Assert.True(CadCommands.CameFrom(clipboard, docA));
+            Assert.False(CadCommands.CameFrom(clipboard, docB));
+
+            // Plain text, picture-only, empty or unrecognized formats carry no drawing-objects source.
+            Assert.Null(CadClipboardData.SourceFromFormat(null));
+            Assert.Null(CadClipboardData.SourceFromFormat("not a clipboard header\nsource=abc\n\n"));
+            Assert.Null(CadClipboardData.SourceFromFormat("OpenCAD2D clipboard 1\nsource=\n\n"));
+
+            clipboard.SetData(new CadClipboardData(null, "plain text", source: data.Source));
+            Assert.Null(clipboard.GetObjectsSource());
+            Assert.False(CadCommands.CameFrom(clipboard, docA));
+
+            clipboard.SetData(new CadClipboardData(null, null, picture: new byte[] { 1, 2, 3 }));
+            Assert.Null(clipboard.GetObjectsSource());
+            Assert.False(CadCommands.CameFrom(clipboard, docA));
+        }
     }
 }
