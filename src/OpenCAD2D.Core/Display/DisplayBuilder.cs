@@ -93,7 +93,7 @@ namespace OpenCAD2D
         private double _pointViewHeight = 1.0;
         private readonly DisplayStyle _defaultStyle = new DisplayStyle(0xFFFFFF, 0.0, null);
 
-        /// <summary>The patterns of the hatches met in the <see cref="Build"/> running, null for one drawn by its boundary; looked up only, never listed.</summary>
+        /// <summary>The patterns of the hatches met in the <see cref="Build"/> running (<see cref="HatchPattern.Empty"/> or <see cref="HatchPattern.Solid"/> when no lines are drawn); looked up only, never listed.</summary>
         private readonly Dictionary<DxfHatch, HatchPattern> _patterns = new Dictionary<DxfHatch, HatchPattern>();
         private DisplayList2 _modelCache;
 
@@ -4535,6 +4535,16 @@ namespace OpenCAD2D
                     }
                 }
 
+                // Drop a trailing closing vertex that repeats the start so a degenerate 2-vertex loop has only 4 numbers and is skipped.
+                if (
+                    chain.Count >= 4
+                    && Math.Abs(chain[chain.Count - 2] - chain[0]) <= GeometryHelper.Tolerance.Default.EqualPoint
+                    && Math.Abs(chain[chain.Count - 1] - chain[1]) <= GeometryHelper.Tolerance.Default.EqualPoint
+                )
+                {
+                    chain.RemoveRange(chain.Count - 2, 2);
+                }
+
                 if (chain.Count >= 6)
                 {
                     rings.Add(chain.ToArray());
@@ -4571,39 +4581,42 @@ namespace OpenCAD2D
                 return;
             }
 
-            double[] lines = PatternLines(hatch, frame.Matrix);
+            HatchPattern pattern = PatternOf(hatch);
 
-            if (lines != null)
+            if (pattern.IsSolid)
             {
-                // The pattern's own dashes are in its lines; the hatch's linetype is not laid over them, as AutoCAD lays none.
-                list.Add(
-                    new DisplaySegments2(
-                        lines,
-                        PlainStyleOf(style.Rgb, style.LineWeight, style.ColorIndex),
-                        handle,
-                        layerName
-                    )
-                    {
-                        Rings = rings,
-                    }
-                );
+                // As AutoCAD 2021 does past HPMAXLINES, a pattern over the line limit is drawn as a solid fill.
+                AddFilled(list, rings, style, handle, layerName);
                 return;
             }
 
-            // A pattern whose lines the hatch does not hold, or too many of them, is drawn by its boundary.
-            foreach (double[] ring in rings)
+            if (pattern.Lines.Count == 0)
             {
-                list.Add(new DisplayPolyline2(ring, true, style, handle, layerName));
+                // A pattern the drawing holds no lines of, or whose lines miss every loop, draws nothing, as in AutoCAD 2021.
+                return;
             }
+
+            double[] lines = PatternLines(pattern, frame.Matrix);
+
+            // The pattern's own dashes are in its lines; the hatch's linetype is not laid over them, as AutoCAD lays none.
+            list.Add(
+                new DisplaySegments2(
+                    lines,
+                    PlainStyleOf(style.Rgb, style.LineWeight, style.ColorIndex),
+                    handle,
+                    layerName
+                )
+                {
+                    Rings = rings,
+                }
+            );
         }
 
         /// <summary>
-        /// The lines of a hatch's pattern cut by its loops, placed in the drawing; null where the hatch holds no lines of its
-        /// pattern or would draw more than <see cref="MaxHatchLines"/>. A hatch of a block is read once per
-        /// <see cref="Build"/> however many INSERTs show it, and placed by each: a wall block of 3 hatches inserted 1 500 times
-        /// reads 3.
+        /// The cached <see cref="HatchPattern"/> for <paramref name="hatch"/>: read once per <see cref="Build"/> however many
+        /// INSERTs show it, so a wall block of 3 hatches inserted 1 500 times reads 3.
         /// </summary>
-        private double[] PatternLines(DxfHatch hatch, Affine2 m)
+        private HatchPattern PatternOf(DxfHatch hatch)
         {
             if (!_patterns.TryGetValue(hatch, out HatchPattern pattern))
             {
@@ -4611,11 +4624,12 @@ namespace OpenCAD2D
                 _patterns[hatch] = pattern;
             }
 
-            if (pattern == null)
-            {
-                return null;
-            }
+            return pattern;
+        }
 
+        /// <summary>The lines of a hatch's pattern placed in the drawing under <paramref name="m"/>.</summary>
+        private static double[] PatternLines(HatchPattern pattern, Affine2 m)
+        {
             IReadOnlyList<GeoLine2> lines = pattern.Lines;
             var xy = new double[lines.Count * 4];
 
@@ -4647,7 +4661,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The lines of a hatch's pattern cut by its loops, as <see cref="DxfHatch.GetHatchLinesData"/> gives them in the
-        /// hatch's own system, with that system; null where the hatch holds none or would draw more than
+        /// hatch's own system, with that system; <see cref="HatchPattern.Empty"/> where the hatch holds no pattern definitions
+        /// or no line meets its loops; <see cref="HatchPattern.Solid"/> where it would draw more than
         /// <see cref="MaxHatchLines"/>, which a rough count from the spacing and the dashes refuses before the lines are
         /// worked out.
         /// </summary>
@@ -4659,7 +4674,7 @@ namespace OpenCAD2D
 
                 if (definitions == 0)
                 {
-                    return null;
+                    return HatchPattern.Empty;
                 }
 
                 GeoAabb3 extents = hatch.GeometricExtents;
@@ -4678,7 +4693,7 @@ namespace OpenCAD2D
 
                     if (spacing <= diagonal * 1E-9)
                     {
-                        return null;
+                        return HatchPattern.Solid;
                     }
 
                     double perLine = 1.0;
@@ -4704,32 +4719,57 @@ namespace OpenCAD2D
 
                 if (estimate > 4.0 * MaxHatchLines)
                 {
-                    return null;
+                    return HatchPattern.Solid;
                 }
 
                 IReadOnlyList<GeoLine2> lines = hatch.GetHatchLinesData();
 
-                if (lines.Count == 0 || lines.Count > MaxHatchLines)
+                if (lines.Count == 0)
                 {
-                    return null;
+                    return HatchPattern.Empty;
+                }
+
+                if (lines.Count > MaxHatchLines)
+                {
+                    return HatchPattern.Solid;
                 }
 
                 return new HatchPattern(lines, hatch.Ecs, hatch.Elevation);
             }
             catch (Exception)
             {
-                return null;
+                return HatchPattern.Empty;
             }
         }
 
         /// <summary>The lines of a hatch's pattern in its own system, the system and its elevation, as read once.</summary>
         private sealed class HatchPattern
         {
+            /// <summary>A pattern that draws nothing (no definitions or no line crossing any loop).</summary>
+            public static readonly HatchPattern Empty = new HatchPattern(
+                Array.Empty<GeoLine2>(),
+                default(GeoTransform3),
+                0.0,
+                false
+            );
+
+            /// <summary>A pattern over <see cref="MaxHatchLines"/> that falls back to a solid fill, as AutoCAD 2021 does.</summary>
+            public static readonly HatchPattern Solid = new HatchPattern(
+                Array.Empty<GeoLine2>(),
+                default(GeoTransform3),
+                0.0,
+                true
+            );
+
             public HatchPattern(IReadOnlyList<GeoLine2> lines, GeoTransform3 ecs, double elevation)
+                : this(lines, ecs, elevation, false) { }
+
+            private HatchPattern(IReadOnlyList<GeoLine2> lines, GeoTransform3 ecs, double elevation, bool isSolid)
             {
                 Lines = lines;
                 Ecs = ecs;
                 Elevation = elevation;
+                IsSolid = isSolid;
             }
 
             public IReadOnlyList<GeoLine2> Lines { get; }
@@ -4737,6 +4777,8 @@ namespace OpenCAD2D
             public GeoTransform3 Ecs { get; }
 
             public double Elevation { get; }
+
+            public bool IsSolid { get; }
         }
 
         /// <summary>A point of an entity's own system taken to the world and then into the drawing.</summary>

@@ -1,4 +1,5 @@
 using System;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using Xunit;
@@ -54,14 +55,15 @@ namespace OpenCAD2D.UnitTest
         [Theory]
         [InlineData(0.0001)]
         [InlineData(0.00001)]
-        public void AHatchWhoseLinesWouldPassTwoHundredFiftyThousandIsDrawnByItsBoundary(double spacing)
+        public void AHatchWhoseLinesWouldPassTwoHundredFiftyThousandIsFilledSolid(double spacing)
         {
             // 360 000 lines at the first spacing, worked out and refused; 3 600 000 at the second, refused by their count first.
             DisplayList2 list = UserHatch(spacing);
 
-            DisplayPolyline2 boundary = Assert.IsType<DisplayPolyline2>(Assert.Single(list.Items));
-            Assert.True(boundary.Closed);
-            Assert.Equal(30.0, boundary.Bounds.MaxX, 9);
+            DisplayFill2 fill = Assert.IsType<DisplayFill2>(Assert.Single(list.Items));
+            Assert.Equal(30.0, fill.Bounds.MaxX, 9);
+            Assert.Equal(20.0, fill.Bounds.MaxY, 9);
+            Assert.NotEmpty(new PickIndex(list).Crossing(new DisplayBox(10, 8, 20, 12)));
         }
 
         /// <summary>A rectangle 1000 by 500 of a millimetre drawing hatched with a built-in pattern at scale 1, as HATCH makes it.</summary>
@@ -114,19 +116,25 @@ namespace OpenCAD2D.UnitTest
             Assert.True(lines.Count > 0, name + " drew no line");
         }
 
-        [Fact]
-        public void APatternTheDrawingHoldsNoLinesOfIsDrawnByItsBoundary()
+        [Theory]
+        [InlineData("ANSI31")]
+        [InlineData("UNKNOWN_PAT_XYZ_999")]
+        public void APatternTheDrawingHoldsNoLinesOfDrawsNothingAndCannotBePicked(string patternName)
         {
             var database = new DxfDatabase("AC1018");
             var hatch = new DxfHatch();
-            hatch.SetHatchPattern(DxfHatchPatternType.PreDefined, "ANSI31");
+            hatch.SetHatchPattern(DxfHatchPatternType.PreDefined, patternName);
             hatch.AppendLoop(DxfHatchLoopTypes.External, Square, null);
             database.ModelSpace.AppendEntity(hatch);
             CadDocument document = CadDocument.From(database);
 
             DisplayList2 list = document.GetDisplay(document.ModelSpace);
+            PickIndex index = document.GetPickIndex(document.ModelSpace);
 
-            Assert.True(Assert.IsType<DisplayPolyline2>(Assert.Single(list.Items)).Closed);
+            Assert.Empty(list.Items);
+            Assert.Empty(index.Pick(15, 0, 1.0));
+            Assert.Empty(index.Window(new DisplayBox(-5, -5, 35, 25)));
+            Assert.Empty(index.Crossing(new DisplayBox(-5, -5, 35, 25)));
         }
 
         [Fact]
@@ -174,6 +182,116 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Equal(new[] { hatch.Handle }, index.Pick(12, 10.1, 0.3));
             Assert.Empty(index.Pick(12, 12.5, 0.3));
+        }
+
+        /// <summary>An ANGLE-like hatch whose pattern lines (698.5 mm apart) all pass outside its 300 by 200 loop.</summary>
+        private static DxfHatch ZeroLineHatch()
+        {
+            var hatch = new DxfHatch();
+            hatch.SetHatchPattern(DxfHatchPatternType.PreDefined, "ANGLE");
+            hatch.PatternScale = 100.0;
+            hatch.AppendLoop(
+                DxfHatchLoopTypes.External,
+                new[]
+                {
+                    new GeoPoint2(100, 100),
+                    new GeoPoint2(400, 100),
+                    new GeoPoint2(400, 300),
+                    new GeoPoint2(100, 300),
+                },
+                null
+            );
+            hatch.SetPatternDefinitions(
+                new[]
+                {
+                    new DxfPatternDefinition(0.0, 0.0, 0.0, 0.0, 698.5, new[] { 400.0, -298.5 }),
+                    new DxfPatternDefinition(Math.PI / 2.0, 0.0, 0.0, -698.5, 0.0, new[] { 400.0, -298.5 }),
+                }
+            );
+            return hatch;
+        }
+
+        [Fact]
+        public void APatternWhoseLinesMissEveryLoopDrawsNothingAndCannotBePicked()
+        {
+            var database = new DxfDatabase("AC1027");
+            DxfHatch hatch = ZeroLineHatch();
+            database.ModelSpace.AppendEntity(hatch);
+            CadDocument document = CadDocument.From(database);
+            var editor = new CadEditor(new CadCommandSession(document));
+
+            DisplayList2 list = document.GetDisplay(document.ModelSpace);
+            PickIndex index = document.GetPickIndex(document.ModelSpace);
+
+            Assert.Empty(list.Items);
+            Assert.Empty(index.Pick(100, 200, 5.0));
+            Assert.Empty(index.Pick(250, 200, 5.0));
+            Assert.Empty(index.Window(new DisplayBox(50, 50, 450, 350)));
+            Assert.Empty(index.Crossing(new DisplayBox(50, 50, 450, 350)));
+
+            // The hatch still exists in the drawing with sane geometric extents and can be selected by ALL / Quick Select.
+            GeoAabb3 extents = hatch.GeometricExtents;
+            Assert.Equal(100.0, extents.Min.X, 9);
+            Assert.Equal(100.0, extents.Min.Y, 9);
+            Assert.Equal(400.0, extents.Max.X, 9);
+            Assert.Equal(300.0, extents.Max.Y, 9);
+            Assert.Equal(new[] { hatch.Handle }, editor.SelectAll());
+            var quick = new CadQuickSelect(document);
+            Assert.Equal(
+                new[] { hatch.Handle },
+                quick.Match(
+                    "Hatch",
+                    string.Empty,
+                    CadQuickSelectOperator.SelectAll,
+                    string.Empty,
+                    true,
+                    Tolerance.Default
+                )
+            );
+        }
+
+        [Fact]
+        public void ADegenerateZeroAreaLoopWithValidPatternDrawsNothing()
+        {
+            var database = new DxfDatabase("AC1027");
+            var hatch = new DxfHatch();
+            hatch.SetHatchPattern(DxfHatchPatternType.PreDefined, "ANSI31");
+            hatch.PatternScale = 50.0;
+            var loop = new DxfHatchLoop(
+                DxfHatchLoopTypes.External,
+                new GeoPolylineArc3(new[] { new GeoPoint3(0, 0, 0), new GeoPoint3(0.01, 0, 0), new GeoPoint3(0, 0, 0) })
+            );
+            hatch.AppendLoop(loop);
+            hatch.SetPatternDefinitions(
+                new[] { new DxfPatternDefinition(Math.PI / 4.0, 0.0, 0.0, -112.2532, 112.2532, Array.Empty<double>()) }
+            );
+            database.ModelSpace.AppendEntity(hatch);
+            CadDocument document = CadDocument.From(database);
+
+            DisplayList2 list = document.GetDisplay(document.ModelSpace);
+            PickIndex index = document.GetPickIndex(document.ModelSpace);
+
+            Assert.Empty(list.Items);
+            Assert.Empty(index.Crossing(new DisplayBox(-1, -1, 1, 1)));
+        }
+
+        [Fact]
+        public void AnEmptyPatternHatchInsideABlockDrawsNothingAcrossMultipleInserts()
+        {
+            var database = new DxfDatabase("AC1027");
+            var block = new DxfBlockTableRecord { Name = "EMPTY_HATCH_BLK" };
+            database.BlockTable.Add(block);
+            block.AppendEntity(ZeroLineHatch());
+            database.ModelSpace.AppendEntity(new DxfBlockReference(new GeoPoint3(0, 0, 0), block));
+            database.ModelSpace.AppendEntity(new DxfBlockReference(new GeoPoint3(1000, 0, 0), block));
+            CadDocument document = CadDocument.From(database);
+
+            DisplayList2 list = document.GetDisplay(document.ModelSpace);
+            PickIndex index = document.GetPickIndex(document.ModelSpace);
+
+            Assert.Empty(list.Items);
+            Assert.Empty(index.Crossing(new DisplayBox(50, 50, 450, 350)));
+            Assert.Empty(index.Crossing(new DisplayBox(1050, 50, 1450, 350)));
         }
     }
 }
