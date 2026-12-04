@@ -270,6 +270,61 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void AttachCommands_AreRefusedInTheBlockEditor()
+        {
+            CadDocument document = Doors();
+            CadCommandSession session = Start(document, "-BEDIT", "DOOR");
+            var dialogs = new System.Collections.Generic.List<string>();
+            session.UiRequested += (sender, e) => dialogs.Add(e.Name);
+
+            foreach (string command in new[] { "XATTACH", "IMAGEATTACH", "PDFATTACH", "-PDFATTACH" })
+            {
+                int before = session.History.Count;
+                Assert.False(session.Start(command));
+                Assert.Equal("Not allowed in the Block Editor.", session.History.Last());
+                Assert.True(session.History.Count > before);
+                Assert.False(session.IsRunning);
+            }
+
+            Assert.Empty(dialogs);
+            Assert.Equal("DOOR", document.BlockEditor.Name);
+        }
+
+        [Fact]
+        public void OutputCommandsExportPdfAndPublish_AreRefusedInTheBlockEditor_TypedAndThroughLisp()
+        {
+            CadDocument document = Doors();
+            CadCommandSession session = Start(document, "-BEDIT", "DOOR");
+            var dialogs = new System.Collections.Generic.List<string>();
+            session.UiRequested += (sender, e) => dialogs.Add(e.Name);
+
+            foreach (string command in new[] { "EXPORTPDF", "EPDF", "PUBLISH", "-PUBLISH" })
+            {
+                int before = session.History.Count;
+                Assert.False(session.Start(command));
+                Assert.Equal("Not allowed in the Block Editor.", session.History.Last());
+                Assert.True(session.History.Count > before);
+                Assert.False(session.IsRunning);
+            }
+
+            foreach (string command in new[] { "EXPORTPDF", "PUBLISH", "-PUBLISH" })
+            {
+                int before = session.History.Count;
+                session.Feed("(command \"" + command + "\")");
+                Assert.Contains("Not allowed in the Block Editor.", session.History.Skip(before));
+                Assert.False(session.IsRunning);
+            }
+
+            foreach (string allowed in new[] { "EXPORT", "PNGOUT", "WBLOCK", "PLOTSTAMP" })
+            {
+                Assert.False(CadCommands.LeavesBlockEditor(allowed));
+            }
+
+            Assert.Empty(dialogs);
+            Assert.Equal("DOOR", document.BlockEditor.Name);
+        }
+
+        [Fact]
         public void UndoInsideTheEditor_TakesBackEachEdit_ButNotPastWhereTheBlockWasOpened()
         {
             CadDocument document = Doors();
