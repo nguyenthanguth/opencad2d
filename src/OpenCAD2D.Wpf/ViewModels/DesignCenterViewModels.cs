@@ -891,41 +891,18 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Inserts a block from a saved drawing file through <see cref="MainViewModel.InsertFromDesignCenter"/>, or from an
-        /// unsaved open drawing by copying its definition into the active drawing where it is not there already and starting
-        /// INSERT (directly or through the Blocks palette).
+        /// unsaved open drawing through <see cref="MainViewModel.InsertFromOpenDrawing"/>: INSERT copies the definition in as part
+        /// of its own undo step, with the Blocks palette shown first for Insert Block….
         /// </summary>
         private void Insert(DesignCenterItemViewModel item, bool palette)
         {
             if (item.Path != null)
             {
                 _model.InsertFromDesignCenter(item.Path, item.Name, null, palette);
-                return;
             }
-
-            CadDocument document = _model.Document;
-
-            if (document == null || item.Drawing == null)
+            else if (item.Drawing != null)
             {
-                return;
-            }
-
-            if (!document.Database.BlockTable.Has(item.Name))
-            {
-                CadDesignCenterResult added = Add(item.Drawing, CadDesignCenterKind.Blocks, new[] { item.Name });
-
-                if (added == null || !document.Database.BlockTable.Has(item.Name))
-                {
-                    return;
-                }
-            }
-
-            if (palette)
-            {
-                _model.OpenBlocksPalette(null);
-            }
-            else
-            {
-                _model.InsertBlock(item.Name);
+                _model.InsertFromOpenDrawing(item.Drawing, item.Name, palette);
             }
         }
 

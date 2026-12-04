@@ -809,10 +809,12 @@ description, and under it the preview and the description of the first row selec
 and Favorites are greyed.
 
 A double click does the first of the right-click menu's items. A block: **Insert Block** starts INSERT with the block (and
-the file it is in, read without opening it, or, for an unsaved open drawing, its definition copied into the active drawing)
-chosen, the insertion point asked on the command line; **Insert Block…** shows the Blocks palette on that file (or on the
-current drawing for an unsaved open drawing, after copying the definition in) for the insertion options; **Add Block Definition**
-copies the definition into the drawing without placing it. A layer, linetype, text, dimension, multileader or table style, or layout: **Add Layer(s)**, **Load Linetype(s)**,
+the file it is in, read without opening it) chosen, the insertion point asked on the command line; **Insert Block…** shows the
+Blocks palette on that file for the insertion options; **Add Block Definition** copies the definition into the drawing without
+placing it. A block of a drawing open and not saved yet has the same three items: INSERT copies the definition into the
+drawing itself, once the block is chosen, so that the copy and the reference are one undo step (one **U** takes both back,
+as with a saved file), nothing is said about a block added, and a cancelled **Insert Block…** leaves the drawing as it was.
+A layer, linetype, text, dimension, multileader or table style, or layout: **Add Layer(s)**, **Load Linetype(s)**,
 **Add Textstyle(s)**, **Add Dimstyle(s)**, **Add Multileaderstyle(s)**, **Add Tablestyle(s)** and **Add Layout(s)** copy the
 rows selected into the drawing shown as one undo step named ADCENTER, a thing the drawing has by the name kept as it is (the
 layer WALL of the drawing keeps its colour whatever the library's WALL has) and a layout of a name it has taking `Layout3-Plan`

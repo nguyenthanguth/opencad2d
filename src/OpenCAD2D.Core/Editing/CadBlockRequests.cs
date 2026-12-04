@@ -252,6 +252,14 @@ namespace OpenCAD2D
         public string FileName { get; set; }
 
         /// <summary>
+        /// Gets or sets the drawing open in memory, with no file to read, the block comes from when <see cref="FileName"/> is null
+        /// (DesignCenter's Insert Block of a drawing not saved yet); null for a block of the drawing or of a file. The block's
+        /// definition is copied into the drawing by INSERT itself, as <see cref="CadDesignCenter.Add"/> copies it, so that the
+        /// copy is part of INSERT's undo step and nothing is copied where the palette is cancelled.
+        /// </summary>
+        internal CadDesignCenterDrawing Source { get; set; }
+
+        /// <summary>
         /// Gets or sets whether Browse… shows the window's file dialog, as FILEDIA 1 has it; false, as with FILEDIA 0, the palette
         /// closes with <see cref="CadDialogAction.Browse"/> for the file to be asked on the command line. True until set.
         /// </summary>

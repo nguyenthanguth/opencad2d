@@ -385,10 +385,16 @@ namespace OpenCAD2D.Wpf.UnitTest
             }
         }
 
-        [Fact]
-        public void AnUnsavedOpenDrawingsBlockMenu_OffersInsertInsertPaletteAndAddDefinition_AndInsertsTheBlock()
+        /// <summary>
+        /// Two unsaved drawings: the first holds the block B1 (a circle), the second is current and has none. Returns the menu of
+        /// B1 as the Open Drawings tab offers it.
+        /// </summary>
+        private static IReadOnlyList<DesignCenterAction> UnsavedBlockMenu(
+            MainViewModel model,
+            out CadDocument second,
+            out DesignCenterViewModel palette
+        )
         {
-            var model = new MainViewModel();
             CadDocument first = model.NewDrawingWithNoTemplate(true);
             Assert.False(first.HasFile);
 
@@ -401,11 +407,11 @@ namespace OpenCAD2D.Wpf.UnitTest
             first.Database.BlockTable.Add(block);
             block.AppendEntity(new DxfCircle(new GeoPoint3(0, 0, 0), new GeoVector3(0, 0, 1), 500.0));
 
-            CadDocument second = model.NewDrawingWithNoTemplate(true);
+            second = model.NewDrawingWithNoTemplate(true);
             Assert.Same(second, model.Document);
             Assert.False(second.Database.BlockTable.Has("B1"));
 
-            var palette = new DesignCenterViewModel(model, Array.Empty<string>());
+            palette = new DesignCenterViewModel(model, Array.Empty<string>());
             palette.Tab = "Open Drawings";
             DesignCenterNode sourceNode = palette.Roots.Single(r => r.Text == first.Title);
             Assert.Null(sourceNode.Path);
@@ -416,8 +422,19 @@ namespace OpenCAD2D.Wpf.UnitTest
             DesignCenterItemViewModel b1 = Assert.Single(palette.Items);
             Assert.Equal("B1", b1.Name);
             Assert.Null(b1.Path);
+            return palette.ActionsFor(new[] { b1 });
+        }
 
-            IReadOnlyList<DesignCenterAction> actions = palette.ActionsFor(new[] { b1 });
+        [Fact]
+        public void AnUnsavedOpenDrawingsBlockMenu_OffersInsertInsertPaletteAndAddDefinition()
+        {
+            var model = new MainViewModel();
+            IReadOnlyList<DesignCenterAction> actions = UnsavedBlockMenu(
+                model,
+                out CadDocument second,
+                out var palette
+            );
+
             Assert.Equal(
                 new[] { "Insert Block", "Insert Block…", "Add Block Definition" },
                 actions.Select(a => a.Text)
@@ -430,8 +447,15 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Equal("1 block added.", palette.Message);
             Assert.True(second.Undo());
             Assert.False(second.Database.BlockTable.Has("B1"));
+        }
 
-            // Insert Block brings the block from the unsaved drawing and prompts for its insertion point.
+        [Fact]
+        public void InsertBlockFromAnUnsavedOpenDrawing_BringsTheDefinitionInWithTheInsert_AsOneUndoStepWithNoBlockAddedLine()
+        {
+            var model = new MainViewModel();
+            IReadOnlyList<DesignCenterAction> actions = UnsavedBlockMenu(model, out CadDocument second, out _);
+
+            int historyBefore = model.History.Count;
             actions[0].Run();
             Assert.True(model.Session.IsRunning);
             model.Execute("40,25");
@@ -441,24 +465,55 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Equal(40.0, placed.Position.X, 6);
             Assert.Equal(25.0, placed.Position.Y, 6);
             Assert.True(second.Database.BlockTable.Has("B1"));
+            Assert.DoesNotContain(model.History.Skip(historyBefore), line => line.Contains("block added"));
 
-            // Insert Block… brings the definition into a drawing that lacks it and opens the Blocks palette with it.
-            CadDocument third = model.NewDrawingWithNoTemplate(true);
-            Assert.False(third.Database.BlockTable.Has("B1"));
+            Assert.True(second.Undo());
+            Assert.Empty(second.Database.ModelSpace.OfType<DxfBlockReference>());
+            Assert.False(second.Database.BlockTable.Has("B1"));
+            Assert.False(second.Undo());
+        }
+
+        [Fact]
+        public void InsertBlockPaletteFromAnUnsavedOpenDrawing_CopiesNothingUntilATileIsChosen_AndCancelLeavesTheDrawingAsItWas()
+        {
+            var model = new MainViewModel();
+            IReadOnlyList<DesignCenterAction> actions = UnsavedBlockMenu(model, out CadDocument second, out _);
+
             BlocksPaletteViewModel shown = null;
             model.ShowBlocksPalette = bp =>
             {
                 shown = bp;
+                Assert.False(second.Database.BlockTable.Has("B1"));
                 bp.Request.Action = CadDialogAction.Cancel;
                 return true;
             };
 
+            int historyBefore = model.History.Count;
             actions[1].Run();
 
+            Assert.False(second.Database.BlockTable.Has("B1"));
+            Assert.False(model.Session.IsRunning);
+            Assert.DoesNotContain(model.History.Skip(historyBefore), line => line.Contains("block added"));
+            Assert.False(second.Undo());
             Assert.NotNull(shown);
-            Assert.Equal("Current drawing", shown.Tab);
+            Assert.Equal("Other drawing", shown.Tab);
             Assert.Contains(shown.Tiles, t => t.Name == "B1");
-            Assert.True(third.Database.BlockTable.Has("B1"));
+
+            // Choosing the tile brings the definition in with the INSERT, again as one undo step.
+            model.ShowBlocksPalette = bp =>
+            {
+                bp.Choose(bp.Tiles.Single(t => t.Name == "B1"));
+                return true;
+            };
+            actions[1].Run();
+            Assert.True(model.Session.IsRunning);
+            model.Execute("10,10");
+            Assert.Single(second.Database.ModelSpace.OfType<DxfBlockReference>());
+            Assert.True(second.Database.BlockTable.Has("B1"));
+            Assert.True(second.Undo());
+            Assert.False(second.Database.BlockTable.Has("B1"));
+            Assert.Empty(second.Database.ModelSpace.OfType<DxfBlockReference>());
+            Assert.False(second.Undo());
         }
 
         [Fact]

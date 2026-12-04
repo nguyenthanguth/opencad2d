@@ -997,6 +997,7 @@ namespace OpenCAD2D
                 if (File.Exists(file))
                 {
                     request.FileName = Path.GetFullPath(file);
+                    request.Source = null;
                 }
                 else
                 {
@@ -1011,7 +1012,11 @@ namespace OpenCAD2D
 
             string name = null;
 
-            foreach (CadPrompt prompt in BringIn(c, request.FileName, request.Name, n => name = n))
+            foreach (
+                CadPrompt prompt in request.Source != null && string.IsNullOrEmpty(request.FileName)
+                    ? BringInDrawing(c, request.Source, request.Name, n => name = n)
+                    : BringIn(c, request.FileName, request.Name, n => name = n)
+            )
             {
                 yield return prompt;
             }
@@ -1234,6 +1239,47 @@ namespace OpenCAD2D
                 brought(null);
             }
             else
+            {
+                brought(c.Database.BlockTable[name].Name);
+            }
+
+            return Array.Empty<CadPrompt>();
+        }
+
+        /// <summary>
+        /// A block of a drawing open in memory (DesignCenter's Insert Block of a drawing not saved yet) brought into the drawing as
+        /// <see cref="CadDesignCenter.Add"/> copies it, inside INSERT's own undo step; a block the drawing has by the name is kept
+        /// as it is and placed. The name handed on is null, said why, where the block cannot be brought.
+        /// </summary>
+        private static IEnumerable<CadPrompt> BringInDrawing(
+            CadCommandContext c,
+            CadDesignCenterDrawing source,
+            string name,
+            Action<string> brought
+        )
+        {
+            brought(null);
+
+            if (string.IsNullOrEmpty(name) || !source.Database.BlockTable.Has(name))
+            {
+                c.Write("Block \"" + name + "\" not found.");
+                return Array.Empty<CadPrompt>();
+            }
+
+            c.Session.OpenUndoStep();
+            CadDesignCenterResult result = CadDesignCenter.Add(
+                c.Document,
+                source,
+                CadDesignCenterKind.Blocks,
+                new[] { name }
+            );
+
+            foreach (string failed in result.Failed)
+            {
+                c.Write(failed);
+            }
+
+            if (c.Database.BlockTable.Has(name))
             {
                 brought(c.Database.BlockTable[name].Name);
             }

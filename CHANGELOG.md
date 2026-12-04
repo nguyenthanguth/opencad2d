@@ -4,7 +4,7 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
-- **FIXED.** DesignCenter's right-click menu for a block in an unsaved open drawing (under the `Open Drawings` tab) now offers `Insert Block`, `Insert Block…` and `Add Block Definition` and inserts the block from the open drawing in memory, instead of falling through to a mislabelled `Add Textstyle(s)` item.
+- **FIXED.** DesignCenter's right-click menu for a block in an unsaved open drawing (under the `Open Drawings` tab) now offers `Insert Block`, `Insert Block…` and `Add Block Definition`, instead of a mislabelled `Add Textstyle(s)` item. `Insert Block` and `Insert Block…` work as they do for a saved file: INSERT copies the definition into the drawing itself, so the copy and the reference are one undo step (one `U` removes both, no "1 block added." line), and cancelling the Blocks palette of `Insert Block…` leaves the drawing unchanged with nothing to undo.
 
 - **FIXED.** DesignCenter now collapses its 64-DIP bottom description bar when both `Preview` and `Description` are toggled off, giving that height back to the content list instead of leaving an empty strip at the bottom of the palette.
 
