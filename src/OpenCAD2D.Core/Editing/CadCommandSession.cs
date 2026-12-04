@@ -1398,6 +1398,8 @@ namespace OpenCAD2D
         /// <param name="line">The line.</param>
         public void Write(string line)
         {
+            NotePossibleRefusal(line);
+
             // A value set for a window (SetVariableFromText) takes the lines the command writes as its answer.
             if (_captured != null)
             {
@@ -1827,11 +1829,10 @@ namespace OpenCAD2D
 
         private bool Answer(CadInput input, string echo, GeoPoint2? point)
         {
-            RememberAnswer(input, point);
-
             // "Specify second point:" of a distance or an angle given by two points hands the prompt that asked its answer.
             if (_secondFor != null && _modifiers.Count == 0)
             {
+                StageRecent(input, point);
                 return TakeSecondPoint(input, echo);
             }
 
@@ -1869,9 +1870,11 @@ namespace OpenCAD2D
             // The prompt of a point modifier (Base point:, First point of mid:) takes the answer in place of the command.
             if (_modifiers.Count > 0)
             {
+                RememberAnswer(input, point);
                 return TakeModifierInput(input);
             }
 
+            StageRecent(input, point);
             _trackPoints.Clear();
             _context.Input = input;
             Advance();
@@ -1901,7 +1904,13 @@ namespace OpenCAD2D
         private void Advance()
         {
             IEnumerator<CadPrompt> advancing = _body;
+            PendingRecent pending = TakePendingRecent();
+            bool wasWatching = _watchingRefusal;
+            bool wasRefused = _stepRefused;
+            _watchingRefusal = pending != null;
+            _stepRefused = false;
             bool more;
+            bool refused = false;
 
             try
             {
@@ -1918,6 +1927,17 @@ namespace OpenCAD2D
 
                 Fail(exception);
                 return;
+            }
+            finally
+            {
+                refused = _stepRefused;
+                _watchingRefusal = wasWatching;
+                _stepRefused = wasRefused;
+            }
+
+            if (pending != null && !refused)
+            {
+                RememberAnswer(pending);
             }
 
             // The wait of a routine that ran a command meanwhile gave its place to that command: nothing is left to do for it.
@@ -2049,6 +2069,7 @@ namespace OpenCAD2D
             _windowCorner = null;
             _dragFrom = null;
             _dragTo = null;
+            _pendingRecent = null;
             LastOutcome = outcome;
 
             if (cleared)

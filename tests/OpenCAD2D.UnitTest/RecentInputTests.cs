@@ -356,5 +356,84 @@ namespace OpenCAD2D.UnitTest
             Assert.False(session.IsRunning);
             Assert.False(session.FeedRecentInput(0));
         }
+
+        [Fact]
+        public void APointOutsideLimitsWithLimcheckOn_IsNotKept()
+        {
+            // AutoCAD 2021 (accoreconsole): LIMCHECK 1 refuses 50,50 with **Outside limits and leaves LASTPOINT at 5,0.
+            CadCommandSession session = Started("LIMITS", "0,0", "10,10", "LIMCHECK", "1", "LINE", "1,1", "5,0");
+
+            Assert.False(session.Feed("50,50"));
+            Assert.Equal(
+                new[] { "5.0000,0.0000", "1.0000,1.0000", "10.0000,10.0000", "0.0000,0.0000" },
+                session.RecentInput
+            );
+            Assert.DoesNotContain("50.0000,50.0000", session.RecentInput);
+
+            Run(session, "2,2");
+            Assert.Equal("2.0000,2.0000", session.RecentInput[0]);
+        }
+
+        [Fact]
+        public void ZeroLengthAndNonPositiveAnswersRefusedByAPrompt_AreNotKept()
+        {
+            // AutoCAD 2021 (accoreconsole): CIRCLE radius 0 and 2,2 (zero radius) and OFFSET 0 are refused with
+            // "Value must be positive and nonzero.".
+            CadCommandSession session = Started("CIRCLE", "2,2", "0", "-5");
+
+            Assert.StartsWith("Specify radius of circle", session.PromptText, StringComparison.Ordinal);
+            Assert.Equal(new[] { "2.8284" }, session.RecentInput);
+            Assert.Equal(0, session.RecentInputOwnCount);
+
+            // Moving another point above 2,2 via transparent ZOOM Window, then answering the radius prompt with the
+            // centre 2,2 (zero radius), must neither record it nor promote 2,2 to the top.
+            Run(session, "'ZOOM", "W", "3,4", "10,10", "2,2", "5", "LINE");
+
+            Assert.Equal(new[] { "10.0000,10.0000", "3.0000,4.0000", "2.0000,2.0000" }, session.RecentInput);
+
+            Run(session, Esc, "OFFSET", "0");
+
+            Assert.StartsWith("Specify offset distance", session.PromptText, StringComparison.Ordinal);
+            Assert.DoesNotContain("0.0000", session.RecentInput);
+            Assert.Equal(0, session.RecentInputOwnCount);
+        }
+
+        [Fact]
+        public void ZeroLengthTwoPointDistanceAndCollinearRectangleCornerRefused_AreNotKept()
+        {
+            // Two-point zero distance via getdist with initget 6 (no zero, no negative): neither 0 nor the coincident
+            // second point is kept.
+            CadCommandSession session = Started("(progn (initget 6) (getdist \"D: \"))", "0", "5,5", "5,5");
+
+            Assert.Empty(session.RecentInput);
+            Run(session, Esc);
+
+            // RECTANG refuses a second corner collinear with the first ("*Invalid* The corners lie in a line.").
+            Run(session, "RECTANG", "1,1", "1,5");
+
+            Assert.StartsWith("Specify other corner point", session.PromptText, StringComparison.Ordinal);
+            Assert.Equal(new[] { "1.0000,1.0000" }, session.RecentInput);
+
+            // An out-of-range integer refused by POLYGON is not kept either, even when Quiet hides the history lines.
+            Run(session, Esc);
+            session.Quiet = true;
+            Run(session, "POLYGON", "2");
+
+            Assert.StartsWith("Enter number of sides", session.PromptText, StringComparison.Ordinal);
+            Assert.Empty(session.RecentInput);
+        }
+
+        [Fact]
+        public void APointWhoseOwnStepChangesTheUcs_IsKeptInTheUcsCurrentWhenGiven()
+        {
+            // Moving the UCS to 10,10 changes the UCS during that step; the point must be kept as 10.0000,10.0000
+            // (in the UCS current when given), not 0.0000,0.0000 in the new UCS.
+            CadCommandSession session = Started("UCS", "M", "10,10", "LINE");
+
+            Assert.Equal(new[] { "10.0000,10.0000" }, session.RecentInput);
+
+            Run(session, "5,5");
+            Assert.Equal(new[] { "5.0000,5.0000", "10.0000,10.0000" }, session.RecentInput);
+        }
     }
 }
