@@ -478,6 +478,23 @@ namespace OpenCAD2D
             return unused;
         }
 
+        /// <summary>Adds every application name referenced by a 1001 group in <paramref name="xdata"/> into <paramref name="target"/>.</summary>
+        private static void CollectXDataApps(IReadOnlyList<DxfTypedValue> xdata, HashSet<string> target)
+        {
+            if (xdata == null)
+            {
+                return;
+            }
+
+            foreach (DxfTypedValue group in xdata)
+            {
+                if (group.TypeCode == 1001 && !string.IsNullOrWhiteSpace(group.Value))
+                {
+                    target.Add(group.Value.Trim());
+                }
+            }
+        }
+
         /// <summary>
         /// Every application name referenced by a 1001 group in extended data across the drawing: entities (and their
         /// follower records such as VERTEX and ATTRIB) in model space, paper space and every block, BLOCK/ENDBLK records,
@@ -486,17 +503,6 @@ namespace OpenCAD2D
         private static HashSet<string> UsedRegApps(DxfFile file)
         {
             var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-            void Collect(IReadOnlyList<DxfTypedValue> xdata)
-            {
-                foreach (DxfTypedValue group in xdata)
-                {
-                    if (group.TypeCode == 1001 && !string.IsNullOrWhiteSpace(group.Value))
-                    {
-                        used.Add(group.Value.Trim());
-                    }
-                }
-            }
 
             void CollectItem(DxfItem item)
             {
@@ -509,7 +515,7 @@ namespace OpenCAD2D
 
                 for (int r = 0; r < records; r++)
                 {
-                    Collect(file.XDataOf(item, r));
+                    CollectXDataApps(file.XDataOf(item, r), used);
                 }
             }
 
@@ -517,7 +523,7 @@ namespace OpenCAD2D
             {
                 if (item != null && !item.IsRemoved)
                 {
-                    Collect(file.XDataOf(item));
+                    CollectXDataApps(file.XDataOf(item), used);
                 }
             }
 
@@ -573,21 +579,59 @@ namespace OpenCAD2D
             return used;
         }
 
-        /// <summary>Erases a registered application by name from the APPID table.</summary>
-        private static void EraseRegApp(DxfDatabase db, string name)
+        /// <summary>Live APPID table records indexed by application name (case-insensitive), keeping the first record per name.</summary>
+        private static Dictionary<string, DxfItem> RegAppsByName(DxfDatabase db)
         {
-            DxfFile file = db.File;
+            var map = new Dictionary<string, DxfItem>(StringComparer.OrdinalIgnoreCase);
 
-            foreach (DxfItem item in file.TableItems("APPID"))
+            foreach (DxfItem item in db.File.TableItems("APPID"))
+            {
+                if (item.IsRemoved)
+                {
+                    continue;
+                }
+
+                string name = Lisp.LispDrawing.NameOfRecord(item);
+
+                if (name.Length > 0 && !map.ContainsKey(name))
+                {
+                    map[name] = item;
+                }
+            }
+
+            return map;
+        }
+
+        /// <summary>Finds a live APPID record by name (case-insensitive), using <paramref name="byName"/> when supplied.</summary>
+        private static DxfItem FindRegApp(DxfDatabase db, string name, Dictionary<string, DxfItem> byName = null)
+        {
+            if (byName != null)
+            {
+                return byName.TryGetValue(name, out DxfItem found) && !found.IsRemoved ? found : null;
+            }
+
+            foreach (DxfItem item in db.File.TableItems("APPID"))
             {
                 if (
                     !item.IsRemoved
                     && string.Equals(Lisp.LispDrawing.NameOfRecord(item), name, StringComparison.OrdinalIgnoreCase)
                 )
                 {
-                    file.RemoveTableRecord(item, "APPID");
-                    return;
+                    return item;
                 }
+            }
+
+            return null;
+        }
+
+        /// <summary>Erases a registered application by name from the APPID table.</summary>
+        private static void EraseRegApp(DxfDatabase db, string name)
+        {
+            DxfItem item = FindRegApp(db, name);
+
+            if (item != null)
+            {
+                db.File.RemoveTableRecord(item, "APPID");
             }
         }
 

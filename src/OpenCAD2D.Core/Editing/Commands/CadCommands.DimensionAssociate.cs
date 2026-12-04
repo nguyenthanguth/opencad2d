@@ -1,6 +1,9 @@
+using System;
 using System.Collections.Generic;
 using System.Globalization;
+using GeometryHelper;
 using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
 
 namespace OpenCAD2D
 {
@@ -33,7 +36,7 @@ namespace OpenCAD2D
         /// <summary>
         /// DIMREASSOCIATE: the dimensions selected, then for each its points asked again, as AutoCAD asks them: a linear or an
         /// aligned one "Specify first extension line origin or [Select object] &lt;next&gt;:" and "Specify second extension line
-        /// origin &lt;next&gt;:", Select object tying both to the ends of a line; a radius or a diameter "Select arc or circle
+        /// origin &lt;next&gt;:", Select object tying both to a line, a polyline segment, an arc or a circle; a radius or a diameter "Select arc or circle
         /// &lt;next&gt;:"; an angle of an arc "Select arc &lt;next&gt;:". A point picked with an object snap ties that point
         /// there and the dimension moves to it; Enter keeps the point as it is tied, and a point given with no snap of an
         /// object keeps it too. Other dimensions are passed over.
@@ -90,20 +93,76 @@ namespace OpenCAD2D
 
                     if (c.Input.Is("Select object"))
                     {
-                        yield return CadPrompt.ForEntity("Select object");
+                        while (true)
+                        {
+                            yield return CadPrompt.ForEntity("Select object");
 
-                        if (
-                            c.Input.Kind == CadInputKind.Selection
-                            && c.Document.FindEntity(c.Input.Handles[0]) is DxfLine line
-                        )
-                        {
-                            DxfOsnapPointRef[] ends = CadDimAssociation.LineEnds(line);
-                            references[0] = ends[0];
-                            references[1] = ends[1];
-                        }
-                        else
-                        {
-                            c.Write("Object selected is not a line.");
+                            if (c.Input.Kind != CadInputKind.Selection)
+                            {
+                                break;
+                            }
+
+                            DxfEntity picked = c.Document.FindEntity(c.Input.Handles[0]);
+                            GeoPoint2? pickedAt = c.Input.IsPickedAt ? c.Input.Point : (GeoPoint2?)null;
+
+                            if (
+                                TryDimObject(
+                                    c,
+                                    picked,
+                                    pickedAt,
+                                    false,
+                                    out GeoPoint2 p1,
+                                    out GeoPoint2 p2,
+                                    out DxfOsnapPointRef[] tied,
+                                    out DxfCircle circle
+                                )
+                            )
+                            {
+                                if (circle != null)
+                                {
+                                    if (dimension is DxfRotatedDimension rotated)
+                                    {
+                                        // AutoCAD 2021 (probe_review2.out): rotated DIMLINEARs tie a circle to the
+                                        // horizontal quadrants (0, pi) only at rotation 0, and to the vertical quadrants
+                                        // (pi/2, 3*pi/2) for every other rotation (measured at 15, 30, 45, 60, 120, 150,
+                                        // 165, 180 and -15..-60 degrees).
+                                        double rot = rotated.Rotation % (2.0 * Math.PI);
+
+                                        if (rot < 0.0)
+                                        {
+                                            rot += 2.0 * Math.PI;
+                                        }
+
+                                        bool horizontal =
+                                            rot <= c.Session.Tolerance.EqualAngleRad
+                                            || (2.0 * Math.PI - rot) <= c.Session.Tolerance.EqualAngleRad;
+                                        double angle = horizontal ? 0.0 : Math.PI / 2.0;
+                                        CircleDiameter(
+                                            circle,
+                                            P2(circle.Center) + new GeoVector2(Math.Cos(angle), Math.Sin(angle)),
+                                            out p1,
+                                            out p2
+                                        );
+                                    }
+                                    else if (dimension is DxfAlignedDimension alignedDim)
+                                    {
+                                        GeoVector2 span = P2(alignedDim.XLine2Point) - P2(alignedDim.XLine1Point);
+
+                                        if (span.Length > c.Session.Tolerance.EqualPoint)
+                                        {
+                                            CircleDiameter(circle, P2(circle.Center) - span, out p1, out p2);
+                                        }
+                                    }
+
+                                    tied = CircleTies(c, circle, p1, p2);
+                                }
+
+                                references[0] = tied[0];
+                                references[1] = tied[1];
+                                break;
+                            }
+
+                            c.Write("Object selected is not a line, arc or circle");
                         }
                     }
                     else

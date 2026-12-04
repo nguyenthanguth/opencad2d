@@ -1237,16 +1237,26 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Asks the base point of an array, or with Key point a point on one of the source objects, as AutoCAD 2021 asks it:
-        /// a key point off every source object writes "No valid constraint point found." and asks again.
+        /// a key point on another object writes "A key point on the source object of the array must be specified.", and one
+        /// on nothing writes "No valid constraint point found.", asking again each time.
         /// </summary>
         private static IEnumerable<CadPrompt> AskArrayBasePoint(
             CadCommandContext c,
             string offered,
-            Ref<GeoPoint2?> result
+            Ref<GeoPoint2?> result,
+            Func<GeoPoint2, GeoPoint2?> resolveKeyPoint = null,
+            string arrayHandle = null
         )
         {
             result.Value = null;
-            yield return CadPrompt.ForPoint("Specify base point", null, new[] { "Key point" }, offered);
+            CadPrompt basePrompt = CadPrompt.ForPoint("Specify base point", null, new[] { "Key point" }, offered);
+
+            if (offered == null)
+            {
+                basePrompt.WithSpaceBeforeColon();
+            }
+
+            yield return basePrompt;
 
             if (c.Input.IsPoint)
             {
@@ -1268,14 +1278,59 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                if (TryKeyPointOnSource(c, c.Input.Point, out GeoPoint2 keyPoint))
+                GeoPoint2 pick = c.Input.Point;
+                GeoPoint2? keyPoint =
+                    resolveKeyPoint != null ? resolveKeyPoint(pick)
+                    : TryKeyPointOnSource(c, pick, out GeoPoint2 found) ? found
+                    : (GeoPoint2?)null;
+
+                if (keyPoint.HasValue)
                 {
-                    result.Value = keyPoint;
+                    result.Value = keyPoint.Value;
                     yield break;
                 }
 
-                c.Write("No valid constraint point found.");
+                double aperture = Math.Max(c.Session.PickAperture, c.Session.Tolerance.EqualPoint);
+                IReadOnlyList<string> hits = c.Document.GetPickIndex(c.Space).Pick(pick.X, pick.Y, aperture);
+                bool hitSource = false;
+                bool hitOther = false;
+
+                foreach (string h in hits)
+                {
+                    bool own =
+                        arrayHandle != null
+                            ? string.Equals(arrayHandle, h, StringComparison.OrdinalIgnoreCase)
+                            : ContainsHandle(c.Selected, h);
+
+                    if (own)
+                    {
+                        hitSource = true;
+                    }
+                    else
+                    {
+                        hitOther = true;
+                    }
+                }
+
+                c.Write(
+                    hitOther && !hitSource
+                        ? "A key point on the source object of the array must be specified."
+                        : "No valid constraint point found."
+                );
             }
+        }
+
+        private static bool ContainsHandle(IReadOnlyList<string> handles, string target)
+        {
+            foreach (string handle in handles)
+            {
+                if (string.Equals(handle, target, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         /// <summary>
@@ -1290,49 +1345,57 @@ namespace OpenCAD2D
 
             foreach (string handle in c.Document.GetPickIndex(c.Space).Pick(pick.X, pick.Y, aperture))
             {
-                bool isSource = false;
-
-                foreach (string selected in c.Selected)
-                {
-                    if (string.Equals(selected, handle, StringComparison.OrdinalIgnoreCase))
-                    {
-                        isSource = true;
-                        break;
-                    }
-                }
-
-                if (!isSource)
+                if (!ContainsHandle(c.Selected, handle))
                 {
                     continue;
                 }
 
-                DxfEntity entity = c.Document.FindEntity(handle);
-                CadShape shape = CadConstraintShapes.Of(entity);
-
-                if (shape == null && entity is DxfPolyline polyline && Flat(polyline))
+                if (TryEntityKeyPoint(c, c.Document.FindEntity(handle), pick, out keyPoint))
                 {
-                    shape = CadConstraintShapes.Of(SideAt(polyline, pick, c.Session.Tolerance, out _));
-                }
-
-                if (shape != null)
-                {
-                    int segment = shape.Kind == CadShapeKind.Polyline ? SegmentNear(shape, pick) : -1;
-                    List<KeyValuePair<CadPart, GeoPoint2>> parts = CadConstraintShapes.PartsOf(shape, segment);
-
-                    if (parts.Count == 0)
-                    {
-                        continue;
-                    }
-
-                    keyPoint = CadConstraintShapes.NearestPart(parts, pick).Value;
                     return true;
                 }
+            }
 
-                if (entity is DxfDBPoint point)
+            return false;
+        }
+
+        /// <summary>
+        /// The nearest constraint point (end, middle, centre or point position) of <paramref name="entity"/> to
+        /// <paramref name="pick"/>, shared by ARRAY and ARRAYEDIT Key point.
+        /// </summary>
+        private static bool TryEntityKeyPoint(
+            CadCommandContext c,
+            DxfEntity entity,
+            GeoPoint2 pick,
+            out GeoPoint2 keyPoint
+        )
+        {
+            keyPoint = default;
+            CadShape shape = CadConstraintShapes.Of(entity);
+
+            if (shape == null && entity is DxfPolyline polyline && Flat(polyline))
+            {
+                shape = CadConstraintShapes.Of(SideAt(polyline, pick, c.Session.Tolerance, out _));
+            }
+
+            if (shape != null)
+            {
+                int segment = shape.Kind == CadShapeKind.Polyline ? SegmentNear(shape, pick) : -1;
+                List<KeyValuePair<CadPart, GeoPoint2>> parts = CadConstraintShapes.PartsOf(shape, segment);
+
+                if (parts.Count == 0)
                 {
-                    keyPoint = P2(point.Position);
-                    return true;
+                    return false;
                 }
+
+                keyPoint = CadConstraintShapes.NearestPart(parts, pick).Value;
+                return true;
+            }
+
+            if (entity is DxfDBPoint point)
+            {
+                keyPoint = P2(point.Position);
+                return true;
             }
 
             return false;
@@ -1456,7 +1519,10 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Asks the incrementing elevation between rows of an array, or with Expression an expression for it.</summary>
+        /// <summary>
+        /// Asks the incrementing elevation between rows of an array, matching AutoCAD 2021's <c>[Expresson]</c> prompt
+        /// spelling while accepting both <c>Expresson</c> and <c>Expression</c>.
+        /// </summary>
         private static IEnumerable<CadPrompt> AskArrayElevation(
             CadCommandContext c,
             double now,
@@ -1466,14 +1532,11 @@ namespace OpenCAD2D
         {
             result.Value = null;
             string offered = Length(now);
-            yield return CadPrompt.ForDistance(
-                "Specify the incrementing elevation between rows",
-                null,
-                new[] { "Expression" },
-                offered
-            );
+            yield return CadPrompt
+                .ForDistance("Specify the incrementing elevation between rows", null, new[] { "Expresson" }, offered)
+                .Hiding("Expression");
 
-            if (c.Input.Is("Expression"))
+            if (c.Input.Is("Expresson") || c.Input.Is("Expression"))
             {
                 foreach (CadPrompt prompt in AskArrayExpression(c, offered, null, result))
                 {
