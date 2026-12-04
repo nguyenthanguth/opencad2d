@@ -1572,18 +1572,12 @@ namespace OpenCAD2D
                     DetachImages(c, images);
                     break;
                 case "Unload":
-                    foreach (KeyValuePair<string, DxfRasterImageDef> image in images)
-                    {
-                        c.Document.Xrefs.SetImageLoaded(image.Key, false);
-                    }
-
-                    Redisplay(c, images.Count);
+                    SetImagesLoaded(c, images, false);
                     break;
                 case "Reload":
                     foreach (KeyValuePair<string, DxfRasterImageDef> image in images)
                     {
                         c.Write("  Reloading...");
-                        c.Document.Xrefs.SetImageLoaded(image.Key, true);
                         string found = c.Document.Xrefs.Locate(image.Value.SourceFileName);
                         c.Write("Reload image " + image.Key + ": " + (found ?? image.Value.SourceFileName));
                         c.Write(
@@ -1591,7 +1585,7 @@ namespace OpenCAD2D
                         );
                     }
 
-                    Redisplay(c, images.Count);
+                    SetImagesLoaded(c, images, true);
                     break;
                 case "Path":
                     foreach (KeyValuePair<string, DxfRasterImageDef> image in images)
@@ -1681,6 +1675,43 @@ namespace OpenCAD2D
 
             c.Write("Total image definitions: " + images.Count.ToString(CultureInfo.InvariantCulture));
             c.Write("Total image instances: " + instances.ToString(CultureInfo.InvariantCulture));
+        }
+
+        /// <summary>
+        /// Sets the loaded flag (group 280) of each image definition named, in one undo step through
+        /// <see cref="CadCommandContext.Apply"/> so U restores the previous state and saving keeps it.
+        /// </summary>
+        private static void SetImagesLoaded(
+            CadCommandContext c,
+            List<KeyValuePair<string, DxfRasterImageDef>> images,
+            bool loaded
+        )
+        {
+            var names = images.Select(i => i.Key).ToList();
+            string property = loaded ? "Reload image" : "Unload image";
+            c.Apply(
+                new[]
+                {
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, property, null, string.Join(",", names)),
+                },
+                s =>
+                {
+                    DxfDBDictionary dictionary = CadXrefManager.Images(s.Database);
+
+                    if (dictionary == null)
+                    {
+                        return;
+                    }
+
+                    foreach (string name in names)
+                    {
+                        if (dictionary.Contains(name) && dictionary.GetAt(name) is DxfRasterImageDef definition)
+                        {
+                            CadXrefManager.SetImageLoaded(definition, loaded);
+                        }
+                    }
+                }
+            );
         }
 
         /// <summary>-IMAGE Detach: each definition erased with the images that show it, as AutoCAD's detach, in one undo step; the images in the spaces asked through the owner gate.</summary>

@@ -23,12 +23,17 @@ namespace OpenCAD2D
     /// </para>
     /// <para>
     /// An external reference read keeps the time and size its file had, so that one changed on disk since stands as
-    /// <see cref="CadReferenceStatus.NeedsReloading"/> until Reload reads it again. Unloading is the presenter's own and is not
-    /// saved: no group of a DXF file says an external reference is unloaded.
+    /// <see cref="CadReferenceStatus.NeedsReloading"/> until Reload reads it again. For external references and PDF
+    /// underlays, unloading is the presenter's own and is not saved: no group of a DXF file says an external reference
+    /// or PDF underlay is unloaded. For raster images, unloading writes IMAGEDEF group 280 and is saved with the drawing.
     /// </para>
     /// </remarks>
     public sealed class CadXrefManager : IDisposable
     {
+        private static readonly IReadOnlyList<int> ImageDefOrder = Array.AsReadOnly(
+            new[] { 100, 90, 1, 10, 20, 11, 21, 280, 281 }
+        );
+
         private readonly CadDocument _document;
 
         // Read files by full path, and the names unloaded: looked up only, never listed.
@@ -36,9 +41,6 @@ namespace OpenCAD2D
             StringComparer.OrdinalIgnoreCase
         );
         private readonly HashSet<string> _unloadedXrefs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        private readonly Dictionary<string, bool> _imageLoaded = new Dictionary<string, bool>(
-            StringComparer.OrdinalIgnoreCase
-        );
         private readonly Dictionary<string, bool> _pdfLoaded = new Dictionary<string, bool>(
             StringComparer.OrdinalIgnoreCase
         );
@@ -403,12 +405,23 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Unloads an image definition of a name, or loads it again.</summary>
-        internal void SetImageLoaded(string name, bool loaded) => _imageLoaded[name] = loaded;
+        /// <summary>Sets whether an image definition is loaded (group 280 of its IMAGEDEF), so undo, redo and save keep the state.</summary>
+        internal static void SetImageLoaded(DxfRasterImageDef definition, bool loaded)
+        {
+            if (definition?.Item != null)
+            {
+                definition.Item.File.SetValues(
+                    definition.Item,
+                    new[] { new KeyValuePair<int, string>(280, loaded ? "1" : "0") },
+                    ImageDefOrder,
+                    false
+                );
+            }
+        }
 
-        /// <summary>Whether the picture of an image definition is shown: as the presenter last set it, else as the drawing saved it (280).</summary>
+        /// <summary>Whether the picture of an image definition is shown, as group 280 of its IMAGEDEF says.</summary>
         internal bool IsImageLoaded(string name, DxfRasterImageDef definition) =>
-            name != null && _imageLoaded.TryGetValue(name, out bool loaded) ? loaded : definition.IsLoaded;
+            definition == null || definition.IsLoaded;
 
         /// <summary>The name an image definition has in the drawing's dictionary of images; null for one not in it.</summary>
         internal static string ImageName(DxfDatabase database, DxfRasterImageDef definition)

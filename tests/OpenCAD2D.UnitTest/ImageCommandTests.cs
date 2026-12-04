@@ -399,5 +399,74 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(new SKColor(0x20, 0x30, 0x40), Pixel(10.6, 20.6, 0x203040));
             Assert.Equal(SKColors.Red, Pixel(cx, cy, 0x203040));
         }
+
+        [Fact]
+        public void UnloadingAndReloadingAnImage_UndoesAndRedoesWithOneU_AndTheUnloadedStateSurvivesSaveAndReopen()
+        {
+            CadDocument document = WithLogo(out CadCommandSession session);
+
+            // -IMAGE U then U: the image stays and is Loaded again (group 280 back to 1).
+            Run(session, "-IMAGE", "U", "logo");
+            DxfRasterImage image = Assert.Single(All<DxfRasterImage>(document.ModelSpace));
+            Assert.False(image.ImageDef.IsLoaded);
+            Assert.Equal(CadReferenceStatus.Unloaded, Assert.Single(document.Xrefs.GetReferences()).Status);
+            Assert.Null(Assert.Single(Items<DisplayImage2>(document)).FilePath);
+
+            Run(session, "U");
+            image = Assert.Single(All<DxfRasterImage>(document.ModelSpace));
+            Assert.True(image.ImageDef.IsLoaded);
+            Assert.Equal(CadReferenceStatus.Loaded, Assert.Single(document.Xrefs.GetReferences()).Status);
+            Assert.NotNull(Assert.Single(Items<DisplayImage2>(document)).FilePath);
+
+            // REDO unloads it again, and saving as DXF and DWG preserves group 280 = 0 on reopen.
+            Run(session, "REDO");
+            Assert.False(Assert.Single(All<DxfRasterImage>(document.ModelSpace)).ImageDef.IsLoaded);
+
+            string savedDxf = Path.Combine(_folder, "unloaded.dxf");
+            document.SaveAs(savedDxf);
+            CadDocument reopenedDxf = CadDocument.Open(savedDxf);
+            DxfRasterImage reopenedDxfImage = Assert.Single(All<DxfRasterImage>(reopenedDxf.ModelSpace));
+            Assert.False(reopenedDxfImage.ImageDef.IsLoaded);
+            Assert.Equal(CadReferenceStatus.Unloaded, Assert.Single(reopenedDxf.Xrefs.GetReferences()).Status);
+            Assert.Null(Assert.Single(Items<DisplayImage2>(reopenedDxf)).FilePath);
+
+            string savedDwg = Path.Combine(_folder, "unloaded.dwg");
+            document.SaveAs(savedDwg);
+            CadDocument reopenedDwg = CadDocument.Open(savedDwg);
+            DxfRasterImage reopenedDwgImage = Assert.Single(All<DxfRasterImage>(reopenedDwg.ModelSpace));
+            Assert.False(reopenedDwgImage.ImageDef.IsLoaded);
+            Assert.Equal(CadReferenceStatus.Unloaded, Assert.Single(reopenedDwg.Xrefs.GetReferences()).Status);
+            Assert.Null(Assert.Single(Items<DisplayImage2>(reopenedDwg)).FilePath);
+
+            // -IMAGE R then U puts it back to Unloaded; a second U puts it back to Loaded with the image kept.
+            Run(session, "-IMAGE", "R", "logo");
+            Assert.True(Assert.Single(All<DxfRasterImage>(document.ModelSpace)).ImageDef.IsLoaded);
+            Assert.Equal(CadReferenceStatus.Loaded, Assert.Single(document.Xrefs.GetReferences()).Status);
+            Assert.NotNull(Assert.Single(Items<DisplayImage2>(document)).FilePath);
+
+            Run(session, "U");
+            Assert.False(Assert.Single(All<DxfRasterImage>(document.ModelSpace)).ImageDef.IsLoaded);
+            Assert.Equal(CadReferenceStatus.Unloaded, Assert.Single(document.Xrefs.GetReferences()).Status);
+            Assert.Null(Assert.Single(Items<DisplayImage2>(document)).FilePath);
+
+            Run(session, "U");
+            Assert.True(Assert.Single(All<DxfRasterImage>(document.ModelSpace)).ImageDef.IsLoaded);
+            Assert.Equal(CadReferenceStatus.Loaded, Assert.Single(document.Xrefs.GetReferences()).Status);
+
+            // Reloading an already-loaded image and pressing U keeps the image attached (as AutoCAD 2021 does).
+            Run(session, "-IMAGE", "R", "logo");
+            Run(session, "U");
+            Assert.Single(All<DxfRasterImage>(document.ModelSpace));
+            Assert.True(Assert.Single(All<DxfRasterImage>(document.ModelSpace)).ImageDef.IsLoaded);
+
+            // Unloading two images together with -IMAGE U * undoes both in one U.
+            string second = Png("second.png");
+            Run(session, "-IMAGE", "A", second, "30,20", Enter, Enter);
+            Run(session, "-IMAGE", "U", "*");
+            Assert.All(document.Xrefs.GetReferences(), r => Assert.Equal(CadReferenceStatus.Unloaded, r.Status));
+            Run(session, "U");
+            Assert.Equal(2, All<DxfRasterImage>(document.ModelSpace).Count);
+            Assert.All(document.Xrefs.GetReferences(), r => Assert.Equal(CadReferenceStatus.Loaded, r.Status));
+        }
     }
 }
