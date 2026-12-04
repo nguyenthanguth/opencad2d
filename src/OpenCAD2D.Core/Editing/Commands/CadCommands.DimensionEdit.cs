@@ -116,7 +116,7 @@ namespace OpenCAD2D
                         d.DimensionText = text;
                         break;
                     case "Rotate":
-                        d.TextRotation = angle;
+                        d.TextRotation = StoredTextRotation(d, angle);
                         break;
                     default:
                         double oblique = slanted ? Turned(angle - LineAngleOf(d)) : 0.0;
@@ -198,7 +198,9 @@ namespace OpenCAD2D
                 }
 
                 double angle = TextAngle(c, c.Input.Number);
-                ChangeDimensions(c, only, "Text rotation", Values(angle), d => d.TextRotation = angle);
+                ChangeDimensions(c, only, "Text rotation", Values(angle), d =>
+                    d.TextRotation = StoredTextRotation(d, angle)
+                );
             }
         }
 

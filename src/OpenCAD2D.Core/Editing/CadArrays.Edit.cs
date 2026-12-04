@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Export;
 using GeometryHelper.Geometry;
@@ -41,12 +42,21 @@ namespace OpenCAD2D
             var source = new DxfBlockTableRecord { Name = "*U", MadeFlags = 1 };
             database.BlockTable.AddAnonymous(source);
 
+            var redrawDimensions = new List<DxfDimension>();
+
             foreach (DxfEntity entity in sources)
             {
                 DxfEntity copy = entity.GetTransformedCopy(toSource);
                 CadOwnerTag.Remove(copy);
                 source.AppendEntity(copy);
+
+                if (copy is DxfDimension dimension && dimension.HasFlatNormal)
+                {
+                    redrawDimensions.Add(dimension);
+                }
             }
+
+            CadCommands.RedrawDimensions(database, redrawDimensions);
 
             var block = new DxfBlockTableRecord
             {
@@ -516,11 +526,15 @@ namespace OpenCAD2D
             if (source != null && Math.Abs(turn) > 1E-12)
             {
                 GeoTransform3 by = GeoTransform3.RotationZ(turn);
+                var redrawDimensions = new List<DxfDimension>();
 
                 foreach (DxfEntity entity in source.Where(e => !e.IsErased).ToList())
                 {
                     entity.TransformBy(by);
+                    CadCommands.CollectTurnedDimension(entity, by, Tolerance.Default, redrawDimensions);
                 }
+
+                CadCommands.RedrawDimensions(database, redrawDimensions);
             }
 
             Release(document, record);

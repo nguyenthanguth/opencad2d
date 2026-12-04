@@ -146,7 +146,17 @@ namespace OpenCAD2D
                             }
 
                             kept?.Finish(copied);
-                            CollectTurnedDimension(copied, kept, applied, redrawDimensions);
+
+                            if (kept == null)
+                            {
+                                CadCommands.CollectTurnedDimension(
+                                    copied,
+                                    applied,
+                                    Tolerance.Default,
+                                    redrawDimensions
+                                );
+                            }
+
                             copies[handle] = copied;
                         }
                         else if (entity is DxfViewport clipped && clipped.NonRectClipEntity != null)
@@ -178,7 +188,16 @@ namespace OpenCAD2D
                             }
 
                             kept?.Finish(entity);
-                            CollectTurnedDimension(entity, kept, applied, redrawDimensions);
+
+                            if (kept == null)
+                            {
+                                CadCommands.CollectTurnedDimension(
+                                    entity,
+                                    applied,
+                                    Tolerance.Default,
+                                    redrawDimensions
+                                );
+                            }
                         }
                     }
 
@@ -214,38 +233,6 @@ namespace OpenCAD2D
                 copy ? null : handles
             );
             return plan;
-        }
-
-        private static void CollectTurnedDimension(
-            DxfEntity entity,
-            CadCommands.ReadableMirror kept,
-            GeoTransform3 applied,
-            List<DxfDimension> redrawDimensions
-        )
-        {
-            if (
-                kept == null
-                && entity is DxfDimension dimension
-                && dimension.HasFlatNormal
-                && dimension.TextRotation != 0.0
-                && TurnsPlane(applied)
-            )
-            {
-                redrawDimensions.Add(dimension);
-            }
-        }
-
-        private static bool TurnsPlane(GeoTransform3 transform)
-        {
-            GeoVector3 x = transform.Transform(GeoVector3.XAxis);
-            GeoVector3 y = transform.Transform(GeoVector3.YAxis);
-            double tol = Tolerance.Default.EqualVector;
-            return Math.Abs(x.Y) > tol * x.Length
-                || Math.Abs(x.Z) > tol * x.Length
-                || x.X < 0.0
-                || Math.Abs(y.X) > tol * y.Length
-                || Math.Abs(y.Z) > tol * y.Length
-                || y.Y < 0.0;
         }
 
         /// <summary>

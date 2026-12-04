@@ -649,7 +649,7 @@ namespace OpenCAD2D
         {
             if (textAngle.HasValue)
             {
-                made.TextRotation = textAngle.Value;
+                made.TextRotation = StoredTextRotation(made, textAngle.Value);
 
                 foreach (DxfEntity entity in picture)
                 {

@@ -1039,13 +1039,18 @@ namespace OpenCAD2D
 
             c.Apply(null, s =>
             {
+                var redrawDimensions = new List<DxfDimension>();
+
                 foreach (GeoTransform3 move in moves)
                 {
                     foreach (string handle in handles)
                     {
-                        AppendCopy(s, handle, move);
+                        DxfEntity copy = AppendCopy(s, handle, move);
+                        CollectTurnedDimension(copy, move, c.Session.Tolerance, redrawDimensions);
                     }
                 }
+
+                RedrawDimensions(s.Database, redrawDimensions);
             });
         }
 

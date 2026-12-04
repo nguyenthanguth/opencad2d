@@ -153,6 +153,28 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>
+        /// Records a plan dimension with an explicit text rotation (group 53) whose picture was turned or mirrored by
+        /// <paramref name="transform"/> for redraw, so its <c>*D</c> block agrees with the kept group 53 (at <c>53 - 51</c>).
+        /// </summary>
+        internal static void CollectTurnedDimension(
+            DxfEntity entity,
+            GeoTransform3 transform,
+            Tolerance tolerance,
+            List<DxfDimension> dimensions
+        )
+        {
+            if (
+                entity is DxfDimension dimension
+                && dimension.HasFlatNormal
+                && dimension.TextRotation != 0.0
+                && Turns(transform, tolerance)
+            )
+            {
+                dimensions.Add(dimension);
+            }
+        }
+
         private static bool IsFlippedFlatNormal(GeoVector3 normal)
         {
             double slack = Tolerance.Default.EqualVector;
@@ -202,6 +224,23 @@ namespace OpenCAD2D
 
             double horizontal = IsFiniteNumber(dimension.HorizontalRotation) ? dimension.HorizontalRotation : 0.0;
             return WholeTurnRadians(dimension.TextRotation - horizontal);
+        }
+
+        /// <summary>
+        /// The group 53 (<see cref="DxfDimension.TextRotation"/>) value that draws a dimension's text at
+        /// <paramref name="worldAngle"/> in the world XY plane: <c>worldAngle + HorizontalRotation</c> wrapped into
+        /// <c>[0, 2*pi)</c>, so <see cref="ExplicitTextRotation"/> (<c>53 - 51</c>) draws at <paramref name="worldAngle"/>.
+        /// Zero stays zero (the style's default).
+        /// </summary>
+        private static double StoredTextRotation(DxfDimension dimension, double worldAngle)
+        {
+            if (worldAngle == 0.0)
+            {
+                return 0.0;
+            }
+
+            double horizontal = IsFiniteNumber(dimension.HorizontalRotation) ? dimension.HorizontalRotation : 0.0;
+            return WholeTurnRadians(worldAngle + horizontal);
         }
 
         /// <summary>

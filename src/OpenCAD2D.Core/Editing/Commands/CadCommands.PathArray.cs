@@ -472,11 +472,14 @@ namespace OpenCAD2D
 
             c.Apply(planned, s =>
             {
+                var redrawDimensions = new List<DxfDimension>();
+
                 for (int k = 1; k < moves.Count; k++)
                 {
                     foreach (string handle in handles)
                     {
-                        AppendCopy(s, handle, moves[k]);
+                        DxfEntity copy = AppendCopy(s, handle, moves[k]);
+                        CollectTurnedDimension(copy, moves[k], c.Session.Tolerance, redrawDimensions);
                     }
                 }
 
@@ -484,9 +487,13 @@ namespace OpenCAD2D
                 {
                     foreach (string handle in handles)
                     {
-                        s.Document.FindEntity(handle).TransformBy(moves[0]);
+                        DxfEntity entity = s.Document.FindEntity(handle);
+                        entity.TransformBy(moves[0]);
+                        CollectTurnedDimension(entity, moves[0], c.Session.Tolerance, redrawDimensions);
                     }
                 }
+
+                RedrawDimensions(s.Database, redrawDimensions);
             });
         }
     }

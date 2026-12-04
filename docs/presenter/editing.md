@@ -433,8 +433,13 @@ and redraw a fresh `*D` block so the exploded dimension sits where the inserted 
 horizontal direction (group 51, for example `150°` for `(-1, 2, R30)`, `180°` for `(-2, 1)` and `330°` for `(2, 1, R30)`),
 uniform EXPLODE resets group 51 to `0°` on non-ordinate dimensions, and MIRROR, ROTATE and SCALE leave group 51 unchanged.
 Redrawn dimension pictures draw an explicit text rotation at `53 - 51` wrapped into `[0, 360°)` (for example `55°` for
-`(2, 1, R30)`, `235°` for `(-1, 2, R30)` and `45°` when `51 = 340°` and `53 = 25°`), and ROTATE (including Copy) redraws
-turned plan dimensions carrying an explicit text rotation so the `*D` picture agrees with group 53, matching AutoCAD 2021.
+`(2, 1, R30)`, `235°` for `(-1, 2, R30)` and `45°` when `51 = 340°` and `53 = 25°`). Commands that set a text angle
+(`DIMTEDIT` Angle, `DIMEDIT` Rotate, `DIMORDINATE` Angle and creation Angle options) store `53 = (world angle + 51)`
+wrapped into `[0, 360°)` (with `0` kept as `0`) so a dimension carrying group 51 draws at the world angle typed in the
+current UCS (for example, a `DIMORDINATE` in `UCS Z 20°` with text angle `25°` stores `51 = 340°`, `53 = 25°` and draws
+at `45°`). `ROTATE` (including Copy), non-associative `ARRAYPOLAR` / `ARRAYPATH` and associative path-array source
+transforms redraw turned plan dimensions carrying an explicit text rotation, and `-BLOCK` / `WBLOCK` in a rotated UCS
+write the UCS turn into group 51, so every `*D` picture agrees with group 53, matching AutoCAD 2021.
 AUDIT asks `Fix any errors
 detected? [Yes/No] <N>:` and reports as AutoCAD 2021's console does: `Auditing Header`, `Auditing Tables`, `Auditing Entities
 Pass 1`, `Pass 1 100     objects audited` (the count of objects rounded up to a hundred, from the presenter's own count),
