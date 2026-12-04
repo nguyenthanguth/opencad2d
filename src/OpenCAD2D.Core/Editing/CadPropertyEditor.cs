@@ -15,7 +15,8 @@ namespace OpenCAD2D
     /// <remarks>
     /// The rows that can be set: Color (ByLayer, ByBlock, Red to White, an index 1 to 255, or red, green and blue as
     /// 255,128,0), Layer (a layer of the drawing), Linetype (ByLayer, ByBlock or a linetype of the drawing), Linetype scale (above
-    /// nought) and Lineweight (ByLayer, ByBlock, Default, or one of AutoCAD's widths in millimetres as 0.25 mm) of every entity;
+    /// nought), Lineweight (ByLayer, ByBlock, Default, or one of AutoCAD's widths in millimetres as 0.25 mm) and Transparency
+    /// (ByLayer, ByBlock or the per cent 0 to 90) of every entity;
     /// the ends of a line; the centre, radius, diameter and circumference of a circle; the centre, radius and the start and end
     /// angles (in degrees) of an arc; the contents, height, rotation (in degrees) and position of a text and of an MTEXT; the
     /// text override of a dimension, "&lt;&gt; TYP" showing 3000 TYP on a dimension of 3 000, an empty one its measurement and
@@ -241,6 +242,11 @@ namespace OpenCAD2D
         /// <summary>The value a row shows for one entity, as the record's old value.</summary>
         private static string Read(CadDocument document, DxfEntity entity, string label)
         {
+            if (label == "Transparency")
+            {
+                return CadProperties.TransparencyText(entity.Transparency);
+            }
+
             CadSelectionInfo info = CadProperties.Describe(document, null, new[] { entity.Handle });
 
             foreach (CadPropertyGroup group in info.Groups)
@@ -345,6 +351,13 @@ namespace OpenCAD2D
                 {
                     string error = ParseLineWeight(text, out DxfLineWeight weight);
                     write = e => e.LineWeight = weight;
+                    return error;
+                }
+
+                case "Transparency":
+                {
+                    string error = ParseTransparency(text, out DxfTransparency transparency);
+                    write = e => e.Transparency = transparency;
                     return error;
                 }
 
