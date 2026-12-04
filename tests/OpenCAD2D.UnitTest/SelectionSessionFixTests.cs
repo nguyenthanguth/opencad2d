@@ -308,7 +308,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void LispSelectionSet_TypedAtOffsetSingleObjectPrompt_SelectsFirstObject_MatchingAutoCad()
+        public void LispSelectionSet_TypedAtOffsetSingleObjectPrompt_TakesTheLastObjectOfTheSet_MatchingAutoCad()
         {
             CadDocument document = Blank();
             CadCommandSession session = Session(document);
@@ -330,10 +330,33 @@ namespace OpenCAD2D.UnitTest
             Assert.False(session.IsRunning);
             Near(new GeoPoint3(0, 25, 0), All<DxfLine>(document.ModelSpace).Last().StartPoint);
 
-            // AutoCAD 2021 (offset_ssget.log): OFFSET 3 -> (ssget "_X") -> 0,5 offsets the first object in the set (y=0) to y=3.
+            // AutoCAD 2021 (offset_ssget.log): OFFSET 3 -> (ssget "_X") -> 0,5 offsets the line at y=0 to y=3.
             Run(session, "OFFSET", "3", "(ssget \"_X\")", P(0, 5), Enter);
             Assert.False(session.IsRunning);
             Near(new GeoPoint3(0, 3, 0), All<DxfLine>(document.ModelSpace).Last().StartPoint);
+        }
+
+        [Fact]
+        public void ASelectionSetTypedAtOffset_TakesItsLastObject_WhicheverOrderItWasBuiltIn()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+
+            Run(session, "LINE", P(0, 0), P(10, 0), Enter);
+            Run(session, "(setq e1 (entlast))");
+            Run(session, "LINE", P(0, 20), P(10, 20), Enter);
+            Run(session, "(setq e2 (entlast))");
+
+            // AutoCAD 2021 (offset_order: OFF_SS12_Y=17.0, OFF_SS21_Y=4.0): a set built e1 then e2 offsets e2, a set built
+            // e2 then e1 offsets e1.
+            Run(session, "OFFSET", "3", "(ssadd e2 (ssadd e1))", P(0, 5), Enter);
+            Assert.False(session.IsRunning);
+            Near(new GeoPoint3(0, 17, 0), All<DxfLine>(document.ModelSpace).Last().StartPoint);
+
+            Run(session, "OFFSET", "4", "(ssadd e1 (ssadd e2))", P(0, 5), Enter);
+            Assert.False(session.IsRunning);
+            Near(new GeoPoint3(0, 4, 0), All<DxfLine>(document.ModelSpace).Last().StartPoint);
         }
 
         [Fact]

@@ -5298,7 +5298,7 @@ viewport's scale, display lock and frozen layers, a table's table style and a mu
 and Center object are greyed; Plot style is copied in a drawing of named plot styles and greyed where plot styles follow
 the colour. MATCHPROP, STYLE (`-STYLE`), DIMSTYLE, PTYPE and BASE can also run transparently (`'MATCHPROP`, `'STYLE`,
 `'DIMSTYLE`, `'PTYPE`, `'BASE`) while another command waits at a non-text prompt; every transparent command (and any AutoLISP
-form typed at a prompt) saves and restores any selection the outer command had gathered and its selection undo steps (and an AutoLISP form that returns a selection set or entity name at `"Select objects:"`, such as `(ssget)`, adds those objects to the restored gathering, as AutoCAD 2021 does), and `'ZOOM`
+form typed at a prompt) saves and restores any selection the outer command had gathered and its selection undo steps (and an AutoLISP form that returns a selection set or entity name at `"Select objects:"`, such as `(ssget)`, adds those objects to the restored gathering, as AutoCAD 2021 does; at a prompt that takes one object, such as OFFSET's `Select object to offset`, it takes the last object of the set), and `'ZOOM`
 `Object` lets the selection run then answers `** Requires a regen, cannot be transparent.` without zooming before resuming the
 outer command, as AutoCAD 2021 does.
 
