@@ -247,7 +247,7 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         public void SaveAsTemplate()
         {
-            if (_current == null)
+            if (_current == null || RefusedInBlockEditor())
             {
                 return;
             }
