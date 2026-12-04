@@ -51,11 +51,12 @@ namespace OpenCAD2D.UnitTest
             return CadDocument.From(database, "array.dxf");
         }
 
-        private static DxfBlockReference SingleAssociativeArray(CadDocument document)
+        private static CadAssocArray SingleAssociativeArray(CadDocument document)
         {
             DxfBlockReference insert = Assert.Single(All<DxfBlockReference>(document.ModelSpace));
-            Assert.NotNull(CadArrays.Find(document.Database, insert));
-            return insert;
+            CadArrays.Record record = CadArrays.Find(document.Database, insert);
+            Assert.NotNull(record);
+            return CadArrays.ReadArray(document, record, out _);
         }
 
         [Fact]
@@ -258,12 +259,146 @@ namespace OpenCAD2D.UnitTest
             Run(session, "ARRAYRECT", new[] { h[1] }, Enter, "COU", "2", "2", "S", "20", "15", "X");
             SingleAssociativeArray(document);
 
-            // Out-of-range value is rejected by LISP setvar.
+            // Out-of-range value is rejected by LISP setvar with AutoCAD 2021's exact error line.
             int beforeBad = session.History.Count;
             Run(session, "(setvar \"ARRAYASSOCIATIVITY\" 2)");
-            Assert.Contains(session.History.Skip(beforeBad), l =>
-                l.IndexOf("rejected", StringComparison.OrdinalIgnoreCase) >= 0
+            Assert.Contains(
+                "; error: AutoCAD variable setting rejected: \"ARRAYASSOCIATIVITY\" 2",
+                session.History.Skip(beforeBad)
             );
+        }
+
+        [Fact]
+        public void ArrayCommand_RectangularPolarAndPathTypes_HonorDefaultArrayAssociativity()
+        {
+            CadDocument rectDoc = WithLines(out string[] rh, (0, 0, 10, 0));
+            CadCommandSession rectSession = Start(rectDoc, "ARRAY", new[] { rh[0] }, Enter, "R", "X");
+            Assert.Contains("Type = Rectangular  Associative = Yes", rectSession.History);
+            SingleAssociativeArray(rectDoc);
+
+            CadDocument polarDoc = WithLines(out string[] ph, (0, 0, 10, 0));
+            CadCommandSession polarSession = Start(polarDoc, "ARRAY", new[] { ph[0] }, Enter, "PO", P(20, 0), "X");
+            Assert.Contains("Type = Polar  Associative = Yes", polarSession.History);
+            SingleAssociativeArray(polarDoc);
+
+            CadDocument pathDoc = WithLines(out string[] ah, (0, 0, 0, 5), (0, 0, 100, 0));
+            CadCommandSession pathSession = Start(
+                pathDoc,
+                "ARRAY",
+                new[] { ah[0] },
+                Enter,
+                "PA",
+                new[] { ah[1] },
+                "I",
+                "25",
+                Enter,
+                "X"
+            );
+            Assert.Contains("Type = Path  Associative = Yes", pathSession.History);
+            SingleAssociativeArray(pathDoc);
+        }
+
+        [Theory]
+        [InlineData(1)]
+        [InlineData(0)]
+        public void ArrayRect_RefusesCountsOver100000AtPrompt_WithoutMessage_AtBothAssociativityStates(int assoc)
+        {
+            CadDocument document = WithLines(out string[] h, (0, 0, 1, 0));
+            CadCommandSession session = Start(
+                document,
+                "ARRAYASSOCIATIVITY",
+                assoc.ToString(),
+                "ARRAYRECT",
+                new[] { h[0] },
+                Enter,
+                "COU",
+                "320"
+            );
+            Assert.Equal("Enter the number of rows or [Expression] <3>:", session.PromptText);
+
+            // 320 x 320 = 102 400 > 100 000: AutoCAD 2021 re-asks the rows prompt with no error message.
+            int beforeRefused = session.History.Count;
+            Run(session, "320");
+            Assert.Equal("Enter the number of rows or [Expression] <3>:", session.PromptText);
+            Assert.DoesNotContain(session.History.Skip(beforeRefused), line =>
+                line.IndexOf("too large", StringComparison.OrdinalIgnoreCase) >= 0
+            );
+
+            // Typing X at the rows prompt is still refused as non-integer, then Enter accepts default 3 and eXit creates 320 x 3 = 960 items.
+            int beforeBad = session.History.Count;
+            Run(session, "X");
+            Assert.Contains("Requires a positive nonzero integer or option keyword.", session.History.Skip(beforeBad));
+            Assert.Equal("Enter the number of rows or [Expression] <3>:", session.PromptText);
+
+            Run(session, Enter, "X");
+            Assert.False(session.IsRunning);
+            Assert.DoesNotContain(session.History, line =>
+                line.IndexOf("too large", StringComparison.OrdinalIgnoreCase) >= 0
+            );
+
+            if (assoc == 1)
+            {
+                CadAssocArray read = SingleAssociativeArray(document);
+                Assert.Equal(320, read.Columns);
+                Assert.Equal(3, read.Rows);
+            }
+            else
+            {
+                Assert.Empty(All<DxfBlockReference>(document.ModelSpace));
+                Assert.Equal(960, All<DxfLine>(document.ModelSpace).Count);
+            }
+        }
+
+        [Fact]
+        public void ArrayPolarAndPath_RefuseCountsOver100000AtPrompt_IncludingExpressions()
+        {
+            // Polar: 1000 items x 101 rows = 101 000 refused at rows prompt; 100 rows (= 100 000) or 2 rows accepted.
+            CadDocument polarDoc = WithLines(out string[] ph, (0, 0, 1, 0));
+            CadCommandSession polar = Start(
+                polarDoc,
+                "ARRAYPOLAR",
+                new[] { ph[0] },
+                Enter,
+                P(20, 0),
+                "I",
+                "1000",
+                "ROW",
+                "101"
+            );
+            Assert.Equal("Enter the number of rows or [Expression] <1>:", polar.PromptText);
+
+            // Expression evaluating to 101 is also refused (1000 x 101 > 100 000).
+            Run(polar, "E", "100+1");
+            Assert.Equal("Enter the number of rows or [Expression] <1>:", polar.PromptText);
+
+            Run(polar, "2", Enter, Enter, "X");
+            Assert.False(polar.IsRunning);
+            CadAssocArray polarArray = SingleAssociativeArray(polarDoc);
+            Assert.Equal(1000, polarArray.Items);
+            Assert.Equal(2, polarArray.Rows);
+
+            // Path (Divide): 1000 items x 101 rows = 101 000 refused at rows prompt; 2 rows accepted.
+            CadDocument pathDoc = WithLines(out string[] ah, (0, 0, 0, 5), (0, 0, 100, 0));
+            CadCommandSession path = Start(
+                pathDoc,
+                "ARRAYPATH",
+                new[] { ah[0] },
+                Enter,
+                new[] { ah[1] },
+                "M",
+                "D",
+                "I",
+                "1000",
+                "R",
+                "101"
+            );
+            Assert.Equal("Enter the number of rows or [Expression] <1>:", path.PromptText);
+
+            Run(path, "2", Enter, Enter, "X");
+            Assert.False(path.IsRunning);
+            CadAssocArray pathArray = SingleAssociativeArray(pathDoc);
+            Assert.Equal(1000, pathArray.Items);
+            Assert.Equal(2, pathArray.Rows);
         }
 
         [Fact]

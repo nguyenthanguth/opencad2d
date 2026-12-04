@@ -152,7 +152,10 @@ namespace OpenCAD2D
                     if (c.Input.Kind == CadInputKind.Keyword)
                     {
                         array.Divide = c.Input.Is("Divide");
-                        array.Items = array.MaxItems(array.Spacing);
+                        array.Items = Math.Min(
+                            array.MaxItems(array.Spacing),
+                            MaxArrayCount((long)array.Rows * array.Levels)
+                        );
                     }
 
                     continue;
@@ -207,7 +210,15 @@ namespace OpenCAD2D
                 {
                     if (array.Divide)
                     {
-                        foreach (CadPrompt prompt in Count(c, "Enter number of items along path", array.Items, count))
+                        foreach (
+                            CadPrompt prompt in Count(
+                                c,
+                                "Enter number of items along path",
+                                array.Items,
+                                count,
+                                (long)array.Rows * array.Levels
+                            )
+                        )
                         {
                             yield return prompt;
                         }
@@ -251,7 +262,7 @@ namespace OpenCAD2D
                         array.Spacing = c.Input.Number;
                     }
 
-                    int most = array.MaxItems(array.Spacing);
+                    int most = Math.Min(array.MaxItems(array.Spacing), MaxArrayCount((long)array.Rows * array.Levels));
                     string mostText = most.ToString(CultureInfo.InvariantCulture);
                     c.Write("Maximum items = " + mostText);
                     yield return CadPrompt
@@ -284,7 +295,15 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Rows"))
                 {
-                    foreach (CadPrompt prompt in Count(c, "Enter the number of rows", array.Rows, count))
+                    foreach (
+                        CadPrompt prompt in Count(
+                            c,
+                            "Enter the number of rows",
+                            array.Rows,
+                            count,
+                            (long)array.Items * array.Levels
+                        )
+                    )
                     {
                         yield return prompt;
                     }
@@ -318,7 +337,15 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Levels"))
                 {
-                    foreach (CadPrompt prompt in Count(c, "Enter the number of levels", array.Levels, count))
+                    foreach (
+                        CadPrompt prompt in Count(
+                            c,
+                            "Enter the number of levels",
+                            array.Levels,
+                            count,
+                            (long)array.Items * array.Rows
+                        )
+                    )
                     {
                         yield return prompt;
                     }

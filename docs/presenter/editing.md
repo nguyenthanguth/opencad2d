@@ -3381,11 +3381,14 @@ wrote was read here, and the DXF written here was loaded into it (its `AssocArra
 spacings and the origin and X axis of every item, and AUDIT found 0 errors in each of eight files).
 
 ARRAYRECT, ARRAYPOLAR and ARRAYPATH (and the Rectangular, Polar and PAth types of ARRAY) follow `ARRAYASSOCIATIVITY` (1 at
-the start, 0 or 1, kept by the session with no undo step, as AutoCAD 2021 defaults to 1): at 1 they write
+the start, 0 or 1, kept in Global settings as `GlobalSettings.ArrayAssociativity` / `support.arrayAssociativity` across
+open drawings and restarts with no undo step, as AutoCAD 2021 keeps it in the user profile): at 1 they write
 `Type = ...  Associative = Yes`, offer `Create associative array [Yes/No] <Yes>:` at `ASsociative` and make one associative
 array, as AutoCAD 2021 stores it; at 0 they write `Associative = No`, offer `<No>:` and make separate objects. Answering
-`ASsociative` `Yes` or `No` inside any of the three commands updates `ARRAYASSOCIATIVITY` immediately for subsequent arrays.
-The classic `-ARRAY` command is unaffected by `ARRAYASSOCIATIVITY` and always makes separate objects. The
+`ASsociative` `Yes` or `No` inside any of the three commands updates `ARRAYASSOCIATIVITY` immediately for subsequent arrays
+and open drawings. Counts that would push the total number of items past 100 000 (for instance 320 columns by 320 rows) are
+refused at the count prompt by asking the prompt again with no message, for both associative and non-associative arrays, as
+AutoCAD 2021 does. The classic `-ARRAY` command is unaffected by `ARRAYASSOCIATIVITY` and always makes separate objects. The
 objects selected are taken into it: model space holds one INSERT of an anonymous block (`*U2`) that holds an INSERT of the source
 block (`*U1`) for each item, and the source block holds the objects as they lie from the base point. A rectangular array of a
 circle of radius 5 at (10, 10), 3 columns 20 apart and 4 rows 30 apart, is one INSERT at (10, 10) over 12 item INSERTs, the second
@@ -3539,8 +3542,10 @@ says `Objects selected to be arrayed may not be selected as path curve.`), write
 when `ARRAYASSOCIATIVITY` is 0 or the drawing is older than R2010) and
 offers `Select grip to edit array or [ASsociative/Method/Base point/Tangent direction/Items/Rows/Levels/Align items/Z
 direction/eXit]<eXit>:`, the array drawn as a preview, until eXit or Enter makes it, one undo step. When associative (the
-default, `ARRAYASSOCIATIVITY` 1, see Associative arrays above) it creates one associative array; when `ARRAYASSOCIATIVITY`
-is 0 or `ASsociative` is answered `No` every item is a separate object, and the objects themselves stay the first item. The items follow the path from the end
+default, `ARRAYASSOCIATIVITY` 1, see Associative arrays above) it creates one associative array along a line, arc, circle or
+2D polyline path; an ellipse or spline path is not yet supported as an associative path and writes `The path is not a line,
+arc, circle or polyline: the items are made as separate objects.` and makes separate objects. When `ARRAYASSOCIATIVITY` is 0
+or `ASsociative` is answered `No` every item is a separate object, and the objects themselves stay the first item. The items follow the path from the end
 nearest the pick (a closed path from its start, a circle from angle nought, counter-clockwise). Measure, the default,
 asks `Specify the distance between items along path or [Expression] <15.0000>:` (one and a half times the width of the
 objects), says `Maximum items = 4` and asks `Specify number of items or [Fill entire path/Expression] <4>:`: a path of 100
@@ -4286,8 +4291,9 @@ HPGAPTOL 0 to 5000, HPISLANDDETECTION 0 to 2 (the island style, 1 Outer at the s
 CIRCLERAD is the radius CIRCLE offers (`Specify radius of circle or [Diameter] <12.5000>:`), POLYSIDES the number of sides
 POLYGON offers, 3 to 1024, TRIMEXTENDMODE 1 Quick or 0 Standard the mode TRIM and EXTEND start in, and ARRAYASSOCIATIVITY
 1 associative or 0 separate objects whether ARRAYRECT, ARRAYPOLAR and ARRAYPATH (and ARRAY) make associative arrays by
-default (kept by the session with no undo step; `ASsociative` inside those commands updates it; `-ARRAY` is unaffected;
-drawings older than R2010 still make separate objects). SAVETIME is the
+default (kept in Global settings as `GlobalSettings.ArrayAssociativity` across open drawings and restarts with no undo step;
+`ASsociative` inside those commands updates it; `-ARRAY` is unaffected; drawings older than R2010 still make separate
+objects, and an associative path array needs a line, arc, circle or polyline path). SAVETIME is the
 autosave interval in minutes, 0 to 600, as Global settings keeps it, and ZOOMFACTOR, 3 to 100, the step of a notch of
 the wheel, 1 + ZOOMFACTOR / 120: 60 is the 1.5 Global settings starts at. DISTANCE, AREA and PERIMETER give the last measure
 DIST and AREA made (AREA and DIST are commands too, so SETVAR AREA reads the variable), and LASTPOINT the last point

@@ -153,6 +153,43 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        /// <summary>
+        /// Starts a session with the ARRAYASSOCIATIVITY value the settings keep (1 associative or 0 separate objects, which
+        /// AutoCAD 2021 keeps in the user profile between drawings and sessions).
+        /// </summary>
+        private void SeedArrayAssociativity(CadCommandSession session) =>
+            session.Remembered[CadCommands.ArrayAssociativityKey] = _settings.ArrayAssociativity;
+
+        /// <summary>
+        /// Keeps ARRAYASSOCIATIVITY left in a session in the settings where it differs from the value kept (whether changed by
+        /// ARRAYASSOCIATIVITY, SETVAR, AutoLISP setvar or ASsociative inside an array command) and gives it to every open drawing.
+        /// </summary>
+        private void KeepArrayAssociativity(CadCommandSession session)
+        {
+            if (!session.Remembered.TryGetValue(CadCommands.ArrayAssociativityKey, out double remembered))
+            {
+                return;
+            }
+
+            int value = remembered != 0.0 ? 1 : 0;
+
+            if (value == _settings.ArrayAssociativity)
+            {
+                return;
+            }
+
+            ChangeSettings(s => s.ArrayAssociativity = value, "ARRAYASSOCIATIVITY");
+
+            // One value for every drawing, as AutoCAD keeps it in the profile: a drawing open before keeps no older one to put back.
+            foreach (KnownFile file in _files.Values)
+            {
+                if (file.Session != null)
+                {
+                    file.Session.Remembered[CadCommands.ArrayAssociativityKey] = value;
+                }
+            }
+        }
+
         /// <summary>Gets the Settings ribbon tab, always shown, last.</summary>
         public CadWorkspaceExtension SettingsTab
         {
@@ -224,6 +261,7 @@ namespace OpenCAD2D.Wpf
             foreach (KnownFile file in _files.Values.Where(f => f.Session != null))
             {
                 ApplyTextDefaults(file.Session);
+                SeedArrayAssociativity(file.Session);
                 file.Document.Fonts = FontsOf(file.Document);
                 file.Document.SupportFolders = _settings.SupportSearchFolders;
                 file.Document.PlotStyleFolder = PlotStyleFolder;

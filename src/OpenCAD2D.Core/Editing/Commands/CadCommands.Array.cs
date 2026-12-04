@@ -16,8 +16,8 @@ namespace OpenCAD2D
     /// </summary>
     internal static partial class CadCommands
     {
-        // The session key shared by ARRAYASSOCIATIVITY and the ASsociative option of ARRAYRECT, ARRAYPOLAR and ARRAYPATH.
-        private const string ArrayAssociativityKey = "arrayassociativity";
+        // The session key shared by ARRAYASSOCIATIVITY, MainViewModel settings sync and the ASsociative option of ARRAYRECT, ARRAYPOLAR and ARRAYPATH.
+        internal const string ArrayAssociativityKey = "arrayassociativity";
 
         // The most rows, columns, items or levels an array takes, as AutoCAD 2021 refuses more.
         private const double MostItems = 32767.0;
@@ -212,7 +212,9 @@ namespace OpenCAD2D
                 {
                     bool both = c.Input.Is("COUnt");
 
-                    foreach (CadPrompt prompt in Count(c, "Enter the number of columns", columns, count))
+                    foreach (
+                        CadPrompt prompt in Count(c, "Enter the number of columns", columns, count, (long)rows * levels)
+                    )
                     {
                         yield return prompt;
                     }
@@ -221,7 +223,15 @@ namespace OpenCAD2D
 
                     if (both)
                     {
-                        foreach (CadPrompt prompt in Count(c, "Enter the number of rows", rows, count))
+                        foreach (
+                            CadPrompt prompt in Count(
+                                c,
+                                "Enter the number of rows",
+                                rows,
+                                count,
+                                (long)columns * levels
+                            )
+                        )
                         {
                             yield return prompt;
                         }
@@ -252,7 +262,9 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Rows"))
                 {
-                    foreach (CadPrompt prompt in Count(c, "Enter the number of rows", rows, count))
+                    foreach (
+                        CadPrompt prompt in Count(c, "Enter the number of rows", rows, count, (long)columns * levels)
+                    )
                     {
                         yield return prompt;
                     }
@@ -323,7 +335,9 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Levels"))
                 {
-                    foreach (CadPrompt prompt in Count(c, "Enter the number of levels", levels, count))
+                    foreach (
+                        CadPrompt prompt in Count(c, "Enter the number of levels", levels, count, (long)columns * rows)
+                    )
                     {
                         yield return prompt;
                     }
@@ -496,7 +510,15 @@ namespace OpenCAD2D
                 {
                     double fill = Fill(items, step);
 
-                    foreach (CadPrompt prompt in Count(c, "Enter number of items in array", items, count))
+                    foreach (
+                        CadPrompt prompt in Count(
+                            c,
+                            "Enter number of items in array",
+                            items,
+                            count,
+                            (long)rows * levels
+                        )
+                    )
                     {
                         yield return prompt;
                     }
@@ -541,7 +563,9 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("ROWs"))
                 {
-                    foreach (CadPrompt prompt in Count(c, "Enter the number of rows", rows, count))
+                    foreach (
+                        CadPrompt prompt in Count(c, "Enter the number of rows", rows, count, (long)items * levels)
+                    )
                     {
                         yield return prompt;
                     }
@@ -575,7 +599,9 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Levels"))
                 {
-                    foreach (CadPrompt prompt in Count(c, "Enter the number of levels", levels, count))
+                    foreach (
+                        CadPrompt prompt in Count(c, "Enter the number of levels", levels, count, (long)items * rows)
+                    )
                     {
                         yield return prompt;
                     }
@@ -1078,15 +1104,28 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>The most items along one array dimension that keeps total items within <see cref="CadAssocArray.MostItems"/> (100 000).</summary>
+        private static int MaxArrayCount(long otherItems) =>
+            (int)Math.Max(1L, Math.Min((long)MostItems, CadAssocArray.MostItems / Math.Max(1L, otherItems)));
+
         /// <summary>
-        /// Asks a number of columns, rows, items or levels, one or more up to 32767, as ARRAYRECT, ARRAYPOLAR and ARRAYPATH ask
-        /// it: text that is no whole number, or 2.5, is "Requires a positive nonzero integer or option keyword.", nought or
-        /// less "Value must be positive and nonzero.", more than 32767 "Requires an integer between 1 and 32767, or option
-        /// keyword.", and it is asked again each time. The result is null where Enter or a keyword answered.
+        /// Asks a number of columns, rows, items or levels, one or more up to 32767 (and keeping total array items within
+        /// <see cref="CadAssocArray.MostItems"/> = 100 000 when <paramref name="otherItems"/> is given), as ARRAYRECT,
+        /// ARRAYPOLAR and ARRAYPATH ask it: text that is no whole number, or 2.5, is "Requires a positive nonzero integer or
+        /// option keyword.", nought or less "Value must be positive and nonzero.", more than 32767 "Requires an integer
+        /// between 1 and 32767, or option keyword.", and a product above 100 000 re-asks with no message (matching AutoCAD
+        /// 2021). The result is null where Enter or a keyword answered.
         /// </summary>
-        private static IEnumerable<CadPrompt> Count(CadCommandContext c, string message, int now, Ref<int?> result)
+        private static IEnumerable<CadPrompt> Count(
+            CadCommandContext c,
+            string message,
+            int now,
+            Ref<int?> result,
+            long otherItems = 1
+        )
         {
             result.Value = null;
+            long factor = Math.Max(1L, otherItems);
 
             while (true)
             {
@@ -1112,7 +1151,14 @@ namespace OpenCAD2D
 
                     if (evaluated.Value.HasValue)
                     {
-                        result.Value = (int)Math.Round(evaluated.Value.Value);
+                        int chosen = (int)Math.Round(evaluated.Value.Value);
+
+                        if ((long)chosen * factor > CadAssocArray.MostItems)
+                        {
+                            continue;
+                        }
+
+                        result.Value = chosen;
                     }
 
                     yield break;
@@ -1130,6 +1176,11 @@ namespace OpenCAD2D
                 else if (c.Input.Number > MostItems)
                 {
                     c.Write("Requires an integer between 1 and 32767, or option keyword.");
+                }
+                else if ((long)c.Input.Number * factor > CadAssocArray.MostItems)
+                {
+                    // AutoCAD 2021 refuses counts whose total exceeds 100 000 by re-asking with no message.
+                    continue;
                 }
                 else
                 {
