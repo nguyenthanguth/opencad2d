@@ -222,14 +222,20 @@ namespace OpenCAD2D
                 return;
             }
 
-            if (
-                layout != null
-                && !string.IsNullOrEmpty(viewport.Handle)
-                && !_savedIcons.ContainsKey(viewport.Handle)
-                && _savedDefaultLayouts.Contains(LayoutKey(layout))
-            )
+            if (layout != null && !string.IsNullOrEmpty(viewport.Handle))
             {
-                _savedIcons[viewport.Handle] = new SavedIcon(1, LayoutKey(layout), false);
+                string layoutKey = LayoutKey(layout);
+
+                if (
+                    _savedDefaultLayouts.Contains(layoutKey)
+                    && (
+                        !_savedIcons.TryGetValue(viewport.Handle, out SavedIcon existing)
+                        || !string.Equals(existing.LayoutKey, layoutKey, StringComparison.OrdinalIgnoreCase)
+                    )
+                )
+                {
+                    _savedIcons[viewport.Handle] = new SavedIcon(1, layoutKey, false);
+                }
             }
 
             if (Bits(viewport.UcsIconVisible, viewport.UcsIconAtOrigin) != normalized)
@@ -1071,6 +1077,7 @@ namespace OpenCAD2D
                     if (
                         !string.IsNullOrEmpty(viewport.Handle)
                         && _savedIcons.TryGetValue(viewport.Handle, out SavedIcon saved)
+                        && string.Equals(saved.LayoutKey, layoutKey, StringComparison.OrdinalIgnoreCase)
                     )
                     {
                         if (Bits(viewport.UcsIconVisible, viewport.UcsIconAtOrigin) != saved.Bits)
@@ -1078,10 +1085,7 @@ namespace OpenCAD2D
                             return true;
                         }
 
-                        if (
-                            saved.FallbackToLayout
-                            && string.Equals(saved.LayoutKey, layoutKey, StringComparison.OrdinalIgnoreCase)
-                        )
+                        if (saved.FallbackToLayout)
                         {
                             matchedSavedSheet = true;
                         }

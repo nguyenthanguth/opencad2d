@@ -1543,5 +1543,54 @@ namespace OpenCAD2D.UnitTest
                 Directory.Delete(folder, true);
             }
         }
+
+        [Fact]
+        public void UcsIcon_IsModified_TracksDefaultLayoutSheetWhenItReusesUndoneFloatingViewportHandle()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+
+            // Layout1 starts uninitialized (default bits 1); Layout2 starts initialized with sheet viewport 1.
+            Run(session, "LAYOUT", "New", "Layout2");
+            Run(session, "(setvar \"CTAB\" \"Layout2\")");
+            Run(session, "MVIEW", P(10, 10), P(100, 100));
+
+            CadSpace layout1 = document.Spaces.Single(s => s.Name == "Layout1");
+            CadSpace layout2 = document.Spaces.Single(s => s.Name == "Layout2");
+            Assert.Empty(layout1.Layout.GetViewports());
+            string floatingHandle = layout2.Layout.GetViewports().Single(v => v.Number > 1).Handle;
+
+            // Save with the floating viewport present on Layout2 and no sheet viewport on Layout1.
+            Saved(document);
+            Assert.False(document.Ucs.IsModified);
+
+            // Undo past the save frees the floating viewport's handle.
+            Run(session, "U");
+            Assert.Single(layout2.Layout.GetViewports());
+
+            // UCSICON OFF on uninitialized Layout1 creates viewport 1 reusing the freed handle.
+            Run(session, "(setvar \"CTAB\" \"Layout1\")");
+            Run(session, "UCSICON", "OFF");
+            DxfViewport reusedSheet = Assert.Single(layout1.Layout.GetViewports());
+            Assert.Equal(1, reusedSheet.Number);
+            Assert.Equal(floatingHandle, reusedSheet.Handle);
+
+            // With no handle index, IsModified must still see Layout1 changed (saved 1 -> now 0) without indexing.
+            document.InvalidateHandles();
+            Assert.False(document.TryPeekKept(reusedSheet.Handle, out _));
+            Assert.True(document.Ucs.IsModified);
+            Assert.False(document.TryPeekKept(reusedSheet.Handle, out _));
+
+            // With the handle index built, IsModified agrees.
+            Assert.NotNull(document.FindEntity(reusedSheet.Handle));
+            Assert.True(document.Ucs.IsModified);
+
+            // Undoing UCSICON OFF on Layout1 returns Layout1 to default 1 (matches save), index-free.
+            Run(session, "U");
+            Assert.Empty(layout1.Layout.GetViewports());
+            document.InvalidateHandles();
+            Assert.False(document.Ucs.IsModified);
+            Assert.False(document.TryPeekKept(reusedSheet.Handle, out _));
+        }
     }
 }
