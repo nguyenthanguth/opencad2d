@@ -102,13 +102,16 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Mtext") || c.Input.Is("Text"))
                 {
-                    yield return CadPrompt.ForString("Enter dimension text", "<>").AllowingSpaces();
-
-                    if (c.Input.Kind == CadInputKind.Text)
-                    {
-                        text = c.Input.Text;
-                    }
-
+                    CadUcs system = c.Session.Ucs;
+                    bool along = xDatum
+                        ?? (
+                            !c.Session.Cursor.HasValue
+                            || Math.Abs(system.ToUcs(c.Session.Cursor.Value - feature).Y)
+                                > Math.Abs(system.ToUcs(c.Session.Cursor.Value - feature).X)
+                        );
+                    GeoPoint2 local = system.ToUcs(feature);
+                    yield return DimTextPrompt(c, style, along ? local.X : local.Y);
+                    ReadDimText(c, ref text);
                     continue;
                 }
 
