@@ -20,7 +20,8 @@ namespace OpenCAD2D
 
     /// <summary>
     /// The items of one path array, as AutoCAD 2021's ARRAYPATH places them (probed over its console): the items follow the
-    /// path from the end nearest the pick (a closed path from its start, running clockwise when picked past half its length),
+    /// path from the end nearest the pick (a closed path from its start, running along its own direction or against the
+    /// path's own direction (PathDirection = 0) when picked past half its length),
     /// each a step of the Measure distance or an equal share of the path (Divide) from the one before, each carrying the first
     /// item's place with it, so that a first item away from the path stays that far from it all along. The base point, the
     /// first item's point that stands on the path where the array begins, is the path's start unless the user gave one; the
@@ -36,7 +37,7 @@ namespace OpenCAD2D
         /// <param name="path">The path curve.</param>
         /// <param name="length">Its length.</param>
         /// <param name="closed">Whether it is closed: its start is the first item's place, and its last item stops short of its start.</param>
-        /// <param name="fromEnd">Whether the items begin at the end of an open path, or run clockwise round a closed path, as the pick was nearer the end (past half the length for a closed path).</param>
+        /// <param name="fromEnd">Whether the items begin at the end of an open path, or run against the path's own direction (PathDirection = 0) round a closed path, as the pick was nearer the end (past half the length for a closed path).</param>
         internal CadPathArray(DxfCurve path, double length, bool closed, bool fromEnd)
         {
             Path = path ?? throw new ArgumentNullException(nameof(path));

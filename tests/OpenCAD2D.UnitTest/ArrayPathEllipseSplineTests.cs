@@ -399,6 +399,12 @@ namespace OpenCAD2D.UnitTest
             AtRot(items1[3], 103.52690023, 99.31022861, 6.22212876, 3E-4);
             AtRot(items1[4], 138.93818396, 131.92459075, 1.00330152, 3E-4);
             PinExactSpline(open1, items1, new[] { 0.0, 50.0, 100.0, 150.0, 200.0 }, fromEnd: false);
+            // Literal 1e-9 pins guard against GeometryHelper arc-length drift independently of PinExactSpline.
+            AtRot(items1[0], 0.0, 100.0, 1.030376826524, 1E-9);
+            AtRot(items1[1], 28.285679571632, 141.107920047580, 0.798524268824, 1E-9);
+            AtRot(items1[2], 68.574736437069, 133.425545733459, 5.380443391154, 1E-9);
+            AtRot(items1[3], 103.527015990069, 99.310221536166, 6.222137331834, 1E-9);
+            AtRot(items1[4], 138.938105464236, 131.924467606901, 1.003301121728, 1E-9);
 
             // RowProfile edge uses AcGe::kNurbCurve3d (90 = 42) with AutoCAD's AcArray capacity (6/8/8 for 6 control points).
             CadArrays.Record record = CadArrays.Find(d1.Database, TheArray(d1));
@@ -509,6 +515,11 @@ namespace OpenCAD2D.UnitTest
                 new[] { 0.0, closedLen * 0.25, closedLen * 0.5, closedLen * 0.75 },
                 fromEnd: false
             );
+            // Literal 1e-9 pins guard against GeometryHelper arc-length drift independently of PinExactSpline.
+            AtRot(items2[0], 0.0, 0.0, 5.369463916096, 1E-9);
+            AtRot(items2[1], 81.182887782395, -14.414363983447, 0.428161143794, 1E-9);
+            AtRot(items2[2], 100.0, 60.0, 2.227871262507, 1E-9);
+            AtRot(items2[3], 18.817112217605, 74.414363983447, 3.569753797384, 1E-9);
 
             // Rational degree-2 spline with weights (1, 2.5, 1)
             var rational = new DxfSpline(
@@ -698,7 +709,7 @@ namespace OpenCAD2D.UnitTest
             AtRot(crossItems[0], 113.86750491, 75.98077693, 0.14334757);
             AtRot(crossItems[1], 142.60187112, 86.91297802, 0.68311058);
             AtRot(crossItems[2], 142.60187112, 113.08702198, 2.45848208);
-            // Unlike AutoCAD 2021's sporadic AcGeEllipArc3d::paramAtLength overshoot at ratio 0.5, our last item sits cleanly at EndPoint.
+            // AutoCAD 2021 puts the last Divide item back at the start on this 300..60 deg ratio-0.5 arc (and at the end on ratio 0.6 or 0.5..2.5 rad); OpenCAD2D places it at EndPoint.
             AtRot(crossItems[3], 113.86750491, 124.01922307, 2.99824508);
 
             // Closed non-periodic CV spline Divide 4 (SPLINE_CLOSED_NONPER_DIV4)
@@ -831,6 +842,48 @@ namespace OpenCAD2D.UnitTest
             CadAssocArray undone = Read(document, out List<CadArrayItem> itemsUndone);
             Assert.Equal(7, undone.Items);
             Assert.Equal(7, itemsUndone.Count);
+        }
+
+        private static DxfPolyline ClosedSquare()
+        {
+            var square = new DxfPolyline();
+            square.AddVertexAt(0, new GeoPoint2(200.0, 200.0), 0.0, 0.0, 0.0);
+            square.AddVertexAt(1, new GeoPoint2(300.0, 200.0), 0.0, 0.0, 0.0);
+            square.AddVertexAt(2, new GeoPoint2(300.0, 300.0), 0.0, 0.0, 0.0);
+            square.AddVertexAt(3, new GeoPoint2(200.0, 300.0), 0.0, 0.0, 0.0);
+            square.Closed = true;
+            return square;
+        }
+
+        [Fact]
+        public void ClosedPolylineSquare_PickPastHalfReversesDirection_ForwardOnFirstHalfAndSeam_AsAutoCad2021()
+        {
+            // Closed square (200,200)-(300,200)-(300,300)-(200,300), Measure 60, picked at (200,250) (past half length):
+            CadDocument dRev = WithCurve(ClosedSquare(), out string lRev, out _);
+            Start(dRev, "ARRAYPATH", new[] { lRev }, Enter, P(200, 250), "AS", "Y", "I", "60", Enter, Enter);
+            CadAssocArray revArr = Read(dRev, out List<CadArrayItem> revItems);
+            Assert.True(revArr.FromEnd);
+            Assert.Equal(6, revItems.Count);
+            AtRot(revItems[0], 200.0, 200.0, 1.57079633);
+            AtRot(revItems[1], 200.0, 260.0, 1.57079633);
+            AtRot(revItems[2], 220.0, 300.0, 0.0);
+            AtRot(revItems[3], 280.0, 300.0, 0.0);
+            AtRot(revItems[4], 300.0, 260.0, 4.71238898);
+            AtRot(revItems[5], 300.0, 200.0, 4.71238898);
+
+            // Picked in the first half at (230,200): runs forward along the polyline's own direction.
+            CadDocument dFwd = WithCurve(ClosedSquare(), out string lFwd, out _);
+            Start(dFwd, "ARRAYPATH", new[] { lFwd }, Enter, P(230, 200), "AS", "Y", "I", "60", Enter, Enter);
+            CadAssocArray fwdArr = Read(dFwd, out List<CadArrayItem> fwdItems);
+            Assert.False(fwdArr.FromEnd);
+            Assert.Equal(6, fwdItems.Count);
+
+            // Picked directly on the seam at (200,200): runs forward.
+            CadDocument dSeam = WithCurve(ClosedSquare(), out string lSeam, out _);
+            Start(dSeam, "ARRAYPATH", new[] { lSeam }, Enter, P(200, 200), "AS", "Y", "I", "60", Enter, Enter);
+            CadAssocArray seamArr = Read(dSeam, out List<CadArrayItem> seamItems);
+            Assert.False(seamArr.FromEnd);
+            Assert.Equal(6, seamItems.Count);
         }
     }
 }

@@ -3668,7 +3668,7 @@ entire path` (or shrinking spacing in fill mode) keeps the current count or spac
 `Method` to `Divide` keeps the current item count (for instance 3 Measure items switched to Divide still offer `<3>:` at
 `Items`). Divide asks `Enter
 number of items along path or [Expression] <7>:` and spreads them evenly, the last at the end of an open path: 7 items on a
-path of 100 are 16.6667 apart (on open elliptical arcs, OpenCAD2D always places the last Divide item cleanly at the arc's end, whereas AutoCAD 2021's `AcGeEllipArc3d::paramAtLength` sporadically overshoots the endpoint on some parameter/ratio combinations — such as `300°..60°` at ratio `0.5` — and wraps the last item back to the start while placing it at the end on others such as ratio `0.6` or `0.5..2.5` rad). Each item carries the place of the objects relative to the start of the path with it, so
+path of 100 are 16.6667 apart (on open elliptical arcs, OpenCAD2D always places the last Divide item at the arc's end, whereas AutoCAD 2021 puts the last Divide item back at the arc's start on some arcs — such as `300°..60°` at ratio `0.5` — and at the end on others, such as ratio `0.6` or `0.5..2.5` rad). Each item carries the place of the objects relative to the start of the path with it, so
 objects 100 below the path stay 100 below it all along; Base point (`Specify base point or [Key point] <end of path
 curve>:`) names the point of the objects that goes on the start of the path, which moves them there as the first item (a
 line from (0, 0) to (10, 0) with its middle (5, 0) as the base point lies from (-5, 100) to (5, 100) on a path that starts
