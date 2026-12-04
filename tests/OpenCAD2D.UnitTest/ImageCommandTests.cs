@@ -654,5 +654,49 @@ namespace OpenCAD2D.UnitTest
             document.Database.Insunits = DxfUnits.Undefined;
             Assert.Equal("0.4167", ShownProperty(document, img1.Handle, "Scale"));
         }
+
+        [Fact]
+        public void AnUnloadedImageAndPdfInsideAnAttachedXref_StayHiddenInTheHost_MatchingAutoCad2021()
+        {
+            string png = Png("logo.png");
+            var pdfFile = new PdfTestFile();
+            int pages = pdfFile.Reserve();
+            int content = pdfFile.AddStream(string.Empty, "1 0 0 rg 10 10 80 40 re f");
+            int page = pdfFile.Add(
+                "<< /Type /Page /Parent " + pages + " 0 R /MediaBox [0 0 100 60] /Contents " + content + " 0 R >>"
+            );
+            pdfFile.Set(pages, "<< /Type /Pages /Count 1 /Kids [" + page + " 0 R] >>");
+            int root = pdfFile.Add("<< /Type /Catalog /Pages " + pages + " 0 R >>");
+            string pdf = Path.Combine(_folder, "plan.pdf");
+            File.WriteAllBytes(pdf, pdfFile.Build(root));
+
+            // Child drawing holding one raster image and one PDF underlay, both loaded first.
+            DxfDatabase childDb = CadTemplate.CreateMetric();
+            string childPath = Path.Combine(_folder, "child.dxf");
+            childDb.Save(childPath);
+            CadDocument child = CadDocument.Open(childPath);
+            CadCommandSession childSession = Session(child);
+            Run(childSession, "-IMAGE", "A", png, "0,0", Enter, Enter);
+            Run(childSession, "-PDFATTACH", pdf, "1", "50,0", "25.4", Enter);
+            child.Save();
+
+            // Host attaches the loaded child: both image pixels and PDF fill are drawn.
+            CadDocument hostLoaded = Host();
+            CadCommandSession hostLoadedSession = Session(hostLoaded);
+            Run(hostLoadedSession, "-XREF", "A", childPath, "0,0", Enter, Enter, Enter);
+            Assert.NotNull(Assert.Single(Items<DisplayImage2>(hostLoaded)).FilePath);
+            Assert.Single(Items<DisplayFill2>(hostLoaded));
+
+            // Unload both in the child and save: AutoCAD 2021 hides both inside the attached xref.
+            Run(childSession, "-IMAGE", "Unload", "*");
+            Run(childSession, "-PDFUNDERLAY", "Unload", "*");
+            child.Save();
+
+            CadDocument hostUnloaded = Host();
+            CadCommandSession hostUnloadedSession = Session(hostUnloaded);
+            Run(hostUnloadedSession, "-XREF", "A", childPath, "0,0", Enter, Enter, Enter);
+            Assert.Null(Assert.Single(Items<DisplayImage2>(hostUnloaded)).FilePath);
+            Assert.Empty(Items<DisplayFill2>(hostUnloaded));
+        }
     }
 }

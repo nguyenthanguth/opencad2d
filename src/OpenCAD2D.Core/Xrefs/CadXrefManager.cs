@@ -170,7 +170,7 @@ namespace OpenCAD2D
                 string found = Locate(image.Value.SourceFileName, _document.DrawingFolder);
                 CadReferenceStatus status =
                     image.Value.GetEntityCount(out _) == 0 ? CadReferenceStatus.Unreferenced
-                    : !IsImageLoaded(image.Key, image.Value) ? CadReferenceStatus.Unloaded
+                    : !image.Value.IsLoaded ? CadReferenceStatus.Unloaded
                     : found == null ? CadReferenceStatus.NotFound
                     : CadReferenceStatus.Loaded;
                 references.Add(
@@ -399,19 +399,6 @@ namespace OpenCAD2D
             {
                 definition.IsLoaded = loaded;
             }
-        }
-
-        /// <summary>Whether the picture of an image definition is shown, as group 280 of its IMAGEDEF says.</summary>
-        internal bool IsImageLoaded(string name, DxfRasterImageDef definition) =>
-            definition == null || definition.IsLoaded;
-
-        /// <summary>The name an image definition has in the drawing's dictionary of images; null for one not in it.</summary>
-        internal static string ImageName(DxfDatabase database, DxfRasterImageDef definition)
-        {
-            DxfDBDictionary dictionary = Images(database);
-            return dictionary == null || definition == null || !dictionary.Contains(definition)
-                ? null
-                : dictionary.NameAt(definition);
         }
 
         /// <summary>The dictionary of images of a drawing; null where it has none.</summary>

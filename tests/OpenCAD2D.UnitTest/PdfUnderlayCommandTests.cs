@@ -626,5 +626,59 @@ namespace OpenCAD2D.UnitTest
             );
             Assert.Single(Items<DisplayFill2>(reopenedReloadedDwg));
         }
+
+        [Fact]
+        public void AnAutoCadDrawingWithAnUnloadedPdfUnderlay_OpensUnloaded_Reloads_Undoes_AndSurvivesDxfAndDwg()
+        {
+            string pdf = TwoPages();
+            DxfDatabase database = CadTemplate.CreateMetric();
+            var acadDictionary = new DxfDBDictionary();
+            database.NamedObjectsDictionary.SetAt("ACAD_PDFDEFINITIONS", acadDictionary);
+            var definition = new DxfPdfDefinition(pdf, "1");
+            acadDictionary.SetAt("sample - Page_1", definition);
+            definition.XData = new[] { new DxfTypedValue(1001, "ACAD"), new DxfTypedValue(1000, "NOLOAD") };
+            var underlay = new DxfPdfUnderlay(definition);
+            database.ModelSpace.AppendEntity(underlay);
+            underlay.ScaleFactors = new GeoVector3(25.4, 25.4, 25.4);
+
+            string sourceDxf = Path.Combine(_folder, "acad-unloaded.dxf");
+            database.Save(sourceDxf);
+
+            CadDocument document = CadDocument.Open(sourceDxf);
+            CadExternalReference row = Assert.Single(document.Xrefs.GetReferences(), r => r.IsPdf);
+            Assert.Equal("sample - Page_1", row.Name);
+            Assert.Equal(CadReferenceStatus.Unloaded, row.Status);
+            Assert.Empty(Items<DisplayFill2>(document));
+
+            CadCommandSession session = Session(document);
+            Run(session, "-PDFUNDERLAY", "Reload", "*");
+            Assert.Equal(CadReferenceStatus.Loaded, Assert.Single(document.Xrefs.GetReferences(), r => r.IsPdf).Status);
+            Assert.Single(Items<DisplayFill2>(document));
+
+            Run(session, "U");
+            Assert.Equal(
+                CadReferenceStatus.Unloaded,
+                Assert.Single(document.Xrefs.GetReferences(), r => r.IsPdf).Status
+            );
+            Assert.Empty(Items<DisplayFill2>(document));
+
+            string savedDxf = Path.Combine(_folder, "acad-resaved.dxf");
+            document.SaveAs(savedDxf);
+            CadDocument fromDxf = CadDocument.Open(savedDxf);
+            Assert.Equal(
+                CadReferenceStatus.Unloaded,
+                Assert.Single(fromDxf.Xrefs.GetReferences(), r => r.IsPdf).Status
+            );
+            Assert.Empty(Items<DisplayFill2>(fromDxf));
+
+            string savedDwg = Path.Combine(_folder, "acad-resaved.dwg");
+            document.SaveAs(savedDwg);
+            CadDocument fromDwg = CadDocument.Open(savedDwg);
+            Assert.Equal(
+                CadReferenceStatus.Unloaded,
+                Assert.Single(fromDwg.Xrefs.GetReferences(), r => r.IsPdf).Status
+            );
+            Assert.Empty(Items<DisplayFill2>(fromDwg));
+        }
     }
 }
