@@ -272,6 +272,8 @@ namespace OpenCAD2D
                 }
             }
 
+            dimension.ClearDimBlockPosition();
+
             foreach (KeyValuePair<DxfDBObject.DimensionPicture, List<DxfEntity>> pair in drawn)
             {
                 foreach (DxfEntity old in pair.Key.Block.ToList())

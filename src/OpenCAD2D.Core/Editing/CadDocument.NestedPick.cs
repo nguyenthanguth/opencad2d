@@ -62,8 +62,9 @@ namespace OpenCAD2D
 
                     try
                     {
-                        box = candidate is DxfBlockReference reference
-                            ? reference.GeometryExtentsBestFit(placing)
+                        box =
+                            candidate is DxfBlockReference reference ? reference.GeometryExtentsBestFit(placing)
+                            : candidate is DxfDimension dimension ? TransformBox(dimension.GeometricExtents, placing)
                             : candidate.GetTransformedCopy(placing).GeometricExtents;
                     }
                     catch (Exception exception)
@@ -112,6 +113,50 @@ namespace OpenCAD2D
             }
 
             return current;
+        }
+
+        /// <summary>The axis-aligned box enclosing the eight corners of <paramref name="box"/> after <paramref name="transform"/>.</summary>
+        internal static GeoAabb3 TransformBox(GeoAabb3 box, GeoTransform3 transform)
+        {
+            if (box.IsEmpty)
+            {
+                return box;
+            }
+
+            double[] xs = { box.Min.X, box.Max.X };
+            double[] ys = { box.Min.Y, box.Max.Y };
+            double[] zs = { box.Min.Z, box.Max.Z };
+            double minX = double.PositiveInfinity;
+            double minY = double.PositiveInfinity;
+            double minZ = double.PositiveInfinity;
+            double maxX = double.NegativeInfinity;
+            double maxY = double.NegativeInfinity;
+            double maxZ = double.NegativeInfinity;
+
+            for (int ix = 0; ix < 2; ix++)
+            {
+                for (int iy = 0; iy < 2; iy++)
+                {
+                    for (int iz = 0; iz < 2; iz++)
+                    {
+                        GeoPoint3 p = transform.Transform(new GeoPoint3(xs[ix], ys[iy], zs[iz]));
+                        if (p.X < minX)
+                            minX = p.X;
+                        if (p.Y < minY)
+                            minY = p.Y;
+                        if (p.Z < minZ)
+                            minZ = p.Z;
+                        if (p.X > maxX)
+                            maxX = p.X;
+                        if (p.Y > maxY)
+                            maxY = p.Y;
+                        if (p.Z > maxZ)
+                            maxZ = p.Z;
+                    }
+                }
+            }
+
+            return new GeoAabb3(new GeoPoint3(minX, minY, minZ), new GeoPoint3(maxX, maxY, maxZ));
         }
 
         /// <summary>The layer an object of a block is drawn on: its own, or where that is layer 0 the layer of the reference it is in.</summary>

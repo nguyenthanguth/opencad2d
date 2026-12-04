@@ -712,6 +712,21 @@ namespace OpenCAD2D
                     foreach (DxfEntity piece in pair.Value)
                     {
                         s.Append(space, piece);
+
+                        if (entity is DxfBlockReference && piece is DxfDimension dimension)
+                        {
+                            GeoVector3 normal = dimension.Normal;
+                            double slack = Tolerance.Default.EqualVector;
+
+                            if (
+                                Math.Abs(normal.X) <= slack
+                                && Math.Abs(normal.Y) <= slack
+                                && Math.Abs(normal.Z - 1.0) <= slack
+                            )
+                            {
+                                Redraw(dimension, s.Database);
+                            }
+                        }
                     }
 
                     entity.Erase();

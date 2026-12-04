@@ -65,6 +65,7 @@ namespace OpenCAD2D
                 block.AppendEntity(entity);
             }
 
+            dimension.ClearDimBlockPosition();
             BreakAgain(dimension);
             Recorded(dimension, picture);
             return true;

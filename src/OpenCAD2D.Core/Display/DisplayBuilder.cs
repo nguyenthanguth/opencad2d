@@ -2223,7 +2223,40 @@ namespace OpenCAD2D
                         }
                     }
 
-                    DrawBlock(picture, Affine2.Identity, dimension, frame, list, handle, layerName, style, frame.Slabs);
+                    if (picture == null)
+                    {
+                        return;
+                    }
+
+                    if (TryDimensionPlacing(dimension, picture, out Affine2 placement, out GeoTransform3 dimPlacing))
+                    {
+                        DrawBlock(
+                            picture,
+                            placement,
+                            dimension,
+                            frame,
+                            list,
+                            handle,
+                            layerName,
+                            style,
+                            PlacedSlabs(frame.Slabs, dimPlacing, null, 0.0, 0.0, 0.0)
+                        );
+                    }
+                    else
+                    {
+                        DrawBlock(
+                            picture,
+                            Affine2.Identity,
+                            dimension,
+                            frame,
+                            list,
+                            handle,
+                            layerName,
+                            style,
+                            frame.Slabs
+                        );
+                    }
+
                     return;
                 }
                 case DxfBlockReference reference:

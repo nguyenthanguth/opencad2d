@@ -1470,9 +1470,16 @@ namespace OpenCAD2D
             if (entity is DxfDimension other)
             {
                 // Another dimension breaks at the lines and arcs of its picture, put where it stands.
-                GeoTransform3 standing = GeoTransform3.Translation(other.DimBlockPosition.ToVector());
+                DxfBlockTableRecord picture = other.DimBlock;
 
-                foreach (DxfEntity inner in other.DimBlock ?? Enumerable.Empty<DxfEntity>())
+                if (picture == null)
+                {
+                    return;
+                }
+
+                GeoTransform3 standing = other.PicturePlacing(picture);
+
+                foreach (DxfEntity inner in picture)
                 {
                     if (
                         (inner is DxfLine || inner is DxfArc)

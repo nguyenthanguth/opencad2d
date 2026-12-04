@@ -108,42 +108,7 @@ namespace OpenCAD2D.Lisp
                 placing = placing.Multiply(chain[i].BlockTransform);
             }
 
-            GeoPoint3 origin = placing.Transform(GeoPoint3.Origin);
-            GeoPoint3 xAxis = placing.Transform(new GeoPoint3(1, 0, 0));
-            GeoPoint3 yAxis = placing.Transform(new GeoPoint3(0, 1, 0));
-            GeoPoint3 zAxis = placing.Transform(new GeoPoint3(0, 0, 1));
-            List<object> matrix;
-
-            if (fourByFour)
-            {
-                // AutoCAD 2021 (GUI, L5 X2, l2p g1) for nentselp: a 4 by 4 matrix row by row, the images of the three axes in its
-                // columns, the origin in the fourth and (0 0 0 1) under them.
-                matrix = new List<object>
-                {
-                    LispInterpreter.ListOf(
-                        new object[] { xAxis.X - origin.X, yAxis.X - origin.X, zAxis.X - origin.X, origin.X }
-                    ),
-                    LispInterpreter.ListOf(
-                        new object[] { xAxis.Y - origin.Y, yAxis.Y - origin.Y, zAxis.Y - origin.Y, origin.Y }
-                    ),
-                    LispInterpreter.ListOf(
-                        new object[] { xAxis.Z - origin.Z, yAxis.Z - origin.Z, zAxis.Z - origin.Z, origin.Z }
-                    ),
-                    LispInterpreter.ListOf(new object[] { 0.0, 0.0, 0.0, 1.0 }),
-                };
-            }
-            else
-            {
-                // AutoCAD 2021 (GUI, l2p g1) for nentsel: the 4 by 3 form, the images of the three axes as rows and the origin as
-                // the fourth row, so the 3 by 3 part is the transpose of the one nentselp gives.
-                matrix = new List<object>
-                {
-                    LispInterpreter.ListOf(new object[] { xAxis.X - origin.X, xAxis.Y - origin.Y, xAxis.Z - origin.Z }),
-                    LispInterpreter.ListOf(new object[] { yAxis.X - origin.X, yAxis.Y - origin.Y, yAxis.Z - origin.Z }),
-                    LispInterpreter.ListOf(new object[] { zAxis.X - origin.X, zAxis.Y - origin.Y, zAxis.Z - origin.Z }),
-                    LispInterpreter.ListOf(new object[] { origin.X, origin.Y, origin.Z }),
-                };
-            }
+            List<object> matrix = TransformMatrix(placing, false);
 
             var inserts = new List<object>();
 
@@ -171,6 +136,43 @@ namespace OpenCAD2D.Lisp
         /// the aperture, a pick on the text itself taking the text (not measured), as a block reference's pick does. A dimension
         /// with no primitive under the point is as <c>entsel</c> gives it.
         /// </summary>
+        private static List<object> TransformMatrix(GeoTransform3 placing, bool fourByFour)
+        {
+            GeoPoint3 origin = placing.Transform(GeoPoint3.Origin);
+            GeoPoint3 xAxis = placing.Transform(new GeoPoint3(1, 0, 0));
+            GeoPoint3 yAxis = placing.Transform(new GeoPoint3(0, 1, 0));
+            GeoPoint3 zAxis = placing.Transform(new GeoPoint3(0, 0, 1));
+
+            if (fourByFour)
+            {
+                // AutoCAD 2021 (GUI, L5 X2, l2p g1) for nentselp: a 4 by 4 matrix row by row, the images of the three axes in its
+                // columns, the origin in the fourth and (0 0 0 1) under them.
+                return new List<object>
+                {
+                    LispInterpreter.ListOf(
+                        new object[] { xAxis.X - origin.X, yAxis.X - origin.X, zAxis.X - origin.X, origin.X }
+                    ),
+                    LispInterpreter.ListOf(
+                        new object[] { xAxis.Y - origin.Y, yAxis.Y - origin.Y, zAxis.Y - origin.Y, origin.Y }
+                    ),
+                    LispInterpreter.ListOf(
+                        new object[] { xAxis.Z - origin.Z, yAxis.Z - origin.Z, zAxis.Z - origin.Z, origin.Z }
+                    ),
+                    LispInterpreter.ListOf(new object[] { 0.0, 0.0, 0.0, 1.0 }),
+                };
+            }
+
+            // AutoCAD 2021 (GUI, l2p g1) for nentsel: the 4 by 3 form, the images of the three axes as rows and the origin as
+            // the fourth row, so the 3 by 3 part is the transpose of the one nentselp gives.
+            return new List<object>
+            {
+                LispInterpreter.ListOf(new object[] { xAxis.X - origin.X, xAxis.Y - origin.Y, xAxis.Z - origin.Z }),
+                LispInterpreter.ListOf(new object[] { yAxis.X - origin.X, yAxis.Y - origin.Y, yAxis.Z - origin.Z }),
+                LispInterpreter.ListOf(new object[] { zAxis.X - origin.X, zAxis.Y - origin.Y, zAxis.Z - origin.Z }),
+                LispInterpreter.ListOf(new object[] { origin.X, origin.Y, origin.Z }),
+            };
+        }
+
         private static object NestedInDimension(
             CadCommandSession session,
             DxfDimension dimension,
@@ -186,6 +188,7 @@ namespace OpenCAD2D.Lisp
                 return answer;
             }
 
+            GeoTransform3 placing = dimension.PicturePlacing(block);
             GeoPoint2 world = session.Ucs.ToWorld(new GeoPoint2(at.X, at.Y));
             double aperture = session.PickAperture;
             DxfEntity best = null;
@@ -205,7 +208,7 @@ namespace OpenCAD2D.Lisp
 
                 try
                 {
-                    box = candidate.GeometricExtents;
+                    box = CadDocument.TransformBox(candidate.GeometricExtents, placing);
                 }
                 catch (Exception exception)
                     when (exception is ArgumentException
@@ -255,19 +258,13 @@ namespace OpenCAD2D.Lisp
                 return answer;
             }
 
-            var identity = new List<object>
-            {
-                LispInterpreter.ListOf(new object[] { 1.0, 0.0, 0.0 }),
-                LispInterpreter.ListOf(new object[] { 0.0, 1.0, 0.0 }),
-                LispInterpreter.ListOf(new object[] { 0.0, 0.0, 1.0 }),
-                LispInterpreter.ListOf(new object[] { 0.0, 0.0, 0.0 }),
-            };
+            List<object> matrix = TransformMatrix(placing, false);
             return LispInterpreter.ListOf(
                 new object[]
                 {
                     new LispEntityName(best.Handle),
                     point,
-                    LispInterpreter.ListOf(identity),
+                    LispInterpreter.ListOf(matrix),
                     LispInterpreter.ListOf(new object[] { new LispEntityName(dimension.Handle) }),
                 }
             );

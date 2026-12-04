@@ -4,6 +4,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Dimensions inside a block made with a base point away from the origin (as AutoCAD's `-BLOCK` and `PASTEBLOCK` make one, keeping the dimension picture at its old coordinates and shifting it back with group 12) are now read from DWG and drawn where they belong instead of kilometres away. On a drawing whose block was made with a base point at (27 494 886, -4 045 990) and inserted at scale 1.2, its 16 dimensions were drawn 33 km off at (60.4 million, -8.9 million) on both DWG and DXF; they now sit on the drawing at (27.4 million, -4.1 million) matching AutoCAD 2021, XCLIP culling keeps them inside their clip, redrawing a dimension clears its old group 12 offset, `EXPLODE` of the block redraws each dimension at the transformed points with its scaled measurement and group 12 cleared, and `nentsel`/`nentselp`, nested picks, grips, and `DIMBREAK` all place dimension pictures through `PicturePlacing`.
+
 ## 2.4.1 (2026-12-04)
 
 - **FIXED.** The Insertion (`INS`) object snap now still finds the base point of a clipped block reference (`XCLIP`) when the aperture is on its clip boundary with `XCLIPFRAME` set to `0`, matching AutoCAD 2021; all other object snap modes (`END`, `MID`, `NEA`, `INT`, `GCE`, `PER`, and the rest) continue to ignore the hidden frame.
