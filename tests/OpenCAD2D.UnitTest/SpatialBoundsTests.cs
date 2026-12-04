@@ -285,11 +285,11 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(before.BoxOf(0).MinY + 50.0, after.BoxOf(0).MinY, 6);
         }
 
-        /// <summary>A hatch of the pattern ANSI31 with no pattern lines in the drawing, which draws nothing: its loop is 30 by 20 from (x, y).</summary>
-        private static DxfHatch HatchThatDrawsNothing(double x, double y)
+        /// <summary>A hatch of <paramref name="pattern"/> whose loop is 30 by 20 from (x, y).</summary>
+        private static DxfHatch HatchOf(double x, double y, string pattern)
         {
             var hatch = new DxfHatch();
-            hatch.SetHatchPattern(DxfHatchPatternType.PreDefined, "ANSI31");
+            hatch.SetHatchPattern(DxfHatchPatternType.PreDefined, pattern);
             hatch.AppendLoop(
                 DxfHatchLoopTypes.External,
                 new[]
@@ -303,6 +303,9 @@ namespace OpenCAD2D.UnitTest
             );
             return hatch;
         }
+
+        /// <summary>A hatch of the pattern ANSI31 with no pattern lines in the drawing, which draws nothing: its loop is 30 by 20 from (x, y).</summary>
+        private static DxfHatch HatchThatDrawsNothing(double x, double y) => HatchOf(x, y, "ANSI31");
 
         [Fact]
         public void AHatchThatDrawsNothing_KeepsItsExtents_AndItsRowStaysInTheOrderOfTheDrawing()
@@ -400,6 +403,53 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Equal(new[] { line.Handle, hatch.Handle }, back.Handles);
             AssertBox(new DisplayBox(200, 100, 230, 120), back, 1);
+        }
+
+        [Fact]
+        public void ASolidHatchAtFillmodeZero_KeepsItsExtentsRowInDrawOrderAndInABlock_AsAHatchThatDrawsNothing()
+        {
+            CadDocument document = _drawings.Blank();
+            DxfLine first = Put(document, Line(0, 0, 100, 40));
+            DxfHatch hatch = Put(document, HatchOf(200, 100, "SOLID"));
+            DxfLine last = Put(document, Line(500, 0, 600, 40));
+            var block = new DxfBlockTableRecord { Name = "SOLID_HATCH_BLOCK" };
+            document.Database.BlockTable.Add(block);
+            block.AppendEntity(HatchOf(0, 0, "SOLID"));
+            DxfBlockReference insert = Put(document, new DxfBlockReference(new GeoPoint3(1000, 500, 0), block));
+
+            CadCommandSession session = Session(document);
+            Run(session, "FILL", "OFF");
+
+            DisplayList2 list = document.GetDisplay(document.ModelSpace);
+            Assert.DoesNotContain(list.Items, i => i.Handle == hatch.Handle);
+            Assert.DoesNotContain(list.Items, i => i.Handle == insert.Handle);
+
+            CadBoundsTable table = CadSpatial.Bounds(document, document.ModelSpace);
+            Assert.Equal(new[] { first.Handle, hatch.Handle, last.Handle, insert.Handle }, table.Handles);
+            AssertBox(new DisplayBox(0, 0, 100, 40), table, 0);
+            AssertBox(new DisplayBox(200, 100, 230, 120), table, 1);
+            AssertBox(new DisplayBox(500, 0, 600, 40), table, 2);
+            AssertBox(new DisplayBox(1000, 500, 1030, 520), table, 3);
+
+            CadBoundsTable byHandle = CadSpatial.Bounds(document, new[] { hatch.Handle, insert.Handle });
+            Assert.Equal(new[] { hatch.Handle, insert.Handle }, byHandle.Handles);
+            AssertBox(new DisplayBox(200, 100, 230, 120), byHandle, 0);
+            AssertBox(new DisplayBox(1000, 500, 1030, 520), byHandle, 1);
+
+            // Display patch after an edit preserves the hidden SOLID hatch rows and their order.
+            Run(session, "MOVE", new[] { first.Handle }, Enter, P(0, 0), P(0, 300));
+            CadBoundsTable patched = CadSpatial.Bounds(document, document.ModelSpace);
+            Assert.Equal(table.Handles, patched.Handles);
+            AssertBox(new DisplayBox(0, 300, 100, 340), patched, 0);
+            AssertBox(new DisplayBox(200, 100, 230, 120), patched, 1);
+            AssertBox(new DisplayBox(1000, 500, 1030, 520), patched, 3);
+
+            // Turning FILL back ON restores the DisplayFill2 items with the same bounds.
+            Run(session, "FILL", "ON");
+            DisplayList2 restored = document.GetDisplay(document.ModelSpace);
+            Assert.Contains(restored.Items, i => i.Handle == hatch.Handle && i is DisplayFill2);
+            Assert.Contains(restored.Items, i => i.Handle == insert.Handle && i is DisplayFill2);
+            AssertEqualToTheList(document, document.ModelSpace);
         }
 
         [Fact]
