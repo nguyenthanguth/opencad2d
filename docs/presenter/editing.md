@@ -326,8 +326,10 @@ held top right at (169.55, 20.09), its base point at the left of the words less 
 degrees turns the plane's x axis square to itself, not back, and the words are held by the same side. At 1 the words are
 mirrored with the rest and say they run against the plane's x axis. A multileader of a block is based where a leader from
 the left meets the block, the box from 150 to 180 at (150, 25). A plan dimension likewise keeps normal `(0, 0, 1)` under
-either MIRRTEXT, normalises its stored rotation / horizontal direction to `[0, 360°)`, reflects any oblique slant (`DIMEDIT`
-Oblique) so its extension lines and text position mirror as in AutoCAD 2021, and redraws its picture.
+either MIRRTEXT, keeps its explicit text rotation (group 53) and horizontal direction (group 51, including on ordinate
+dimensions) unchanged across vertical, horizontal and diagonal mirror lines, normalises its stored rotation to
+`[0, 360°)`, reflects any oblique slant (`DIMEDIT` Oblique) so its extension lines and text position mirror as in
+AutoCAD 2021, and redraws its picture.
 
 ### Selecting first
 
@@ -429,9 +431,11 @@ factor defaults Z to `|X|` as AutoCAD 2021 does. EXPLODE, BURST and `-INSERT` wi
 exploded plan dimension's stored rotation / horizontal direction in `[0, 360°)`; when the reference is mirrored they also
 restore each flipped dimension's normal from `(0, 0, -1)` back to `(0, 0, 1)`, reflect any oblique slant, clear group 12
 and redraw a fresh `*D` block so the exploded dimension sits where the inserted one was drawn. Explicit text rotation (group
-53) stays unchanged across EXPLODE, MIRROR, ROTATE and SCALE; a non-uniformly scaled insert writes the transformed
-horizontal direction (group 51, for example `150°` for `(-1, 2, R30)`, `180°` for `(-2, 1)` and `330°` for `(2, 1, R30)`),
-uniform EXPLODE resets group 51 to `0°` on non-ordinate dimensions, and MIRROR, ROTATE and SCALE leave group 51 unchanged.
+53) stays unchanged across EXPLODE, MIRROR, ROTATE and SCALE; a 3D non-uniformly scaled insert (including `|sx| == |sy| != |sz|`,
+such as `(2, 2, 1, R30)` or nested `(1, 2, 1)` inside `(2, 1, 1)`) writes the transformed horizontal direction (group 51,
+for example `150°` for `(-1, 2, R30)` and `(-2, 2, 1, R30)`, `180°` for `(-2, 1)` and `330°` for `(2, 1, R30)` and
+`(2, 2, 1, R30)`), 3D-uniform EXPLODE (`|sx| == |sy| == |sz|`) clears group 51 to `0°` on non-ordinate dimensions, and
+MIRROR, ROTATE and SCALE leave group 51 unchanged (on ordinate dimensions too under MIRROR).
 Redrawn dimension pictures draw an explicit text rotation at `53 - 51` wrapped into `[0, 360°)` (for example `55°` for
 `(2, 1, R30)`, `235°` for `(-1, 2, R30)` and `45°` when `51 = 340°` and `53 = 25°`). Commands that set a text angle
 (`DIMTEDIT` Angle, `DIMEDIT` Rotate, `DIMORDINATE` Angle and creation Angle options) treat a typed UCS `0` as the style's
