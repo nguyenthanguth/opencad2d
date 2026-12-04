@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Windows.Input;
 using GeometryHelper;
@@ -54,6 +55,8 @@ namespace OpenCAD2D.Wpf
         private IReadOnlyList<CadSourceInfo> _sources = Array.Empty<CadSourceInfo>();
         private bool _settingsApplied;
         private bool _notifiedSettingsSaveSkipped;
+        private readonly ConditionalWeakTable<CadCommandRegistry, AppliedShortcuts> _appliedShortcuts =
+            new ConditionalWeakTable<CadCommandRegistry, AppliedShortcuts>();
 
         /// <summary>Raised when settings are applied: the window gives the canvas their colours, font, zoom factor, pickbox and aperture.</summary>
         public event EventHandler SettingsApplied;
@@ -1020,6 +1023,36 @@ namespace OpenCAD2D.Wpf
         /// <summary>The aliases and keys of the command line shown, or of a new one where none is.</summary>
         internal CadShortcuts CurrentShortcuts() => Preview().Shortcuts;
 
+        /// <summary>
+        /// The aliases and keys added to the command line shown (or a new one where none is) outside AutoCAD's table and
+        /// outside the settings, such as by plugins, extensions or the window.
+        /// </summary>
+        internal CadShortcuts ExtraShortcuts() => ExtraShortcutsOf(Preview());
+
+        /// <summary>
+        /// Merges the aliases or keys of <paramref name="settings"/> over <paramref name="extras"/> (those a plugin, an
+        /// extension or the window added), the settings winning on a shared key.
+        /// </summary>
+        internal static IReadOnlyDictionary<string, string> MergeShortcuts(
+            IReadOnlyDictionary<string, string> extras,
+            IReadOnlyDictionary<string, string> settings
+        )
+        {
+            var merged = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (KeyValuePair<string, string> pair in extras)
+            {
+                merged[pair.Key] = pair.Value;
+            }
+
+            foreach (KeyValuePair<string, string> pair in settings)
+            {
+                merged[pair.Key] = pair.Value;
+            }
+
+            return merged;
+        }
+
         /// <summary>The command line shown's registry, or one made as a new document's would be, with no plugin attached.</summary>
         private CadCommandRegistry Preview()
         {
@@ -1069,42 +1102,91 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Gives a command line the settings' aliases and keys: those the settings hold win, and those a plugin or an extension
-        /// added that AutoCAD's table has not stay.
+        /// added that AutoCAD's table and the settings before did not stay.
         /// </summary>
         private void ApplyShortcuts(CadCommandRegistry registry)
         {
-            var aliases = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            var keys = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-
-            foreach (
-                KeyValuePair<string, string> alias in registry.Shortcuts.Aliases.Where(a =>
-                    !CadShortcuts.Default.Aliases.ContainsKey(a.Key)
-                )
-            )
-            {
-                aliases[alias.Key] = alias.Value;
-            }
-
-            foreach (
-                KeyValuePair<string, string> key in registry.Shortcuts.Keys.Where(k =>
-                    !CadShortcuts.Default.Keys.ContainsKey(k.Key)
-                )
-            )
-            {
-                keys[key.Key] = key.Value;
-            }
-
-            foreach (KeyValuePair<string, string> alias in _settings.Aliases)
-            {
-                aliases[alias.Key] = alias.Value;
-            }
-
-            foreach (KeyValuePair<string, string> key in _settings.Keys)
-            {
-                keys[key.Key] = key.Value;
-            }
-
+            CadShortcuts extras = ExtraShortcutsOf(registry);
+            IReadOnlyDictionary<string, string> aliases = MergeShortcuts(extras.Aliases, _settings.Aliases);
+            IReadOnlyDictionary<string, string> keys = MergeShortcuts(extras.Keys, _settings.Keys);
+            AppliedShortcuts applied = _appliedShortcuts.GetOrCreateValue(registry);
+            RecordApplied(applied.Aliases, _settings.Aliases, extras.Aliases, CadShortcuts.Default.Aliases);
+            RecordApplied(applied.Keys, _settings.Keys, extras.Keys, CadShortcuts.Default.Keys);
             registry.Shortcuts = new CadShortcuts(aliases, keys);
+        }
+
+        /// <summary>
+        /// The aliases and keys of <paramref name="registry"/> that came neither from <see cref="CadShortcuts.Default"/> nor
+        /// from an earlier <see cref="ApplyShortcuts"/> call.
+        /// </summary>
+        private CadShortcuts ExtraShortcutsOf(CadCommandRegistry registry)
+        {
+            _appliedShortcuts.TryGetValue(registry, out AppliedShortcuts applied);
+            return new CadShortcuts(
+                ExtraEntries(registry.Shortcuts.Aliases, CadShortcuts.Default.Aliases, applied?.Aliases),
+                ExtraEntries(registry.Shortcuts.Keys, CadShortcuts.Default.Keys, applied?.Keys)
+            );
+        }
+
+        private static IEnumerable<KeyValuePair<string, string>> ExtraEntries(
+            IReadOnlyDictionary<string, string> current,
+            IReadOnlyDictionary<string, string> autoCad,
+            Dictionary<string, string> applied
+        )
+        {
+            foreach (KeyValuePair<string, string> pair in current)
+            {
+                if (autoCad.ContainsKey(pair.Key))
+                {
+                    continue;
+                }
+
+                if (
+                    applied != null
+                    && applied.TryGetValue(pair.Key, out string target)
+                    && string.Equals(target, pair.Value, StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    continue;
+                }
+
+                yield return pair;
+            }
+        }
+
+        private static void RecordApplied(
+            Dictionary<string, string> applied,
+            IReadOnlyDictionary<string, string> settings,
+            IReadOnlyDictionary<string, string> extras,
+            IReadOnlyDictionary<string, string> autoCad
+        )
+        {
+            applied.Clear();
+
+            foreach (KeyValuePair<string, string> pair in settings)
+            {
+                if (
+                    autoCad.ContainsKey(pair.Key)
+                    || (
+                        extras.TryGetValue(pair.Key, out string existing)
+                        && string.Equals(existing, pair.Value, StringComparison.OrdinalIgnoreCase)
+                    )
+                )
+                {
+                    continue;
+                }
+
+                applied[pair.Key] = pair.Value;
+            }
+        }
+
+        private sealed class AppliedShortcuts
+        {
+            public Dictionary<string, string> Aliases { get; } =
+                new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+            public Dictionary<string, string> Keys { get; } =
+                new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         }
     }
 }

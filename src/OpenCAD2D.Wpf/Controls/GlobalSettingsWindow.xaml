@@ -370,14 +370,13 @@
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate DataType="{x:Type local:GlobalSettingCheck}">
-                                    <StackPanel Orientation="Horizontal" Margin="0,2,10,2">
-                                        <CheckBox
-                                            Style="{StaticResource GhCheckBox}"
-                                            IsChecked="{Binding IsOn, Mode=TwoWay}"
-                                            VerticalAlignment="Center"
-                                        />
-                                        <TextBlock Text="{Binding Name}" Margin="4,0,0,0" VerticalAlignment="Center" />
-                                    </StackPanel>
+                                    <CheckBox
+                                        Style="{StaticResource GhCheckBox}"
+                                        Content="{Binding Name}"
+                                        IsChecked="{Binding IsOn, Mode=TwoWay}"
+                                        Margin="0,2,10,2"
+                                        VerticalAlignment="Center"
+                                    />
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>

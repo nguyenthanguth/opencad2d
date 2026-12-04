@@ -144,6 +144,12 @@ namespace OpenCAD2D.Wpf
                 Raise(nameof(Value));
                 Raise(nameof(IsOn));
                 Raise(nameof(Rgb));
+
+                if (IsColour)
+                {
+                    Raise(nameof(NamedColour));
+                }
+
                 _changed?.Invoke();
             }
         }
@@ -161,7 +167,12 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets or sets a named colour chosen for a colour row: "Black · #000000" sets #000000.</summary>
         public string NamedColour
         {
-            get => Options?.FirstOrDefault(o => o.EndsWith(_value, StringComparison.OrdinalIgnoreCase));
+            get =>
+                GlobalSettings.TryParseHex(_value, out int rgb)
+                    ? Options?.FirstOrDefault(o =>
+                        o.EndsWith(GlobalSettings.Hex(rgb), StringComparison.OrdinalIgnoreCase)
+                    )
+                    : null;
             set
             {
                 if (value != null && value.Length >= 7)
@@ -219,6 +230,11 @@ namespace OpenCAD2D.Wpf
                 Raise(nameof(Value));
                 Raise(nameof(IsOn));
                 Raise(nameof(Rgb));
+
+                if (IsColour)
+                {
+                    Raise(nameof(NamedColour));
+                }
             }
         }
 
@@ -1809,16 +1825,14 @@ namespace OpenCAD2D.Wpf
         /// <summary>The commands with their aliases and keys: those of the settings, or AutoCAD's with <paramref name="autoCad"/>, and those plugins and extensions added.</summary>
         private void FillShortcuts(bool autoCad)
         {
-            CadShortcuts current = _model.CurrentShortcuts();
-            IReadOnlyDictionary<string, string> aliases = Merge(
-                current.Aliases,
-                autoCad ? CadShortcuts.Default.Aliases : _working.Aliases,
-                CadShortcuts.Default.Aliases
+            CadShortcuts extras = _model.ExtraShortcuts();
+            IReadOnlyDictionary<string, string> aliases = MainViewModel.MergeShortcuts(
+                extras.Aliases,
+                autoCad ? CadShortcuts.Default.Aliases : _working.Aliases
             );
-            IReadOnlyDictionary<string, string> keys = Merge(
-                current.Keys,
-                autoCad ? CadShortcuts.Default.Keys : _working.Keys,
-                CadShortcuts.Default.Keys
+            IReadOnlyDictionary<string, string> keys = MainViewModel.MergeShortcuts(
+                extras.Keys,
+                autoCad ? CadShortcuts.Default.Keys : _working.Keys
             );
             var commands = new SortedSet<string>(_model.CommandNames(), StringComparer.OrdinalIgnoreCase);
             commands.UnionWith(Toggles);
@@ -1859,28 +1873,6 @@ namespace OpenCAD2D.Wpf
             {
                 Notice = "The shortcuts are back to AutoCAD's; Apply or OK takes them.";
             }
-        }
-
-        /// <summary>The aliases or keys: those the settings hold, and those of the command line that AutoCAD's table has not.</summary>
-        private static IReadOnlyDictionary<string, string> Merge(
-            IReadOnlyDictionary<string, string> current,
-            IReadOnlyDictionary<string, string> settings,
-            IReadOnlyDictionary<string, string> autoCad
-        )
-        {
-            var merged = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-
-            foreach (KeyValuePair<string, string> pair in current.Where(p => !autoCad.ContainsKey(p.Key)))
-            {
-                merged[pair.Key] = pair.Value;
-            }
-
-            foreach (KeyValuePair<string, string> pair in settings)
-            {
-                merged[pair.Key] = pair.Value;
-            }
-
-            return merged;
         }
 
         /// <summary>
