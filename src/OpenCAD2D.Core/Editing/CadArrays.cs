@@ -479,7 +479,7 @@ namespace OpenCAD2D
             return file.AddObject("ACDBASSOCEDGEACTIONPARAM", null, g.Emit).Handle;
         }
 
-        /// <summary>Whether a curve may be the path of an associative array: a line, an arc, a circle or a polyline of lines and arcs in the plan.</summary>
+        /// <summary>Whether a curve may be the path of an associative array: a line, arc, circle, ellipse, planar polyline or valid spline.</summary>
         internal static bool CanBePath(DxfCurve curve)
         {
             switch (curve)
@@ -488,16 +488,39 @@ namespace OpenCAD2D
                 case DxfArc _:
                 case DxfCircle _:
                     return true;
+                case DxfEllipse ellipse:
+                    return !ellipse.IsNull;
                 case DxfPolyline polyline:
                     return polyline.NumberOfVertices >= 2
                         && Math.Abs(polyline.Normal.X) < 1E-12
                         && Math.Abs(polyline.Normal.Y) < 1E-12;
+                case DxfSpline spline:
+                    if (spline.IsNull)
+                    {
+                        return false;
+                    }
+
+                    try
+                    {
+                        DxfNurbsData data = spline.NurbsData;
+                        IReadOnlyList<GeoPoint3> points = data.GetControlPoints();
+                        IReadOnlyList<double> knots = data.GetKnots();
+                        return data.Degree >= 1
+                            && points.Count >= data.Degree + 1
+                            && knots.Count == points.Count + data.Degree + 1
+                            && (!data.Rational || data.GetWeights().Count == points.Count);
+                    }
+                    catch (Exception e) when (e is InvalidOperationException || e is ArgumentException)
+                    {
+                        return false;
+                    }
+
                 default:
                     return false;
             }
         }
 
-        /// <summary>The geometry of a path curve as AutoCAD keeps it: its kind (23 a line, 11 an arc or circle, 47 a chain of them) and the numbers of each.</summary>
+        /// <summary>The geometry of a path curve as AutoCAD keeps it: its kind (23 a line, 11 an arc or circle, 17 an ellipse, 42 a NURBS spline, 47 a chain) and the numbers of each.</summary>
         private static void Edge(CadCenterMarks.Gs g, DxfCurve curve)
         {
             switch (curve)
@@ -514,11 +537,77 @@ namespace OpenCAD2D
                     g.G(90, 11);
                     ArcEdge(g, arc.Center, arc.Normal, arc.Radius, arc.StartAngle, arc.EndAngle);
                     break;
+                case DxfEllipse ellipse:
+                    EllipseEdge(g, ellipse);
+                    break;
                 case DxfPolyline polyline:
                     Chain(g, polyline);
                     break;
+                case DxfSpline spline:
+                    SplineEdge(g, spline);
+                    break;
                 default:
-                    throw new NotSupportedException("The path is not a line, arc, circle or polyline.");
+                    throw new NotSupportedException(
+                        "The path is not a line, arc, circle, ellipse, polyline or spline."
+                    );
+            }
+        }
+
+        private static void EllipseEdge(CadCenterMarks.Gs g, DxfEllipse ellipse)
+        {
+            double majorRadius = ellipse.MajorRadius;
+            double minorRadius = ellipse.MinorRadius;
+            GeoVector3 major = ellipse.MajorAxis.Divide(majorRadius);
+            GeoVector3 minor = ellipse.MinorAxis.Divide(minorRadius);
+            GeoPoint3 centre = ellipse.Center;
+            g.G(90, 17);
+            g.P(10, centre.X, centre.Y, centre.Z);
+            g.P(10, major.X, major.Y, major.Z);
+            g.P(10, minor.X, minor.Y, minor.Z);
+            g.G(40, majorRadius);
+            g.G(40, minorRadius);
+            g.G(40, ellipse.StartParam);
+            g.G(40, ellipse.EndParam);
+            g.G(40, 0.0);
+        }
+
+        private static void SplineEdge(CadCenterMarks.Gs g, DxfSpline spline)
+        {
+            DxfNurbsData data = spline.NurbsData;
+            IReadOnlyList<double> knots = data.GetKnots();
+            IReadOnlyList<GeoPoint3> points = data.GetControlPoints();
+            IReadOnlyList<double> weights = data.Rational ? data.GetWeights() : Array.Empty<double>();
+            double knotTolerance = data.KnotTolerance > 0.0 ? data.KnotTolerance : 1E-9;
+            g.G(90, 42);
+            g.G(70, 0);
+            g.G(70, 0);
+            g.G(90, data.Degree);
+            g.G(40, knotTolerance);
+            g.G(90, knots.Count);
+            g.G(90, knots.Count);
+            g.G(90, 8);
+
+            foreach (double knot in knots)
+            {
+                g.G(40, knot);
+            }
+
+            g.G(90, weights.Count);
+            g.G(90, weights.Count);
+            g.G(90, 8);
+
+            foreach (double weight in weights)
+            {
+                g.G(40, weight);
+            }
+
+            g.G(90, points.Count);
+            g.G(90, points.Count);
+            g.G(90, 8);
+
+            foreach (GeoPoint3 point in points)
+            {
+                g.P(10, point.X, point.Y, point.Z);
             }
         }
 

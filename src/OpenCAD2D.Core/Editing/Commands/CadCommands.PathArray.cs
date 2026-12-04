@@ -384,7 +384,9 @@ namespace OpenCAD2D
             if (associative.Value && !CadArrays.CanBePath(curve))
             {
                 associative.Value = false;
-                c.Write("The path is not a line, arc, circle or polyline: the items are made as separate objects.");
+                c.Write(
+                    "The path is not a line, arc, circle, ellipse, polyline or spline: the items are made as separate objects."
+                );
             }
 
             if (associative.Value && CadCommands.MakeAssociative(c, () => new CadAssocArray

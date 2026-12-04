@@ -3496,9 +3496,9 @@ own matrix), the values of the parameters by name (`Items`, `ItemSpacing`, `Rows
 `LevelSpacing`; `AxesAngle` for a rectangular array, `FillAngle`, `Radius` and `StartAngle` for a polar one, `Direction` and
 `AlignItems` where they are not the defaults; `AlignItems`, `FillPath`, `MaintainZ`, `Orientation`, `TangentOrientationAngle`,
 `PathDirection` and `Method` for a path), dependencies on the two blocks, the INSERT and, for a path array, the path curve, and
-the vertex parameters `BaseNormal`, `Origin` and `basePoint` and the edge `RowProfile` (the path curve as a line, an arc, a circle
-or a chain of them for a polyline; for a rectangular array whose rows are turned, the line along its column axis). A path that is
-no line, arc, circle or polyline of lines and arcs in the plan (an ellipse, a spline) says so and makes separate objects; so does a
+the vertex parameters `BaseNormal`, `Origin` and `basePoint` and the edge `RowProfile` (the path curve as a line, an arc, a circle,
+an ellipse, a spline or a chain of lines and arcs for a polyline; for a rectangular array whose rows are turned, the line along its column axis). A path that is
+no line, arc, circle, ellipse, planar polyline or valid spline says so and makes separate objects; so does a
 drawing older than R2010, which holds no associations (`Associative arrays need a drawing of R2010 or later: the items are made as
 separate objects.`). Levels and the elevation between rows, which the separate copies leave out, are built in an associative
 array: two levels 7 apart and rows 4 higher put the item (0, 1, 1) of a rectangular array 25 along at (0, 25, 11).
@@ -3640,9 +3640,10 @@ says `Objects selected to be arrayed may not be selected as path curve.`), write
 when `ARRAYASSOCIATIVITY` is 0 or the drawing is older than R2010) and
 offers `Select grip to edit array or [ASsociative/Method/Base point/Tangent direction/Items/Rows/Levels/Align items/Z
 direction/eXit]<eXit>:`, the array drawn as a preview, until eXit or Enter makes it, one undo step. When associative (the
-default, `ARRAYASSOCIATIVITY` 1, see Associative arrays above) it creates one associative array along a line, arc, circle or
-2D polyline path; an ellipse or spline path is not yet supported as an associative path and writes `The path is not a line,
-arc, circle or polyline: the items are made as separate objects.` and makes separate objects. When `ARRAYASSOCIATIVITY` is 0
+default, `ARRAYASSOCIATIVITY` 1, see Associative arrays above) it creates one associative array along a line, arc, circle, ellipse,
+2D polyline or spline path (rebuilding items on `ARRAYEDIT` and when the path is moved or grip-stretched, including growing or
+shrinking `FillPath` Measure counts); any other unsupported path writes `The path is not a line, arc, circle, ellipse, polyline or
+spline: the items are made as separate objects.` and makes separate objects. When `ARRAYASSOCIATIVITY` is 0
 or `ASsociative` is answered `No` every item is a separate object, and the objects themselves stay the first item. The items follow the path from the end
 nearest the pick (a closed path from its start, a circle from angle nought, counter-clockwise). Measure, the default,
 asks `Specify the distance between items along path or [Expression] <15.0000>:` (one and a half times the width of the
@@ -4403,7 +4404,7 @@ POLYGON offers, 3 to 1024, TRIMEXTENDMODE 1 Quick or 0 Standard the mode TRIM an
 1 associative or 0 separate objects whether ARRAYRECT, ARRAYPOLAR and ARRAYPATH (and ARRAY) make associative arrays by
 default (kept in Global settings as `GlobalSettings.ArrayAssociativity` across open drawings and restarts with no undo step;
 `ASsociative` inside those commands updates it; `-ARRAY` is unaffected; drawings older than R2010 still make separate
-objects, and an associative path array needs a line, arc, circle or polyline path). SAVETIME is the
+objects, and an associative path array needs a line, arc, circle, ellipse, planar polyline or valid spline path). SAVETIME is the
 autosave interval in minutes, 0 to 600, as Global settings keeps it, and ZOOMFACTOR, 3 to 100, the step of a notch of
 the wheel, 1 + ZOOMFACTOR / 120: 60 is the 1.5 Global settings starts at. DISTANCE, AREA and PERIMETER give the last measure
 DIST and AREA made (AREA and DIST are commands too, so SETVAR AREA reads the variable), and LASTPOINT the last point

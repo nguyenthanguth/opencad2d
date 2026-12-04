@@ -41,7 +41,7 @@ namespace OpenCAD2D
             Path = path ?? throw new ArgumentNullException(nameof(path));
             Length = length;
             Closed = closed;
-            FromEnd = fromEnd && !closed;
+            FromEnd = fromEnd;
         }
 
         /// <summary>Gets the path curve.</summary>
