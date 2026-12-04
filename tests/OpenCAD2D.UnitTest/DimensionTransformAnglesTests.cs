@@ -26,7 +26,8 @@ namespace OpenCAD2D.UnitTest
         private static CadDocument LinearWithTextRotation(
             double textRotationDeg,
             double horizontalRotationDeg,
-            out string dimHandle
+            out string dimHandle,
+            double rotationDeg = 0.0
         )
         {
             CadDocument doc = Blank();
@@ -36,7 +37,30 @@ namespace OpenCAD2D.UnitTest
                 s.Database.DimStyleTable["Standard"].Dimtad = 0;
             });
             CadCommandSession session = Session(doc);
-            Run(session, "DIMLINEAR", P(0, 0), P(100, 0), P(50, 20));
+
+            if (rotationDeg != 0.0)
+            {
+                double rad = rotationDeg * Degree;
+                GeoPoint2 p2 = P(100.0 * Math.Cos(rad), 100.0 * Math.Sin(rad));
+                GeoPoint2 loc = P(
+                    50.0 * Math.Cos(rad) - 20.0 * Math.Sin(rad),
+                    50.0 * Math.Sin(rad) + 20.0 * Math.Cos(rad)
+                );
+                Run(
+                    session,
+                    "DIMLINEAR",
+                    P(0, 0),
+                    p2,
+                    "R",
+                    rotationDeg.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
+                    loc
+                );
+            }
+            else
+            {
+                Run(session, "DIMLINEAR", P(0, 0), P(100, 0), P(50, 20));
+            }
+
             DxfRotatedDimension created = All<DxfRotatedDimension>(doc.ModelSpace).Single();
             dimHandle = created.Handle;
 
@@ -69,7 +93,8 @@ namespace OpenCAD2D.UnitTest
             double sy,
             double rotDeg,
             double textRotationDeg = 25.0,
-            double horizontalRotationDeg = 0.0
+            double horizontalRotationDeg = 0.0,
+            double? sz = null
         )
         {
             CadDocument doc = LinearWithTextRotation(textRotationDeg, horizontalRotationDeg, out string dimHandle);
@@ -79,7 +104,7 @@ namespace OpenCAD2D.UnitTest
             DxfBlockTableRecord block = doc.Database.BlockTable["BTR"];
             var insert = new DxfBlockReference(new GeoPoint3(200.0, 50.0, 0.0), block)
             {
-                ScaleFactors = new GeoVector3(sx, sy, 1.0),
+                ScaleFactors = new GeoVector3(sx, sy, sz ?? Math.Abs(sx)),
                 Rotation = rotDeg * Degree,
             };
             doc.ApplyEdit("insert", null, s => s.Append(doc.ModelSpace, insert));
@@ -782,6 +807,188 @@ namespace OpenCAD2D.UnitTest
                 CadCommands.RedrawDimensions(s.Database, new List<DxfDimension> { created })
             );
             Assert.Equal(90.0, MTextRotationDegrees(created), 4);
+        }
+
+        [Theory]
+        [InlineData(2.0, 2.0, 1.0, 30.0, 0.0, 330.0, 55.0)]
+        [InlineData(-2.0, 2.0, 1.0, 30.0, 0.0, 150.0, 235.0)]
+        [InlineData(1.0, 1.0, 2.0, 30.0, 0.0, 330.0, 55.0)]
+        [InlineData(2.0, 2.0, 1.0, 30.0, 340.0, 310.0, 75.0)]
+        [InlineData(-2.0, 2.0, 1.0, 30.0, 340.0, 170.0, 215.0)]
+        [InlineData(1.0, 1.0, 2.0, 30.0, 340.0, 310.0, 75.0)]
+        [InlineData(2.0, 2.0, 1.0, 0.0, 340.0, 340.0, 45.0)]
+        [InlineData(2.0, 2.0, 2.0, 30.0, 340.0, 0.0, 25.0)]
+        [InlineData(-2.0, 2.0, 2.0, 30.0, 340.0, 0.0, 25.0)]
+        public void ExplodeOfInsertNonUniformInZ_WritesHorizontalDirectionAndDrawsMTextAt53Minus51AsAutoCad(
+            double sx,
+            double sy,
+            double sz,
+            double rotDeg,
+            double horizontalDeg,
+            double expected51Deg,
+            double expectedMTextDeg
+        )
+        {
+            // AutoCAD 2021 (Z2, Z4, Z5, Z7..Z11, Z13): |sx| == |sy| != |sz| is 3D non-uniform (transforms 51 and draws
+            // MTEXT at 53 - 51), whereas |sx| == |sy| == |sz| resets 51 to 0 and draws MTEXT at 25 deg.
+            DxfRotatedDimension exploded = ExplodeBlockWithTextRotation(
+                sx,
+                sy,
+                rotDeg,
+                textRotationDeg: 25.0,
+                horizontalRotationDeg: horizontalDeg,
+                sz: sz
+            );
+
+            NearVector(new GeoVector3(0.0, 0.0, 1.0), exploded.Normal);
+            Assert.Equal(25.0 * Degree, exploded.TextRotation, 6);
+            Assert.Equal(expected51Deg, exploded.HorizontalRotation / Degree, 3);
+            Assert.Equal(expectedMTextDeg, MTextRotationDegrees(exploded), 3);
+        }
+
+        [Theory]
+        [InlineData(-1.0, 1.0, 1.0, 0.0, -1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 25.0)]
+        [InlineData(-1.0, 1.0, 1.0, 30.0, -1.0, 1.0, 1.0, 20.0, 0.0, 350.0, 0.0, 25.0)]
+        [InlineData(1.0, 1.0, 1.0, 30.0, -1.0, 1.0, 1.0, 0.0, 0.0, 150.0, 0.0, 25.0)]
+        [InlineData(2.0, 1.0, 1.0, 0.0, -1.0, 1.0, 1.0, 30.0, 0.0, 210.0, 150.0, 235.0)]
+        [InlineData(-1.0, 1.0, 1.0, 0.0, -1.0, 2.0, 1.0, 30.0, 0.0, 30.0, 330.0, 55.0)]
+        [InlineData(-1.0, 1.0, 1.0, 0.0, -1.0, 1.0, 1.0, 30.0, 340.0, 50.0, 0.0, 25.0)]
+        [InlineData(2.0, 1.0, 1.0, 0.0, -1.0, 1.0, 1.0, 30.0, 340.0, 199.6859, 160.3141, 224.6859)]
+        [InlineData(-1.0, 1.0, 1.0, 0.0, 1.0, -1.0, 1.0, 0.0, 0.0, 180.0, 0.0, 25.0)]
+        [InlineData(1.0, 2.0, 1.0, 0.0, 2.0, 1.0, 1.0, 0.0, 340.0, 20.0, 340.0, 45.0)]
+        [InlineData(-1.0, 2.0, 1.0, 0.0, -2.0, 1.0, 1.0, 0.0, 340.0, 20.0, 340.0, 45.0)]
+        [InlineData(1.0, 2.0, 1.0, 0.0, -1.0, 1.0, 1.0, 30.0, 0.0, 210.0, 150.0, 235.0)]
+        [InlineData(1.0, 2.0, 1.0, 0.0, -1.0, 1.0, 1.0, 30.0, 340.0, 173.9476, 186.0524, 198.9476)]
+        public void ExplodeOfNestedMirroredAndNonUniformInserts_MatchesAutoCadAnglesAndMText(
+            double inSx,
+            double inSy,
+            double inSz,
+            double inRotDeg,
+            double outSx,
+            double outSy,
+            double outSz,
+            double outRotDeg,
+            double dim51Deg,
+            double expected50Deg,
+            double expected51Deg,
+            double expectedMTextDeg
+        )
+        {
+            // AutoCAD 2021 (N1..N5, N10..N12, N14..N17): nested two-step EXPLODE preserves 53 = 25 deg and yields
+            // AutoCAD's 50, 51 and MTEXT rotation (including N14/N15 where combined scale (2, 2, 1) stays 3D non-uniform).
+            double dimRotDeg = dim51Deg != 0.0 ? 360.0 - dim51Deg : 0.0;
+            CadDocument doc = LinearWithTextRotation(25.0, dim51Deg, out string dimHandle, rotationDeg: dimRotDeg);
+            CadCommandSession session = Session(doc);
+            Run(session, "-BLOCK", "INNER", P(0, 0), new[] { dimHandle }, Enter);
+
+            DxfBlockTableRecord innerBlock = doc.Database.BlockTable["INNER"];
+            var innerInsert = new DxfBlockReference(GeoPoint3.Origin, innerBlock)
+            {
+                ScaleFactors = new GeoVector3(inSx, inSy, inSz),
+                Rotation = inRotDeg * Degree,
+            };
+            doc.ApplyEdit("inner", null, s => s.Append(doc.ModelSpace, innerInsert));
+            Run(session, "-BLOCK", "OUTER", P(0, 0), new[] { innerInsert.Handle }, Enter);
+
+            DxfBlockTableRecord outerBlock = doc.Database.BlockTable["OUTER"];
+            var outerInsert = new DxfBlockReference(new GeoPoint3(200.0, 50.0, 0.0), outerBlock)
+            {
+                ScaleFactors = new GeoVector3(outSx, outSy, outSz),
+                Rotation = outRotDeg * Degree,
+            };
+            doc.ApplyEdit("outer", null, s => s.Append(doc.ModelSpace, outerInsert));
+
+            Run(session, "EXPLODE", new[] { outerInsert.Handle }, Enter);
+            DxfBlockReference midInsert = Assert.Single(All<DxfBlockReference>(doc.ModelSpace));
+            Run(session, "EXPLODE", new[] { midInsert.Handle }, Enter);
+
+            DxfRotatedDimension exploded = Assert.Single(All<DxfRotatedDimension>(doc.ModelSpace));
+            NearVector(new GeoVector3(0.0, 0.0, 1.0), exploded.Normal);
+            Assert.Equal(25.0 * Degree, exploded.TextRotation, 6);
+            Assert.Equal(expected50Deg, exploded.Rotation / Degree, 3);
+            Assert.Equal(expected51Deg, exploded.HorizontalRotation / Degree, 3);
+            Assert.Equal(expectedMTextDeg, MTextRotationDegrees(exploded), 3);
+        }
+
+        [Fact]
+        public void MirrorOfNonUniformInsertHoldingDimension_ThenExplode_MatchesAutoCadAngles()
+        {
+            // AutoCAD 2021 (N20): INSERT of INNER20 (50=20, 51=340, 53=25) at (2, 1, 1, R30) mirrored across X=200
+            // becomes (-2, 1, 1, R330) and explodes to 50=139.6859, 51=220.3141, 53=25, MTEXT=164.6859.
+            CadDocument doc = LinearWithTextRotation(25.0, 340.0, out string dimHandle, rotationDeg: 20.0);
+            CadCommandSession session = Session(doc);
+            Run(session, "-BLOCK", "INNER20", P(0, 0), new[] { dimHandle }, Enter);
+
+            var insert = new DxfBlockReference(GeoPoint3.Origin, doc.Database.BlockTable["INNER20"])
+            {
+                ScaleFactors = new GeoVector3(2.0, 1.0, 1.0),
+                Rotation = 30.0 * Degree,
+            };
+            doc.ApplyEdit("ins", null, s => s.Append(doc.ModelSpace, insert));
+
+            Run(session, "MIRROR", new[] { insert.Handle }, Enter, P(200, 0), P(200, 100), "Y");
+            DxfBlockReference mirrored = Assert.Single(All<DxfBlockReference>(doc.ModelSpace));
+            Run(session, "EXPLODE", new[] { mirrored.Handle }, Enter);
+
+            DxfRotatedDimension exploded = Assert.Single(All<DxfRotatedDimension>(doc.ModelSpace));
+            NearVector(new GeoVector3(0.0, 0.0, 1.0), exploded.Normal);
+            Assert.Equal(25.0 * Degree, exploded.TextRotation, 6);
+            Assert.Equal(139.6859, exploded.Rotation / Degree, 3);
+            Assert.Equal(220.3141, exploded.HorizontalRotation / Degree, 3);
+            Assert.Equal(164.6859, MTextRotationDegrees(exploded), 3);
+        }
+
+        [Theory]
+        [InlineData(false, 0.0, 200.0, 0.0, 200.0, 100.0, 0.0, 25.0, 50.0)]
+        [InlineData(true, 0.0, 200.0, 0.0, 200.0, 100.0, 0.0, 25.0, 50.0)]
+        [InlineData(false, 0.0, 0.0, 100.0, 100.0, 100.0, 0.0, 25.0, 50.0)]
+        [InlineData(false, 0.0, 0.0, 0.0, 100.0, 100.0, 0.0, 25.0, 0.0)]
+        [InlineData(false, 20.0, 200.0, 0.0, 200.0, 100.0, 340.0, 45.0, 38.3022)]
+        [InlineData(true, 20.0, 200.0, 0.0, 200.0, 100.0, 340.0, 45.0, 38.3022)]
+        [InlineData(false, 20.0, 0.0, 100.0, 100.0, 100.0, 340.0, 45.0, 38.3022)]
+        [InlineData(false, 20.0, 0.0, 0.0, 100.0, 100.0, 340.0, 45.0, 32.1394)]
+        public void MirrorOfOrdinateDimension_WithTextRotationAndHorizontalDirection_Keeps51And53UnderEitherMirrtext(
+            bool mirrtext,
+            double ucsDeg,
+            double x1,
+            double y1,
+            double x2,
+            double y2,
+            double expected51Deg,
+            double expectedMTextDeg,
+            double expectedMeasurement
+        )
+        {
+            // AutoCAD 2021 (ORD_U0_X/Y/D, ORD_U20_X/Y/D, M_ORD_U0/U20_MT0/MT1): MIRROR keeps 51 and 53 unchanged
+            // on ordinate dimensions across vertical, horizontal and diagonal mirror lines under MIRRTEXT 0 and 1.
+            CadDocument doc = Blank();
+            doc.Database.Mirrtext = mirrtext;
+            CadCommandSession session = Session(doc);
+
+            if (ucsDeg != 0.0)
+            {
+                doc.Ucs.SetCurrent(CadUcs.InPlane(P(0, 0), ucsDeg * Degree));
+            }
+
+            double ucsRad = ucsDeg * Degree;
+            GeoPoint2 feature = P(50.0 * Math.Cos(ucsRad), 50.0 * Math.Sin(ucsRad));
+            GeoPoint2 leader = P(
+                50.0 * Math.Cos(ucsRad) - 30.0 * Math.Sin(ucsRad),
+                50.0 * Math.Sin(ucsRad) + 30.0 * Math.Cos(ucsRad)
+            );
+            Run(session, "DIMORDINATE", feature, leader);
+            DxfOrdinateDimension created = All<DxfOrdinateDimension>(doc.ModelSpace).Single();
+            Run(session, "DIMTEDIT", new[] { created.Handle }, "A", "25");
+            doc.Ucs.SetCurrent(CadUcs.World);
+
+            Run(session, "MIRROR", new[] { created.Handle }, Enter, P(x1, y1), P(x2, y2), "Y");
+
+            DxfOrdinateDimension mirrored = Assert.Single(All<DxfOrdinateDimension>(doc.ModelSpace));
+            NearVector(new GeoVector3(0.0, 0.0, 1.0), mirrored.Normal);
+            Assert.Equal(25.0 * Degree, mirrored.TextRotation, 6);
+            Assert.Equal(expected51Deg, mirrored.HorizontalRotation / Degree, 3);
+            Assert.Equal(expectedMTextDeg, MTextRotationDegrees(mirrored), 3);
+            Assert.Equal(expectedMeasurement, mirrored.Measurement, 3);
         }
     }
 }

@@ -326,8 +326,10 @@ held top right at (169.55, 20.09), its base point at the left of the words less 
 degrees turns the plane's x axis square to itself, not back, and the words are held by the same side. At 1 the words are
 mirrored with the rest and say they run against the plane's x axis. A multileader of a block is based where a leader from
 the left meets the block, the box from 150 to 180 at (150, 25). A plan dimension likewise keeps normal `(0, 0, 1)` under
-either MIRRTEXT, normalises its stored rotation / horizontal direction to `[0, 360°)`, reflects any oblique slant (`DIMEDIT`
-Oblique) so its extension lines and text position mirror as in AutoCAD 2021, and redraws its picture.
+either MIRRTEXT, keeps its explicit text rotation (group 53) and horizontal direction (group 51, including on ordinate
+dimensions) unchanged across vertical, horizontal and diagonal mirror lines, normalises its stored rotation to
+`[0, 360°)`, reflects any oblique slant (`DIMEDIT` Oblique) so its extension lines and text position mirror as in
+AutoCAD 2021, and redraws its picture.
 
 ### Selecting first
 
@@ -429,9 +431,11 @@ factor defaults Z to `|X|` as AutoCAD 2021 does. EXPLODE, BURST and `-INSERT` wi
 exploded plan dimension's stored rotation / horizontal direction in `[0, 360°)`; when the reference is mirrored they also
 restore each flipped dimension's normal from `(0, 0, -1)` back to `(0, 0, 1)`, reflect any oblique slant, clear group 12
 and redraw a fresh `*D` block so the exploded dimension sits where the inserted one was drawn. Explicit text rotation (group
-53) stays unchanged across EXPLODE, MIRROR, ROTATE and SCALE; a non-uniformly scaled insert writes the transformed
-horizontal direction (group 51, for example `150°` for `(-1, 2, R30)`, `180°` for `(-2, 1)` and `330°` for `(2, 1, R30)`),
-uniform EXPLODE resets group 51 to `0°` on non-ordinate dimensions, and MIRROR, ROTATE and SCALE leave group 51 unchanged.
+53) stays unchanged across EXPLODE, MIRROR, ROTATE and SCALE; a 3D non-uniformly scaled insert (including `|sx| == |sy| != |sz|`,
+such as `(2, 2, 1, R30)` or nested `(1, 2, 1)` inside `(2, 1, 1)`) writes the transformed horizontal direction (group 51,
+for example `150°` for `(-1, 2, R30)` and `(-2, 2, 1, R30)`, `180°` for `(-2, 1)` and `330°` for `(2, 1, R30)` and
+`(2, 2, 1, R30)`), 3D-uniform EXPLODE (`|sx| == |sy| == |sz|`) clears group 51 to `0°` on non-ordinate dimensions, and
+MIRROR, ROTATE and SCALE leave group 51 unchanged (on ordinate dimensions too under MIRROR).
 Redrawn dimension pictures draw an explicit text rotation at `53 - 51` wrapped into `[0, 360°)` (for example `55°` for
 `(2, 1, R30)`, `235°` for `(-1, 2, R30)` and `45°` when `51 = 340°` and `53 = 25°`). Commands that set a text angle
 (`DIMTEDIT` Angle, `DIMEDIT` Rotate, `DIMORDINATE` Angle and creation Angle options) treat a typed UCS `0` as the style's
@@ -632,16 +636,20 @@ goes to (10, 30) on a line at y 30, the handle kept; a curve-fit old-style 2D po
 end bulge along the end arc or line segment, keeping its fit, and a spline-fit old-style 2D polyline adds the intersection
 along the end control-frame segment and refits by the drawing's `SPLINETYPE` and `SPLINESEGS`. When the run-on path misses
 every bounding edge, `LINE`, `ARC`, `LWPOLYLINE`, old-style 2D polylines and 3D polylines write `Path does not intersect with
-the bounding edge.`, while elliptical arcs, rays and zero-length end segments write `Object does not intersect an edge.`. EXTEND
+the bounding edge.`, while elliptical arcs, rays, open splines and zero-length end segments write `Object does not intersect an edge.`. EXTEND
 also runs a ray's start end back to the nearest boundary behind its base point (a ray from (0, 0) along (1, 0) picked at
 (5, 0) or (100, 0) moves to (-10, 0) on a line at x = -10, then (-20, 0) on x = -20, keeping its handle, or says `Object does
-not intersect an edge.` when no boundary lies behind its start). For objects that cannot be extended, EXTEND uses AutoCAD
+not intersect an edge.` when no boundary lies behind its start) and extends an open spline past its picked end as AutoCAD 2021
+does (keeping its handle and every old control point, elevating a curved quadratic to cubic, appending or prepending a C2
+curvature-decay cubic span and/or straight tangent span — a natural fit spline through (0, 0), (10, 10) and (20, 0) extended to
+x = 25 goes from 5 to 8 control points ending at (25, -7.5) with group 70 1288 and fit points cleared, and a degree-3 CV spline
+through (0, 0), (5, 10), (15, 10) and (20, 0) over [0, 1] extended to x = 22 goes from 4 to 7 control points ending at
+(22, -5.504) with end knot 1.15841 — or writing `Object does not intersect an edge.` when the path misses every boundary or when extending a degree-1 spline with 3 or more control points at its end). For objects that cannot be extended, EXTEND uses AutoCAD
 2021's wording per kind, without the library's exception words: `Cannot EXTEND this object.` in capitals for a circle, a
 construction line, a closed lightweight polyline, a closed ellipse, a closed spline, and non-curve objects (text, MTEXT,
 block reference, hatch, point, solid, leader, wipeout, attribute definition, radial/diameter dimension), and `Cannot extend
 a closed polyline.` for a closed old-style 2D polyline or a closed 3D polyline (keeping `Object is on a locked layer.` on
-locked layers). An open spline, which AutoCAD 2021 extends, is not extended yet and is refused with `Cannot EXTEND this
-object.`.
+locked layers).
 LENGTHEN Percent and Total say `Value must be positive and nonzero.` for 0 or less and ask the value again, as AutoCAD 2021
 does, not the first question. LENGTHEN Total Angle requires an angle strictly between 0 and 360 degrees: 0 or less, 360 or more,
 and a positive turn when ANGDIR is 1 say `Value must be greater than 0 and less than 360.` and ask `Specify total angle` again.
