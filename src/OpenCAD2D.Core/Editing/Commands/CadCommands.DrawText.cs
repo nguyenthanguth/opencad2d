@@ -95,7 +95,8 @@ namespace OpenCAD2D
         /// <summary>
         /// TEXT/DTEXT and -TEXT: the same banner, start-point options (Justify, Style, hidden justification keywords, Enter to
         /// continue below the previous text), height and rotation prompts; TEXT loops at "Enter text:" until a blank line, while
-        /// -TEXT (and TEXT run from AutoLISP) takes one line and ends immediately, as AutoCAD 2021 does.
+        /// -TEXT (and TEXT run from AutoLISP) takes one line and ends immediately, and an empty line in -TEXT clears the
+        /// continue-below state, as AutoCAD 2021 does.
         /// </summary>
         private static IEnumerable<CadPrompt> TextBody(CadCommandContext c, bool singleLine)
         {
@@ -396,6 +397,11 @@ namespace OpenCAD2D
 
                 if (c.Input.Kind != CadInputKind.Text || c.Input.Text.Length == 0)
                 {
+                    if (singleLine)
+                    {
+                        c.Remember("text.next", 0.0);
+                    }
+
                     yield break;
                 }
 

@@ -70,6 +70,67 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void MinusText_EmptyText_ClearsContinueBelowState()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Start(document, "-TEXT", P(0, 20), "2.5", "0", "A1");
+            Assert.False(session.IsRunning);
+
+            // Empty line after a new start point clears the go-on state, as AutoCAD 2021 does.
+            Run(session, "-TEXT", P(0, 40), "2.5", "0", Enter);
+            Assert.False(session.IsRunning);
+
+            int refusalsBefore = session.History.Count(l => l == "Point or option keyword required.");
+            Run(session, "-TEXT", Enter);
+            Assert.True(session.IsRunning);
+            Assert.Equal(refusalsBefore + 1, session.History.Count(l => l == "Point or option keyword required."));
+            Assert.Equal("Specify start point of text or [Justify/Style]:", session.PromptText);
+
+            // Empty line when continuing below a prior text also clears the go-on state.
+            Run(session, P(0, 60), "2.5", "0", "B1");
+            Assert.False(session.IsRunning);
+
+            Run(session, "-TEXT", Enter, Enter);
+            Assert.False(session.IsRunning);
+
+            refusalsBefore = session.History.Count(l => l == "Point or option keyword required.");
+            Run(session, "-TEXT", Enter);
+            Assert.True(session.IsRunning);
+            Assert.Equal(refusalsBefore + 1, session.History.Count(l => l == "Point or option keyword required."));
+            Assert.Equal("Specify start point of text or [Justify/Style]:", session.PromptText);
+
+            DxfDBText[] texts = All<DxfDBText>(document.ModelSpace).ToArray();
+            Assert.Equal(2, texts.Length);
+            Assert.Equal("A1", texts[0].TextString);
+            Assert.Equal("B1", texts[1].TextString);
+        }
+
+        [Fact]
+        public void MinusText_InterveningLineCommand_KeepsContinueBelowState()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Start(document, "-TEXT", P(0, 20), "2.5", "0", "A1");
+            Assert.False(session.IsRunning);
+
+            Run(session, "LINE", P(0, 0), P(10, 0), Enter);
+            Assert.False(session.IsRunning);
+
+            Run(session, "-TEXT", Enter);
+            Assert.True(session.IsRunning);
+            Assert.Equal("Enter text:", session.PromptText);
+            Run(session, "A2");
+            Assert.False(session.IsRunning);
+
+            Assert.Single(All<DxfLine>(document.ModelSpace));
+            DxfDBText[] texts = All<DxfDBText>(document.ModelSpace).ToArray();
+            Assert.Equal(2, texts.Length);
+            Assert.Equal("A1", texts[0].TextString);
+            Near(new GeoPoint3(0, 20, 0), texts[0].Position);
+            Assert.Equal("A2", texts[1].TextString);
+            Near(new GeoPoint3(0, 20.0 - 2.5 * 5.0 / 3.0, 0), texts[1].Position);
+        }
+
+        [Fact]
         public void MinusText_EnterAtStartPoint_RefusesWhenNoPriorText_AndContinuesBelowPreviousTextAfterwards()
         {
             CadDocument document = Blank();

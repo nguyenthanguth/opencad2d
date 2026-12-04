@@ -664,6 +664,7 @@ namespace OpenCAD2D.Wpf
             ["AIOBJECTSCALEREMOVE"] = "Remove the current scale from annotative objects",
             ["-STYLE"] = "Make or change a text style, typed",
             ["-TABLE"] = "Insert a table, asked on the command line",
+            ["-TEXT"] = "Write a line of text on the command line",
             ["-UNITS"] = "Set drawing units, typed",
             ["-VIEW"] = "Save and restore named views, typed",
             ["-VPORTS"] = "Split the model area into tiles, typed",

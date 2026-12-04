@@ -1101,7 +1101,8 @@ two points, or a displacement followed by ENTER.`, asking again where PAN ends.
 
 -TEXT asks the same banner, start-point options (`Justify`, `Style`, hidden justification keywords, and Enter to go on below
 the text written last), height and rotation prompts as TEXT, and ends immediately after one `Enter text:` line (an empty line
-makes no text), matching AutoCAD 2021.
+makes no text and clears the continue-below state so the next `-TEXT` Enter refuses with `Point or option keyword required.`,
+whereas an intervening command such as `LINE` keeps it), matching AutoCAD 2021.
 
 -MTEXT (`-T`) asks the corners and the options of MTEXT (`Specify opposite corner or
 [Height/Justify/Line spacing/Rotation/Style/Width/Columns]:`) and then, where MTEXT opens its editor, `MText:` a line at a time
