@@ -48660,11 +48660,10 @@
             without building a whole-file DXF string on input or output.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dwg.DwgDrawing.NeedsEscapeDecode(System.String)">
+        <member name="M:GeometryHelper.Dwg.DwgDrawing.SourceOf(System.String)">
             <summary>
-            Whether a DXF text names <c>$ACADVER</c> before R2007 (AC1021), in which case <c>\U+XXXX</c> and <c>\M+...</c>
-            escapes are turned back into their letters (as <see cref="M:GeometryHelper.Dxf.DxfReader.Decode(System.String)"/> does): a DXF of R2007 and later
-            holds the letters themselves, so an escape typed in text is left as text.
+            The version number a DXF text names in its header (<c>$ACADVER</c>), 1015 for AC1015; -1 where it names none.
+            Used both to decide version conversion and to decode <c>\U+XXXX</c>/<c>\M+...</c> escapes for R2004 and earlier.
             </summary>
         </member>
         <member name="T:GeometryHelper.Dwg.DwgDrawing.Builder">
@@ -51555,7 +51554,10 @@
             <summary>The type, group 0, such as <c>LINE</c> or <c>LAYER</c>.</summary>
         </member>
         <member name="F:GeometryHelper.Dwg.DwgRecord.Groups">
-            <summary>Every group after group 0, in order.</summary>
+            <summary>
+            Every group after group 0, in order while building the record; after <see cref="M:GeometryHelper.Dwg.DwgRecord.Split"/>, holds <see cref="F:GeometryHelper.Dwg.DwgRecord.Body"/>
+            for every record except <c>TABLE</c> (whose full groups stay intact for reading its table name).
+            </summary>
         </member>
         <member name="F:GeometryHelper.Dwg.DwgRecord.Body">
             <summary>The groups of the record's own data: from its first subclass marker up to its extended data.</summary>
@@ -52779,9 +52781,6 @@
             <see cref="T:GeometryHelper.Dxf.DxfVersionConverter"/> gives it, as a DXF saved in that version, what the version cannot hold left out
             or replaced and told in one Info line. A text of R12 to R14, which the converter does not take, is written as it is.
             </summary>
-        </member>
-        <member name="M:GeometryHelper.Dwg.DwgWriter.SourceOf(System.String)">
-            <summary>The number of the version a DXF text names in its header (<c>$ACADVER</c>), 1015 for AC1015; -1 where it names none.</summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgWriter.ToDwg(GeometryHelper.Dxf.DxfDatabase,System.String)">
             <summary>
@@ -73072,13 +73071,8 @@
             <summary>
             Walks every (code, value) pair of the file as <see cref="M:GeometryHelper.Dxf.DxfFile.ToText"/> would decode it, straight from the file's byte
             slices without building a whole-file <see cref="T:System.IO.MemoryStream"/> or <see cref="T:System.String"/>. Returning false from
-            <paramref name="take"/> stops the walk early.
-            </summary>
-        </member>
-        <member name="T:GeometryHelper.Dxf.DxfFile.GroupStream">
-            <summary>
-            Splits a sequence of byte slices into DXF (code, value) pairs with the same line boundaries and decoding as
-            <see cref="M:GeometryHelper.Dxf.DxfFile.ToText"/>, parsing plain group codes without allocating strings and sharing short repeated ASCII values.
+            <paramref name="take"/> stops the walk early. <see cref="M:GeometryHelper.Dxf.DxfFile.EachSlice(System.Int32,System.Action{System.Byte[],System.Int32,System.Int32})"/> cuts only on record boundaries, so no line
+            crosses a slice.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.Flush">
@@ -77591,6 +77585,9 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.Read(GeometryHelper.Dxf.DxfFile,GeometryHelper.ProgressSteps)">
             <summary>Reads the groups of a <see cref="T:GeometryHelper.Dxf.DxfFile"/> into sections of records without building a whole-file text string.</summary>
+        </member>
+        <member name="T:GeometryHelper.Dxf.DxfVersionConverter.ReaderState">
+            <summary>Shared grouping state machine fed by both <see cref="M:GeometryHelper.Dxf.DxfVersionConverter.Read(System.String)"/> and <see cref="M:GeometryHelper.Dxf.DxfVersionConverter.Read(GeometryHelper.Dxf.DxfFile,GeometryHelper.ProgressSteps)"/>.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.WriteGroups(System.Action{System.Int32,System.String},GeometryHelper.ProgressSteps)">
             <summary>Feeds the converted sections to <paramref name="take"/> as (code, value) pairs, as <see cref="M:GeometryHelper.Dxf.DxfVersionConverter.Write"/> lays them out.</summary>
