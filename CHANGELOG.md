@@ -4,6 +4,12 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Restoring a named view in the same space (`-VIEW R`, View Manager, or picking a view in the View tab's Named Views box) now records a view undo step, matching AutoCAD 2021 so `U` restores the previous view (and the view's layer snapshot in the same step when present) and `REDO` reapplies it. The Named Views box now also lists no views (`Unsaved View` alone) in the Block Editor and returns to `Unsaved View` whenever a restore is refused or leaves the view unchanged.
+
+- **FIXED.** `ViewportConfigurationCommand` and `NamedViewportsCommand` are now disabled in the Block Editor (`IsModelSpace && !IsBlockEditing`) and do not start tiled viewport commands if invoked there, without changing `IsModelSpace`.
+
+- **NEW.** Added the `UCSICON` system variable (integer `0` to `3`, bit `1` for shown and bit `2` for at the UCS origin, default `3`) over `CadUcsManager.IconOn` and `IconAtOrigin`, sharing the same undo record as the `UCSICON` command so `SETVAR`, `(getvar "UCSICON")`, `(setvar "UCSICON" ...)`, `SYSVDLG` and `UCSICON` interoperate and undo together as in AutoCAD 2021.
+
 ## 2.4.1 (2026-12-04)
 
 - **FIXED.** The Insertion (`INS`) object snap now still finds the base point of a clipped block reference (`XCLIP`) when the aperture is on its clip boundary with `XCLIPFRAME` set to `0`, matching AutoCAD 2021; all other object snap modes (`END`, `MID`, `NEA`, `INT`, `GCE`, `PER`, and the rest) continue to ignore the hidden frame.

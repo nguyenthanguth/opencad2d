@@ -235,7 +235,11 @@ namespace OpenCAD2D
 
             if (wanted == space)
             {
-                c.Session.CommandView.ZoomTo(box, 0.0);
+                CadView shown = c.Session.CommandView;
+                DisplayBox before = shown.VisibleBox;
+                shown.ZoomTo(box, 0.0);
+                c.OpenUndoStep();
+                c.Document.RecordSpaceView(space, shown, before, c.Command.Name, false);
             }
             else
             {

@@ -687,5 +687,64 @@ namespace OpenCAD2D.UnitTest
             Run(session, "UCS", "P");
             Assert.Equal("No previous coordinate system saved.", session.History.Last());
         }
+
+        [Fact]
+        public void UcsIconVariable_ReadsAndSetsBits_RefusesOutOfRange_AndUndoesWithUcsIconCommand()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+
+            // AutoCAD 2021 default is 3 (bit 1 On, bit 2 Origin).
+            Run(session, "(getvar \"UCSICON\")");
+            Assert.Equal("3", session.History.Last());
+
+            // (setvar "UCSICON" 1), UCSICON OFF gives 0, U gives back 1, U gives back 3 (measured in accoreconsole).
+            Run(session, "(setvar \"UCSICON\" 1)");
+            Assert.Equal("1", session.History.Last());
+            Assert.True(document.Ucs.IconOn);
+            Assert.False(document.Ucs.IconAtOrigin);
+
+            Run(session, "UCSICON", "OFF");
+            Assert.False(document.Ucs.IconOn);
+            Assert.False(document.Ucs.IconAtOrigin);
+            Run(session, "(getvar \"UCSICON\")");
+            Assert.Equal("0", session.History.Last());
+
+            Run(session, "U");
+            Assert.True(document.Ucs.IconOn);
+            Assert.False(document.Ucs.IconAtOrigin);
+            Run(session, "(getvar \"UCSICON\")");
+            Assert.Equal("1", session.History.Last());
+
+            Run(session, "U");
+            Assert.True(document.Ucs.IconOn);
+            Assert.True(document.Ucs.IconAtOrigin);
+            Run(session, "(getvar \"UCSICON\")");
+            Assert.Equal("3", session.History.Last());
+
+            // Out-of-range values are rejected in AutoLISP as AutoCAD rejects (setvar "UCSICON" 4) and -1.
+            Run(session, "(setvar \"UCSICON\" 4)");
+            Assert.Contains("AutoCAD variable setting rejected: \"UCSICON\" 4", session.History.Last());
+            Run(session, "(setvar \"UCSICON\" -1)");
+            Assert.Contains("AutoCAD variable setting rejected: \"UCSICON\" -1", session.History.Last());
+
+            // SETVAR prompts with AutoCAD's range refusal, sets bit 2 alone (2), UCSICON ON makes 3, and U undoes each.
+            Run(session, "SETVAR", "UCSICON", "4", "2");
+            Assert.Contains("Requires an integer between 0 and 3.", session.History);
+            Assert.False(document.Ucs.IconOn);
+            Assert.True(document.Ucs.IconAtOrigin);
+
+            Run(session, "UCSICON", "ON");
+            Assert.True(document.Ucs.IconOn);
+            Assert.True(document.Ucs.IconAtOrigin);
+
+            Run(session, "U");
+            Assert.False(document.Ucs.IconOn);
+            Assert.True(document.Ucs.IconAtOrigin);
+
+            Run(session, "U");
+            Assert.True(document.Ucs.IconOn);
+            Assert.True(document.Ucs.IconAtOrigin);
+        }
     }
 }

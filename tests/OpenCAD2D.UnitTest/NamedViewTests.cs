@@ -93,5 +93,47 @@ namespace OpenCAD2D.UnitTest
             Assert.Empty(document.Database.LayerStateManager.GetLayerStateNames());
             AssertReopens(document);
         }
+
+        [Fact]
+        public void ViewRestore_IsUndoneByU_AndRedoneByRedo()
+        {
+            CadDocument document = Plan();
+            CadCommandSession session = Viewing(document);
+            Run(session, "-VIEW", "W", "V1", "0,0", "100,100");
+            Run(session, "ZOOM", "W", "0,0", "10,10");
+            DisplayBox before = session.View.VisibleBox;
+
+            Run(session, "-VIEW", "R", "V1");
+            DisplayBox restored = session.View.VisibleBox;
+            Assert.True(restored.Height > before.Height * 5.0);
+
+            Run(session, "U");
+            Assert.Equal(before.Height, session.View.VisibleBox.Height, 6);
+            Assert.Equal(before.MinX, session.View.VisibleBox.MinX, 6);
+            Assert.Equal(before.MinY, session.View.VisibleBox.MinY, 6);
+
+            Run(session, "REDO");
+            Assert.Equal(restored.Height, session.View.VisibleBox.Height, 6);
+            Assert.Equal(restored.MinX, session.View.VisibleBox.MinX, 6);
+        }
+
+        [Fact]
+        public void ViewRestoreWithLayerSnapshot_UndoesBothTheViewAndTheLayersInOneStep()
+        {
+            CadDocument document = Plan();
+            CadCommandSession session = Run(Viewing(document), "-VIEW", "S", "V1", "-VIEW", "E", "L", "V1", "S");
+            CadLayerEditor.SetOn(document, "A", false);
+            session.View.ZoomTo(new DisplayBox(1000, 1000, 1100, 1075), 0.0);
+            DisplayBox before = session.View.VisibleBox;
+
+            Run(session, "-VIEW", "R", "V1");
+            Assert.Equal(200.0, session.View.CenterX, 6);
+            Assert.False(document.Database.LayerTable["A"].IsOff);
+
+            Run(session, "U");
+            Assert.Equal(before.Height, session.View.VisibleBox.Height, 6);
+            Assert.Equal(1050.0, session.View.CenterX, 6);
+            Assert.True(document.Database.LayerTable["A"].IsOff);
+        }
     }
 }

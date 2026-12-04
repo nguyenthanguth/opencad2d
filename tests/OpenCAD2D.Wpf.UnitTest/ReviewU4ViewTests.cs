@@ -505,5 +505,129 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             Assert.True(model.HasUnsavedChanges);
         }
+
+        // ---- U34-04: Named view restore undo and box behaviour
+
+        [Fact]
+        public void PickingANamedViewInTheBox_IsUndoneByU_AndPutsTheBoxBackOnUnsavedView()
+        {
+            MainViewModel model = Opened();
+            model.Execute("-VIEW");
+            model.Execute("W");
+            model.Execute("V1");
+            model.Execute("0,0");
+            model.Execute("100,100");
+            model.Execute("ZOOM");
+            model.Execute("W");
+            model.Execute("0,0");
+            model.Execute("10,10");
+            DisplayBox before = model.View.VisibleBox;
+
+            model.SelectedNamedView = "V1";
+
+            Assert.Equal("V1", model.SelectedNamedView);
+            Assert.True(model.View.VisibleBox.Height > before.Height * 5.0);
+
+            Assert.True(model.Undo());
+
+            Assert.Equal(before.Height, model.View.VisibleBox.Height, 6);
+            Assert.Equal("Unsaved View", model.SelectedNamedView);
+        }
+
+        [Fact]
+        public void InBlockEditor_TheNamedViewBoxListsNoViews_AndAPickRevertsToUnsavedView()
+        {
+            MainViewModel model = Opened();
+            model.Execute("-VIEW");
+            model.Execute("W");
+            model.Execute("V1");
+            model.Execute("0,0");
+            model.Execute("100,100");
+            Assert.Contains("V1", model.NamedViewItems);
+
+            model.Execute("-BEDIT");
+            model.Execute("B1");
+
+            Assert.True(model.IsBlockEditing);
+            Assert.Equal(new[] { "Unsaved View" }, model.NamedViewItems);
+
+            model.SelectedNamedView = "V1";
+
+            Assert.Equal("Unsaved View", model.SelectedNamedView);
+
+            model.Execute("BCLOSE");
+            model.Execute("D");
+
+            Assert.False(model.IsBlockEditing);
+            Assert.Contains("V1", model.NamedViewItems);
+        }
+
+        [Fact]
+        public void PickingAnUnknownNamedView_RevertsToUnsavedView()
+        {
+            MainViewModel model = Opened();
+
+            model.SelectedNamedView = "NoSuchView";
+
+            Assert.Equal("Unsaved View", model.SelectedNamedView);
+        }
+
+        // ---- U34-03 (view model): Model Viewports commands cannot run in the Block Editor
+
+        [Fact]
+        public void InBlockEditor_ViewportConfigurationAndNamedViewports_CannotRun_AndReenableAfterBclose()
+        {
+            MainViewModel model = Opened();
+            Assert.True(model.ViewportConfigurationCommand.CanExecute("-VPORTS 2 Vertical"));
+            Assert.True(model.NamedViewportsCommand.CanExecute(null));
+
+            model.Execute("-BEDIT");
+            model.Execute("B1");
+
+            Assert.True(model.IsBlockEditing);
+            Assert.True(model.IsModelSpace);
+            Assert.False(model.ViewportConfigurationCommand.CanExecute("-VPORTS 2 Vertical"));
+            Assert.False(model.NamedViewportsCommand.CanExecute(null));
+
+            // Run directly all the same, nothing starts and model space keeps its single tile.
+            model.ViewportConfigurationCommand.Execute("-VPORTS 2 Vertical");
+
+            Assert.False(model.IsCommandRunning);
+            Assert.Single(model.Document.TiledViewports.Tiles);
+
+            model.Execute("BCLOSE");
+            model.Execute("D");
+
+            Assert.False(model.IsBlockEditing);
+            Assert.True(model.ViewportConfigurationCommand.CanExecute("-VPORTS 2 Vertical"));
+            Assert.True(model.NamedViewportsCommand.CanExecute(null));
+        }
+
+        // ---- U34-10: UCSICON in SYSVDLG
+
+        [Fact]
+        public void SystemVariablesWindow_ListsAndSetsUcsIcon_AndFollowsUndo()
+        {
+            MainViewModel model = Opened();
+
+            using (var dialog = new SystemVariablesViewModel(model))
+            {
+                SystemVariableRow row = dialog.Rows.Single(r => r.Name == "UCSICON");
+                Assert.Equal("3", row.Value);
+                Assert.Equal("Not saved", row.Kept);
+
+                dialog.Selected = row;
+                dialog.TypedText = "1";
+                Assert.True(dialog.Set());
+                Assert.True(model.Document.Ucs.IconOn);
+                Assert.False(model.Document.Ucs.IconAtOrigin);
+                Assert.Equal("1", row.Value);
+
+                Assert.True(model.Undo());
+                Assert.True(model.Document.Ucs.IconOn);
+                Assert.True(model.Document.Ucs.IconAtOrigin);
+                Assert.Equal("3", row.Value);
+            }
+        }
     }
 }
