@@ -320,24 +320,13 @@ namespace OpenCAD2D
         {
             if (picture != null)
             {
-                GeoVector3 normal = dimension.Normal;
-                double slack = GeometryHelper.Tolerance.Default.EqualVector;
-                bool flat =
-                    Math.Abs(normal.X) <= slack && Math.Abs(normal.Y) <= slack && Math.Abs(normal.Z - 1.0) <= slack;
                 GeoPoint3 at = dimension.DimBlockPosition;
                 GeoPoint3 origin = picture.Origin;
 
-                if (!flat || at.X != origin.X || at.Y != origin.Y || at.Z != origin.Z)
+                if (!dimension.HasFlatNormal || at.X != origin.X || at.Y != origin.Y || at.Z != origin.Z)
                 {
                     placing = dimension.PicturePlacing(picture);
-                    placement = new Affine2(
-                        placing[0, 0],
-                        placing[1, 0],
-                        placing[0, 1],
-                        placing[1, 1],
-                        placing[0, 3],
-                        placing[1, 3]
-                    );
+                    placement = CadPreview.Flat(placing);
                     return true;
                 }
             }

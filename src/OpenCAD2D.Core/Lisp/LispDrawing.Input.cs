@@ -108,7 +108,7 @@ namespace OpenCAD2D.Lisp
                 placing = placing.Multiply(chain[i].BlockTransform);
             }
 
-            List<object> matrix = TransformMatrix(placing, false);
+            List<object> matrix = TransformMatrix(placing, fourByFour);
 
             var inserts = new List<object>();
 
@@ -129,12 +129,8 @@ namespace OpenCAD2D.Lisp
         }
 
         /// <summary>
-        /// What <c>nentsel</c> gives for a dimension picked: the primitive of the dimension's block under the point, as AutoCAD 2021
-        /// does (feed e1 of the L5 acceptance: a DIMLINEAR picked on its line, near its text and on an extension line gave
-        /// <c>(4 "LINE" ("DIMENSION"))</c>), <c>(ename pt matrix (dimension))</c> with the identity matrix, the block being drawn
-        /// in the world's coordinates. The primitive is the one whose box is the smallest among those that hold the point, within
-        /// the aperture, a pick on the text itself taking the text (not measured), as a block reference's pick does. A dimension
-        /// with no primitive under the point is as <c>entsel</c> gives it.
+        /// Formats a 3D placing transform as the matrix list returned by AutoLISP <c>nentselp</c> (4 by 4, translation in the
+        /// fourth column) or <c>nentsel</c> (4 by 3, axes as the first three rows and translation as the fourth).
         /// </summary>
         private static List<object> TransformMatrix(GeoTransform3 placing, bool fourByFour)
         {
@@ -173,6 +169,15 @@ namespace OpenCAD2D.Lisp
             };
         }
 
+        /// <summary>
+        /// What <c>nentsel</c> gives for a dimension picked: the primitive of the dimension's block under the point, as AutoCAD 2021
+        /// does (feed e1 of the L5 acceptance: a DIMLINEAR picked on its line, near its text and on an extension line gave
+        /// <c>(4 "LINE" ("DIMENSION"))</c>), <c>(ename pt matrix (dimension))</c> with the 4 by 3 placing matrix from
+        /// <see cref="DxfDimension.PicturePlacing"/> (identity for an ordinary plan dimension at the origin, or the group 12 /
+        /// normal placing otherwise). The primitive is the one whose placed box is the smallest among those that hold the point,
+        /// within the aperture, a pick on the text itself taking the text (not measured), as a block reference's pick does. A
+        /// dimension with no primitive under the point is as <c>entsel</c> gives it.
+        /// </summary>
         private static object NestedInDimension(
             CadCommandSession session,
             DxfDimension dimension,
@@ -208,7 +213,7 @@ namespace OpenCAD2D.Lisp
 
                 try
                 {
-                    box = CadDocument.TransformBox(candidate.GeometricExtents, placing);
+                    box = placing.Transform(candidate.GeometricExtents);
                 }
                 catch (Exception exception)
                     when (exception is ArgumentException

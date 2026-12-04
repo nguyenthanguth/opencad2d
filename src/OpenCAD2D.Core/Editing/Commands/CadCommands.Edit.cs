@@ -699,6 +699,8 @@ namespace OpenCAD2D
                 // The styles of the runs of an MTEXT in SHX fonts of their own, before the TEXTs in them.
                 CadMTextEdit.AddExplodedStyles(s.Database, styles);
 
+                var explodedDimensions = new List<DxfDimension>();
+
                 foreach (KeyValuePair<string, IReadOnlyList<DxfEntity>> pair in parts)
                 {
                     if (s.IsHandled(pair.Key))
@@ -713,23 +715,23 @@ namespace OpenCAD2D
                     {
                         s.Append(space, piece);
 
-                        if (entity is DxfBlockReference && piece is DxfDimension dimension)
+                        if (entity is DxfBlockReference && piece is DxfDimension dimension && dimension.HasFlatNormal)
                         {
-                            GeoVector3 normal = dimension.Normal;
-                            double slack = Tolerance.Default.EqualVector;
-
-                            if (
-                                Math.Abs(normal.X) <= slack
-                                && Math.Abs(normal.Y) <= slack
-                                && Math.Abs(normal.Z - 1.0) <= slack
-                            )
-                            {
-                                Redraw(dimension, s.Database);
-                            }
+                            explodedDimensions.Add(dimension);
                         }
                     }
 
                     entity.Erase();
+                }
+
+                if (explodedDimensions.Count > 0)
+                {
+                    HashSet<string> sharedPictures = CadPropertyEditor.SharedPictures(s.Database);
+
+                    foreach (DxfDimension dimension in explodedDimensions)
+                    {
+                        Redraw(dimension, s.Database, sharedPictures);
+                    }
                 }
             });
         }
