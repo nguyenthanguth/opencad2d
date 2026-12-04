@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Globalization;
 using System.Linq;
 using System.Windows.Input;
@@ -32,6 +33,7 @@ namespace OpenCAD2D.Wpf
 
         private DxfViewport _target;
         private bool _hasViewportColumns;
+        private bool _watchingSelection;
         private ICommand _newLayerVpFrozen,
             _vpFreezeAll,
             _vpThawAll,
@@ -104,8 +106,9 @@ namespace OpenCAD2D.Wpf
         public ICommand VpFreezeAllCommand =>
             _vpFreezeAll
             ?? (
-                _vpFreezeAll = new DelegateCommand(_ =>
-                    Done(CadViewportLayerEditor.SetFrozenInAllViewports(Document, ChosenNames(), true))
+                _vpFreezeAll = new DelegateCommand(
+                    _ => Done(CadViewportLayerEditor.SetFrozenInAllViewports(Document, ChosenNames(), true)),
+                    _ => HasChosen()
                 )
             );
 
@@ -114,14 +117,16 @@ namespace OpenCAD2D.Wpf
         /// layer but the rows chosen turned off, one undo step; the current layer too where it is not chosen, as AutoCAD lets the
         /// current layer be off. With layers A, B and C on and B chosen, A and C go off.
         /// </summary>
-        public ICommand IsolateCommand => _isolate ?? (_isolate = new DelegateCommand(_ => Isolate()));
+        public ICommand IsolateCommand =>
+            _isolate ?? (_isolate = new DelegateCommand(_ => Isolate(), _ => HasChosen()));
 
         /// <summary>Gets the command of "VP Thaw Layer in All Viewports", on the rows chosen.</summary>
         public ICommand VpThawAllCommand =>
             _vpThawAll
             ?? (
-                _vpThawAll = new DelegateCommand(_ =>
-                    Done(CadViewportLayerEditor.SetFrozenInAllViewports(Document, ChosenNames(), false))
+                _vpThawAll = new DelegateCommand(
+                    _ => Done(CadViewportLayerEditor.SetFrozenInAllViewports(Document, ChosenNames(), false)),
+                    _ => HasChosen()
                 )
             );
 
@@ -130,7 +135,13 @@ namespace OpenCAD2D.Wpf
         /// "All,All", the layers (those chosen or every one) and the viewports (the one the columns act on, or all).
         /// </summary>
         public ICommand RemoveOverridesCommand =>
-            _removeOverrides ?? (_removeOverrides = new DelegateCommand(p => RemoveOverrides(p as string)));
+            _removeOverrides
+            ?? (
+                _removeOverrides = new DelegateCommand(
+                    p => RemoveOverrides(p as string),
+                    p => CanRemoveOverrides(p as string)
+                )
+            );
 
         /// <summary>Gets the command of Select All: every row chosen.</summary>
         public ICommand SelectAllCommand => _selectAll ?? (_selectAll = new DelegateCommand(_ => Choose(r => true)));
@@ -218,6 +229,12 @@ namespace OpenCAD2D.Wpf
         /// <summary>Reads which viewport the VP columns act on, and the plot styles the drawing has.</summary>
         private void ReadViewport()
         {
+            if (!_watchingSelection)
+            {
+                _watchingSelection = true;
+                PropertyChanged += OnSelectionChanged;
+            }
+
             HasViewportColumns = Document.CurrentSpace != null && !Document.CurrentSpace.IsModel;
             _target = CadViewportLayerEditor.TargetViewport(Document);
             Raise(nameof(WindowWidth));
@@ -288,6 +305,33 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        private bool HasChosen() => SelectedRow != null || Rows.Any(r => r.IsChosen);
+
+        private bool CanRemoveOverrides(string which)
+        {
+            string[] parts = (which ?? string.Empty).Split(',');
+
+            if (parts.Length != 2)
+            {
+                return HasChosen();
+            }
+
+            bool selected = parts[0] == "Selected";
+            bool current = parts[1] == "Current";
+            return (!current || _target != null) && (selected ? HasChosen() : Rows.Count > 0);
+        }
+
+        internal void RaiseViewportCommands() =>
+            DelegateCommand.RaiseCanExecuteChanged(_vpFreezeAll, _vpThawAll, _isolate, _removeOverrides);
+
+        private void OnSelectionChanged(object sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(SelectedRow))
+            {
+                RaiseViewportCommands();
+            }
+        }
+
         /// <summary>Shows Select Color for a row's VP Color and overrides the layer's colour in the viewport with the one chosen, one undo step.</summary>
         internal void ChooseVpColor(LayerRowViewModel row)
         {
@@ -295,7 +339,8 @@ namespace OpenCAD2D.Wpf
 
             if (_target != null && PickColor != null && PickColor(dialog) && !dialog.Color.Equals(row.VpColor))
             {
-                Done(CadViewportLayerEditor.SetColor(Document, _target.Handle, row.Name, dialog.Color));
+                string viewport = _target.Handle;
+                Each(row, name => CadViewportLayerEditor.SetColor(Document, viewport, name, dialog.Color));
             }
         }
 
@@ -311,7 +356,8 @@ namespace OpenCAD2D.Wpf
                 && !string.Equals(dialog.Linetype, row.VpLinetype, StringComparison.OrdinalIgnoreCase)
             )
             {
-                Done(CadViewportLayerEditor.SetLinetype(Document, _target.Handle, row.Name, dialog.Linetype));
+                string viewport = _target.Handle;
+                Each(row, name => CadViewportLayerEditor.SetLinetype(Document, viewport, name, dialog.Linetype));
             }
         }
     }
@@ -330,7 +376,13 @@ namespace OpenCAD2D.Wpf
         public bool IsChosen
         {
             get => _chosen;
-            set => Set(ref _chosen, value);
+            set
+            {
+                if (Set(ref _chosen, value))
+                {
+                    _owner.RaiseViewportCommands();
+                }
+            }
         }
 
         /// <summary>Gets or sets whether the layer is frozen in the viewport the VP columns act on (VP Freeze).</summary>
@@ -343,11 +395,11 @@ namespace OpenCAD2D.Wpf
                 Change(
                     target != null
                         && value != _vpFrozen
-                        && _owner.Done(
+                        && _owner.Each(this, name =>
                             CadViewportLayerEditor.SetFrozen(
                                 _owner.Document,
                                 new[] { target.Handle },
-                                new[] { Name },
+                                new[] { name },
                                 value
                             )
                         ),
@@ -363,7 +415,9 @@ namespace OpenCAD2D.Wpf
             set =>
                 Change(
                     value != _newVpFrozen
-                        && _owner.Done(CadViewportLayerEditor.SetFrozenInNewViewports(_owner.Document, Name, value)),
+                        && _owner.Each(this, name =>
+                            CadViewportLayerEditor.SetFrozenInNewViewports(_owner.Document, name, value)
+                        ),
                     nameof(IsNewVpFrozen)
                 );
         }
@@ -409,10 +463,11 @@ namespace OpenCAD2D.Wpf
                     return;
                 }
 
+                string viewport = target.Handle;
                 Change(
                     weight != (_look?.LineWeight ?? _weight)
-                        && _owner.Done(
-                            CadViewportLayerEditor.SetLineWeight(_owner.Document, target.Handle, Name, weight)
+                        && _owner.Each(this, name =>
+                            CadViewportLayerEditor.SetLineWeight(_owner.Document, viewport, name, weight)
                         ),
                     nameof(VpWeight)
                 );
@@ -452,10 +507,11 @@ namespace OpenCAD2D.Wpf
                 }
 
                 var alpha = new DxfTransparency((byte)Math.Floor(255.0 * (100 - percent) / 100.0));
+                string viewport = target.Handle;
                 Change(
                     percent.ToString(CultureInfo.InvariantCulture) != VpTransparency
-                        && _owner.Done(
-                            CadViewportLayerEditor.SetTransparency(_owner.Document, target.Handle, Name, alpha)
+                        && _owner.Each(this, name =>
+                            CadViewportLayerEditor.SetTransparency(_owner.Document, viewport, name, alpha)
                         ),
                     nameof(VpTransparency)
                 );
@@ -496,8 +552,8 @@ namespace OpenCAD2D.Wpf
                     target != null
                         && _owner.HasNamedPlotStyles
                         && !string.Equals(wanted, VpPlotStyle, StringComparison.Ordinal)
-                        && _owner.Done(
-                            CadViewportLayerEditor.SetPlotStyle(_owner.Document, target.Handle, Name, wanted)
+                        && _owner.Each(this, name =>
+                            CadViewportLayerEditor.SetPlotStyle(_owner.Document, target.Handle, name, wanted)
                         ),
                     nameof(VpPlotStyle)
                 );

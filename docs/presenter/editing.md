@@ -5521,13 +5521,17 @@ AutoCAD 2021's `LayerFilter.Filter` passed in its probe (`NAME=="A*"`, `COLOR=="
 ### Layers in the viewports of a layout
 
 While a layout is current the Layer manager shows AutoCAD 2021's VP columns: VP Freeze, New VP Freeze, VP Color, VP
-Linetype, VP Lineweight, VP Transparency and VP Plot Style. They act on the viewport worked through, else on the one
-viewport selected on the paper, and are grey with neither; on the Model tab they are hidden. A value that differs from the
+Linetype, VP Lineweight, VP Transparency and VP Plot Style. VP Freeze and the five override columns act on the viewport
+worked through, else on the one viewport selected on the paper, and are grey with neither; New VP Freeze needs no viewport
+and stays enabled on a layout with neither; on the Model tab the VP columns are hidden. With several rows chosen, changing
+any of the seven VP columns changes every chosen layer as one undo step. A value that differs from the
 layer's own in that viewport alone is marked blue. VP Plot Style reads `Color_7` and is grey in a drawing plotted by colour
 (a CTB table), as AutoCAD's. Its right-click menu has "VP Freeze Layer in All Viewports", "VP Thaw Layer in All Viewports",
 "New Layer VP Frozen in All Viewports" and "Remove Viewport Overrides for", on the layers chosen or all, in the current
 viewport or all; and "Isolate Selected Layers", which turns off every layer but those chosen, the current one too where it
-is not chosen, one undo step, as AutoCAD's help describes the item. [`CadViewportLayerEditor`](xref:OpenCAD2D.CadViewportLayerEditor) makes these edits, each
+is not chosen, one undo step, as AutoCAD's help describes the item. The items that act on the chosen layers are disabled
+when nothing is chosen, and "Current Viewport Only" under "Remove Viewport Overrides for" is disabled when no viewport is
+current or selected. [`CadViewportLayerEditor`](xref:OpenCAD2D.CadViewportLayerEditor) makes these edits, each
 one undo step:
 
 | Call | Does |
