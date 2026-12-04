@@ -86,9 +86,9 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = Circle(10, 10, 5, out string circle);
             string start = document.Database.ToText();
             CadCommandSession session = Start(document, "ARRAYRECT", new[] { circle }, Enter);
-            Assert.Contains("Type = Rectangular  Associative = No", session.History);
+            Assert.Contains("Type = Rectangular  Associative = Yes", session.History);
             Run(session, "AS");
-            Assert.Equal("Create associative array [Yes/No] <No>:", session.PromptText);
+            Assert.Equal("Create associative array [Yes/No] <Yes>:", session.PromptText);
             Run(session, "Y", "COU", "3", "4", "S", "20", "30", "X");
 
             // The circle is taken into the array: model space holds the INSERT alone, at the base point (the box's middle).

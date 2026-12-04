@@ -10,9 +10,10 @@ namespace OpenCAD2D
     /// <summary>
     /// ARRAYPATH and the PAth type of ARRAY as AutoCAD 2021 asks them on the command line (probed through its console): the
     /// objects, the path curve (a line, arc, circle, ellipse, polyline or spline) and then the options of the array until
-    /// eXit or Enter makes it, each item as a separate object, one undo step. Items follow the path from the end nearest the
-    /// pick, a step of the Measure distance or an equal share (Divide) from one another, turned by how the path turns unless
-    /// Align items is No. A path of 100 measured by 30 from its start gives items at 0, 30, 60 and 90.
+    /// eXit or Enter makes it, one associative array when ARRAYASSOCIATIVITY is 1 (the default) or separate objects when 0,
+    /// one undo step. Items follow the path from the end nearest the pick, a step of the Measure distance or an equal share
+    /// (Divide) from one another, turned by how the path turns unless Align items is No. A path of 100 measured by 30 from
+    /// its start gives items at 0, 30, 60 and 90.
     /// </summary>
     internal static partial class CadCommands
     {
@@ -55,7 +56,7 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> PathArray(CadCommandContext c)
         {
-            c.Write("Type = Path  Associative = No");
+            var associative = new Ref<bool> { Value = StartAssociative(c, "Path") };
             DxfCurve curve;
             double total;
             GeoPoint2? pickedAt;
@@ -112,7 +113,6 @@ namespace OpenCAD2D
             array.Spacing = wide;
             array.Items = array.MaxItems(wide);
             array.RowSpacing = high;
-            var associative = new Ref<bool>();
             bool maintainZ = true;
             var count = new Ref<int?>();
             var distance = new Ref<double?>();

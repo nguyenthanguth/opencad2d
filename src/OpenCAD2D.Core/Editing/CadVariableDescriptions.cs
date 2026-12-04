@@ -345,7 +345,7 @@ namespace OpenCAD2D
                 "Whether copying objects also copies their constraints and the parameters they use, 0 to 3.",
             ["PARAMETERSSTATUS"] = "1 while the Parameters Manager is open, 0 when it is closed. Read only.",
             ["ARRAYASSOCIATIVITY"] =
-                "1 makes a new array one object that can be edited as a whole, 0 breaks it into single objects. OpenCAD2D keeps the value but does not act on it.",
+                "1 makes a new array one object that can be edited as a whole, 0 breaks it into single objects.",
             ["BINDTYPE"] =
                 "How a reference is bound in: 0 gives its layers and blocks names of their own ($0$ in front), 1 merges them with the drawing's.",
 

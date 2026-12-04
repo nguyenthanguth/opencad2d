@@ -8,13 +8,17 @@ using GeometryHelper.Geometry;
 namespace OpenCAD2D
 {
     /// <summary>
-    /// ARRAY, ARRAYRECT, ARRAYPOLAR and -ARRAY as AutoCAD 2021 asks them on the command line, each making its copies as
-    /// separate objects, or, where ASsociative is answered Yes, one associative array (<see cref="CadArrays"/>; the path type,
-    /// ARRAYPATH, is in <c>CadCommands.PathArray.cs</c> and ARRAYEDIT in <c>CadCommands.ArrayEdit.cs</c>). -ARRAY makes separate
-    /// objects only. The array is made when the options end (eXit or Enter), one undo step; Esc makes none.
+    /// ARRAY, ARRAYRECT, ARRAYPOLAR and -ARRAY as AutoCAD 2021 asks them on the command line, each starting associative or
+    /// non-associative from ARRAYASSOCIATIVITY (1 by default, making one associative array via <see cref="CadArrays"/>, or 0
+    /// for separate objects, toggled by ASsociative which also updates ARRAYASSOCIATIVITY; the path type, ARRAYPATH, is in
+    /// <c>CadCommands.PathArray.cs</c> and ARRAYEDIT in <c>CadCommands.ArrayEdit.cs</c>). -ARRAY makes separate objects only.
+    /// The array is made when the options end (eXit or Enter), one undo step; Esc makes none.
     /// </summary>
     internal static partial class CadCommands
     {
+        // The session key shared by ARRAYASSOCIATIVITY and the ASsociative option of ARRAYRECT, ARRAYPOLAR and ARRAYPATH.
+        private const string ArrayAssociativityKey = "arrayassociativity";
+
         // The most rows, columns, items or levels an array takes, as AutoCAD 2021 refuses more.
         private const double MostItems = 32767.0;
 
@@ -120,7 +124,7 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> RectangularArray(CadCommandContext c)
         {
-            c.Write("Type = Rectangular  Associative = No");
+            var associative = new Ref<bool> { Value = StartAssociative(c, "Rectangular") };
             GeoAabb3 box = Extents(c, c.Selected);
             int columns = 4;
             int rows = 3;
@@ -132,7 +136,6 @@ namespace OpenCAD2D
                 box.IsEmpty || !(box.Max.Y - box.Min.Y > c.Session.Tolerance.EqualPoint)
                     ? 1.0
                     : 1.5 * (box.Max.Y - box.Min.Y);
-            var associative = new Ref<bool>();
             GeoPoint2? baseAt = null;
             double elevation = 0.0;
             var count = new Ref<int?>();
@@ -386,7 +389,7 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> PolarArray(CadCommandContext c)
         {
-            c.Write("Type = Polar  Associative = No");
+            var associative = new Ref<bool> { Value = StartAssociative(c, "Polar") };
             GeoAabb3 box = Extents(c, c.Selected);
             var basePoint = box.IsEmpty
                 ? GeoPoint2.Origin
@@ -440,7 +443,6 @@ namespace OpenCAD2D
             int levels = 1;
             double deep = 1.0;
             bool turn = true;
-            var associative = new Ref<bool>();
             double elevation = 0.0;
             var count = new Ref<int?>();
             var distance = new Ref<double?>();
@@ -1022,9 +1024,21 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Reads ARRAYASSOCIATIVITY (1 by default; 0 for separate objects; always No in a drawing older than R2010) and writes
+        /// the header line AutoCAD 2021 prints after object selection.
+        /// </summary>
+        private static bool StartAssociative(CadCommandContext c, string typeName)
+        {
+            bool associative = Kept(c.Session, ArrayAssociativityKey, 1.0) != 0.0 && CadArrays.CanTie(c.Database);
+            c.Write("Type = " + typeName + "  Associative = " + (associative ? "Yes" : "No"));
+            return associative;
+        }
+
+        /// <summary>
         /// The ASsociative option: whether the array is made as one associative array (Yes), its objects kept in an anonymous
-        /// block with the parameters in the drawing's network, or as separate objects (No, the first answer). A drawing older
-        /// than R2010 holds no associations: Yes is answered by saying so, and the items are made as separate objects.
+        /// block with the parameters in the drawing's network, or as separate objects (No), starting from ARRAYASSOCIATIVITY
+        /// and updating ARRAYASSOCIATIVITY immediately when answered, as AutoCAD 2021 does. A drawing older than R2010 holds
+        /// no associations: Yes is answered by saying so, and the items are made as separate objects.
         /// </summary>
         private static IEnumerable<CadPrompt> Associative(CadCommandContext c, Ref<bool> associative)
         {
@@ -1039,13 +1053,17 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            associative.Value = c.Input.Is("Yes");
+            bool chosen = c.Input.Is("Yes");
 
-            if (associative.Value && !CadArrays.CanTie(c.Database))
+            if (chosen && !CadArrays.CanTie(c.Database))
             {
                 associative.Value = false;
                 c.Write("Associative arrays need a drawing of R2010 or later: the items are made as separate objects.");
+                yield break;
             }
+
+            associative.Value = chosen;
+            c.Remember(ArrayAssociativityKey, chosen ? 1.0 : 0.0);
         }
 
         /// <summary>Says that an elevation or a number of levels asked is of 3D, where a value other than the plain one (nought, or one level) was given.</summary>
