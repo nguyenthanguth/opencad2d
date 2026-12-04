@@ -3430,7 +3430,7 @@ does); Items, Angle between, Fill angle, ROTate items, Method (`Enter path metho
 items and Z direction ask as the grip prompts of ARRAYPOLAR and ARRAYPATH do. 3 columns 20 apart edited to 5 columns 40
 apart have their columns at 0, 40, 80, 120 and 160; 6 items of a polar array edited to 8 filling 120 degrees are
 17.142857 apart. Base point (`Specify base point or [Key point] :`) re-anchors the array on the point (or with
-`Key point`, the nearest constraint point on the picked item, refusing picks on another object with
+`Key point`, the nearest constraint point on the source objects, refusing picks on another object with
 `A key point on the source object of the array must be specified.` and picks on nothing with
 `No valid constraint point found.`) and leaves the items where they are (a rectangular array's INSERT moves to the point
 and the circle in `*U1` to (-40, -40) for the point (50, 50); a polar array's radius and start angle become the point's;

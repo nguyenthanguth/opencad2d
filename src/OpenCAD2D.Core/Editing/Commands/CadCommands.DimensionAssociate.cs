@@ -124,7 +124,8 @@ namespace OpenCAD2D
                                     {
                                         // AutoCAD 2021 (probe_review2.out): rotated DIMLINEARs tie a circle to the
                                         // horizontal quadrants (0, pi) only at rotation 0, and to the vertical quadrants
-                                        // (pi/2, 3*pi/2) for every other rotation (15, 30, 45, 60, 90, 120, 150, 180, -15..-60 deg).
+                                        // (pi/2, 3*pi/2) for every other rotation (measured at 15, 30, 45, 60, 120, 150,
+                                        // 165, 180 and -15..-60 degrees).
                                         double rot = rotated.Rotation % (2.0 * Math.PI);
 
                                         if (rot < 0.0)
@@ -133,8 +134,8 @@ namespace OpenCAD2D
                                         }
 
                                         bool horizontal =
-                                            rot <= Tolerance.Default.EqualAngleRad
-                                            || (2.0 * Math.PI - rot) <= Tolerance.Default.EqualAngleRad;
+                                            rot <= c.Session.Tolerance.EqualAngleRad
+                                            || (2.0 * Math.PI - rot) <= c.Session.Tolerance.EqualAngleRad;
                                         double angle = horizontal ? 0.0 : Math.PI / 2.0;
                                         CircleDiameter(
                                             circle,
