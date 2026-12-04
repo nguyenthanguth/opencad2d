@@ -326,6 +326,80 @@ namespace OpenCAD2D.UnitTest
             AssertBox(new DisplayBox(1000, 500, 1030, 520), table, 3);
             CadBoundsTable byHandle = CadSpatial.Bounds(document, new[] { hatch.Handle, insert.Handle });
             Assert.Equal(new[] { hatch.Handle, insert.Handle }, byHandle.Handles);
+            AssertBox(new DisplayBox(200, 100, 230, 120), byHandle, 0);
+            AssertBox(new DisplayBox(1000, 500, 1030, 520), byHandle, 1);
+        }
+
+        [Fact]
+        public void AHatchThatDrawsNothing_KeepsItsRowAndItsPlace_WhenAnEditPatchesTheListAfterTheFirstBuild()
+        {
+            CadDocument document = _drawings.Blank();
+            DxfLine first = Put(document, Line(0, 0, 100, 40));
+            DxfHatch hatch = Put(document, HatchThatDrawsNothing(200, 100));
+            DxfLine last = Put(document, Line(500, 0, 600, 40));
+            CadBoundsTable built = CadSpatial.Bounds(document, document.ModelSpace);
+            Assert.Equal(new[] { first.Handle, hatch.Handle, last.Handle }, built.Handles);
+
+            Run(Session(document), "MOVE", new[] { first.Handle }, Enter, P(0, 0), P(0, 300));
+            CadBoundsTable afterTheLine = CadSpatial.Bounds(document, document.ModelSpace);
+
+            Assert.Equal(built.Handles, afterTheLine.Handles);
+            AssertBox(new DisplayBox(0, 300, 100, 340), afterTheLine, 0);
+            AssertBox(new DisplayBox(200, 100, 230, 120), afterTheLine, 1);
+            AssertBox(new DisplayBox(500, 0, 600, 40), afterTheLine, 2);
+
+            Run(Session(document), "MOVE", new[] { hatch.Handle }, Enter, P(0, 0), P(100, 50));
+            CadBoundsTable afterTheHatch = CadSpatial.Bounds(document, document.ModelSpace);
+
+            Assert.Equal(built.Handles, afterTheHatch.Handles);
+            AssertBox(new DisplayBox(0, 300, 100, 340), afterTheHatch, 0);
+            AssertBox(new DisplayBox(300, 150, 330, 170), afterTheHatch, 1);
+            AssertBox(new DisplayBox(500, 0, 600, 40), afterTheHatch, 2);
+        }
+
+        [Fact]
+        public void ABlockOfDrawnItemsAndAHatchThatDrawsNothing_HasTheUnionOfBothInItsReferencesBox()
+        {
+            CadDocument document = _drawings.Blank();
+            var block = new DxfBlockTableRecord { Name = "LINE_AND_HIDDEN_HATCH" };
+            document.Database.BlockTable.Add(block);
+            block.AppendEntity(Line(50, 0, 60, 40));
+            block.AppendEntity(HatchThatDrawsNothing(0, 0));
+            DxfBlockReference insert = Put(document, new DxfBlockReference(new GeoPoint3(1000, 500, 0), block));
+
+            CadBoundsTable table = CadSpatial.Bounds(document, document.ModelSpace);
+
+            Assert.Equal(new[] { insert.Handle }, table.Handles);
+            AssertBox(new DisplayBox(1000, 500, 1060, 540), table, 0);
+        }
+
+        [Theory]
+        [InlineData("OFF")]
+        [InlineData("F")]
+        public void AHatchThatDrawsNothingOnALayerSwitchedOffOrFrozen_HasNoRow_AndItsRowIsBackWhenTheLayerIsOn(
+            string switchedBy
+        )
+        {
+            CadDocument document = _drawings.Blank();
+            DxfLine line = Put(document, Line(0, 0, 100, 40));
+            DxfHatch hatch = HatchThatDrawsNothing(200, 100);
+            hatch.Layer = "GONE";
+            Put(document, hatch);
+            Assert.Equal(new[] { line.Handle, hatch.Handle }, CadSpatial.Bounds(document, document.ModelSpace).Handles);
+
+            Run(Session(document), "-LAYER", "N", "GONE", Enter);
+            Run(Session(document), "-LAYER", switchedBy, "GONE", Enter, Enter);
+            CadBoundsTable gone = CadSpatial.Bounds(document, document.ModelSpace);
+            CadBoundsTable byHandle = CadSpatial.Bounds(document, new[] { hatch.Handle, line.Handle });
+
+            Assert.Equal(new[] { line.Handle }, gone.Handles);
+            Assert.Equal(new[] { line.Handle }, byHandle.Handles);
+
+            Run(Session(document), "-LAYER", switchedBy == "OFF" ? "ON" : "T", "GONE", Enter, Enter);
+            CadBoundsTable back = CadSpatial.Bounds(document, document.ModelSpace);
+
+            Assert.Equal(new[] { line.Handle, hatch.Handle }, back.Handles);
+            AssertBox(new DisplayBox(200, 100, 230, 120), back, 1);
         }
 
         [Fact]

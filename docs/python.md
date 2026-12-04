@@ -650,7 +650,8 @@ table.boxes[2].tolist()                              # [40.0, 40.0, 60.0, 60.0]
 
 `entity.bounds` is a `Box` of the box an object takes: the letters of an SHX or TrueType word and the frame they stand in, the lines,
 arrows and words of a dimension, the contents of a block, the columns of an MTEXT, the width of a wide polyline, the lines of a
-hatch. It is `None` for an object the drawing draws nothing of (one that is not visible) and a `ValueError` for one added and not
+hatch. It is `None` for an object the drawing draws nothing of (one on a layer that is off or frozen), but not for a hatch that draws no line (its pattern puts none inside its loops): that gives
+the box of its loops, 30 by 20 for a 30 by 20 loop. It is a `ValueError` for one added and not
 yet committed: the box is of the drawing as committed. `drawing.bounds(layout=None)` is the same for every object of model space or
 of a layout, as a `BoundsTable`: `handles`, and `boxes`, a NumPy array of one row of (min_x, min_y, max_x, max_y) for each, in the
 order the space draws them. A TrueType word is measured by the letters of its font, not by the display's guess of 0.6 of the height

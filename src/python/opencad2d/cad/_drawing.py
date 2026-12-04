@@ -713,7 +713,8 @@ class Entity(Generic[E]):
     def bounds(self) -> Box | None:
         """The box the object takes as the drawing draws it, as a ``Box`` of (min_x, min_y, max_x, max_y): the letters of an SHX
         or TrueType word and not its insertion point, the picture of a dimension, a block however deep and scaled, the width
-        of a wide polyline. ``None`` where the drawing draws nothing of it (an object on a layer that is off or frozen). It is
+        of a wide polyline. ``None`` where the drawing draws nothing of it (an object on a layer that is off or frozen); a hatch that draws no line
+        (its pattern puts none inside its loops) has the box of its loops. It is
         the drawing as committed: a change queued and not committed is not in it, and an object just added (``~1``) is a
         ``ValueError`` until ``commit()``.
 

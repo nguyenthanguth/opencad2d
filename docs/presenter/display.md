@@ -788,7 +788,9 @@ CadSpatial.Bounds(document, new[] { "2F", "30" }); // by handle, each in the spa
 The box of an entity is the union of the boxes of its display items, the same that `DisplayList2.Bounds` unites for the whole
 space: the letters of an SHX word and the frame they stand in, the picture of a dimension, a block however deep and however it is
 scaled and turned, the columns of an MTEXT, the width of a wide polyline, the lines of a hatch. An entity that draws nothing (a
-layer off, no words) has no row. One box is not the list's: a TEXT in a TrueType font is drawn with a width the display only guesses
+layer off, no words) has no row; a hatch that draws no line (its pattern puts none inside its loops) keeps the row of its
+loops' box, as it keeps its place in ZOOM Extents: a 30 by 20 loop hatched with lines 698.5 mm apart has the box 30 by 20. One box is not the
+list's: a TEXT in a TrueType font is drawn with a width the display only guesses
 (0.6 of the height a letter), and its box is measured by the letters of the font file instead, as an MTEXT run is: "iiiiiiiiii"
 10 high in Arial is 31 wide and "WWWWWWWWWW" 132, where the guess is 60 for both. The guess is dropped for a TEXT of Korean,
 Chinese or Japanese letters (Hangul, Han, kana and full-width forms, the Han past the first plane included), a full em wide, an

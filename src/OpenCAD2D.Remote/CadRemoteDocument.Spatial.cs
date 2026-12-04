@@ -11,7 +11,9 @@ namespace OpenCAD2D.Remote
         /// <summary>
         /// Gets the box every entity of a space takes as the app draws it: the letters of an SHX or TrueType word and not its
         /// insertion point, the picture of a dimension, a block however deep and scaled, the columns of an MTEXT. An entity that draws
-        /// nothing has no row. A line from (0, 0) to (100, 40) has the box from (0, 0) to (100, 40).
+        /// nothing (on a layer that is off or frozen, with no words) has no row, but a hatch that draws no line keeps the row of its
+        /// loops' box: a 30 by 20 hatch whose pattern puts no line inside it has the box of its loops, 30 by 20. A line from
+        /// (0, 0) to (100, 40) has the box from (0, 0) to (100, 40).
         /// </summary>
         /// <param name="layout">The name of a layout, or null or empty for model space.</param>
         /// <returns>The boxes, in the order the space is drawn.</returns>
@@ -68,7 +70,8 @@ namespace OpenCAD2D.Remote
 
         /// <summary>
         /// Gets the boxes of the entities of some handles as the app draws them, in the order given, each in the space that holds it.
-        /// A handle the drawing has no entity of, or one that draws nothing, has no row.
+        /// A handle the drawing has no entity of, or one that draws nothing (on a layer that is off or frozen), has no row; a hatch that
+        /// draws no line has the row of its loops' box.
         /// </summary>
         /// <param name="handles">The handles.</param>
         /// <returns>The boxes.</returns>

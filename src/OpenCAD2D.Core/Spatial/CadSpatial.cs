@@ -63,7 +63,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Gets the boxes of the entities of some handles, in the order given, each in the space that holds it (model space or
-        /// a layout). A handle the drawing has no entity of, or one that draws nothing, has no row.
+        /// a layout). A handle the drawing has no entity of, or one that draws nothing (on a layer that is off or frozen), has no row; a hatch that
+        /// draws no line has the row of its loops' box.
         /// </summary>
         /// <param name="document">The drawing.</param>
         /// <param name="handles">The handles.</param>
@@ -105,7 +106,7 @@ namespace OpenCAD2D
             return new CadBoundsTable(found.ToArray(), boxes.ToArray());
         }
 
-        /// <summary>Whether the entity of a slot has a box: one that draws nothing has the empty box, and no row.</summary>
+        /// <summary>Whether the entity of a slot has a box: one that draws nothing and keeps no extents has the empty box, and no row.</summary>
         private static bool HasBox(CadSpatialIndex index, int slot)
         {
             double[] box = index.HandleBox;

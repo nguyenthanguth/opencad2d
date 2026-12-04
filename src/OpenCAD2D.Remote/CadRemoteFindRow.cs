@@ -22,7 +22,7 @@ namespace OpenCAD2D.Remote
         /// <summary>Gets the entity as <see cref="CadRemoteDocument.GetObjectsByHandle"/> reads it, a copy; null where the request did not ask for the objects.</summary>
         public DxfEntity Object { get; }
 
-        /// <summary>Gets the box the entity takes as the app draws it, <c>minX, minY, maxX, maxY</c>; null where the request did not ask for boxes or the entity draws nothing.</summary>
+        /// <summary>Gets the box the entity takes as the app draws it, <c>minX, minY, maxX, maxY</c>; null where the request did not ask for boxes or the entity draws nothing and keeps no extents (on a layer that is off or frozen); a hatch that draws no line has the box of its loops.</summary>
         public double[] Box { get; }
     }
 }
