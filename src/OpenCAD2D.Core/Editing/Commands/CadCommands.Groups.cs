@@ -122,13 +122,17 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("All"))
                 {
-                    List<string> unlocked = c
-                        .Session.SelectableWorkingSpaceHandles()
-                        .FindAll(handle =>
-                            c.Document.FindEntity(handle) is DxfEntity entity
-                            && !CadLayerEditor.IsLocked(c.Database, entity.Layer)
-                        );
-                    List<string> allGroups = GroupsHolding(c, unlocked);
+                    IReadOnlyList<string> unlocked = c.Unlocked(
+                        c.Session.SelectableWorkingSpaceHandles(),
+                        out int locked
+                    );
+
+                    for (int i = 0; i < locked; i++)
+                    {
+                        c.Write("The object is on a locked layer.");
+                    }
+
+                    List<string> allGroups = GroupsHolding(c, unlocked, selectableOnly: true);
 
                     if (allGroups.Count == 0)
                     {
@@ -774,13 +778,22 @@ namespace OpenCAD2D
         }
 
         /// <summary>The names of the groups that hold any of some entities, in the order of the group dictionary.</summary>
-        private static List<string> GroupsHolding(CadCommandContext c, IReadOnlyList<string> handles)
+        private static List<string> GroupsHolding(
+            CadCommandContext c,
+            IReadOnlyList<string> handles,
+            bool selectableOnly = false
+        )
         {
             var wanted = new HashSet<string>(handles, StringComparer.OrdinalIgnoreCase);
             var names = new List<string>();
 
             foreach (DxfGroup group in c.Document.Groups())
             {
+                if (selectableOnly && !group.Selectable)
+                {
+                    continue;
+                }
+
                 foreach (DxfEntity member in group.GetAllEntityIds())
                 {
                     if (member.Handle != null && wanted.Contains(member.Handle))

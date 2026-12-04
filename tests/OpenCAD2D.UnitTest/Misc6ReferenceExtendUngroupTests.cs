@@ -254,7 +254,8 @@ namespace OpenCAD2D.UnitTest
 
             // Far boundary does not intersect the end arc's circle (centre (10, 0), radius 10).
             CadCommandSession miss = Start(document, "EXTEND", "MO", "S", new[] { far }, Enter, P(19, 3), Enter);
-            Assert.Contains("Object does not intersect an edge.", miss.History);
+            Assert.Contains("Path does not intersect with the bounding edge.", miss.History);
+            Assert.DoesNotContain("Object does not intersect an edge.", miss.History);
             Assert.DoesNotContain(miss.History, line => line.Contains("straighten"));
 
             // Boundary at y = -5 meets the circle at (10 + 5*sqrt(3), -5) and (10 - 5*sqrt(3), -5).
@@ -289,12 +290,19 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Theory]
-        [InlineData(DxfPoly2dType.QuadSplinePoly)]
-        [InlineData(DxfPoly2dType.CubicSplinePoly)]
-        public void Extend_OfSplineFitOldStylePolyline_ExtendsControlFrameAndRefitsSpline(DxfPoly2dType splineType)
+        [InlineData(DxfPoly2dType.QuadSplinePoly, 5, DxfPoly2dType.QuadSplinePoly)]
+        [InlineData(DxfPoly2dType.CubicSplinePoly, 6, DxfPoly2dType.CubicSplinePoly)]
+        [InlineData(DxfPoly2dType.QuadSplinePoly, 6, DxfPoly2dType.CubicSplinePoly)]
+        [InlineData(DxfPoly2dType.CubicSplinePoly, 5, DxfPoly2dType.QuadSplinePoly)]
+        public void Extend_OfSplineFitOldStylePolyline_ExtendsControlFrameAndRefitsBySplinetype(
+            DxfPoly2dType initialType,
+            int splinetype,
+            DxfPoly2dType expectedType
+        )
         {
             CadDocument document = Blank();
-            string poly = AddOldPolyline(document, splineType, (0, 0), (10, 10), (20, 10), (30, 0));
+            string poly = AddOldPolyline(document, initialType, (0, 0), (10, 10), (20, 10), (30, 0));
+            document.Database.Splinetype = splinetype;
             string right = AddLine(document, 40, -50, 40, 50);
             string left = AddLine(document, -10, -50, -10, 50);
 
@@ -313,7 +321,7 @@ namespace OpenCAD2D.UnitTest
             Assert.DoesNotContain(session.History, line => line.Contains("straighten"));
 
             DxfPolyline2d extended = Entity<DxfPolyline2d>(document, poly);
-            Assert.Equal(splineType, extended.PolyType);
+            Assert.Equal(expectedType, extended.PolyType);
             Near(new GeoPoint3(-10, -10, 0), extended.StartPoint, 1E-4);
             Near(new GeoPoint3(40, -10, 0), extended.EndPoint, 1E-4);
 
@@ -322,13 +330,68 @@ namespace OpenCAD2D.UnitTest
             Near(new GeoPoint3(-10, -10, 0), frame[0].Position, 1E-4);
             Near(new GeoPoint3(40, -10, 0), frame[frame.Count - 1].Position, 1E-4);
 
-            // Undo restores the original 4-vertex control frame.
+            // Undo restores the original 4-vertex control frame and original spline type.
             Assert.True(document.Undo());
             DxfPolyline2d undone = Entity<DxfPolyline2d>(document, poly);
-            Assert.Equal(splineType, undone.PolyType);
+            Assert.Equal(initialType, undone.PolyType);
             Assert.Equal(4, undone.Count(v => v.VertexType == DxfVertex2dType.SplineControlVertex));
             Near(new GeoPoint3(0, 0, 0), undone.StartPoint, 1E-4);
             Near(new GeoPoint3(30, 0, 0), undone.EndPoint, 1E-4);
+        }
+
+        [Fact]
+        public void Extend_WhenRunOnMissesEdge_WritesAutoCadMissMessagePerEntityType()
+        {
+            CadDocument document = Blank();
+            string edge = AddLine(document, 50, -20, 50, 20);
+            AddLine(document, 0, 50, 10, 50);
+
+            var arc = new DxfArc(new GeoPoint3(0, 70, 0), 10.0, 0.0, Math.PI / 2.0);
+            document.Database.ModelSpace.AppendEntity(arc);
+
+            var lwStraight = new DxfPolyline();
+            lwStraight.AddVertexAt(0, new GeoPoint2(0, 90), 0.0, 0.0, 0.0);
+            lwStraight.AddVertexAt(1, new GeoPoint2(20, 90), 0.0, 0.0, 0.0);
+            document.Database.ModelSpace.AppendEntity(lwStraight);
+
+            AddOldPolyline(document, DxfPoly2dType.SimplePoly, (0, 110), (20, 110));
+            AddOldPolyline(document, DxfPoly2dType.CubicSplinePoly, (0, 130), (10, 140), (20, 140), (30, 130));
+
+            var poly3d = new DxfPolyline3d(
+                DxfPoly3dType.SimplePoly,
+                new[] { new GeoPoint3(0, 160, 0), new GeoPoint3(20, 160, 0) },
+                false
+            );
+            document.Database.ModelSpace.AppendEntity(poly3d);
+
+            var ellipse = new DxfEllipse(
+                new GeoPoint3(0, 190, 0),
+                GeoVector3.ZAxis,
+                new GeoVector3(10, 0, 0),
+                0.5,
+                0.0,
+                Math.PI / 2.0
+            );
+            document.Database.ModelSpace.AppendEntity(ellipse);
+            document.Regen();
+
+            // Standard mode: LINE, ARC, LWPOLYLINE, 2D POLYLINE (simple and spline-fit) and 3D POLYLINE all write
+            // AutoCAD 2021's "Path does not intersect with the bounding edge.".
+            foreach (GeoPoint2 pick in new[] { P(9, 50), P(10, 70), P(19, 90), P(19, 110), P(29, 131), P(19, 160) })
+            {
+                CadCommandSession session = Start(document, "EXTEND", "MO", "S", new[] { edge }, Enter, pick, Enter);
+                Assert.Contains("Path does not intersect with the bounding edge.", session.History);
+                Assert.DoesNotContain("Object does not intersect an edge.", session.History);
+            }
+
+            // Quick mode on LINE also writes "Path does not intersect with the bounding edge.".
+            CadCommandSession quickLine = Start(document, "EXTEND", "MO", "Q", P(9, 50), Enter);
+            Assert.Contains("Path does not intersect with the bounding edge.", quickLine.History);
+
+            // Elliptical arc writes "Object does not intersect an edge.", matching AutoCAD 2021.
+            CadCommandSession ellMiss = Start(document, "EXTEND", "MO", "S", new[] { edge }, Enter, P(10, 190), Enter);
+            Assert.Contains("Object does not intersect an edge.", ellMiss.History);
+            Assert.DoesNotContain("Path does not intersect with the bounding edge.", ellMiss.History);
         }
 
         [Fact]
@@ -390,34 +453,46 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void UngroupAll_SkipsEmptyLockedAndOtherSpaceGroups()
+        public void UngroupAll_SkipsEmptyLockedAndOtherSpaceGroups_AndReportsLockedObjects()
         {
             CadDocument document = Blank();
             string keep = AddLine(document, 0, 0, 10, 0);
             string erased = AddLine(document, 0, 10, 10, 10);
-            string locked = AddLine(document, 0, 20, 10, 20);
+            string lockedInMixed = AddLine(document, 0, 15, 10, 15);
+            string lockedOnly = AddLine(document, 0, 20, 10, 20);
 
             document.Database.LayerTable.Add(new DxfLayerTableRecord { Name = "LOCKED", IsLocked = true });
-            Entity<DxfLine>(document, locked).Layer = "LOCKED";
+            Entity<DxfLine>(document, lockedInMixed).Layer = "LOCKED";
+            Entity<DxfLine>(document, lockedOnly).Layer = "LOCKED";
 
             var paperLine = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0));
             document.Database.PaperSpace.AppendEntity(paperLine);
             document.Regen();
 
             CadCommandSession session = Start(document, "GROUP", "N", "GM1", new[] { keep }, Enter);
+            ((DxfGroup)document.Database.GroupDictionary.GetAt("GM1")).Append(Entity<DxfLine>(document, lockedInMixed));
+
             Run(session, "GROUP", "N", "GM2", new[] { erased }, Enter);
             Run(session, "ERASE", new[] { erased }, Enter);
 
             var lockedGroup = new DxfGroup(string.Empty, true);
             document.Database.GroupDictionary.SetAt("GLOCK", lockedGroup);
-            lockedGroup.Append(Entity<DxfLine>(document, locked));
+            lockedGroup.Append(Entity<DxfLine>(document, lockedOnly));
 
             var paperGroup = new DxfGroup(string.Empty, true);
             document.Database.GroupDictionary.SetAt("GPAPER", paperGroup);
             paperGroup.Append(paperLine);
 
+            int before = session.History.Count;
             Run(session, "UNGROUP", "All");
             Assert.Equal("Explode 1 groups? [Yes/No] <N>:", session.PromptText);
+
+            List<string> added = session.History.Skip(before).ToList();
+            int countIndex = added.IndexOf("2 were on a locked layer.");
+            Assert.True(countIndex >= 0, "Expected '2 were on a locked layer.' in history.");
+            Assert.Equal("The object is on a locked layer.", added[countIndex + 1]);
+            Assert.Equal("The object is on a locked layer.", added[countIndex + 2]);
+
             Run(session, "Y");
             Assert.Equal("1 groups exploded.", session.History.Last());
 
@@ -425,6 +500,46 @@ namespace OpenCAD2D.UnitTest
             Assert.True(document.Database.GroupDictionary.Contains("GM2"));
             Assert.True(document.Database.GroupDictionary.Contains("GLOCK"));
             Assert.True(document.Database.GroupDictionary.Contains("GPAPER"));
+
+            // With one locked object left (unlock/erase the other) and no eligible groups, singular locked line precedes "No groups found.".
+            Entity<DxfLine>(document, lockedInMixed).Erase();
+            document.Regen();
+            int beforeOne = session.History.Count;
+            Run(session, "UNGROUP", "All");
+            Assert.False(session.IsRunning);
+            List<string> singleAdded = session.History.Skip(beforeOne).ToList();
+            int singleIndex = singleAdded.IndexOf("1 was on a locked layer.");
+            Assert.True(singleIndex >= 0, "Expected '1 was on a locked layer.' in history.");
+            Assert.Equal("The object is on a locked layer.", singleAdded[singleIndex + 1]);
+            Assert.Equal("No groups found.", singleAdded[singleIndex + 2]);
+        }
+
+        [Fact]
+        public void UngroupAll_SkipsUnselectableGroups()
+        {
+            CadDocument document = Blank();
+            string a = AddLine(document, 0, 0, 10, 0);
+            string b = AddLine(document, 0, 10, 10, 10);
+
+            var unselectable = new DxfGroup(string.Empty, false);
+            document.Database.GroupDictionary.SetAt("GUN", unselectable);
+            unselectable.Append(Entity<DxfLine>(document, a));
+            document.Regen();
+
+            // Only an unselectable group present -> "No groups found.", group kept.
+            CadCommandSession session = Start(document, "UNGROUP", "All");
+            Assert.False(session.IsRunning);
+            Assert.Equal("No groups found.", session.History.Last());
+            Assert.True(document.Database.GroupDictionary.Contains("GUN"));
+
+            // With a selectable group GSEL alongside unselectable GUN -> only GSEL is counted and exploded.
+            Run(session, "GROUP", "N", "GSEL", new[] { b }, Enter);
+            Run(session, "UNGROUP", "All");
+            Assert.Equal("Explode 1 groups? [Yes/No] <N>:", session.PromptText);
+            Run(session, "Y");
+            Assert.Equal("1 groups exploded.", session.History.Last());
+            Assert.False(document.Database.GroupDictionary.Contains("GSEL"));
+            Assert.True(document.Database.GroupDictionary.Contains("GUN"));
         }
     }
 }

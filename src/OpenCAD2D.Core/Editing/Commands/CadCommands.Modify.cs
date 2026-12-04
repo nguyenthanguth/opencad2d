@@ -516,13 +516,13 @@ namespace OpenCAD2D
                 if (preview != null)
                 {
                     var run = (DxfCurve)curve.Clone();
-                    ExtendCurve(c, run, atStart, to);
+                    ExtendCurve(run, atStart, to);
                     preview.Add(run);
                     return true;
                 }
 
                 return c.Apply(new[] { new CadEditRecord(CadEditRecordKind.Reshaped, handle, "Extend") }, s =>
-                    ExtendCurve(c, (DxfCurve)s.Document.FindEntity(handle), atStart, to)
+                    ExtendCurve((DxfCurve)s.Document.FindEntity(handle), atStart, to)
                 ).Succeeded;
             }
 
@@ -741,14 +741,22 @@ namespace OpenCAD2D
 
             if (!found)
             {
-                c.Write("Object does not intersect an edge.");
+                // AutoCAD 2021 (accoreconsole, Standard and Quick, EDGEMODE 0 and 1): LINE, ARC, LWPOLYLINE,
+                // 2D POLYLINE (simple, curve-fit and spline-fit) and 3D POLYLINE write "Path does not intersect
+                // with the bounding edge."; an elliptical arc (and a zero-length end segment above) writes
+                // "Object does not intersect an edge.".
+                c.Write(
+                    curve is DxfEllipse
+                        ? "Object does not intersect an edge."
+                        : "Path does not intersect with the bounding edge."
+                );
                 return false;
             }
 
             // Tried on a copy first, so that an extension the curve refuses is said and leaves the command's step whole.
             try
             {
-                ExtendCurve(c, (DxfCurve)curve.Clone(), atStart, to);
+                ExtendCurve((DxfCurve)curve.Clone(), atStart, to);
             }
             catch (Exception exception)
                 when (exception is ArgumentException
@@ -767,9 +775,9 @@ namespace OpenCAD2D
         /// Extends a curve at one end to a point on its run-on shape. An open fitted old-style 2D polyline is extended as
         /// AutoCAD 2021 extends it (checked in accoreconsole): a curve-fit polyline moves its end vertex along its end arc or
         /// line segment and updates that segment's bulge, keeping its fit; a spline-fit polyline adds the point to its control
-        /// frame along the end frame segment and refits the spline.
+        /// frame along the end frame segment and refits by the drawing's SPLINETYPE and SPLINESEGS.
         /// </summary>
-        private static void ExtendCurve(CadCommandContext c, DxfCurve curve, bool atStart, GeoPoint3 to)
+        private static void ExtendCurve(DxfCurve curve, bool atStart, GeoPoint3 to)
         {
             if (!(curve is DxfPolyline2d heavy) || heavy.PolyType == DxfPoly2dType.SimplePoly)
             {
@@ -824,7 +832,6 @@ namespace OpenCAD2D
                 return;
             }
 
-            DxfPoly2dType splineType = heavy.PolyType;
             List<PeditPoint> frame = PeditFrame(heavy);
 
             if (frame.Count < 2)
@@ -851,8 +858,7 @@ namespace OpenCAD2D
             }
 
             PeditWrite(heavy, frame, false, DxfPoly2dType.SimplePoly);
-            int segments = c.Database.Splinesegs;
-            heavy.SplineFit(splineType, segments != 0 && segments != int.MinValue ? segments : 8);
+            heavy.SplineFit();
         }
 
         private static int FindEndSegment(List<DxfVertex2d> drawn, bool atStart)
