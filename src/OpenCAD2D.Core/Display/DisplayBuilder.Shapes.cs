@@ -647,7 +647,7 @@ namespace OpenCAD2D
             return true;
         }
 
-        /// <summary>Adds the rings of a wide polyline or a solid or gradient hatch: filled, or drawn by their outlines where FILLMODE is 0.</summary>
+        /// <summary>Adds the rings of a wide polyline or a filled hatch: filled when FILLMODE is 1, or drawn by their outlines (for wide polylines) where FILLMODE is 0.</summary>
         private void AddFilled(
             DisplayList2 list,
             IReadOnlyList<double[]> rings,

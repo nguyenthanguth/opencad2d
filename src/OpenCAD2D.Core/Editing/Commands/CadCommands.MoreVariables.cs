@@ -10,8 +10,8 @@ namespace OpenCAD2D
     /// The system variables an AutoCAD user types most that SETVAR lacked, each with the range, the refusal and the start
     /// AutoCAD 2021 gives it (checked in its console). The units of the drawing, LUNITS, LUPREC, AUNITS, AUPREC, ANGBASE,
     /// ANGDIR and INSUNITS, are the header's own and what UNITS sets; PLINEWID is the width PLINE starts at and PLINEGEN is
-    /// given to the polylines PLINE, RECTANG and POLYGON make; FILLMODE 0 draws solids, wide polylines and solid or gradient
-    /// hatches by their outlines; HPNAME, HPSCALE, HPANG, HPLAYER, HPASSOC, HPDOUBLE, HPGAPTOL, HPISLANDDETECTION and HPORIGINMODE are the
+    /// given to the polylines PLINE, RECTANG and POLYGON make; FILLMODE 0 draws solids and wide polylines by their outlines
+    /// and hides hatches; HPNAME, HPSCALE, HPANG, HPLAYER, HPASSOC, HPDOUBLE, HPGAPTOL, HPISLANDDETECTION and HPORIGINMODE are the
     /// settings of the next hatch (<see cref="CadDocument.HatchSettings"/>); DIMLAYER is the layer new dimensions go on and
     /// TEXTLAYER the layer new text (TEXT and MTEXT) goes on;
     /// CIRCLERAD, POLYSIDES, TRIMEXTENDMODE and ARRAYASSOCIATIVITY are what CIRCLE, POLYGON, TRIM, EXTEND and the array

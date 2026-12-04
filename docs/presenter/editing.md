@@ -1370,7 +1370,10 @@ diameter along the chosen horizontal, vertical or rotated direction for DIMLINEA
 DIMALIGNED, tied as Quadrant at each end's angle) or an arc (its chord ends), refusing any other object with
 `Object selected is not a line, arc or circle.` and asking `Select object to dimension:` again. Mtext and Text ask for
 the words, Angle turns them (`Specify angle of dimension text:`), and Rotated sets the line's angle (`Specify angle of
-dimension line <0>:`): 0,0 to 100,0 rotated 30 measures 86.6025. Two origins typed or picked with no snap that holds on to an object make a dimension nothing follows, and DIMLINEAR says `Non-associative dimension created.` before it asks the line's place (DIMASSOC 2). Words turned by Angle stand centred on the line whatever DIMTAD says, the line broken where their turned box
+dimension line <0>:`): 0,0 to 100,0 rotated 30 measures 86.6025, and a rotated angle perpendicular to the two origins
+turns by +90 degrees (mod 360) and measures their full span (0,0 to 10,0 with R 90 gives 10 at 180 degrees; 0,0 to 0,10
+with R 0 gives 10 at 90 degrees), while explicit Vertical on level points or Horizontal on plumb points creates a 0
+dimension, as in AutoCAD 2021. Two origins typed or picked with no snap that holds on to an object make a dimension nothing follows, and DIMLINEAR says `Non-associative dimension created.` before it asks the line's place (DIMASSOC 2). Words turned by Angle stand centred on the line whatever DIMTAD says, the line broken where their turned box
 and the gap cross it: "100" 5.25 wide and 2.5 high turned 45 breaks it 2.65 each side of the middle. Turned words
 fit between the extension lines by the reach of their box, grown by DIMGAP, along the line (its width over the cosine of
 the turn and its height over the sine: "100" turned 30 needs 7.55, turned 60 6.56, turned 90 3.8), more than the chord the
@@ -3696,7 +3699,8 @@ the memory lines of AutoCAD's report are not written: the presenter keeps no und
 a drawing.
 
 **FILL** and **QTEXT** ask `Enter mode [ON/OFF] <ON>:` and set FILLMODE and QTEXTMODE; each draws every space again. FILL off draws a
-SOLID, a trace, a wide polyline and a solid or gradient hatch by its outline. QTEXT on draws each text, MTEXT and attribute as the box that
+SOLID, a trace and a wide polyline by its outline, and draws nothing for hatches (solid, gradient or patterned), as in AutoCAD 2021; ours keep their extents for ZOOM Extents and ZOOM
+Object, where AutoCAD 2021 is not consistent. QTEXT on draws each text, MTEXT and attribute as the box that
 holds its lines, in the colour of its line, turned with it, the words and the grips kept.
 
 A text too small to read is not left out, as AutoCAD draws it: the canvas draws a text under 5 pixels high as a solid bar of its colour,
@@ -4284,8 +4288,8 @@ LUNITS takes 1 to 5, LUPREC and AUPREC 0 to 8, AUNITS 0 to 4, INSUNITS 0 to 24 (
 `$MEASUREMENT` and says so) and ANGBASE any angle, kept from 0 up to a turn and taken as typed, `-5` being `355`, whatever
 ANGBASE and ANGDIR are. PLINEWID is the width PLINE starts at (`Current line-width is 5.0000`), a negative one refused with
 `Cannot set PLINEWID to that value.` and not asked again; PLINEGEN 1 gives the polylines PLINE, RECTANG and POLYGON make the
-linetype generation of the whole polyline. FILLMODE 0 draws a SOLID, a wide polyline and a solid or gradient hatch by its
-outline, every space drawn again; 1 fills them. HPNAME takes SOLID, a gradient (GR_LINEAR), `_USER` or `U` and any pattern
+linetype generation of the whole polyline. FILLMODE 0 draws a SOLID and a wide polyline by its outline and draws nothing for
+hatches (solid, gradient or patterned, keeping their extents), every space drawn again; 1 fills and draws them. HPNAME takes SOLID, a gradient (GR_LINEAR), `_USER` or `U` and any pattern
 of the presenter's set, `xyz` being `Cannot set HPNAME to that value.`; HPSCALE above nought, HPANG, HPLAYER (`.` for the
 current layer, any name taken, and a layer the drawing has not leaves the hatch on the current one), HPASSOC, HPDOUBLE,
 HPGAPTOL 0 to 5000, HPISLANDDETECTION 0 to 2 (the island style, 1 Outer at the start) and HPORIGINMODE 0 to 5 are the settings the next HATCH makes its hatch with, which the hatch dialog and

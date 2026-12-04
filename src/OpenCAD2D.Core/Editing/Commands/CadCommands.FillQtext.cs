@@ -3,8 +3,8 @@ using System.Collections.Generic;
 namespace OpenCAD2D
 {
     /// <summary>
-    /// FILL and QTEXT, the two switches of how the drawing is shown: with FILL off (FILLMODE 0) solids, wide polylines, traces and
-    /// solid or gradient hatches are drawn by their outlines; with QTEXT on (QTEXTMODE 1) every text is drawn as the box that
+    /// FILL and QTEXT, the two switches of how the drawing is shown: with FILL off (FILLMODE 0) solids, wide polylines and traces
+    /// are drawn by their outlines and hatches are not drawn; with QTEXT on (QTEXTMODE 1) every text is drawn as the box that
     /// holds it. Each asks "Enter mode [ON/OFF] &lt;ON&gt;:", is one undo step and draws the drawing again, as AutoCAD's does after
     /// its regen.
     /// </summary>
