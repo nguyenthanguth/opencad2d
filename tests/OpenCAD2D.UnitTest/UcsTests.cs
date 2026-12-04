@@ -1731,6 +1731,36 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void UcsIcon_IsModified_ComparesSavedSheetBitsWhenAFloatingViewportReusesTheSheetHandle()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            CadSpace layout1 = document.Spaces.Single(s => s.Name == "Layout1");
+            Run(session, "(setvar \"CTAB\" \"Layout1\")");
+            Run(session, "LINE", P(0, 0), P(10, 0), Enter);
+            Run(session, "UCSICON", "ORigin");
+            DxfViewport savedSheet = Assert.Single(layout1.Layout.GetViewports());
+            string savedSheetHandle = savedSheet.Handle;
+            Assert.True(savedSheet.UcsIconVisible && savedSheet.UcsIconAtOrigin);
+            Saved(document);
+            Assert.False(document.Ucs.IsModified);
+            Run(session, "U");
+            Run(session, "U");
+            Assert.Empty(layout1.Layout.GetViewports());
+            Run(session, "MVIEW", P(10, 10), P(100, 100));
+            DxfViewport sheet = layout1.Layout.GetViewports().Single(v => v.Number == 1);
+            DxfViewport floating = layout1.Layout.GetViewports().Single(v => v.Number > 1);
+            Assert.Equal(savedSheetHandle, floating.Handle);
+            Assert.True(sheet.UcsIconVisible && !sheet.UcsIconAtOrigin);
+            Assert.True(floating.UcsIconVisible && floating.UcsIconAtOrigin);
+            document.InvalidateHandles();
+            Assert.True(document.Ucs.IsModified);
+            Assert.False(document.TryPeekKept(floating.Handle, out _));
+            Assert.NotNull(document.FindEntity(floating.Handle));
+            Assert.True(document.Ucs.IsModified);
+        }
+
+        [Fact]
         public void UcsIcon_IsModified_IgnoresDefaultLayoutHandleReusedByFloatingViewportOnSameLayout()
         {
             CadDocument document = Blank();
