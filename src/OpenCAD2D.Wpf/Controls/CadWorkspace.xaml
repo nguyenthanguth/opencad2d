@@ -823,6 +823,7 @@
             <Style x:Key="PropertyCombo" TargetType="ComboBox" BasedOn="{StaticResource GhComboBox}">
                 <Setter Property="Width" Value="180" />
                 <Setter Property="Height" Value="22" />
+                <Setter Property="ToolTipService.ShowOnDisabled" Value="True" />
                 <Style.Triggers>
                     <Trigger Property="local:RibbonPanel.IsMedium" Value="True">
                         <Setter Property="Width" Value="160" />
@@ -1540,6 +1541,7 @@
             <Style x:Key="StyleBoxCombo" TargetType="ComboBox" BasedOn="{StaticResource GhComboBox}">
                 <Setter Property="local:StyleBox.OpensOnClick" Value="True" />
                 <Setter Property="Width" Value="118" />
+                <Setter Property="ToolTipService.ShowOnDisabled" Value="True" />
                 <Setter Property="SelectedValuePath" Value="Name" />
                 <Setter Property="ItemTemplate" Value="{StaticResource StyleBoxItemTemplate}" />
                 <Setter Property="ItemContainerStyle" Value="{StaticResource StyleBoxItem}" />
@@ -2924,6 +2926,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                         <Style x:Key="RibbonBox" TargetType="TextBox" BasedOn="{StaticResource GhTextBox}">
                             <Setter Property="Height" Value="22" />
                             <Setter Property="Padding" Value="5,0" />
+                            <Setter Property="ToolTipService.ShowOnDisabled" Value="True" />
                             <Setter Property="Template">
                                 <Setter.Value>
                                     <ControlTemplate TargetType="TextBox">
@@ -3212,8 +3215,8 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                     Content="Text Angle"
                                     IsEnabled="{Binding Model.HasDocument}"
                                     Command="{Binding Model.StartCommandWithOptionCommand}"
-                                    CommandParameter="DIMEDIT R"
-                                    ToolTip="Text Angle (DIMEDIT, Rotate)"
+                                    CommandParameter="DIMTEDIT \ A"
+                                    ToolTip="Text Angle (DIMTEDIT, Angle)"
                                 />
                                 <Button
                                     Style="{StaticResource TileButton}"
@@ -3892,6 +3895,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                             <Setter Property="Margin" Value="0,0,0,2" />
                             <Setter Property="HorizontalAlignment" Value="Left" />
                             <Setter Property="VerticalAlignment" Value="Top" />
+                            <Setter Property="ToolTipService.ShowOnDisabled" Value="True" />
                             <Style.Triggers>
                                 <Trigger Property="local:RibbonPanel.IsMedium" Value="True">
                                     <Setter Property="Width" Value="160" />
@@ -3968,7 +3972,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                         Style="{StaticResource BigSplitTop}"
                                         Tag="{StaticResource GhIconViewports.Color}"
                                         Content="Viewport Configuration"
-                                        IsEnabled="{Binding Model.IsModelSpace}"
+                                        IsEnabled="{Binding CanUseModelViewports}"
                                         Command="{Binding Model.StartCommandCommand}"
                                         CommandParameter="VPORTS"
                                         ToolTip="Viewport Configuration (VPORTS): the Viewports dialog, on its New Viewports tab"
@@ -3977,7 +3981,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                         Style="{StaticResource BigSplitArrow}"
                                         Content="{Binding Children[0].Content, RelativeSource={RelativeSource AncestorType=StackPanel}}"
                                         ContentTemplate="{StaticResource ViewportConfigurationLabel}"
-                                        IsEnabled="{Binding Model.IsModelSpace}"
+                                        IsEnabled="{Binding CanUseModelViewports}"
                                         Click="OnRibbonMenu"
                                         ToolTip="Viewport Configuration: Single, Two, Three or Four viewports of model space"
                                     >
@@ -4090,7 +4094,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                     Style="{StaticResource SmallButton}"
                                     Tag="{StaticResource GhIconVpNamed.Color}"
                                     Content="Named"
-                                    IsEnabled="{Binding Model.IsModelSpace}"
+                                    IsEnabled="{Binding CanUseModelViewports}"
                                     Command="{Binding Model.NamedViewportsCommand}"
                                     CommandParameter="VPORTS Named"
                                     ToolTip="Named (VPORTS, Named Viewports): the saved configurations"
@@ -4099,7 +4103,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                     Style="{StaticResource SmallButton}"
                                     Tag="{StaticResource GhIconVpJoin.Color}"
                                     Content="Join"
-                                    IsEnabled="{Binding Model.IsModelSpace}"
+                                    IsEnabled="{Binding CanUseModelViewports}"
                                     Command="{Binding Model.StartCommandWithOptionCommand}"
                                     CommandParameter="-VPORTS Join"
                                     ToolTip="Join (-VPORTS, Join): two viewports made one"
@@ -4108,7 +4112,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                     Style="{StaticResource SmallButton}"
                                     Tag="{StaticResource GhIconVpRestore.Color}"
                                     Content="Restore"
-                                    IsEnabled="{Binding Model.IsModelSpace}"
+                                    IsEnabled="{Binding CanUseModelViewports}"
                                     Command="{Binding Model.StartCommandWithOptionCommand}"
                                     CommandParameter="-VPORTS Toggle"
                                     ToolTip="Restore (-VPORTS, Toggle): one viewport, then the last configuration of several again"
@@ -4280,7 +4284,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                 Style="{StaticResource BigButton}"
                                 Tag="{StaticResource GhIconModel.Color}"
                                 Content="Model"
-                                IsEnabled="{Binding Model.HasDocument}"
+                                IsEnabled="{Binding Model.CanAddLayout}"
                                 Command="{Binding ModelSpaceCommand}"
                                 ToolTip="Show model space"
                             />
@@ -4288,7 +4292,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                 Style="{StaticResource BigButton}"
                                 Tag="{StaticResource GhIconLayout.Color}"
                                 Content="Layout"
-                                IsEnabled="{Binding Model.HasDocument}"
+                                IsEnabled="{Binding Model.CanAddLayout}"
                                 Command="{Binding LayoutCommand}"
                                 Margin="0"
                                 ToolTip="Show the first layout"
@@ -4301,6 +4305,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                 Style="{StaticResource SmallToggle}"
                                 Tag="{StaticResource GhIconGrid.Color}"
                                 Content="Grid"
+                                IsEnabled="{Binding Model.HasDocument}"
                                 IsChecked="{Binding Grid.IsOn, Mode=TwoWay}"
                                 ToolTip="GRID (F7)"
                             />
@@ -4308,6 +4313,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                 Style="{StaticResource SmallToggle}"
                                 Tag="{StaticResource GhIconSnap.Color}"
                                 Content="Snap"
+                                IsEnabled="{Binding Model.HasDocument}"
                                 IsChecked="{Binding Snap.IsOn, Mode=TwoWay}"
                                 ToolTip="SNAP (F9)"
                             />
@@ -4315,6 +4321,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                 Style="{StaticResource SmallToggle}"
                                 Tag="{StaticResource GhIconOrtho.Color}"
                                 Content="Ortho"
+                                IsEnabled="{Binding Model.HasDocument}"
                                 IsChecked="{Binding Ortho.IsOn, Mode=TwoWay}"
                                 ToolTip="ORTHO (F8)"
                             />
@@ -4322,6 +4329,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                 Style="{StaticResource SmallToggle}"
                                 Tag="{StaticResource GhIconPolar.Color}"
                                 Content="Polar"
+                                IsEnabled="{Binding Model.HasDocument}"
                                 IsChecked="{Binding Polar.IsOn, Mode=TwoWay}"
                                 ToolTip="POLAR (F10)"
                             />
@@ -4329,6 +4337,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                 Style="{StaticResource SmallToggle}"
                                 Tag="{StaticResource GhIconOsnap.Color}"
                                 Content="Osnap"
+                                IsEnabled="{Binding Model.HasDocument}"
                                 IsChecked="{Binding Osnap.IsOn, Mode=TwoWay}"
                                 ToolTip="OSNAP (F3)"
                             />
@@ -4699,15 +4708,16 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                 CommandParameter="DELCONSTRAINT"
                                 ToolTip="Delete Constraints (DELCONSTRAINT): every constraint of the objects selected"
                             />
-                            <Button
-                                Style="{StaticResource BigButton}"
+                            <ToggleButton
+                                Style="{StaticResource BigToggle}"
                                 Tag="{StaticResource GhIconParameters.Color}"
                                 Content="Parameters Manager"
                                 IsEnabled="{Binding Model.HasDocument}"
+                                IsChecked="{Binding Model.IsParametersShown, Mode=OneWay}"
                                 Command="{Binding Model.StartCommandCommand}"
                                 CommandParameter="PARAMETERS"
                                 Margin="0"
-                                ToolTip="Parameters Manager (PARAMETERS): the named values the dimensional constraints use"
+                                ToolTip="Parameters Manager (PARAMETERS, PARAMETERSCLOSE): the named values the dimensional constraints use; lit while shown"
                             />
                         </StackPanel>
                     </local:RibbonPanel>
@@ -4826,7 +4836,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                     Style="{StaticResource SmallButton}"
                                     Tag="{StaticResource GhIconLoadPlugin.Color}"
                                     Content="Load Plugin"
-                                    IsEnabled="{Binding Model.HasDocument}"
+                                    IsEnabled="{Binding CanLoadPlugin}"
                                     Command="{Binding Model.StartCommandCommand}"
                                     CommandParameter="NETLOAD"
                                     ToolTip="Load Plugin (NETLOAD): choose a plugin .dll and load it"
@@ -4835,7 +4845,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                     Style="{StaticResource SmallButton}"
                                     Tag="{StaticResource GhIconLoadPython.Color}"
                                     Content="Load Python"
-                                    IsEnabled="{Binding Model.HasDocument}"
+                                    IsEnabled="{Binding CanLoadPython}"
                                     Command="{Binding Model.StartCommandCommand}"
                                     CommandParameter="PYLOAD"
                                     ToolTip="Load Python (PYLOAD): choose the requirements.txt of a Python tool and load it; its commands are added"

@@ -329,7 +329,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                     {
                         "TOLERANCE",
                         "DIMEDIT O",
-                        "DIMEDIT R",
+                        "DIMTEDIT \\ A",
                         "DIMTEDIT \\ L",
                         "DIMTEDIT \\ C",
                         "DIMTEDIT \\ R",
@@ -337,21 +337,24 @@ namespace OpenCAD2D.Wpf.UnitTest
                     },
                     all.Select(b => (string)b.CommandParameter)
                 );
-                List<Button> items = all.Skip(1).Take(2).ToList();
+                Button oblique = all[1];
+                int before = model.History.Count;
+                Assert.True(oblique.IsEnabled);
+                oblique.Command.Execute(oblique.CommandParameter);
+                Assert.Contains("Command: DIMEDIT", model.History.Skip(before));
+                Assert.Contains(model.History.Skip(before), l =>
+                    l.StartsWith("Enter type of dimension editing", StringComparison.Ordinal)
+                    && l.EndsWith(" O", StringComparison.Ordinal)
+                );
+                model.Escape();
 
-                foreach (Button item in items)
-                {
-                    string option = ((string)item.CommandParameter).Substring(8);
-                    int before = model.History.Count;
-                    Assert.True(item.IsEnabled);
-                    item.Command.Execute(item.CommandParameter);
-                    Assert.Contains("Command: DIMEDIT", model.History.Skip(before));
-                    Assert.Contains(model.History.Skip(before), l =>
-                        l.StartsWith("Enter type of dimension editing", StringComparison.Ordinal)
-                        && l.EndsWith(" " + option, StringComparison.Ordinal)
-                    );
-                    model.Escape();
-                }
+                Button textAngle = all[2];
+                before = model.History.Count;
+                Assert.True(textAngle.IsEnabled);
+                textAngle.Command.Execute(textAngle.CommandParameter);
+                Assert.Contains("Command: DIMTEDIT", model.History.Skip(before));
+                Assert.Equal("Select dimension:", model.Prompt);
+                model.Escape();
             });
         }
 
