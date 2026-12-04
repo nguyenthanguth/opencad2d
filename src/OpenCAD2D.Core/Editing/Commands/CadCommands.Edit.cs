@@ -304,11 +304,20 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Reference"))
                 {
-                    // The objects turned from a reference angle to a new one, each typed or given by two points.
+                    // The objects turned from a reference angle to a new one, each typed or given by two points; both
+                    // directions are kept per drawing across commands as AutoCAD 2021 keeps them.
+                    double lastReference = c.Remembered("rotate.reference", 0.0);
                     var reference = new Ref<double?>();
 
                     foreach (
-                        CadPrompt prompt in Measured(c, "Specify the reference angle", Counted(c, 0.0), true, reference)
+                        CadPrompt prompt in Measured(
+                            c,
+                            "Specify the reference angle",
+                            Counted(c, lastReference),
+                            true,
+                            reference,
+                            lastReference
+                        )
                     )
                     {
                         yield return prompt;
@@ -320,8 +329,11 @@ namespace OpenCAD2D
                     }
 
                     double from = reference.Value.Value;
+                    c.Remember("rotate.reference", from);
+
+                    double lastNew = c.Remembered("rotate.new", 0.0);
                     yield return CadPrompt
-                        .ForAngle("Specify the new angle", center, new[] { "Points" }, Counted(c, 0.0))
+                        .ForAngle("Specify the new angle", center, new[] { "Points" }, Counted(c, lastNew))
                         .Previewing(
                             CadPreview.MovingOne(
                                 c,
@@ -348,9 +360,13 @@ namespace OpenCAD2D
                             yield return prompt;
                         }
                     }
-                    else
+                    else if (c.Input.Kind == CadInputKind.Number)
                     {
-                        target.Value = c.Input.Kind == CadInputKind.Number ? c.Input.Number : 0.0;
+                        target.Value = c.Input.Number;
+                    }
+                    else if (c.Input.IsNone)
+                    {
+                        target.Value = lastNew;
                     }
 
                     if (!target.Value.HasValue)
@@ -358,7 +374,8 @@ namespace OpenCAD2D
                         yield break;
                     }
 
-                    angle = target.Value.Value - reference.Value.Value;
+                    c.Remember("rotate.new", target.Value.Value);
+                    angle = target.Value.Value - from;
                     break;
                 }
 
@@ -414,67 +431,91 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Reference"))
                 {
-                    // The objects scaled so that a reference length becomes a new one, each typed or given by two points.
-                    var reference = new Ref<double?>();
+                    // The objects scaled so that a reference length becomes a new one, each typed or given by two points;
+                    // both lengths are kept per drawing across commands as AutoCAD 2021 keeps them.
+                    double lastReference = c.Remembered("scale.reference", 1.0);
+                    double length;
 
-                    foreach (
-                        CadPrompt prompt in Measured(c, "Specify reference length", Length(c, 1.0), false, reference)
-                    )
+                    while (true)
                     {
-                        yield return prompt;
-                    }
+                        var reference = new Ref<double?>();
 
-                    if (!reference.Value.HasValue)
-                    {
-                        yield break;
-                    }
-
-                    double length = reference.Value.Value;
-                    yield return CadPrompt
-                        .ForDistance("Specify new length", center, new[] { "Points" }, Length(c, 1.0))
-                        .Previewing(
-                            CadPreview.MovingOne(
-                                c,
-                                c.Selected,
-                                input => length > c.Session.Tolerance.EqualPoint ? Scaled(input.Number / length) : null,
-                                true,
-                                !copy
-                            )
-                        );
-                    var target = new Ref<double?>();
-
-                    if (c.Input.Is("Points"))
-                    {
                         foreach (
-                            CadPrompt prompt in TwoPoints(
+                            CadPrompt prompt in Measured(
                                 c,
+                                "Specify reference length",
+                                Length(c, lastReference),
                                 false,
-                                target,
-                                value => length > c.Session.Tolerance.EqualPoint ? Scaled(value / length) : null,
-                                !copy
+                                reference,
+                                lastReference
                             )
                         )
                         {
                             yield return prompt;
                         }
-                    }
-                    else
-                    {
-                        target.Value = c.Input.Kind == CadInputKind.Number ? c.Input.Number : 1.0;
+
+                        if (!reference.Value.HasValue)
+                        {
+                            yield break;
+                        }
+
+                        if (reference.Value.Value > 0.0)
+                        {
+                            length = reference.Value.Value;
+                            break;
+                        }
+
+                        c.Write("Value must be positive and nonzero.");
                     }
 
-                    if (!target.Value.HasValue)
+                    c.Remember("scale.reference", length);
+
+                    double lastNew = c.Remembered("scale.new", 1.0);
+                    double wanted;
+
+                    while (true)
                     {
-                        yield break;
+                        yield return CadPrompt
+                            .ForDistance("Specify new length", center, new[] { "Points" }, Length(c, lastNew))
+                            .Previewing(
+                                CadPreview.MovingOne(c, c.Selected, input => Scaled(input.Number / length), true, !copy)
+                            );
+                        var target = new Ref<double?>();
+
+                        if (c.Input.Is("Points"))
+                        {
+                            foreach (
+                                CadPrompt prompt in TwoPoints(c, false, target, value => Scaled(value / length), !copy)
+                            )
+                            {
+                                yield return prompt;
+                            }
+                        }
+                        else if (c.Input.Kind == CadInputKind.Number)
+                        {
+                            target.Value = c.Input.Number;
+                        }
+                        else if (c.Input.IsNone)
+                        {
+                            target.Value = lastNew;
+                        }
+
+                        if (!target.Value.HasValue)
+                        {
+                            yield break;
+                        }
+
+                        if (target.Value.Value > 0.0)
+                        {
+                            wanted = target.Value.Value;
+                            break;
+                        }
+
+                        c.Write("Value must be positive and nonzero.");
                     }
 
-                    if (!(reference.Value.Value > c.Session.Tolerance.EqualPoint))
-                    {
-                        c.Write("The reference length must be above nought.");
-                        continue;
-                    }
-
-                    factor = target.Value.Value / reference.Value.Value;
+                    c.Remember("scale.new", wanted);
+                    factor = wanted / length;
                 }
                 else
                 {
@@ -1519,14 +1560,16 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Asks a reference angle or length as AutoCAD's Reference option does: typed in the drawing's AUNITS or LUNITS, Enter
-        /// for the default (nought, a length of 1), or by two points, the second asked after the first by the prompt itself.
+        /// for <paramref name="fallback"/> (nought or a length of 1 when omitted), or by two points, the second asked after
+        /// the first by the prompt itself.
         /// </summary>
         private static IEnumerable<CadPrompt> Measured(
             CadCommandContext c,
             string message,
             string offered,
             bool angle,
-            Ref<double?> result
+            Ref<double?> result,
+            double? fallback = null
         )
         {
             yield return angle
@@ -1539,7 +1582,7 @@ namespace OpenCAD2D
             }
             else if (c.Input.IsNone)
             {
-                result.Value = angle ? 0.0 : 1.0;
+                result.Value = fallback ?? (angle ? 0.0 : 1.0);
             }
         }
 
