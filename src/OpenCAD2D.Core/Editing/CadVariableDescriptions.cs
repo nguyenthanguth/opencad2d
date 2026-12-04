@@ -228,7 +228,8 @@ namespace OpenCAD2D
             ["COPYMODE"] = "0 lets COPY repeat until you stop it, 1 copies once.",
             ["MIRRTEXT"] = "1 mirrors a text with the objects, so it reads backwards; 0 leaves it readable.",
             ["MIRRHATCH"] = "1 mirrors the pattern of a hatch with MIRROR, 0 keeps the pattern as it was.",
-            ["FILLMODE"] = "1 fills solids, wide polylines and hatches; 0 draws solids and wide polylines as outlines and hides hatches.",
+            ["FILLMODE"] =
+                "1 fills solids, wide polylines and hatches; 0 draws solids and wide polylines as outlines and hides hatches.",
             ["QTEXTMODE"] = "1 shows text as a plain box to draw quickly, 0 shows the text itself.",
             ["SKETCHINC"] = "The length of one piece of a SKETCH line, in drawing units.",
             ["SKPOLY"] = "What SKETCH makes: 0 lines, 1 a polyline, 2 a spline.",
