@@ -1,0 +1,133 @@
+using System;
+using GeometryHelper;
+using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
+using Xunit;
+using static OpenCAD2D.UnitTest.EditingDrawings;
+
+namespace OpenCAD2D.UnitTest
+{
+    /// <summary>
+    /// EXTEND of a RAY (its start end) and refusal wording for non-extendable curves (CIRCLE, XLINE, closed curves),
+    /// measured against AutoCAD 2021's console (accoreconsole).
+    /// </summary>
+    public sealed class ExtendRayAndRefusalTests
+    {
+        private static CadDocument Drawing(params DxfEntity[] entities)
+        {
+            var database = new DxfDatabase("AC1027");
+
+            foreach (DxfEntity entity in entities)
+            {
+                database.ModelSpace.AppendEntity(entity);
+            }
+
+            return CadDocument.From(database, "extend-ray.dxf");
+        }
+
+        private static CadCommandSession Start(CadDocument document, params object[] inputs)
+        {
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+            return Run(session, inputs);
+        }
+
+        [Fact]
+        public void ExtendRay_RunsItsStartBackToTheNearestBoundary_AndSecondPickRunsToNext()
+        {
+            // AutoCAD 2021: RAY from (0,0) along (1,0) with lines at x=-10 and x=-20; pick at (5,0) moves BasePoint
+            // to (-10,0), second pick far along the ray at (100,0) moves BasePoint to (-20,0).
+            var ray = new DxfRay { BasePoint = new GeoPoint3(0, 0, 0), UnitDir = new GeoVector3(1, 0, 0) };
+            var nearWall = new DxfLine(new GeoPoint3(-10, -20, 0), new GeoPoint3(-10, 20, 0));
+            var farWall = new DxfLine(new GeoPoint3(-20, -20, 0), new GeoPoint3(-20, 20, 0));
+            CadDocument document = Drawing(ray, nearWall, farWall);
+            string before = document.Database.ToText();
+
+            Start(document, "EXTEND", P(5, 0), Enter);
+            DxfRay afterFirst = Entity<DxfRay>(document, ray.Handle);
+            Near(new GeoPoint3(-10, 0, 0), afterFirst.BasePoint);
+            Assert.True(afterFirst.UnitDir.IsEqualTo(new GeoVector3(1, 0, 0), Tight));
+
+            // Picking far along the ray still extends its start end, skipping the boundary already at BasePoint.
+            Start(document, "EXTEND", P(100, 0), Enter);
+            DxfRay afterSecond = Entity<DxfRay>(document, ray.Handle);
+            Near(new GeoPoint3(-20, 0, 0), afterSecond.BasePoint);
+            Assert.True(afterSecond.UnitDir.IsEqualTo(new GeoVector3(1, 0, 0), Tight));
+
+            // Two EXTEND runs undo cleanly back to the original drawing.
+            Assert.Equal("EXTEND", document.NextUndo.Name);
+            Assert.True(document.Undo());
+            Near(new GeoPoint3(-10, 0, 0), Entity<DxfRay>(document, ray.Handle).BasePoint);
+            Assert.True(document.Undo());
+            Assert.Equal(before, document.Database.ToText());
+        }
+
+        [Fact]
+        public void ExtendRay_WithEdgeExtendAndShiftInTrim_RunsStartBackToBoundary()
+        {
+            // AutoCAD 2021: Standard mode with Edge=Extend extends RAY (0,200) along (1,0) to implied line at x=-15.
+            var ray = new DxfRay { BasePoint = new GeoPoint3(0, 200, 0), UnitDir = new GeoVector3(1, 0, 0) };
+            var shortEdge = new DxfLine(new GeoPoint3(-15, 210, 0), new GeoPoint3(-15, 230, 0));
+            CadDocument document = Drawing(ray, shortEdge);
+
+            Start(document, "EXTEND", "O", "S", new[] { shortEdge.Handle }, Enter, "E", "E", P(5, 200), Enter);
+            Near(new GeoPoint3(-15, 200, 0), Entity<DxfRay>(document, ray.Handle).BasePoint);
+
+            // Shift-select in TRIM runs EXTEND on the ray as well.
+            var ray2 = new DxfRay { BasePoint = new GeoPoint3(0, 0, 0), UnitDir = new GeoVector3(1, 0, 0) };
+            var wall = new DxfLine(new GeoPoint3(-10, -20, 0), new GeoPoint3(-10, 20, 0));
+            CadDocument document2 = Drawing(ray2, wall);
+            CadCommandSession session = Start(document2, "TRIM");
+            session.Feed(P(5, 0), true);
+            Run(session, Enter);
+            Near(new GeoPoint3(-10, 0, 0), Entity<DxfRay>(document2, ray2.Handle).BasePoint);
+        }
+
+        [Fact]
+        public void ExtendRay_WithNoBoundaryBehindStart_WritesMissMessageAndLeavesRayUnchanged()
+        {
+            // AutoCAD 2021: boundary only in front of BasePoint (+5) or off-line (-30, 450..460) writes
+            // "Object does not intersect an edge." and leaves BasePoint unchanged.
+            var ray = new DxfRay { BasePoint = new GeoPoint3(0, 100, 0), UnitDir = new GeoVector3(1, 0, 0) };
+            var frontWall = new DxfLine(new GeoPoint3(5, 90, 0), new GeoPoint3(5, 110, 0));
+            var offLine = new DxfLine(new GeoPoint3(-30, 450, 0), new GeoPoint3(-30, 460, 0));
+            CadDocument document = Drawing(ray, frontWall, offLine);
+
+            CadCommandSession session = Start(document, "EXTEND", P(2, 100), Enter);
+
+            Assert.Contains("Object does not intersect an edge.", session.History);
+            Near(new GeoPoint3(0, 100, 0), Entity<DxfRay>(document, ray.Handle).BasePoint);
+        }
+
+        [Fact]
+        public void ExtendRefusedCurves_CircleXlineAndClosedCurves_WriteAutoCadCapitals()
+        {
+            // AutoCAD 2021 prints "Cannot EXTEND this object." (capitals) for CIRCLE, XLINE, closed ELLIPSE,
+            // closed SPLINE, and closed LWPOLYLINE.
+            var boundary = new DxfLine(new GeoPoint3(30, -50, 0), new GeoPoint3(30, 50, 0));
+            var circle = new DxfCircle(new GeoPoint3(0, 0, 0), new GeoVector3(0, 0, 1), 5);
+            var xline = new DxfXline { BasePoint = new GeoPoint3(0, 30, 0), UnitDir = new GeoVector3(1, 0, 0) };
+            var ellipse = new DxfEllipse(
+                new GeoPoint3(0, 60, 0),
+                new GeoVector3(0, 0, 1),
+                new GeoVector3(10, 0, 0),
+                0.5,
+                0.0,
+                2.0 * Math.PI
+            );
+            var closedPolyline = new DxfPolyline { Closed = true };
+            closedPolyline.AddVertexAt(0, P(0, 100), 0, 0, 0);
+            closedPolyline.AddVertexAt(1, P(10, 100), 0, 0, 0);
+            closedPolyline.AddVertexAt(2, P(10, 110), 0, 0, 0);
+            DxfSpline closedSpline = new DxfCircle(new GeoPoint3(0, 140, 0), new GeoVector3(0, 0, 1), 5).Spline;
+            CadDocument document = Drawing(boundary, circle, xline, ellipse, closedPolyline, closedSpline);
+
+            foreach (GeoPoint2 pick in new[] { P(5, 0), P(5, 30), P(10, 60), P(5, 100), P(5, 140) })
+            {
+                CadCommandSession session = Start(document, "EXTEND", pick, Enter);
+                Assert.Contains("Cannot EXTEND this object.", session.History);
+                Assert.DoesNotContain("Cannot extend this object.", session.History);
+            }
+        }
+    }
+}
