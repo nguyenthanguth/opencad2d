@@ -507,9 +507,10 @@ exports that window rather than the whole layout, and one saved with an empty or
 `Invalid Window Area` and writes nothing, matching AutoCAD 2021); answering Yes overrides the area to Layout. All layouts
 skips `Detailed plot configuration?` and goes straight to the file, as AutoCAD 2021 does. Window on Model asks
 `Specify first corner:` and `Specify opposite corner:`; two coinciding corners end `-EXPORT` straight after the second
-corner with no message and no file, whereas a non-coinciding zero-width or zero-height window (such as `20,20` to `20,60`)
-or an empty `Extents`/`Display` area asks detailed configuration and the file name, then prints
-`There were no plottable sheets in the current operation.` and writes no file, matching AutoCAD 2021. Yes at the detailed configuration asks the paper size, its units,
+corner with no message and no file, whereas a non-coinciding zero-width or zero-height window (such as `20,20` to `20,60`,
+or within the session's tolerance) asks detailed configuration and the file name, then prints `Invalid Window Area` and
+writes no file (matching AutoCAD 2021's first such window). An empty `Extents` or `Display` area on Model is refused with
+`Nothing to export: the plot area is empty.` and writes no file (where AutoCAD 2021 writes a blank page). Yes at the detailed configuration asks the paper size, its units,
 the orientation, the scale, the plot styles, the style table and the lineweights, in -PLOT's words. The file is then asked
 in the window's Save As PDF dialog, or with FILEDIA 0 as `Enter file name <C:\Plans\plan-level2-Model.pdf>:`. -PLOT's
 PDF writer writes it from the page setup of the space, with the area and the answers given. The format answered becomes

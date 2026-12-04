@@ -686,7 +686,7 @@ namespace OpenCAD2D.Wpf
 
             if (!List.Sheets.Any(s => s.IsLoaded))
             {
-                Say("There were no plottable sheets in the current operation.");
+                Say(CadCommands.NoPlottableSheets);
                 return false;
             }
 

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using Xunit;
@@ -616,11 +617,11 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void DashExport_ModelWithEmptyPlotAreaOrDegenerateWindow_PrintsNoPlottableSheets_AsAutoCad()
+        public void DashExport_ModelWithZeroWidthOrHeightWindow_PrintsInvalidWindowArea_AsAutoCad()
         {
-            // AutoCAD 2021 (accoreconsole): -EXPORT Pdf on Model with a zero-width (20,20)-(20,60) or zero-height
-            // (20,20)-(60,20) window asks Detailed and Enter file name, then prints
-            // "There were no plottable sheets in the current operation." and writes no file; empty Extents does too.
+            // AutoCAD 2021 (accoreconsole, plottable DWG To PDF.pc3 Model): the first -EXPORT Pdf on Model with a
+            // non-coinciding zero-width (20,20)-(20,60) or zero-height (20,20)-(60,20) window asks Detailed and
+            // Enter file name, then prints "Invalid Window Area" and writes no file.
             CadDocument document = TwoLines();
             var written = new List<object>();
             var asked = new List<CadExportJob>();
@@ -634,21 +635,35 @@ namespace OpenCAD2D.UnitTest
             Run(session, "zerow.pdf");
             Assert.False(session.IsRunning);
             Assert.Empty(written);
-            Assert.Equal("There were no plottable sheets in the current operation.", session.History.Last());
+            Assert.Equal("Invalid Window Area", session.History.Last());
 
             Run(session, "-EXPORT", "P", "W", "20,20", "60,20", "N", "zeroh.pdf");
             Assert.False(session.IsRunning);
             Assert.Empty(written);
-            Assert.Equal("There were no plottable sheets in the current operation.", session.History.Last());
+            Assert.Equal("Invalid Window Area", session.History.Last());
 
-            // Empty model with Extents also prints the same AutoCAD message.
+            // Width or height within the session's explicit Tolerance is refused the same way.
+            session.Tolerance = new Tolerance(1e-3, 1e-3);
+            Run(session, "-EXPORT", "P", "W", "20,20", "20.0005,60", "N", "tolw.pdf");
+            Assert.False(session.IsRunning);
+            Assert.Empty(written);
+            Assert.Equal("Invalid Window Area", session.History.Last());
+        }
+
+        [Fact]
+        public void DashExport_ModelWithEmptyExtents_PrintsNothingToExport()
+        {
+            // An empty Model space has no extents to plot; the presenter refuses it with its own message
+            // (AutoCAD 2021 writes a blank page here, so this is not an AutoCAD parity assertion).
             CadDocument empty = CadDocument.From(CadTemplate.CreateMetric(), Path.Combine(_folder, "empty.dxf"));
+            var written = new List<object>();
+            var asked = new List<CadExportJob>();
             CadCommandSession emptySession = Stubbed(empty, j => Path.Combine(_folder, "e.pdf"), null, written, asked);
             Run(emptySession, "FILEDIA", "0");
             Run(emptySession, "-EXPORT", "P", "E", "N", "empty-extents.pdf");
             Assert.False(emptySession.IsRunning);
             Assert.Empty(written);
-            Assert.Equal("There were no plottable sheets in the current operation.", emptySession.History.Last());
+            Assert.Equal("Nothing to export: the plot area is empty.", emptySession.History.Last());
         }
     }
 }

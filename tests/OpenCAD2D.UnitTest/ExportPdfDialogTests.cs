@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using GeometryHelper;
 using Xunit;
 using static OpenCAD2D.UnitTest.EditingDrawings;
 
@@ -288,10 +289,10 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void CurrentLayout_WithNoOverride_KeepsSavedPageSetupPlotArea_AndOverrideForcesLayout()
         {
-            // AutoCAD help (Save As PDF / EXPORTPAGESETUP): with Page Setup = Current (no override), Current layout
-            // uses the layout's current page setup (Display, valid Window, or refusing empty Window with
-            // "Invalid Window Area"), matching All layouts with no override and -EXPORT Current layout Detailed=No;
-            // Page Setup Override forces Layout.
+            // With Page Setup = Current (no override), Current layout follows the layout's own saved page setup
+            // plot area (Display, valid Window, or refusing an empty Window with "Invalid Window Area"), like the
+            // measured -EXPORT Current layout with Detailed No and like All layouts; Page Setup Override forces
+            // Layout. AutoCAD's EXPORTPDF dialog cannot be run in accoreconsole, so it was not measured directly.
             CadDocument displayDoc = ExportCommandTests.LayoutWithNonCurrentDisplayView(
                 Path.Combine(_folder, "current-display.dxf")
             );
@@ -347,6 +348,28 @@ namespace OpenCAD2D.UnitTest
             );
             CadPlotJob ovrJob = Assert.IsType<CadPlotJob>(Assert.Single(window.Written));
             Assert.Equal(CadPlotArea.Layout, ovrJob.Settings.Area);
+        }
+
+        [Fact]
+        public void ModelWindow_WithZeroWidthOrWithinTolerance_PrintsInvalidWindowArea()
+        {
+            var window = new Window();
+            CadCommandSession session = Stubbed(
+                TwoLines(),
+                Path.Combine(_folder, "model-zerow.pdf"),
+                o => o.Export = CadExportPdfOptions.Window,
+                window
+            );
+            Run(session, "EXPORTPDF", "20,20", "20,60");
+            Assert.False(session.IsRunning);
+            Assert.Empty(window.Written);
+            Assert.Equal("Invalid Window Area", session.History.Last());
+
+            session.Tolerance = new Tolerance(1e-3, 1e-3);
+            Run(session, "EXPORTPDF", "20,20", "20.0005,60");
+            Assert.False(session.IsRunning);
+            Assert.Empty(window.Written);
+            Assert.Equal("Invalid Window Area", session.History.Last());
         }
     }
 }

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using GeometryHelper;
 using GeometryHelper.Geometry;
 
 namespace OpenCAD2D
@@ -18,7 +19,9 @@ namespace OpenCAD2D
         private const string WritersNote =
             "PNGOUT, JPGOUT and BMPOUT write images, WMFOUT a metafile, PSOUT a PostScript file, WBLOCK a block, ATTEXT an attribute extract, PLOT and -EXPORT a PDF, SAVEAS a DXF.";
 
-        private const string NoPlottableSheets = "There were no plottable sheets in the current operation.";
+        private const string EmptyExportArea = "Nothing to export: the plot area is empty.";
+
+        private const string InvalidWindowArea = "Invalid Window Area";
 
         internal static void AddExportTo(CadCommandRegistry registry)
         {
@@ -405,9 +408,9 @@ namespace OpenCAD2D
                 {
                     settings.Area = CadPlotArea.Layout;
                 }
-                else if (HasInvalidExportWindow(settings))
+                else if (HasInvalidExportWindow(settings, c.Session.Tolerance))
                 {
-                    c.Write("Invalid Window Area");
+                    c.Write(InvalidWindowArea);
                     return null;
                 }
 
@@ -430,7 +433,7 @@ namespace OpenCAD2D
 
             if (pages.Count == 0)
             {
-                c.Write(NoPlottableSheets);
+                c.Write(EmptyExportArea);
                 return null;
             }
 
@@ -444,13 +447,13 @@ namespace OpenCAD2D
             return file;
         }
 
-        /// <summary>Whether the settings ask for a Window whose box is empty or has zero width or height.</summary>
-        private static bool HasInvalidExportWindow(CadPlotSettings settings) =>
+        /// <summary>Whether the settings ask for a Window whose box is empty or whose width or height is not above <paramref name="tolerance"/>.</summary>
+        private static bool HasInvalidExportWindow(CadPlotSettings settings, Tolerance tolerance) =>
             settings.Area == CadPlotArea.Window
             && (
                 settings.Window.IsEmpty
-                || !(settings.Window.Width > 0.0)
-                || !(settings.Window.Height > 0.0)
+                || !(settings.Window.Width > tolerance.EqualPoint)
+                || !(settings.Window.Height > tolerance.EqualPoint)
                 || double.IsInfinity(settings.Window.Width)
                 || double.IsInfinity(settings.Window.Height)
             );
@@ -461,9 +464,9 @@ namespace OpenCAD2D
         /// </summary>
         private static string ExportedPdf(CadCommandContext c, CadSpace space, CadPlotSettings settings, string file)
         {
-            if (!space.IsModel && HasInvalidExportWindow(settings))
+            if (HasInvalidExportWindow(settings, c.Session.Tolerance))
             {
-                c.Write("Invalid Window Area");
+                c.Write(InvalidWindowArea);
                 return null;
             }
 
@@ -477,7 +480,7 @@ namespace OpenCAD2D
 
             if (page.IsEmpty)
             {
-                c.Write(NoPlottableSheets);
+                c.Write(EmptyExportArea);
                 return null;
             }
 
