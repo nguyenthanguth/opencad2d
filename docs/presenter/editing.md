@@ -3511,7 +3511,7 @@ d2 ... for a distance, ang1, rad1 and dia1; the dimension that shows it carries 
 `*ADSK_CONSTRAINTS` in the dynamic form and on the current layer in the annotational form (CCONSTRAINTFORM 0 and 1, DCFORM), and
 is drawn by the style's variables; a value typed moves the objects at once. DIMCONSTRAINT shows `Current settings:  Constraint
 form = Dynamic` and asks which. DCCONVERT turns associative dimensions (linear, aligned, radius, diameter) into constraints
-(`1 associative dimensions converted`). DCDISPLAY shows or hides the dynamic ones of the objects selected (and takes hidden `Showall`/`Hideall` at `Select objects:` to show or hide all dynamic constraints of the working space). The distance to a
+(`1 associative dimensions converted`). DCDISPLAY (`Enter an option [Show/Hide]<Show>:`, and hidden `Showall`/`Hideall` at `Select objects:`) shows or hides the dynamic ones of the objects selected (or all dynamic constraints of the working space). The distance to a
 line (Point & line, 2Lines) and the angle of three points are not solved yet.
 
 **Parameters.** `-PARAMETERS` is AutoCAD's: `Enter a parameter option [New/Edit/Rename/Delete/?]:`, with `?` listing
@@ -5562,10 +5562,11 @@ The display draws a viewport without the layers frozen in it and with its overri
 in the plan viewport is drawn red there and cyan in the detail viewport. Transparency is not drawn, the layer's own nor an
 override.
 
-VPLAYER asks `Enter an option [?/Freeze/Thaw/Reset/Newfrz/Vpvisdflt]:` until Enter, all one undo step. Freeze, Thaw and
-Reset take layer names, with commas and wild cards (`D*,TEXT`), or on Enter the layers of objects selected, then the
-viewports: `[All/Select/Current/Except current] <Current>:`, All being those of the layout shown; on the Model tab every
-viewport of every layout. Reset sets each layer as its New VP Freeze says; Newfrz adds layers frozen in all viewports (a name with a character a layer cannot hold says `Invalid layer name.` and the command goes on with the next);
+On a layout tab VPLAYER asks `Enter an option [?/Freeze/Thaw/Reset/Newfrz/Vpvisdflt]:` until Enter, and on the Model tab
+only `Enter an option [Newfrz/Vpvisdflt]:` (refusing layout-only options with `Invalid option keyword.`), all one undo
+step. Freeze, Thaw and Reset take layer names, with commas and wild cards (`D*,TEXT`), or on Enter the layers of objects
+selected, then the viewports: `[All/Select/Current/Except current] <Current>:`, All being those of the layout shown.
+Reset sets each layer as its New VP Freeze says; Newfrz adds layers frozen in all viewports (a name with a character a layer cannot hold says `Invalid layer name.` and the command goes on with the next);
 Vpvisdflt sets New VP Freeze; `?` lists the layers frozen in a viewport. LAYVPI, through a viewport, freezes the layer of
 each object picked in every other viewport, of all layouts or of the current one (Settings), and Undo thaws the last again.
 

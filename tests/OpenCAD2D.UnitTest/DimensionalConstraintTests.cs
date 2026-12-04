@@ -564,6 +564,39 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void DcDisplay_PromptsShowHideWithShowDefault_AndRefusesDisplay()
+        {
+            CadDocument document = LineOfTen(out CadCommandSession session);
+            string line = LineAt(document, 0).Handle;
+            string dynamicHandle = SetOf(document).Dimensional[0].DimensionHandle;
+            Assert.True(document.FindEntity(dynamicHandle).Visible);
+
+            Run(session, "DCDISPLAY", new[] { line }, Enter);
+            Assert.True(session.IsRunning);
+            Assert.Equal("Enter an option [Show/Hide]<Show>:", session.PromptText);
+
+            Run(session, "D");
+            Assert.True(session.IsRunning);
+            Assert.Equal("Invalid option keyword.", session.History.Last());
+            Assert.Equal("Enter an option [Show/Hide]<Show>:", session.PromptText);
+
+            Run(session, "Hide");
+            Assert.False(session.IsRunning);
+            Assert.False(document.FindEntity(dynamicHandle).Visible);
+
+            Run(session, "DCDISPLAY", new[] { line }, Enter, "S");
+            Assert.False(session.IsRunning);
+            Assert.True(document.FindEntity(dynamicHandle).Visible);
+
+            // Default on Enter is Show.
+            Run(session, "DCDISPLAY", new[] { line }, Enter, "H");
+            Assert.False(document.FindEntity(dynamicHandle).Visible);
+            Run(session, "DCDISPLAY", new[] { line }, Enter, Enter);
+            Assert.False(session.IsRunning);
+            Assert.True(document.FindEntity(dynamicHandle).Visible);
+        }
+
+        [Fact]
         public void AnIconOfABar_CanBeDeleted_AsOneUndoStep()
         {
             CadDocument document = Blank();

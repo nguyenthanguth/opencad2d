@@ -199,6 +199,40 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void Vplayer_OnModelTab_OffersOnlyNewfrzAndVpvisdflt_AndRefusesLayoutOptions()
+        {
+            CadDocument document = TwoViewports(out CadCommandSession session, out string first, out _);
+
+            // Layout tab prompt stays unchanged.
+            Run(session, "VPLAYER");
+            Assert.Equal("Enter an option [?/Freeze/Thaw/Reset/Newfrz/Vpvisdflt]:", session.PromptText);
+            Run(session, Enter);
+            Assert.False(session.IsRunning);
+
+            // Model tab offers only Newfrz and Vpvisdflt, refusing layout-only options.
+            document.CurrentSpace = document.ModelSpace;
+            Run(session, "VPLAYER");
+            Assert.Equal("Enter an option [Newfrz/Vpvisdflt]:", session.PromptText);
+
+            foreach (string refused in new[] { "F", "?", "T", "R" })
+            {
+                Run(session, refused);
+                Assert.True(session.IsRunning);
+                Assert.Equal("Invalid option keyword.", session.History.Last());
+                Assert.Equal("Enter an option [Newfrz/Vpvisdflt]:", session.PromptText);
+            }
+
+            Run(session, "N", "MODELFRZ", "V", "DIM", "F", Enter);
+            Assert.False(session.IsRunning);
+            Assert.True(document.Database.LayerTable.Has("MODELFRZ"));
+            Assert.True(
+                Entity<DxfViewport>(document, first).IsLayerFrozenInViewport(document.Database.LayerTable["MODELFRZ"])
+            );
+            Assert.True(Dim(document).ViewportVisibilityDefault);
+            Assert.False(FrozenIn(document, first));
+        }
+
+        [Fact]
         public void Layvpi_FreezesThePickedLayerInEveryViewportButTheOneWorkedThrough()
         {
             CadDocument document = TwoViewports(out CadCommandSession session, out string first, out string second);

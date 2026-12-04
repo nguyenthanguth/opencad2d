@@ -4,6 +4,10 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `DCDISPLAY` now asks AutoCAD 2021's `Enter an option [Show/Hide]<Show>:` after `Select objects:` (defaulting to `Show` on Enter and refusing `Display`/`D` with `Invalid option keyword.`), while keeping the hidden `Showall` and `Hideall` options at `Select objects:`.
+
+- **FIXED.** `VPLAYER` on the Model tab now offers only AutoCAD 2021's `Enter an option [Newfrz/Vpvisdflt]:` (refusing `?`, `Freeze`, `Thaw` and `Reset` with `Invalid option keyword.`), while layout tabs continue to offer `[?/Freeze/Thaw/Reset/Newfrz/Vpvisdflt]`.
+
 - **FIXED.** Annotate › Dimensions › Text Angle now runs `DIMTEDIT \ A` (asking for the dimension first and then the text angle, with tooltip `Text Angle (DIMTEDIT, Angle)`), matching AutoCAD 2021, instead of `DIMEDIT R`.
 
 - **FIXED.** View › Model Viewports (`Viewport Configuration`, its split arrow, `Named`, `Join`, `Restore`) and View › Views (`Model` and `Layout`, together with `ViewRibbonViewModel.ModelSpaceCommand` and `LayoutCommand`) are now disabled inside the Block Editor (and with no drawing open), and View › Drafting toggles (`Grid`, `Snap`, `Ortho`, `Polar`, `Osnap`) are now disabled with no drawing open.
