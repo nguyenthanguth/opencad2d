@@ -308,10 +308,12 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void ExtendFallbackCurveFailure_SplineFitThreeDPolyline_WritesAutoCadCapitals()
+        public void ExtendFallbackCurveFailure_WritesCapitals_SplineFit3dPolylineNotExtendedYet()
         {
-            // A fitted open 3D polyline passes the curve-kind check and meets the boundary, then ExtendCurve's
-            // fallback catch writes AutoCAD 2021's capitals "Cannot EXTEND this object." (not lowercase).
+            // Leftover gap: AutoCAD 2021 extends a spline-fit 3D polyline (adding control vertex (50, 0) and refitting),
+            // whereas OpenCAD2D does not extend spline-fit 3D polylines yet and hits ExtendCurve's catch-all fallback.
+            // This test pins the fallback's capitals wording ("Cannot EXTEND this object.", not lowercase) until
+            // spline-fit 3D polyline extension is implemented.
             var boundary = new DxfLine(new GeoPoint3(50, -50, 0), new GeoPoint3(50, 50, 0));
             var fitted3d = new DxfPolyline3d(
                 DxfPoly3dType.SimplePoly,

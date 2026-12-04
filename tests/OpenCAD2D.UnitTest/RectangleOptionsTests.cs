@@ -310,8 +310,13 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "RECTANG", P(10, 10), "R", "P");
             Assert.Equal("Specify first point:", session.PromptText);
+            // AutoCAD 2021 asks RECTANG Rotation -> Pick points as plain points (not getangle): typing 30 does not
+            // set the rotation angle directly, and the second prompt has no leading space.
+            Run(session, "30");
+            Assert.Equal("Invalid point.", session.History.Last());
+            Assert.Equal("Specify first point:", session.PromptText);
             Run(session, P(0, 0));
-            Assert.Equal(" Specify second point:", session.PromptText);
+            Assert.Equal("Specify second point:", session.PromptText);
             Run(session, P(10, 10), "D", "20", "10", P(0, 50));
 
             // 20 along the 45 degree direction, 10 across it, to the side of the turned axes the other corner is on.

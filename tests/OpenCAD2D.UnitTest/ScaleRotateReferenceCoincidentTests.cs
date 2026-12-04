@@ -274,7 +274,9 @@ namespace OpenCAD2D.UnitTest
             double s = 10.0 / Math.Sqrt(2.0);
             Near(new GeoPoint3(s, s, 0), Entity<DxfLine>(document, line).EndPoint, 1E-6);
 
-            // With ANGBASE=90 and ANGDIR=1 (clockwise from North), coinciding points still give world 0 deg (East).
+            // With ANGBASE=90 and ANGDIR=1 (clockwise from North), coinciding points still give world 0 deg (East),
+            // both for the reference angle and for New angle -> Points (AutoCAD 2021 rot_angbase.out: R 45 P 1,0 1,0
+            // turns (10, 0) by -45 deg to (7.0711, -7.0711)).
             document.Database.Angbase = Math.PI / 2.0;
             document.Database.Angdir = true;
             CadCommandSession angbase = Start(
@@ -290,6 +292,40 @@ namespace OpenCAD2D.UnitTest
             );
             Assert.False(angbase.IsRunning);
             Near(new GeoPoint3(0, 10, 0), Entity<DxfLine>(document, line).EndPoint, 1E-6);
+
+            string line2 = AddLine(document, 0, 0, 10, 0);
+            CadCommandSession pointsAngbase = Start(
+                document,
+                "ROTATE",
+                new[] { line2 },
+                Enter,
+                P(0, 0),
+                "R",
+                "45",
+                "P",
+                "1,0",
+                "1,0"
+            );
+            Assert.False(pointsAngbase.IsRunning);
+            Assert.DoesNotContain("Value must be positive and nonzero.", pointsAngbase.History);
+            Near(new GeoPoint3(s, -s, 0), Entity<DxfLine>(document, line2).EndPoint, 1E-6);
+
+            // Non-coinciding Points under ANGBASE=90, ANGDIR=1: ref 45 (world 45 deg) to North (world 90 deg) turns +45 deg.
+            string line3 = AddLine(document, 0, 0, 10, 0);
+            CadCommandSession pointsAngbaseTurn = Start(
+                document,
+                "ROTATE",
+                new[] { line3 },
+                Enter,
+                P(0, 0),
+                "R",
+                "45",
+                "P",
+                "0,0",
+                "0,10"
+            );
+            Assert.False(pointsAngbaseTurn.IsRunning);
+            Near(new GeoPoint3(s, s, 0), Entity<DxfLine>(document, line3).EndPoint, 1E-6);
         }
 
         [Fact]

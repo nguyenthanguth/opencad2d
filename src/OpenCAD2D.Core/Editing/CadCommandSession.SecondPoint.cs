@@ -69,11 +69,12 @@ namespace OpenCAD2D
 
             if (!first.HasValue)
             {
-                return CadPrompt
+                CadPrompt restarted = CadPrompt
                     .ForDistance(" Specify second point")
                     .Hiding(hidden)
                     .Refusing(Refused(outer))
                     .PositiveOnly();
+                return outer.AcceptsText ? restarted.AcceptingText() : restarted;
             }
 
             CadPrompt second = CadPrompt
