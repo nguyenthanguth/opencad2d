@@ -4,7 +4,7 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
-- **FIXED.** Global settings, Shortcuts: removing a user alias or shortcut key that overrode one added by the window, a plugin or an extension (such as moving `DS` from `DSETTINGS` to `DIST` and then clearing `DS` or pressing **Reset to AutoCAD defaults**) now restores the alias or key it replaced in every open drawing and in new ones instead of deleting it from open drawings.
+- **FIXED.** Global settings, Shortcuts: removing a user alias or shortcut key that replaced one already in the drawing from the window, a plugin or an extension (such as moving `DS` from `DSETTINGS` to `DIST` and then clearing `DS` or pressing **Reset to AutoCAD defaults**) now restores the alias or key it replaced in every open drawing whose target command is still present and in new ones instead of deleting it from open drawings (a plugin loaded into an open drawing while a user setting already holds its alias is not covered).
 
 - **FIXED.** `DCDISPLAY` now asks AutoCAD 2021's `Enter an option [Show/Hide]<Show>:` after `Select objects:` (defaulting to `Show` on Enter and refusing `Display`/`D` with `Invalid option keyword.`), while keeping the hidden `Showall` and `Hideall` options at `Select objects:`.
 

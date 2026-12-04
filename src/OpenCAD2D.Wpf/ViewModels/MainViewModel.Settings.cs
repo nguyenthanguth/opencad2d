@@ -1156,21 +1156,22 @@ namespace OpenCAD2D.Wpf
         /// <summary>
         /// The aliases and keys of <paramref name="registry"/> that came neither from <see cref="CadShortcuts.Default"/> nor
         /// from an earlier <see cref="ApplyShortcuts"/> call, restoring any extra target an earlier <see cref="ApplyShortcuts"/>
-        /// call replaced.
+        /// call replaced while that command is still in the registry.
         /// </summary>
         private CadShortcuts ExtraShortcutsOf(CadCommandRegistry registry)
         {
             _appliedShortcuts.TryGetValue(registry, out AppliedShortcuts applied);
             return new CadShortcuts(
-                ExtraEntries(registry.Shortcuts.Aliases, CadShortcuts.Default.Aliases, applied?.Aliases),
-                ExtraEntries(registry.Shortcuts.Keys, CadShortcuts.Default.Keys, applied?.Keys)
+                ExtraEntries(registry.Shortcuts.Aliases, CadShortcuts.Default.Aliases, applied?.Aliases, registry),
+                ExtraEntries(registry.Shortcuts.Keys, CadShortcuts.Default.Keys, applied?.Keys, registry)
             );
         }
 
         private static IEnumerable<KeyValuePair<string, string>> ExtraEntries(
             IReadOnlyDictionary<string, string> current,
             IReadOnlyDictionary<string, string> autoCad,
-            Dictionary<string, AppliedShortcut> applied
+            Dictionary<string, AppliedShortcut> applied,
+            CadCommandRegistry registry
         )
         {
             foreach (KeyValuePair<string, string> pair in current)
@@ -1186,7 +1187,7 @@ namespace OpenCAD2D.Wpf
                     && string.Equals(entry.Target, pair.Value, StringComparison.OrdinalIgnoreCase)
                 )
                 {
-                    if (entry.Replaced != null)
+                    if (entry.Replaced != null && registry.Find(entry.Replaced) != null)
                     {
                         yield return new KeyValuePair<string, string>(pair.Key, entry.Replaced);
                     }

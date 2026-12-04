@@ -192,5 +192,55 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.True(remove.Ok());
             Assert.Equal("DSETTINGS", model.Session.Registry.Shortcuts.Aliases["DS"]);
         }
+
+        [Fact]
+        public void RemovingAnOverrideOfAnUnloadedToolsAliasOrKey_DropsItInsteadOfRestoringAMissingCommand()
+        {
+            MainViewModel model = MakeModel();
+            model.NewDrawing();
+            CadCommandRegistry registry = model.Session.Registry;
+            registry.Add(new CadCommand("PYCMD", _ => Enumerable.Empty<CadPrompt>()));
+            registry.Shortcuts = new CadShortcuts(
+                registry.Shortcuts.Aliases.Concat(new[] { new KeyValuePair<string, string>("PLG1", "PYCMD") }),
+                registry.Shortcuts.Keys.Concat(new[] { new KeyValuePair<string, string>("Ctrl+Alt+P", "PYCMD") })
+            );
+
+            // Override PLG1 and Ctrl+Alt+P onto LINE.
+            GlobalSettingsViewModel edit = model.CreateGlobalSettings("Shortcuts");
+            ShortcutRowViewModel tool = edit.Shortcuts.Single(r => r.Command == "PYCMD");
+            ShortcutRowViewModel line = edit.Shortcuts.Single(r => r.Command == "LINE");
+            tool.Aliases = string.Empty;
+            tool.Keys = string.Empty;
+            line.Aliases = "L, PLG1";
+            line.Keys = "Ctrl+Alt+P";
+            Assert.True(edit.Ok());
+            Assert.Equal("LINE", registry.Shortcuts.Aliases["PLG1"]);
+            Assert.Equal("LINE", registry.Shortcuts.Keys["Ctrl+Alt+P"]);
+
+            // Unload the tool as PythonToolFiles.RemoveFrom does: remove the command, leaving the overridden alias/key
+            // in place because their values no longer match PYCMD.
+            registry.Remove("PYCMD");
+            Assert.Null(registry.Find("PYCMD"));
+            Assert.Equal("LINE", registry.Shortcuts.Aliases["PLG1"]);
+
+            // Clearing the user override drops PLG1 and Ctrl+Alt+P rather than restoring them to the missing command.
+            GlobalSettingsViewModel remove = model.CreateGlobalSettings("Shortcuts");
+            ShortcutRowViewModel lineRemove = remove.Shortcuts.Single(r => r.Command == "LINE");
+            lineRemove.Aliases = "L";
+            lineRemove.Keys = string.Empty;
+            Assert.True(remove.Ok());
+
+            Assert.False(registry.Shortcuts.Aliases.ContainsKey("PLG1"));
+            Assert.False(registry.Shortcuts.Keys.ContainsKey("Ctrl+Alt+P"));
+
+            // Reopening the page does not list PYCMD, and a second OK does not persist PLG1 or Ctrl+Alt+P.
+            GlobalSettingsViewModel second = model.CreateGlobalSettings("Shortcuts");
+            Assert.DoesNotContain(second.Shortcuts, r => r.Command == "PYCMD");
+            Assert.True(second.Ok());
+
+            GlobalSettings saved = GlobalSettings.Load(model.SettingsPath);
+            Assert.False(saved.Aliases.ContainsKey("PLG1"));
+            Assert.False(saved.Keys.ContainsKey("Ctrl+Alt+P"));
+        }
     }
 }
