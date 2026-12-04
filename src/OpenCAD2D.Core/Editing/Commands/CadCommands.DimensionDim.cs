@@ -250,7 +250,7 @@ namespace OpenCAD2D
 
                 if (second != null && !ReferenceEquals(second, line))
                 {
-                    foreach (CadPrompt prompt in DimAngularFrom(c, line, second, null))
+                    foreach (CadPrompt prompt in DimAngularFrom(c, line, second, null, fromDim: true))
                     {
                         yield return prompt;
                     }

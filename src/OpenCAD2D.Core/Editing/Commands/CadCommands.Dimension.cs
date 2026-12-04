@@ -960,13 +960,15 @@ namespace OpenCAD2D
         /// gives the object it was answered with as <paramref name="given"/>, and the second line where one was picked as
         /// <paramref name="secondGiven"/>, and the command goes on from there. DIM's angle of an arc gives the <paramref name="back"/>
         /// it keeps its words in: it asks "Specify angular dimension location or [Radius/Diameter/Mtext/Text/text aNgle/Undo]:" and
-        /// answers Radius or Diameter by handing control back to DIM's radius or diameter prompt.
+        /// answers Radius or Diameter by handing control back to DIM's radius or diameter prompt. DIM's line-then-line path sets
+        /// <paramref name="fromDim"/> so it keeps its existing <c>[Text]</c> prompt without DIMANGULAR's extra options.
         /// </summary>
         private static IEnumerable<CadPrompt> DimAngularFrom(
             CadCommandContext c,
             DxfEntity given,
             DxfLine secondGiven,
-            DimBack back
+            DimBack back,
+            bool fromDim = false
         )
         {
             DxfDimStyleTableRecord style = DimStyle(c);
@@ -1194,10 +1196,21 @@ namespace OpenCAD2D
                     out _
                 );
 
-                // Where its words do not fit between the extension lines AutoCAD 2021 writes the arc point two thirds of the way
-                // round, not a third: an angle of 20 degrees at 1 with its arc put 1.2 out, in text 0.18 high, has it at
-                // 13.33 degrees from its first ray.
-                if (wordsOutside)
+                bool twoThirds = wordsOutside;
+
+                if (!twoThirds && lockedQuadrant.HasValue)
+                {
+                    double delta = AlongSweep(Math.Atan2(location.Y - vertex.Y, location.X - vertex.X), from) - from;
+                    double past = delta - sweep;
+                    double before = 2.0 * Math.PI - delta;
+                    twoThirds = past > 0.0 && before < past - 1E-9;
+                }
+
+                // Where its words do not fit between the extension lines, or a locked Quadrant location lies outside the sector
+                // strictly nearer its first ray than its second, AutoCAD 2021 writes the arc point two thirds of the way round,
+                // not a third: an angle of 20 degrees at 1 with its arc put 1.2 out, in text 0.18 high, has it at 13.33 degrees
+                // from its first ray.
+                if (twoThirds)
                 {
                     GeoPoint2 outer =
                         vertex
@@ -1229,20 +1242,21 @@ namespace OpenCAD2D
                 GeoPoint2? lockedQuadrant = quadrant;
                 double? turned = textAngle;
                 CadPrompt ask =
-                    back == null
-                        ? CadPrompt
-                            .ForPoint("Specify dimension arc line location", vertex, DimAngularLocationKeywords)
-                            .Refusing("Invalid point input.")
-                        : CadPrompt.ForPoint(
+                    back != null
+                        ? CadPrompt.ForPoint(
                             "Specify angular dimension location",
                             vertex,
                             new[] { "Radius", "Diameter", "Mtext", "Text", "text aNgle", "Undo" }
-                        );
+                        )
+                    : fromDim ? CadPrompt.ForPoint("Specify dimension arc line location", vertex, new[] { "Text" })
+                    : CadPrompt
+                        .ForPoint("Specify dimension arc line location", vertex, DimAngularLocationKeywords)
+                        .Refusing("Invalid point input.");
                 yield return ask.Previewing(
                     DimPreview(c, input => AngularMade(input.Point, shown, lockedQuadrant, turned, out _, out _))
                 );
 
-                if (c.Input.Is("Text") || c.Input.Is("Mtext"))
+                if (c.Input.Is("Text") || (!fromDim && c.Input.Is("Mtext")))
                 {
                     double sweep = AngularPromptMeasurement(c, first, second, tiedArc, vertex, points, quadrant);
                     yield return DimTextPrompt(c, style, sweep, angular: true);
@@ -1250,14 +1264,14 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                if (c.Input.Is(back == null ? "Angle" : "text aNgle"))
+                if (back != null ? c.Input.Is("text aNgle") : !fromDim && c.Input.Is("Angle"))
                 {
                     yield return DimTextAnglePrompt();
                     ReadDimTextAngle(c, ref textAngle);
                     continue;
                 }
 
-                if (back == null && c.Input.Is("Quadrant"))
+                if (back == null && !fromDim && c.Input.Is("Quadrant"))
                 {
                     // AutoCAD 2021 silently re-asks "Specify quadrant:" on invalid text or Enter until a point is given.
                     while (true)

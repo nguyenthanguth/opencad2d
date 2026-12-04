@@ -994,7 +994,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(Math.PI - Math.Atan2(80.0, 60.0), twoLinesQ.Measurement, 9);
             Assert.False(twoLinesQ.UsingDefaultTextPosition);
             Near(new GeoPoint3(50, 20, 0), twoLinesQ.TextPosition);
-            Assert.True(twoLinesQ.ArcPoint.X < 0.0 && twoLinesQ.ArcPoint.Y > 0.0);
+            Near(new GeoPoint3(-39.8367, 36.2359, 0), twoLinesQ.ArcPoint, 1E-4);
 
             // 3. Arc with Quadrant outside (270 deg) then location inside (90 deg sector).
             Run(session, "DAN", P(525, 0));
@@ -1004,6 +1004,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(1.5 * Math.PI, arcQ.Measurement, 9);
             Assert.False(arcQ.UsingDefaultTextPosition);
             Near(new GeoPoint3(520, 20, 0), arcQ.TextPosition);
+            Near(new GeoPoint3(471.716, 0, 0), arcQ.ArcPoint, 1E-3);
 
             // 4. Circle with Quadrant and Angle.
             Run(session, "DAN", P(325, 0), P(300, 25));
@@ -1012,6 +1013,9 @@ namespace OpenCAD2D.UnitTest
             var circleQ = (DxfPoint3AngularDimension)Made(session);
             Assert.Equal(1.5 * Math.PI, circleQ.Measurement, 9);
             Assert.Equal(15.0, circleQ.TextRotation * 180.0 / Math.PI, 9);
+            Assert.False(circleQ.UsingDefaultTextPosition);
+            Near(new GeoPoint3(320, 20, 0), circleQ.TextPosition);
+            Near(new GeoPoint3(271.716, 0, 0), circleQ.ArcPoint, 1E-3);
 
             // 5. Specify vertex with Quadrant and Angle.
             Run(session, "DAN", Enter, P(200, 200), P(250, 200), P(200, 250));
@@ -1020,8 +1024,40 @@ namespace OpenCAD2D.UnitTest
             var vertexQ = (DxfPoint3AngularDimension)Made(session);
             Assert.Equal(1.5 * Math.PI, vertexQ.Measurement, 9);
             Assert.Equal(22.0, vertexQ.TextRotation * 180.0 / Math.PI, 9);
+            Assert.False(vertexQ.UsingDefaultTextPosition);
+            Near(new GeoPoint3(230, 230, 0), vertexQ.TextPosition);
+            Near(new GeoPoint3(157.574, 200, 0), vertexQ.ArcPoint, 1E-3);
 
             AssertReopens(session.Document);
+        }
+
+        [Theory]
+        [InlineData(50, 20, -39.8367, 36.2359)]
+        [InlineData(60, -10, -44.9972, 40.9299)]
+        [InlineData(-50, -10, -4.81638, 50.7622)]
+        [InlineData(30, -60, -6.33637, 66.7821)]
+        [InlineData(-40, 50, -6.0482, 63.745)]
+        public void DimAngular_QuadrantWritesTwoThirdsArcPointWhenOutsideNearerFirstRay_AsAutoCad(
+            double locX,
+            double locY,
+            double arcX,
+            double arcY
+        )
+        {
+            // AutoCAD 2021 (accoreconsole): with lines (0,0)-(100,0) and (0,0)-(60,80) and Quadrant at (-20,30)
+            // locking the 126.87 deg sector (53.13 to 180 deg), AutoCAD writes DXF 16 at two thirds of the sweep when
+            // the location lies outside the sector strictly nearer its first ray ((50,20) and (60,-10)), and keeps it
+            // at one third when past the second ray ((-50,-10)), equally far from both rays ((30,-60)), or inside ((-40,50)).
+            CadCommandSession session = Metric(s => { });
+            Run(session, "L", P(0, 0), P(100, 0), Enter);
+            Run(session, "L", P(0, 0), P(60, 80), Enter);
+
+            Run(session, "DAN", P(50, 0), P(30, 40), "Q", P(-20, 30), P(locX, locY));
+            var dim = (DxfLineAngularDimension2)Made(session);
+            Assert.Equal(Math.PI - Math.Atan2(80.0, 60.0), dim.Measurement, 9);
+            Assert.False(dim.UsingDefaultTextPosition);
+            Near(new GeoPoint3(locX, locY, 0), dim.TextPosition);
+            Near(new GeoPoint3(arcX, arcY, 0), dim.ArcPoint, 1E-4);
         }
 
         [Fact]
