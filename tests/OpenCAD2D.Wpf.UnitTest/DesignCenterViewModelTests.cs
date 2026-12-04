@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using Xunit;
@@ -381,6 +383,123 @@ namespace OpenCAD2D.Wpf.UnitTest
                 model.Execute("DC");
                 Assert.True(model.IsDesignCenterShown);
             }
+        }
+
+        [Fact]
+        public void AnUnsavedOpenDrawingsBlockMenu_OffersInsertInsertPaletteAndAddDefinition_AndInsertsTheBlock()
+        {
+            var model = new MainViewModel();
+            CadDocument first = model.NewDrawingWithNoTemplate(true);
+            Assert.False(first.HasFile);
+
+            var block = new DxfBlockTableRecord
+            {
+                Name = "B1",
+                Origin = new GeoPoint3(0, 0, 0),
+                Comments = "Unsaved block",
+            };
+            first.Database.BlockTable.Add(block);
+            block.AppendEntity(new DxfCircle(new GeoPoint3(0, 0, 0), new GeoVector3(0, 0, 1), 500.0));
+
+            CadDocument second = model.NewDrawingWithNoTemplate(true);
+            Assert.Same(second, model.Document);
+            Assert.False(second.Database.BlockTable.Has("B1"));
+
+            var palette = new DesignCenterViewModel(model, Array.Empty<string>());
+            palette.Tab = "Open Drawings";
+            DesignCenterNode sourceNode = palette.Roots.Single(r => r.Text == first.Title);
+            Assert.Null(sourceNode.Path);
+            sourceNode.IsSelected = true;
+            sourceNode.IsExpanded = true;
+
+            palette.Activate(palette.Items.Single(i => i.Name == "Blocks"));
+            DesignCenterItemViewModel b1 = Assert.Single(palette.Items);
+            Assert.Equal("B1", b1.Name);
+            Assert.Null(b1.Path);
+
+            IReadOnlyList<DesignCenterAction> actions = palette.ActionsFor(new[] { b1 });
+            Assert.Equal(
+                new[] { "Insert Block", "Insert Block…", "Add Block Definition" },
+                actions.Select(a => a.Text)
+            );
+            Assert.DoesNotContain(actions, a => a.Text.Contains("Textstyle"));
+
+            // Add Block Definition copies the block definition without placing it, undoable in one step.
+            actions[2].Run();
+            Assert.True(second.Database.BlockTable.Has("B1"));
+            Assert.Equal("1 block added.", palette.Message);
+            Assert.True(second.Undo());
+            Assert.False(second.Database.BlockTable.Has("B1"));
+
+            // Insert Block brings the block from the unsaved drawing and prompts for its insertion point.
+            actions[0].Run();
+            Assert.True(model.Session.IsRunning);
+            model.Execute("40,25");
+
+            DxfBlockReference placed = Assert.Single(second.Database.ModelSpace.OfType<DxfBlockReference>());
+            Assert.Equal("B1", placed.Name);
+            Assert.Equal(40.0, placed.Position.X, 6);
+            Assert.Equal(25.0, placed.Position.Y, 6);
+            Assert.True(second.Database.BlockTable.Has("B1"));
+
+            // Insert Block… brings the definition into a drawing that lacks it and opens the Blocks palette with it.
+            CadDocument third = model.NewDrawingWithNoTemplate(true);
+            Assert.False(third.Database.BlockTable.Has("B1"));
+            BlocksPaletteViewModel shown = null;
+            model.ShowBlocksPalette = bp =>
+            {
+                shown = bp;
+                bp.Request.Action = CadDialogAction.Cancel;
+                return true;
+            };
+
+            actions[1].Run();
+
+            Assert.NotNull(shown);
+            Assert.Equal("Current drawing", shown.Tab);
+            Assert.Contains(shown.Tiles, t => t.Name == "B1");
+            Assert.True(third.Database.BlockTable.Has("B1"));
+        }
+
+        [Fact]
+        public void TogglingPreviewAndDescriptionOff_CollapsesTheBottomPane_AndGivesItsHeightToTheContent()
+        {
+            TextWindowTextBoxTests.OnSta(() =>
+            {
+                var model = new MainViewModel();
+                var palette = new DesignCenterViewModel(model, Array.Empty<string>());
+                var window = new DesignCenterWindow(palette);
+                var dock = (DockPanel)((Border)window.Body).Child;
+                Border previewPane = dock.Children.OfType<Border>().Single(b => Math.Abs(b.Height - 200.0) < 0.1);
+                Border descriptionPane = dock.Children.OfType<Border>().Single(b => Math.Abs(b.Height - 64.0) < 0.1);
+                DockPanel content = dock.Children.OfType<DockPanel>().Single();
+
+                void Layout()
+                {
+                    window.Body.Measure(new Size(window.Width, window.Height));
+                    window.Body.Arrange(new Rect(0, 0, window.Width, window.Height));
+                    window.Body.UpdateLayout();
+                }
+
+                Layout();
+                Assert.Equal(Visibility.Visible, previewPane.Visibility);
+                Assert.Equal(Visibility.Collapsed, descriptionPane.Visibility);
+
+                palette.ShowPreview = false;
+                palette.ShowDescription = true;
+                Layout();
+                Assert.Equal(Visibility.Collapsed, previewPane.Visibility);
+                Assert.Equal(Visibility.Visible, descriptionPane.Visibility);
+                Assert.Equal(64.0, descriptionPane.ActualHeight, 6);
+                double heightWithDescription = content.ActualHeight;
+
+                palette.ShowDescription = false;
+                Layout();
+                Assert.Equal(Visibility.Collapsed, previewPane.Visibility);
+                Assert.Equal(Visibility.Collapsed, descriptionPane.Visibility);
+                Assert.Equal(0.0, descriptionPane.ActualHeight, 6);
+                Assert.Equal(heightWithDescription + 64.0, content.ActualHeight, 6);
+            });
         }
     }
 }

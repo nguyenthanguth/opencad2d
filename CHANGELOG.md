@@ -4,6 +4,10 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** DesignCenter's right-click menu for a block in an unsaved open drawing (under the `Open Drawings` tab) now offers `Insert Block`, `Insert Block…` and `Add Block Definition` and inserts the block from the open drawing in memory, instead of falling through to a mislabelled `Add Textstyle(s)` item.
+
+- **FIXED.** DesignCenter now collapses its 64-DIP bottom description bar when both `Preview` and `Description` are toggled off, giving that height back to the content list instead of leaving an empty strip at the bottom of the palette.
+
 - **NEW.** Untitled drawings (`Drawing1.dwg`, `Drawing2.dwg`, never saved) are now autosaved every `SAVETIME` minutes to `%LocalAppData%\OpenCAD2D\Autosave` (`GlobalSettings.AutosaveFolder`, `saveAndExport.autosaveFolder` in `settings.json`). Each copy carries the drawing's title and a per-drawing tag so separate drawings and running instances never clash, and is removed on a normal close or Save As. On the first start after the app ended without closing normally, OpenCAD2D opens the Drawing Recovery Manager automatically with the copies left by that session, matching AutoCAD 2021; opening an untitled recovery copy opens it as an untitled drawing so Save asks where to save.
 
 - **FIXED.** ARRAYEDIT now evaluates arithmetic expressions and drawing parameters at its row-elevation prompt (`Specify the incrementing elevation between rows or [Expresson] <...>:`, keeping AutoCAD 2021's `[Expresson]` prompt text in ARRAYEDIT and ARRAYRECT while also accepting `Expression` typed in full), and implements `Key point` at `Base point` (`Specify base point or [Key point] :` -> `Specify a key point on a source object as the base point:`, rebasing to the nearest constraint point — end, middle or centre — on the source objects); both ARRAY* and ARRAYEDIT now refuse a key-point pick on another object with `A key point on the source object of the array must be specified.` and a pick on nothing with `No valid constraint point found.`, matching AutoCAD 2021.
