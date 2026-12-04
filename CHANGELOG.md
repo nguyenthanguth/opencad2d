@@ -10,6 +10,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 - **FIXED.** `VPLAYER`'s layer-name prompt for `Vpvisdflt` (and `Freeze`/`Reset`) now asks AutoCAD 2021's `Enter layer name(s) to change viewport visibility or <specify layers by object selection>:` instead of `... or <select objects>:`.
 
+- **FIXED.** Global settings, Shortcuts: removing a user alias or shortcut key that replaced one already in the drawing from the window, a plugin or an extension (such as moving `DS` from `DSETTINGS` to `DIST` and then clearing `DS` or pressing **Reset to AutoCAD defaults**) now restores the alias or key it replaced in every open drawing whose target command is still present and in new ones instead of deleting it from open drawings (a plugin loaded into an open drawing while a user setting already holds its alias is not covered).
+
 - **FIXED.** `DCDISPLAY` now asks AutoCAD 2021's `Enter an option [Show/Hide]<Show>:` after `Select objects:` (defaulting to `Show` on Enter and refusing `Display`/`D` with `Invalid option keyword.`), while keeping the hidden `Showall` and `Hideall` options at `Select objects:`.
 
 - **FIXED.** `VPLAYER` on the Model tab now offers only AutoCAD 2021's `Enter an option [Newfrz/Vpvisdflt]:` (refusing `?`, `Freeze`, `Thaw` and `Reset` with `Invalid option keyword.`), while layout tabs continue to offer `[?/Freeze/Thaw/Reset/Newfrz/Vpvisdflt]`.
