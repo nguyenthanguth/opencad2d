@@ -162,17 +162,20 @@ opens [that section](lisp.md#trusted-folders-and-secureload). The same window as
 ## Autosave
 
 Every minute the window looks at the clock, and where `AutosaveMinutes` have passed (10 by default, 0 for never) it saves a
-copy of each open drawing that has a file and changes not saved, beside the file: `plan.autosave.dxf` for `plan.dxf` and
-`plan.dwg.autosave.dxf` for `plan.dwg`, so that the two open from one folder keep copies of their own. There is one copy of
+copy of each open drawing with changes not saved. For a drawing with a file, the copy lies beside the file: `plan.autosave.dxf` for `plan.dxf` and
+`plan.dwg.autosave.dxf` for `plan.dwg`, so that the two open from one folder keep copies of their own. For an untitled drawing
+(`Drawing1.dwg`, `Drawing2.dwg`, never saved), the copy goes to the autosave folder (`GlobalSettings.AutosaveFolder`, `%LocalAppData%\OpenCAD2D\Autosave`
+by default) with the drawing's title and a per-drawing tag (such as `Drawing1.dwg_a1b2c3d4.autosave.dxf`), so two untitled drawings
+and two running instances of the app never clash. There is one copy of
 a drawing, written over at each autosave; there are no numbered copies and no setting for how many are kept (Global
 settings had Backups kept, which is gone; a settings file that still has `backupsKept` is read as before and the value
 dropped). `AutosaveFormat` (Global settings, Save and export, Saving, **Autosave format**) is DXF by default, or DWG: the copy
-is then `plan.autosave.dwg` (`plan.dwg.autosave.dwg` for `plan.dwg`), written by the presenter's DWG writer in the version
+is then `plan.autosave.dwg` (`plan.dwg.autosave.dwg` for `plan.dwg`, or `Drawing1.dwg_a1b2c3d4.autosave.dwg` for an untitled drawing), written by the presenter's DWG writer in the version
 the drawing was last saved as, or AutoCAD 2018 for a drawing never saved as a DWG; a drawing the DWG writer refuses gets no
 copy that time, and the log says so. The numbered copies older versions wrote (`plan.autosave1.dxf`) are not written or
 deleted any more, and the Drawing Recovery Manager still lists and opens them, after the one copy of their drawing.
 Each copy is written to a temporary file and put in the place of the last one when whole, so that a failed autosave leaves the last copy; an autosave never makes a `.bak`.
-The user's file itself is never written. A drawing with a command running, with no file yet, or with a reference edited in
+The user's file itself is never written. A drawing with a command running or with a reference edited in
 place (REFEDIT: its file would hold the working set's copies, as Save refuses) is left for the next time, and the copies are not
 listed in the file list.
 
@@ -219,11 +222,14 @@ drawing to open:` (as AutoCAD 2021's resources word it): a name with no extensio
 with no folder in the folder of the drawing shown and then in the folder the app runs in, and the drawing is opened as Ctrl+O opens
 one once the command has ended; `Cannot find the specified drawing file.` where there is none. OPENURL and DXFIN are its aliases.
 DRAWINGRECOVERY (DRM) lists on the command line the copies [autosave](#autosave) keeps, those beside the drawings of the Drawings
-list, of the drawings open and of Recent Documents (so copies left after a crash are found right after a restart, with no drawing
+list, of the drawings open, of Recent Documents and in the autosave folder (`%LocalAppData%\OpenCAD2D\Autosave` by default, or
+`GlobalSettings.AutosaveFolder`, so copies of both named and untitled drawings left after a crash are found right after a restart, with no drawing
 open; each folder is scanned once, missing or unreadable folders are skipped quietly, and the command-line list skips a copy deleted meanwhile),
 by folder, drawing and age, the newest first (the one copy before the numbered ones of older versions), `  1  plan.autosave.dxf  12 KB  saved 2026-11-13
-08:12`, and "Enter number of the backup file to open <none>:" opens the one chosen as a drawing of its own; a number out of the list
-says `Requires a number from 1 to 3.` and asks again. In the window it shows the Drawing Recovery Manager palette instead: the
+08:12`, and "Enter number of the backup file to open <none>:" opens the one chosen (a named drawing's copy by its file, and an untitled drawing's
+copy as an untitled drawing so Save asks where to save and Recent Documents is not polluted); a number out of the list
+says `Requires a number from 1 to 3.` and asks again. In the window it shows the Drawing Recovery Manager palette instead, and when copies
+left by a crash exist at start the palette opens by itself once, as in AutoCAD 2021: the
 Backup Files, each with the drawing it is of, when it was saved and its size, Details of the one picked, and Open (or a
 double-click) opening it while the palette stays; `No backup files were found beside the drawings listed.` where there are
 none. Its thumbnails and AutoCAD's RECOVERALL, which also recovers the external references, are not built; RECOVER repairs a damaged file: a DXF as the DXF reader's repair makes it, a DWG as the DWG reader reads it and the audit fixes it, a DWG that cannot be read being refused. Both DRAWINGRECOVERY and RECOVER work with no drawing open as well, typed on the command line, from Application menu › Drawing Utilities (where Recover and Open the Drawing Recovery Manager stay enabled while Drawing Properties, Units, Audit, Status and Purge stay greyed) and from Manage › Cleanup › Recover: with no drawing open, RECOVER opens Select File (`*.dwg;*.dxf`), repairs the chosen file and opens it as the first drawing. QVDRAWING (QVD) shows the Drawings list

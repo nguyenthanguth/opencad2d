@@ -165,6 +165,7 @@ namespace OpenCAD2D
         private string _qnewTemplate = string.Empty;
         private int _autosaveMinutes = 10;
         private string _autosaveFormat = "DXF";
+        private string _autosaveFolder = string.Empty;
         private string _exportLayout = "LayoutAndViewports";
         private string _mtextUnsavedChanges = "Ask";
         private SortedDictionary<string, string> _aliases = Copy(CadShortcuts.Default.Aliases);
@@ -1095,7 +1096,8 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Gets or sets the format of the copy autosave keeps beside a drawing, one of <see cref="AutosaveFormats"/>: DXF, the
+        /// Gets or sets the format of the copy autosave keeps beside a drawing (or in <see cref="EffectiveAutosaveFolder"/> for
+        /// an untitled drawing), one of <see cref="AutosaveFormats"/>: DXF, the
         /// default, writes plan.autosave.dxf; DWG writes plan.autosave.dwg with the presenter's DWG writer, in the version the
         /// drawing is saved as, or AutoCAD 2018 for a drawing that was never saved as a DWG. The one copy is written over at
         /// each autosave.
@@ -1106,6 +1108,33 @@ namespace OpenCAD2D
             get => _autosaveFormat;
             set => _autosaveFormat = OneOf(value, AutosaveFormats, nameof(AutosaveFormat));
         }
+
+        /// <summary>
+        /// Gets the folder autosave writes copies of untitled drawings to where <see cref="AutosaveFolder"/> names none:
+        /// %LocalAppData%\OpenCAD2D\Autosave.
+        /// </summary>
+        public static string DefaultAutosaveFolder =>
+            Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "OpenCAD2D",
+                "Autosave"
+            );
+
+        /// <summary>
+        /// Gets or sets the folder autosave writes copies of untitled drawings to, as AutoCAD's SAVEFILEPATH; empty, the
+        /// default, for <see cref="DefaultAutosaveFolder"/>.
+        /// </summary>
+        public string AutosaveFolder
+        {
+            get => _autosaveFolder;
+            set => _autosaveFolder = (value ?? string.Empty).Trim();
+        }
+
+        /// <summary>
+        /// Gets the folder autosave writes copies of untitled drawings to: <see cref="AutosaveFolder"/>, or
+        /// <see cref="DefaultAutosaveFolder"/> where it names none.
+        /// </summary>
+        public string EffectiveAutosaveFolder => _autosaveFolder.Length == 0 ? DefaultAutosaveFolder : _autosaveFolder;
 
         /// <summary>
         /// Gets or sets whether QSAVE, SAVEAS and SAVE keep the file they replace as the .bak of the same name beside it (<c>plan.bak</c>
@@ -1544,6 +1573,7 @@ namespace OpenCAD2D
             w.Value("saveFolder", _saveFolder);
             w.Value("autosaveMinutes", _autosaveMinutes);
             w.Value("autosaveFormat", _autosaveFormat);
+            w.Value("autosaveFolder", _autosaveFolder);
             w.Value("saveBackup", SaveBackup);
             w.Value("exportLayout", _exportLayout);
             w.Value("openAfterExport", OpenAfterExport);
@@ -1763,6 +1793,7 @@ namespace OpenCAD2D
                 Text("saveAndExport", "saveFolder", v => _s.SaveFolder = v);
                 Number("saveAndExport", "autosaveMinutes", v => _s.AutosaveMinutes = Whole(v));
                 Text("saveAndExport", "autosaveFormat", v => _s.AutosaveFormat = v);
+                Text("saveAndExport", "autosaveFolder", v => _s.AutosaveFolder = v);
                 Flag("saveAndExport", "saveBackup", v => _s.SaveBackup = v);
                 Text("saveAndExport", "exportLayout", v => _s.ExportLayout = v);
                 Flag("saveAndExport", "openAfterExport", v => _s.OpenAfterExport = v);

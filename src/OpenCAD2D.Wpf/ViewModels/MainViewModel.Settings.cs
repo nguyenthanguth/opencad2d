@@ -176,6 +176,7 @@ namespace OpenCAD2D.Wpf
         public void ApplySettings(GlobalSettings settings)
         {
             bool openOnly = _settings.DrawingsShowOpenOnly;
+            bool firstApply = !_settingsApplied;
 
             if (_settings != null)
             {
@@ -239,22 +240,72 @@ namespace OpenCAD2D.Wpf
             Raise(nameof(Settings));
             Raise(nameof(GridStyle));
             SettingsApplied?.Invoke(this, EventArgs.Empty);
+
+            if (firstApply)
+            {
+                OfferRecoveryAtStart();
+            }
         }
 
         private readonly HashSet<string> _autosaveCopies = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<CadDocument, HashSet<string>> _untitledAutosaveCopies =
+            new Dictionary<CadDocument, HashSet<string>>();
 
         /// <summary>
-        /// Saves a copy of each open drawing that has a file and changes not saved since its last copy, as AutoCAD's autosave
-        /// does: beside the file, named plan.autosave.dxf for plan.dxf and plan.dwg.autosave.dxf for plan.dwg (plan.dwt.autosave.dxf
-        /// for plan.dwt), so that those in one folder keep copies of their own; there is one copy of a drawing, written over at
-        /// each autosave, and the user's file itself is never written. With <see cref="GlobalSettings.AutosaveFormat"/> DWG the
-        /// copy is plan.autosave.dwg, written by the DWG writer in the version the drawing is saved as (AutoCAD 2018 where it
-        /// never was saved as a DWG); a drawing the DWG writer refuses gets no copy that time, said in the log. The numbered
-        /// copies older versions wrote (plan.autosave1.dxf) are left where they are. A drawing with a command running, with a
-        /// reference edited in place (its file would hold the working set's copies, as <see cref="SaveAs(string)"/> refuses),
-        /// with nothing changed since its last copy, or with no file yet, is left for the next time; so are all of them while a
-        /// sheet set publish runs. A copy this run wrote is removed when the
-        /// drawing is saved or closed, as AutoCAD removes its .sv$ file.
+        /// Gets the folder autosave writes copies of untitled drawings to: <see cref="GlobalSettings.AutosaveFolder"/> when
+        /// set; otherwise <see cref="GlobalSettings.DefaultAutosaveFolder"/> for the user's settings file, or an
+        /// <c>Autosave</c> folder beside <see cref="SettingsPath"/> when another settings file is in use (such as in tests).
+        /// </summary>
+        internal string AutosaveFolder
+        {
+            get
+            {
+                if (!string.IsNullOrWhiteSpace(_settings.AutosaveFolder))
+                {
+                    return _settings.AutosaveFolder.Trim();
+                }
+
+                if (!string.IsNullOrWhiteSpace(SettingsPath))
+                {
+                    try
+                    {
+                        string settingsFull = System.IO.Path.GetFullPath(SettingsPath);
+                        string defaultFull = System.IO.Path.GetFullPath(GlobalSettings.DefaultPath);
+
+                        if (!string.Equals(settingsFull, defaultFull, StringComparison.OrdinalIgnoreCase))
+                        {
+                            string beside = System.IO.Path.GetDirectoryName(settingsFull);
+
+                            if (!string.IsNullOrEmpty(beside))
+                            {
+                                return System.IO.Path.Combine(beside, "Autosave");
+                            }
+                        }
+                    }
+                    catch (Exception ex)
+                        when (ex is ArgumentException || ex is NotSupportedException || ex is PathTooLongException)
+                    {
+                        // A malformed SettingsPath falls back to the default autosave folder.
+                    }
+                }
+
+                return GlobalSettings.DefaultAutosaveFolder;
+            }
+        }
+
+        /// <summary>
+        /// Saves a copy of each open drawing with changes not saved since its last copy, as AutoCAD's autosave does: for a
+        /// named drawing, beside the file (plan.autosave.dxf for plan.dxf, plan.dwg.autosave.dxf for plan.dwg,
+        /// plan.dwt.autosave.dxf for plan.dwt); for an untitled drawing, in <see cref="AutosaveFolder"/> with a per-drawing
+        /// token (Drawing1.dwg_a1b2c3d4.autosave.dxf) so two drawings or two running apps never clash. There is one copy of a
+        /// drawing, written over at each autosave, and the user's file itself is never written. With
+        /// <see cref="GlobalSettings.AutosaveFormat"/> DWG the copy is .dwg, written by the DWG writer in the version the
+        /// drawing is saved as (AutoCAD 2018 where it never was saved as a DWG); a drawing the DWG writer refuses gets no copy
+        /// that time, said in the log. The numbered copies older versions wrote (plan.autosave1.dxf) are left where they are.
+        /// A drawing with a command running, with a reference edited in place (its file would hold the working set's copies, as
+        /// <see cref="SaveAs(string)"/> refuses), or with nothing changed since its last copy, is left for the next time; so
+        /// are all of them while a sheet set publish runs. A copy this run wrote is removed when the drawing is saved or
+        /// closed, as AutoCAD removes its .sv$ file.
         /// </summary>
         /// <returns>The copies written.</returns>
         public IReadOnlyList<string> Autosave()
@@ -272,10 +323,9 @@ namespace OpenCAD2D.Wpf
 
             foreach (
                 KnownFile file in _files
-                    .Values.Where(f =>
-                        f.Document != null && f.Document.HasFile && f.Document.IsModified && f.AutosaveDue
-                    )
+                    .Values.Where(f => f.Document != null && f.Document.IsModified && f.AutosaveDue)
                     .OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase)
+                    .ThenBy(f => f.Path, StringComparer.Ordinal)
             )
             {
                 if (file.Session.IsRunning || file.Document.IsInGroup || file.Document.RefEdit != null)
@@ -283,11 +333,22 @@ namespace OpenCAD2D.Wpf
                     continue;
                 }
 
-                string path = file.Document.FileName;
-                string copy = AutosaveCopy(path, dwg);
+                bool hasFile = file.Document.HasFile;
+                string path = hasFile ? file.Document.FileName : file.Document.Title;
+                string copy = hasFile ? AutosaveCopy(path, dwg) : UntitledAutosaveCopy(file, dwg);
 
                 try
                 {
+                    if (!hasFile)
+                    {
+                        string folder = System.IO.Path.GetDirectoryName(copy);
+
+                        if (!string.IsNullOrEmpty(folder))
+                        {
+                            Directory.CreateDirectory(folder);
+                        }
+                    }
+
                     // The copy is written to a .tmp file and put in the place of the last one when whole, so that a drawing the
                     // writer fails on, or a disk that fills, leaves the last copy; a viewport VPMAX has maximized is written as it
                     // was before, as a save writes it.
@@ -301,11 +362,30 @@ namespace OpenCAD2D.Wpf
                     }
 
                     file.AutosaveDue = false;
-                    _autosaveCopies.Add(copy);
+
+                    if (hasFile)
+                    {
+                        _autosaveCopies.Add(copy);
+                    }
+                    else
+                    {
+                        if (!_untitledAutosaveCopies.TryGetValue(file.Document, out HashSet<string> copies))
+                        {
+                            copies = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                            _untitledAutosaveCopies[file.Document] = copies;
+                        }
+
+                        copies.Add(copy);
+                    }
+
                     written.Add(copy);
                 }
                 catch (Exception ex)
-                    when (ex is IOException || ex is UnauthorizedAccessException || ex is NotSupportedException)
+                    when (ex is IOException
+                        || ex is UnauthorizedAccessException
+                        || ex is NotSupportedException
+                        || ex is ArgumentException
+                    )
                 {
                     GeometryHelperLog.Warn(
                         "MainViewModel: the autosave copy of " + path + " could not be written.",
@@ -339,6 +419,69 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
+        /// The copy autosave keeps of an untitled drawing in <see cref="AutosaveFolder"/>: Drawing1.dwg_a1b2c3d4.autosave.dxf
+        /// (or .dwg), keeping the drawing's title to tell Drawing1 and Drawing2 apart and a per-drawing 8-hex-char tag so two
+        /// running apps or a crash copy left behind never clash.
+        /// </summary>
+        private string UntitledAutosaveCopy(KnownFile file, bool dwg)
+        {
+            if (string.IsNullOrEmpty(file.AutosaveToken))
+            {
+                file.AutosaveToken = Guid.NewGuid().ToString("N").Substring(0, 8);
+            }
+
+            string title = file.Document?.Title;
+            string name =
+                !string.IsNullOrEmpty(title) && title.EndsWith(".dxf", StringComparison.OrdinalIgnoreCase)
+                    ? System.IO.Path.GetFileNameWithoutExtension(title)
+                    : title;
+            string safe = SanitizeAutosaveName(name);
+            return System.IO.Path.Combine(
+                AutosaveFolder,
+                safe + "_" + file.AutosaveToken + ".autosave" + (dwg ? ".dwg" : ".dxf")
+            );
+        }
+
+        /// <summary>Turns an untitled drawing's title into a safe file-name stem, falling back to "Drawing" when empty.</summary>
+        private static string SanitizeAutosaveName(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                return "Drawing";
+            }
+
+            char[] invalid = System.IO.Path.GetInvalidFileNameChars();
+            char[] chars = name.Trim().ToCharArray();
+
+            for (int i = 0; i < chars.Length; i++)
+            {
+                if (Array.IndexOf(invalid, chars[i]) >= 0)
+                {
+                    chars[i] = '_';
+                }
+            }
+
+            string cleaned = new string(chars).Trim().TrimEnd('.');
+            return cleaned.Length == 0 ? "Drawing" : cleaned;
+        }
+
+        /// <summary>Removes one autosave copy file quietly, logging any failure to delete.</summary>
+        private static void DeleteAutosaveFile(string copy)
+        {
+            try
+            {
+                if (File.Exists(copy))
+                {
+                    File.Delete(copy);
+                }
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                GeometryHelperLog.Warn("MainViewModel: the autosave copy " + copy + " could not be removed.", ex);
+            }
+        }
+
+        /// <summary>
         /// Removes the copies this run of the app wrote of a file, in either format, where there are any; a copy an earlier run
         /// left (after a crash) is kept for the Drawing Recovery Manager, and one that cannot be removed is left.
         /// </summary>
@@ -353,18 +496,66 @@ namespace OpenCAD2D.Wpf
                     continue;
                 }
 
-                try
+                DeleteAutosaveFile(copy);
+            }
+        }
+
+        /// <summary>Removes the copies this run of the app wrote for an untitled drawing when it is saved or closed normally.</summary>
+        private void DeleteUntitledAutosaveCopies(CadDocument document)
+        {
+            if (document == null || !_untitledAutosaveCopies.TryGetValue(document, out HashSet<string> copies))
+            {
+                return;
+            }
+
+            _untitledAutosaveCopies.Remove(document);
+
+            foreach (string copy in copies)
+            {
+                DeleteAutosaveFile(copy);
+            }
+        }
+
+        /// <summary>Removes autosave copies of any untitled drawing this run autosaved that has since been closed normally.</summary>
+        private void DeleteClosedUntitledAutosaveCopies()
+        {
+            if (_untitledAutosaveCopies.Count == 0)
+            {
+                return;
+            }
+
+            var open = new HashSet<CadDocument>(_files.Values.Where(f => f.Document != null).Select(f => f.Document));
+            List<CadDocument> closed = _untitledAutosaveCopies.Keys.Where(d => !open.Contains(d)).ToList();
+
+            foreach (CadDocument document in closed)
+            {
+                DeleteUntitledAutosaveCopies(document);
+            }
+        }
+
+        /// <summary>Strips the trailing <c>_&lt;8 hex chars&gt;</c> token written by <see cref="UntitledAutosaveCopy"/>, if present.</summary>
+        private static bool TryStripAutosaveToken(string name, out string stripped)
+        {
+            if (!string.IsNullOrEmpty(name) && name.Length > 9 && name[name.Length - 9] == '_')
+            {
+                for (int i = name.Length - 8; i < name.Length; i++)
                 {
-                    if (File.Exists(copy))
+                    char c = name[i];
+                    bool hex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+
+                    if (!hex)
                     {
-                        File.Delete(copy);
+                        stripped = name;
+                        return false;
                     }
                 }
-                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
-                {
-                    GeometryHelperLog.Warn("MainViewModel: the autosave copy " + copy + " could not be removed.", ex);
-                }
+
+                stripped = name.Substring(0, name.Length - 9);
+                return true;
             }
+
+            stripped = name;
+            return false;
         }
 
         /// <summary>
