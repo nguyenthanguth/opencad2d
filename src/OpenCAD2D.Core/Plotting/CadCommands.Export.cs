@@ -18,6 +18,8 @@ namespace OpenCAD2D
         private const string WritersNote =
             "PNGOUT, JPGOUT and BMPOUT write images, WMFOUT a metafile, PSOUT a PostScript file, WBLOCK a block, ATTEXT an attribute extract, PLOT and -EXPORT a PDF, SAVEAS a DXF.";
 
+        private const string NoPlottableSheets = "There were no plottable sheets in the current operation.";
+
         internal static void AddExportTo(CadCommandRegistry registry)
         {
             registry.Add(new CadCommand("EXPORT", Export));
@@ -223,8 +225,8 @@ namespace OpenCAD2D
         /// The questions of a PDF export on the command line, -EXPORT's after its format and EXPORTPDF's with FILEDIA 0: the plot
         /// area, the detailed configuration (skipped for All layouts, as AutoCAD 2021 skips it), then the file and the writing.
         /// <paramref name="request"/> is the name the window is asked the file's dialog by. All layouts writes one PDF of a page
-        /// for each layout, in the order of the tabs, each by its own page setup; the file offered is the drawing's name,
-        /// plan-level2.pdf.
+        /// for each layout, in the order of the tabs, each by its own page setup; the file offered is the drawing's name and
+        /// the current layout's, plan-level2-Layout1.pdf.
         /// </summary>
         private static IEnumerable<CadPrompt> ExportPdf(CadCommandContext c, string request)
         {
@@ -338,15 +340,6 @@ namespace OpenCAD2D
             }
 
             string offered = PlotFileName(c.Document, space);
-
-            if (all)
-            {
-                offered = Path.Combine(
-                    Path.GetDirectoryName(offered) ?? string.Empty,
-                    Path.GetFileNameWithoutExtension(c.Document.Title) + ".pdf"
-                );
-            }
-
             var job = new CadExportJob("Save As PDF", new[] { CadExportJob.Pdf }, CadExportJob.Pdf, offered);
             string file;
 
@@ -437,7 +430,7 @@ namespace OpenCAD2D
 
             if (pages.Count == 0)
             {
-                c.Write("Nothing to export: the plot area is empty.");
+                c.Write(NoPlottableSheets);
                 return null;
             }
 
@@ -484,7 +477,7 @@ namespace OpenCAD2D
 
             if (page.IsEmpty)
             {
-                c.Write("Nothing to export: the plot area is empty.");
+                c.Write(NoPlottableSheets);
                 return null;
             }
 

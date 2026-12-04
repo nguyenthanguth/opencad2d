@@ -32,6 +32,9 @@ namespace OpenCAD2D
 
         /// <summary>Gets why the sheet is passed over: its status, or that its plot area is empty; null where it is published.</summary>
         public string Skipped { get; internal set; }
+
+        /// <summary>Gets the display box for a Display page setup (viewport 1's saved view for a layout, or empty).</summary>
+        internal DisplayBox Display { get; set; } = DisplayBox.Empty;
     }
 
     /// <summary>
@@ -792,7 +795,9 @@ namespace OpenCAD2D
                     step.File = multi ?? SheetFile(sheet);
                 }
 
-                if (CadPlotPage.Compute(sheet.Document, sheet.Space, settings, DisplayBox.Empty).IsEmpty)
+                DisplayBox display = CadCommands.SavedLayoutView(sheet.Space);
+
+                if (CadPlotPage.Compute(sheet.Document, sheet.Space, settings, display).IsEmpty)
                 {
                     step.Skipped = "Nothing to plot: the plot area is empty.";
                     step.Printer = null;
@@ -801,6 +806,7 @@ namespace OpenCAD2D
                 }
 
                 step.Settings = settings;
+                step.Display = display;
             }
 
             return steps;

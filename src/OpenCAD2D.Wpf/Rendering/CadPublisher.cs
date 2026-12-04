@@ -180,7 +180,7 @@ namespace OpenCAD2D.Wpf
                 CadPdfWriter.WritePages(
                     file,
                     pages.Select(p => p.Sheet.Document).ToList(),
-                    pages.Select(p => new CadPlotJob(p.Sheet.Space, p.Settings, DisplayBox.Empty, file)).ToList(),
+                    pages.Select(p => new CadPlotJob(p.Sheet.Space, p.Settings, p.Display, file)).ToList(),
                     list.Options.CreateBookmarks ? Bookmarks(pages) : null,
                     beforePage
                 );
@@ -235,7 +235,7 @@ namespace OpenCAD2D.Wpf
                     sheet.Document,
                     sheet.Space,
                     step.Settings,
-                    DisplayBox.Empty,
+                    step.Display,
                     out CadPlotPage page
                 );
                 int copies = list.Options.Copies;

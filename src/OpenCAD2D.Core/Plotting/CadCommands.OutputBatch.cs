@@ -138,12 +138,23 @@ namespace OpenCAD2D
             else
             {
                 CadPlotSettings settings = overridden ?? inUse;
-                settings.Area =
-                    options.Export == CadExportPdfOptions.CurrentLayout ? CadPlotArea.Layout
-                    : options.Export == CadExportPdfOptions.Extents ? CadPlotArea.Extents
-                    : options.Export == CadExportPdfOptions.Window ? CadPlotArea.Window
-                    : CadPlotArea.Display;
-                settings.Window = settings.Area == CadPlotArea.Window ? window : settings.Window;
+
+                if (options.Export == CadExportPdfOptions.CurrentLayout)
+                {
+                    if (overridden != null)
+                    {
+                        settings.Area = CadPlotArea.Layout;
+                    }
+                }
+                else
+                {
+                    settings.Area =
+                        options.Export == CadExportPdfOptions.Extents ? CadPlotArea.Extents
+                        : options.Export == CadExportPdfOptions.Window ? CadPlotArea.Window
+                        : CadPlotArea.Display;
+                    settings.Window = settings.Area == CadPlotArea.Window ? window : settings.Window;
+                }
+
                 WithDialogOptions(settings);
                 written = ExportedPdf(c, space, settings, job.FileName);
             }

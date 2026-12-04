@@ -755,6 +755,108 @@ namespace OpenCAD2D.Wpf.UnitTest
             }
         }
 
+        [Fact]
+        public void Publish_DisplayLayout_PlotsViewport1SavedViewNotExtents_InPublisherAndOutputJobs_AsAutoCad()
+        {
+            // AutoCAD 2021 (-PUBLISH via .dsd): a layout whose page setup is Display plots its viewport 1 saved view
+            // (identical to -EXPORT All layouts), not paper-space extents.
+            using (var folder = new TestFolder())
+            {
+                DxfDatabase database = CadTemplate.CreateMetric();
+                DxfLayout layout1 = database.Layouts.Single(l => l.LayoutName == "Layout1");
+                DxfViewport vp1 = layout1.Initialize();
+                vp1.ViewTarget = new GeoPoint3(10.0, 20.0, 0.0);
+                vp1.ViewCenter = new GeoPoint2(40.0, 30.0);
+                vp1.ViewHeight = 60.0;
+                vp1.Width = 100.0;
+                vp1.Height = 60.0;
+                layout1.PlotType = DxfPlotType.Display;
+
+                // Text inside viewport 1 saved view [0..100, 20..80] and text far outside [180..190, 180..190].
+                var inside = new DxfDBText
+                {
+                    TextString = "INSIDE",
+                    Position = new GeoPoint3(40.0, 50.0, 0.0),
+                    Height = 5.0,
+                };
+                var outside = new DxfDBText
+                {
+                    TextString = "OUTSIDE",
+                    Position = new GeoPoint3(180.0, 180.0, 0.0),
+                    Height = 5.0,
+                };
+                layout1.BlockTableRecord.AppendEntity(inside);
+                layout1.BlockTableRecord.AppendEntity(outside);
+
+                // A second Display layout with a valid viewport 1 and no paper-space entities at all.
+                var blankDisplay = new DxfLayout { LayoutName = "BlankDisplay" };
+                blankDisplay.AddToLayoutDictionary(database, null);
+                DxfViewport vp2 = blankDisplay.Initialize();
+                vp2.ViewCenter = new GeoPoint2(40.0, 40.0);
+                vp2.ViewHeight = 40.0;
+                vp2.Width = 80.0;
+                vp2.Height = 40.0;
+                blankDisplay.PlotType = DxfPlotType.Display;
+
+                string path = Path.Combine(folder.FullPath, "display-pub.dxf");
+                CadDocument document = CadDocument.From(database, path);
+                document.SaveAs(path);
+                document = CadDocument.Open(path);
+
+                // 1. CadOutputJobs.PublishPdf: page areas match viewport 1 saved views (0,20)-(100,80) and (0,20)-(80,60).
+                string jobPdf = Path.Combine(folder.FullPath, "jobs.pdf");
+                IReadOnlyList<CadPlotPage> jobPages = CadOutputJobs.PublishPdf(
+                    jobPdf,
+                    document,
+                    new[]
+                    {
+                        new Remote.CadRemotePlotRequest { Layout = "Layout1" },
+                        new Remote.CadRemotePlotRequest { Layout = "BlankDisplay" },
+                    }
+                );
+                Assert.Equal(2, jobPages.Count);
+                Assert.Equal(0.0, jobPages[0].Area.MinX, 6);
+                Assert.Equal(20.0, jobPages[0].Area.MinY, 6);
+                Assert.Equal(100.0, jobPages[0].Area.MaxX, 6);
+                Assert.Equal(80.0, jobPages[0].Area.MaxY, 6);
+                Assert.Equal(0.0, jobPages[1].Area.MinX, 6);
+                Assert.Equal(20.0, jobPages[1].Area.MinY, 6);
+                Assert.Equal(80.0, jobPages[1].Area.MaxX, 6);
+                Assert.Equal(60.0, jobPages[1].Area.MaxY, 6);
+
+                // 2. CadPublisher.Publish (PDF): publishes both layouts and clips to viewport 1 (INSIDE drawn, OUTSIDE clipped).
+                var list = new CadPublishList(document);
+                list.Options.IncludeModel = false;
+                list.AddCurrentDrawing();
+                string pubPdf = Path.Combine(folder.FullPath, "pub.pdf");
+                list.Options.FileName = pubPdf;
+
+                CadPublishResult result = CadPublisher.Publish(list, null);
+
+                Assert.Equal(2, result.Written);
+                Assert.Equal(0, result.Failed);
+                string words = Pdf.Text(File.ReadAllBytes(pubPdf));
+                Assert.Contains("INSIDE", words);
+                Assert.DoesNotContain("OUTSIDE", words);
+
+                // 3. CadPublisher.Publish (Print): BlankDisplay prints rather than failing with empty extents.
+                document.Spaces.Single(s => s.Name == "BlankDisplay").Layout.PlotConfigurationName = "Office printer";
+                var printList = new CadPublishList(document);
+                printList.Options.IncludeModel = false;
+                printList.Options.PublishTo = CadPublishTo.PlotterNamedInPageSetup;
+                printList.Options.OutputFolder = Path.Combine(folder.FullPath, "out");
+                printList.AddCurrentDrawing();
+                var printer = new FakePlotPrinter("Office printer");
+                CadPublishResult printed = null;
+                OnSta(() => printed = CadPublisher.Publish(printList, new[] { printer }));
+
+                Assert.Equal(1, printed.Printed);
+                Assert.Equal(1, printed.Written);
+                Assert.Equal(0, printed.Failed);
+                Assert.Single(printer.Jobs);
+            }
+        }
+
         private static IEnumerable<DependencyObject> Descendants(DependencyObject parent)
         {
             for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)

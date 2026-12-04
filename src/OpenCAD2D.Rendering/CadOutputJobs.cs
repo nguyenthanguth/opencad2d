@@ -259,7 +259,7 @@ namespace OpenCAD2D
             return CadPdfWriter.WritePages(
                 path,
                 steps.Select(s => s.Sheet.Document).ToList(),
-                steps.Select(s => new CadPlotJob(s.Sheet.Space, s.Settings, DisplayBox.Empty, path)).ToList()
+                steps.Select(s => new CadPlotJob(s.Sheet.Space, s.Settings, s.Display, path)).ToList()
             );
         }
 

@@ -76,7 +76,7 @@ CadPlotPage page = CadPlotPage.Compute(document, document.ModelSpace, settings, 
 | Layout | a layout's sheet, its origin at the printable corner plus the offset, at 1:1 unless fitted: the paper (-7.5, -20) to (412.5, 277) of an A3 layout lies on the whole sheet |
 | Window | the window given; an empty one (0, 0) to (0, 0) gives an empty page, which plots nothing, as AutoCAD's -PLOT answers it with `Invalid Window` |
 | Limits | LIMMIN to LIMMAX in model space, a layout's own limits in a layout |
-| Display | what the view shows, the extents where no view is given; -PLOT of a space other than the one shown plots that space's own last view, as AutoCAD does (Model from Layout1 plots the Model tab's view, Layout1 from Model the layout's), or its extents where the window has not shown it |
+| Display | what the view shows, the extents where no view is given; -PLOT of a space other than the one shown plots that space's own last view, as AutoCAD does (Model from Layout1 plots the Model tab's view, Layout1 from Model the layout's), or for a layout its paper-space viewport 1's saved view (centre via `CadViewports.FromView`, height and aspect) where the window has not shown it or in a windowless session, else its extents |
 | View | the window of a named view of the space's kind (`CadPlotSettings.ViewName`): a view 2 000 wide and 1 000 high about (3 000, 2 000) plots (2 000, 1 500) to (4 000, 2 500), at 0.205 on A3 fitted; a view the drawing lacks plots the extents; a twist is not applied |
 
 [`CadPlotScale.ListFor`](xref:OpenCAD2D.CadPlotScale) gives the Scale list: 1:1, 1:2, 1:5, 1:10, 1:20,
@@ -507,7 +507,9 @@ exports that window rather than the whole layout, and one saved with an empty or
 `Invalid Window Area` and writes nothing, matching AutoCAD 2021); answering Yes overrides the area to Layout. All layouts
 skips `Detailed plot configuration?` and goes straight to the file, as AutoCAD 2021 does. Window on Model asks
 `Specify first corner:` and `Specify opposite corner:`; two coinciding corners end `-EXPORT` straight after the second
-corner with no message and no file. Yes at the detailed configuration asks the paper size, its units,
+corner with no message and no file, whereas a non-coinciding zero-width or zero-height window (such as `20,20` to `20,60`)
+or an empty `Extents`/`Display` area asks detailed configuration and the file name, then prints
+`There were no plottable sheets in the current operation.` and writes no file, matching AutoCAD 2021. Yes at the detailed configuration asks the paper size, its units,
 the orientation, the scale, the plot styles, the style table and the lineweights, in -PLOT's words. The file is then asked
 in the window's Save As PDF dialog, or with FILEDIA 0 as `Enter file name <C:\Plans\plan-level2-Model.pdf>:`. -PLOT's
 PDF writer writes it from the page setup of the space, with the area and the answers given. The format answered becomes
@@ -516,7 +518,7 @@ writes nothing. All layouts writes one PDF of a page for each layout, in the ord
 sheet and plotted by its own page setup (keeping a valid saved Window, printing `Invalid Window Area` and writing nothing
 for an empty or zero-width/zero-height saved Window, and plotting a non-current Display layout by its own saved view from
 the window or paper-space viewport 1's centre and height); the file offered is
-the drawing's name, `C:\Plans\plan-level2.pdf`. A drawing of Layout1 on ISO A3 and Layout2 on ISO A1 is a PDF of two pages,
+the drawing's name and the current layout's, `C:\Plans\plan-level2-Layout1.pdf` (matching AutoCAD 2021). A drawing of Layout1 on ISO A3 and Layout2 on ISO A1 is a PDF of two pages,
 1 190.5512 by 841.8898 and 2 383.937 by 1 683.7795 points, by
 `CadPdfWriter.WritePages` from the request -PLOT whose payload is a
 [`CadPlotBook`](xref:OpenCAD2D.CadPlotBook).
@@ -590,11 +592,11 @@ EXPORTPDF (`EPDF`) shows the window's Save As PDF dialog, as AutoCAD 2021's: the
   with, as AutoCAD's, and what it was left at is kept for the next EXPORTPDF until the app closes.
 - **Include plot stamp** stamps the PDF; Plot Stamp… shows the Plot Stamp dialog over the stamp. The stamp and whether it is
   on become the session's when the PDF is exported, as PLOT's Plot stamp on does.
-- **Export** lists Current layout and All layouts in a layout, Display, Extents and Window in model space. All layouts
-  writes one PDF of a page for each layout in the order of the tabs; with **Page setup** set to Current (no override),
-  each layout follows its own saved page setup (including plotting a non-current Display layout by its own saved view from
-  the window or paper-space viewport 1's centre and height, and printing `Invalid Window Area` without writing a file for
-  an empty saved Window). Window < closes the dialog; `Specify first corner:` and
+- **Export** lists Current layout and All layouts in a layout, Display, Extents and Window in model space. With **Page setup**
+  set to Current (no override), both Current layout and All layouts follow each layout's own saved page setup plot area
+  (plotting a Display layout by its window view or paper-space viewport 1's saved view, keeping a valid saved Window, and
+  printing `Invalid Window Area` without writing a file for an empty saved Window), while Override forces Layout; All layouts
+  writes one PDF of a page for each layout in the order of the tabs. Window < closes the dialog; `Specify first corner:` and
   `Specify opposite corner:` are then asked and the window is written.
 - **Page setup** Current writes each space by its own page setup. Override writes it by the one Page Setup Override… sets:
   the paper size (the sheets of the PDF plotter, ISO A0 to A4 and ANSI A to E, keeping any non-standard sheet already set),
@@ -646,7 +648,8 @@ and a sheet added twice from files of one name is numbered (`plan-level2-Model (
 - **Page Setup** of a row is its own list: `<Default: None>` (the page setup its layout is set to, `<Default: A4 sheet>` where it
   has been set to one), the page setups of that sheet's drawing by name, and **Import…**, which asks another drawing and, where
   it holds several page setups, which one (Import Page Setups for Publishing); the row then reads `Imported: Big`. A sheet
-  plots by that page setup: its plotter, sheet, area, scale and offset. **Status** is `Loaded` for a sheet that can be
+  plots by that page setup: its plotter, sheet, area, scale and offset (a layout whose page setup area is Display plots its
+  paper-space viewport 1's saved view, matching AutoCAD 2021's -PUBLISH, or its extents where there is none). **Status** is `Loaded` for a sheet that can be
   published, else why not (`Drawing not found`, `Drawing failed to load`, `Layout not found`, `Page setup not found`).
 - **Publish to** is the plotter named in the page setup, or PDF. For PDF, **Multi-sheet file** writes one file of a page for
   each sheet, each page the size of its own sheet; **Single-sheet files** writes a file for each sheet, named by the sheet

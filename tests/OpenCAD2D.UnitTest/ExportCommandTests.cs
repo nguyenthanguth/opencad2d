@@ -321,7 +321,7 @@ namespace OpenCAD2D.UnitTest
             Run(session, "A");
 
             Assert.False(session.IsRunning);
-            Assert.Equal("site.pdf", Path.GetFileName(Assert.Single(asked).FileName));
+            Assert.Equal("site-Sheet 2.pdf", Path.GetFileName(Assert.Single(asked).FileName));
             CadPlotBook book = Assert.IsType<CadPlotBook>(Assert.Single(written));
             Assert.Equal(file, book.FileName);
             Assert.Equal(layouts, book.Pages.Select(p => p.Space.Name));
@@ -539,6 +539,116 @@ namespace OpenCAD2D.UnitTest
             Assert.False(session.IsRunning);
             Assert.Empty(written);
             Assert.Equal("Invalid Window Area", session.History.Last());
+        }
+
+        [Fact]
+        public void DashExport_AllLayouts_DisplayLayoutWithTwistedViewport1_ComputesCentreViaFromView()
+        {
+            // SavedLayoutView must reuse CadViewports.FromView(sheet, sheet.ViewCenter) for the centre:
+            // with ViewTarget=(10,20,0), ViewCenter=(10,0), TwistAngle=90 deg, FromView gives (10,10)
+            // rather than the untwisted ViewTarget+ViewCenter = (20,20).
+            DxfDatabase database = CadTemplate.CreateMetric();
+            var sheet = new DxfLayout { LayoutName = "Twisted" };
+            sheet.AddToLayoutDictionary(database, null);
+            DxfViewport vp1 = sheet.Initialize();
+            sheet.PlotType = DxfPlotType.Display;
+            vp1.ViewTarget = new GeoPoint3(10.0, 20.0, 0.0);
+            vp1.ViewCenter = new GeoPoint2(10.0, 0.0);
+            vp1.TwistAngle = Math.PI / 2.0;
+            vp1.ViewHeight = 4.0;
+            vp1.Width = 4.0;
+            vp1.Height = 4.0;
+            CadDocument document = CadDocument.From(database, Path.Combine(_folder, "twisted.dxf"));
+            document.CurrentSpace = document.Spaces.First(s => !s.IsModel);
+            var written = new List<object>();
+            var asked = new List<CadExportJob>();
+            CadCommandSession session = Stubbed(
+                document,
+                j => Path.Combine(_folder, "twisted.pdf"),
+                null,
+                written,
+                asked
+            );
+
+            Run(session, "-EXPORT", "P", "A");
+
+            CadPlotBook book = Assert.IsType<CadPlotBook>(Assert.Single(written));
+            CadPlotJob twistedJob = book.Pages.Single(p => p.Space.Name == "Twisted");
+            CadPlotPage page = CadPlotPage.Compute(document, twistedJob.Space, twistedJob.Settings, twistedJob.Display);
+            Assert.Equal(8.0, page.Area.MinX, 6);
+            Assert.Equal(8.0, page.Area.MinY, 6);
+            Assert.Equal(12.0, page.Area.MaxX, 6);
+            Assert.Equal(12.0, page.Area.MaxY, 6);
+        }
+
+        [Fact]
+        public void DashExport_AllLayouts_OffersDrawingDashCurrentLayoutPdf_AsAutoCad()
+        {
+            // AutoCAD 2021 (accoreconsole): -EXPORT Pdf, All layouts offers <drawing-CurrentLayout.pdf>
+            // (e.g. site-Layout1.pdf on Layout1, site-Sheet 2.pdf on Sheet 2), not <drawing.pdf>.
+            DxfDatabase database = CadTemplate.CreateMetric();
+            var sheet = new DxfLayout { LayoutName = "Sheet 2" };
+            sheet.AddToLayoutDictionary(database, null);
+            sheet.Initialize();
+            CadDocument document = CadDocument.From(database, Path.Combine(_folder, "site.dxf"));
+            document.SaveAs(Path.Combine(_folder, "site.dxf"));
+            var written = new List<object>();
+            var asked = new List<CadExportJob>();
+            CadCommandSession session = Stubbed(document, j => j.FileName, null, written, asked);
+
+            document.CurrentSpace = document.Spaces.Single(s => s.Name == "Layout1");
+            Run(session, "FILEDIA", "0");
+            Run(session, "-EXPORT", "P", "A");
+            Assert.Equal("Enter file name <" + Path.Combine(_folder, "site-Layout1.pdf") + ">:", session.PromptText);
+            Run(session, Enter);
+            Assert.False(session.IsRunning);
+
+            document.CurrentSpace = document.Spaces.Single(s => s.Name == "Sheet 2");
+            Run(session, "-EXPORT", "P", "A");
+            Assert.Equal("Enter file name <" + Path.Combine(_folder, "site-Sheet 2.pdf") + ">:", session.PromptText);
+            Run(session, Enter);
+            Assert.False(session.IsRunning);
+
+            // With FILEDIA 1 the dialog also receives <drawing-CurrentLayout.pdf>.
+            Run(session, "FILEDIA", "1");
+            Run(session, "-EXPORT", "P", "A");
+            Assert.Equal("site-Sheet 2.pdf", Path.GetFileName(Assert.Single(asked).FileName));
+        }
+
+        [Fact]
+        public void DashExport_ModelWithEmptyPlotAreaOrDegenerateWindow_PrintsNoPlottableSheets_AsAutoCad()
+        {
+            // AutoCAD 2021 (accoreconsole): -EXPORT Pdf on Model with a zero-width (20,20)-(20,60) or zero-height
+            // (20,20)-(60,20) window asks Detailed and Enter file name, then prints
+            // "There were no plottable sheets in the current operation." and writes no file; empty Extents does too.
+            CadDocument document = TwoLines();
+            var written = new List<object>();
+            var asked = new List<CadExportJob>();
+            CadCommandSession session = Stubbed(document, j => Path.Combine(_folder, "none.pdf"), null, written, asked);
+            Run(session, "FILEDIA", "0");
+
+            Run(session, "-EXPORT", "P", "W", "20,20", "20,60");
+            Assert.Equal("Detailed plot configuration? [Yes/No] <No>:", session.PromptText);
+            Run(session, "N");
+            Assert.StartsWith("Enter file name <", session.PromptText, StringComparison.Ordinal);
+            Run(session, "zerow.pdf");
+            Assert.False(session.IsRunning);
+            Assert.Empty(written);
+            Assert.Equal("There were no plottable sheets in the current operation.", session.History.Last());
+
+            Run(session, "-EXPORT", "P", "W", "20,20", "60,20", "N", "zeroh.pdf");
+            Assert.False(session.IsRunning);
+            Assert.Empty(written);
+            Assert.Equal("There were no plottable sheets in the current operation.", session.History.Last());
+
+            // Empty model with Extents also prints the same AutoCAD message.
+            CadDocument empty = CadDocument.From(CadTemplate.CreateMetric(), Path.Combine(_folder, "empty.dxf"));
+            CadCommandSession emptySession = Stubbed(empty, j => Path.Combine(_folder, "e.pdf"), null, written, asked);
+            Run(emptySession, "FILEDIA", "0");
+            Run(emptySession, "-EXPORT", "P", "E", "N", "empty-extents.pdf");
+            Assert.False(emptySession.IsRunning);
+            Assert.Empty(written);
+            Assert.Equal("There were no plottable sheets in the current operation.", emptySession.History.Last());
         }
     }
 }
