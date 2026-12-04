@@ -95,6 +95,7 @@ namespace OpenCAD2D
                     var copies = copy ? new Dictionary<string, DxfEntity>(StringComparer.OrdinalIgnoreCase) : null;
                     var together = new HashSet<string>(handles, StringComparer.OrdinalIgnoreCase);
                     var clippedViewports = new List<DxfViewport>();
+                    var redrawDimensions = new List<DxfDimension>();
                     Dictionary<string, CadCommands.ReadableMirror> readAhead = ReadAhead(s, handles, copy, readable);
 
                     foreach (string handle in handles)
@@ -136,18 +137,16 @@ namespace OpenCAD2D
                             // A clipped viewport copied with its boundary is not moved itself: it is tied to the copy of the boundary and
                             // fitted to it afterwards, as a turn or a mirror cannot move a viewport.
                             bool paired = entity is DxfViewport shown && CadViewportClips.IsPaired(shown, together);
+                            GeoTransform3 applied = paired ? GeoTransform3.Identity : kept?.Transform ?? transform;
                             DxfEntity copied;
 
                             using (Mirroring(kept))
                             {
-                                copied = CadCommands.AppendCopy(
-                                    s,
-                                    handle,
-                                    paired ? GeoTransform3.Identity : kept?.Transform ?? transform
-                                );
+                                copied = CadCommands.AppendCopy(s, handle, applied);
                             }
 
                             kept?.Finish(copied);
+                            CollectTurnedDimension(copied, kept, applied, redrawDimensions);
                             copies[handle] = copied;
                         }
                         else if (entity is DxfViewport clipped && clipped.NonRectClipEntity != null)
@@ -162,23 +161,28 @@ namespace OpenCAD2D
                         }
                         else
                         {
+                            GeoTransform3 applied = kept?.Transform ?? transform;
+
                             if (entity is DxfOle2Frame ole)
                             {
-                                CadOleFrames.Transform(ole, kept?.Transform ?? transform);
+                                CadOleFrames.Transform(ole, applied);
                             }
                             else
                             {
                                 using (Mirroring(kept))
                                 {
-                                    entity.TransformBy(kept?.Transform ?? transform);
+                                    entity.TransformBy(applied);
                                 }
 
-                                CadCommands.CarryManualBreaks(s.Document, entity, kept?.Transform ?? transform);
+                                CadCommands.CarryManualBreaks(s.Document, entity, applied);
                             }
 
                             kept?.Finish(entity);
+                            CollectTurnedDimension(entity, kept, applied, redrawDimensions);
                         }
                     }
+
+                    CadCommands.RedrawDimensions(s.Database, redrawDimensions);
 
                     foreach (DxfViewport clipped in clippedViewports)
                     {
@@ -210,6 +214,38 @@ namespace OpenCAD2D
                 copy ? null : handles
             );
             return plan;
+        }
+
+        private static void CollectTurnedDimension(
+            DxfEntity entity,
+            CadCommands.ReadableMirror kept,
+            GeoTransform3 applied,
+            List<DxfDimension> redrawDimensions
+        )
+        {
+            if (
+                kept == null
+                && entity is DxfDimension dimension
+                && dimension.HasFlatNormal
+                && dimension.TextRotation != 0.0
+                && TurnsPlane(applied)
+            )
+            {
+                redrawDimensions.Add(dimension);
+            }
+        }
+
+        private static bool TurnsPlane(GeoTransform3 transform)
+        {
+            GeoVector3 x = transform.Transform(GeoVector3.XAxis);
+            GeoVector3 y = transform.Transform(GeoVector3.YAxis);
+            double tol = Tolerance.Default.EqualVector;
+            return Math.Abs(x.Y) > tol * x.Length
+                || Math.Abs(x.Z) > tol * x.Length
+                || x.X < 0.0
+                || Math.Abs(y.X) > tol * y.Length
+                || Math.Abs(y.Z) > tol * y.Length
+                || y.Y < 0.0;
         }
 
         /// <summary>
