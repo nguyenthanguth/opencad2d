@@ -627,7 +627,9 @@ namespace OpenCAD2D
             }
             else
             {
-                yield return CadPrompt.ForKeyword("Enter an option", new[] { "Display", "Hide" }, "Display");
+                yield return CadPrompt
+                    .ForKeyword("Enter an option", new[] { "Show", "Hide" }, "Show")
+                    .WithDefaultTight();
                 show = !c.Input.Is("Hide");
             }
 
