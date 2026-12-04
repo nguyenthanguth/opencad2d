@@ -253,6 +253,37 @@ namespace OpenCAD2D
             BaseHeight = Pdf.Pages[0].HeightInches;
         }
 
+        /// <summary>
+        /// The width and height of a picture at scale 1 in a drawing's units, as AutoCAD 2021 sizes it: its pixels times its
+        /// pixel size in millimetres over the drawing unit's millimetres where both are known, else 1 wide in its pixel aspect.
+        /// </summary>
+        internal static bool ImageBaseSize(
+            double pixelWidth,
+            double pixelHeight,
+            double mmPerPixelX,
+            double mmPerPixelY,
+            DxfUnits units,
+            out double baseWidth,
+            out double baseHeight
+        )
+        {
+            double unit = CadCommands.UnitMillimetres(units);
+            bool hasResolution = pixelWidth > 0.0 && mmPerPixelX > 0.0 && mmPerPixelY > 0.0 && unit > 0.0;
+
+            if (hasResolution)
+            {
+                baseWidth = pixelWidth * mmPerPixelX / unit;
+                baseHeight = pixelHeight * mmPerPixelY / unit;
+            }
+            else
+            {
+                baseWidth = 1.0;
+                baseHeight = pixelWidth > 0.0 ? pixelHeight / pixelWidth : 1.0;
+            }
+
+            return hasResolution;
+        }
+
         private void ReadPicture()
         {
             if (!CadImageFile.IsPicture(_fileName))
@@ -275,19 +306,17 @@ namespace OpenCAD2D
 
             PixelWidth = width;
             PixelHeight = height;
-            double unit = CadCommands.UnitMillimetres(Document.Database.Insunits);
-            HasResolution = mx > 0.0 && my > 0.0 && unit > 0.0;
-
-            if (HasResolution)
-            {
-                BaseWidth = width * mx / unit;
-                BaseHeight = height * my / unit;
-            }
-            else
-            {
-                BaseWidth = 1.0;
-                BaseHeight = (double)height / width;
-            }
+            HasResolution = ImageBaseSize(
+                width,
+                height,
+                mx,
+                my,
+                Document.Database.Insunits,
+                out double baseWidth,
+                out double baseHeight
+            );
+            BaseWidth = baseWidth;
+            BaseHeight = baseHeight;
         }
     }
 }

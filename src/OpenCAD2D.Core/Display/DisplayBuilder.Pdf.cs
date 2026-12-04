@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.IO;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -104,30 +103,11 @@ namespace OpenCAD2D
 
             if (shown)
             {
-                found =
-                    _document != null ? _document.Xrefs.Locate(saved, Folder)
-                    : File.Exists(saved) ? saved
-                    : null;
+                page = CadPdfCache.PageOf(_document, Folder, definition, out pdf, out int number, out found);
 
-                if (found != null)
+                if (page != null)
                 {
-                    pdf = CadPdfCache.Get(found, out _);
-
-                    if (
-                        pdf != null
-                        && int.TryParse(
-                            definition.ItemName,
-                            NumberStyles.Integer,
-                            CultureInfo.InvariantCulture,
-                            out int number
-                        )
-                        && number >= 1
-                        && number <= pdf.Pages.Count
-                    )
-                    {
-                        page = pdf.Pages[number - 1];
-                        scene = pdf.Scene(number);
-                    }
+                    scene = pdf.Scene(number);
                 }
             }
 

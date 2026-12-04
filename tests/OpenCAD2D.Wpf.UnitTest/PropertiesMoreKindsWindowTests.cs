@@ -90,7 +90,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 model.SelectedKind = "PDF Underlay (1)";
                 Assert.Equal("PDF Underlay (1)", model.SelectionLabel);
                 Assert.True(Row(model, "Geometry", "Position X").CanPickPoint);
-                Assert.True(Row(model, "PDF Underlay", "Monochrome").HasOptions);
+                Assert.True(Row(model, "Underlay Adjust", "Monochrome").HasOptions);
                 Row(model, "Geometry", "Scale").Value = "4";
                 Assert.Equal("4.0000", Row(model, "Geometry", "Scale").Value);
                 Assert.True(model.Undo());

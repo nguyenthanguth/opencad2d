@@ -226,10 +226,10 @@ namespace OpenCAD2D.UnitTest
 
             CadSelectionInfo info = CadProperties.Describe(document, null, new[] { handle });
             Assert.Equal("PDF Underlay (1)", info.Label);
-            Assert.Equal(new[] { "General", "PDF Underlay", "Geometry", "Misc" }, info.Groups.Select(g => g.Title));
+            Assert.Equal(new[] { "General", "Underlay Adjust", "Geometry", "Misc" }, info.Groups.Select(g => g.Title));
             Assert.Equal(
                 new[] { "Contrast", "Fade", "Monochrome", "Adjust colors for background" },
-                Labels(document, handle, "PDF Underlay")
+                Labels(document, handle, "Underlay Adjust")
             );
             Assert.Equal(
                 new[] { "Position X", "Position Y", "Position Z", "Rotation", "Scale", "Width", "Height" },
@@ -621,6 +621,142 @@ namespace OpenCAD2D.UnitTest
             // Closed 2-vertex 2D and 3D polylines refuse spline Fit/Smooth cleanly.
             Assert.Contains("at least 3 vertices", Refused(document, two2d.Handle, "Fit/Smooth", "Cubic"));
             Assert.Contains("at least 3 vertices", Refused(document, two3d.Handle, "Fit/Smooth", "Quadratic"));
+        }
+
+        [Fact]
+        public void ARasterImageWithResolutionComputesScaleFromBaseWidth_AndSettingScaleUndoesInOneStep()
+        {
+            CadDocument document = Blank();
+            document.Database.Insunits = DxfUnits.Millimeters;
+            DxfDBDictionary images = DxfRasterImageDef.CreateImageDictionary(document.Database);
+            double mmPerPixel = 25.4 / 96.0;
+            var definition = new DxfRasterImageDef("photo.jpg", new GeoVector2(40, 30))
+            {
+                ResolutionMMPerPixel = new GeoVector2(mmPerPixel, mmPerPixel),
+                ResolutionUnits = DxfUnit.Inch,
+            };
+            images.SetAt("photo", definition);
+            var image = new DxfRasterImage(definition);
+            double baseWidth = 40.0 * mmPerPixel;
+            double baseHeight = 30.0 * mmPerPixel;
+            image.SetOrientation(
+                new GeoPoint3(0, 0, 0),
+                new GeoVector3(baseWidth, 0, 0),
+                new GeoVector3(0, baseHeight, 0)
+            );
+            Add(document, image);
+            string handle = image.Handle;
+
+            Assert.Equal("10.5833", Shown(document, handle, "Width"));
+            Assert.Equal("7.9375", Shown(document, handle, "Height"));
+            Assert.Equal("1.0000", Shown(document, handle, "Scale"));
+
+            Set(document, handle, "Scale", "2");
+            Assert.Equal("2.0000", Shown(document, handle, "Scale"));
+            Assert.Equal("21.1667", Shown(document, handle, "Width"));
+            Assert.Equal("15.8750", Shown(document, handle, "Height"));
+            Assert.Equal(baseWidth * 2.0, Entity<DxfRasterImage>(document, handle).Width, 6);
+            Assert.Equal(baseHeight * 2.0, Entity<DxfRasterImage>(document, handle).Height, 6);
+            Assert.Equal("Properties", document.NextUndo.Name);
+
+            Assert.True(document.Undo());
+            Assert.Equal("1.0000", Shown(document, handle, "Scale"));
+            Assert.Equal("10.5833", Shown(document, handle, "Width"));
+            Assert.Equal("7.9375", Shown(document, handle, "Height"));
+        }
+
+        [Fact]
+        public void ClosingAFitted2DOr3DPolylineRefitsItLikePedit_AndOneUndoRestoresIt()
+        {
+            CadDocument document = Blank();
+            GeoPoint3[] frame =
+            {
+                new GeoPoint3(0, 0, 0),
+                new GeoPoint3(40, 0, 0),
+                new GeoPoint3(30, 20, 0),
+                new GeoPoint3(0, 20, 0),
+            };
+            DxfPolyline2d poly2d = Add(
+                document,
+                new DxfPolyline2d(DxfPoly2dType.SimplePoly, frame, 0.0, false, 0.0, 0.0, null)
+            );
+            DxfPolyline3d poly3d = Add(document, new DxfPolyline3d(DxfPoly3dType.SimplePoly, frame, false));
+            DxfPolyline2d openTwo2d = Add(
+                document,
+                new DxfPolyline2d(
+                    DxfPoly2dType.SimplePoly,
+                    new[] { new GeoPoint3(0, 0, 0), new GeoPoint3(20, 0, 0) },
+                    0.0,
+                    false,
+                    0.0,
+                    0.0,
+                    null
+                )
+            );
+            DxfPolyline3d openTwo3d = Add(
+                document,
+                new DxfPolyline3d(
+                    DxfPoly3dType.SimplePoly,
+                    new[] { new GeoPoint3(0, 0, 0), new GeoPoint3(20, 0, 5) },
+                    false
+                )
+            );
+
+            // 2D polyline: Cubic then Closed Yes -> refits as a closed B-spline matching AutoCAD's PEDIT S + C.
+            Set(document, poly2d.Handle, "Fit/Smooth", "Cubic");
+            GeoPoint3 openFirst2d = Entity<DxfPolyline2d>(document, poly2d.Handle)
+                .First(v => v.VertexType == DxfVertex2dType.SplineFitVertex)
+                .Position;
+            Near(new GeoPoint3(0, 0, 0), openFirst2d);
+
+            Set(document, poly2d.Handle, "Closed", "Yes");
+            DxfPolyline2d closed2d = Entity<DxfPolyline2d>(document, poly2d.Handle);
+            Assert.True(closed2d.Closed);
+            Assert.Equal(DxfPoly2dType.CubicSplinePoly, closed2d.PolyType);
+            GeoPoint3 closedFirst2d = closed2d.First(v => v.VertexType == DxfVertex2dType.SplineFitVertex).Position;
+            Assert.Equal(31.6667, closedFirst2d.X, 4);
+            Assert.Equal(3.33333, closedFirst2d.Y, 4);
+
+            Assert.True(document.Undo());
+            DxfPolyline2d undone2d = Entity<DxfPolyline2d>(document, poly2d.Handle);
+            Assert.False(undone2d.Closed);
+            Assert.Equal(DxfPoly2dType.CubicSplinePoly, undone2d.PolyType);
+            Near(new GeoPoint3(0, 0, 0), undone2d.First(v => v.VertexType == DxfVertex2dType.SplineFitVertex).Position);
+
+            // 2D polyline: Curve fit then Closed Yes -> adds closing curve-fit vertex and one undo restores it.
+            Set(document, poly2d.Handle, "Fit/Smooth", "Curve fit");
+            int openFitCount = Entity<DxfPolyline2d>(document, poly2d.Handle).Count();
+            Set(document, poly2d.Handle, "Closed", "Yes");
+            Assert.True(Entity<DxfPolyline2d>(document, poly2d.Handle).Closed);
+            Assert.Equal(DxfPoly2dType.FitCurvePoly, Entity<DxfPolyline2d>(document, poly2d.Handle).PolyType);
+            Assert.True(Entity<DxfPolyline2d>(document, poly2d.Handle).Count() > openFitCount);
+            Assert.True(document.Undo());
+            Assert.False(Entity<DxfPolyline2d>(document, poly2d.Handle).Closed);
+            Assert.Equal(openFitCount, Entity<DxfPolyline2d>(document, poly2d.Handle).Count());
+
+            // 3D polyline: Cubic then Closed Yes -> refits as a closed 3D B-spline with the same first spline vertex.
+            Set(document, poly3d.Handle, "Fit/Smooth", "Cubic");
+            Set(document, poly3d.Handle, "Closed", "Yes");
+            DxfPolyline3d closed3d = Entity<DxfPolyline3d>(document, poly3d.Handle);
+            Assert.True(closed3d.Closed);
+            Assert.Equal(DxfPoly3dType.CubicSplinePoly, closed3d.PolyType);
+            GeoPoint3 closedFirst3d = closed3d.First(v => v.VertexType == DxfVertex3dType.FitVertex).Position;
+            Assert.Equal(31.6667, closedFirst3d.X, 4);
+            Assert.Equal(3.33333, closedFirst3d.Y, 4);
+
+            Assert.True(document.Undo());
+            DxfPolyline3d undone3d = Entity<DxfPolyline3d>(document, poly3d.Handle);
+            Assert.False(undone3d.Closed);
+            Near(new GeoPoint3(0, 0, 0), undone3d.First(v => v.VertexType == DxfVertex3dType.FitVertex).Position);
+
+            // Open 2-vertex spline-fitted polylines refuse Closed Yes cleanly rather than throwing.
+            Set(document, openTwo2d.Handle, "Fit/Smooth", "Cubic");
+            Assert.Contains("at least 3 vertices", Refused(document, openTwo2d.Handle, "Closed", "Yes"));
+            Assert.False(Entity<DxfPolyline2d>(document, openTwo2d.Handle).Closed);
+
+            Set(document, openTwo3d.Handle, "Fit/Smooth", "Cubic");
+            Assert.Contains("at least 3 vertices", Refused(document, openTwo3d.Handle, "Closed", "Yes"));
+            Assert.False(Entity<DxfPolyline3d>(document, openTwo3d.Handle).Closed);
         }
     }
 }

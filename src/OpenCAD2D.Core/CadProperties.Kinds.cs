@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.IO;
 using System.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
@@ -78,6 +77,34 @@ namespace OpenCAD2D
             image.GetOrientation(out GeoPoint3 origin, out _, out _);
             return origin;
         }
+
+        /// <summary>The width of a raster image at scale 1 in the drawing's units, from its IMAGEDEF resolution and INSUNITS.</summary>
+        internal static double ImageBaseWidth(DxfDatabase database, DxfRasterImage image)
+        {
+            DxfRasterImageDef definition = image.ImageDef;
+
+            if (definition == null || definition.ResolutionUnits == DxfUnit.None)
+            {
+                return 1.0;
+            }
+
+            GeoVector2 pixels = definition.Size;
+            GeoVector2 mm = definition.ResolutionMMPerPixel;
+            CadAttachRequest.ImageBaseSize(
+                pixels.X,
+                pixels.Y,
+                mm.X,
+                mm.Y,
+                database?.Insunits ?? DxfUnits.Undefined,
+                out double baseWidth,
+                out _
+            );
+            return baseWidth;
+        }
+
+        /// <summary>The scale of a raster image: its width over its base width at scale 1 in the drawing's units.</summary>
+        internal static double ImageScale(DxfDatabase database, DxfRasterImage image) =>
+            image.Width / ImageBaseWidth(database, image);
 
         /// <summary>The groups of the kinds of this file; none for a kind it does not hold.</summary>
         private static IEnumerable<CadPropertyGroup> KindGroups(DxfEntity entity, Formats f)
@@ -238,7 +265,7 @@ namespace OpenCAD2D
                     geometry.Add(Shown("Rotation", () => f.Angle(image.Rotation)));
                     geometry.Add(Shown("Width", () => Length(image.Width)));
                     geometry.Add(Shown("Height", () => Length(image.Height)));
-                    geometry.Add(Shown("Scale", () => Length(image.Width)));
+                    geometry.Add(Shown("Scale", () => Length(ImageScale(f.Database, image))));
                     yield return new CadPropertyGroup("Geometry", geometry);
                     yield return new CadPropertyGroup(
                         "Misc",
@@ -256,9 +283,26 @@ namespace OpenCAD2D
 
                 case DxfPdfUnderlay underlay:
                 {
-                    PdfPageSize(f.Database, underlay, out double pdfWidth, out double pdfHeight);
+                    PdfPage sheet = Read(
+                        () =>
+                        {
+                            CadDocument document = CadDocument.Showing(f.Database);
+                            return CadPdfCache.PageOf(
+                                document,
+                                document?.DrawingFolder,
+                                underlay.Definition,
+                                out _,
+                                out _,
+                                out _
+                            );
+                        },
+                        null
+                    );
+                    GeoVector3 scale = sheet != null ? underlay.ScaleFactors : default;
+                    double pdfWidth = sheet != null ? sheet.WidthInches * scale.X : 0.0;
+                    double pdfHeight = sheet != null ? sheet.HeightInches * scale.Y : 0.0;
                     yield return new CadPropertyGroup(
-                        "PDF Underlay",
+                        "Underlay Adjust",
                         new List<CadPropertyRow>
                         {
                             Shown("Contrast", () => underlay.Contrast.ToString(CultureInfo.InvariantCulture)),
@@ -398,69 +442,6 @@ namespace OpenCAD2D
                     return "Cubic";
                 default:
                     return "None";
-            }
-        }
-
-        /// <summary>
-        /// The scaled width and height of a PDF underlay's page in drawing units where its PDF file is found and read; nought
-        /// otherwise.
-        /// </summary>
-        private static void PdfPageSize(
-            DxfDatabase database,
-            DxfPdfUnderlay underlay,
-            out double width,
-            out double height
-        )
-        {
-            width = 0.0;
-            height = 0.0;
-
-            try
-            {
-                string saved = underlay.Path;
-
-                if (string.IsNullOrEmpty(saved))
-                {
-                    return;
-                }
-
-                CadDocument document = CadDocument.Showing(database);
-                string found =
-                    document != null ? document.Xrefs.Locate(saved)
-                    : File.Exists(saved) ? saved
-                    : null;
-
-                if (found == null)
-                {
-                    return;
-                }
-
-                PdfDocument pdf = CadPdfCache.Get(found, out _);
-
-                if (
-                    pdf == null
-                    || !int.TryParse(
-                        underlay.NameOfSheet,
-                        NumberStyles.Integer,
-                        CultureInfo.InvariantCulture,
-                        out int page
-                    )
-                    || page < 1
-                    || page > pdf.Pages.Count
-                )
-                {
-                    return;
-                }
-
-                PdfPage sheet = pdf.Pages[page - 1];
-                GeoVector3 scale = underlay.ScaleFactors;
-                width = sheet.WidthInches * scale.X;
-                height = sheet.HeightInches * scale.Y;
-            }
-            catch (Exception)
-            {
-                width = 0.0;
-                height = 0.0;
             }
         }
     }

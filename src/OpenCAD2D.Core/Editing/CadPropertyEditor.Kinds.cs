@@ -994,6 +994,42 @@ namespace OpenCAD2D
             return ok;
         }
 
+        /// <summary>Edits a 2D polyline's frame or Closed flag, straightening a fitted one first and fitting it back to the same type.</summary>
+        private static void Refit2d(DxfPolyline2d polyline, Action<DxfPolyline2d> edit)
+        {
+            DxfPoly2dType type = polyline.PolyType;
+
+            if (type != DxfPoly2dType.SimplePoly)
+            {
+                polyline.Straighten();
+            }
+
+            edit(polyline);
+
+            if (type != DxfPoly2dType.SimplePoly)
+            {
+                polyline.ConvertToPolyType(type);
+            }
+        }
+
+        /// <summary>Edits a 3D polyline's frame or Closed flag, straightening a spline-fitted one first and fitting it back to the same type.</summary>
+        private static void Refit3d(DxfPolyline3d polyline, Action<DxfPolyline3d> edit)
+        {
+            DxfPoly3dType type = polyline.PolyType;
+
+            if (type != DxfPoly3dType.SimplePoly)
+            {
+                polyline.Straighten();
+            }
+
+            edit(polyline);
+
+            if (type != DxfPoly3dType.SimplePoly)
+            {
+                polyline.ConvertToPolyType(type);
+            }
+        }
+
         /// <summary>The rows of a 2D polyline (old-style POLYLINE): its vertices, widths, elevation, Closed, Fit/Smooth and Linetype generation.</summary>
         private static bool Polyline2d(
             DxfPolyline2d poly2d,
@@ -1016,25 +1052,12 @@ namespace OpenCAD2D
                 case "Vertex Y":
                 {
                     int count = CadProperties.VerticesOf(poly2d).Count;
-                    write = e =>
-                    {
-                        var p = (DxfPolyline2d)e;
-                        DxfPoly2dType type = p.PolyType;
-
-                        if (type != DxfPoly2dType.SimplePoly)
+                    write = e => Refit2d((DxfPolyline2d)e, p =>
                         {
-                            p.Straighten();
-                        }
-
-                        List<DxfVertex2d> vs = CadProperties.VerticesOf(p);
-                        DxfVertex2d at = vs[CadProperties.VertexIndex(vertex, vs.Count)];
-                        at.Position = Moved(at.Position, label, v);
-
-                        if (type != DxfPoly2dType.SimplePoly)
-                        {
-                            p.ConvertToPolyType(type);
-                        }
-                    };
+                            List<DxfVertex2d> vs = CadProperties.VerticesOf(p);
+                            DxfVertex2d at = vs[CadProperties.VertexIndex(vertex, vs.Count)];
+                            at.Position = Moved(at.Position, label, v);
+                        });
                     error =
                         !number ? notNumber
                         : count == 0 ? "The 2D polyline has no vertex to move."
@@ -1077,14 +1100,31 @@ namespace OpenCAD2D
                     error = number ? null : notNumber;
                     return true;
                 case "Closed":
-                    return Flag(
+                {
+                    Flag(
                         text,
                         CadProperties.YesNoChoices,
                         label,
-                        (e, on) => ((DxfPolyline2d)e).Closed = on,
+                        (e, on) => Refit2d((DxfPolyline2d)e, p => p.Closed = on),
                         out write,
                         out error
                     );
+
+                    if (
+                        error == null
+                        && string.Equals(text, CadProperties.YesNoChoices[0], StringComparison.OrdinalIgnoreCase)
+                        && (
+                            poly2d.PolyType == DxfPoly2dType.QuadSplinePoly
+                            || poly2d.PolyType == DxfPoly2dType.CubicSplinePoly
+                        )
+                        && CadProperties.VerticesOf(poly2d).Count < 3
+                    )
+                    {
+                        error = "A closed spline-fitted 2D polyline needs at least 3 vertices.";
+                    }
+
+                    return true;
+                }
                 case "Fit/Smooth":
                 {
                     int index = Array.FindIndex(CadProperties.Poly2dFitChoices, c =>
@@ -1148,25 +1188,12 @@ namespace OpenCAD2D
                 case "Vertex Z":
                 {
                     int count = CadProperties.VerticesOf(poly3d).Count;
-                    write = e =>
-                    {
-                        var p = (DxfPolyline3d)e;
-                        DxfPoly3dType type = p.PolyType;
-
-                        if (type != DxfPoly3dType.SimplePoly)
+                    write = e => Refit3d((DxfPolyline3d)e, p =>
                         {
-                            p.Straighten();
-                        }
-
-                        List<DxfPolylineVertex3d> vs = CadProperties.VerticesOf(p);
-                        DxfPolylineVertex3d at = vs[CadProperties.VertexIndex(vertex, vs.Count)];
-                        at.Position = Moved(at.Position, label, v);
-
-                        if (type != DxfPoly3dType.SimplePoly)
-                        {
-                            p.ConvertToPolyType(type);
-                        }
-                    };
+                            List<DxfPolylineVertex3d> vs = CadProperties.VerticesOf(p);
+                            DxfPolylineVertex3d at = vs[CadProperties.VertexIndex(vertex, vs.Count)];
+                            at.Position = Moved(at.Position, label, v);
+                        });
                     error =
                         !number ? notNumber
                         : count == 0 ? "The 3D polyline has no vertex to move."
@@ -1175,14 +1202,28 @@ namespace OpenCAD2D
                 }
 
                 case "Closed":
-                    return Flag(
+                {
+                    Flag(
                         text,
                         CadProperties.YesNoChoices,
                         label,
-                        (e, on) => ((DxfPolyline3d)e).Closed = on,
+                        (e, on) => Refit3d((DxfPolyline3d)e, p => p.Closed = on),
                         out write,
                         out error
                     );
+
+                    if (
+                        error == null
+                        && string.Equals(text, CadProperties.YesNoChoices[0], StringComparison.OrdinalIgnoreCase)
+                        && poly3d.PolyType != DxfPoly3dType.SimplePoly
+                        && CadProperties.VerticesOf(poly3d).Count < 3
+                    )
+                    {
+                        error = "A closed spline-fitted 3D polyline needs at least 3 vertices.";
+                    }
+
+                    return true;
+                }
                 case "Fit/Smooth":
                 {
                     int index = Array.FindIndex(CadProperties.Poly3dFitChoices, c =>
@@ -1336,12 +1377,17 @@ namespace OpenCAD2D
                 case "Scale":
                 {
                     bool byHeight = label == "Height";
-                    double current = byHeight ? image.Height : image.Width;
+                    bool byScale = label == "Scale";
+                    double CurrentOf(DxfRasterImage img) =>
+                        byHeight ? img.Height
+                        : byScale ? CadProperties.ImageScale(db, img)
+                        : img.Width;
+                    double current = CurrentOf(image);
                     write = e =>
                     {
                         var img = (DxfRasterImage)e;
                         img.GetOrientation(out GeoPoint3 origin, out GeoVector3 u, out GeoVector3 vVec);
-                        double factor = v / (byHeight ? img.Height : img.Width);
+                        double factor = v / CurrentOf(img);
                         img.SetOrientation(origin, u.Multiply(factor), vVec.Multiply(factor));
                     };
                     error =

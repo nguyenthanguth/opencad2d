@@ -5263,7 +5263,7 @@ a 3D solid, a mesh or a surface) shows the General group alone:
 | 3D face | Current vertex, Vertex X, Y and Z, Edge 1 to Edge 4 (Visible or Hidden) | |
 | Wipeout | | Vertices, Frame (WIPEOUTFRAME), Show clipped |
 | Raster image | Brightness, Contrast, Fade (Image Adjust); Position X, Y and Z, Rotation, Width, Height, Scale (Geometry); Show image, Show clipped, Background transparency (Misc) | Name, Path |
-| PDF underlay | Contrast, Fade, Monochrome, Adjust colors for background (PDF Underlay); Position X, Y and Z, Rotation, Scale (Geometry); Show underlay, Show clipped (Misc) | Width, Height, Name, Path, Page number |
+| PDF underlay | Contrast, Fade, Monochrome, Adjust colors for background (Underlay Adjust); Position X, Y and Z, Rotation, Scale (Geometry); Show underlay, Show clipped (Misc) | Width, Height, Name, Path, Page number |
 | Leader | Dim style, Type (Straight or Spline), Arrow, Arrow size | |
 | Table | Table style, Table width, Table height | Direction, Rows, Columns |
 | Attribute definition | Tag, Prompt, Invisible, Constant, and the rows of a text (its Contents is the default value) | |
