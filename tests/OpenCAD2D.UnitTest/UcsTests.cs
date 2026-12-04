@@ -1307,6 +1307,7 @@ namespace OpenCAD2D.UnitTest
                 string dxfPath = Path.Combine(folder, "saved.dxf");
                 document.SaveAs(dxfPath);
                 CadDocument reopenedDxf = CadDocument.Open(dxfPath);
+                Assert.Single(reopenedDxf.Database.ModelSpace.OfType<DxfLine>());
                 CadCommandSession dxfSession = Session(reopenedDxf);
                 Run(dxfSession, "(getvar \"UCSICON\")");
                 Assert.Equal("0", dxfSession.History.Last());
@@ -1314,6 +1315,7 @@ namespace OpenCAD2D.UnitTest
                 string dwgPath = Path.Combine(folder, "saved.dwg");
                 document.SaveAs(dwgPath);
                 CadDocument reopenedDwg = CadDocument.Open(dwgPath);
+                Assert.Single(reopenedDwg.Database.ModelSpace.OfType<DxfLine>());
                 CadCommandSession dwgSession = Session(reopenedDwg);
                 Run(dwgSession, "(getvar \"UCSICON\")");
                 Assert.Equal("0", dwgSession.History.Last());
@@ -1351,13 +1353,17 @@ namespace OpenCAD2D.UnitTest
 
                 string dxfPath = Path.Combine(folder, "saved-off.dxf");
                 document.SaveAs(dxfPath);
-                CadCommandSession dxfSession = Session(CadDocument.Open(dxfPath));
+                CadDocument reopenedDxf = CadDocument.Open(dxfPath);
+                Assert.Single(reopenedDxf.Database.ModelSpace.OfType<DxfLine>());
+                CadCommandSession dxfSession = Session(reopenedDxf);
                 Run(dxfSession, "(getvar \"UCSICON\")");
                 Assert.Equal("2", dxfSession.History.Last());
 
                 string dwgPath = Path.Combine(folder, "saved-off.dwg");
                 document.SaveAs(dwgPath);
-                CadCommandSession dwgSession = Session(CadDocument.Open(dwgPath));
+                CadDocument reopenedDwg = CadDocument.Open(dwgPath);
+                Assert.Single(reopenedDwg.Database.ModelSpace.OfType<DxfLine>());
+                CadCommandSession dwgSession = Session(reopenedDwg);
                 Run(dwgSession, "(getvar \"UCSICON\")");
                 Assert.Equal("2", dwgSession.History.Last());
             }
@@ -1391,6 +1397,7 @@ namespace OpenCAD2D.UnitTest
                 document.SaveAs(dwgPath);
 
                 CadDocument reopenedDwg = CadDocument.Open(dwgPath);
+                Assert.Single(reopenedDwg.Database.ModelSpace.OfType<DxfLine>());
                 CadCommandSession dwgSession = Session(reopenedDwg);
                 Run(dwgSession, "(getvar \"UCSICON\")");
                 Assert.Equal("3", dwgSession.History.Last());
