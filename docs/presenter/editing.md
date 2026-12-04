@@ -3414,7 +3414,8 @@ open drawings and restarts with no undo step, as AutoCAD 2021 keeps it in the us
 `Type = ...  Associative = Yes`, offer `Create associative array [Yes/No] <Yes>:` at `ASsociative` and make one associative
 array, as AutoCAD 2021 stores it; at 0 they write `Associative = No`, offer `<No>:` and make separate objects. Answering
 `ASsociative` `Yes` or `No` inside any of the three commands updates `ARRAYASSOCIATIVITY` immediately for subsequent arrays
-and open drawings. Counts that would push the total number of items past 100 000 (for instance 320 columns by 320 rows) are
+and open drawings. Counts that would push the total number of items past 100 000 (for instance 320 columns by 320 rows, or
+100 columns by 1 001 rows in ARRAYEDIT) are
 refused at the count prompt by asking the prompt again with no message, for both associative and non-associative arrays, as
 AutoCAD 2021 does. The classic `-ARRAY` command is unaffected by `ARRAYASSOCIATIVITY` and always makes separate objects. The
 objects selected are taken into it: model space holds one INSERT of an anonymous block (`*U2`) that holds an INSERT of the source
@@ -3463,7 +3464,9 @@ Columns asks `Enter the number of columns or [Expression] <3>:` and `Specify the
 <20.0000>:`; Rows adds `Specify the incrementing elevation between rows or [Expresson] <0.0000>:` (spelt so by AutoCAD,
 accepting `Expression` typed in full as well and evaluating arithmetic expressions and drawing parameters, as ARRAYRECT
 does); Items, Angle between, Fill angle, ROTate items, Method (`Enter path method [Divide/Measure] <Measure>:`), Align
-items and Z direction ask as the grip prompts of ARRAYPOLAR and ARRAYPATH do. 3 columns 20 apart edited to 5 columns 40
+items and Z direction ask as the grip prompts of ARRAYPOLAR and ARRAYPATH do (including refusing Columns, Rows, Levels and
+Items counts that would exceed 100 000 total items by asking the prompt again with no message, and matching ARRAYPATH's
+Measure clamping and limit rules). 3 columns 20 apart edited to 5 columns 40
 apart have their columns at 0, 40, 80, 120 and 160; 6 items of a polar array edited to 8 filling 120 degrees are
 17.142857 apart. Base point (`Specify base point or [Key point] :`) re-anchors the array on the point (or with
 `Key point`, the nearest constraint point on the source objects, refusing picks on another object with
@@ -3576,8 +3579,13 @@ arc, circle or polyline: the items are made as separate objects.` and makes sepa
 or `ASsociative` is answered `No` every item is a separate object, and the objects themselves stay the first item. The items follow the path from the end
 nearest the pick (a closed path from its start, a circle from angle nought, counter-clockwise). Measure, the default,
 asks `Specify the distance between items along path or [Expression] <15.0000>:` (one and a half times the width of the
-objects), says `Maximum items = 4` and asks `Specify number of items or [Fill entire path/Expression] <4>:`: a path of 100
-measured by 30 holds 4 items, at 0, 30, 60 and 90, and a circle of radius 50 measured by 100 holds 3. Divide asks `Enter
+objects), says `Maximum items = 4` (the count that fits along the path at that spacing) and asks `Specify number of items or
+[Fill entire path/Expression] <4>:`: a path of 100 measured by 30 holds 4 items, at 0, 30, 60 and 90, and a circle of radius
+50 measured by 100 holds 3. Typing a count larger than fits along the path (up to 32 767) clamps silently to the path fit when
+the resulting total items stay within 100 000 (for instance typing `10` on `Maximum items = 6` makes 6 items, and `600` with
+200 rows makes 6 x 200 = 1 200); counts `<= 0` or `> 32 767` re-ask with AutoCAD 2021's messages, counts whose clamped total
+exceeds 100 000 (for instance `600` or `15000` on `Maximum items = 10001` with 200 rows) re-ask with no message, and `Fill
+entire path` (or shrinking spacing in fill mode) keeps the current count or spacing rather than exceeding 100 000. Divide asks `Enter
 number of items along path or [Expression] <7>:` and spreads them evenly, the last at the end of an open path: 7 items on a
 path of 100 are 16.6667 apart. Each item carries the place of the objects relative to the start of the path with it, so
 objects 100 below the path stay 100 below it all along; Base point (`Specify base point or [Key point] <end of path

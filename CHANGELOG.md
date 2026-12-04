@@ -4,6 +4,10 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `ARRAYEDIT` count prompts (`Columns`, `Rows`, `Levels`, and polar or path `Items`, direct integers and `Expression` alike) now refuse counts that would push total array items past 100 000 immediately at the prompt by re-asking with no message (reusing the same count guard as `ARRAYRECT`, `ARRAYPOLAR` and `ARRAYPATH`), matching AutoCAD 2021, instead of accepting the count and failing with `An array of more than 100000 items is too large.` at commit.
+
+- **FIXED.** `ARRAYPATH` and `ARRAYEDIT` path `Measure` now print the actual number of items that fit along the path as `Maximum items = N` (instead of capping it by `rows x levels`), clamp a typed count larger than `N` (up to 32 767) to `N` when `N x rows x levels <= 100 000`, re-ask invalid (`<= 0`, `> 32 767`) or `> 100 000`-total counts (direct integers and `Expression` alike) instead of silently capping by `rows x levels`, and keep the previous count or spacing when `Fill entire path` or switching `Method` to `Measure` would exceed 100 000 items, matching AutoCAD 2021.
+
 - **FIXED.** `-IMAGE` Attach and `IMAGEATTACH` now write the picture's pixel size in millimetres (IMAGEDEF groups 11/21) and resolution unit (group 281: `Inch` (5) for inch-based JPEG, TIFF and PCX headers, `Centimeter` (2) for metric JPEG, TIFF, PNG and BMP/DIB/RLE headers, `None` (0) with `1/width` pixel size when no resolution is recorded), matching AutoCAD 2021 across DXF and DWG save/reopen and keeping the Properties palette's `Scale` at `1.0000` right after attach.
 
 - **FIXED.** `DCDISPLAY` now also accepts AutoCAD 2021's hidden `Showall` and `Hideall` options (and their underscored forms and prefixes) at `Enter an option [Show/Hide]<Show>:`, ending the command and showing or hiding all dynamic dimensional constraints across every space of the drawing (leaving annotational constraints untouched), rather than refusing them with `Invalid option keyword.`.

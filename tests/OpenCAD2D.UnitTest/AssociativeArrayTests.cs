@@ -453,13 +453,13 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void AnArrayOfMoreThanOneHundredThousandItems_IsRefused_AndTheCommandIsTakenBack()
+        public void AnArrayOfMoreThanOneHundredThousandItems_IsRefusedAtPromptAndByEditGuard()
         {
             CadDocument document = Rectangular(out _);
             string handle = TheArray(document).Handle;
             string start = document.Database.ToText();
 
-            // 3 columns by 400 rows would be fine; 400 columns by 400 rows are 160 000 items.
+            // 400 columns by 400 rows are 160 000 items: ARRAYEDIT refuses 400 at the rows prompt with no message (matching AutoCAD 2021).
             CadCommandSession session = Start(
                 document,
                 "ARRAYEDIT",
@@ -468,19 +468,25 @@ namespace OpenCAD2D.UnitTest
                 "400",
                 Enter,
                 "ROW",
-                "400",
-                Enter,
-                Enter
+                "400"
             );
 
-            Assert.Contains("An array of more than 100000 items is too large.", session.History);
-            Assert.Equal(
-                "Enter an option [Source/REPlace/Base point/Rows/Columns/Levels/RESet/eXit] <eXit>:",
-                session.PromptText
+            Assert.DoesNotContain(session.History, line =>
+                line.IndexOf("too large", StringComparison.OrdinalIgnoreCase) >= 0
             );
-            Run(session, "X");
+            Assert.Equal("Enter the number of rows or [Expression] <4>:", session.PromptText);
+            Run(session, Esc);
+            Assert.True(document.Undo());
+            Assert.Equal(start, document.Database.ToText());
 
-            // The edit that failed takes the command's earlier edits back with it, as AutoCAD takes a command back.
+            // Direct CadArrays.Edit still enforces the 100 000-item backstop and leaves the drawing untouched.
+            CadEditResult direct = CadArrays.Edit(document, handle, a =>
+            {
+                a.Columns = 400;
+                a.Rows = 400;
+            });
+            Assert.False(direct.Succeeded);
+            Assert.Equal("An array of more than 100000 items is too large.", direct.Message);
             Assert.Equal(start, document.Database.ToText());
             Assert.Equal(3, Read(document, out _).Columns);
         }

@@ -268,7 +268,15 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Rows"))
                 {
-                    foreach (CadPrompt prompt in Count(c, "Enter the number of rows", array.Rows, count))
+                    foreach (
+                        CadPrompt prompt in Count(
+                            c,
+                            "Enter the number of rows",
+                            array.Rows,
+                            count,
+                            AcrossCount(array) * Math.Max(1, array.Levels)
+                        )
+                    )
                     {
                         yield return prompt;
                     }
@@ -303,7 +311,15 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Levels"))
                 {
-                    foreach (CadPrompt prompt in Count(c, "Enter the number of levels", array.Levels, count))
+                    foreach (
+                        CadPrompt prompt in Count(
+                            c,
+                            "Enter the number of levels",
+                            array.Levels,
+                            count,
+                            AcrossCount(array) * Math.Max(1, array.Rows)
+                        )
+                    )
                     {
                         yield return prompt;
                     }
@@ -331,7 +347,15 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Columns"))
                 {
-                    foreach (CadPrompt prompt in Count(c, "Enter the number of columns", array.Columns, count))
+                    foreach (
+                        CadPrompt prompt in Count(
+                            c,
+                            "Enter the number of columns",
+                            array.Columns,
+                            count,
+                            (long)Math.Max(1, array.Rows) * Math.Max(1, array.Levels)
+                        )
+                    )
                     {
                         yield return prompt;
                     }
@@ -361,7 +385,15 @@ namespace OpenCAD2D
                 {
                     double fill = array.Fill;
 
-                    foreach (CadPrompt prompt in Count(c, "Enter number of items in array", array.Items, count))
+                    foreach (
+                        CadPrompt prompt in Count(
+                            c,
+                            "Enter number of items in array",
+                            array.Items,
+                            count,
+                            (long)Math.Max(1, array.Rows) * Math.Max(1, array.Levels)
+                        )
+                    )
                     {
                         yield return prompt;
                     }
@@ -449,7 +481,12 @@ namespace OpenCAD2D
                     if (c.Input.Kind == CadInputKind.Keyword)
                     {
                         array.Divide = c.Input.Is("Divide");
-                        array.Items = array.MostAlongPath(array.Spacing);
+
+                        if (!array.Divide)
+                        {
+                            array.Items = Math.Min(array.Items, array.MostAlongPath(array.Spacing));
+                        }
+
                         Commit();
                     }
 
@@ -458,9 +495,19 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Items"))
                 {
+                    long otherItems = (long)Math.Max(1, array.Rows) * Math.Max(1, array.Levels);
+
                     if (array.Divide)
                     {
-                        foreach (CadPrompt prompt in Count(c, "Enter number of items along path", array.Items, count))
+                        foreach (
+                            CadPrompt prompt in Count(
+                                c,
+                                "Enter number of items along path",
+                                array.Items,
+                                count,
+                                otherItems
+                            )
+                        )
                         {
                             yield return prompt;
                         }
@@ -470,31 +517,29 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    yield return CadPrompt.ForDistance(
-                        "Specify the distance between items along path",
-                        null,
-                        new[] { "Expression" },
-                        Length(array.Spacing)
-                    );
+                    var spacingRef = new Ref<double> { Value = array.Spacing };
+                    var itemsRef = new Ref<int> { Value = array.Items };
+                    var fillRef = new Ref<bool> { Value = array.Items >= array.MostAlongPath(array.Spacing) };
 
-                    if (c.Input.Kind == CadInputKind.Number && c.Input.Number > c.Session.Tolerance.EqualPoint)
+                    foreach (
+                        CadPrompt prompt in AskPathMeasureItems(
+                            c,
+                            array.Spacing,
+                            array.Items,
+                            fillRef.Value,
+                            otherItems,
+                            array.MostAlongPath,
+                            spacingRef,
+                            itemsRef,
+                            fillRef
+                        )
+                    )
                     {
-                        array.Spacing = c.Input.Number;
+                        yield return prompt;
                     }
 
-                    int most = array.MostAlongPath(array.Spacing);
-                    c.Write("Maximum items = " + most.ToString(CultureInfo.InvariantCulture));
-                    yield return CadPrompt
-                        .ForInteger(
-                            "Specify number of items",
-                            new[] { "Fill entire path", "Expression" },
-                            most.ToString(CultureInfo.InvariantCulture)
-                        )
-                        .Refusing("Requires a positive nonzero integer or option keyword.");
-                    array.Items =
-                        c.Input.Kind == CadInputKind.Number && c.Input.Number >= 1.0
-                            ? (int)Math.Min(c.Input.Number, most)
-                            : most;
+                    array.Spacing = spacingRef.Value;
+                    array.Items = itemsRef.Value;
                     Commit();
                     continue;
                 }
@@ -534,6 +579,12 @@ namespace OpenCAD2D
                 }
             }
         }
+
+        /// <summary>The effective item count along the primary dimension of an associative array (columns, polar items, or path items).</summary>
+        private static long AcrossCount(CadAssocArray array) =>
+            array.Kind == CadArrayKind.Rectangular ? Math.Max(1, array.Columns)
+            : array.Kind == CadArrayKind.Polar || array.Divide || array.Path == null ? Math.Max(1, array.Items)
+            : Math.Max(1, Math.Min(array.Items, array.MostAlongPath(array.Spacing)));
 
         /// <summary>
         /// Resolves an ARRAYEDIT Key point pick on any item of the associative array to the corresponding nearest

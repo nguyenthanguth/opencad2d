@@ -1104,46 +1104,57 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>The most items along one array dimension that keeps total items within <see cref="CadAssocArray.MostItems"/> (100 000).</summary>
-        private static int MaxArrayCount(long otherItems) =>
-            (int)Math.Max(1L, Math.Min((long)MostItems, CadAssocArray.MostItems / Math.Max(1L, otherItems)));
-
         /// <summary>
         /// Asks a number of columns, rows, items or levels, one or more up to 32767 (and keeping total array items within
         /// <see cref="CadAssocArray.MostItems"/> = 100 000 when <paramref name="otherItems"/> is given), as ARRAYRECT,
-        /// ARRAYPOLAR and ARRAYPATH ask it: text that is no whole number, or 2.5, is "Requires a positive nonzero integer or
-        /// option keyword.", nought or less "Value must be positive and nonzero.", more than 32767 "Requires an integer
-        /// between 1 and 32767, or option keyword.", and a product above 100 000 re-asks with no message (matching AutoCAD
-        /// 2021). The result is null where Enter or a keyword answered.
+        /// ARRAYPOLAR, ARRAYPATH and ARRAYEDIT ask it: text that is no whole number, or 2.5, is "Requires a positive nonzero
+        /// integer or option keyword.", nought or less "Value must be positive and nonzero.", more than 32767 "Requires an
+        /// integer between 1 and 32767, or option keyword.", and a product above 100 000 re-asks with no message (matching
+        /// AutoCAD 2021). When <paramref name="pathMax"/> is set (path Measure), prints <c>Maximum items = N</c>, offers
+        /// <c>Fill entire path</c>, and clamps accepted counts to <paramref name="pathMax"/> before checking the 100 000
+        /// total. The result is null where Enter answered or Fill entire path would exceed 100 000 items.
         /// </summary>
         private static IEnumerable<CadPrompt> Count(
             CadCommandContext c,
             string message,
             int now,
             Ref<int?> result,
-            long otherItems = 1
+            long otherItems = 1,
+            int? pathMax = null
         )
         {
             result.Value = null;
             long factor = Math.Max(1L, otherItems);
+            string[] keywords = pathMax.HasValue ? new[] { "Fill entire path", "Expression" } : new[] { "Expression" };
+            string offered = now.ToString(CultureInfo.InvariantCulture);
 
             while (true)
             {
+                if (pathMax.HasValue)
+                {
+                    c.Write("Maximum items = " + pathMax.Value.ToString(CultureInfo.InvariantCulture));
+                }
+
                 yield return CadPrompt
-                    .ForInteger(message, new[] { "Expression" }, now.ToString(CultureInfo.InvariantCulture))
+                    .ForInteger(message, keywords, offered)
                     .Refusing("Requires a positive nonzero integer or option keyword.");
+
+                if (pathMax.HasValue && c.Input.Is("Fill entire path"))
+                {
+                    if ((long)pathMax.Value * factor <= CadAssocArray.MostItems)
+                    {
+                        result.Value = pathMax.Value;
+                    }
+
+                    yield break;
+                }
 
                 if (c.Input.Is("Expression"))
                 {
                     var evaluated = new Ref<double?>();
 
                     foreach (
-                        CadPrompt prompt in AskArrayExpression(
-                            c,
-                            now.ToString(CultureInfo.InvariantCulture),
-                            v => ValidateArrayCount(c, v),
-                            evaluated
-                        )
+                        CadPrompt prompt in AskArrayExpression(c, offered, v => ValidateArrayCount(c, v), evaluated)
                     )
                     {
                         yield return prompt;
@@ -1152,13 +1163,14 @@ namespace OpenCAD2D
                     if (evaluated.Value.HasValue)
                     {
                         int chosen = (int)Math.Round(evaluated.Value.Value);
+                        int effective = pathMax.HasValue ? Math.Min(chosen, pathMax.Value) : chosen;
 
-                        if ((long)chosen * factor > CadAssocArray.MostItems)
+                        if ((long)effective * factor > CadAssocArray.MostItems)
                         {
                             continue;
                         }
 
-                        result.Value = chosen;
+                        result.Value = effective;
                     }
 
                     yield break;
@@ -1177,14 +1189,19 @@ namespace OpenCAD2D
                 {
                     c.Write("Requires an integer between 1 and 32767, or option keyword.");
                 }
-                else if ((long)c.Input.Number * factor > CadAssocArray.MostItems)
-                {
-                    // AutoCAD 2021 refuses counts whose total exceeds 100 000 by re-asking with no message.
-                    continue;
-                }
                 else
                 {
-                    result.Value = (int)c.Input.Number;
+                    int effective = pathMax.HasValue
+                        ? Math.Min((int)c.Input.Number, pathMax.Value)
+                        : (int)c.Input.Number;
+
+                    if ((long)effective * factor > CadAssocArray.MostItems)
+                    {
+                        // AutoCAD 2021 refuses counts whose total exceeds 100 000 by re-asking with no message.
+                        continue;
+                    }
+
+                    result.Value = effective;
                     yield break;
                 }
             }
