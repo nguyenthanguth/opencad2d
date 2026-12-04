@@ -113,14 +113,14 @@ namespace OpenCAD2D
         /// <summary>Gets the named systems, in ordinal order of their names, letters of either case the same.</summary>
         public IReadOnlyList<CadUcs> Named => new List<CadUcs>(_named.Values);
 
-        /// <summary>Gets or sets whether the UCS icon is shown in the current space or active layout viewport (UCSICON ON and OFF: bit 1 of the <c>*Active</c> VPORT's group 74 in model space, or flag 0x20 of the layout's sheet viewport in paper space or of the active layout viewport in MSPACE); read from the drawing on open and written on save.</summary>
+        /// <summary>Gets or sets whether the UCS icon is shown in the current space or active layout viewport (UCSICON ON and OFF: bit 1 of the <c>*Active</c> VPORT's group 74 in model space, or flag 0x20 of the layout's sheet viewport in paper space or of the active layout viewport in MSPACE); read from the drawing on open; model space's value is written into <c>*Active</c> on save, a layout's or viewport's into its viewport entity at once.</summary>
         public bool IconOn
         {
             get => (IconBits & 1) != 0;
             set => SetIconBits((IconBits & ~1) | (value ? 1 : 0));
         }
 
-        /// <summary>Gets or sets whether the UCS icon is drawn at the origin of the system in the current space or active layout viewport where the origin is in view (UCSICON ORigin: bit 2 of the <c>*Active</c> VPORT's group 74 in model space, or flag 0x40 of the layout's sheet viewport in paper space or of the active layout viewport in MSPACE), else at the lower left corner (Noorigin); read from the drawing on open and written on save.</summary>
+        /// <summary>Gets or sets whether the UCS icon is drawn at the origin of the system in the current space or active layout viewport where the origin is in view (UCSICON ORigin: bit 2 of the <c>*Active</c> VPORT's group 74 in model space, or flag 0x40 of the layout's sheet viewport in paper space or of the active layout viewport in MSPACE), else at the lower left corner (Noorigin); read from the drawing on open; model space's value is written into <c>*Active</c> on save, a layout's or viewport's into its viewport entity at once.</summary>
         public bool IconAtOrigin
         {
             get => (IconBits & 2) != 0;
