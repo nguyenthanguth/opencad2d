@@ -4,6 +4,10 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Picking a layer state whose name contains a space (such as `"Floor Plan"`) in Home › Layers › Layer State now restores the state in one undo step and finishes `-LAYER` cleanly instead of splitting the name at the space and leaving `-LAYER` running; `-LAYER` `stAte`'s `Save`, `Restore`, `Edit`, `Name`, `Delete` and `EXport` state-name prompts now accept spaces, matching AutoCAD 2021.
+
+- **FIXED.** `PDFATTACH` and `-PDFATTACH` are now refused inside the Block Editor (`BEDIT`) with `Not allowed in the Block Editor.`, matching `XATTACH` and `IMAGEATTACH`.
+
 ## 2.4.1 (2026-12-04)
 
 - **FIXED.** The Insertion (`INS`) object snap now still finds the base point of a clipped block reference (`XCLIP`) when the aperture is on its clip boundary with `XCLIPFRAME` set to `0`, matching AutoCAD 2021; all other object snap modes (`END`, `MID`, `NEA`, `INT`, `GCE`, `PER`, and the rest) continue to ignore the hidden frame.

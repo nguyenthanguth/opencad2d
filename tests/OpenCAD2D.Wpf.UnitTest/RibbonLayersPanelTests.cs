@@ -534,6 +534,32 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void PickingAStateWithSpacesInItsName_RestoresItsLayersAsOneUndoStep_AndLeavesNoCommandRunning()
+        {
+            using (var folder = new TestFolder())
+            {
+                var model = new MainViewModel();
+                Assert.True(model.Open(folder.Write("layers.dxf", Layers())));
+
+                Run(model, "-LAYER;stAte;Save;Floor Plan;;;");
+                Assert.False(model.Session.IsRunning);
+                Assert.True(CadLayerEditor.SetLocked(model.Document, "WALLS", true).Succeeded);
+                CadUndoStep before = model.Document.NextUndo;
+
+                model.SelectedLayerState = "Floor Plan";
+
+                Assert.False(model.Document.Database.LayerTable["WALLS"].IsLocked);
+                Assert.False(model.Session.IsRunning);
+                Assert.Equal("Floor Plan", model.SelectedLayerState);
+                Assert.NotSame(before, model.Document.NextUndo);
+
+                Assert.True(model.Undo());
+                Assert.True(model.Document.Database.LayerTable["WALLS"].IsLocked);
+                Assert.Same(before, model.Document.NextUndo);
+            }
+        }
+
+        [Fact]
         public void WhereNoStateMatchesTheLayers_TheLayerStateBoxShowsUnsavedLayerState()
         {
             OnLayers(

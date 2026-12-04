@@ -26,6 +26,8 @@ namespace OpenCAD2D
             "-XREF",
             "XATTACH",
             "IMAGEATTACH",
+            "PDFATTACH",
+            "-PDFATTACH",
             "EXTERNALREFERENCES",
             "LAYOUT",
             "PLOT",

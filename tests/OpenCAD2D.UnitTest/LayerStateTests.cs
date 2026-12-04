@@ -149,6 +149,55 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void LayerStateNamesWithSpaces_AreTakenWholeBySaveRestoreEditRenameAndDelete()
+        {
+            CadDocument document = Abc();
+            CadCommandSession session = Session(document);
+            Assert.True(session.FeedLine("-LAYER stAte Save"));
+            Assert.True(session.Prompt.TakesSpaces);
+            Assert.True(session.FeedLine("Floor Plan"));
+            session.Enter();
+            session.Enter();
+            session.Enter();
+            Assert.False(session.IsRunning);
+            Assert.Equal(new[] { "Floor Plan" }, document.Database.LayerStateManager.GetLayerStateNames(false, false));
+
+            Assert.True(CadLayerEditor.SetLocked(document, "A", true).Succeeded);
+            Assert.True(session.FeedLine("-LAYER stAte Restore"));
+            Assert.True(session.Prompt.TakesSpaces);
+            Assert.True(session.FeedLine("Floor Plan"));
+            session.Enter();
+            session.Enter();
+            Assert.False(session.IsRunning);
+            Assert.False(document.Database.LayerTable["A"].IsLocked);
+
+            Assert.True(document.Undo());
+            Assert.True(document.Database.LayerTable["A"].IsLocked);
+
+            Assert.True(session.FeedLine("-LAYER stAte Edit"));
+            Assert.True(session.Prompt.TakesSpaces);
+            Assert.True(session.FeedLine("Floor Plan"));
+            Assert.True(session.FeedLine("Lock"));
+            session.Enter();
+            Assert.StartsWith("91=2043 ", Groups(State(document, "Floor Plan")));
+
+            Assert.True(session.FeedLine("Name"));
+            Assert.True(session.Prompt.TakesSpaces);
+            Assert.True(session.FeedLine("Floor Plan"));
+            Assert.True(session.Prompt.TakesSpaces);
+            Assert.True(session.FeedLine("Second Plan"));
+            Assert.Equal(new[] { "Second Plan" }, document.Database.LayerStateManager.GetLayerStateNames(false, false));
+
+            Assert.True(session.FeedLine("Delete"));
+            Assert.True(session.Prompt.TakesSpaces);
+            Assert.True(session.FeedLine("Second Plan"));
+            session.Enter();
+            session.Enter();
+            Assert.False(session.IsRunning);
+            Assert.Empty(document.Database.LayerStateManager.GetLayerStateNames(false, false));
+        }
+
+        [Fact]
         public void LayerStateExport_WritesTheLasFileAutoCad2021Wrote_AndImportReadsItIntoAnotherDrawing()
         {
             string folder = Path.Combine(Path.GetTempPath(), "gh-las-" + Guid.NewGuid().ToString("N"));
