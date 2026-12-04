@@ -653,7 +653,7 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "QDIM", new[] { diagonal }, Enter, P(150, 25));
             var qdimSide = (DxfRotatedDimension)All<DxfDimension>(session.Document.ModelSpace).Last();
-            Assert.Equal(90.0, qdimSide.Rotation * 180.0 / Math.PI, 6);
+            Assert.Equal(270.0, qdimSide.Rotation * 180.0 / Math.PI, 6);
             Assert.Equal(50.0, qdimSide.Measurement, 6);
 
             Run(session, "L", P(0, 0), P(100, 0), Enter);
@@ -688,7 +688,7 @@ namespace OpenCAD2D.UnitTest
             {
                 Run(session, "QDIM", new[] { single }, Enter, outside);
                 var made = (DxfRotatedDimension)All<DxfDimension>(session.Document.ModelSpace).Last();
-                Assert.Equal(90.0, made.Rotation * 180.0 / Math.PI, 6);
+                Assert.Equal(270.0, made.Rotation * 180.0 / Math.PI, 6);
                 Assert.Equal(50.0, made.Measurement, 6);
             }
 
@@ -720,9 +720,185 @@ namespace OpenCAD2D.UnitTest
                     .Cast<DxfRotatedDimension>()
                     .ToList();
                 Assert.Equal(2, added.Count);
-                Assert.All(added, d => Assert.Equal(90.0, d.Rotation * 180.0 / Math.PI, 6));
+                Assert.All(added, d => Assert.Equal(270.0, d.Rotation * 180.0 / Math.PI, 6));
                 Assert.Equal(new[] { 20.0, 60.0 }, added.Select(d => Math.Round(d.Measurement, 6)));
             }
+
+            AssertReopens(session.Document);
+        }
+
+        [Fact]
+        public void DimLinear_AfterHorizontalOrVertical_DropsAxisOptionsAndLineBreak_AsAutoCad()
+        {
+            // AutoCAD 2021 (accoreconsole): after H or V, DIMLINEAR prompts
+            // "Specify dimension line location or [Mtext/Text/Angle]:" on one line and refuses H/V/R;
+            // after R, all six options stay on the second line until H or V is chosen.
+            CadCommandSession session = Metric(s => { });
+            Run(session, "DLI", P(0, 0), P(100, 50));
+            Assert.Equal(
+                "Specify dimension line location or\n[Mtext/Text/Angle/Horizontal/Vertical/Rotated]:",
+                session.PromptText
+            );
+
+            Run(session, "H");
+            Assert.Equal("Specify dimension line location or [Mtext/Text/Angle]:", session.PromptText);
+
+            Run(session, "V");
+            Assert.Contains("Point or option keyword required.", session.History.Last());
+            Assert.Equal("Specify dimension line location or [Mtext/Text/Angle]:", session.PromptText);
+
+            Run(session, "R");
+            Assert.Contains("Point or option keyword required.", session.History.Last());
+            Assert.Equal("Specify dimension line location or [Mtext/Text/Angle]:", session.PromptText);
+
+            Run(session, "A", "30");
+            Assert.Equal("Specify dimension line location or [Mtext/Text/Angle]:", session.PromptText);
+
+            Run(session, "T", "abc");
+            Assert.Equal("Specify dimension line location or [Mtext/Text/Angle]:", session.PromptText);
+
+            Run(session, P(150, 25));
+            var afterH = (DxfRotatedDimension)All<DxfDimension>(session.Document.ModelSpace).Last();
+            Assert.Equal(0.0, afterH.Rotation * 180.0 / Math.PI, 6);
+            Assert.Equal(100.0, afterH.Measurement, 6);
+            Assert.Equal("abc", afterH.DimensionText);
+
+            // Explicit V likewise drops H/V/R and the line break, refusing H and R.
+            Run(session, "DLI", P(0, 0), P(100, 50), "V");
+            Assert.Equal("Specify dimension line location or [Mtext/Text/Angle]:", session.PromptText);
+            Run(session, "H");
+            Assert.Contains("Point or option keyword required.", session.History.Last());
+            Run(session, "R");
+            Assert.Contains("Point or option keyword required.", session.History.Last());
+            Run(session, "A", "15");
+            Assert.Equal("Specify dimension line location or [Mtext/Text/Angle]:", session.PromptText);
+            Run(session, P(50, 80));
+            var afterV = (DxfRotatedDimension)All<DxfDimension>(session.Document.ModelSpace).Last();
+            Assert.Equal(90.0, afterV.Rotation * 180.0 / Math.PI, 6);
+            Assert.Equal(50.0, afterV.Measurement, 6);
+
+            // Rotated keeps all six options with the line break; choosing V afterwards drops H/V/R.
+            Run(session, "DLI", P(0, 0), P(100, 50), "R", "30");
+            Assert.Equal(
+                "Specify dimension line location or\n[Mtext/Text/Angle/Horizontal/Vertical/Rotated]:",
+                session.PromptText
+            );
+            Run(session, "R", "60");
+            Assert.Equal(
+                "Specify dimension line location or\n[Mtext/Text/Angle/Horizontal/Vertical/Rotated]:",
+                session.PromptText
+            );
+            Run(session, "V");
+            Assert.Equal("Specify dimension line location or [Mtext/Text/Angle]:", session.PromptText);
+            Run(session, P(50, 80));
+            var afterRV = (DxfRotatedDimension)All<DxfDimension>(session.Document.ModelSpace).Last();
+            Assert.Equal(90.0, afterRV.Rotation * 180.0 / Math.PI, 6);
+            Assert.Equal(50.0, afterRV.Measurement, 6);
+        }
+
+        [Fact]
+        public void Qdim_UprightWrites270Degrees_WithUnchangedPictureOutwardBaselineAndTurnedUcs_AsAutoCad()
+        {
+            // AutoCAD 2021 (accoreconsole): QDIM writes upright dimensions at 270 degrees in WCS (300 in UCS Z 30,
+            // 30 in UCS Z 120), while drawing the exact same picture as DIMLINEAR's 90-degree vertical dimension and
+            // stepping Baseline dimensions outward (+DIMDLI to the right, -DIMDLI to the left).
+            CadCommandSession session = Metric(s => { });
+            Run(session, "L", P(0, 0), P(100, 50), Enter);
+            string line = All<DxfLine>(session.Document.ModelSpace).Single().Handle;
+
+            Run(session, "DLI", P(0, 0), P(100, 50), P(150, 25));
+            var linear = (DxfRotatedDimension)All<DxfDimension>(session.Document.ModelSpace).Last();
+            Assert.Equal(90.0, linear.Rotation * 180.0 / Math.PI, 6);
+
+            Run(session, "QDIM", new[] { line }, Enter, P(150, 25));
+            var qdimRight = (DxfRotatedDimension)All<DxfDimension>(session.Document.ModelSpace).Last();
+            Assert.Equal(270.0, qdimRight.Rotation * 180.0 / Math.PI, 6);
+            Assert.Equal(50.0, qdimRight.Measurement, 6);
+
+            // Picture is unchanged: same extension/dimension lines, arrowheads and MTEXT placement and angle.
+            List<DxfLine> linearLines = linear.DimBlock.OfType<DxfLine>().ToList();
+            List<DxfLine> qdimLines = qdimRight.DimBlock.OfType<DxfLine>().ToList();
+            Assert.Equal(linearLines.Count, qdimLines.Count);
+
+            for (int i = 0; i < linearLines.Count; i++)
+            {
+                Near(linearLines[i].StartPoint, qdimLines[i].StartPoint, 1E-6);
+                Near(linearLines[i].EndPoint, qdimLines[i].EndPoint, 1E-6);
+            }
+
+            List<DxfSolid> linearArrows = linear.DimBlock.OfType<DxfSolid>().ToList();
+            List<DxfSolid> qdimArrows = qdimRight.DimBlock.OfType<DxfSolid>().ToList();
+            Assert.Equal(linearArrows.Count, qdimArrows.Count);
+
+            for (int i = 0; i < linearArrows.Count; i++)
+            {
+                Near(linearArrows[i].GetPointAt(0), qdimArrows[i].GetPointAt(0), 1E-6);
+                Near(linearArrows[i].GetPointAt(1), qdimArrows[i].GetPointAt(1), 1E-6);
+                Near(linearArrows[i].GetPointAt(2), qdimArrows[i].GetPointAt(2), 1E-6);
+            }
+
+            DxfMText linearText = linear.DimBlock.OfType<DxfMText>().Single();
+            DxfMText qdimText = qdimRight.DimBlock.OfType<DxfMText>().Single();
+            Assert.Equal(linearText.Contents, qdimText.Contents);
+            Near(linearText.Location, qdimText.Location, 1E-6);
+            Assert.Equal(linearText.Rotation, qdimText.Rotation, 6);
+
+            // Left side also stores 270 degrees.
+            Run(session, "QDIM", new[] { line }, Enter, P(-50, 25));
+            var qdimLeft = (DxfRotatedDimension)All<DxfDimension>(session.Document.ModelSpace).Last();
+            Assert.Equal(270.0, qdimLeft.Rotation * 180.0 / Math.PI, 6);
+            Assert.Equal(50.0, qdimLeft.Measurement, 6);
+
+            // Baseline upright steps outward: +spacing on the right, -spacing on the left.
+            DxfDimStyleTableRecord style = session.Document.Database.DimStyleTable["Standard"];
+            double spacing = style.Dimdli * (style.Dimscale > 0.0 ? style.Dimscale : 1.0);
+            Run(session, "L", P(0, 0), P(30, 80), P(100, 20), Enter);
+            string[] chain = All<DxfLine>(session.Document.ModelSpace).Skip(1).Select(l => l.Handle).ToArray();
+
+            int beforeRight = All<DxfDimension>(session.Document.ModelSpace).Count;
+            Run(session, "QDIM", chain, Enter, "B", P(150, 25));
+            List<DxfRotatedDimension> baseRight = All<DxfDimension>(session.Document.ModelSpace)
+                .Skip(beforeRight)
+                .Cast<DxfRotatedDimension>()
+                .ToList();
+            Assert.Equal(2, baseRight.Count);
+            Assert.All(baseRight, d => Assert.Equal(270.0, d.Rotation * 180.0 / Math.PI, 6));
+            Assert.Equal(
+                new[] { 150.0, Math.Round(150.0 + spacing, 6) },
+                baseRight.Select(d => Math.Round(d.DimLinePoint.X, 6))
+            );
+
+            int beforeLeft = All<DxfDimension>(session.Document.ModelSpace).Count;
+            Run(session, "QDIM", chain, Enter, "B", P(-50, 25));
+            List<DxfRotatedDimension> baseLeft = All<DxfDimension>(session.Document.ModelSpace)
+                .Skip(beforeLeft)
+                .Cast<DxfRotatedDimension>()
+                .ToList();
+            Assert.Equal(2, baseLeft.Count);
+            Assert.All(baseLeft, d => Assert.Equal(270.0, d.Rotation * 180.0 / Math.PI, 6));
+            Assert.Equal(
+                new[] { -50.0, Math.Round(-50.0 - spacing, 6) },
+                baseLeft.Select(d => Math.Round(d.DimLinePoint.X, 6))
+            );
+
+            // Turned UCS: UCS Z 30 -> 300 degrees; UCS Z 120 -> 30 degrees (mod 360).
+            Run(session, "UCS", "Z", "30");
+            Run(session, "L", "0,0", "100,50", Enter);
+            string ucsLine30 = All<DxfLine>(session.Document.ModelSpace).Last().Handle;
+            Run(session, "QDIM", new[] { ucsLine30 }, Enter, "150,25");
+            var qdimUcs30 = (DxfRotatedDimension)All<DxfDimension>(session.Document.ModelSpace).Last();
+            Assert.Equal(300.0, qdimUcs30.Rotation * 180.0 / Math.PI, 6);
+            Assert.Equal(50.0, qdimUcs30.Measurement, 6);
+
+            Run(session, "UCS", "W");
+            Run(session, "UCS", "Z", "120");
+            Run(session, "L", "0,0", "100,50", Enter);
+            string ucsLine120 = All<DxfLine>(session.Document.ModelSpace).Last().Handle;
+            Run(session, "QDIM", new[] { ucsLine120 }, Enter, "150,25");
+            var qdimUcs120 = (DxfRotatedDimension)All<DxfDimension>(session.Document.ModelSpace).Last();
+            Assert.Equal(30.0, qdimUcs120.Rotation * 180.0 / Math.PI, 6);
+            Assert.Equal(50.0, qdimUcs120.Measurement, 6);
+            Run(session, "UCS", "W");
 
             AssertReopens(session.Document);
         }
