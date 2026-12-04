@@ -510,9 +510,11 @@ len(drawing.commit())                          # 4
 
 The dimension calls draw the picture as DIM does: a dimension is a `DxfDimension` with its `*D` block, which the app draws when
 `commit()` adds it, in the style named with `dim_style` or else the current one. `add_linear_dim(first, second, location, angle,
-text)` (level or upright from where `location` lies, as DIMLINEAR chooses, or `angle` in radians), `add_aligned_dim(first, second,
-location, text)`, `add_radial_dim(center, radius, location, text)`, `add_diameter_dim(center, radius, location, text)` and
-`add_angular_dim(vertex, first, second, location, text)`; `text` replaces the measurement, `"<>"` standing for it:
+text)` (with no `angle`, upright when the two points are plumb within `1e-6` or `location` lies outside or on the edge of their X
+span and strictly inside their Y span, and level everywhere else including corners outside both spans, as DIMLINEAR chooses; or
+`angle` in radians), `add_aligned_dim(first, second, location, text)`, `add_radial_dim(center, radius, location, text)`,
+`add_diameter_dim(center, radius, location, text)` and `add_angular_dim(vertex, first, second, location, text)`; `text` replaces
+the measurement, `"<>"` standing for it:
 
 ```python
 drawing.current_dim_style = "PLAN"

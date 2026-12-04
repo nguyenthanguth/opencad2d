@@ -2002,10 +2002,11 @@ class Drawing:
         **props: Any,
     ) -> Entity[DxfRotatedDimension]:
         """Queue a linear dimension of the distance between two points, as DIMLINEAR makes one: its dimension line runs
-        through ``location`` along ``angle`` (radians; None takes level where ``location`` lies above or below the two points
-        and upright where it lies to their left or right, as DIMLINEAR does from where the line is put). ``text`` is the words
-        in place of the measurement (``"<>"`` stands for the measurement), ``dim_style`` the style it is drawn in (the drawing's
-        current one where None). The picture is drawn when ``commit()`` adds it, as DIM draws it.
+        through ``location`` along ``angle`` (radians; None goes upright when the two points are plumb within 1e-6 or
+        ``location`` lies outside or on the edge of their X span and strictly inside their Y span, and stays level everywhere
+        else, including corners outside both spans, as DIMLINEAR does). ``text`` is the words in place of the measurement
+        (``"<>"`` stands for the measurement), ``dim_style`` the style it is drawn in (the drawing's current one where None).
+        The picture is drawn when ``commit()`` adds it, as DIM draws it.
 
         Example:
             drawing.add_linear_dim((0, 0), (100, 0), (50, 20))        # a level dimension of 100 with its line at y 20
@@ -2014,9 +2015,17 @@ class Drawing:
         one, two, put = point2(first), point2(second), point2(location)
         finite("A point of a dimension", one.X, one.Y, two.X, two.Y, put.X, put.Y)
         if angle is None:
-            out_x = max(min(one.X, two.X) - put.X, put.X - max(one.X, two.X))
-            out_y = max(min(one.Y, two.Y) - put.Y, put.Y - max(one.Y, two.Y))
-            angle = math.pi / 2.0 if out_x > out_y else 0.0
+            # Mirrors CadCommands.LinearAngle (baseAngle=0, equal=1e-6, includeEdge=True).
+            dx = abs(two.X - one.X)
+            dy = abs(two.Y - one.Y)
+            if dx <= 1e-6 and dy > 1e-6:
+                angle = math.pi / 2.0
+            elif dy <= 1e-6:
+                angle = 0.0
+            else:
+                outside_x = put.X <= min(one.X, two.X) or put.X >= max(one.X, two.X)
+                inside_y = min(one.Y, two.Y) < put.Y < max(one.Y, two.Y)
+                angle = math.pi / 2.0 if outside_x and inside_y else 0.0
         finite("The angle of a dimension", angle)
         along = (math.cos(angle), math.sin(angle))
         if abs((two.X - one.X) * along[0] + (two.Y - one.Y) * along[1]) <= 1e-9:
