@@ -53,8 +53,9 @@ namespace OpenCAD2D
         /// one Page Setup Override set; the plot stamp, which becomes the session's; the objects' hyperlinks; and the
         /// PDF opened in the viewer when written (the request OPENINVIEWER, the file its payload). With FILEDIA 0, or with no
         /// window to show it, the questions of -EXPORT's Pdf on the command line: the plot area, "Detailed plot configuration?
-        /// [Yes/No] &lt;No&gt;:" for the paper, the scale and the plot styles, and "Enter file name &lt;file&gt;:". AutoCAD 2021's
-        /// console asks nothing of EXPORTPDF, so the questions are -EXPORT's, All layouts among them.
+        /// [Yes/No] &lt;No&gt;:" for Model and Current layout (skipped for All layouts) for the paper, the scale and the plot
+        /// styles, and "Enter file name &lt;file&gt;:". AutoCAD 2021's console asks nothing of EXPORTPDF, so the questions are
+        /// -EXPORT's, All layouts among them.
         /// </summary>
         private static IEnumerable<CadPrompt> ExportPdfCommand(CadCommandContext c)
         {

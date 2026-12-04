@@ -1893,7 +1893,7 @@ grips are the chord point, the centre drawn, the jog and the words. DIM dimensio
 dimension goes or a second line for the angle; a circle's diameter, an arc's radius; a click on nothing (or a typed or
 snapped point) starts a linear dimension, asking `Specify second extension line origin or [Undo]:` (Undo steps back to
 DIM's first prompt) and then `Specify dimension line location or second line for angle [Mtext/Text/text aNgle/Undo]:`
-(no Horizontal/Vertical/Rotated; Mtext and Text ask for the words, `text aNgle` (`N`) turns them, Undo steps back to the
+(no Horizontal/Vertical/Rotated, refusing unrecognised text silently by re-asking with no message; Mtext and Text ask for the words, `text aNgle` (`N`) turns them, Undo steps back to the
 second origin keeping entered text and text angle, Enter exits DIM, and `Non-associative dimension created.` is written
 when placed from unsnapped points under DIMASSOC 2). Angular on an arc asks "Specify angular dimension location or [Radius/Diameter/Mtext/Text/text aNgle/Undo]",
 and Radius or Diameter there go back to the arc's own prompt, the words given on the way kept. Its options run the commands of their names, and Layer puts the dimensions made next on a layer. DIM asks as

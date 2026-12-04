@@ -1889,7 +1889,11 @@ namespace OpenCAD2D
                 Write(echo);
             }
 
-            Write(message);
+            if (!string.IsNullOrEmpty(message))
+            {
+                Write(message);
+            }
+
             Changed();
             return false;
         }

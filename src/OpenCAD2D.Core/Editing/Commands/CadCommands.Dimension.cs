@@ -261,7 +261,8 @@ namespace OpenCAD2D
 
                 if (fromDim)
                 {
-                    // AutoCAD 2021's DIM linear branch asks this one-line prompt without "or" and never offers H/V/R.
+                    // AutoCAD 2021's DIM linear branch asks this one-line prompt without "or", never offers H/V/R,
+                    // and refuses unrecognised text silently by re-asking with no message.
                     location = CadPrompt
                         .ForPoint(
                             "Specify dimension line location or second line for angle",
@@ -269,7 +270,7 @@ namespace OpenCAD2D
                             DimLineLocationKeywords
                         )
                         .WithoutOr()
-                        .Refusing("Invalid point input.");
+                        .Refusing(string.Empty);
                 }
                 else
                 {

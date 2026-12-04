@@ -497,18 +497,21 @@ Enter plot area [Display/Extents/Window] <Display>: E
 Detailed plot configuration? [Yes/No] <No>:
 ```
 
-On a layout the area is asked as `Enter plot area [Current layout/All layouts] <Current Layout>:`. With detailed
-configuration answered No, Current layout and All layouts keep each layout's saved page setup plot area (so a layout
-saved with a valid Window exports that window rather than the whole layout, and one saved with an empty or
-zero-width/zero-height Window prints `Invalid Window Area` and writes nothing, matching AutoCAD 2021); answering Yes to
-detailed configuration overrides the area to Layout. Window on Model asks
-`Specify first corner:` and `Specify opposite corner:`. Yes at the detailed configuration asks the paper size, its units,
+On a layout the area is asked as `Enter plot area [Current layout/All layouts] <Current Layout>:`. For Current layout,
+answering No to detailed configuration keeps the layout's saved page setup plot area (so a layout saved with a valid Window
+exports that window rather than the whole layout, and one saved with an empty or zero-width/zero-height Window prints
+`Invalid Window Area` and writes nothing, matching AutoCAD 2021); answering Yes overrides the area to Layout. All layouts
+skips `Detailed plot configuration?` and goes straight to the file, as AutoCAD 2021 does. Window on Model asks
+`Specify first corner:` and `Specify opposite corner:`; two coinciding corners end `-EXPORT` straight after the second
+corner with no message and no file. Yes at the detailed configuration asks the paper size, its units,
 the orientation, the scale, the plot styles, the style table and the lineweights, in -PLOT's words. The file is then asked
 in the window's Save As PDF dialog, or with FILEDIA 0 as `Enter file name <C:\Plans\plan-level2-Model.pdf>:`. -PLOT's
 PDF writer writes it from the page setup of the space, with the area and the answers given. The format answered becomes
 the default of the next -EXPORT, as AutoCAD keeps EXPORTEPLOTFORMAT. Dwf and dwfX have no writer; -EXPORT refuses both and
 writes nothing. All layouts writes one PDF of a page for each layout, in the order of the tabs, each the size of its own
-sheet and plotted by its own page setup, or by the detailed configuration where it was answered Yes; the file offered is
+sheet and plotted by its own page setup (keeping a valid saved Window, printing `Invalid Window Area` and writing nothing
+for an empty or zero-width/zero-height saved Window, and plotting a non-current Display layout by its own saved view from
+the window or paper-space viewport 1's centre and height); the file offered is
 the drawing's name, `C:\Plans\plan-level2.pdf`. A drawing of Layout1 on ISO A3 and Layout2 on ISO A1 is a PDF of two pages,
 1 190.5512 by 841.8898 and 2 383.937 by 1 683.7795 points, by
 `CadPdfWriter.WritePages` from the request -PLOT whose payload is a
@@ -584,7 +587,10 @@ EXPORTPDF (`EPDF`) shows the window's Save As PDF dialog, as AutoCAD 2021's: the
 - **Include plot stamp** stamps the PDF; Plot Stamp… shows the Plot Stamp dialog over the stamp. The stamp and whether it is
   on become the session's when the PDF is exported, as PLOT's Plot stamp on does.
 - **Export** lists Current layout and All layouts in a layout, Display, Extents and Window in model space. All layouts
-  writes one PDF of a page for each layout in the order of the tabs. Window < closes the dialog; `Specify first corner:` and
+  writes one PDF of a page for each layout in the order of the tabs; with **Page setup** set to Current (no override),
+  each layout follows its own saved page setup (including plotting a non-current Display layout by its own saved view from
+  the window or paper-space viewport 1's centre and height, and printing `Invalid Window Area` without writing a file for
+  an empty saved Window). Window < closes the dialog; `Specify first corner:` and
   `Specify opposite corner:` are then asked and the window is written.
 - **Page setup** Current writes each space by its own page setup. Override writes it by the one Page Setup Override… sets:
   the paper size (the sheets of the PDF plotter, ISO A0 to A4 and ANSI A to E, keeping any non-standard sheet already set),
@@ -610,7 +616,7 @@ space, by its page setup, as before. The command hangs the dialog's choices on i
 [`CadExportJob.PdfOptions`](xref:OpenCAD2D.CadExportJob), and asks the window to open the PDF by the request
 OPENINVIEWER, the file its payload. With FILEDIA 0, or with no window, EXPORTPDF asks -EXPORT's questions on the command
 line, which are the way to choose the area (`Enter plot area [Display/Extents/Window] <Display>:`, or `[Current layout/All
-layouts]` on a layout) and to override the page setup (`Detailed plot configuration? [Yes/No] <No>:`), then `Enter file
+layouts]` on a layout) and, for Model and Current layout, to override the page setup (`Detailed plot configuration? [Yes/No] <No>:`; skipped for All layouts), then `Enter file
 name <file>:`. AutoCAD 2021's console asks nothing of EXPORTPDF, which is a dialog there, so the typed form is -EXPORT's
 with its first question answered Pdf.
 

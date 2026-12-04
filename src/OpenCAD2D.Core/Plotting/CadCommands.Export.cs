@@ -173,10 +173,11 @@ namespace OpenCAD2D
         /// -EXPORT, as AutoCAD 2021's console asks it: "Enter file format [Dwf/dwfX/Pdf] &lt;dwfX&gt;", its default the
         /// format last answered (as AutoCAD keeps EXPORTEPLOTFORMAT, whose first value is dwfX); "Enter plot area
         /// [Display/Extents/Window] &lt;Display&gt;:" on the Model tab, "[Current layout/All layouts]" on a layout;
-        /// "Detailed plot configuration? [Yes/No] &lt;No&gt;:", Yes asking the paper size, its units, the orientation, the
-        /// scale, the plot styles and the lineweights in -PLOT's words; then the file, by the window's Save As PDF dialog or
+        /// for Model and Current layout, "Detailed plot configuration? [Yes/No] &lt;No&gt;:", Yes asking the paper size, its
+        /// units, the orientation, the scale, the plot styles and the lineweights in -PLOT's words (All layouts skips
+        /// Detailed and goes straight to the file); then the file, by the window's Save As PDF dialog or
         /// "Enter file name &lt;file&gt;:", and the PDF written by -PLOT's writer. Dwf and dwfX are refused; All layouts
-        /// writes a page for each layout.
+        /// writes a page for each layout by its own page setup.
         /// </summary>
         private static IEnumerable<CadPrompt> ExportTyped(CadCommandContext c)
         {
@@ -220,10 +221,10 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The questions of a PDF export on the command line, -EXPORT's after its format and EXPORTPDF's with FILEDIA 0: the plot
-        /// area, the detailed configuration, then the file and the writing. <paramref name="request"/> is the name the window is
-        /// asked the file's dialog by. All layouts writes one PDF of a page for each layout, in the order of the tabs, each by
-        /// its own page setup, or by the detailed configuration answered where it is Yes; the file offered is the drawing's
-        /// name, plan-level2.pdf.
+        /// area, the detailed configuration (skipped for All layouts, as AutoCAD 2021 skips it), then the file and the writing.
+        /// <paramref name="request"/> is the name the window is asked the file's dialog by. All layouts writes one PDF of a page
+        /// for each layout, in the order of the tabs, each by its own page setup; the file offered is the drawing's name,
+        /// plan-level2.pdf.
         /// </summary>
         private static IEnumerable<CadPrompt> ExportPdf(CadCommandContext c, string request)
         {
@@ -264,6 +265,13 @@ namespace OpenCAD2D
                     }
 
                     GeoPoint2 second = c.Input.Point;
+
+                    // AutoCAD 2021: two coinciding Window corners end -EXPORT straight after the second corner, with no message.
+                    if ((second - first).Length <= c.Session.Tolerance.EqualPoint)
+                    {
+                        yield break;
+                    }
+
                     settings.Window = new DisplayBox(
                         Math.Min(first.X, second.X),
                         Math.Min(first.Y, second.Y),
@@ -283,8 +291,13 @@ namespace OpenCAD2D
                 all = c.Input.Is("All layouts");
             }
 
-            yield return CadPrompt.ForKeyword("Detailed plot configuration?", PlotYesNo, "No");
-            bool detailed = c.Input.Is("Yes");
+            bool detailed = false;
+
+            if (!all)
+            {
+                yield return CadPrompt.ForKeyword("Detailed plot configuration?", PlotYesNo, "No");
+                detailed = c.Input.Is("Yes");
+            }
 
             if (detailed)
             {
@@ -362,7 +375,7 @@ namespace OpenCAD2D
 
             if (all)
             {
-                ExportedPdfOfLayouts(c, detailed ? settings : null, file);
+                ExportedPdfOfLayouts(c, null, file);
             }
             else
             {
@@ -399,8 +412,7 @@ namespace OpenCAD2D
                 {
                     settings.Area = CadPlotArea.Layout;
                 }
-
-                if (HasInvalidExportWindow(settings))
+                else if (HasInvalidExportWindow(settings))
                 {
                     c.Write("Invalid Window Area");
                     return null;
@@ -415,9 +427,11 @@ namespace OpenCAD2D
                     output(settings);
                 }
 
-                if (!CadPlotPage.Compute(c.Document, layout, settings, DisplayBox.Empty).IsEmpty)
+                DisplayBox display = DisplayOf(c, layout);
+
+                if (!CadPlotPage.Compute(c.Document, layout, settings, display).IsEmpty)
                 {
-                    pages.Add(new CadPlotJob(layout, settings, DisplayBox.Empty, file));
+                    pages.Add(new CadPlotJob(layout, settings, display, file));
                 }
             }
 
@@ -454,7 +468,7 @@ namespace OpenCAD2D
         /// </summary>
         private static string ExportedPdf(CadCommandContext c, CadSpace space, CadPlotSettings settings, string file)
         {
-            if (HasInvalidExportWindow(settings))
+            if (!space.IsModel && HasInvalidExportWindow(settings))
             {
                 c.Write("Invalid Window Area");
                 return null;
@@ -465,7 +479,7 @@ namespace OpenCAD2D
                 file += ".pdf";
             }
 
-            DisplayBox display = c.Session.View?.VisibleBox ?? DisplayBox.Empty;
+            DisplayBox display = DisplayOf(c, space);
             CadPlotPage page = CadPlotPage.Compute(c.Document, space, settings, display);
 
             if (page.IsEmpty)

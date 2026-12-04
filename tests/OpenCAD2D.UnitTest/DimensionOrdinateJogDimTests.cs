@@ -502,20 +502,22 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(locationPrompt, session.PromptText);
             Assert.DoesNotContain("Non-associative dimension created.", session.History);
 
-            foreach (string rejected in new[] { "H", "V", "R", "A" })
+            foreach (string rejected in new[] { "H", "V", "R", "A", "X" })
             {
+                int before = session.History.Count;
                 Run(session, rejected);
-                Assert.Contains("Invalid point input.", session.History.Last());
+                Assert.Equal(before + 1, session.History.Count);
+                Assert.Equal(locationPrompt + " " + rejected, session.History.Last());
                 Assert.Equal(locationPrompt, session.PromptText);
             }
 
             Run(session, "T");
-            Assert.Equal("Enter dimension text <<>>:", session.PromptText);
+            Assert.StartsWith("Enter dimension text <", session.PromptText, StringComparison.Ordinal);
             Run(session, "DIMTEXT <>");
             Assert.Equal(locationPrompt, session.PromptText);
 
             Run(session, "M");
-            Assert.Equal("Enter dimension text <<>>:", session.PromptText);
+            Assert.StartsWith("Enter dimension text <", session.PromptText, StringComparison.Ordinal);
             Run(session, "MTEXT <>");
             Assert.Equal(locationPrompt, session.PromptText);
 

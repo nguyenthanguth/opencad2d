@@ -319,8 +319,6 @@ namespace OpenCAD2D.UnitTest
             Run(session, "P");
             Assert.Equal("Enter plot area [Current layout/All layouts] <Current Layout>:", session.PromptText);
             Run(session, "A");
-            Assert.Equal("Detailed plot configuration? [Yes/No] <No>:", session.PromptText);
-            Run(session, Enter);
 
             Assert.False(session.IsRunning);
             Assert.Equal("site.pdf", Path.GetFileName(Assert.Single(asked).FileName));
@@ -330,6 +328,105 @@ namespace OpenCAD2D.UnitTest
             Assert.All(book.Pages, p => Assert.Equal(CadPlotArea.Layout, p.Settings.Area));
             Assert.All(book.Pages, p => Assert.Equal(CadPlotSettings.PdfDevice, p.Settings.DeviceName));
             Assert.Equal("Plot written to " + file + ".", session.History.Last());
+        }
+
+        [Fact]
+        public void DashExport_AllLayouts_DoesNotAskDetailed_AndGoesStraightToFileName_AsAutoCad()
+        {
+            // AutoCAD 2021 (accoreconsole): -EXPORT Pdf, All layouts never asks "Detailed plot configuration?"
+            // and goes straight to "Enter file name <...>:".
+            DxfDatabase database = CadTemplate.CreateMetric();
+            var sheet = new DxfLayout { LayoutName = "Sheet 2" };
+            sheet.AddToLayoutDictionary(database, null);
+            sheet.Initialize();
+            CadDocument document = CadDocument.From(database, Path.Combine(_folder, "site.dxf"));
+            document.CurrentSpace = document.Spaces.First(s => !s.IsModel);
+            var written = new List<object>();
+            var asked = new List<CadExportJob>();
+            CadCommandSession session = Stubbed(document, j => null, null, written, asked);
+            Run(session, "FILEDIA", "0");
+
+            Run(session, "-EXPORT", "P", "A");
+
+            Assert.True(session.IsRunning);
+            Assert.StartsWith("Enter file name <", session.PromptText, StringComparison.Ordinal);
+            Assert.DoesNotContain(session.History, l =>
+                l.IndexOf("Detailed plot configuration?", StringComparison.Ordinal) >= 0
+            );
+            Run(session, "all-layouts");
+            Assert.False(session.IsRunning);
+            CadPlotBook book = Assert.IsType<CadPlotBook>(Assert.Single(written));
+            Assert.Equal(2, book.Pages.Count);
+        }
+
+        [Fact]
+        public void DashExport_ModelWithCoincidingWindowCorners_EndsSilentlyWithNoDetailedAndNoFile_AsAutoCad()
+        {
+            // AutoCAD 2021 (accoreconsole): -EXPORT Pdf on Model with Window and two coinciding corners ends
+            // immediately after the opposite corner, asking no Detailed question, printing no message, and writing nothing.
+            CadDocument document = TwoLines();
+            var written = new List<object>();
+            var asked = new List<CadExportJob>();
+            CadCommandSession session = Stubbed(
+                document,
+                j => Path.Combine(_folder, "never.pdf"),
+                null,
+                written,
+                asked
+            );
+
+            Run(session, "-EXPORT", "P", "W", "0,0", "0,0");
+
+            Assert.False(session.IsRunning);
+            Assert.Empty(asked);
+            Assert.Empty(written);
+            Assert.Equal("Specify opposite corner: 0,0", session.History.Last());
+            Assert.DoesNotContain("Invalid Window Area", session.History);
+        }
+
+        internal static CadDocument LayoutWithNonCurrentDisplayView(string path)
+        {
+            DxfDatabase database = CadTemplate.CreateMetric();
+            var sheet = new DxfLayout { LayoutName = "Layout2" };
+            sheet.AddToLayoutDictionary(database, null);
+            DxfViewport vp1 = sheet.Initialize();
+            sheet.PlotType = DxfPlotType.Display;
+            vp1.ViewCenter = new GeoPoint2(2.0, 2.0);
+            vp1.ViewHeight = 4.0;
+            vp1.Width = 7.06;
+            vp1.Height = 4.0;
+            sheet.BlockTableRecord.AppendEntity(
+                new DxfLine(new GeoPoint3(1.0, 1.0, 0.0), new GeoPoint3(2.0, 2.0, 0.0))
+            );
+            CadDocument document = CadDocument.From(database, path);
+            document.CurrentSpace = document.Spaces.First(s => !s.IsModel);
+            return document;
+        }
+
+        [Fact]
+        public void DashExport_AllLayouts_PlotsNonCurrentDisplayLayoutByItsViewport1SavedView_AsAutoCad()
+        {
+            // AutoCAD 2021 (accoreconsole): under All layouts, a non-current layout set to Display plots its own
+            // saved view (paper-space viewport 1's centre, view height and aspect), not its extents and not the sheet.
+            CadDocument document = LayoutWithNonCurrentDisplayView(Path.Combine(_folder, "saved-view.dxf"));
+            var written = new List<object>();
+            var asked = new List<CadExportJob>();
+            string file = Path.Combine(_folder, "all-display.pdf");
+            CadCommandSession session = Stubbed(document, j => file, null, written, asked);
+
+            Run(session, "-EXPORT", "P", "A");
+
+            Assert.False(session.IsRunning);
+            CadPlotBook book = Assert.IsType<CadPlotBook>(Assert.Single(written));
+            Assert.Equal(2, book.Pages.Count);
+            CadPlotJob layout2Job = book.Pages[1];
+            Assert.Equal("Layout2", layout2Job.Space.Name);
+            Assert.Equal(CadPlotArea.Display, layout2Job.Settings.Area);
+            CadPlotPage page = CadPlotPage.Compute(document, layout2Job.Space, layout2Job.Settings, layout2Job.Display);
+            Assert.Equal(-1.53, page.Area.MinX, 6);
+            Assert.Equal(0.0, page.Area.MinY, 6);
+            Assert.Equal(5.53, page.Area.MaxX, 6);
+            Assert.Equal(4.0, page.Area.MaxY, 6);
         }
 
         private CadDocument LayoutWithWindow(double minX, double minY, double maxX, double maxY)
@@ -422,7 +519,7 @@ namespace OpenCAD2D.UnitTest
             string file = Path.Combine(_folder, "all-real.pdf");
             CadCommandSession session = Stubbed(document, j => file, null, written, asked);
 
-            Run(session, "-EXPORT", "P", "A", "N");
+            Run(session, "-EXPORT", "P", "A");
 
             Assert.False(session.IsRunning);
             CadPlotBook book = Assert.IsType<CadPlotBook>(Assert.Single(written));
@@ -437,7 +534,7 @@ namespace OpenCAD2D.UnitTest
                 new GeoPoint2(0.0, 0.0),
                 new GeoPoint2(0.0, 0.0)
             );
-            Run(session, "-EXPORT", "P", "A", "N");
+            Run(session, "-EXPORT", "P", "A");
 
             Assert.False(session.IsRunning);
             Assert.Empty(written);
