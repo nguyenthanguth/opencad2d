@@ -709,6 +709,7 @@ namespace OpenCAD2D
                     || curve is DxfPolyline3d
                     || curve is DxfEllipse
                     || curve is DxfRay
+                    || curve is DxfSpline
                 )
             )
             {
@@ -720,29 +721,38 @@ namespace OpenCAD2D
             atStart =
                 curve is DxfRay || (DistanceOf(curve, curve.GetClosestPointTo(P3(at), false)) ?? length) < length / 2.0;
             GeoPoint3 end = atStart ? curve.StartPoint : curve.EndPoint;
-            DxfCurve run = RunOn(c, curve, atStart, out GeoVector3 way, out double sweep);
+            bool found;
 
-            if (run == null)
+            if (curve is DxfSpline openSpline)
             {
-                c.Write("Object does not intersect an edge.");
-                return false;
+                found = TrySplineExtension(c, openSpline, atStart, end, edges, extendEdges, eps, out to);
             }
-
-            DisplayBox box = BoxOf(c, run);
-            double best = double.PositiveInfinity;
-            bool found = false;
-
-            foreach (DxfEntity edge in Near(c, box, curve.Handle, edges))
+            else
             {
-                foreach (GeoPoint3 point in Meet(run, edge, extendEdges))
-                {
-                    double travel = Travel(curve, run, end, way, sweep, atStart, point);
+                DxfCurve run = RunOn(c, curve, atStart, out GeoVector3 way, out double sweep);
 
-                    if (travel > eps && travel < best)
+                if (run == null)
+                {
+                    c.Write("Object does not intersect an edge.");
+                    return false;
+                }
+
+                DisplayBox box = BoxOf(c, run);
+                double best = double.PositiveInfinity;
+                found = false;
+
+                foreach (DxfEntity edge in Near(c, box, curve.Handle, edges))
+                {
+                    foreach (GeoPoint3 point in Meet(run, edge, extendEdges))
                     {
-                        best = travel;
-                        to = point;
-                        found = true;
+                        double travel = Travel(curve, run, end, way, sweep, atStart, point);
+
+                        if (travel > eps && travel < best)
+                        {
+                            best = travel;
+                            to = point;
+                            found = true;
+                        }
                     }
                 }
             }
@@ -751,10 +761,10 @@ namespace OpenCAD2D
             {
                 // AutoCAD 2021 (accoreconsole, Standard and Quick, EDGEMODE 0 and 1): LINE, ARC, LWPOLYLINE,
                 // 2D POLYLINE (simple, curve-fit and spline-fit) and 3D POLYLINE write "Path does not intersect
-                // with the bounding edge."; an elliptical arc and a ray (and a zero-length end segment above) write
-                // "Object does not intersect an edge.".
+                // with the bounding edge."; an elliptical arc, a ray, an open spline (and a zero-length end
+                // segment above) write "Object does not intersect an edge.".
                 c.Write(
-                    curve is DxfEllipse || curve is DxfRay
+                    curve is DxfEllipse || curve is DxfRay || curve is DxfSpline
                         ? "Object does not intersect an edge."
                         : "Path does not intersect with the bounding edge."
                 );
@@ -777,6 +787,117 @@ namespace OpenCAD2D
             }
 
             return true;
+        }
+
+        /// <summary>
+        /// Finds the nearest boundary intersection along an open spline's AutoCAD 2021 extension path (curvature-decay
+        /// cubic transition and/or straight tangent ray from <see cref="DxfSpline.TryExtensionPath"/>).
+        /// </summary>
+        private static bool TrySplineExtension(
+            CadCommandContext c,
+            DxfSpline spline,
+            bool atStart,
+            GeoPoint3 end,
+            IReadOnlyList<string> edges,
+            bool extendEdges,
+            double eps,
+            out GeoPoint3 to
+        )
+        {
+            to = default;
+            DisplayBox all = c.Document.GetDisplay(c.Space).Bounds.Add(end.X, end.Y);
+            double diag = Math.Sqrt(all.Width * all.Width + all.Height * all.Height);
+            double reach = Math.Max(extendEdges ? 1E5 : 1000.0, 10.0 * diag);
+
+            if (
+                !spline.TryExtensionPath(
+                    atStart,
+                    reach,
+                    out DxfSpline curved,
+                    out _,
+                    out double transitionT,
+                    out DxfRay straight,
+                    out double straightSpeed
+                )
+            )
+            {
+                return false;
+            }
+
+            double bestT = double.PositiveInfinity;
+            bool found = false;
+
+            if (curved != null)
+            {
+                DisplayBox box = BoxOf(c, curved);
+
+                foreach (DxfEntity edge in Near(c, box, spline.Handle, edges))
+                {
+                    foreach (GeoPoint3 point in Meet(curved, edge, extendEdges))
+                    {
+                        double t;
+
+                        try
+                        {
+                            t = curved.GetParameterAtPoint(point);
+                        }
+                        catch (ArgumentException)
+                        {
+                            continue;
+                        }
+
+                        if (t > 0.0 && curved.GetDistanceAtParameter(t) > eps && t < bestT)
+                        {
+                            bestT = t;
+                            to = point;
+                            found = true;
+                        }
+                    }
+                }
+            }
+
+            if (straight != null && straightSpeed > 0.0)
+            {
+                DisplayBox box = BoxOf(c, straight);
+
+                foreach (DxfEntity edge in Near(c, box, spline.Handle, edges))
+                {
+                    foreach (GeoPoint3 point in Meet(straight, edge, extendEdges))
+                    {
+                        double along = straight.BasePoint.GetVectorTo(point).DotProduct(straight.UnitDir);
+
+                        if (transitionT <= 0.0)
+                        {
+                            if (!(along > eps))
+                            {
+                                continue;
+                            }
+
+                            double t = along / straightSpeed;
+
+                            if (t < bestT)
+                            {
+                                bestT = t;
+                                to = point;
+                                found = true;
+                            }
+                        }
+                        else if (along >= -eps)
+                        {
+                            double t = transitionT + Math.Max(0.0, along) / straightSpeed;
+
+                            if (t < bestT)
+                            {
+                                bestT = t;
+                                to = point;
+                                found = true;
+                            }
+                        }
+                    }
+                }
+            }
+
+            return found;
         }
 
         /// <summary>
