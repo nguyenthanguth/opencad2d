@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -111,34 +112,68 @@ namespace OpenCAD2D
 
         private bool _iconAtOrigin = true;
 
+        /// <summary>Gets the UCSICON system variable value: bit 1 for <see cref="IconOn"/>, bit 2 for <see cref="IconAtOrigin"/> (0 to 3).</summary>
+        internal int IconBits => (_iconOn ? 1 : 0) | (_iconAtOrigin ? 2 : 0);
+
+        /// <summary>Sets <see cref="IconOn"/> and <see cref="IconAtOrigin"/> from the UCSICON bits (0 to 3), raising <see cref="Changed"/> once if either changed.</summary>
+        internal void SetIconBits(int bits)
+        {
+            bool on = (bits & 1) != 0;
+            bool atOrigin = (bits & 2) != 0;
+
+            if (_iconOn != on || _iconAtOrigin != atOrigin)
+            {
+                _iconOn = on;
+                _iconAtOrigin = atOrigin;
+                Raise();
+            }
+        }
+
+        /// <summary>The edit record that replays a change of <see cref="IconBits"/> on undo and redo, shared by the UCSICON system variable and the UCSICON command.</summary>
+        internal CadEditRecord IconBitsRecord(int bits)
+        {
+            int was = IconBits;
+            return new CadEditRecord(
+                CadEditRecordKind.SettingChanged,
+                null,
+                CadDocument.UcsIconProperty,
+                was.ToString(CultureInfo.InvariantCulture),
+                bits.ToString(CultureInfo.InvariantCulture)
+            )
+            {
+                Replay = ReplayIcon(was, bits),
+            };
+        }
+
         /// <summary>
         /// Turns the UCS icon on or off as one undo step of the drawing, or part of the step of the group open, as AutoCAD 2021's
         /// UCSICON and the UCS dialog do: U puts it back, and the drawing is modified. Nothing is recorded where it stays as it was.
         /// </summary>
         /// <param name="on">Whether the icon is shown.</param>
-        internal void ChangeIconOn(bool on) =>
-            _document.ApplySetting(
-                "UCSICON",
-                "UCSICON",
-                () => _iconOn ? "ON" : "OFF",
-                () => _iconOn = on,
-                (document, forward) => document.Ucs.IconOn = forward ? on : !on,
-                false
-            );
+        internal void ChangeIconOn(bool on) => ChangeIconBits((IconBits & ~1) | (on ? 1 : 0));
 
         /// <summary>
         /// Puts the UCS icon at the origin or at the lower left corner as one undo step, as <see cref="ChangeIconOn"/> does.
         /// </summary>
         /// <param name="atOrigin">Whether it is drawn at the origin of the system where that is in view.</param>
-        internal void ChangeIconAtOrigin(bool atOrigin) =>
+        internal void ChangeIconAtOrigin(bool atOrigin) => ChangeIconBits((IconBits & ~2) | (atOrigin ? 2 : 0));
+
+        /// <summary>Changes <see cref="IconBits"/> as one undo step (or part of the group open) using the same replay as <see cref="IconBitsRecord"/>.</summary>
+        private void ChangeIconBits(int bits)
+        {
+            int was = IconBits;
             _document.ApplySetting(
-                "UCSICON",
-                "UCSICON",
-                () => _iconAtOrigin ? "ORigin" : "Noorigin",
-                () => _iconAtOrigin = atOrigin,
-                (document, forward) => document.Ucs.IconAtOrigin = forward ? atOrigin : !atOrigin,
+                CadDocument.UcsIconProperty,
+                CadDocument.UcsIconProperty,
+                () => IconBits.ToString(CultureInfo.InvariantCulture),
+                () => SetIconBits(bits),
+                ReplayIcon(was, bits),
                 false
             );
+        }
+
+        private static Action<CadDocument, bool> ReplayIcon(int was, int bits) =>
+            (document, forward) => document.Ucs.SetIconBits(forward ? bits : was);
 
         /// <summary>Gets or sets whether the UCS icon can be selected (UCSSELECTMODE, "Allow Selecting UCS icon" of the UCS dialog); on until set, as AutoCAD's. The presenter draws the icon and does not select it, so the setting is kept and changes nothing else.</summary>
         public bool IconSelectable

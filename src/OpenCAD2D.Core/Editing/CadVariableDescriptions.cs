@@ -109,6 +109,8 @@ namespace OpenCAD2D
             ["ELEVATION"] =
                 "The height above the plane of the drawing that new objects take. OpenCAD2D keeps the value but does not draw by it.",
             ["THICKNESS"] = "The thickness new objects take along Z. OpenCAD2D keeps the value but does not act on it.",
+            ["UCSICON"] =
+                "How the UCS icon is shown, as a sum of bits: 1 shown, 2 at the origin of the current coordinate system.",
             ["UCSNAME"] = "The name of the current user coordinate system; empty when it is not a saved one.",
             ["UCSORG"] = "The origin of the current user coordinate system, in world coordinates.",
             ["UCSXDIR"] = "The direction of the X axis of the current user coordinate system, in world coordinates.",

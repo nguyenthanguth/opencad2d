@@ -472,6 +472,7 @@ namespace OpenCAD2D.UnitTest
                     "TILEMODE",
                     "TRIMEXTENDMODE",
                     "TRUSTEDPATHS",
+                    "UCSICON",
                     "UCSNAME",
                     "UCSORG",
                     "UCSXDIR",

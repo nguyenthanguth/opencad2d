@@ -4276,6 +4276,7 @@ and set where the presenter keeps it, listed in [`CadCommandRegistry.Variables`]
 | the header of the drawing, too | LUNITS, LUPREC, AUNITS, AUPREC, ANGBASE, ANGDIR, INSUNITS, MEASUREMENT, UNITMODE, PLINEWID, PLINEGEN, FILLMODE, ELEVATION, THICKNESS, LIMCHECK, SPLFRAME, QTEXTMODE, ATTMODE, SPLINETYPE, SPLINESEGS, USERI1 to USERI5, USERR1 to USERR5, SKETCHINC | one undo step |
 | the document or the session, too | HPNAME, HPSCALE, HPANG, HPLAYER, HPASSOC, HPDOUBLE, HPGAPTOL, HPISLANDDETECTION, HPORIGINMODE, HPDLGMODE, HPBOUNDRETAIN (the hatch settings), DIMLAYER, TEXTLAYER, CIRCLERAD, POLYSIDES, TRIMEXTENDMODE, CMDECHO, EXPERT, HIGHLIGHT, PICKAUTO, PICKDRAG, OSNAPZ, ARRAYASSOCIATIVITY, LASTPOINT, SKPOLY, SKTOLERANCE, USRTIMER | at once, no undo step |
 | the window's Global settings, too | SAVETIME, ZOOMFACTOR, ISAVEBAK (1, the start, keeps the file QSAVE, SAVEAS and SAVE replace as `plan.bak`; 0 keeps none) | at once, no undo step; kept in the settings file |
+| the document, kept while open | UCSICON (0 to 3: bit 1 shown, bit 2 at origin; 3 at first; typing `UCSICON` alone runs the command; AutoCAD 2021 saves it in the drawing, ours does not yet) | one undo step, same record as the UCSICON command |
 | read only, too | DISTANCE, AREA, PERIMETER | |
 
 The units variables are the header's and what UNITS sets, so that LUPREC 2 writes the points of Recent Input to two places;
@@ -4651,7 +4652,7 @@ viewports.", an empty step (the console undid six commands, those three included
 and set by a name in letters of either case, spelled as the layout spells it: one undo step named CTAB, where TILEMODE's is named
 TILEMODE and LAYOUT Set's LAYOUT; a name that is no layout's, a pattern (`Lay*`), `.` and `?` too, is refused as AutoCAD refuses it,
 `Cannot set CTAB to that value.` Find and Replace's Zoom to objects shows the layout of the objects as a tab clicked does, one undo
-step. -VIEW Restore of a paper view from the Model tab shows the layout as part of the command's one undo step: one U takes back to the
+step. -VIEW Restore in the same space records a view undo step as ZOOM does (one U gives back the view before it, and its layers together where the view has a layer snapshot); -VIEW Restore of a paper view from the Model tab shows the layout as part of the command's one undo step: one U takes back to the
 Model tab, as AutoCAD 2021's console does. A view saved in a layout remembers it (the group 330 of its XRECORD
 ADSK_XREC_VTRVIEWINFO, `DxfViewTableRecord.Layout`), and -VIEW Restore shows that layout: a view saved in Sheet 2 and restored from
 the Model tab or from Layout1 shows Sheet 2; a view of a file that names no layout is shown in the layout on screen, else the first.
