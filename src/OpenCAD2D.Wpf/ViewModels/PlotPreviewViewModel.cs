@@ -87,7 +87,10 @@ namespace OpenCAD2D.Wpf
                     : string.Equals(sheet, "grayscale.ctb", StringComparison.OrdinalIgnoreCase)
                         ? CadPlotStyleTable.Grayscale.ToString()
                     : sheet;
-                return CadPlotSettings.PdfDevice
+                string device = string.IsNullOrEmpty(Settings.DeviceName)
+                    ? CadPlotSettings.PdfDevice
+                    : Settings.DeviceName;
+                return device
                     + " · "
                     + Settings.Paper.Name
                     + " "
@@ -99,9 +102,14 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>Gets what the status bar says of the sheet: "Paper 420 × 297 mm · printable area dashed".</summary>
+        /// <summary>Gets what the status bar says of the sheet: "Paper 420 × 297 mm · printable area dashed", or "px" for a raster image.</summary>
         public string PaperText =>
-            "Paper " + Mm(Page.SheetWidth) + " × " + Mm(Page.SheetHeight) + " mm · printable area dashed";
+            "Paper "
+            + Mm(Page.SheetWidth)
+            + " × "
+            + Mm(Page.SheetHeight)
+            + (Settings.IsRaster || Settings.Paper.IsPixels ? " px" : " mm")
+            + " · printable area dashed";
 
         /// <summary>Gets the words of the status bar: how to leave the preview.</summary>
         public string HelpText => "Press ESC or ENTER to exit, or right-click to display shortcut menu.";

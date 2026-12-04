@@ -355,7 +355,10 @@ nothing is added when either is cancelled. Modify… (or a double click) shows t
 it back on OK; on the layout's own row it edits the layout, written as Apply to Layout writes it (one undo step named PLOT).
 Import… asks a drawing, a DWG, DXF or DWT, lists its page setups in Import Page Setups, under "Source drawing name:" and the
 drawing's full path, with a tick, the Name and the Location (Model or Layout) of each and the details of the one chosen, and
-copies those left ticked. In the Page Setup dialog of the manager Window&lt; and Add… are greyed.
+copies those left ticked. In the Page Setup dialog OK stays enabled even on an empty drawing, Preview… is kept, and the
+plot-only controls (Apply to Layout, Plot to file, Number of copies, Plot in background, Plot stamp on and Save changes
+to layout) are hidden; opened from the manager, Window&lt; and Add… are greyed, and Window is omitted from What to plot
+when no window is saved: a page setup saved as Window with no window shows Extents, which Modify and OK then save.
 
 Right-click on a page setup gives Set Current, Rename and Delete. Rename turns its name into a box to type in (Enter or a click
 away takes it, Escape leaves it) and Delete takes the page setup out; each is one undo step named PAGESETUP. The layout's own
@@ -580,8 +583,9 @@ EXPORTPDF (`EPDF`) shows the window's Save As PDF dialog, as AutoCAD 2021's: the
   writes one PDF of a page for each layout in the order of the tabs. Window < closes the dialog; `Specify first corner:` and
   `Specify opposite corner:` are then asked and the window is written.
 - **Page setup** Current writes each space by its own page setup. Override writes it by the one Page Setup Override… sets:
-  the paper size (the sheets of the PDF plotter, ISO A0 to A4 and ANSI A to E), the plot style table (None,
-  monochrome.ctb, grayscale.ctb), portrait or landscape, Fit to paper or a scale of millimetres to drawing units, and Scale
+  the paper size (the sheets of the PDF plotter, ISO A0 to A4 and ANSI A to E, keeping any non-standard sheet already set),
+  the plot style table (None and the tables of the drawing's plot style folder of its kind, keeping any table already set
+  such as `company.ctb`), portrait or landscape, Fit to paper or a scale of millimetres to drawing units, and Scale
   lineweights. A scale not above nought is refused with `Enter a scale above nought.`; Override and its settings are kept
   for the next EXPORTPDF until the app closes. All layouts on ISO A1 portrait is a PDF whose pages are each 594 by 841 mm.
 - **Options…** shows Export to PDF Options. Include hyperlinks, on to start with, makes the first hyperlink of each object

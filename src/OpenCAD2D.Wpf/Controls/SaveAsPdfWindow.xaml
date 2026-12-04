@@ -156,6 +156,7 @@
                         HorizontalContentAlignment="Left"
                         IsEnabled="{Binding IsWindow}"
                         ToolTip="Closes the dialog to pick the window's two corners, then writes the PDF"
+                        ToolTipService.ShowOnDisabled="True"
                         Click="OnOk"
                     />
                     <TextBlock Grid.Row="2" Text="Page setup" FontWeight="SemiBold" VerticalAlignment="Center" />
