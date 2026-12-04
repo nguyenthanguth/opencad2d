@@ -7,8 +7,8 @@ namespace OpenCAD2D
 {
     /// <summary>
     /// PAN, ZOOM, CAL, SETVAR, the settings ORTHO, POLAR, OSNAP, GRID and SNAP, DIST, ID, LAYER, COLOR, LINETYPE, LWEIGHT,
-    /// UNITS, STYLE, DIMSTYLE, PTYPE, BASE, MATCHPROP, QUICKCALC, TOOLPALETTES, ADCENTER, DSETTINGS, TEXTSCR, SCRIPT, HELP
-    /// and the name of any system variable run inside another command, as AutoCAD 2021
+    /// UNITS, STYLE, DIMSTYLE, PTYPE, BASE, MATCHPROP, QUICKCALC, TOOLPALETTES, ADCENTER, DSETTINGS, INPUTSEARCHOPTIONS,
+    /// TEXTSCR, SCRIPT, HELP and the name of any system variable run inside another command, as AutoCAD 2021
     /// runs 'PAN and 'ZOOM: typed with an apostrophe at any prompt
     /// but one for text, they ask their own prompts after "&gt;&gt;", and once they end the command they interrupted writes
     /// "Resuming LINE command." and asks its prompt again, the objects "Select objects:" gathered still gathered. One nests
@@ -20,7 +20,7 @@ namespace OpenCAD2D
     {
         // The commands that run inside another, as AutoCAD's transparent PAN, ZOOM, CAL, SETVAR and the settings ORTHO, POLAR,
         // OSNAP, GRID and SNAP, the inquiries DIST and ID, the settings LAYER, COLOR, LINETYPE, LWEIGHT, UNITS, STYLE, DIMSTYLE,
-        // PTYPE, BASE, MATCHPROP, QUICKCALC, DSETTINGS, TEXTSCR, SCRIPT and HELP, whose lines go to the prompt of the command
+        // PTYPE, BASE, MATCHPROP, QUICKCALC, DSETTINGS, INPUTSEARCHOPTIONS, TEXTSCR, SCRIPT and HELP, whose lines go to the prompt of the command
         // it ran inside; a system variable's name is transparent too (see TryTransparent).
         private static readonly string[] Transparents =
         {
@@ -57,6 +57,8 @@ namespace OpenCAD2D
             "ADCENTER",
             "ADCCLOSE",
             "DSETTINGS",
+            "INPUTSEARCHOPTIONS",
+            "-INPUTSEARCHOPTIONS",
             "TEXTSCR",
             "SCRIPT",
             "HELP",

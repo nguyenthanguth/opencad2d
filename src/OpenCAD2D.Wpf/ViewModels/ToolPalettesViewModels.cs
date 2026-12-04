@@ -324,6 +324,12 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
+            if (!_model.HasDocument)
+            {
+                Message = "Open a drawing first.";
+                return false;
+            }
+
             bool started = _model.RunTool(item.Tool);
             Message = started ? item.Name + " started." : item.Name + " did not start: see the command line.";
             return started;

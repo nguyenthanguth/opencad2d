@@ -404,6 +404,8 @@ namespace OpenCAD2D.Wpf.UnitTest
                         "Import Layout as Sheet…",
                         "Resave All Sheets",
                         "Insert Sheet List Table…",
+                        "Manage Page Setups…",
+                        "Plot Stamp Settings…",
                     },
                     Off(menu)
                 );
@@ -453,7 +455,10 @@ namespace OpenCAD2D.Wpf.UnitTest
                 },
                 Headers(menu)
             );
-            Assert.Equal(new[] { "Insert Sheet List Table…" }, Off(menu));
+            Assert.Equal(
+                new[] { "Insert Sheet List Table…", "Manage Page Setups…", "Plot Stamp Settings…" },
+                Off(menu)
+            );
             Assert.Equal(
                 new[]
                 {

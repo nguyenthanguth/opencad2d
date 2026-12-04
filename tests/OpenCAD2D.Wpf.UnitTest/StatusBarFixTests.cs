@@ -75,6 +75,8 @@ namespace OpenCAD2D.Wpf.UnitTest
             "100:1",
         };
 
+        private static readonly string[] MetricMenu = Metric.Concat(new[] { string.Empty, "Custom..." }).ToArray();
+
         [Fact]
         public void ANewDrawing_ListsAutoCadsScales_AndTakesOneFromTheMenuAndOneTyped()
         {
@@ -83,7 +85,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 {
                     model.NewDrawing();
 
-                    Assert.Equal(Metric, model.ScaleMenu().Select(i => i.Header));
+                    Assert.Equal(MetricMenu, model.ScaleMenu().Select(i => i.Header));
                     Assert.Equal("1:1", model.StatusScale);
 
                     model.ScaleMenu().First(i => i.Header == "1:50").Command.Execute(null);
@@ -110,7 +112,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                     room.Save(path);
                     Assert.True(model.Open(path));
 
-                    Assert.Equal(Metric, model.ScaleMenu().Select(i => i.Header));
+                    Assert.Equal(MetricMenu, model.ScaleMenu().Select(i => i.Header));
                     Type(model, "CANNOSCALE", "1:50");
                     Assert.Equal("1:50", model.Document.Database.Cannoscale);
                 }
@@ -129,7 +131,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                     room.Save(path);
                     Assert.True(model.Open(path));
 
-                    Assert.Equal(Metric, model.ScaleMenu().Select(i => i.Header));
+                    Assert.Equal(MetricMenu, model.ScaleMenu().Select(i => i.Header));
                     Type(model, "CANNOSCALE", "1:50");
                     Assert.Equal("1:50", model.Document.Database.Cannoscale);
                 }
@@ -149,9 +151,11 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Assert.True(model.Open(path));
 
                     string[] names = model.ScaleMenu().Select(i => i.Header).ToArray();
-                    Assert.Equal(17, names.Length);
+                    Assert.Equal(19, names.Length);
                     Assert.Equal("1:1", names[0]);
                     Assert.Equal("1/4\" = 1'-0\"", names[8]);
+                    Assert.Equal(string.Empty, names[17]);
+                    Assert.Equal("Custom...", names[18]);
 
                     model.ScaleMenu().First(i => i.Header == "1/4\" = 1'-0\"").Command.Execute(null);
                     Assert.Equal("1/4\" = 1'-0\"", model.Document.Database.Cannoscale);
@@ -172,7 +176,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Assert.True(CadDrawingFile.IsDwg(path));
                     Assert.True(model.Open(path));
 
-                    Assert.Equal(Metric, model.ScaleMenu().Select(i => i.Header));
+                    Assert.Equal(MetricMenu, model.ScaleMenu().Select(i => i.Header));
                     Type(model, "CANNOSCALE", "1:50");
                     Assert.Equal("1:50", model.Document.Database.Cannoscale);
                 }
@@ -192,7 +196,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                     );
                     Assert.NotNull(model.NewDrawingFrom(template));
 
-                    Assert.Equal(Metric, model.ScaleMenu().Select(i => i.Header));
+                    Assert.Equal(MetricMenu, model.ScaleMenu().Select(i => i.Header));
                     Type(model, "CANNOSCALE", "1:50");
                     Assert.Equal("1:50", model.Document.Database.Cannoscale);
                 }

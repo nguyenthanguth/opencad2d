@@ -494,7 +494,7 @@ The function keys, Delete and the Ctrl keys of [the defaults](editing.md#aliases
 | middle button dragged | pans, recorded as the wheel is, a step named PAN |
 | middle button double-clicked | zooms to the extents, the paper included in a layout; through a viewport, its view to model space's extents; one ZOOM Previous entry and one undo step, as ZOOM Extents typed |
 | left double click in a layout | anywhere inside a viewport's frame (the box the first click opened ends) works through it (MSPACE); off every frame goes back to the paper (PSPACE); a click in another viewport's frame works through that one |
-| MODEL / PAPER on the status bar, Ctrl+R | in a layout a button, raised on the paper and pressed through a viewport: MSPACE or PSPACE; Ctrl+R the next viewport; on the Model tab a label. The scale beside it opens its list: in a layout the viewport's (Scale to fit, the standard scales, Custom...), grey while the padlock after it locks the viewport's display; on the Model tab the annotation scale (CANNOSCALE) |
+| MODEL / PAPER on the status bar, Ctrl+R | in a layout a button, raised on the paper and pressed through a viewport: MSPACE or PSPACE; Ctrl+R the next viewport; on the Model tab a label. The scale beside it opens its list: in a layout the viewport's (Scale to fit, the standard scales, Custom...), grey while the padlock after it locks the viewport's display; on the Model tab the annotation scale (CANNOSCALE), ending with Custom... (SCALELISTEDIT) |
 | left click, no command running | picks within the pickbox; Shift+click adds or removes; a click on nothing starts a box, the implied window: the command line asks "Specify opposite corner or [Fence/WPolygon/CPolygon]:", and DYN shows it with two fields, the X and the Y of the cursor itself. The next click, or a point typed, ends the box; F, WP or CP turns it into a fence or a polygon whose first point is the corner, asking its next points until Enter; Esc cancels it, "*Cancel*" after the prompt in the history. Its corners take no object snap |
 | click / double click in DRAWINGS | selects the row / opens it; the right-click menu is AutoCAD 2021's file tab menu: New... (Select Template, NEW), Open..., Save, Save As..., Save All; Close, Close Selected Drawings (shown only with several rows chosen), Close All, Close All Other Drawings; Copy Full File Path, Open File Location. Save, Save As and Close act on the row clicked and are grey where its file is not open (Open... opens it); the last two are grey for a drawing never saved; Close All Other Drawings is grey unless two drawings are open; a right click on the empty part of the list offers New... (Select Template, NEW), Open..., Save All and Close All |
 | Shift+right-click, a point or objects asked | the object snap menu (shown at "Select objects:" and at a prompt for one object as at a point, where the modifiers pick at the point they give and a snap takes the click); the snap chosen is taken for that point alone. Its snaps are named and grouped as in AutoCAD 2021's menu: Endpoint, Midpoint, Intersection, Apparent Intersect and Extension; Center, Geometric Center, Quadrant and Tangent; Perpendicular, Parallel, Node, Insert and Nearest. Each item takes AutoCAD's access key while the menu is open: F From, k Temporary track point, t Mid Between 2 Points and Point Filters (the key moves between the two), E Endpoint, M Midpoint, I Intersection, A Apparent Intersect, x Extension, C Center, Q Quadrant, g Tangent, P Perpendicular, l Parallel, d Node, s Insert, r Nearest, N None, O Osnap Settings...; Geometric Center has none, as in AutoCAD 2021's menu. Point Filters parts .X, .Y and .Z from .XY, .XZ and .YZ with a line, as AutoCAD's does. The right-click menu of a block reference takes R for Reset Block |
@@ -521,7 +521,7 @@ nests in it, each resumed in turn; 'ZOOM at ZOOM's own prompt gets ZOOM's "Requi
 keyword."; 'SETVAR asks ">>Enter variable name or [?]:" and its value, and 'ORTHO, 'POLAR, 'GRID and 'SNAP do what they do at the Command prompt, while 'OSNAP opens Drafting Settings on the Object Snap tab and the command resumes (it does not toggle the object snaps: F3 and the status bar do); 'CAL is the third: its prompts read ">>>> Expression:", it writes no value, and once the command resumes the value is
 typed at the prompt that was waiting (a point as 11,21,0, a distance as 7); another command typed with an apostrophe gets
 "** That command may not be invoked transparently **", the text then going to the prompt; Esc ends the command interrupted
-too. 'ZOOM at the Command prompt is ZOOM. DIST, ID, LAYER, COLOR, LINETYPE, LWEIGHT, UNITS, STYLE (`-STYLE`), DIMSTYLE, PTYPE, BASE, MATCHPROP, QUICKCALC, TOOLPALETTES, ADCENTER, DSETTINGS, TEXTSCR, SCRIPT and HELP
+too. 'ZOOM at the Command prompt is ZOOM. DIST, ID, LAYER, COLOR, LINETYPE, LWEIGHT, UNITS, STYLE (`-STYLE`), DIMSTYLE, PTYPE, BASE, MATCHPROP, QUICKCALC, TOOLPALETTES, ADCENTER, DSETTINGS, INPUTSEARCHOPTIONS (`-INPUTSEARCHOPTIONS`), TEXTSCR, SCRIPT and HELP
 run inside a command the same way (`'DIST` asks `>>Specify first point:`, `'ID` `>>Specify point:`; a transparent ID, like
 a transparent DIST, leaves the point the command is drawn from where it was), and the name of any system variable with an
 apostrophe asks its value as SETVAR does: `'PDMODE` asks `>>Enter new value for PDMODE <0>:`. 'LAYER, 'COLOR, 'LINETYPE and
@@ -651,7 +651,8 @@ A right click on the command line gives its menu: **Recent Commands** (the last 
 kept in the settings file from one session to the next),
 **Input Settings** (AutoComplete, AutoCorrect, Search System Variables, Search Content and Mid-string Search, ticked when
 on and kept in the settings file; Delay Time…, which asks INPUTSEARCHDELAY as AutoCAD 2021's console does, `Enter new
-value for INPUTSEARCHDELAY <300>:`, 100 to 10 000; and Input Search Options…), **Copy** (the text selected in the
+value for INPUTSEARCHDELAY <300>:`, 100 to 10 000; and Input Search Options…; both run transparently while a command
+waits at a non-text prompt and resume it when done), **Copy** (the text selected in the
 command line), **Copy History** (every line written), **Paste** (the first line of the clipboard added to what is typed),
 **Paste To CmdLine** (each line of the clipboard run in turn) and **Options…** (Global settings).
 
@@ -846,7 +847,7 @@ auto-hide and transparency are not offered, and neither is its CUSTOMIZE dialog 
 
 The window has a tab for each palette along its right edge, the name of the one shown over the list, and a **⋯** button that
 opens the palette menu. A palette lists **tools**, each a block, a hatch or a command, and the **text** lines and
-**separators** that part them. A click runs a tool (a click with Ctrl or Shift only selects it; Enter runs the one selected):
+**separators** that part them. A click runs a tool (a click with Ctrl or Shift only selects it; Enter runs the one selected; with no drawing open it says "Open a drawing first."):
 
 - A **command tool** runs a command line: a command's name or alias, then the answers to its first prompts, parted by
   spaces or semicolons (`CIRCLE 0,0 50` draws the circle at once; a leading `^C^C` and an underscore, as a menu macro of

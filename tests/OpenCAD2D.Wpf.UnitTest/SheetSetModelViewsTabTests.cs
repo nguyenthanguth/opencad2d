@@ -389,7 +389,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 },
                 Headers(menu)
             );
-            Assert.Equal(new[] { "Place on Sheet" }, Off(menu));
+            Assert.Equal(new[] { "Place on Sheet", "eTransmit…" }, Off(menu));
             Assert.True(Item(menu, "Place on Sheet").IsDefault);
             Assert.True(Item(menu, "Preview/Details Pane").IsChecked);
 
@@ -457,7 +457,10 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Off(palette.ModelViewsMenuFor(Row(palette, ModelFolder)))
                 );
                 Row(palette, "Tower model.dwg").IsExpanded = true;
-                Assert.Equal(new[] { "Place on Sheet" }, Off(palette.ModelViewsMenuFor(Row(palette, "Roof"))));
+                Assert.Equal(
+                    new[] { "Place on Sheet", "eTransmit…" },
+                    Off(palette.ModelViewsMenuFor(Row(palette, "Roof")))
+                );
                 Assert.False(palette.AddLocation(_folder.FullPath));
                 Assert.False(palette.PlaceOnSheet(Row(palette, "Roof")));
                 Assert.Contains("read-only", model.History.Last(), StringComparison.Ordinal);
