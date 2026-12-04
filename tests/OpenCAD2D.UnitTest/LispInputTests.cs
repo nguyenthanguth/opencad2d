@@ -635,6 +635,44 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void InitgetBit6OnGetdist_CoincidingPoints_ReAsksSecondPointAndRestartsPairAsAutoCad()
+        {
+            // AutoCAD 2021 (accoreconsole, scale_test3.out): (initget 6) (getdist "TestDist: ") with 1,0 then 1,0
+            // writes "Value must be positive and nonzero." and re-asks " Specify second point:" with the first point
+            // cleared, so 4,0 then 4,4 gives 4.0.
+            CadCommandSession session = Typed("(progn (initget 6) (getdist \"TestDist: \"))", "1,0", "1,0");
+
+            Assert.True(session.IsRunning);
+            Assert.Equal(" Specify second point:", session.PromptText);
+            Assert.Null(session.Prompt.BasePoint);
+
+            Run(session, "4,0", "4,4");
+
+            Assert.Equal(
+                new[]
+                {
+                    "Command: (progn (initget 6) (getdist \"TestDist: \"))",
+                    "TestDist: 1,0",
+                    " Specify second point: 1,0",
+                    "Value must be positive and nonzero.",
+                    " Specify second point: 4,0",
+                    " Specify second point: 4,4",
+                    "4.0",
+                },
+                Lines(session)
+            );
+
+            // At the restarted second-point prompt, 0/-5 are refused again while a positive number answers directly.
+            CadCommandSession typed = Typed("(progn (initget 6) (getdist \"TestDist: \"))", "1,0", "1,0", "0", "-5");
+            Assert.True(typed.IsRunning);
+            Assert.Equal(" Specify second point:", typed.PromptText);
+            Assert.Null(typed.Prompt.BasePoint);
+            Run(typed, "5");
+            Assert.False(typed.IsRunning);
+            Assert.Equal("5.0", Lines(typed).Last());
+        }
+
+        [Fact]
         public void InitgetBit128_GivesWhateverWasTypedAsAString()
         {
             // AutoCAD 2021 (q3, q4): (initget 128) then (getpoint "Arb: ") with hello gives "hello"; (getreal "R: ") with abc "abc"

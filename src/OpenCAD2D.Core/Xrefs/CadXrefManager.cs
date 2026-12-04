@@ -23,17 +23,14 @@ namespace OpenCAD2D
     /// </para>
     /// <para>
     /// An external reference read keeps the time and size its file had, so that one changed on disk since stands as
-    /// <see cref="CadReferenceStatus.NeedsReloading"/> until Reload reads it again. For external references and PDF
-    /// underlays, unloading is the presenter's own and is not saved: no group of a DXF file says an external reference
-    /// or PDF underlay is unloaded. For raster images, unloading writes IMAGEDEF group 280 and is saved with the drawing.
+    /// <see cref="CadReferenceStatus.NeedsReloading"/> until Reload reads it again. For external references, unloading is the
+    /// presenter's own and is not saved: no group of a DXF file says an external reference is unloaded. For raster images
+    /// (IMAGEDEF group 280) and PDF underlays (PDFDEFINITION extended data <c>ACAD</c> / <c>NOLOAD</c>), unloading is written
+    /// to the drawing and saved with it.
     /// </para>
     /// </remarks>
     public sealed class CadXrefManager : IDisposable
     {
-        private static readonly IReadOnlyList<int> ImageDefOrder = Array.AsReadOnly(
-            new[] { 100, 90, 1, 10, 20, 11, 21, 280, 281 }
-        );
-
         private readonly CadDocument _document;
 
         // Read files by full path, and the names unloaded: looked up only, never listed.
@@ -41,9 +38,6 @@ namespace OpenCAD2D
             StringComparer.OrdinalIgnoreCase
         );
         private readonly HashSet<string> _unloadedXrefs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        private readonly Dictionary<string, bool> _pdfLoaded = new Dictionary<string, bool>(
-            StringComparer.OrdinalIgnoreCase
-        );
 
         // The files being drawn, the outermost first, so that a reference to a drawing being drawn is passed over.
         private readonly List<string> _drawing = new List<string>();
@@ -176,7 +170,7 @@ namespace OpenCAD2D
                 string found = Locate(image.Value.SourceFileName, _document.DrawingFolder);
                 CadReferenceStatus status =
                     image.Value.GetEntityCount(out _) == 0 ? CadReferenceStatus.Unreferenced
-                    : !IsImageLoaded(image.Key, image.Value) ? CadReferenceStatus.Unloaded
+                    : !image.Value.IsLoaded ? CadReferenceStatus.Unloaded
                     : found == null ? CadReferenceStatus.NotFound
                     : CadReferenceStatus.Loaded;
                 references.Add(
@@ -206,7 +200,7 @@ namespace OpenCAD2D
                     string found = Locate(pdf.Value.SourceFileName, _document.DrawingFolder);
                     CadReferenceStatus status =
                         pdf.Value.GetEntityCount() == 0 ? CadReferenceStatus.Unreferenced
-                        : !IsPdfLoaded(pdf.Key) ? CadReferenceStatus.Unloaded
+                        : !pdf.Value.IsLoaded ? CadReferenceStatus.Unloaded
                         : found == null ? CadReferenceStatus.NotFound
                         : CadPdfCache.Get(found, out _) == null ? CadReferenceStatus.Unresolved
                         : CadReferenceStatus.Loaded;
@@ -227,20 +221,13 @@ namespace OpenCAD2D
             return references;
         }
 
-        /// <summary>Unloads a PDF underlay's definition of a name, or loads it again.</summary>
-        internal void SetPdfLoaded(string name, bool loaded) => _pdfLoaded[name] = loaded;
-
-        /// <summary>Whether the underlays of a definition are drawn: as the presenter last set it, else drawn.</summary>
-        internal bool IsPdfLoaded(string name) =>
-            name == null || !_pdfLoaded.TryGetValue(name, out bool loaded) || loaded;
-
-        /// <summary>The name a PDF definition has in the drawing's dictionary of PDF underlays; null for one not in it.</summary>
-        internal static string PdfName(DxfDatabase database, DxfPdfDefinition definition)
+        /// <summary>Sets whether a PDF underlay definition is loaded (<c>ACAD</c> / <c>NOLOAD</c> extended data), so undo, redo and save keep the state.</summary>
+        internal static void SetPdfLoaded(DxfPdfDefinition definition, bool loaded)
         {
-            DxfDBDictionary dictionary = Pdfs(database);
-            return dictionary == null || definition == null || !dictionary.Contains(definition)
-                ? null
-                : dictionary.NameAt(definition);
+            if (definition != null)
+            {
+                definition.IsLoaded = loaded;
+            }
         }
 
         /// <summary>The dictionary of PDF underlays of a drawing; null where it has none.</summary>
@@ -408,28 +395,10 @@ namespace OpenCAD2D
         /// <summary>Sets whether an image definition is loaded (group 280 of its IMAGEDEF), so undo, redo and save keep the state.</summary>
         internal static void SetImageLoaded(DxfRasterImageDef definition, bool loaded)
         {
-            if (definition?.Item != null)
+            if (definition != null)
             {
-                definition.Item.File.SetValues(
-                    definition.Item,
-                    new[] { new KeyValuePair<int, string>(280, loaded ? "1" : "0") },
-                    ImageDefOrder,
-                    false
-                );
+                definition.IsLoaded = loaded;
             }
-        }
-
-        /// <summary>Whether the picture of an image definition is shown, as group 280 of its IMAGEDEF says.</summary>
-        internal bool IsImageLoaded(string name, DxfRasterImageDef definition) =>
-            definition == null || definition.IsLoaded;
-
-        /// <summary>The name an image definition has in the drawing's dictionary of images; null for one not in it.</summary>
-        internal static string ImageName(DxfDatabase database, DxfRasterImageDef definition)
-        {
-            DxfDBDictionary dictionary = Images(database);
-            return dictionary == null || definition == null || !dictionary.Contains(definition)
-                ? null
-                : dictionary.NameAt(definition);
         }
 
         /// <summary>The dictionary of images of a drawing; null where it has none.</summary>

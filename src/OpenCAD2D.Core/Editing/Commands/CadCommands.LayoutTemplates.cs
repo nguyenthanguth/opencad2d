@@ -279,7 +279,7 @@ namespace OpenCAD2D
             }
 
             var entities = from
-                .BlockTableRecord.Where(e => !(sheet != null && e is DxfViewport v && v.Number == 1))
+                .BlockTableRecord.Where(e => !e.IsErased && !(e is DxfViewport v && v.Number == 1))
                 .ToList();
 
             if (entities.Count > 0)

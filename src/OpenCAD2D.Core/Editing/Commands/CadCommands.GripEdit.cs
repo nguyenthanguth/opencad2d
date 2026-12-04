@@ -308,7 +308,9 @@ namespace OpenCAD2D
 
             yield return angle
                 ? CadPrompt.ForAngle("Specify new angle", basePoint, new[] { "Points" }, Counted(c, 0.0))
-                : CadPrompt.ForDistance("Specify new length", basePoint, new[] { "Points" }, Length(c, 1.0));
+                : CadPrompt
+                    .ForDistance("Specify new length", basePoint, new[] { "Points" }, Length(c, 1.0))
+                    .PositiveOnly();
             var target = new Ref<double?>();
 
             if (c.Input.Is("Points"))
@@ -331,18 +333,9 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            if (angle)
-            {
-                result.Value = target.Value.Value - reference.Value.Value;
-            }
-            else if (reference.Value.Value > c.Session.Tolerance.EqualPoint)
-            {
-                result.Value = target.Value.Value / reference.Value.Value;
-            }
-            else
-            {
-                c.Write("The reference length must be above nought.");
-            }
+            result.Value = angle
+                ? target.Value.Value - reference.Value.Value
+                : target.Value.Value / reference.Value.Value;
         }
 
         /// <summary>
