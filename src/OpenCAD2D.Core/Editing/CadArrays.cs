@@ -656,6 +656,7 @@ namespace OpenCAD2D
                     Add("RowSpacing", Length(a.RowSpacing));
                     Add("Rows", a.Rows);
                     Add("AlignItems", a.Align ? 1 : 0);
+                    Add("FillPath", !a.Divide && a.FillPath ? 1.0 : 0.0);
                     Add("MaintainZ", a.MaintainZ ? 1.0 : 0.0);
                     Add("Orientation", a.Tangent == CadPathTangent.Normal ? 2 : 1);
 
@@ -664,13 +665,12 @@ namespace OpenCAD2D
                         Add("PathDirection", 0);
                     }
 
-                    Add("TangentOrientationAngle", a.Tangent == CadPathTangent.Vector ? a.TangentAngle : 0.0);
-
                     if (a.Divide)
                     {
                         Add("Method", 0);
-                        Add("FillPath", 0.0);
                     }
+
+                    Add("TangentOrientationAngle", a.Tangent == CadPathTangent.Vector ? a.TangentAngle : 0.0);
 
                     break;
             }

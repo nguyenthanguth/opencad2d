@@ -3420,7 +3420,8 @@ open drawings and restarts with no undo step, as AutoCAD 2021 keeps it in the us
 `Type = ...  Associative = Yes`, offer `Create associative array [Yes/No] <Yes>:` at `ASsociative` and make one associative
 array, as AutoCAD 2021 stores it; at 0 they write `Associative = No`, offer `<No>:` and make separate objects. Answering
 `ASsociative` `Yes` or `No` inside any of the three commands updates `ARRAYASSOCIATIVITY` immediately for subsequent arrays
-and open drawings. Counts that would push the total number of items past 100 000 (for instance 320 columns by 320 rows) are
+and open drawings. Counts that would push the total number of items past 100 000 (for instance 320 columns by 320 rows, or
+100 columns by 1 001 rows in ARRAYEDIT) are
 refused at the count prompt by asking the prompt again with no message, for both associative and non-associative arrays, as
 AutoCAD 2021 does. The classic `-ARRAY` command is unaffected by `ARRAYASSOCIATIVITY` and always makes separate objects. The
 objects selected are taken into it: model space holds one INSERT of an anonymous block (`*U2`) that holds an INSERT of the source
@@ -3440,7 +3441,7 @@ disallowed zero values with AutoCAD 2021's messages. The parameters live in the 
 `ACDBASSOCACTION` with an `ACDBASSOCARRAYACTIONBODY` (the parameters' class, each item's index, matrix and INSERT, and the INSERT's
 own matrix), the values of the parameters by name (`Items`, `ItemSpacing`, `Rows`, `RowSpacing`, `RowElevation`, `Levels`,
 `LevelSpacing`; `AxesAngle` for a rectangular array, `FillAngle`, `Radius` and `StartAngle` for a polar one, `Direction` and
-`AlignItems` where they are not the defaults; `AlignItems`, `MaintainZ`, `Orientation`, `TangentOrientationAngle`,
+`AlignItems` where they are not the defaults; `AlignItems`, `FillPath`, `MaintainZ`, `Orientation`, `TangentOrientationAngle`,
 `PathDirection` and `Method` for a path), dependencies on the two blocks, the INSERT and, for a path array, the path curve, and
 the vertex parameters `BaseNormal`, `Origin` and `basePoint` and the edge `RowProfile` (the path curve as a line, an arc, a circle
 or a chain of them for a polyline; for a rectangular array whose rows are turned, the line along its column axis). A path that is
@@ -3469,8 +3470,17 @@ Columns asks `Enter the number of columns or [Expression] <3>:` and `Specify the
 <20.0000>:`; Rows adds `Specify the incrementing elevation between rows or [Expresson] <0.0000>:` (spelt so by AutoCAD,
 accepting `Expression` typed in full as well and evaluating arithmetic expressions and drawing parameters, as ARRAYRECT
 does); Items, Angle between, Fill angle, ROTate items, Method (`Enter path method [Divide/Measure] <Measure>:`), Align
-items and Z direction ask as the grip prompts of ARRAYPOLAR and ARRAYPATH do. 3 columns 20 apart edited to 5 columns 40
-apart have their columns at 0, 40, 80, 120 and 160; 6 items of a polar array edited to 8 filling 120 degrees are
+items and Z direction ask as the grip prompts of ARRAYPOLAR and ARRAYPATH do (refusing Columns, Rows, Levels and
+Items counts that would exceed 100 000 total items with no message — re-asking `Enter expression<n>:` for Rows, Levels and
+polar Items expressions and the count prompt for Columns and path Items — keeping the current count when switching Method to
+Divide, preserving the stored `FillPath` state across DXF save/reopen and keeping it when a Measure `Expression`
+evaluates to a whole count above the path fit (such as 7 or 32767 on `Maximum items = 6`, while 6 and 6.5 clear it) on
+an already-filled array in both ARRAYPATH and ARRAYEDIT, and applying ARRAYPATH's Measure clamping and limit rules;
+intentionally differing from AutoCAD 2021 on Measure `Expression` edge cases by clamping an `Expression` above the fit
+on a non-filled array instead of squeezing the spacing, applying every subsequent `Expression` rather than freezing at
+the first, and refusing negative or sub-1 expressions with the zero-parameter message rather than accepting negative
+item counts). 3 columns 20 apart edited to 5 columns 40 apart have their columns at 0, 40, 80, 120 and 160; 6 items of
+a polar array edited to 8 filling 120 degrees are
 17.142857 apart. Base point (`Specify base point or [Key point] :`) re-anchors the array on the point (or with
 `Key point`, the nearest constraint point on the source objects, refusing picks on another object with
 `A key point on the source object of the array must be specified.` and picks on nothing with
@@ -3485,7 +3495,8 @@ the replacement or erasure of a single item and the grips of an array are not bu
 Selecting one associative array shows the contextual Array tab (green, as the Table Cell tab is): Type, Columns (Items), Rows,
 Levels and Properties, with the count, the distance between and the total of each, the elevation between rows, Base Point (it
 starts ARRAYEDIT), Reset Array, Rotate Items and Clockwise for a polar array, Align Items and Divide for a path array; Edit Source
-and Replace Item are greyed. A value written in a box is one undo step named ARRAYEDIT.
+and Replace Item are greyed. A value written in a box is one undo step named ARRAYEDIT; editing a path array's Items,
+Between or Total box clears its stored `FillPath` flag so a later ARRAYEDIT offers the current count rather than the path fit.
 
 Written to DWG (`DwgWriter`), an array keeps its picture, the INSERT and its two blocks with every item, and loses its
 association, as a center mark does: the objects of the network (`ACDBASSOCACTION`, `ACDBASSOCARRAYACTIONBODY`,
@@ -3582,8 +3593,18 @@ arc, circle or polyline: the items are made as separate objects.` and makes sepa
 or `ASsociative` is answered `No` every item is a separate object, and the objects themselves stay the first item. The items follow the path from the end
 nearest the pick (a closed path from its start, a circle from angle nought, counter-clockwise). Measure, the default,
 asks `Specify the distance between items along path or [Expression] <15.0000>:` (one and a half times the width of the
-objects), says `Maximum items = 4` and asks `Specify number of items or [Fill entire path/Expression] <4>:`: a path of 100
-measured by 30 holds 4 items, at 0, 30, 60 and 90, and a circle of radius 50 measured by 100 holds 3. Divide asks `Enter
+objects), says `Maximum items = 4` (the count that fits along the path at that spacing) and asks `Specify number of items or
+[Fill entire path/Expression] <4>:`: a path of 100 measured by 30 holds 4 items, at 0, 30, 60 and 90, and a circle of radius
+50 measured by 100 holds 3. Typing a count larger than fits along the path (up to 32 767) clamps silently to the path fit when
+the resulting total items stay within 100 000 (for instance typing `10` on `Maximum items = 6` makes 6 items, and `600` with
+200 rows makes 6 x 200 = 1 200); counts `<= 0` or `> 32 767` re-ask with AutoCAD 2021's messages (in `Expression`, values
+`< 1` or `> 32 767` print `The parameter cannot be set to 0.  Enter a non-zero number or expression.` — refusing negative
+expressions rather than AutoCAD's accepting `-1` as 1 — and fractional values `>= 1` truncate to whole items, such as `2.5`
+to 2), counts whose clamped total
+exceeds 100 000 (for instance `600` or `15000` on `Maximum items = 10001` with 200 rows) re-ask with no message, and `Fill
+entire path` (or shrinking spacing in fill mode) keeps the current count or spacing rather than exceeding 100 000. Switching
+`Method` to `Divide` keeps the current item count (for instance 3 Measure items switched to Divide still offer `<3>:` at
+`Items`). Divide asks `Enter
 number of items along path or [Expression] <7>:` and spreads them evenly, the last at the end of an open path: 7 items on a
 path of 100 are 16.6667 apart. Each item carries the place of the objects relative to the start of the path with it, so
 objects 100 below the path stay 100 below it all along; Base point (`Specify base point or [Key point] <end of path

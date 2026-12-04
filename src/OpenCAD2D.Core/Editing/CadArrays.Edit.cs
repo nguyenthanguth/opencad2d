@@ -287,6 +287,7 @@ namespace OpenCAD2D
                     }
 
                     array.Divide = Number("Method", 1.0) < 0.5;
+                    array.FillPath = !array.Divide && Number("FillPath", 0.0) > 0.5;
                     array.FromEnd = Number("PathDirection", 1.0) < 0.5;
 
                     if (!(document.FindEntity(record.PathHandle) is DxfCurve path))

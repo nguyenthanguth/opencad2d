@@ -130,5 +130,108 @@ namespace OpenCAD2D.Wpf.UnitTest
                     .Count()
             );
         }
+
+        [Fact]
+        public void EditingPathArrayItemsOrSpacingInTheTab_ClearsStoredFillPath_SoLaterArrayEditOffersCurrentCount()
+        {
+            var database = new DxfDatabase("AC1027");
+            var src = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(0, 1, 0));
+            var path = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(100, 0, 0));
+            database.ModelSpace.AppendEntity(src);
+            database.ModelSpace.AppendEntity(path);
+            var model = new MainViewModel();
+            model.OpenDocument(CadDocument.From(database, "path-array.dxf"));
+
+            // Create a filled associative path array (path 100, spacing 20, F -> 6 items, FillPath = true).
+            model.Document.Selection.Set(new[] { src.Handle });
+            model.Execute("ARRAYPATH");
+            model.Session.FeedSelection(new[] { path.Handle });
+
+            foreach (string input in new[] { "I", "20", "F", "X" })
+            {
+                model.Execute(input);
+            }
+
+            string insert = model.Document.ModelSpace.Block.OfType<DxfBlockReference>().Single().Handle;
+            Assert.True(CadArrays.TryRead(model.Document, insert).FillPath);
+
+            // Ribbon Items = 3 must clear FillPath so ARRAYEDIT I 20 offers <3> (not <6>) and Enter keeps 3.
+            model.Document.Selection.Set(new[] { insert });
+            ArrayTabViewModel tab = model.ArrayEditor;
+            Assert.NotNull(tab);
+            Assert.True(tab.IsPath);
+            tab.Items = 3;
+            Assert.Equal(3, tab.Items);
+            Assert.False(CadArrays.TryRead(model.Document, insert).FillPath);
+
+            model.Document.Selection.Clear();
+            model.Execute("ARRAYEDIT");
+            model.Session.FeedSelection(new[] { insert });
+            model.Execute("I");
+            model.Execute("20");
+            Assert.Equal("Specify number of items or [Fill entire path/Expression] <3>:", model.Session.PromptText);
+            model.Session.Enter();
+            model.Execute("X");
+            Assert.Equal(3, CadArrays.TryRead(model.Document, insert).Items);
+
+            // Re-fill (I 20 F -> 6 items), then shrink spacing in the ribbon (Between = 10 -> fit 11, Items stays 6):
+            // FillPath must be cleared (no refill) so ARRAYEDIT I 10 offers <6> (not <11>).
+            model.Execute("ARRAYEDIT");
+            model.Session.FeedSelection(new[] { insert });
+
+            foreach (string input in new[] { "I", "20", "F", "X" })
+            {
+                model.Execute(input);
+            }
+
+            Assert.True(CadArrays.TryRead(model.Document, insert).FillPath);
+            Assert.Equal(6, CadArrays.TryRead(model.Document, insert).Items);
+
+            model.Document.Selection.Set(new[] { insert });
+            tab = model.ArrayEditor;
+            tab.Between = 10.0;
+            Assert.Equal(10.0, tab.Between, 9);
+            Assert.Equal(6, tab.Items);
+            Assert.False(CadArrays.TryRead(model.Document, insert).FillPath);
+
+            model.Document.Selection.Clear();
+            model.Execute("ARRAYEDIT");
+            model.Session.FeedSelection(new[] { insert });
+            model.Execute("I");
+            model.Execute("10");
+            Assert.Equal("Specify number of items or [Fill entire path/Expression] <6>:", model.Session.PromptText);
+            model.Session.Enter();
+            model.Execute("X");
+            Assert.Equal(6, CadArrays.TryRead(model.Document, insert).Items);
+
+            // Re-fill (I 20 F -> 6 items, Total = 100), then edit Total = 50 (spacing becomes 10, Items stays 6):
+            // FillPath must also be cleared so ARRAYEDIT I 10 offers <6>.
+            model.Execute("ARRAYEDIT");
+            model.Session.FeedSelection(new[] { insert });
+
+            foreach (string input in new[] { "I", "20", "F", "X" })
+            {
+                model.Execute(input);
+            }
+
+            Assert.True(CadArrays.TryRead(model.Document, insert).FillPath);
+
+            model.Document.Selection.Set(new[] { insert });
+            tab = model.ArrayEditor;
+            tab.Total = 50.0;
+            Assert.Equal(10.0, tab.Between, 9);
+            Assert.Equal(6, tab.Items);
+            Assert.False(CadArrays.TryRead(model.Document, insert).FillPath);
+
+            model.Document.Selection.Clear();
+            model.Execute("ARRAYEDIT");
+            model.Session.FeedSelection(new[] { insert });
+            model.Execute("I");
+            model.Execute("10");
+            Assert.Equal("Specify number of items or [Fill entire path/Expression] <6>:", model.Session.PromptText);
+            model.Session.Enter();
+            model.Execute("X");
+            Assert.Equal(6, CadArrays.TryRead(model.Document, insert).Items);
+        }
     }
 }
