@@ -23,8 +23,9 @@ namespace OpenCAD2D
     /// of a multileader, one of <see cref="CadArrowheads.Names"/> (its block made as AutoCAD makes it on first use) or a block
     /// of the drawing as a user arrow; and the rows AutoCAD 2021 sets of a polyline, an ellipse, a hatch, a dimension (as
     /// overrides of its variables, the dimension drawn again), an MTEXT, a block reference and its attributes, a viewport, a
-    /// multileader, a point, an xline, a ray, a 2D solid, a leader, a table and an attribute definition. Current vertex of a
-    /// polyline or a 2D solid is no edit: it sets <see cref="CadSelection.CurrentVertex"/>. With
+    /// multileader, a point, an xline, a ray, a 2D solid, a 3D face, a 2D or 3D polyline, a raster image, a PDF underlay, a
+    /// leader, a table and an attribute definition. Current vertex of a polyline, a 2D or 3D polyline, a 2D solid or a 3D face
+    /// is no edit: it sets <see cref="CadSelection.CurrentVertex"/>. With
     /// no entity selected, the first five set the drawing's current settings, which new entities take, and so does
     /// Transparency (ByLayer, ByBlock or the per cent 0 to 90, as CETRANSPARENCY takes it); Annotation scale sets CANNOSCALE
     /// from the drawing's list of scales, and UCS icon On and UCS icon at origin set the icon as UCSICON does.
@@ -92,7 +93,7 @@ namespace OpenCAD2D
                 return SetCurrent(document, label, value.Trim());
             }
 
-            if (label == "Current vertex" && entities.TrueForAll(e => e is DxfPolyline || e is DxfSolid))
+            if (label == "Current vertex" && entities.TrueForAll(HasCurrentVertex))
             {
                 return Browse(document, entities, value.Trim());
             }

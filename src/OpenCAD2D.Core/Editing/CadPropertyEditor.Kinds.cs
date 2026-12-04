@@ -13,9 +13,36 @@ namespace OpenCAD2D
     /// </summary>
     public static partial class CadPropertyEditor
     {
+        /// <summary>Whether an entity has a Current vertex row in the Properties panel.</summary>
+        private static bool HasCurrentVertex(DxfEntity entity) =>
+            entity is DxfPolyline
+            || entity is DxfPolyline2d
+            || entity is DxfPolyline3d
+            || entity is DxfSolid
+            || entity is DxfFace;
+
+        /// <summary>How many vertices an entity with a Current vertex row can step through.</summary>
+        private static int VertexLimit(DxfEntity entity)
+        {
+            switch (entity)
+            {
+                case DxfPolyline light:
+                    return light.NumberOfVertices;
+                case DxfPolyline2d poly2d:
+                    return CadProperties.VerticesOf(poly2d).Count;
+                case DxfPolyline3d poly3d:
+                    return CadProperties.VerticesOf(poly3d).Count;
+                case DxfSolid _:
+                case DxfFace _:
+                    return 4;
+                default:
+                    return 0;
+            }
+        }
+
         /// <summary>
-        /// Steps the vertex the rows of a polyline show (Current vertex), which is no edit of the drawing and no step of undo:
-        /// 3 shows the third vertex, a number past the last the last.
+        /// Steps the vertex the rows of a polyline, a 2D solid or a 3D face show (Current vertex), which is no edit of the
+        /// drawing and no step of undo: 3 shows the third vertex, a number past the last the last.
         /// </summary>
         private static CadEditResult Browse(CadDocument document, List<DxfEntity> shapes, string text)
         {
@@ -28,7 +55,7 @@ namespace OpenCAD2D
 
             foreach (DxfEntity entity in shapes)
             {
-                most = Math.Max(most, entity is DxfSolid ? 4 : ((DxfPolyline)entity).NumberOfVertices);
+                most = Math.Max(most, VertexLimit(entity));
             }
 
             document.Selection.CurrentVertex = Math.Min(vertex, most);
@@ -61,7 +88,7 @@ namespace OpenCAD2D
             {
                 case DxfPolyline _:
                 {
-                    int At(DxfPolyline p) => Math.Max(0, Math.Min(vertex, p.NumberOfVertices) - 1);
+                    int At(DxfPolyline p) => CadProperties.VertexIndex(vertex, p.NumberOfVertices);
 
                     switch (label)
                     {
@@ -214,6 +241,16 @@ namespace OpenCAD2D
                     return Insert(db, label, text, insert, number, v, out write, out error);
                 case DxfViewport _:
                     return Viewport(label, text, number, v, out write, out error);
+                case DxfPolyline2d poly2d:
+                    return Polyline2d(poly2d, label, text, vertex, number, v, out write, out error);
+                case DxfPolyline3d poly3d:
+                    return Polyline3d(poly3d, label, text, vertex, number, v, out write, out error);
+                case DxfFace _:
+                    return Face(label, text, vertex, number, v, out write, out error);
+                case DxfRasterImage image when !(image is DxfWipeout):
+                    return RasterImage(db, image, label, text, number, v, out write, out error);
+                case DxfPdfUnderlay _:
+                    return PdfUnderlay(db, label, text, number, v, out write, out error);
             }
 
             error = null;
@@ -944,6 +981,550 @@ namespace OpenCAD2D
                     ? null
                     : label + " is " + words[0] + " or " + words[1] + ".";
             return true;
+        }
+
+        /// <summary>An adjustment level (Brightness, Contrast or Fade): a whole number from 0 to 100.</summary>
+        private static bool Level(string label, string text, out int level, out string error)
+        {
+            bool ok =
+                int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out level)
+                && level >= 0
+                && level <= 100;
+            error = ok ? null : label + " is a whole number from 0 to 100.";
+            return ok;
+        }
+
+        /// <summary>Edits a 2D polyline's frame or Closed flag, straightening a fitted one first and fitting it back to the same type.</summary>
+        private static void Refit2d(DxfPolyline2d polyline, Action<DxfPolyline2d> edit)
+        {
+            DxfPoly2dType type = polyline.PolyType;
+
+            if (type != DxfPoly2dType.SimplePoly)
+            {
+                polyline.Straighten();
+            }
+
+            edit(polyline);
+
+            if (type != DxfPoly2dType.SimplePoly)
+            {
+                polyline.ConvertToPolyType(type);
+            }
+        }
+
+        /// <summary>Edits a 3D polyline's frame or Closed flag, straightening a spline-fitted one first and fitting it back to the same type.</summary>
+        private static void Refit3d(DxfPolyline3d polyline, Action<DxfPolyline3d> edit)
+        {
+            DxfPoly3dType type = polyline.PolyType;
+
+            if (type != DxfPoly3dType.SimplePoly)
+            {
+                polyline.Straighten();
+            }
+
+            edit(polyline);
+
+            if (type != DxfPoly3dType.SimplePoly)
+            {
+                polyline.ConvertToPolyType(type);
+            }
+        }
+
+        /// <summary>The rows of a 2D polyline (old-style POLYLINE): its vertices, widths, elevation, Closed, Fit/Smooth and Linetype generation.</summary>
+        private static bool Polyline2d(
+            DxfPolyline2d poly2d,
+            string label,
+            string text,
+            int vertex,
+            bool number,
+            double v,
+            out Action<DxfEntity> write,
+            out string error
+        )
+        {
+            write = null;
+            string notNumber = label + " is a number.";
+            string notNegative = label + " is a number, nought or more.";
+
+            switch (label)
+            {
+                case "Vertex X":
+                case "Vertex Y":
+                {
+                    int count = CadProperties.VerticesOf(poly2d).Count;
+                    write = e => Refit2d((DxfPolyline2d)e, p =>
+                        {
+                            List<DxfVertex2d> vs = CadProperties.VerticesOf(p);
+                            DxfVertex2d at = vs[CadProperties.VertexIndex(vertex, vs.Count)];
+                            at.Position = Moved(at.Position, label, v);
+                        });
+                    error =
+                        !number ? notNumber
+                        : count == 0 ? "The 2D polyline has no vertex to move."
+                        : null;
+                    return true;
+                }
+
+                case "Start segment width":
+                case "End segment width":
+                {
+                    bool start = label == "Start segment width";
+                    int count = CadProperties.VerticesOf(poly2d).Count;
+                    write = e =>
+                    {
+                        List<DxfVertex2d> vs = CadProperties.VerticesOf((DxfPolyline2d)e);
+                        DxfVertex2d at = vs[CadProperties.VertexIndex(vertex, vs.Count)];
+
+                        if (start)
+                        {
+                            at.StartWidth = v;
+                        }
+                        else
+                        {
+                            at.EndWidth = v;
+                        }
+                    };
+                    error =
+                        !(number && v >= 0.0) ? notNegative
+                        : count == 0 ? "The 2D polyline has no vertex."
+                        : null;
+                    return true;
+                }
+
+                case "Global width":
+                    write = e => ((DxfPolyline2d)e).ConstantWidth = v;
+                    error = number && v >= 0.0 ? null : notNegative;
+                    return true;
+                case "Elevation":
+                    write = e => ((DxfPolyline2d)e).Elevation = v;
+                    error = number ? null : notNumber;
+                    return true;
+                case "Closed":
+                {
+                    Flag(
+                        text,
+                        CadProperties.YesNoChoices,
+                        label,
+                        (e, on) => Refit2d((DxfPolyline2d)e, p => p.Closed = on),
+                        out write,
+                        out error
+                    );
+
+                    if (
+                        error == null
+                        && string.Equals(text, CadProperties.YesNoChoices[0], StringComparison.OrdinalIgnoreCase)
+                        && (
+                            poly2d.PolyType == DxfPoly2dType.QuadSplinePoly
+                            || poly2d.PolyType == DxfPoly2dType.CubicSplinePoly
+                        )
+                        && CadProperties.VerticesOf(poly2d).Count < 3
+                    )
+                    {
+                        error = "A closed spline-fitted 2D polyline needs at least 3 vertices.";
+                    }
+
+                    return true;
+                }
+                case "Fit/Smooth":
+                {
+                    int index = Array.FindIndex(CadProperties.Poly2dFitChoices, c =>
+                        string.Equals(c, text, StringComparison.OrdinalIgnoreCase)
+                    );
+                    DxfPoly2dType type =
+                        index == 1 ? DxfPoly2dType.FitCurvePoly
+                        : index == 2 ? DxfPoly2dType.QuadSplinePoly
+                        : index == 3 ? DxfPoly2dType.CubicSplinePoly
+                        : DxfPoly2dType.SimplePoly;
+                    int count = CadProperties.VerticesOf(poly2d).Count;
+                    int needed =
+                        type == DxfPoly2dType.FitCurvePoly ? 2
+                        : type != DxfPoly2dType.SimplePoly ? (poly2d.Closed ? 3 : 2)
+                        : 0;
+                    write = e => ((DxfPolyline2d)e).PolyType = type;
+                    error =
+                        index < 0 ? "Fit/Smooth is None, Curve fit, Quadratic or Cubic."
+                        : count < needed
+                            ? "A 2D polyline needs at least "
+                                + needed.ToString(CultureInfo.InvariantCulture)
+                                + " vertices to fit."
+                        : null;
+                    return true;
+                }
+
+                case "Linetype generation":
+                    return Flag(
+                        text,
+                        CadProperties.EnabledChoices,
+                        label,
+                        (e, on) => ((DxfPolyline2d)e).LinetypeGenerationOn = on,
+                        out write,
+                        out error
+                    );
+            }
+
+            error = null;
+            return false;
+        }
+
+        /// <summary>The rows of a 3D polyline: its vertices in space, Closed and Fit/Smooth.</summary>
+        private static bool Polyline3d(
+            DxfPolyline3d poly3d,
+            string label,
+            string text,
+            int vertex,
+            bool number,
+            double v,
+            out Action<DxfEntity> write,
+            out string error
+        )
+        {
+            write = null;
+            string notNumber = label + " is a number.";
+
+            switch (label)
+            {
+                case "Vertex X":
+                case "Vertex Y":
+                case "Vertex Z":
+                {
+                    int count = CadProperties.VerticesOf(poly3d).Count;
+                    write = e => Refit3d((DxfPolyline3d)e, p =>
+                        {
+                            List<DxfPolylineVertex3d> vs = CadProperties.VerticesOf(p);
+                            DxfPolylineVertex3d at = vs[CadProperties.VertexIndex(vertex, vs.Count)];
+                            at.Position = Moved(at.Position, label, v);
+                        });
+                    error =
+                        !number ? notNumber
+                        : count == 0 ? "The 3D polyline has no vertex to move."
+                        : null;
+                    return true;
+                }
+
+                case "Closed":
+                {
+                    Flag(
+                        text,
+                        CadProperties.YesNoChoices,
+                        label,
+                        (e, on) => Refit3d((DxfPolyline3d)e, p => p.Closed = on),
+                        out write,
+                        out error
+                    );
+
+                    if (
+                        error == null
+                        && string.Equals(text, CadProperties.YesNoChoices[0], StringComparison.OrdinalIgnoreCase)
+                        && poly3d.PolyType != DxfPoly3dType.SimplePoly
+                        && CadProperties.VerticesOf(poly3d).Count < 3
+                    )
+                    {
+                        error = "A closed spline-fitted 3D polyline needs at least 3 vertices.";
+                    }
+
+                    return true;
+                }
+                case "Fit/Smooth":
+                {
+                    int index = Array.FindIndex(CadProperties.Poly3dFitChoices, c =>
+                        string.Equals(c, text, StringComparison.OrdinalIgnoreCase)
+                    );
+                    DxfPoly3dType type =
+                        index == 1 ? DxfPoly3dType.QuadSplinePoly
+                        : index == 2 ? DxfPoly3dType.CubicSplinePoly
+                        : DxfPoly3dType.SimplePoly;
+                    int count = CadProperties.VerticesOf(poly3d).Count;
+                    int needed = type == DxfPoly3dType.SimplePoly ? 0 : (poly3d.Closed ? 3 : 2);
+                    write = e => ((DxfPolyline3d)e).PolyType = type;
+                    error =
+                        index < 0 ? "Fit/Smooth is None, Quadratic or Cubic."
+                        : count < needed
+                            ? "A 3D polyline needs at least "
+                                + needed.ToString(CultureInfo.InvariantCulture)
+                                + " vertices to fit."
+                        : null;
+                    return true;
+                }
+            }
+
+            error = null;
+            return false;
+        }
+
+        /// <summary>The rows of a 3D face: its four corners and the visibility of its four edges.</summary>
+        private static bool Face(
+            string label,
+            string text,
+            int vertex,
+            bool number,
+            double v,
+            out Action<DxfEntity> write,
+            out string error
+        )
+        {
+            write = null;
+
+            switch (label)
+            {
+                case "Vertex X":
+                case "Vertex Y":
+                case "Vertex Z":
+                {
+                    short at = (short)CadProperties.VertexIndex(vertex, 4);
+                    write = e =>
+                    {
+                        var f = (DxfFace)e;
+                        f.SetVertexAt(at, Moved(f.GetVertexAt(at), label, v));
+                    };
+                    error = number ? null : label + " is a number.";
+                    return true;
+                }
+
+                case "Edge 1":
+                case "Edge 2":
+                case "Edge 3":
+                case "Edge 4":
+                {
+                    short edge = (short)(label[label.Length - 1] - '1');
+                    return Flag(
+                        text,
+                        CadProperties.EdgeVisibilityChoices,
+                        label,
+                        (e, visible) =>
+                        {
+                            var f = (DxfFace)e;
+
+                            if (visible)
+                            {
+                                f.MakeEdgeVisibleAt(edge);
+                            }
+                            else
+                            {
+                                f.MakeEdgeInvisibleAt(edge);
+                            }
+                        },
+                        out write,
+                        out error
+                    );
+                }
+            }
+
+            error = null;
+            return false;
+        }
+
+        /// <summary>The rows of a raster image: Image Adjust, Position, Rotation, Width/Height/Scale, Show image, Show clipped and Background transparency.</summary>
+        private static bool RasterImage(
+            DxfDatabase db,
+            DxfRasterImage image,
+            string label,
+            string text,
+            bool number,
+            double v,
+            out Action<DxfEntity> write,
+            out string error
+        )
+        {
+            write = null;
+            string notNumber = label + " is a number.";
+            string notPositive = label + " is a number above nought.";
+
+            switch (label)
+            {
+                case "Brightness":
+                case "Contrast":
+                case "Fade":
+                {
+                    Level(label, text, out int level, out error);
+                    write = e =>
+                    {
+                        var img = (DxfRasterImage)e;
+
+                        if (label == "Brightness")
+                        {
+                            img.Brightness = (byte)level;
+                        }
+                        else if (label == "Contrast")
+                        {
+                            img.Contrast = (byte)level;
+                        }
+                        else
+                        {
+                            img.Fade = (byte)level;
+                        }
+                    };
+                    return true;
+                }
+
+                case "Position X":
+                case "Position Y":
+                case "Position Z":
+                    write = e =>
+                    {
+                        var img = (DxfRasterImage)e;
+                        GeoPoint3 origin = CadProperties.ImageOrigin(img);
+                        GeoPoint3 moved = Moved(origin, label, v);
+                        Shift(img, moved.X - origin.X, moved.Y - origin.Y, moved.Z - origin.Z);
+                    };
+                    error = number ? null : notNumber;
+                    return true;
+                case "Rotation":
+                    write = e => ((DxfRasterImage)e).Rotation = Direction(db, v);
+                    error = number ? null : notNumber;
+                    return true;
+                case "Width":
+                case "Height":
+                case "Scale":
+                {
+                    bool byHeight = label == "Height";
+                    bool byScale = label == "Scale";
+                    double CurrentOf(DxfRasterImage img) =>
+                        byHeight ? img.Height
+                        : byScale ? CadProperties.ImageScale(db, img)
+                        : img.Width;
+                    double current = CurrentOf(image);
+                    write = e =>
+                    {
+                        var img = (DxfRasterImage)e;
+                        img.GetOrientation(out GeoPoint3 origin, out GeoVector3 u, out GeoVector3 vVec);
+                        double factor = v / CurrentOf(img);
+                        img.SetOrientation(origin, u.Multiply(factor), vVec.Multiply(factor));
+                    };
+                    error =
+                        !(number && v > 0.0) ? notPositive
+                        : !(current > 0.0) ? "The image has no size to scale."
+                        : null;
+                    return true;
+                }
+
+                case "Show image":
+                    return Flag(
+                        text,
+                        CadProperties.YesNoChoices,
+                        label,
+                        (e, on) => ((DxfRasterImage)e).ShowImage = on,
+                        out write,
+                        out error
+                    );
+                case "Show clipped":
+                    return Flag(
+                        text,
+                        CadProperties.YesNoChoices,
+                        label,
+                        (e, on) => ((DxfRasterImage)e).IsClipped = on,
+                        out write,
+                        out error
+                    );
+                case "Background transparency":
+                    return Flag(
+                        text,
+                        CadProperties.YesNoChoices,
+                        label,
+                        (e, on) => ((DxfRasterImage)e).ImageTransparency = on,
+                        out write,
+                        out error
+                    );
+            }
+
+            error = null;
+            return false;
+        }
+
+        /// <summary>The rows of a PDF underlay: Contrast, Fade, Monochrome, Adjust colors for background, Position, Rotation, Scale, Show underlay and Show clipped.</summary>
+        private static bool PdfUnderlay(
+            DxfDatabase db,
+            string label,
+            string text,
+            bool number,
+            double v,
+            out Action<DxfEntity> write,
+            out string error
+        )
+        {
+            write = null;
+            string notNumber = label + " is a number.";
+            string notPositive = label + " is a number above nought.";
+
+            switch (label)
+            {
+                case "Contrast":
+                case "Fade":
+                {
+                    Level(label, text, out int level, out error);
+                    write = e =>
+                    {
+                        var u = (DxfPdfUnderlay)e;
+
+                        if (label == "Contrast")
+                        {
+                            u.Contrast = level;
+                        }
+                        else
+                        {
+                            u.Fade = level;
+                        }
+                    };
+                    return true;
+                }
+
+                case "Monochrome":
+                    return Flag(
+                        text,
+                        CadProperties.YesNoChoices,
+                        label,
+                        (e, on) => ((DxfPdfUnderlay)e).Monochrome = on,
+                        out write,
+                        out error
+                    );
+                case "Adjust colors for background":
+                    return Flag(
+                        text,
+                        CadProperties.YesNoChoices,
+                        label,
+                        (e, on) => ((DxfPdfUnderlay)e).AdjustColorForBackground = on,
+                        out write,
+                        out error
+                    );
+                case "Position X":
+                case "Position Y":
+                case "Position Z":
+                    write = e =>
+                    {
+                        var u = (DxfPdfUnderlay)e;
+                        u.Position = Moved(u.Position, label, v);
+                    };
+                    error = number ? null : notNumber;
+                    return true;
+                case "Rotation":
+                    write = e => ((DxfPdfUnderlay)e).Rotation = Direction(db, v);
+                    error = number ? null : notNumber;
+                    return true;
+                case "Scale":
+                    write = e => ((DxfPdfUnderlay)e).ScaleFactors = new GeoVector3(v, v, v);
+                    error = number && v > 0.0 ? null : notPositive;
+                    return true;
+                case "Show underlay":
+                    return Flag(
+                        text,
+                        CadProperties.YesNoChoices,
+                        label,
+                        (e, on) => ((DxfPdfUnderlay)e).IsOn = on,
+                        out write,
+                        out error
+                    );
+                case "Show clipped":
+                    return Flag(
+                        text,
+                        CadProperties.YesNoChoices,
+                        label,
+                        (e, on) => ((DxfPdfUnderlay)e).IsClipped = on,
+                        out write,
+                        out error
+                    );
+            }
+
+            error = null;
+            return false;
         }
     }
 }

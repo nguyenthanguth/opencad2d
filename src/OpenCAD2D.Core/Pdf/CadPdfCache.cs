@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
+using GeometryHelper.Dxf;
 
 namespace OpenCAD2D
 {
@@ -116,6 +118,56 @@ namespace OpenCAD2D
 
             error = entry.Error;
             return entry.Document;
+        }
+
+        /// <summary>
+        /// Locates and reads the PDF page a PDF underlay definition names, returning the page (along with its PDF document,
+        /// one-based page number and resolved file path) where found and valid, or null otherwise.
+        /// </summary>
+        internal static PdfPage PageOf(
+            CadDocument document,
+            string folder,
+            DxfPdfDefinition definition,
+            out PdfDocument pdf,
+            out int number,
+            out string found
+        )
+        {
+            pdf = null;
+            number = 0;
+            found = null;
+
+            string saved = definition?.SourceFileName;
+
+            if (string.IsNullOrEmpty(saved))
+            {
+                return null;
+            }
+
+            found =
+                document != null ? document.Xrefs.Locate(saved, folder)
+                : File.Exists(saved) ? saved
+                : null;
+
+            if (found == null)
+            {
+                return null;
+            }
+
+            pdf = Get(found, out _);
+
+            if (
+                pdf == null
+                || !int.TryParse(definition.ItemName, NumberStyles.Integer, CultureInfo.InvariantCulture, out int page)
+                || page < 1
+                || page > pdf.Pages.Count
+            )
+            {
+                return null;
+            }
+
+            number = page;
+            return pdf.Pages[page - 1];
         }
 
         /// <summary>Forgets every PDF read, so that the next drawing reads them again: for a test, and for RELOAD.</summary>
