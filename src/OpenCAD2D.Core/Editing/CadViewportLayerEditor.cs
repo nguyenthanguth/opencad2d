@@ -591,6 +591,121 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Takes out one override property (Color, Ltype, LWeight, TRansparency or PStyle) or all overrides of layers in one
+        /// viewport, as VPLAYER reMoveoverrides does: nothing where none of the layers holds that override in the viewport.
+        /// </summary>
+        /// <param name="document">The document.</param>
+        /// <param name="layers">The names of the layers.</param>
+        /// <param name="viewport">The handle of the viewport.</param>
+        /// <param name="property">The override keyword: Color, Ltype, LWeight, TRansparency, PStyle or All.</param>
+        /// <param name="name">The name of the undo step.</param>
+        /// <returns>What came of it.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when the document or the names are null.</exception>
+        internal static CadEditResult RemovePropertyOverride(
+            CadDocument document,
+            IEnumerable<string> layers,
+            string viewport,
+            string property,
+            string name = "VPLAYER"
+        )
+        {
+            if (string.Equals(property, "All", StringComparison.OrdinalIgnoreCase))
+            {
+                return RemoveOverrides(document, layers, viewport);
+            }
+
+            List<string> names = Layers(document, layers, out CadEditResult refused);
+
+            if (names == null)
+            {
+                return refused;
+            }
+
+            if (!(document.FindEntity(viewport) is DxfViewport target) || target.IsErased || target.Number == 1)
+            {
+                return CadEditResult.Refuse("The drawing has no viewport " + viewport + ".");
+            }
+
+            var records = new List<CadEditRecord>();
+            var matching = new List<string>();
+
+            foreach (string layer in names)
+            {
+                DxfLayerTableRecord record = document.Database.LayerTable[layer];
+
+                if (HasPropertyOverride(record.GetViewportOverrides(target), property))
+                {
+                    matching.Add(record.Name);
+                    records.Add(
+                        new CadEditRecord(
+                            CadEditRecordKind.TableChanged,
+                            null,
+                            "Remove VP " + property + " override of " + record.Name,
+                            viewport,
+                            null
+                        )
+                    );
+                }
+            }
+
+            if (records.Count == 0)
+            {
+                return CadEditResult.Done(Array.Empty<CadEditRecord>());
+            }
+
+            return document.ApplyEdit(name ?? "VPLAYER", records, s =>
+            {
+                var vp = (DxfViewport)s.Document.FindEntity(viewport);
+
+                foreach (string layer in matching)
+                {
+                    ClearPropertyOverride(s.Database.LayerTable[layer].GetViewportOverrides(vp), property);
+                }
+            });
+        }
+
+        private static bool HasPropertyOverride(DxfLayerViewportProperties properties, string property)
+        {
+            switch (property)
+            {
+                case "Color":
+                    return properties.IsColorOverridden;
+                case "Ltype":
+                    return properties.IsLinetypeOverridden;
+                case "LWeight":
+                    return properties.IsLineWeightOverridden;
+                case "TRansparency":
+                    return properties.IsTransparencyOverridden;
+                case "PStyle":
+                    return properties.IsPlotStyleOverridden;
+                default:
+                    return false;
+            }
+        }
+
+        private static void ClearPropertyOverride(DxfLayerViewportProperties properties, string property)
+        {
+            switch (property)
+            {
+                case "Color":
+                    properties.RemoveColorOverride();
+                    break;
+                case "Ltype":
+                    properties.RemoveLinetypeOverride();
+                    break;
+                case "LWeight":
+                    properties.RemoveLineWeightOverride();
+                    break;
+                case "TRansparency":
+                    properties.RemoveTransparencyOverride();
+                    break;
+                case "PStyle":
+                    properties.RemovePlotStyleOverride();
+                    break;
+            }
+        }
+
+        /// <summary>
         /// The records of thawing layers in every viewport that freezes any of them, so that the layers can be erased: a layer a
         /// viewport freezes is pointed at by it and the library refuses to erase it. One record for each such viewport, in the
         /// order of the layout tabs and of each layout's block, its list of frozen layers before and after; none where no
