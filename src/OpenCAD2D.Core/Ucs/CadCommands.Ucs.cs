@@ -425,11 +425,11 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// UCSICON: ON, OFF, Noorigin (the icon at the lower left corner) and ORigin (at the origin where it is in view). All
-        /// asks again, and sets the same as the others: the icon is one setting of the drawing (<see cref="CadUcsManager.IconOn"/>)
-        /// that every tiled model viewport shares, where AutoCAD keeps one for each viewport and ON and OFF change the current
-        /// one alone. Selectable and Properties are not available. Each answer that changes the icon is one undo step, as
-        /// AutoCAD 2021's: U gives the icon back as it was.
+        /// UCSICON: ON, OFF, Noorigin (the icon at the lower left corner) and ORigin (at the origin where it is in view). Each
+        /// space keeps its own setting (<see cref="CadUcsManager.IconOn"/>): model space in the <c>*Active</c> VPORT (shared by
+        /// tiled model viewports, where AutoCAD keeps one per viewport) and each layout in its paper-space viewport (id 1); All
+        /// asks again and sets the current space's icon. Selectable and Properties are not available. Each answer that changes
+        /// the icon is one undo step, as AutoCAD 2021's: U gives the icon back as it was.
         /// </summary>
         private static IEnumerable<CadPrompt> UcsIcon(CadCommandContext c)
         {

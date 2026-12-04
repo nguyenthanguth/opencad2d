@@ -187,6 +187,40 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void TurningUcsIconOffOnLayout1_LeavesModelSpaceIconOn_AndSwitchingTabsUpdatesToggleAndCanvas()
+        {
+            OnCanvas(
+                (model, canvas) =>
+                {
+                    Assert.True(model.IsUcsIconOn);
+                    Assert.True(canvas.TryPlaceUcsIcon(out _, out _, out _));
+
+                    CadSpace layout1 = model.Document.Spaces[1];
+                    Assert.Equal("Layout1", layout1.Name);
+                    model.SelectSpace(layout1);
+                    canvas.Space = model.Space;
+                    canvas.View = model.View;
+                    canvas.RenderNow();
+
+                    Assert.True(model.IsUcsIconOn);
+                    Assert.True(canvas.TryPlaceUcsIcon(out _, out _, out _));
+
+                    model.Execute("UCSICON OFF");
+                    Assert.False(model.IsUcsIconOn);
+                    Assert.False(canvas.TryPlaceUcsIcon(out _, out _, out _));
+
+                    model.SelectSpace(model.Document.ModelSpace);
+                    canvas.Space = model.Space;
+                    canvas.View = model.View;
+                    canvas.RenderNow();
+
+                    Assert.True(model.IsUcsIconOn);
+                    Assert.True(canvas.TryPlaceUcsIcon(out _, out _, out _));
+                }
+            );
+        }
+
+        [Fact]
         public void TheCrosshairRunsAlongTheUcs_AndTheReadoutIsInItsCoordinates()
         {
             OnCanvas(

@@ -862,5 +862,211 @@ namespace OpenCAD2D.UnitTest
                 Directory.Delete(folder, true);
             }
         }
+
+        [Theory]
+        [InlineData(".dxf")]
+        [InlineData(".dwg")]
+        public void UcsIcon_OffOnLayout1_LeavesModelOn_AcrossDxfAndDwg(string extension)
+        {
+            string folder = Path.Combine(
+                Path.GetTempPath(),
+                "gk",
+                "drawing",
+                "ucs-tests",
+                Guid.NewGuid().ToString("N")
+            );
+            Directory.CreateDirectory(folder);
+
+            try
+            {
+                CadDocument document = Blank();
+                CadCommandSession session = Session(document);
+                Assert.True(document.Ucs.IconOn);
+                Assert.True(document.Ucs.IconAtOrigin);
+
+                Run(session, "(setvar \"CTAB\" \"Layout1\")");
+                Assert.Equal("Layout1", document.CurrentSpace.Name);
+                Assert.True(document.Ucs.IconOn);
+                Assert.False(document.Ucs.IconAtOrigin);
+
+                Run(session, "UCSICON", "OFF");
+                Assert.False(document.Ucs.IconOn);
+                Assert.False(document.Ucs.IconAtOrigin);
+
+                // Model space keeps its own UCSICON unchanged.
+                Run(session, "(setvar \"CTAB\" \"Model\")");
+                Assert.True(document.Ucs.IconOn);
+                Assert.True(document.Ucs.IconAtOrigin);
+
+                string path = Path.Combine(folder, "layout-off" + extension);
+                document.SaveAs(path);
+
+                CadDocument reopened = CadDocument.Open(path);
+                Assert.False(reopened.IsModified);
+                Assert.True(reopened.Ucs.IconOn);
+                Assert.True(reopened.Ucs.IconAtOrigin);
+
+                CadCommandSession reopenedSession = Session(reopened);
+                Run(reopenedSession, "(getvar \"UCSICON\")");
+                Assert.Equal("3", reopenedSession.History.Last());
+
+                Run(reopenedSession, "(setvar \"CTAB\" \"Layout1\")");
+                Assert.False(reopened.Ucs.IconOn);
+                Assert.False(reopened.Ucs.IconAtOrigin);
+                Run(reopenedSession, "(getvar \"UCSICON\")");
+                Assert.Equal("0", reopenedSession.History.Last());
+
+                DxfViewportTableRecord active = reopened.Database.ViewportTable["*Active"];
+                Assert.True(active.IconEnabled);
+                Assert.True(active.IconAtOrigin);
+
+                DxfViewport sheet = reopened
+                    .CurrentSpace.Layout.GetViewports()
+                    .Single(v => !v.IsErased && v.Number == 1);
+                Assert.False(sheet.UcsIconVisible);
+                Assert.False(sheet.UcsIconAtOrigin);
+            }
+            finally
+            {
+                Directory.Delete(folder, true);
+            }
+        }
+
+        [Theory]
+        [InlineData(".dxf")]
+        [InlineData(".dwg")]
+        public void UcsIcon_OffInModel_LeavesLayout1On_AcrossDxfAndDwg(string extension)
+        {
+            string folder = Path.Combine(
+                Path.GetTempPath(),
+                "gk",
+                "drawing",
+                "ucs-tests",
+                Guid.NewGuid().ToString("N")
+            );
+            Directory.CreateDirectory(folder);
+
+            try
+            {
+                CadDocument document = Blank();
+                CadCommandSession session = Session(document);
+                Run(session, "(setvar \"UCSICON\" 0)");
+                Assert.False(document.Ucs.IconOn);
+                Assert.False(document.Ucs.IconAtOrigin);
+
+                // Layout1 keeps its own UCSICON (1 by default) and can be set independently (e.g. 3).
+                Run(session, "(setvar \"CTAB\" \"Layout1\")");
+                Assert.True(document.Ucs.IconOn);
+                Assert.False(document.Ucs.IconAtOrigin);
+
+                Run(session, "UCSICON", "OR");
+                Assert.True(document.Ucs.IconOn);
+                Assert.True(document.Ucs.IconAtOrigin);
+
+                string path = Path.Combine(folder, "model-off" + extension);
+                document.SaveAs(path);
+
+                CadDocument reopened = CadDocument.Open(path);
+                Assert.False(reopened.IsModified);
+                Assert.False(reopened.Ucs.IconOn);
+                Assert.False(reopened.Ucs.IconAtOrigin);
+
+                CadCommandSession reopenedSession = Session(reopened);
+                Run(reopenedSession, "(getvar \"UCSICON\")");
+                Assert.Equal("0", reopenedSession.History.Last());
+
+                Run(reopenedSession, "(setvar \"CTAB\" \"Layout1\")");
+                Assert.True(reopened.Ucs.IconOn);
+                Assert.True(reopened.Ucs.IconAtOrigin);
+                Run(reopenedSession, "(getvar \"UCSICON\")");
+                Assert.Equal("3", reopenedSession.History.Last());
+
+                // Undoing Layout1's OR change after save restores 1 on Layout1 while keeping Model at 0.
+                Run(session, "U");
+                Assert.True(document.IsModified);
+                Assert.True(document.Ucs.IconOn);
+                Assert.False(document.Ucs.IconAtOrigin);
+
+                document.SaveAs(path);
+                CadDocument afterUndo = CadDocument.Open(path);
+                Assert.False(afterUndo.Ucs.IconOn);
+                Assert.False(afterUndo.Ucs.IconAtOrigin);
+
+                CadCommandSession afterUndoSession = Session(afterUndo);
+                Run(afterUndoSession, "(setvar \"CTAB\" \"Layout1\")");
+                Assert.True(afterUndo.Ucs.IconOn);
+                Assert.False(afterUndo.Ucs.IconAtOrigin);
+                Run(afterUndoSession, "(getvar \"UCSICON\")");
+                Assert.Equal("1", afterUndoSession.History.Last());
+            }
+            finally
+            {
+                Directory.Delete(folder, true);
+            }
+        }
+
+        [Fact]
+        public void UcsIcon_SwitchingTabsAndRenamingLayout_KeepsEachSpacesIcon()
+        {
+            string folder = Path.Combine(
+                Path.GetTempPath(),
+                "gk",
+                "drawing",
+                "ucs-tests",
+                Guid.NewGuid().ToString("N")
+            );
+            Directory.CreateDirectory(folder);
+
+            try
+            {
+                CadDocument document = Blank();
+                CadCommandSession session = Session(document);
+                Run(session, "LAYOUT", "New", "Layout2");
+
+                Run(session, "(setvar \"CTAB\" \"Layout1\")");
+                Run(session, "(setvar \"UCSICON\" 0)");
+
+                Run(session, "(setvar \"CTAB\" \"Layout2\")");
+                Run(session, "(setvar \"UCSICON\" 2)");
+
+                CadSpace layout1 = document.Spaces.Single(s => s.Name == "Layout1");
+                CadSpace layout2 = document.Spaces.Single(s => s.Name == "Layout2");
+                string Shows(CadSpace space, string label) =>
+                    CadProperties
+                        .Describe(document, space, Array.Empty<string>())
+                        .Groups.Single(g => g.Title == "Misc")
+                        .Rows.Single(r => r.Label == label)
+                        .Value;
+
+                Assert.Equal("Yes", Shows(document.ModelSpace, "UCS icon On"));
+                Assert.Equal("Yes", Shows(document.ModelSpace, "UCS icon at origin"));
+                Assert.Equal("No", Shows(layout1, "UCS icon On"));
+                Assert.Equal("No", Shows(layout1, "UCS icon at origin"));
+                Assert.Equal("No", Shows(layout2, "UCS icon On"));
+                Assert.Equal("Yes", Shows(layout2, "UCS icon at origin"));
+
+                Run(session, "LAYOUT", "Rename", "Layout1", "SheetA");
+
+                string path = Path.Combine(folder, "renamed.dxf");
+                document.SaveAs(path);
+
+                CadDocument reopened = CadDocument.Open(path);
+                CadCommandSession reopenedSession = Session(reopened);
+                Run(reopenedSession, "(getvar \"UCSICON\")");
+                Assert.Equal("3", reopenedSession.History.Last());
+
+                Run(reopenedSession, "(setvar \"CTAB\" \"SheetA\")");
+                Run(reopenedSession, "(getvar \"UCSICON\")");
+                Assert.Equal("0", reopenedSession.History.Last());
+
+                Run(reopenedSession, "(setvar \"CTAB\" \"Layout2\")");
+                Run(reopenedSession, "(getvar \"UCSICON\")");
+                Assert.Equal("2", reopenedSession.History.Last());
+            }
+            finally
+            {
+                Directory.Delete(folder, true);
+            }
+        }
     }
 }

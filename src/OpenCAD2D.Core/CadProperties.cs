@@ -855,7 +855,9 @@ namespace OpenCAD2D
                 new CadPropertyRow("Width", Length(box.Width), true),
             };
 
-            // The icon the canvas draws is the document's (UCSICON), whichever space is shown.
+            // The icon the canvas draws is the space's (UCSICON): model space's or the layout's.
+            CadSpace iconSpace =
+                space != null && ReferenceEquals(space, document.CurrentSpace) ? document.WorkingSpace : space;
             var misc = new List<CadPropertyRow>
             {
                 new CadPropertyRow(
@@ -864,8 +866,13 @@ namespace OpenCAD2D
                     false,
                     CadCommands.ScaleNames(db)
                 ),
-                new CadPropertyRow("UCS icon On", YesNo(document.Ucs.IconOn), false, YesNoChoices),
-                new CadPropertyRow("UCS icon at origin", YesNo(document.Ucs.IconAtOrigin), false, YesNoChoices),
+                new CadPropertyRow("UCS icon On", YesNo(document.Ucs.IconOnOf(iconSpace)), false, YesNoChoices),
+                new CadPropertyRow(
+                    "UCS icon at origin",
+                    YesNo(document.Ucs.IconAtOriginOf(iconSpace)),
+                    false,
+                    YesNoChoices
+                ),
                 new CadPropertyRow("Visual style", "2D Wireframe", true),
             };
 
