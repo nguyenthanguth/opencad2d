@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using System.Xml.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -26,6 +27,24 @@ namespace OpenCAD2D.Wpf.UnitTest
             var model = new MainViewModel { SettingsPath = Path.Combine(folder.FullPath, "settings.json") };
             model.NewDrawing();
             return model;
+        }
+
+        private static bool IsShown(UIElement element, DependencyObject root)
+        {
+            for (DependencyObject at = element; at != null; at = VisualTreeHelper.GetParent(at))
+            {
+                if (at is UIElement ui && ui.Visibility != Visibility.Visible)
+                {
+                    return false;
+                }
+
+                if (ReferenceEquals(at, root))
+                {
+                    break;
+                }
+            }
+
+            return true;
         }
 
         [Fact]
@@ -62,6 +81,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Button ok = buttons.Single(b => Equals(b.Content, "OK"));
                 Button preview = buttons.Single(b => Equals(b.Content, "Preview…"));
                 Button apply = buttons.Single(b => Equals(b.Content, "Apply to Layout"));
+                Button plotStampSettings = buttons.Single(b => Equals(b.ToolTip, "Plot Stamp Settings"));
                 CheckBox saveChanges = checks.Single(c => Equals(c.Content, "Save changes to layout"));
                 CheckBox plotStamp = checks.Single(c => Equals(c.Content, "Plot stamp on"));
                 CheckBox plotBackground = checks.Single(c => Equals(c.Content, "Plot in background"));
@@ -71,13 +91,15 @@ namespace OpenCAD2D.Wpf.UnitTest
                 HeaderedContentControl copies = groups.Single(g => Equals(g.Header, "Number of copies"));
 
                 Assert.True(ok.IsEnabled);
-                Assert.Equal(Visibility.Visible, preview.Visibility);
-                Assert.Equal(Visibility.Collapsed, apply.Visibility);
-                Assert.Equal(Visibility.Collapsed, saveChanges.Visibility);
-                Assert.Equal(Visibility.Collapsed, plotStamp.Visibility);
-                Assert.Equal(Visibility.Collapsed, plotBackground.Visibility);
-                Assert.Equal(Visibility.Collapsed, plotToFile.Visibility);
-                Assert.Equal(Visibility.Collapsed, copies.Visibility);
+                Assert.True(IsShown(preview, pageSetupWindow.Body));
+                Assert.False(IsShown(apply, pageSetupWindow.Body));
+                Assert.False(IsShown(saveChanges, pageSetupWindow.Body));
+                Assert.False(IsShown(plotStamp, pageSetupWindow.Body));
+                Assert.False(IsShown(plotStampSettings, pageSetupWindow.Body));
+                Assert.Equal(Visibility.Visible, plotStamp.Visibility);
+                Assert.False(IsShown(plotBackground, pageSetupWindow.Body));
+                Assert.False(IsShown(plotToFile, pageSetupWindow.Body));
+                Assert.False(IsShown(copies, pageSetupWindow.Body));
 
                 // Plot mode still shows every plot-job control.
                 var plotWindow = new PlotWindow(new PlotDialogViewModel(document, job, isPageSetup: false));
@@ -93,32 +115,85 @@ namespace OpenCAD2D.Wpf.UnitTest
                     .ToList();
 
                 Assert.False(plotButtons.Single(b => Equals(b.Content, "OK")).IsEnabled);
-                Assert.Equal(
-                    Visibility.Visible,
-                    plotButtons.Single(b => Equals(b.Content, "Apply to Layout")).Visibility
+                Assert.True(IsShown(plotButtons.Single(b => Equals(b.Content, "Apply to Layout")), plotWindow.Body));
+                Assert.True(
+                    IsShown(plotChecks.Single(c => Equals(c.Content, "Save changes to layout")), plotWindow.Body)
                 );
-                Assert.Equal(
-                    Visibility.Visible,
-                    plotChecks.Single(c => Equals(c.Content, "Save changes to layout")).Visibility
+                Assert.True(IsShown(plotChecks.Single(c => Equals(c.Content, "Plot stamp on")), plotWindow.Body));
+                Assert.True(
+                    IsShown(plotButtons.Single(b => Equals(b.ToolTip, "Plot Stamp Settings")), plotWindow.Body)
                 );
-                Assert.Equal(Visibility.Visible, plotChecks.Single(c => Equals(c.Content, "Plot stamp on")).Visibility);
-                Assert.Equal(
-                    Visibility.Visible,
-                    plotChecks.Single(c => Equals(c.Content, "Plot in background")).Visibility
+                Assert.True(IsShown(plotChecks.Single(c => Equals(c.Content, "Plot in background")), plotWindow.Body));
+                Assert.True(
+                    IsShown(
+                        plotChecks.Single(c =>
+                            c.Content is string t && t.StartsWith("Plot to file", StringComparison.Ordinal)
+                        ),
+                        plotWindow.Body
+                    )
                 );
-                Assert.Equal(
-                    Visibility.Visible,
-                    plotChecks
-                        .Single(c => c.Content is string t && t.StartsWith("Plot to file", StringComparison.Ordinal))
-                        .Visibility
-                );
-                Assert.Equal(
-                    Visibility.Visible,
-                    plotGroups.Single(g => Equals(g.Header, "Number of copies")).Visibility
-                );
+                Assert.True(IsShown(plotGroups.Single(g => Equals(g.Header, "Number of copies")), plotWindow.Body));
 
                 pageSetupWindow.Close();
                 plotWindow.Close();
+            });
+        }
+
+        [Fact]
+        public void PlotWindow_TabsPaperSizeBeforeNumberOfCopies_AndCollapsesCopiesColumnInPageSetup()
+        {
+            TextWindowTextBoxTests.OnSta(() =>
+            {
+                CadDocument document = PlotPdfTests.Plan();
+                var job = new CadPlotJob(
+                    document.ModelSpace,
+                    CadPlotSettings.Read(document, document.ModelSpace),
+                    DisplayBox.Empty,
+                    null
+                );
+
+                var plotWindow = new PlotWindow(new PlotDialogViewModel(document, job, isPageSetup: false));
+                plotWindow.Body.Measure(new Size(1040, 760));
+                plotWindow.Body.Arrange(new Rect(0, 0, 1040, 760));
+                plotWindow.Body.UpdateLayout();
+
+                List<DependencyObject> plotTree = RibbonWave4Harness.Descendants(plotWindow.Body).ToList();
+                HeaderedContentControl plotPaper = plotTree
+                    .OfType<HeaderedContentControl>()
+                    .Single(g => Equals(g.Header, "Paper size"));
+                HeaderedContentControl plotCopies = plotTree
+                    .OfType<HeaderedContentControl>()
+                    .Single(g => Equals(g.Header, "Number of copies"));
+
+                Assert.True(
+                    plotTree.IndexOf(plotPaper) < plotTree.IndexOf(plotCopies),
+                    "Paper size must precede Number of copies in Tab order."
+                );
+                Assert.Equal(150.0, plotCopies.ActualWidth);
+                double plotPaperWidth = plotPaper.ActualWidth;
+                plotWindow.Close();
+
+                var pageSetupWindow = new PlotWindow(new PlotDialogViewModel(document, job, isPageSetup: true));
+                pageSetupWindow.Body.Measure(new Size(1040, 760));
+                pageSetupWindow.Body.Arrange(new Rect(0, 0, 1040, 760));
+                pageSetupWindow.Body.UpdateLayout();
+
+                List<HeaderedContentControl> pageSetupGroups = RibbonWave4Harness
+                    .Descendants(pageSetupWindow.Body)
+                    .OfType<HeaderedContentControl>()
+                    .ToList();
+                HeaderedContentControl pageSetupPaper = pageSetupGroups.Single(g => Equals(g.Header, "Paper size"));
+                HeaderedContentControl pageSetupCopies = pageSetupGroups.Single(g =>
+                    Equals(g.Header, "Number of copies")
+                );
+
+                Assert.False(IsShown(pageSetupCopies, pageSetupWindow.Body));
+                Assert.Equal(0.0, pageSetupCopies.ActualWidth);
+                Assert.True(
+                    pageSetupPaper.ActualWidth > plotPaperWidth + 150.0,
+                    "Paper size should expand across the collapsed Number of copies column."
+                );
+                pageSetupWindow.Close();
             });
         }
 
@@ -153,6 +228,34 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.NotNull(edited);
             Assert.Contains(edited.Areas, a => a.Area == CadPlotArea.Window);
             Assert.Equal(CadPlotArea.Window, edited.Area.Area);
+        }
+
+        [Fact]
+        public void PageSetupOpenedFromManager_WithStoredWindowAreaAndNoSavedWindow_FallsBackToExtents()
+        {
+            CadDocument document = PlotPdfTests.Plan();
+            CadPlotSettings emptyWindow = CadPlotSettings.Read(document, document.ModelSpace);
+            emptyWindow.Area = CadPlotArea.Window;
+            emptyWindow.Window = new DisplayBox(0, 0, 0, 0);
+            Assert.True(emptyWindow.SaveAsPageSetup(document, "EmptyWindow", true).Succeeded);
+
+            var manager = new PageSetupManagerViewModel(document, document.ModelSpace);
+            manager.Selected = manager.Items.Single(i => i.Name == "EmptyWindow");
+            PlotDialogViewModel edited = null;
+            manager.ShowPageSetup = dialog =>
+            {
+                edited = dialog;
+                return true;
+            };
+
+            Assert.True(manager.Modify().Succeeded);
+            Assert.NotNull(edited);
+            Assert.DoesNotContain(edited.Areas, a => a.Area == CadPlotArea.Window);
+            Assert.Equal(CadPlotArea.Extents, edited.Area.Area);
+
+            CadPlotSettings saved = CadPlotSettings.ReadPageSetup(document, document.ModelSpace, "EmptyWindow");
+            Assert.NotNull(saved);
+            Assert.Equal(CadPlotArea.Extents, saved.Area);
         }
 
         [Fact]
@@ -243,6 +346,25 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.NotNull(offered);
                 Assert.Contains("studio.ctb", offered);
             }
+        }
+
+        [Fact]
+        public void PageSetupOverride_ReplacesStandardSheetOfSameLabel_AndKeepsCustomMarginsOnOk()
+        {
+            var customIsoA3 = new CadPaper("ISO A3", 420.0, 297.0, 6.35, 6.35, 6.35, 6.35);
+            var settings = new CadPlotSettings { Paper = customIsoA3 };
+            var overrideDialog = new PageSetupOverrideViewModel(settings);
+
+            Assert.Equal(customIsoA3.Label, overrideDialog.Paper);
+            Assert.Equal(1, overrideDialog.Papers.Count(label => label == customIsoA3.Label));
+            Assert.Equal(CadPaper.Standard.Count, overrideDialog.Papers.Count);
+
+            Assert.True(overrideDialog.TryAccept());
+            Assert.Same(customIsoA3, settings.Paper);
+            Assert.Equal(6.35, settings.Paper.MarginLeft);
+            Assert.Equal(6.35, settings.Paper.MarginBottom);
+            Assert.Equal(6.35, settings.Paper.MarginRight);
+            Assert.Equal(6.35, settings.Paper.MarginTop);
         }
 
         [Fact]

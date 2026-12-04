@@ -250,7 +250,7 @@ namespace OpenCAD2D.Wpf
     /// </summary>
     public sealed class PageSetupOverrideViewModel : ObservableObject
     {
-        /// <summary>The plot style table names, as AutoCAD lists them: none, monochrome.ctb and grayscale.ctb.</summary>
+        /// <summary>The built-in colour-dependent plot style table names: None, monochrome.ctb and grayscale.ctb; an instance lists the drawing's plot style folder through <see cref="StyleTables"/>.</summary>
         public static IReadOnlyList<string> StyleTableNames { get; } =
             new[] { "None", "monochrome.ctb", "grayscale.ctb" };
 
@@ -287,7 +287,18 @@ namespace OpenCAD2D.Wpf
                 if (settings.Paper != null && !settings.Paper.IsPixels)
                 {
                     paper = settings.Paper;
-                    _papers.Add(paper);
+                    int sameLabel = _papers.FindIndex(p =>
+                        string.Equals(p.Label, paper.Label, StringComparison.OrdinalIgnoreCase)
+                    );
+
+                    if (sameLabel >= 0)
+                    {
+                        _papers[sameLabel] = paper;
+                    }
+                    else
+                    {
+                        _papers.Add(paper);
+                    }
                 }
                 else
                 {

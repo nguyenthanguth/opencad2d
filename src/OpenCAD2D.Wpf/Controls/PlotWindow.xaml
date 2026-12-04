@@ -497,9 +497,22 @@
                     </HeaderedContentControl>
 
                     <!-- Paper size beside Number of copies (copies hidden in Page Setup mode). -->
-                    <DockPanel Margin="0,0,0,10">
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <HeaderedContentControl Style="{StaticResource Fieldset}" Header="Paper size">
+                            <ComboBox
+                                Style="{StaticResource GhComboBox}"
+                                ItemsSource="{Binding Papers}"
+                                SelectedItem="{Binding Paper, Mode=TwoWay}"
+                                DisplayMemberPath="Label"
+                                AutomationProperties.Name="Paper size"
+                            />
+                        </HeaderedContentControl>
                         <HeaderedContentControl
-                            DockPanel.Dock="Right"
+                            Grid.Column="1"
                             Width="150"
                             Margin="10,0,0,0"
                             Style="{StaticResource Fieldset}"
@@ -517,16 +530,7 @@
                                 AutomationProperties.Name="Number of copies, 1 for a file"
                             />
                         </HeaderedContentControl>
-                        <HeaderedContentControl Style="{StaticResource Fieldset}" Header="Paper size">
-                            <ComboBox
-                                Style="{StaticResource GhComboBox}"
-                                ItemsSource="{Binding Papers}"
-                                SelectedItem="{Binding Paper, Mode=TwoWay}"
-                                DisplayMemberPath="Label"
-                                AutomationProperties.Name="Paper size"
-                            />
-                        </HeaderedContentControl>
-                    </DockPanel>
+                    </Grid>
 
                     <!-- Plot area beside Plot offset. -->
                     <Grid Margin="0,0,0,10">
@@ -894,7 +898,6 @@
                                     Style="{StaticResource StyleCheck}"
                                     Content="Plot stamp on"
                                     IsChecked="{Binding PlotStampOn, Mode=TwoWay}"
-                                    Visibility="{Binding IsPageSetup, Converter={StaticResource Hidden}}"
                                     VerticalAlignment="Center"
                                 />
                                 <Button

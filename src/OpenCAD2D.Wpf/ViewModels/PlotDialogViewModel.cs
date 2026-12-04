@@ -1569,7 +1569,7 @@ namespace OpenCAD2D.Wpf
         {
             if (_settings.Area == CadPlotArea.Window && !CanPickWindow && !HasSavedWindow)
             {
-                _settings.Area = CadPlotArea.Display;
+                _settings.Area = CadPlotArea.Extents;
             }
         }
 
