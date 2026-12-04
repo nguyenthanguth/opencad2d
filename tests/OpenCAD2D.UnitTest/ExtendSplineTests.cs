@@ -229,7 +229,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("Object does not intersect an edge.", s2.History);
             Near(new GeoPoint3(20, 0, 0), Entity<DxfSpline>(doc2, c1.Handle).EndPoint);
 
-            // AutoCAD 2021 case M: multi-span degree-1 CV spline (3+ CPs) refuses with the miss message and stays unchanged.
+            // AutoCAD 2021 case M: multi-span degree-1 CV spline (3+ CPs) refuses at its end with the miss message and stays unchanged.
             var deg1Multi = new DxfSpline(
                 1,
                 false,
@@ -241,12 +241,23 @@ namespace OpenCAD2D.UnitTest
                 1E-10,
                 1E-9
             );
+            var deg1MultiStart = (DxfSpline)deg1Multi.Clone();
             CadDocument doc3 = Drawing(deg1Multi, new DxfLine(new GeoPoint3(25, -50, 0), new GeoPoint3(25, 50, 0)));
             CadCommandSession s3 = Start(doc3, "EXTEND", P(18, 2), Enter);
             Assert.Contains("Object does not intersect an edge.", s3.History);
             DxfSpline deg1After = Entity<DxfSpline>(doc3, deg1Multi.Handle);
             Assert.Equal(3, deg1After.NumControlPoints);
             Near(new GeoPoint3(20, 0, 0), deg1After.EndPoint);
+
+            // AutoCAD 2021 case M2: the start of the same multi-span degree-1 spline extends to x=-5 (4 CPs, start (-5,-5)).
+            CadDocument doc3Start = Drawing(
+                deg1MultiStart,
+                new DxfLine(new GeoPoint3(-5, -50, 0), new GeoPoint3(-5, 50, 0))
+            );
+            Start(doc3Start, "EXTEND", P(0.5, 0.5), Enter);
+            DxfSpline deg1StartAfter = Entity<DxfSpline>(doc3Start, deg1MultiStart.Handle);
+            Assert.Equal(4, deg1StartAfter.NumControlPoints);
+            Near(new GeoPoint3(-5, -5, 0), deg1StartAfter.StartPoint);
 
             // A 2-CP degree-1 spline still extends to x=25 as AutoCAD 2021 does.
             var deg1Two = new DxfSpline(
