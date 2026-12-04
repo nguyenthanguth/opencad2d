@@ -761,5 +761,27 @@ namespace OpenCAD2D.UnitTest
             );
             Assert.Equal(0.0, MTextRotationDegrees(created), 4);
         }
+
+        [Fact]
+        public void VerticalLinearCreatedWithAngleZero_Leaves53ZeroAndDrawsDefault90DegreeMText()
+        {
+            // AutoCAD 2021 (H2_VLIN_CREATE_A0): creating a vertical DIMLINEAR with creation option Angle 0 in World
+            // (DIMTIH/DIMTOH off) leaves group 53 at 0 and draws the MTEXT in the default 90 deg direction, matching
+            // a later redraw (before Round 4, TextAngle returned 0 and WithTextAngle turned the initial MTEXT to 0).
+            CadDocument doc = Blank();
+            CadCommandSession session = Session(doc);
+
+            Run(session, "DIMLINEAR", P(0, 0), P(0, 100), "A", "0", P(20, 50));
+            DxfRotatedDimension created = Assert.Single(All<DxfRotatedDimension>(doc.ModelSpace));
+
+            Assert.Equal(0.0, created.TextRotation, 6);
+            Assert.Equal(0.0, created.HorizontalRotation, 6);
+            Assert.Equal(90.0, MTextRotationDegrees(created), 4);
+
+            doc.ApplyEdit("redraw", null, s =>
+                CadCommands.RedrawDimensions(s.Database, new List<DxfDimension> { created })
+            );
+            Assert.Equal(90.0, MTextRotationDegrees(created), 4);
+        }
     }
 }

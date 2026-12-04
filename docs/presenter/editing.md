@@ -434,16 +434,19 @@ horizontal direction (group 51, for example `150°` for `(-1, 2, R30)`, `180°` 
 uniform EXPLODE resets group 51 to `0°` on non-ordinate dimensions, and MIRROR, ROTATE and SCALE leave group 51 unchanged.
 Redrawn dimension pictures draw an explicit text rotation at `53 - 51` wrapped into `[0, 360°)` (for example `55°` for
 `(2, 1, R30)`, `235°` for `(-1, 2, R30)` and `45°` when `51 = 340°` and `53 = 25°`). Commands that set a text angle
-(`DIMTEDIT` Angle, `DIMEDIT` Rotate, `DIMORDINATE` Angle and creation Angle options) clear group 53 to `0` (the style's
-default) only when `0` is typed in the UCS, and otherwise store `53 = (world angle + 51)` wrapped into `[0, 360°)` so a
-dimension carrying group 51 draws at the world angle typed in the current UCS (for example, a `DIMORDINATE` in
-`UCS Z 20°` with text angle `25°` stores `51 = 340°`, `53 = 25°` and draws at `45°`, and with text angle `340°` stores
-`53 = 340°` and draws at `0°` world). `ROTATE` (including Copy), non-associative `ARRAYPOLAR` / `ARRAYPATH`, and
-associative path-array source rebuilds / `ARRAYEDIT` Base point turns redraw turned plan dimensions carrying an explicit
-text rotation, and `-BLOCK` / `WBLOCK` in a rotated UCS write the UCS turn into group 51, so every `*D` picture agrees
-with group 53, matching AutoCAD 2021. Creating an associative array (`ARRAYRECT`, `ARRAYPOLAR`, `ARRAYPATH`) or
-replacing its source objects with `ARRAYEDIT` REPlace also redraws every copied plan dimension (not only turned ones
-carrying group 53) so the source `*D` picture is drawn in place rather than left at the original world location.
+(`DIMTEDIT` Angle, `DIMEDIT` Rotate, `DIMORDINATE` Angle and creation Angle options) treat a typed UCS `0` as the style's
+default (so a creation `Angle` of `0` leaves group 53 at `0` and draws the default text direction — for example, a vertical
+`DIMLINEAR` with `A 0` draws at `90°`, not `0°`) and otherwise store `53 = (world angle + 51)` wrapped into `[0, 360°)` so
+a dimension carrying a non-zero group 51 draws at the world angle typed in the current UCS (for example, a `DIMORDINATE`
+in `UCS Z 20°` with text angle `25°` stores `51 = 340°`, `53 = 25°` and draws at `45°`, and with text angle `340°` stores
+`53 = 340°` and draws at `0°` world). A dimension with no horizontal direction (`51 = 0`) cannot hold a text angle that
+comes to world `0°`, since `53 = 0` is the default, so its text returns to the default. `ROTATE` (including Copy),
+non-associative `ARRAYPOLAR` / `ARRAYPATH`, and associative path-array source rebuilds / `ARRAYEDIT` Base point turns
+redraw turned plan dimensions carrying an explicit text rotation, and `-BLOCK` / `WBLOCK` in a rotated UCS write the UCS
+turn into group 51, so every `*D` picture agrees with group 53, matching AutoCAD 2021. Creating an associative array
+(`ARRAYRECT`, `ARRAYPOLAR`, `ARRAYPATH`) or replacing its source objects with `ARRAYEDIT` REPlace also redraws every
+copied plan dimension (not only turned ones carrying group 53) so the source `*D` picture is drawn in place rather than
+left at the original world location.
 AUDIT asks `Fix any errors
 detected? [Yes/No] <N>:` and reports as AutoCAD 2021's console does: `Auditing Header`, `Auditing Tables`, `Auditing Entities
 Pass 1`, `Pass 1 100     objects audited` (the count of objects rounded up to a hundred, from the presenter's own count),
