@@ -708,10 +708,26 @@ namespace OpenCAD2D.Wpf
             }
 
             menu.Add(CadMenuItemViewModel.Separator());
-            menu.Add(Item("eTransmit…", () => NotBuilt("eTransmit", "5b")));
+            menu.Add(Item("eTransmit…", () => TransmitModelDrawing(row)));
             menu.Add(CadMenuItemViewModel.Separator());
             menu.AddRange(expand);
             return menu;
+        }
+
+        /// <summary>Starts eTransmit for the sheets that use a Model Views drawing, or for the current sheet set where none do.</summary>
+        private void TransmitModelDrawing(SheetSetTabRow row)
+        {
+            if (_current == null)
+            {
+                return;
+            }
+
+            List<CadSheetComponent> matching = _current
+                .SheetSet.AllSheets()
+                .Where(s => SamePath(s.Layout?.File.Resolve(_current.Folder), row?.Path))
+                .Cast<CadSheetComponent>()
+                .ToList();
+            _main.TransmitSheetSet(_current, matching.Count > 0 ? matching : null);
         }
     }
 }

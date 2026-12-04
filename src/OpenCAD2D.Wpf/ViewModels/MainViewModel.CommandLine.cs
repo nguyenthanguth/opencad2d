@@ -571,13 +571,13 @@ namespace OpenCAD2D.Wpf
                 CadMenuItemViewModel.Separator(),
                 new CadMenuItemViewModel(
                     "Delay Time…",
-                    () => StartCommand("INPUTSEARCHDELAY"),
+                    () => StartCommandLineSetting("INPUTSEARCHDELAY"),
                     _current != null,
                     _current == null ? "Needs a drawing open: the delay is asked on the command line." : null
                 ),
                 new CadMenuItemViewModel(
                     "Input Search Options…",
-                    () => StartCommand("INPUTSEARCHOPTIONS"),
+                    () => StartCommandLineSetting("INPUTSEARCHOPTIONS"),
                     _current != null,
                     _current == null ? "Needs a drawing open: INPUTSEARCHOPTIONS is a command." : null
                 ),
@@ -672,6 +672,22 @@ namespace OpenCAD2D.Wpf
             CommandText = string.Empty;
             CloseSuggestions();
             StartCommand(name);
+        }
+
+        /// <summary>
+        /// Runs Delay Time… (INPUTSEARCHDELAY) or Input Search Options… (INPUTSEARCHOPTIONS) from the command line's menu:
+        /// transparently while another command waits at a non-text prompt, else through <see cref="StartButtonCommand"/>.
+        /// </summary>
+        private void StartCommandLineSetting(string name)
+        {
+            if (_current != null && _current.Session.CanRunTransparent && !RefusedWhileOpening(name))
+            {
+                NoteCommandUsed(name);
+                RunTransparently(name);
+                return;
+            }
+
+            StartButtonCommand(name);
         }
 
         /// <summary>The text of the clipboard, empty where there is none or it cannot be read.</summary>

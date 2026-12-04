@@ -193,7 +193,7 @@ namespace OpenCAD2D.Wpf
         /// Gets the items of the scale list the status bar opens. In a layout, as AutoCAD 2021's: Scale to fit, the scales of the
         /// drawing's list (the standard 1:1 to 100:1 where it has none), and Custom..., which runs SCALELISTEDIT to edit that
         /// list in Edit Drawing Scales; the viewport's own ticked, every item grey while its display is locked.
-        /// On the Model tab, the scales of the drawing's list, CANNOSCALE ticked.
+        /// On the Model tab, the scales of the drawing's list (CANNOSCALE ticked), then Custom... running SCALELISTEDIT.
         /// </summary>
         /// <returns>The items; empty where no scale is shown.</returns>
         public IReadOnlyList<CadMenuItemViewModel> ScaleMenu()
@@ -206,6 +206,8 @@ namespace OpenCAD2D.Wpf
             }
 
             string own = StatusScale;
+
+            bool open = IsModelSpace || !IsViewportLocked;
 
             if (IsModelSpace)
             {
@@ -222,34 +224,33 @@ namespace OpenCAD2D.Wpf
                         )
                     );
                 }
-
-                return items;
             }
-
-            bool open = !IsViewportLocked;
-            items.Add(new CadMenuItemViewModel("Scale to fit", ScaleToFit, open, null, false));
-            items.Add(CadMenuItemViewModel.Separator());
-            bool enlarging = false;
-            double now = ScaledViewport()?.CustomScale ?? 0.0;
-
-            foreach (KeyValuePair<string, double> scale in DrawingScales())
+            else
             {
-                if (!enlarging && scale.Value > 1.0)
-                {
-                    enlarging = true;
-                    items.Add(CadMenuItemViewModel.Separator());
-                }
+                items.Add(new CadMenuItemViewModel("Scale to fit", ScaleToFit, open, null, false));
+                items.Add(CadMenuItemViewModel.Separator());
+                bool enlarging = false;
+                double now = ScaledViewport()?.CustomScale ?? 0.0;
 
-                double chosen = scale.Value;
-                items.Add(
-                    new CadMenuItemViewModel(
-                        scale.Key,
-                        () => SetViewportScale(chosen),
-                        open,
-                        null,
-                        Math.Abs(chosen - now) <= 1E-9 * chosen
-                    )
-                );
+                foreach (KeyValuePair<string, double> scale in DrawingScales())
+                {
+                    if (!enlarging && scale.Value > 1.0)
+                    {
+                        enlarging = true;
+                        items.Add(CadMenuItemViewModel.Separator());
+                    }
+
+                    double chosen = scale.Value;
+                    items.Add(
+                        new CadMenuItemViewModel(
+                            scale.Key,
+                            () => SetViewportScale(chosen),
+                            open,
+                            null,
+                            Math.Abs(chosen - now) <= 1E-9 * chosen
+                        )
+                    );
+                }
             }
 
             items.Add(CadMenuItemViewModel.Separator());
