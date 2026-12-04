@@ -309,6 +309,10 @@ namespace OpenCAD2D.Plugins.Net8Runner
                 {
                     failure = exception;
                 }
+                finally
+                {
+                    System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
+                }
             });
             thread.SetApartmentState(ApartmentState.STA);
             thread.Start();
