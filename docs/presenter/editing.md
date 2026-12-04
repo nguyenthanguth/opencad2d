@@ -2690,7 +2690,9 @@ it places that is unloaded, `Xref "column": path` and `"column" is unloaded.`. A
 it is nested in, is unloaded as any other; Reload says `Xref "x": path`, `"x" is unreferenced.` and clears its unloaded state,
 and Bind refuses it as it refuses a nested one. A nested reference unloaded is no longer drawn. -IMAGE of a drawing with no image
 definition answers `No images in current drawing.` at the option and asks no names (Attach excepted), and a name no image has
-`No matching image names found.` (the list prints its table with 0 definitions and 0 instances). A drawing with a reference
+`No matching image names found.` (the list prints its table with 0 definitions and 0 instances). `-IMAGE` Unload and Reload write
+group 280 of each IMAGEDEF in one undo step, so U restores the previous loaded state without undoing the attach and an unloaded
+image stays unloaded after saving and reopening. A drawing with a reference
 bound is saved as a DXF or a DWG that
 AutoCAD 2021's AUDIT finds no error in (BINDTYPE 0 and 1, a reference nested in another bound with it, another left
 attached): no record of the reference is dependent any more. The window
@@ -2805,7 +2807,8 @@ drawing of millimetres for Inch. Each page chosen is an underlay of its own at t
 already. A drawing of R2007 or older says it cannot hold one. The External References palette lists each page as a row of Type PDF (Loaded, Unloaded, Not Found,
 Unresolved, Unreferenced), shows the page as its preview, and its Attach PDF… item runs PDFATTACH; Unload, Reload, Detach and Change Path run -PDFUNDERLAY
 (`?`, Detach, Path, Reload, Unload, each asking the names of the definitions with wildcards and commas, as -IMAGE does), which is the library's own form for the
-palette and not an AutoCAD command; an undo brings a detached underlay back.
+palette and not an AutoCAD command; Detach, Unload and Reload each record one undo step (U restores a detached, unloaded or
+reloaded underlay).
 
 An underlay is drawn at its place with the colours the PDF has: its fade (0 to 100) and contrast (0 to 100, 100 as it is) take the colours towards the background, Monochrome makes
 them grey, and "Adjust colors for background" (on for a new underlay) turns the lightness of every colour over on a dark background, black to white and white to
@@ -5213,7 +5216,7 @@ that cannot be taken, a row that cannot be set and an entity on a locked layer a
 locked, setting the radius gives `Refused: The circle 105 is on a locked layer.` With nothing selected the first five rows set
 the drawing's current settings, which new entities take, and so does Transparency. Annotation scale is a list of the drawing's
 scales and sets CANNOSCALE as the status bar does, one undo step. UCS icon On and UCS icon at origin are Yes or No and set the icon
-as UCSICON does, which is no step of undo, and read what the canvas draws, in a layout too. Plot style table, the View rows and
+as UCSICON does, one undo step through the same record (U restores the icon without undoing earlier edits), and read what the canvas draws, in a layout too. Plot style table, the View rows and
 Visual style are read only.
 
 **Picking a point on the drawing.** The coordinate rows of a point show a pick-point button at their right while the row is

@@ -529,6 +529,53 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void WithNothingSelected_ChangingUcsIconRows_UndoesAndRedoesWithoutUndoingEarlierEdits()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Run(session, "LINE", "0,0", "10,0", Enter);
+            Assert.Single(All<DxfLine>(document.ModelSpace));
+
+            CadEditResult off = CadPropertyEditor.Set(document, null, "UCS icon On", "No");
+            Assert.True(off.Succeeded);
+            Assert.NotEmpty(off.Records);
+            Assert.False(document.Ucs.IconOn);
+
+            // One U restores UCS icon On and leaves the line drawn before it in place.
+            Run(session, "U");
+            Assert.True(document.Ucs.IconOn);
+            Assert.Single(All<DxfLine>(document.ModelSpace));
+
+            Run(session, "REDO");
+            Assert.False(document.Ucs.IconOn);
+
+            // UCS icon at origin also records an undo step and interoperates with UCSICON.
+            CadEditResult noOrigin = CadPropertyEditor.Set(document, null, "UCS icon at origin", "No");
+            Assert.True(noOrigin.Succeeded);
+            Assert.False(document.Ucs.IconAtOrigin);
+            Run(session, "(getvar \"UCSICON\")");
+            Assert.Equal("0", session.History.Last());
+
+            Run(session, "U");
+            Assert.True(document.Ucs.IconAtOrigin);
+            Assert.False(document.Ucs.IconOn);
+            Run(session, "(getvar \"UCSICON\")");
+            Assert.Equal("2", session.History.Last());
+
+            Run(session, "U");
+            Assert.True(document.Ucs.IconOn);
+            Assert.True(document.Ucs.IconAtOrigin);
+            Assert.Single(All<DxfLine>(document.ModelSpace));
+
+            // Setting the same value records no undo step.
+            CadEditResult same = CadPropertyEditor.Set(document, null, "UCS icon On", "Yes");
+            Assert.True(same.Succeeded);
+            Assert.Empty(same.Records);
+            Run(session, "U");
+            Assert.Empty(All<DxfLine>(document.ModelSpace));
+        }
+
+        [Fact]
         public void WithNothingSelected_ThePlotStyleTableIsReadOnly_SinceNoValueIsTakenHere()
         {
             CadDocument document = Blank();

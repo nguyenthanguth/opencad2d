@@ -1171,25 +1171,20 @@ namespace OpenCAD2D
                     });
                     break;
                 case "Unload":
-                    foreach (KeyValuePair<string, DxfPdfDefinition> pdf in found)
-                    {
-                        c.Document.Xrefs.SetPdfLoaded(pdf.Key, false);
-                    }
-
-                    Redisplay(c, found.Count);
+                    SetPdfsLoaded(c, found, false);
                     break;
                 case "Reload":
+                    CadPdfCache.Clear();
+
                     foreach (KeyValuePair<string, DxfPdfDefinition> pdf in found)
                     {
                         c.Write("  Reloading...");
-                        c.Document.Xrefs.SetPdfLoaded(pdf.Key, true);
                         string at = c.Document.Xrefs.Locate(pdf.Value.SourceFileName);
-                        CadPdfCache.Clear();
                         c.Write("Reload PDF underlay " + pdf.Key + ": " + (at ?? pdf.Value.SourceFileName));
                         c.Write(at == null ? pdf.Key + ": PDF file not found." : pdf.Key + " loaded and relinked.");
                     }
 
-                    Redisplay(c, found.Count);
+                    SetPdfsLoaded(c, found, true);
                     break;
                 case "Path":
                     foreach (KeyValuePair<string, DxfPdfDefinition> pdf in found)
@@ -1225,6 +1220,56 @@ namespace OpenCAD2D
 
                     break;
             }
+        }
+
+        /// <summary>
+        /// Unloads or loads the PDF underlay definitions named in one undo step through <see cref="CadCommandContext.Apply"/>,
+        /// carrying a replay record per definition so U and REDO put each back to its prior state.
+        /// </summary>
+        private static void SetPdfsLoaded(
+            CadCommandContext c,
+            List<KeyValuePair<string, DxfPdfDefinition>> found,
+            bool loaded
+        )
+        {
+            var states = new List<KeyValuePair<string, bool>>(found.Count);
+            var records = new List<CadEditRecord>(found.Count + 1)
+            {
+                new CadEditRecord(
+                    CadEditRecordKind.TableChanged,
+                    null,
+                    loaded ? "Reload PDF underlay" : "Unload PDF underlay",
+                    null,
+                    string.Join(",", found.Select(p => p.Key))
+                ),
+            };
+
+            foreach (KeyValuePair<string, DxfPdfDefinition> pdf in found)
+            {
+                string name = pdf.Key;
+                bool wasLoaded = c.Document.Xrefs.IsPdfLoaded(name);
+                states.Add(new KeyValuePair<string, bool>(name, wasLoaded));
+                records.Add(
+                    new CadEditRecord(
+                        CadEditRecordKind.SettingChanged,
+                        null,
+                        CadDocument.XrefUnloadProperty,
+                        wasLoaded ? "0" : "1",
+                        loaded ? "0" : "1"
+                    )
+                    {
+                        Replay = (document, forward) => document.Xrefs.SetPdfLoaded(name, forward ? loaded : wasLoaded),
+                    }
+                );
+            }
+
+            c.Apply(records, s =>
+            {
+                foreach (KeyValuePair<string, bool> state in states)
+                {
+                    s.Document.Xrefs.SetPdfLoaded(state.Key, loaded);
+                }
+            });
         }
 
         /// <summary>The definitions of PDF underlays of a drawing whose names match a list of names with wildcards, in ordinal order.</summary>

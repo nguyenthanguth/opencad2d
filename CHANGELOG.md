@@ -4,6 +4,10 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `-IMAGE` `Unload` and `Reload` and `-PDFUNDERLAY` `Unload` and `Reload` now record an undo step (`U` restores the previous loaded state instead of undoing the preceding attach and erasing the image or PDF underlay, and `REDO` reapplies it). `-IMAGE` `Unload` and `Reload` also write `IMAGEDEF` group `280` directly, matching AutoCAD 2021 so an unloaded raster image stays unloaded across saving and reopening (DXF and DWG).
+
+- **FIXED.** Changing `UCS icon On` or `UCS icon at origin` in the Properties panel (with nothing selected) now records an undo step through `CadUcsManager`'s `UCSICON` record, so `U` restores the previous icon state without undoing earlier edits and interoperates with `UCSICON` and `(setvar "UCSICON" ...)`.
+
 - **FIXED.** Restoring a named view in the same space (`-VIEW R`, View Manager, or picking a view in the View tab's Named Views box) now records a view undo step, matching AutoCAD 2021 so `U` restores the previous view (and the view's layer snapshot in the same step when present) and `REDO` reapplies it. The Named Views box now also lists no views (`Unsaved View` alone) in the Block Editor and returns to `Unsaved View` whenever a restore is refused or leaves the view unchanged.
 
 - **FIXED.** In the Block Editor, View › Model Viewports › Named and the twelve layouts of the Viewport Configuration list are now off, so they no longer tile model space behind the Block Editor.
