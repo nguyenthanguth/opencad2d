@@ -8140,7 +8140,7 @@ widths are those of the content: no panel has a floor of its own.
                                                 SelectedItem="{Binding CurrentTransparency, Mode=TwoWay}"
                                                 IsEnabled="{Binding HasDocument}"
                                                 AutomationProperties.Name="Transparency"
-                                                ToolTip="Transparency: the transparency of new objects in per cent (CETRANSPARENCY)"
+                                                ToolTip="Transparency: sets the selected objects' transparency, or CETRANSPARENCY for new objects when nothing is selected"
                                             />
                                         </StackPanel>
                                         <Button
