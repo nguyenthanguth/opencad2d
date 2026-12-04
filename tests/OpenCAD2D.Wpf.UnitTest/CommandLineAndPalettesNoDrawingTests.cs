@@ -2,6 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Threading;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using OpenCAD2D.SheetSets;
@@ -12,7 +15,7 @@ namespace OpenCAD2D.Wpf.UnitTest
     /// <summary>
     /// Package u78b: command line menu transparent Delay Time and Input Search Options (U78-03), Model status bar scale
     /// Custom... (U78-02), Sheet Set Manager Manage Page Setups and Plot Stamp Settings disabled without a drawing (U78-20),
-    /// Model Views eTransmit starting Create Transmittal without NotBuilt text (U78-21), and Tool Palettes Run with no drawing
+    /// Model Views eTransmit disabled with a tooltip and no NotBuilt text (U78-21), and Tool Palettes Run with no drawing
     /// open saying "Open a drawing first." (U78-22).
     /// </summary>
     public sealed class CommandLineAndPalettesNoDrawingTests : IDisposable
@@ -156,6 +159,74 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Equal(linePrompt, model.Prompt);
         }
 
+        [Fact]
+        public void CommandLineMenu_DelayTime_WhileAnotherDrawingOpens_WritesRefusalOnce()
+        {
+            Exception failure = null;
+            var thread = new Thread(() =>
+            {
+                try
+                {
+                    SynchronizationContext.SetSynchronizationContext(
+                        new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher)
+                    );
+                    string first = _folder.Write("first.dxf", CadTemplate.CreateMetric());
+                    string second = _folder.Write("second.dxf", TestFiles.Room(out _, out _));
+                    var model = new MainViewModel { SettingsPath = Path.Combine(_folder.FullPath, "settings-bg.json") };
+                    Assert.True(model.Open(first));
+                    model.Execute("LINE");
+                    model.Execute("0,0");
+                    Assert.True(model.Session.CanRunTransparent);
+
+                    Task<bool> opening = model.OpenAsync(second);
+                    Assert.True(model.IsOpening);
+                    int before = model.History.Count;
+
+                    CadMenuItemViewModel delay = model
+                        .CommandLineMenu()
+                        .Single(i => i.Header == "Input Settings")
+                        .Items.Single(i => i.Header == "Delay Time…");
+                    delay.Command.Execute(null);
+
+                    Assert.Single(model.History.Skip(before), l =>
+                        l.StartsWith("INPUTSEARCHDELAY not run: second.dxf is still opening.", StringComparison.Ordinal)
+                    );
+                    Assert.True(model.IsCommandRunning);
+
+                    model.CancelOpeningCommand.Execute(null);
+                    Dispatcher dispatcher = Dispatcher.CurrentDispatcher;
+                    var frame = new DispatcherFrame();
+                    opening.ContinueWith(_ => dispatcher.BeginInvoke(new Action(() => frame.Continue = false)));
+
+                    if (!opening.IsCompleted)
+                    {
+                        var timeout = new DispatcherTimer(
+                            TimeSpan.FromSeconds(15),
+                            DispatcherPriority.Normal,
+                            (s, e) => frame.Continue = false,
+                            dispatcher
+                        );
+                        Dispatcher.PushFrame(frame);
+                        timeout.Stop();
+                    }
+
+                    Assert.True(opening.IsCompleted);
+                }
+                catch (Exception ex)
+                {
+                    failure = ex;
+                }
+                finally
+                {
+                    Dispatcher.CurrentDispatcher.InvokeShutdown();
+                }
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            thread.Join();
+            Assert.Null(failure);
+        }
+
         // ---- U78-02 (Model half)
 
         [Fact]
@@ -207,7 +278,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         // ---- U78-21
 
         [Fact]
-        public void ModelViewsMenu_ETransmit_StartsCreateTransmittal_WithoutNotBuiltOrPackageText()
+        public void ModelViewsMenu_ETransmit_IsDisabledWithTooltip_AndWritesNoNotBuiltOrPackageText()
         {
             SheetSetManagerViewModel palette = OpenedSheetSet(out MainViewModel model);
             palette.Tab = "Model Views";
@@ -215,30 +286,23 @@ namespace OpenCAD2D.Wpf.UnitTest
             drawingRow.IsExpanded = true;
             SheetSetTabRow viewRow = palette.ModelRows.Single(r => r.Text == "Roof");
 
-            TransmittalViewModel shown = null;
-            model.ShowTransmittal = dialog =>
-            {
-                shown = dialog;
-                return false;
-            };
+            CadMenuItemViewModel onDrawing = palette
+                .ModelViewsMenuFor(drawingRow)
+                .Single(i => i.Header == "eTransmit…");
+            Assert.False(onDrawing.IsEnabled);
+            Assert.False(string.IsNullOrWhiteSpace(onDrawing.ToolTip));
+            Assert.Contains("Sheet List", onDrawing.ToolTip, StringComparison.Ordinal);
 
-            palette.ModelViewsMenuFor(drawingRow).Single(i => i.Header == "eTransmit…").Command.Execute(null);
+            CadMenuItemViewModel onView = palette.ModelViewsMenuFor(viewRow).Single(i => i.Header == "eTransmit…");
+            Assert.False(onView.IsEnabled);
+            Assert.False(string.IsNullOrWhiteSpace(onView.ToolTip));
 
-            Assert.NotNull(shown);
-            Assert.Equal("Example Tower", shown.SetName);
+            int before = model.History.Count;
+            onDrawing.Command.Execute(null);
+            onView.Command.Execute(null);
+            Assert.Equal(before, model.History.Count);
             Assert.DoesNotContain(model.History, l => l.IndexOf("package", StringComparison.OrdinalIgnoreCase) >= 0);
             Assert.DoesNotContain(model.History, l => l.IndexOf("not built", StringComparison.OrdinalIgnoreCase) >= 0);
-
-            shown = null;
-            palette.ModelViewsMenuFor(viewRow).Single(i => i.Header == "eTransmit…").Command.Execute(null);
-            Assert.NotNull(shown);
-            Assert.DoesNotContain(model.History, l => l.IndexOf("package", StringComparison.OrdinalIgnoreCase) >= 0);
-
-            // With no transmittal dialog host, still says no window — never "package" or "not built".
-            model.ShowTransmittal = null;
-            palette.ModelViewsMenuFor(drawingRow).Single(i => i.Header == "eTransmit…").Command.Execute(null);
-            Assert.Contains("Create Transmittal has no window to be shown in.", model.History);
-            Assert.DoesNotContain(model.History, l => l.IndexOf("package", StringComparison.OrdinalIgnoreCase) >= 0);
         }
 
         // ---- U78-22

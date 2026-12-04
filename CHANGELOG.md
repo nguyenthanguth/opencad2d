@@ -4,13 +4,13 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
-- **FIXED.** Choosing **Delay Time…** or **Input Search Options…** from the command line's Input Settings menu while a command waits at a non-text prompt now runs `INPUTSEARCHDELAY` or `INPUTSEARCHOPTIONS` transparently and resumes the running command instead of cancelling it, and `'INPUTSEARCHOPTIONS` / `'-INPUTSEARCHOPTIONS` typed at a prompt are now accepted transparently, matching AutoCAD 2021.
+- **FIXED.** Choosing **Delay Time…** or **Input Search Options…** from the command line's Input Settings menu while a command waits at a non-text prompt now runs `INPUTSEARCHDELAY` or `INPUTSEARCHOPTIONS` transparently and resumes the running command instead of cancelling it, and `'INPUTSEARCHOPTIONS` / `'-INPUTSEARCHOPTIONS` (including the aliases `'AUTOCOMPLETE` and `'AUTOCOMPLETEMODE`) typed at a prompt are now accepted transparently, matching AutoCAD 2021.
 
 - **FIXED.** The Model tab's status bar annotation scale menu now ends with a separator and **Custom...**, running `SCALELISTEDIT` to edit the drawing's scale list just as the layout viewport scale menu does.
 
 - **FIXED.** In the Sheet Set Manager's Sheet List set menu, **Manage Page Setups…** and **Plot Stamp Settings…** are now disabled when no drawing is open instead of failing silently.
 
-- **FIXED.** In the Sheet Set Manager's Model Views tab, **eTransmit…** on a drawing or model view now opens Create Transmittal instead of writing an unbuilt package message to the command line.
+- **FIXED.** In the Sheet Set Manager's Model Views tab, **eTransmit…** on a drawing or model view is now disabled with a tooltip explaining that eTransmit acts on sheets from the Sheet List tab, instead of writing an unbuilt package message to the command line.
 
 - **FIXED.** Running a tool from Tool Palettes when no drawing is open now reports `Open a drawing first.` in the palette instead of `<tool> did not start: see the command line.` against an empty command history.
 

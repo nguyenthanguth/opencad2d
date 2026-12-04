@@ -648,9 +648,10 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Makes the right-click menu of a row of the Model Views tab: on a view or a drawing Place on Sheet (greyed where the layout
-        /// current is not a sheet of the set), Open, Open Read-Only, See Model Space Views (a drawing), eTransmit…, the Preview/Details
-        /// Pane tick, Expand and Collapse; on a location Add New Location…, Remove Location, the pane tick, Expand and Collapse; on no row
-        /// Add New Location… and the pane tick. Changes are greyed in a locked set.
+        /// current is not a sheet of the set), Open, Open Read-Only, See Model Space Views (a drawing), eTransmit… (greyed: eTransmit
+        /// acts on sheets from the Sheet List tab), the Preview/Details Pane tick, Expand and Collapse; on a location Add New
+        /// Location…, Remove Location, the pane tick, Expand and Collapse; on no row Add New Location… and the pane tick. Changes are
+        /// greyed in a locked set.
         /// </summary>
         /// <param name="row">The row the menu is opened on; null for a click on no row.</param>
         /// <returns>The items; empty where no set is open.</returns>
@@ -708,26 +709,17 @@ namespace OpenCAD2D.Wpf
             }
 
             menu.Add(CadMenuItemViewModel.Separator());
-            menu.Add(Item("eTransmit…", () => TransmitModelDrawing(row)));
+            menu.Add(
+                new CadMenuItemViewModel(
+                    "eTransmit…",
+                    () => { },
+                    false,
+                    "eTransmit is available from the Sheet List tab for sheets of the set, not for a single model drawing."
+                )
+            );
             menu.Add(CadMenuItemViewModel.Separator());
             menu.AddRange(expand);
             return menu;
-        }
-
-        /// <summary>Starts eTransmit for the sheets that use a Model Views drawing, or for the current sheet set where none do.</summary>
-        private void TransmitModelDrawing(SheetSetTabRow row)
-        {
-            if (_current == null)
-            {
-                return;
-            }
-
-            List<CadSheetComponent> matching = _current
-                .SheetSet.AllSheets()
-                .Where(s => SamePath(s.Layout?.File.Resolve(_current.Folder), row?.Path))
-                .Cast<CadSheetComponent>()
-                .ToList();
-            _main.TransmitSheetSet(_current, matching.Count > 0 ? matching : null);
         }
     }
 }

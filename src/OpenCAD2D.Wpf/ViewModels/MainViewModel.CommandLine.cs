@@ -680,8 +680,13 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         private void StartCommandLineSetting(string name)
         {
-            if (_current != null && _current.Session.CanRunTransparent && !RefusedWhileOpening(name))
+            if (_current != null && _current.Session.CanRunTransparent)
             {
+                if (RefusedWhileOpening(name))
+                {
+                    return;
+                }
+
                 NoteCommandUsed(name);
                 RunTransparently(name);
                 return;
