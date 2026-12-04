@@ -343,7 +343,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("AB <>", Made(session).DimensionText);
 
             Run(session, "DAL", P(0, 0), P(100, 40));
-            Assert.Equal("Specify dimension line location or [Mtext/Text/Angle]:", session.PromptText);
+            Assert.Equal("Specify dimension line location or\n[Mtext/Text/Angle]:", session.PromptText);
             Run(session, "A", "15", P(40, 60));
             Assert.Equal(15.0, Made(session).TextRotation * 180 / Math.PI, 9);
         }
@@ -803,6 +803,37 @@ namespace OpenCAD2D.UnitTest
             var afterRV = (DxfRotatedDimension)All<DxfDimension>(session.Document.ModelSpace).Last();
             Assert.Equal(90.0, afterRV.Rotation * 180.0 / Math.PI, 6);
             Assert.Equal(50.0, afterRV.Measurement, 6);
+        }
+
+        [Fact]
+        public void DimAligned_BreaksBeforeKeywordsOnEveryLocationPrompt_AsAutoCad()
+        {
+            // AutoCAD 2021 (accoreconsole): DIMALIGNED always puts [Mtext/Text/Angle] on a second line,
+            // both after two origins (before and after M/T/A) and after <select object>.
+            CadCommandSession session = Metric(s => { });
+            Run(session, "DAL", P(0, 0), P(100, 40));
+            Assert.Equal("Specify dimension line location or\n[Mtext/Text/Angle]:", session.PromptText);
+
+            Run(session, "T", "CUSTOM <>");
+            Assert.Equal("Specify dimension line location or\n[Mtext/Text/Angle]:", session.PromptText);
+
+            Run(session, "M", "MTEXT <>");
+            Assert.Equal("Specify dimension line location or\n[Mtext/Text/Angle]:", session.PromptText);
+
+            Run(session, "A", "15");
+            Assert.Equal("Specify dimension line location or\n[Mtext/Text/Angle]:", session.PromptText);
+
+            Run(session, P(40, 60));
+            DxfDimension made = Made(session);
+            Assert.Equal("MTEXT <>", made.DimensionText);
+            Assert.Equal(15.0, made.TextRotation * 180.0 / Math.PI, 9);
+
+            // Select object branch also puts [Mtext/Text/Angle] on the second line.
+            Run(session, "L", P(0, 0), P(100, 40), Enter);
+            Run(session, "DAL", Enter, P(50, 20));
+            Assert.Equal("Specify dimension line location or\n[Mtext/Text/Angle]:", session.PromptText);
+            Run(session, P(40, 60));
+            Assert.False(session.IsRunning);
         }
 
         [Fact]

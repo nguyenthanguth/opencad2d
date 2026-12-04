@@ -492,15 +492,58 @@ namespace OpenCAD2D
 
         /// <summary>
         /// What a plot of <see cref="CadPlotArea.Display"/> takes of a space: the canvas's view where the space is the one
-        /// shown, else the view the window keeps of that space (<see cref="CadCommandSession.ViewOfSpace"/>), as AutoCAD plots
-        /// the last view of Model from a layout and of a layout from Model; empty, the space's extents, where there is no window.
+        /// shown, else the view the window keeps of that space (<see cref="CadCommandSession.ViewOfSpace"/>), else for a
+        /// layout its saved view from paper-space viewport 1 (centre, view height and aspect), as AutoCAD plots the last
+        /// view of Model from a layout and of a layout from Model or in All layouts; empty, the space's extents, where none
+        /// is kept.
         /// </summary>
         private static DisplayBox DisplayOf(CadCommandContext c, CadSpace space)
         {
             CadView view = ReferenceEquals(space, c.Document.CurrentSpace)
                 ? c.Session.View
                 : c.Session.ViewOfSpace?.Invoke(space);
-            return view?.VisibleBox ?? DisplayBox.Empty;
+
+            if (view != null)
+            {
+                return view.VisibleBox;
+            }
+
+            return SavedLayoutView(space, c.Session.View);
+        }
+
+        /// <summary>
+        /// The saved view of a layout's paper-space viewport 1: a box of its view height and aspect (<c>Width / Height</c>,
+        /// falling back to <paramref name="referenceView"/>'s aspect or 1:1) centred on <c>ViewTarget + ViewCenter</c>.
+        /// Empty for model space or a layout with no valid viewport 1.
+        /// </summary>
+        private static DisplayBox SavedLayoutView(CadSpace space, CadView referenceView)
+        {
+            if (space == null || space.IsModel || space.Layout == null)
+            {
+                return DisplayBox.Empty;
+            }
+
+            DxfViewport sheet = space.Layout.GetViewports().FirstOrDefault(v => v.Number == 1 && !v.IsErased);
+
+            if (sheet == null || !(sheet.ViewHeight > 0.0) || double.IsInfinity(sheet.ViewHeight))
+            {
+                return DisplayBox.Empty;
+            }
+
+            double aspect =
+                sheet.Width > 0.0
+                && sheet.Height > 0.0
+                && !double.IsInfinity(sheet.Width)
+                && !double.IsInfinity(sheet.Height)
+                    ? sheet.Width / sheet.Height
+                : referenceView != null && referenceView.Width > 0.0 && referenceView.Height > 0.0
+                    ? referenceView.Width / referenceView.Height
+                : 1.0;
+            double halfHeight = sheet.ViewHeight / 2.0;
+            double halfWidth = halfHeight * aspect;
+            double centerX = sheet.ViewTarget.X + sheet.ViewCenter.X;
+            double centerY = sheet.ViewTarget.Y + sheet.ViewCenter.Y;
+            return new DisplayBox(centerX - halfWidth, centerY - halfHeight, centerX + halfWidth, centerY + halfHeight);
         }
 
         /// <summary>The printer of Windows of a name, letters of either case the same; null for none, or where the name is empty.</summary>

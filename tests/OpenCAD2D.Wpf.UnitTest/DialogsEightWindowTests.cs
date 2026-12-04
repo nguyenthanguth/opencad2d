@@ -374,7 +374,6 @@ namespace OpenCAD2D.Wpf.UnitTest
                 model.Execute("-EXPORT");
                 model.Execute("P");
                 model.Execute("A");
-                model.Execute(string.Empty);
 
                 Assert.False(model.IsCommandRunning);
                 Assert.Contains("Plot written to " + pdf + ".", model.History);
