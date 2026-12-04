@@ -48699,6 +48699,18 @@
         <member name="M:GeometryHelper.Dwg.DwgDrawing.Find(System.UInt64)">
             <summary>The record of <paramref name="handle"/>; null where there is none.</summary>
         </member>
+        <member name="M:GeometryHelper.Dwg.DwgDrawing.RegisterRecord(GeometryHelper.Dwg.DwgRecord)">
+            <summary>Adds a record with a handle to <see cref="F:GeometryHelper.Dwg.DwgDrawing.All"/> and <see cref="F:GeometryHelper.Dwg.DwgDrawing.ByHandle"/>.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgDrawing.RegisterName(System.String,System.String,System.UInt64)">
+            <summary>Records the handle of a table record under its table and name (first wins, case-insensitive).</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgDrawing.DecrementWithoutHandle(System.String)">
+            <summary>Reduces the count of handleless records of <paramref name="type"/> when one is given a handle.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgDrawing.ReownOrphanEntities(System.UInt64,System.UInt64)">
+            <summary>Attaches handled ENTITIES records that carried no group 330 owner to model or paper space.</summary>
+        </member>
         <member name="M:GeometryHelper.Dwg.DwgDrawing.SatBodiesToSab(GeometryHelper.Dxf.AcisFormat)">
             <summary>
             Turns the SAT of each REGION, 3DSOLID and BODY that holds text (a DXF of R2000 to R2010: its lines after
@@ -48914,6 +48926,13 @@
         </member>
         <member name="M:GeometryHelper.Dwg.DwgFileWriter.IsLeftOut(GeometryHelper.Dwg.DwgRecord)">
             <summary>Whether the graph, network, parameter or network object <paramref name="record"/> has to be left out for what it needs and lacks.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgFileWriter.EnsureRequiredTables">
+            <summary>
+            Ensures the drawing carries the nine symbol tables, default records (including VPORT <c>*Active</c>), space
+            blocks and root dictionary AutoCAD 2021 expects of every DWG: a tables-less or VPORT-less DXF is given only
+            what it lacks, while a complete drawing is left untouched.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgFileWriter.File2007(System.Byte[],System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.UInt64,System.Int64}},System.Int32)">
             <summary>
@@ -67738,6 +67757,12 @@
             <summary>Gets an enumerator over the viewports, in the order of the file.</summary>
             <returns>The enumerator.</returns>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfViewportTable.EnsureActive">
+            <summary>
+            Returns the first <c>*Active</c> viewport record, creating the <c>VPORT</c> table (and <c>TABLES</c> section
+            when absent) and a default <c>*Active</c> record as AutoCAD 2021 writes it when the drawing has none.
+            </summary>
+        </member>
         <member name="T:GeometryHelper.Dxf.DxfViewportTableRecord">
             <summary>
             A tiled viewport of model space, as AutoCAD's <c>ViewportTableRecord</c>, read from its VPORT record: the UCS icon,
@@ -67753,6 +67778,15 @@
             every other group kept, so that the drawing saved keeps the value, as AutoCAD saves it; a setter given the value its
             getter gives changes nothing.
             </remarks>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfViewportTableRecord.DefaultActiveGroups">
+            <summary>
+            The default groups of a newly created <c>*Active</c> VPORT record (after handle, owner and subclass markers),
+            matching AutoCAD 2021 (UCSICON 3, plan view, snap/grid spacing 10, circle zoom 1000).
+            </summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfViewportTableRecord.DefaultActiveGroupsR2000">
+            <summary>The extra R2000+ groups of a default <c>*Active</c> VPORT record (render mode, UCS per viewport and world UCS).</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfViewportTableRecord.IconEnabled">
             <summary>
@@ -72679,6 +72713,12 @@
             Adds a record to a table, before its ENDTAB: its type, a handle of its own where the file uses handles, the table as
             its owner and the markers of a table record from R13 on, then the groups given; the table's count raised by one.
             Null where the file has no such table.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.AddActiveViewport">
+            <summary>
+            Adds a default <c>*Active</c> VPORT record, creating the <c>VPORT</c> table (and the <c>TABLES</c> section
+            before BLOCKS/ENTITIES/OBJECTS/EOF when the file has none) in the file's own style.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.TableItems(System.String)">
