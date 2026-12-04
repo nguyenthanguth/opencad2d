@@ -1049,7 +1049,10 @@ namespace OpenCAD2D.Wpf.UnitTest
                 new[] { "DWF", "DWFx", "PDF", "PNG", "JPG", "BMP", "Block or objects to a DXF", "Other Formats" },
                 export.Items.Select(i => i.Name)
             );
-            Assert.All(export.Items, i => Assert.True(i.IsEnabled));
+            Assert.Equal(
+                new[] { false, false, true, true, true, true, true, true },
+                export.Items.Select(i => i.IsEnabled)
+            );
             Assert.Equal(
                 new[] { "Other Formats" },
                 menu.Items.Single(i => i.Key == "import").Items.Select(i => i.Name)
@@ -1120,13 +1123,14 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Equal("Save As PDF", asked[1].Title);
             Assert.DoesNotContain("Command: EXPORTDWF", model.History);
 
-            // DWF runs EXPORTDWF, which says there is no writer.
+            // DWF is disabled (no DWF writer yet), so choosing it runs nothing and leaves the menu open.
             menu.Choose(export.Items[0]);
-            Assert.Contains("Command: EXPORTDWF", model.History);
+            Assert.DoesNotContain("Command: EXPORTDWF", model.History);
+            Assert.Equal(3, closed);
 
             // Other Formats runs EXPORT, its Export Data dialog through the function the workspace sets.
             menu.Choose(export.Items[7]);
-            Assert.Equal(5, closed);
+            Assert.Equal(4, closed);
             Assert.Contains("Command: EXPORT", model.History);
             Assert.Equal("Export Data", asked[2].Title);
 
@@ -1138,7 +1142,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.True(asked[3].Opens);
             menu.Choose(import);
             Assert.Equal(5, asked.Count);
-            Assert.Equal(7, closed);
+            Assert.Equal(6, closed);
         }
 
         [Fact]

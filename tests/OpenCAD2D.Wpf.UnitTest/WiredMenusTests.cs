@@ -227,7 +227,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             model.TitleSearchText = " circle ";
 
             Assert.True(model.IsTitleSearching);
-            Assert.Equal("circle", model.TitleSearchText);
+            Assert.Equal(" circle ", model.TitleSearchText);
             Assert.Contains(model.TitleSearchResults, r => r.Command == "CIRCLE");
 
             CommandSuggestionViewModel row = model.TitleSearchResults.First(r => !r.IsHeader);

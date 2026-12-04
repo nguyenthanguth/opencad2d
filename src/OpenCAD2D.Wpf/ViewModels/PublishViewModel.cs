@@ -176,6 +176,8 @@ namespace OpenCAD2D.Wpf
 
         private PublishSheetRow _selected;
         private string _copiesText;
+        private string _outputFolder;
+        private string _fileName;
         private string _message = string.Empty;
 
         /// <summary>Makes the dialog over a sheet list.</summary>
@@ -185,6 +187,8 @@ namespace OpenCAD2D.Wpf
         {
             List = list ?? throw new ArgumentNullException(nameof(list));
             _copiesText = list.Options.Copies.ToString(CultureInfo.InvariantCulture);
+            _outputFolder = list.Options.OutputFolder ?? string.Empty;
+            _fileName = list.Options.FileName ?? string.Empty;
             Rows = new ObservableCollection<PublishSheetRow>();
             Reload();
         }
@@ -309,22 +313,28 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets or sets the folder the PDFs are written to as typed; empty for the first drawing's folder.</summary>
         public string OutputFolder
         {
-            get => Options.OutputFolder;
+            get => _outputFolder;
             set
             {
-                Options.OutputFolder = value?.Trim() ?? string.Empty;
-                Raise(nameof(OutputFolder));
+                if (Set(ref _outputFolder, value ?? string.Empty))
+                {
+                    Options.OutputFolder = _outputFolder.Trim();
+                    Raise(nameof(FileNameHint));
+                }
             }
         }
 
         /// <summary>Gets or sets the name of the multi-sheet PDF as typed; empty for the first drawing's name.</summary>
         public string FileName
         {
-            get => Options.FileName;
+            get => _fileName;
             set
             {
-                Options.FileName = value?.Trim() ?? string.Empty;
-                Raise(nameof(FileName));
+                if (Set(ref _fileName, value ?? string.Empty))
+                {
+                    Options.FileName = _fileName.Trim();
+                    Raise(nameof(FileNameHint));
+                }
             }
         }
 
@@ -542,6 +552,8 @@ namespace OpenCAD2D.Wpf
             {
                 IReadOnlyList<string> notes = List.Load(file, append);
                 _copiesText = Options.Copies.ToString(CultureInfo.InvariantCulture);
+                _outputFolder = Options.OutputFolder ?? string.Empty;
+                _fileName = Options.FileName ?? string.Empty;
                 Reload();
 
                 foreach (

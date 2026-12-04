@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -204,7 +205,8 @@ namespace OpenCAD2D.Wpf
             string description,
             Action run,
             bool isEnabled = true,
-            IReadOnlyList<AppMenuItemViewModel> items = null
+            IReadOnlyList<AppMenuItemViewModel> items = null,
+            bool runFirst = true
         )
         {
             Key = key;
@@ -213,10 +215,8 @@ namespace OpenCAD2D.Wpf
             Description = description ?? string.Empty;
             IsEnabled = isEnabled && (run != null || (items != null && items.Any(i => i.IsEnabled)));
             Items = items ?? Array.Empty<AppMenuItemViewModel>();
-            Command = new DelegateCommand(
-                _ => (run ?? Items.FirstOrDefault(i => i.IsEnabled)?.Run)?.Invoke(),
-                _ => IsEnabled
-            );
+            Action action = run ?? (runFirst ? Items.FirstOrDefault(i => i.IsEnabled)?.Run : null);
+            Command = new DelegateCommand(_ => action?.Invoke(), _ => IsEnabled && action != null);
             Run = run;
         }
 
@@ -251,7 +251,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets whether it shows a list, drawn with ▸.</summary>
         public bool HasItems => Items.Count > 0;
 
-        /// <summary>Gets what choosing it does: its own action, or the first entry of its list that can be chosen.</summary>
+        /// <summary>Gets what choosing it does: its own action, or the first entry of its list that can be chosen, or nothing where the item only opens its list.</summary>
         public ICommand Command { get; }
 
         internal Action Run { get; }
@@ -267,13 +267,14 @@ namespace OpenCAD2D.Wpf
     /// </summary>
     /// <remarks>
     /// Import's Other Formats runs IMPORT, AutoCAD 2021's PDF and DGN having no command here. Export lists AutoCAD 2021's
-    /// entries that have a command here in its order, DWF (EXPORTDWF), DWFx (EXPORTDWFX) and PDF (EXPORTPDF), then PNG, JPG and
-    /// BMP (PNGOUT, JPGOUT, BMPOUT), Block or objects to a DXF (WBLOCK) and Other Formats (EXPORT); a click on Export itself
-    /// runs EXPORTPDF. Drawing Utilities lists Drawing Properties (DWGPROPS), Units (UNITS), Audit (AUDIT), Status (STATUS), Purge
-    /// (PURGE), Recover (RECOVER) and Open the Drawing Recovery Manager (DRAWINGRECOVERY); New and Open list Sheet Set
-    /// (NEWSHEETSET, OPENSHEETSET) after Drawing. Entries of AutoCAD's menu that have no command here (Import's PDF and DGN,
-    /// Export's 3D DWF, DGN and FBX, Publish, Recover with Xrefs, Manage Plotters; Drawing Standards stands under Save As in AutoCAD and is the Standards keyword of SAVEAS here) are left out, not listed
-    /// greyed.
+    /// entries that have a command here in its order: DWF (EXPORTDWF) and DWFx (EXPORTDWFX), greyed with the ribbon's reason as
+    /// there is no DWF writer yet, then PDF (EXPORTPDF), PNG, JPG and BMP (PNGOUT, JPGOUT, BMPOUT), Block or objects to a DXF
+    /// (WBLOCK) and Other Formats (EXPORT); a click on Export itself runs EXPORTPDF. Drawing Utilities lists Drawing Properties
+    /// (DWGPROPS), Units (UNITS), Audit (AUDIT), Status (STATUS), Purge (PURGE), Recover (RECOVER) and Open the Drawing Recovery
+    /// Manager (DRAWINGRECOVERY), and a click on Drawing Utilities itself only shows its list without running a default command;
+    /// New and Open list Sheet Set (NEWSHEETSET, OPENSHEETSET) after Drawing. Entries of AutoCAD's menu that have no command here
+    /// (Import's PDF and DGN, Export's 3D DWF, DGN and FBX, Publish, Recover with Xrefs, Manage Plotters; Drawing Standards
+    /// stands under Save As in AutoCAD and is the Standards keyword of SAVEAS here) are left out, not listed greyed.
     /// </remarks>
     public sealed class AppMenuViewModel : ObservableObject
     {
@@ -406,20 +407,8 @@ namespace OpenCAD2D.Wpf
                     open,
                     new[]
                     {
-                        Entry(
-                            "DWF",
-                            IconDwf,
-                            "No DWF writer in the presenter: says so and writes nothing (EXPORTDWF)",
-                            Start("EXPORTDWF"),
-                            open
-                        ),
-                        Entry(
-                            "DWFx",
-                            IconDwf,
-                            "No DWFx writer in the presenter: says so and writes nothing (EXPORTDWFX)",
-                            Start("EXPORTDWFX"),
-                            open
-                        ),
+                        Entry("DWF", IconDwf, "There is no DWF writer yet, use Export PDF (EXPORTDWF)", null, false),
+                        Entry("DWFx", IconDwf, "There is no DWFx writer yet, use Export PDF (EXPORTDWFX)", null, false),
                         Entry(
                             "PDF",
                             IconPdf,
@@ -566,7 +555,8 @@ namespace OpenCAD2D.Wpf
                             "List and open the copies autosave keeps (DRAWINGRECOVERY)",
                             Start("DRAWINGRECOVERY")
                         ),
-                    }
+                    },
+                    runFirst: false
                 ),
                 Rule(),
                 new AppMenuItemViewModel(
@@ -597,6 +587,11 @@ namespace OpenCAD2D.Wpf
             };
             OptionsCommand = new DelegateCommand(_ => Done(() => model.RequestSettings(null)));
             ExitCommand = new DelegateCommand(_ => Done(() => ExitRequested?.Invoke(this, EventArgs.Empty)));
+            PropertyChangedEventManager.AddHandler(
+                _model,
+                OnModelPropertyChanged,
+                nameof(MainViewModel.RecentDocuments)
+            );
         }
 
         /// <summary>Raised when an item has been chosen: the window closes the menu.</summary>
@@ -668,12 +663,11 @@ namespace OpenCAD2D.Wpf
             get => _searchText;
             set
             {
-                if (Set(ref _searchText, (value ?? string.Empty).Trim()))
+                if (Set(ref _searchText, value ?? string.Empty))
                 {
+                    string query = _searchText.Trim();
                     SearchResults =
-                        _searchText.Length == 0
-                            ? Array.Empty<CommandSuggestionViewModel>()
-                            : _model.SearchCommands(_searchText);
+                        query.Length == 0 ? Array.Empty<CommandSuggestionViewModel>() : _model.SearchCommands(query);
                     Raise(nameof(IsSearching));
                     Raise(nameof(IsRecentShown));
                 }
@@ -681,7 +675,7 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Gets whether the search box holds text.</summary>
-        public bool IsSearching => _searchText.Length > 0;
+        public bool IsSearching => !string.IsNullOrWhiteSpace(_searchText);
 
         /// <summary>Gets the commands the search found, as the command line's AutoComplete orders them.</summary>
         public IReadOnlyList<CommandSuggestionViewModel> SearchResults
@@ -719,13 +713,22 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>Chooses an item: its action, or the first entry of its list; the menu closes.</summary>
+        /// <summary>Chooses an item: its action, or the first entry of its list, closing the menu; an item that only opens its list shows that list.</summary>
         /// <param name="item">The item.</param>
         public void Choose(AppMenuItemViewModel item)
         {
-            if (item != null && item.Command.CanExecute(null))
+            if (item == null)
+            {
+                return;
+            }
+
+            if (item.Command.CanExecute(null))
             {
                 Done(() => item.Command.Execute(null));
+            }
+            else if (item.IsEnabled && item.HasItems)
+            {
+                ShownItem = item;
             }
         }
 
@@ -769,8 +772,16 @@ namespace OpenCAD2D.Wpf
 
         private Action Start(string command) => () => _model.StartCommand(command);
 
+        private void OnModelPropertyChanged(object sender, PropertyChangedEventArgs e) =>
+            Raise(nameof(RecentDocuments));
+
         private void Done(Action action)
         {
+            PropertyChangedEventManager.RemoveHandler(
+                _model,
+                OnModelPropertyChanged,
+                nameof(MainViewModel.RecentDocuments)
+            );
             Chosen?.Invoke(this, EventArgs.Empty);
             action();
         }
