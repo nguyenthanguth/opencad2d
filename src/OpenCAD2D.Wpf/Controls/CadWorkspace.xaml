@@ -4137,7 +4137,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                 Tag="{StaticResource GhIconPropertiesPalette.Color}"
                                 Content="Properties"
                                 IsEnabled="{Binding Model.HasDocument}"
-                                IsChecked="{Binding Model.IsPropertiesPanelShown, Mode=TwoWay}"
+                                IsChecked="{Binding Model.IsPropertiesPanelVisible, Mode=TwoWay}"
                                 ToolTip="Properties (PROPERTIES, PROPERTIESCLOSE): lit while the Properties panel is shown"
                             />
                             <WrapPanel Style="{StaticResource SmallColumn}">
@@ -8140,7 +8140,7 @@ widths are those of the content: no panel has a floor of its own.
                                                 SelectedItem="{Binding CurrentTransparency, Mode=TwoWay}"
                                                 IsEnabled="{Binding HasDocument}"
                                                 AutomationProperties.Name="Transparency"
-                                                ToolTip="Transparency: the transparency of new objects in per cent (CETRANSPARENCY)"
+                                                ToolTip="Transparency: sets the selected objects' transparency, or CETRANSPARENCY for new objects when nothing is selected"
                                             />
                                         </StackPanel>
                                         <Button
@@ -8758,7 +8758,7 @@ widths are those of the content: no panel has a floor of its own.
                                         Height="20"
                                         Margin="8,0,0,0"
                                         Command="{Binding OpenCommand}"
-                                        ToolTip="Open a DXF (Ctrl+O)"
+                                        ToolTip="Open a drawing (Ctrl+O)"
                                     >
                                         <local:IconView
                                             Size="16"
@@ -9174,11 +9174,11 @@ widths are those of the content: no panel has a floor of its own.
                     </Thumb>
                 </Grid>
 
-                <!-- PROPERTIES of the selection; PROPERTIESCLOSE and View › Interface hide it, PROPERTIES shows it. -->
+                <!-- PROPERTIES of the selection; hidden with no drawing open, PROPERTIESCLOSE and View › Palettes hide it, PROPERTIES shows it. -->
                 <Grid
                     x:Name="PropertiesDock"
                     DockPanel.Dock="Right"
-                    Visibility="{Binding IsPropertiesPanelShown, Converter={StaticResource Shown}}"
+                    Visibility="{Binding IsPropertiesPanelVisible, Converter={StaticResource Shown}}"
                 >
                     <Border
                         x:Name="PropertiesPanel"
@@ -9201,14 +9201,6 @@ widths are those of the content: no panel has a floor of its own.
                             >
                                 <TextBlock Style="{StaticResource PanelTitle}" Text="PROPERTIES" />
                             </Border>
-                            <TextBlock
-                                DockPanel.Dock="Top"
-                                Margin="12,24"
-                                Foreground="{StaticResource GhTextMuted}"
-                                TextAlignment="Center"
-                                Visibility="{Binding HasDocument, Converter={StaticResource Hidden}}"
-                                Text="No selection.&#x0a;Open a file to see its properties."
-                            />
                             <!-- The selection box: a list of All and one row for each kind of object selected with its count; a kind
                          chosen shows and edits its objects alone. Beside it, Toggle value of PICKADD, Select Objects and Quick Select. -->
                             <DockPanel
@@ -10017,7 +10009,7 @@ widths are those of the content: no panel has a floor of its own.
                                 <StackPanel Orientation="Horizontal">
                                     <Button
                                         Style="{StaticResource PrimaryButton}"
-                                        Content="Open DXF…  ·  Ctrl+O"
+                                        Content="Open…  ·  Ctrl+O"
                                         Command="{Binding OpenCommand}"
                                     />
                                     <Button
@@ -10696,6 +10688,7 @@ widths are those of the content: no panel has a floor of its own.
                         FontWeight="Normal"
                         Margin="0,0,12,0"
                         VerticalAlignment="Center"
+                        Visibility="{Binding HasDocument, Converter={StaticResource Shown}}"
                     />
                     <!-- MODEL/PAPER: on the Model tab a label; in a layout a button, as AutoCAD's, raised on the paper (a click runs
                          MSPACE) and pressed through a viewport (a click runs PSPACE). -->

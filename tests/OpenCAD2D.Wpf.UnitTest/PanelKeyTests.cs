@@ -61,19 +61,25 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void TheTwoKeys_WorkWithNoDrawingOpen_EachLeavingTheOtherPanelAlone()
+        public void WithNoDrawingOpen_CtrlTwoTogglesDrawings_WhileCtrlOneLeavesPropertiesAsItWas()
         {
             var model = new MainViewModel();
+            int requested = 0;
+            model.PropertiesRequested += (s, e) => requested++;
             Assert.True(model.IsPropertiesPanelShown);
             Assert.True(model.IsFileListShown);
 
             Assert.True(model.RunKey("Ctrl+1"));
-            Assert.False(model.IsPropertiesPanelShown);
+            Assert.True(model.IsPropertiesPanelShown);
+            Assert.Equal(0, requested);
             Assert.True(model.IsFileListShown);
 
             Assert.True(model.RunKey("Ctrl+2"));
             Assert.False(model.IsFileListShown);
-            Assert.False(model.IsPropertiesPanelShown);
+            Assert.True(model.IsPropertiesPanelShown);
+
+            Assert.True(model.RunKey("Ctrl+2"));
+            Assert.True(model.IsFileListShown);
         }
 
         [Fact]

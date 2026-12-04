@@ -503,17 +503,43 @@ namespace OpenCAD2D
     }
 
     /// <summary>
-    /// What the entities selected share of Layer, Color, Linetype and Lineweight, each as the Properties palette writes it, or
-    /// <see cref="CadPropertyRow.VariesText"/> where they differ: what the ribbon's combos of Home show for a selection.
+    /// What the entities selected share of Layer, Color, Linetype, Lineweight, Transparency and the four annotation styles
+    /// (text, dimension, multileader and table), each as the Properties palette writes it, or
+    /// <see cref="CadPropertyRow.VariesText"/> where they differ: what the ribbon's combos of Home and Annotate show for a
+    /// selection. A style property is null when no entity of its kind is selected, and its handle list holds the selected
+    /// entities of that kind in handle order.
     /// </summary>
     internal sealed class CadSharedGeneral
     {
-        internal CadSharedGeneral(string layer, string color, string linetype, string lineweight)
+        internal CadSharedGeneral(
+            string layer,
+            string color,
+            string linetype,
+            string lineweight,
+            string transparency,
+            string textStyle,
+            IReadOnlyList<string> textStyleHandles,
+            string dimStyle,
+            IReadOnlyList<string> dimStyleHandles,
+            string mLeaderStyle,
+            IReadOnlyList<string> mLeaderStyleHandles,
+            string tableStyle,
+            IReadOnlyList<string> tableStyleHandles
+        )
         {
             Layer = layer;
             Color = color;
             Linetype = linetype;
             Lineweight = lineweight;
+            Transparency = transparency;
+            TextStyle = textStyle;
+            TextStyleHandles = textStyleHandles;
+            DimStyle = dimStyle;
+            DimStyleHandles = dimStyleHandles;
+            MLeaderStyle = mLeaderStyle;
+            MLeaderStyleHandles = mLeaderStyleHandles;
+            TableStyle = tableStyle;
+            TableStyleHandles = tableStyleHandles;
         }
 
         /// <summary>Gets the layer's name, or *Varies*.</summary>
@@ -527,6 +553,33 @@ namespace OpenCAD2D
 
         /// <summary>Gets the lineweight as ByLayer, ByBlock, Default or 0.25 mm, or *Varies*.</summary>
         internal string Lineweight { get; }
+
+        /// <summary>Gets the transparency as ByLayer, ByBlock or a per cent 0 to 90, or *Varies*.</summary>
+        internal string Transparency { get; }
+
+        /// <summary>Gets the text style shared by selected TEXT, MTEXT and ATTDEF objects, *Varies* where they differ, or null when none are selected.</summary>
+        internal string TextStyle { get; }
+
+        /// <summary>Gets the handles of the selected TEXT, MTEXT and ATTDEF objects, in handle order.</summary>
+        internal IReadOnlyList<string> TextStyleHandles { get; }
+
+        /// <summary>Gets the dimension style shared by selected dimensions, leaders and tolerances, *Varies* where they differ, or null when none are selected.</summary>
+        internal string DimStyle { get; }
+
+        /// <summary>Gets the handles of the selected dimensions, leaders and tolerances, in handle order.</summary>
+        internal IReadOnlyList<string> DimStyleHandles { get; }
+
+        /// <summary>Gets the multileader style shared by selected multileaders, *Varies* where they differ, or null when none are selected.</summary>
+        internal string MLeaderStyle { get; }
+
+        /// <summary>Gets the handles of the selected multileaders, in handle order.</summary>
+        internal IReadOnlyList<string> MLeaderStyleHandles { get; }
+
+        /// <summary>Gets the table style shared by selected tables, *Varies* where they differ, or null when none are selected.</summary>
+        internal string TableStyle { get; }
+
+        /// <summary>Gets the handles of the selected tables, in handle order.</summary>
+        internal IReadOnlyList<string> TableStyleHandles { get; }
     }
 
     /// <summary>Describes a selection for the Properties panel, as AutoCAD's Properties palette does.</summary>
@@ -907,9 +960,10 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// The layer, colour, linetype and lineweight the entities share, as the General group of the palette writes them: for
-        /// a column on COLUMNS in red and a wall on WALLS in red, the layer is <see cref="CadPropertyRow.VariesText"/> and the colour is Red.
-        /// Layers are compared without regard to case, as the layer table is.
+        /// The layer, colour, linetype, lineweight, transparency and annotation styles the entities share, as the palette
+        /// writes them: for a column on COLUMNS in red and a wall on WALLS in red, the layer is
+        /// <see cref="CadPropertyRow.VariesText"/> and the colour is Red. Layers and style names are compared without regard
+        /// to case, as their tables are.
         /// </summary>
         /// <param name="document">The document.</param>
         /// <param name="handles">The handles of the entities; a handle the document has no entity of is passed over.</param>
@@ -923,57 +977,191 @@ namespace OpenCAD2D
                 return null;
             }
 
+            DxfDatabase db = document.Database;
             DxfEntity first = entities[0];
             string layer = first.Layer ?? "0";
             string color = Read(() => ColorText(first.Color), "ByLayer");
             string linetype = Read(() => LinetypeText(first.Linetype), "ByLayer");
             string lineweight = Read(() => LineWeightText(first.LineWeight), "ByLayer");
+            string transparency = Read(() => TransparencyText(first.Transparency), "ByLayer");
 
-            for (int i = 1; i < entities.Count; i++)
+            string textStyle = null;
+            string dimStyle = null;
+            string mLeaderStyle = null;
+            string tableStyle = null;
+            var textHandles = new List<string>();
+            var dimHandles = new List<string>();
+            var mLeaderHandles = new List<string>();
+            var tableHandles = new List<string>();
+            IReadOnlyList<string> mLeaderNames = null;
+            IReadOnlyList<string> tableNames = null;
+
+            for (int i = 0; i < entities.Count; i++)
             {
                 DxfEntity entity = entities[i];
 
-                if (
-                    layer != CadPropertyRow.VariesText
-                    && !string.Equals(layer, entity.Layer ?? "0", StringComparison.OrdinalIgnoreCase)
-                )
+                if (i > 0)
                 {
-                    layer = CadPropertyRow.VariesText;
+                    if (
+                        layer != CadPropertyRow.VariesText
+                        && !string.Equals(layer, entity.Layer ?? "0", StringComparison.OrdinalIgnoreCase)
+                    )
+                    {
+                        layer = CadPropertyRow.VariesText;
+                    }
+
+                    if (color != CadPropertyRow.VariesText && color != Read(() => ColorText(entity.Color), "ByLayer"))
+                    {
+                        color = CadPropertyRow.VariesText;
+                    }
+
+                    if (
+                        linetype != CadPropertyRow.VariesText
+                        && linetype != Read(() => LinetypeText(entity.Linetype), "ByLayer")
+                    )
+                    {
+                        linetype = CadPropertyRow.VariesText;
+                    }
+
+                    if (
+                        lineweight != CadPropertyRow.VariesText
+                        && lineweight != Read(() => LineWeightText(entity.LineWeight), "ByLayer")
+                    )
+                    {
+                        lineweight = CadPropertyRow.VariesText;
+                    }
+
+                    if (
+                        transparency != CadPropertyRow.VariesText
+                        && transparency != Read(() => TransparencyText(entity.Transparency), "ByLayer")
+                    )
+                    {
+                        transparency = CadPropertyRow.VariesText;
+                    }
                 }
 
-                if (color != CadPropertyRow.VariesText && color != Read(() => ColorText(entity.Color), "ByLayer"))
+                switch (entity)
                 {
-                    color = CadPropertyRow.VariesText;
-                }
-
-                if (
-                    linetype != CadPropertyRow.VariesText
-                    && linetype != Read(() => LinetypeText(entity.Linetype), "ByLayer")
-                )
-                {
-                    linetype = CadPropertyRow.VariesText;
-                }
-
-                if (
-                    lineweight != CadPropertyRow.VariesText
-                    && lineweight != Read(() => LineWeightText(entity.LineWeight), "ByLayer")
-                )
-                {
-                    lineweight = CadPropertyRow.VariesText;
-                }
-
-                if (
-                    layer == CadPropertyRow.VariesText
-                    && color == CadPropertyRow.VariesText
-                    && linetype == CadPropertyRow.VariesText
-                    && lineweight == CadPropertyRow.VariesText
-                )
-                {
-                    break;
+                    case DxfDBText text:
+                        AccumulateStyle(
+                            ref textStyle,
+                            textHandles,
+                            entity.Handle,
+                            CanonicalTextStyle(db, Read(() => text.TextStyleName, null))
+                        );
+                        break;
+                    case DxfMText mtext:
+                        AccumulateStyle(
+                            ref textStyle,
+                            textHandles,
+                            entity.Handle,
+                            CanonicalTextStyle(db, Read(() => mtext.TextStyleName, null))
+                        );
+                        break;
+                    case DxfDimension dimension:
+                        AccumulateStyle(
+                            ref dimStyle,
+                            dimHandles,
+                            entity.Handle,
+                            CanonicalDimStyle(db, Read(() => dimension.DimensionStyleName, null))
+                        );
+                        break;
+                    case DxfLeader leader:
+                        AccumulateStyle(
+                            ref dimStyle,
+                            dimHandles,
+                            entity.Handle,
+                            CanonicalDimStyle(db, Read(() => leader.DimensionStyleName, null))
+                        );
+                        break;
+                    case DxfTolerance tolerance:
+                        AccumulateStyle(
+                            ref dimStyle,
+                            dimHandles,
+                            entity.Handle,
+                            CanonicalDimStyle(db, Read(() => tolerance.DimensionStyleName, null))
+                        );
+                        break;
+                    case DxfMLeader mleader:
+                        mLeaderNames = mLeaderNames ?? MLeaderStyles(db);
+                        AccumulateStyle(
+                            ref mLeaderStyle,
+                            mLeaderHandles,
+                            entity.Handle,
+                            CanonicalListed(mLeaderNames, Read(() => mleader.MLeaderStyle, null))
+                        );
+                        break;
+                    case DxfTable table:
+                        tableNames = tableNames ?? Read(() => CadTableStyleEditor.Styles(db), Array.Empty<string>());
+                        AccumulateStyle(
+                            ref tableStyle,
+                            tableHandles,
+                            entity.Handle,
+                            CanonicalListed(tableNames, Read(() => table.TableStyleName, null))
+                        );
+                        break;
                 }
             }
 
-            return new CadSharedGeneral(layer, color, linetype, lineweight);
+            return new CadSharedGeneral(
+                layer,
+                color,
+                linetype,
+                lineweight,
+                transparency,
+                textStyle,
+                textHandles,
+                dimStyle,
+                dimHandles,
+                mLeaderStyle,
+                mLeaderHandles,
+                tableStyle,
+                tableHandles
+            );
+        }
+
+        private static void AccumulateStyle(ref string shared, List<string> bucket, string handle, string name)
+        {
+            bucket.Add(handle);
+
+            if (shared == null)
+            {
+                shared = name;
+            }
+            else if (
+                shared != CadPropertyRow.VariesText
+                && !string.Equals(shared, name, StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                shared = CadPropertyRow.VariesText;
+            }
+        }
+
+        private static string CanonicalTextStyle(DxfDatabase db, string raw)
+        {
+            string name = string.IsNullOrEmpty(raw) ? "Standard" : raw;
+            return Read(() => db.TextStyleTable.Has(name) ? db.TextStyleTable[name].Name : name, name);
+        }
+
+        private static string CanonicalDimStyle(DxfDatabase db, string raw)
+        {
+            string name = string.IsNullOrEmpty(raw) ? "Standard" : raw;
+            return Read(() => db.DimStyleTable.Has(name) ? db.DimStyleTable[name].Name : name, name);
+        }
+
+        private static string CanonicalListed(IReadOnlyList<string> names, string raw)
+        {
+            string name = string.IsNullOrEmpty(raw) ? "Standard" : raw;
+
+            foreach (string listed in names)
+            {
+                if (string.Equals(listed, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    return listed;
+                }
+            }
+
+            return name;
         }
 
         /// <summary>The groups of one entity's kind, as AutoCAD's palette heads them.</summary>

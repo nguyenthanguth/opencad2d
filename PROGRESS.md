@@ -79,10 +79,12 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
   - Wave 3 MERGED fix3/int (r4a autosave of untitled drawings + recovery at start; l1 ARRAYEDIT Key point/Expression,
     DIMREASSOCIATE objects, TEXT, PURGE Regapps; F3INT green: unit 17522, wpf 4257, python 1783 x2). Reviewed MERGE,
     for the next integration: hatch0, l2, dim12 (GH fix3/dim12), arrassoc. Rounds 2 running: u12ad, u12b; spd09 in review.
+  - Wave 3 MERGED fix3/int4: prm1 (DCDISPLAY [Show/Hide]<Show>, VPLAYER on Model), u12c (Properties transparency and
+    the style boxes follow the selection), u78f (shell XAML, External References, Properties hidden on the start screen);
+    F3INT4 green: unit 17686, wpf 4365, mcp 692, python green. Next fix3/int5: img0, prm2, alias, expl, fill0; l4x round 2.
   - Wave 3 MERGED fix3/int3: tsf (WPF test hosts load no TSF: taskhostw leak gone, Wpf 15m13s -> ~12-14m), spd09
     (GH 6cd221c7 DWG save without the text copy), u12ad, u12b, u34ae, u34b, u34c, u34d, l3, l4 (DIMLINEAR/QDIM/MCP/Python
     span rule), u56a-d, u78a-e (UI review U1-U8 fixes); F3INT3B green: unit 17681, wpf 4349, mcp 692, python 1789 x2.
-    Next (fix3/int4 on int3): prm1 MERGE; u78f and u12c in round 2.
   - Wave 3 MERGED fix3/int2 (hatch0 empty-pattern hatches draw nothing as AutoCAD, l2 leftovers, dim12 group 12 +
     PicturePlacing (GH c0808f19), arrassoc ARRAYASSOCIATIVITY; bounds keep a row for a hatch that draws nothing;
     F3INT2B green: wpf 4266, mcp 691, python 1783 x2). Leftover: CadDrawingDiff.BoxBefore/BoxAfter and CadFlatten.BoxOf
@@ -125,9 +127,13 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
   - prm1 (DCDISPLAY [Show/Hide]<Show>, VPLAYER on Model [Newfrz/Vpvisdflt]) reviewed MERGE; leftovers: AutoCAD also
     takes Showall at DCDISPLAY's Show/Hide prompt (ours refuses); VPLAYER Vpvisdflt asks `<select objects>` where AutoCAD
     asks `<specify layers by object selection>`; VPLAYER on a layout lacks Color/Ltype/LWeight/TRansparency/reMoveoverrides.
-  - Image at INSUNITS 0 (u78d review 2): CadAttachRequest.ImageBaseSize gives a base width of 1 when INSUNITS is
-    Undefined; AutoCAD 2021 uses the definition's resolution unit (40x30 px at 96 dpi: base 0.416667 in), so Properties
-    Scale shows 0.4167 where AutoCAD shows 1 and -IMAGE attaches 1 unit wide; fix with the -IMAGE group 11/281 gap.
+  - Image at INSUNITS 0: fix3/img0 (MERGE) found AutoCAD gives base 1 x 0.75 Unitless there, as ours; the earlier 0.416667
+    ran at INSUNITS 1. img0 writes IMAGEDEF 11/21/281 as AutoCAD.
+  - GeometryHelper (expl review): DxfDimension.TurnAngles turns text rotation 53 (AutoCAD keeps it: 25 deg stays 25
+    for X -1, X -1 R30, Y -1; ours 155/185/335, unmirrored R30 55), and a non-uniform transform writes no 51 (AutoCAD:
+    150 for (-1,2,R30), 180 for (-2,1), 330 for (2,1,R30)); nested mirrored inserts exploded by GH unprobed.
+  - FILL ON/OFF (fill0 review): AutoCAD 2021 needs a REGEN before a SOLID hatch hides or shows again; ours redraws
+    at once (documented in editing.md). Kept as a deliberate difference unless the maintainer wants AutoCAD's.
   - u78a review: CadXrefManager copies GeometryHelper's private DxfRasterImageDef.Order and calls SetValues (add an
     IsLoaded setter in GeometryHelper); a PDF underlay's unloaded state is not saved (AutoCAD unmeasured headless).
   - Standalone ETRANSMIT (u78b review 2): AutoCAD 2021's Sheet Set Manager Model Views > eTransmit packages the chosen
@@ -136,9 +142,10 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     read TEXTSTYLE (ours leaves the current style alone); with nothing of that kind selected the box shows the current style.
   - Removing a settings alias that overrode a plugin or window alias (DS -> DSETTINGS moved to DIST) deletes it instead
     of restoring it in open drawings (u56d review finding 1, MainViewModel.Settings.cs ~1116-1180): record the replaced value.
-  - l4 review leftovers: DCLINEAR LinearKind uses another rule than DIMLINEAR (unmeasured); AutoCAD drops H/V/R from
-    DIMLINEAR prompt after H or V (ours keeps six); QDIM writes upright dims at 90 where AutoCAD writes 270; DIM linear
-    branch follows the l4 rule untested.
+  - l4x leftovers (fix3/l4x review): AutoCAD's DIMALIGNED puts `[Mtext/Text/Angle]` on a second line (ours one line,
+    pinned in DimensionPictureFollowUpTests.cs:346; measure first); AutoCAD's DIM asks `Specify dimension line location
+    or second line for angle [Mtext/Text/text aNgle/Undo]:` after two origins (ours shows DIMLINEAR's prompt); DIM's
+    linear direction unmeasured headless (accoreconsole's DIM made nothing).
   - ARRAYEDIT count prompts do not re-ask past 100 000 items (ARRAYRECT/POLAR/PATH do since fix3/arrassoc): accepted, then
     "too large" at the end (CadCommands.ArrayEdit.cs:271..463); probe AutoCAD's ARRAYEDIT first. ARRAYPATH Measure caps a
     typed count by rows x levels silently (unprobed).

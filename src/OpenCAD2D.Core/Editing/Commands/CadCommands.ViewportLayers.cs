@@ -15,10 +15,22 @@ namespace OpenCAD2D
         /// <summary>The key LAYVPI keeps its setting under: 1 for the viewports of the current layout only, else of all layouts.</summary>
         private const string LayvpiCurrentLayout = "layvpi:current layout";
 
+        private static readonly string[] ModelViewportLayerOptions = { "Newfrz", "Vpvisdflt" };
+        private static readonly string[] LayoutViewportLayerOptions =
+        {
+            "?",
+            "Freeze",
+            "Thaw",
+            "Reset",
+            "Newfrz",
+            "Vpvisdflt",
+        };
+
         /// <summary>
-        /// VPLAYER: "Enter an option [?/Freeze/Thaw/Reset/Newfrz/Vpvisdflt]:" until Enter. Freeze, Thaw and Reset take layer
-        /// names (commas and wild cards, as WALL*,DIM) or, on Enter, the layers of objects selected, then the viewports: All of
-        /// the layout, those Selected, the Current one or all Except current; on the Model tab, all of every layout.
+        /// VPLAYER: on a layout tab "Enter an option [?/Freeze/Thaw/Reset/Newfrz/Vpvisdflt]:", and on the Model tab only
+        /// "Enter an option [Newfrz/Vpvisdflt]:", until Enter. Freeze, Thaw and Reset take layer names (commas and wild
+        /// cards, as WALL*,DIM) or, on Enter, the layers of objects selected, then the viewports: All of the layout, those
+        /// Selected, the Current one or all Except current.
         /// </summary>
         private static IEnumerable<CadPrompt> ViewportLayer(CadCommandContext c)
         {
@@ -28,7 +40,7 @@ namespace OpenCAD2D
             {
                 yield return CadPrompt.ForKeyword(
                     "Enter an option",
-                    new[] { "?", "Freeze", "Thaw", "Reset", "Newfrz", "Vpvisdflt" }
+                    c.Document.CurrentSpace.IsModel ? ModelViewportLayerOptions : LayoutViewportLayerOptions
                 );
 
                 if (c.Input.IsNone)
@@ -130,60 +142,52 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                List<string> viewports = null;
+                List<string> viewports;
+                yield return CadPrompt.ForKeyword(
+                    "Enter an option",
+                    new[] { "All", "Select", "Current", "Except current" },
+                    "Current"
+                );
+                DxfViewport current = CadViewportLayerEditor.TargetViewport(c.Document);
 
-                if (c.Document.CurrentSpace.IsModel)
+                if (c.Input.Is("Select"))
                 {
-                    viewports = Handles(CadViewportLayerEditor.LayoutViewports(c.Document));
+                    yield return CadPrompt.ForSelection("Select viewports");
+                    viewports = new List<string>();
+
+                    foreach (string handle in c.Input.Handles)
+                    {
+                        if (c.Document.FindEntity(handle) is DxfViewport viewport && viewport.Number != 1)
+                        {
+                            viewports.Add(viewport.Handle);
+                        }
+                    }
+                }
+                else if (c.Input.Is("All") || c.Input.Is("Except current"))
+                {
+                    bool except = c.Input.Is("Except current");
+                    viewports = new List<string>();
+
+                    foreach (DxfViewport viewport in ViewportsOfLayout(c.Document.CurrentSpace))
+                    {
+                        if (
+                            !except
+                            || current == null
+                            || !string.Equals(viewport.Handle, current.Handle, StringComparison.OrdinalIgnoreCase)
+                        )
+                        {
+                            viewports.Add(viewport.Handle);
+                        }
+                    }
+                }
+                else if (current != null)
+                {
+                    viewports = new List<string> { current.Handle };
                 }
                 else
                 {
-                    yield return CadPrompt.ForKeyword(
-                        "Enter an option",
-                        new[] { "All", "Select", "Current", "Except current" },
-                        "Current"
-                    );
-                    DxfViewport current = CadViewportLayerEditor.TargetViewport(c.Document);
-
-                    if (c.Input.Is("Select"))
-                    {
-                        yield return CadPrompt.ForSelection("Select viewports");
-                        viewports = new List<string>();
-
-                        foreach (string handle in c.Input.Handles)
-                        {
-                            if (c.Document.FindEntity(handle) is DxfViewport viewport && viewport.Number != 1)
-                            {
-                                viewports.Add(viewport.Handle);
-                            }
-                        }
-                    }
-                    else if (c.Input.Is("All") || c.Input.Is("Except current"))
-                    {
-                        bool except = c.Input.Is("Except current");
-                        viewports = new List<string>();
-
-                        foreach (DxfViewport viewport in ViewportsOfLayout(c.Document.CurrentSpace))
-                        {
-                            if (
-                                !except
-                                || current == null
-                                || !string.Equals(viewport.Handle, current.Handle, StringComparison.OrdinalIgnoreCase)
-                            )
-                            {
-                                viewports.Add(viewport.Handle);
-                            }
-                        }
-                    }
-                    else if (current != null)
-                    {
-                        viewports = new List<string> { current.Handle };
-                    }
-                    else
-                    {
-                        c.Write("There is no current viewport: enter one (MSPACE) or select one first.");
-                        continue;
-                    }
+                    c.Write("There is no current viewport: enter one (MSPACE) or select one first.");
+                    continue;
                 }
 
                 if (reset)
@@ -324,18 +328,6 @@ namespace OpenCAD2D
             }
 
             return found;
-        }
-
-        private static List<string> Handles(IEnumerable<DxfViewport> viewports)
-        {
-            var handles = new List<string>();
-
-            foreach (DxfViewport viewport in viewports)
-            {
-                handles.Add(viewport.Handle);
-            }
-
-            return handles;
         }
 
         /// <summary>The layers of the drawing names typed match, each pattern of a list split by commas with AutoCAD's wild cards, in ordinal order; a pattern matching none is said.</summary>

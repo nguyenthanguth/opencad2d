@@ -1266,7 +1266,8 @@ namespace OpenCAD2D.Wpf
                     StartWithAnswer("TEXTSTYLE", name);
                     break;
                 case "Dim Style":
-                    CurrentDimStyle = name;
+                    SayRefused(CadDimStyleEditor.SetCurrent(_current.Document, name));
+                    RaiseStyles();
                     break;
                 case "Hatch":
                     CadHatchSettings hatch = _current.Document.HatchSettings;

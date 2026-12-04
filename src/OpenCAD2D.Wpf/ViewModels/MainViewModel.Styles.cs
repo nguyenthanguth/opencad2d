@@ -43,34 +43,25 @@ namespace OpenCAD2D.Wpf
                     .ToList();
 
         /// <summary>
-        /// Gets or sets the current text style, as the text style box shows and sets it (one undo step); set to
-        /// <see cref="ManageTextStyles"/>, the Text Style dialog is asked for and the box keeps the style it had.
+        /// Gets or sets the text style shown by the text style boxes of Home and Annotate: with TEXT, MTEXT or ATTDEF objects
+        /// selected their shared text style (null when mixed), else the drawing's current text style (<c>$TEXTSTYLE</c>).
+        /// Picking a style restyles the selected text objects in one undo step (leaving other selected kinds and
+        /// <c>$TEXTSTYLE</c> unchanged), or sets <c>$TEXTSTYLE</c> when none are selected; picking
+        /// <see cref="ManageTextStyles"/> asks for the Text Style dialog and keeps the style shown.
         /// </summary>
         public string CurrentTextStyle
         {
-            get => _current == null ? null : CadTextStyleEditor.Current(_current.Document.Database);
-            set
-            {
-                if (
-                    _current == null
-                    || value == null
-                    || string.Equals(value, CurrentTextStyle, StringComparison.Ordinal)
-                )
-                {
-                    return;
-                }
-
-                if (value == ManageTextStyles)
-                {
-                    RequestStyleDialog("STYLE");
-                }
-                else
-                {
-                    SayRefused(CadTextStyleEditor.SetCurrent(_current.Document, value));
-                }
-
-                RaiseStyles();
-            }
+            get => StyleBoxValue(SelectedGeneral()?.TextStyle, CadTextStyleEditor.Current);
+            set =>
+                SetStyleBox(
+                    value,
+                    CurrentTextStyle,
+                    ManageTextStyles,
+                    "STYLE",
+                    "Style",
+                    SelectedGeneral()?.TextStyleHandles,
+                    CadTextStyleEditor.SetCurrent
+                );
         }
 
         /// <summary>
@@ -141,34 +132,25 @@ namespace OpenCAD2D.Wpf
                     .ToList();
 
         /// <summary>
-        /// Gets or sets the current dimension style, as the dimension style box shows and sets it (one undo step); set to
-        /// <see cref="ManageDimensionStyles"/>, the Dimension Style Manager is asked for.
+        /// Gets or sets the dimension style shown by the dimension style boxes of Home and Annotate: with dimensions, leaders
+        /// or tolerances selected their shared dimension style (null when mixed), else the drawing's current dimension style
+        /// (<c>$DIMSTYLE</c>). Picking a style restyles those selected objects in one undo step (leaving other selected kinds
+        /// and <c>$DIMSTYLE</c> unchanged), or sets <c>$DIMSTYLE</c> when none are selected; picking
+        /// <see cref="ManageDimensionStyles"/> asks for the Dimension Style Manager.
         /// </summary>
         public string CurrentDimStyle
         {
-            get => _current == null ? null : CadDimStyleEditor.Current(_current.Document.Database);
-            set
-            {
-                if (
-                    _current == null
-                    || value == null
-                    || string.Equals(value, CurrentDimStyle, StringComparison.Ordinal)
-                )
-                {
-                    return;
-                }
-
-                if (value == ManageDimensionStyles)
-                {
-                    RequestStyleDialog("DIMSTYLE");
-                }
-                else
-                {
-                    SayRefused(CadDimStyleEditor.SetCurrent(_current.Document, value));
-                }
-
-                RaiseStyles();
-            }
+            get => StyleBoxValue(SelectedGeneral()?.DimStyle, CadDimStyleEditor.Current);
+            set =>
+                SetStyleBox(
+                    value,
+                    CurrentDimStyle,
+                    ManageDimensionStyles,
+                    "DIMSTYLE",
+                    "Dim style",
+                    SelectedGeneral()?.DimStyleHandles,
+                    CadDimStyleEditor.SetCurrent
+                );
         }
 
         /// <summary>Gets the multileader styles of the drawing (ACAD_MLEADERSTYLE), in the order of their names; empty where it has none.</summary>
@@ -233,34 +215,24 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// Gets or sets the current table style (CTABLESTYLE), as the table style box shows and sets it (one undo step); set to
-        /// <see cref="ManageTableStyles"/>, the Table Style dialog is asked for and the box keeps the style it had.
+        /// Gets or sets the table style shown by the table style boxes of Home and Annotate: with tables selected their shared
+        /// table style (null when mixed), else the drawing's current table style (CTABLESTYLE). Picking a style restyles the
+        /// selected tables in one undo step (leaving other selected kinds and CTABLESTYLE unchanged), or sets CTABLESTYLE when
+        /// none are selected; picking <see cref="ManageTableStyles"/> asks for the Table Style dialog and keeps the style shown.
         /// </summary>
         public string CurrentTableStyle
         {
-            get => _current == null ? null : CadTableStyleEditor.Current(_current.Document.Database);
-            set
-            {
-                if (
-                    _current == null
-                    || value == null
-                    || (value != ManageTableStyles && string.Equals(value, CurrentTableStyle, StringComparison.Ordinal))
-                )
-                {
-                    return;
-                }
-
-                if (value == ManageTableStyles)
-                {
-                    RequestStyleDialog("TABLESTYLE");
-                }
-                else
-                {
-                    SayRefused(CadTableStyleEditor.SetCurrent(_current.Document, value));
-                }
-
-                RaiseStyles();
-            }
+            get => StyleBoxValue(SelectedGeneral()?.TableStyle, CadTableStyleEditor.Current);
+            set =>
+                SetStyleBox(
+                    value,
+                    CurrentTableStyle,
+                    ManageTableStyles,
+                    "TABLESTYLE",
+                    "Table style",
+                    SelectedGeneral()?.TableStyleHandles,
+                    CadTableStyleEditor.SetCurrent
+                );
         }
 
         /// <summary>
@@ -280,41 +252,29 @@ namespace OpenCAD2D.Wpf
                 );
 
         /// <summary>
-        /// Gets or sets the current multileader style (CMLEADERSTYLE), as the multileader style box shows and sets it (one undo
-        /// step); set to <see cref="ManageMLeaderStyles"/>, the Multileader Style Manager is asked for.
+        /// Gets or sets the multileader style shown by the multileader style boxes of Home and Annotate: with multileaders
+        /// selected their shared multileader style (null when mixed), else the drawing's current multileader style
+        /// (CMLEADERSTYLE). Picking a style restyles the selected multileaders in one undo step (leaving other selected kinds
+        /// and CMLEADERSTYLE unchanged), or sets CMLEADERSTYLE when none are selected; picking
+        /// <see cref="ManageMLeaderStyles"/> asks for the Multileader Style Manager.
         /// </summary>
         public string CurrentMLeaderStyle
         {
             // Standard where the drawing has none, as the list ticks it: a box showing nothing for a style the list shows is blank.
-            get => _current == null ? null : CadMLeaderStyleEditor.Current(_current.Document.Database);
-            set
-            {
-                // The box, its list replaced, clears its selection and pushes null in, and may push the style it already shows:
-                // reading those as a change raised the list again, which reset the box again, without end (a stack overflow on
-                // the first MLEADER of a drawing with no multileader style, which makes Standard and so replaces the list).
-                if (
-                    _current == null
-                    || value == null
-                    || (
-                        value != ManageMLeaderStyles
-                        && string.Equals(value, CurrentMLeaderStyle, StringComparison.Ordinal)
-                    )
-                )
-                {
-                    return;
-                }
-
-                if (value == ManageMLeaderStyles)
-                {
-                    RequestStyleDialog("MLEADERSTYLE");
-                }
-                else if (MLeaderStyleNames.Contains(value))
-                {
-                    SayRefused(CadMLeaderStyleEditor.SetCurrent(_current.Document, value));
-                }
-
-                RaiseStyles();
-            }
+            get => StyleBoxValue(SelectedGeneral()?.MLeaderStyle, CadMLeaderStyleEditor.Current);
+            set =>
+                SetStyleBox(
+                    value,
+                    CurrentMLeaderStyle,
+                    ManageMLeaderStyles,
+                    "MLEADERSTYLE",
+                    "Multileader style",
+                    SelectedGeneral()?.MLeaderStyleHandles,
+                    (doc, style) =>
+                        MLeaderStyleNames.Contains(style)
+                            ? CadMLeaderStyleEditor.SetCurrent(doc, style)
+                            : CadEditResult.Done(Array.Empty<CadEditRecord>())
+                );
         }
 
         /// <summary>Makes the Text Style dialog's view model over the drawing shown.</summary>
@@ -384,6 +344,68 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>The least difference of two text sizes the box takes for a change of TEXTSIZE.</summary>
         private const double TextSizeStep = 1E-9;
+
+        /// <summary>The style a ribbon style box shows: the shared style of selected objects of that kind (null when mixed), or the drawing's current style when none are selected.</summary>
+        private string StyleBoxValue(string shared, Func<DxfDatabase, string> current) =>
+            _current == null ? null
+            : shared != null ? Shown(shared)
+            : current(_current.Document.Database);
+
+        /// <summary>
+        /// Commits a pick in a ribbon style box: opens the manager for its manage item, restyles the selected objects of that
+        /// kind in one undo step through <see cref="CadPropertyEditor.Set"/> when any are selected, or sets the drawing's
+        /// current style otherwise.
+        /// </summary>
+        private void SetStyleBox(
+            string value,
+            string currentShown,
+            string manageItem,
+            string dialogName,
+            string propertyLabel,
+            IReadOnlyList<string> handles,
+            Func<CadDocument, string, CadEditResult> setCurrent
+        )
+        {
+            // The box, its list replaced, clears its selection and pushes null in, and may push the style it already shows:
+            // reading those as a change raised the list again, which reset the box again, without end (a stack overflow on
+            // the first MLEADER of a drawing with no multileader style, which makes Standard and so replaces the list).
+            if (
+                _current == null
+                || value == null
+                || (value != manageItem && string.Equals(value, currentShown, StringComparison.Ordinal))
+            )
+            {
+                return;
+            }
+
+            if (value == manageItem)
+            {
+                RequestStyleDialog(dialogName);
+            }
+            else if (handles != null && handles.Count > 0)
+            {
+                SayRefused(CadPropertyEditor.Set(_current.Document, handles, propertyLabel, value));
+            }
+            else
+            {
+                SayRefused(setCurrent(_current.Document, value));
+            }
+
+            RaiseStyles();
+        }
+
+        /// <summary>The four style boxes read again when the selection changes.</summary>
+        private void RaiseSelectedStyles()
+        {
+            Raise(nameof(TextStyleItems));
+            Raise(nameof(CurrentTextStyle));
+            Raise(nameof(DimStyleItems));
+            Raise(nameof(CurrentDimStyle));
+            Raise(nameof(MLeaderStyleItems));
+            Raise(nameof(CurrentMLeaderStyle));
+            Raise(nameof(TableStyleItems));
+            Raise(nameof(CurrentTableStyle));
+        }
 
         /// <summary>The style boxes and the image frame box read again: the drawing shown changed, or another is shown.</summary>
         private void RaiseStyles()

@@ -213,7 +213,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             model.Execute("foo");
 
-            Assert.Equal("No drawing is open: Ctrl+O opens a DXF.", model.History.Last());
+            Assert.Equal("No drawing is open: Ctrl+O opens a drawing.", model.History.Last());
 
             using (var folder = new TestFolder())
             {

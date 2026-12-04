@@ -1319,7 +1319,7 @@ QUICKPROPERTIES (`QP`) shows the Quick Properties panel near the cursor over the
 where none are): the kind and count, then Color, Layer and Linetype, edited as in Properties, one undo step each. QPMODE starts
 at -1, as AutoCAD 2021's does; above nought the panel comes up whenever objects are picked with no command running, and
 Ctrl+Shift+P switches its sign, saying `<Quick Properties panel on>` or `<Quick Properties panel off>`. QPLOCATION starts at 0 and takes 0 or 1 (`Requires 0 or 1 only.` for the rest) as AutoCAD 2021's does, but is only kept: the panel is always
-placed by the cursor. The panel's customization (the CUI's lists by object kind) is not built; QPMODE and QPLOCATION last for the
+placed by the cursor and clamped inside the work area of the monitor the window is on so it stays clear of the monitor edges and taskbar. The panel's customization (the CUI's lists by object kind) is not built; QPMODE and QPLOCATION last for the
 session.
 
 A dimension's picture is laid out from its style as AutoCAD 2021 lays it out: DIMTAD puts the words on the line, which
@@ -2681,11 +2681,11 @@ Each reference the drawing places is followed by those its drawing attaches, nes
 leaves them: the External References palette lists a nested one once, of the type Nested, and its tree view shows it
 under its parent, 16 pixels further in, of its own type. One whose parent is unloaded, not found or unresolved is
 Orphaned. The record AutoCAD writes in the drawing for a nested reference is listed under its parent alone, not as
-Unreferenced. A nested one is opened from the palette but not unloaded, reloaded, detached or given a path there; typed, -XREF
+Unreferenced. A nested one is opened from the palette but not unloaded, reloaded, detached or given a path there (`Select New Path…` is enabled only for the drawing's own references); typed, -XREF
 Unload and Reload name it as AutoCAD 2021's console does (below). The palette's
-Unload, Reload and Detach act on every row selected (Ctrl or Shift), the references in one -XREF and the images in one
--IMAGE, so that grid and axes selected and unloaded are one undo step, and a selection of a reference and an image detached
-is one too; a nested row in the selection is left out of Unload and Reload, and Detach names it to -XREF, which refuses it
+Unload, Reload, Detach and Change Path (`Make Absolute`, `Make Relative`, `Remove Path`) act on every own row selected (Ctrl or Shift), the references in one -XREF and the images and PDFs in one
+undo group, so that grid and axes selected and unloaded, or changed to absolute, relative or no path together, are one undo step, and a selection of a reference and an image detached
+is one too; `Reload All References` likewise groups its `-XREF`, `-IMAGE` and `-PDFUNDERLAY` reloads into one undo step so a single `U` undoes them all. A nested row in the selection is left out of Unload, Reload and Change Path, and Detach names it to -XREF, which refuses it
 as AutoCAD 2021 does ("Xref column has multiple references. Not detached." and the reference that places it, `"plan"`,
 quoted). A selection of nested rows alone leaves all three greyed. The palette gives -XREF and -IMAGE each name with a
 back quote before every character AutoCAD reads as a wildcard (`# @ . * ? ~ [ ] -` and the back quote), as AutoCAD's own
@@ -3511,7 +3511,7 @@ d2 ... for a distance, ang1, rad1 and dia1; the dimension that shows it carries 
 `*ADSK_CONSTRAINTS` in the dynamic form and on the current layer in the annotational form (CCONSTRAINTFORM 0 and 1, DCFORM), and
 is drawn by the style's variables; a value typed moves the objects at once. DIMCONSTRAINT shows `Current settings:  Constraint
 form = Dynamic` and asks which. DCCONVERT turns associative dimensions (linear, aligned, radius, diameter) into constraints
-(`1 associative dimensions converted`). DCDISPLAY shows or hides the dynamic ones of the objects selected (and takes hidden `Showall`/`Hideall` at `Select objects:` to show or hide all dynamic constraints of the working space). The distance to a
+(`1 associative dimensions converted`). DCDISPLAY (`Enter an option [Show/Hide]<Show>:`, and hidden `Showall`/`Hideall` at `Select objects:`) shows or hides the dynamic ones of the objects selected (or all dynamic constraints of the working space). The distance to a
 line (Point & line, 2Lines) and the angle of three points are not solved yet.
 
 **Parameters.** `-PARAMETERS` is AutoCAD's: `Enter a parameter option [New/Edit/Rename/Delete/?]:`, with `?` listing
@@ -5249,13 +5249,13 @@ CadPropertyEditor.Set(document, new[] { handle }, "Radius", "12.5");     // Done
 ```
 
 The rows that can be set are Color (ByLayer, ByBlock, Red to White, an index 1 to 255, or `255,128,0`), Layer, Linetype,
-Linetype scale and Lineweight of every entity; the ends of a line; the centre, radius, diameter and circumference of a
+Linetype scale, Lineweight and Transparency (ByLayer, ByBlock, or 0 to 90 per cent) of every entity; the ends of a line; the centre, radius, diameter and circumference of a
 circle; the centre, radius and start and end angles of an arc; the contents, style, height, rotation, width factor, obliquing
 (degrees, -85 to 85) and position of a text. A line also reads Delta X, Y and Z, a circle its Area and an arc its Total angle and
 Area (between the arc and its chord: 28.5398 for radius 10 over 90 degrees), each read only. A value
 that cannot be taken, a row that cannot be set and an entity on a locked layer are refused with the reason: with Steel
-locked, setting the radius gives `Refused: The circle 105 is on a locked layer.` With nothing selected the first five rows set
-the drawing's current settings, which new entities take, and so does Transparency. Annotation scale is a list of the drawing's
+locked, setting the radius gives `Refused: The circle 105 is on a locked layer.` With nothing selected the first six rows set
+the drawing's current settings, which new entities take. Annotation scale is a list of the drawing's
 scales and sets CANNOSCALE as the status bar does, one undo step. UCS icon On and UCS icon at origin are Yes or No and set the icon
 as UCSICON does, one undo step through the same record (U restores the icon without undoing earlier edits), and read what the canvas draws, in a layout too. Plot style table, the View rows and
 Visual style are read only.
@@ -5562,10 +5562,11 @@ The display draws a viewport without the layers frozen in it and with its overri
 in the plan viewport is drawn red there and cyan in the detail viewport. Transparency is not drawn, the layer's own nor an
 override.
 
-VPLAYER asks `Enter an option [?/Freeze/Thaw/Reset/Newfrz/Vpvisdflt]:` until Enter, all one undo step. Freeze, Thaw and
-Reset take layer names, with commas and wild cards (`D*,TEXT`), or on Enter the layers of objects selected, then the
-viewports: `[All/Select/Current/Except current] <Current>:`, All being those of the layout shown; on the Model tab every
-viewport of every layout. Reset sets each layer as its New VP Freeze says; Newfrz adds layers frozen in all viewports (a name with a character a layer cannot hold says `Invalid layer name.` and the command goes on with the next);
+On a layout tab VPLAYER asks `Enter an option [?/Freeze/Thaw/Reset/Newfrz/Vpvisdflt]:` until Enter, and on the Model tab
+only `Enter an option [Newfrz/Vpvisdflt]:` (refusing layout-only options with `Invalid option keyword.`), all one undo
+step. Freeze, Thaw and Reset take layer names, with commas and wild cards (`D*,TEXT`), or on Enter the layers of objects
+selected, then the viewports: `[All/Select/Current/Except current] <Current>:`, All being those of the layout shown.
+Reset sets each layer as its New VP Freeze says; Newfrz adds layers frozen in all viewports (a name with a character a layer cannot hold says `Invalid layer name.` and the command goes on with the next);
 Vpvisdflt sets New VP Freeze; `?` lists the layers frozen in a viewport. LAYVPI, through a viewport, freezes the layer of
 each object picked in every other viewport, of all layouts or of the current one (Settings), and Undo thaws the last again.
 

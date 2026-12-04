@@ -939,10 +939,16 @@ namespace OpenCAD2D.Wpf
                 return true;
             }
 
-            // A key given PROPERTIES (Ctrl+1) or DRAWINGS (Ctrl+2) shows the panel when it is hidden and hides it when it is
-            // shown, as AutoCAD's Ctrl+1; typed, PROPERTIES still shows Properties and PROPERTIESCLOSE hides it.
+            // A key given PROPERTIES (Ctrl+1) shows Properties when it is hidden and hides it when it is shown while a
+            // drawing is open, as AutoCAD's Ctrl+1; on the start screen (no drawing open) Properties is hidden, so Ctrl+1
+            // leaves the saved state untouched. Typed, PROPERTIES still shows Properties and PROPERTIESCLOSE hides it.
             if (target == "PROPERTIES")
             {
+                if (!HasDocument)
+                {
+                    return true;
+                }
+
                 if (IsPropertiesPanelShown)
                 {
                     IsPropertiesPanelShown = false;

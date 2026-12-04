@@ -127,31 +127,42 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// Gets the choices of the Transparency box: ByLayer, ByBlock, then 0, 10 to 90 per cent, and the transparency of new
-        /// objects where it is another (a CETRANSPARENCY of 35 is listed after 90).
+        /// Gets the choices of the Transparency box: ByLayer, ByBlock, then 0, 10 to 90 per cent, and the transparency shown
+        /// where it is another (a value of 35 is listed after 90).
         /// </summary>
         public IReadOnlyList<string> CurrentTransparencyOptions
         {
             get
             {
                 string current = CurrentTransparency;
-                return current.Length == 0 || TransparencyChoices.Contains(current)
+                return string.IsNullOrEmpty(current) || TransparencyChoices.Contains(current)
                     ? TransparencyChoices
                     : TransparencyChoices.Concat(new[] { current }).ToList();
             }
         }
 
         /// <summary>
-        /// Gets or sets the transparency of new objects, the drawing's CETRANSPARENCY, as the Transparency box of Properties
-        /// shows it: ByLayer, ByBlock or the per cent, "30"; empty with no drawing open. Setting one sets CETRANSPARENCY as one
-        /// undo step: the lines drawn after it carry it.
+        /// Gets or sets the transparency the Transparency box of Properties shows, as ByLayer, ByBlock or the per cent "30":
+        /// with nothing selected the transparency of new objects, the drawing's CETRANSPARENCY; with objects selected theirs,
+        /// blank (null) where they differ. Empty with no drawing open. Setting one sets CETRANSPARENCY, or sets the selected
+        /// objects', as one undo step, and a value refused (as an object on a locked layer) is said on the command line.
         /// </summary>
         public string CurrentTransparency
         {
-            get =>
-                _current == null
-                    ? string.Empty
-                    : CadProperties.TransparencyText(_current.Document.Database.Cetransparency);
+            get
+            {
+                if (_current == null)
+                {
+                    return string.Empty;
+                }
+
+                if (SelectedGeneral() is CadSharedGeneral shared)
+                {
+                    return Shown(shared.Transparency);
+                }
+
+                return CadProperties.TransparencyText(_current.Document.Database.Cetransparency);
+            }
             set
             {
                 if (_current == null || value == null || value == CurrentTransparency)
@@ -159,7 +170,7 @@ namespace OpenCAD2D.Wpf
                     return;
                 }
 
-                SayRefused(CadPropertyEditor.Set(_current.Document, null, "Transparency", value));
+                SayRefused(CadPropertyEditor.Set(_current.Document, SelectedHandles(), "Transparency", value));
                 RaiseRibbonBoxes();
             }
         }
@@ -295,9 +306,9 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// What the selected objects share of layer, colour, linetype and lineweight, which the combos of Home show in place of
-        /// the drawing's current settings; null with none selected. It is read once and kept until the selection or the drawing
-        /// changes, as the four combos and the swatch read it in turn.
+        /// What the selected objects share of layer, colour, linetype, lineweight, transparency and the four annotation styles,
+        /// which the combos of Home and Annotate show in place of the drawing's current settings; null with none selected. It is
+        /// read once and kept until the selection or the drawing changes, as the combos and swatch read it in turn.
         /// </summary>
         private CadSharedGeneral SelectedGeneral()
         {
@@ -332,7 +343,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>The selection or the drawing changed: the combos of Home read what the selected objects share again.</summary>
         private void ForgetSelectedGeneral() => _selectedGeneralKnown = false;
 
-        /// <summary>The selection changed: the layer, colour, linetype and lineweight combos show the selected objects' values, or the current settings with none selected.</summary>
+        /// <summary>The selection changed: the general property combos and the four style boxes show the selected objects' values, or the current settings with none selected.</summary>
         private void RaiseSelectedGeneral()
         {
             ForgetSelectedGeneral();
@@ -340,6 +351,9 @@ namespace OpenCAD2D.Wpf
             RaiseCurrentColor();
             RaiseCurrentLinetype();
             Raise(nameof(CurrentLineweight));
+            Raise(nameof(CurrentTransparencyOptions));
+            Raise(nameof(CurrentTransparency));
+            RaiseSelectedStyles();
         }
 
         private IReadOnlyList<string> LayerChoices() =>

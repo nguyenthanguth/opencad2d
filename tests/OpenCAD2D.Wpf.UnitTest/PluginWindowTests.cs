@@ -1669,7 +1669,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                     workspace
                 );
                 Rect open = Box(
-                    Descendants(workspace).OfType<Button>().First(b => Equals(b.ToolTip, "Open a DXF (Ctrl+O)")),
+                    Descendants(workspace).OfType<Button>().First(b => Equals(b.ToolTip, "Open a drawing (Ctrl+O)")),
                     workspace
                 );
 
