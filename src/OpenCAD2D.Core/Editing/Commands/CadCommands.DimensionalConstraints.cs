@@ -629,43 +629,77 @@ namespace OpenCAD2D
             {
                 yield return CadPrompt
                     .ForKeyword("Enter an option", new[] { "Show", "Hide" }, "Show")
-                    .WithDefaultTight();
-                show = !c.Input.Is("Hide");
+                    .WithDefaultTight()
+                    .Hiding("Showall", "Hideall");
+
+                if (c.Input.Is("Showall") || c.Input.Is("Hideall"))
+                {
+                    all = true;
+                    handles = null;
+                    show = c.Input.Is("Showall");
+                }
+                else
+                {
+                    show = !c.Input.Is("Hide");
+                }
             }
 
-            CadConstraints.Work work = ConstraintWork(c);
+            CadConstraints.Work current = ConstraintWork(c);
 
-            if (work == null)
+            if (current == null)
             {
                 yield break;
+            }
+
+            var works = new List<CadConstraints.Work> { current };
+
+            if (all && c.Document.BlockEditor == null && c.Document.RefEdit == null)
+            {
+                foreach (CadSpace space in c.Document.Spaces)
+                {
+                    if (space == c.Space)
+                    {
+                        continue;
+                    }
+
+                    CadConstraints.Work other = CadConstraints.Open(c.Document, space);
+
+                    if (other.Set.Refusal == null)
+                    {
+                        works.Add(other);
+                    }
+                }
             }
 
             var planned = new List<CadEditRecord>();
             var targets = new List<DxfEntity>();
 
-            foreach (CadDimConstraint dim in work.Set.Dimensional)
+            foreach (CadConstraints.Work work in works)
             {
-                if (
-                    dim.DimensionHandle == null
-                    || !dim.Dynamic
-                    || (!all && !dim.Refs.Exists(r => handles.Contains(r.Handle, StringComparer.OrdinalIgnoreCase)))
-                )
+                foreach (CadDimConstraint dim in work.Set.Dimensional)
                 {
-                    continue;
-                }
+                    if (
+                        dim.DimensionHandle == null
+                        || !dim.Dynamic
+                        || (!all && !dim.Refs.Exists(r => handles.Contains(r.Handle, StringComparer.OrdinalIgnoreCase)))
+                    )
+                    {
+                        continue;
+                    }
 
-                if (work.Entity(dim.DimensionHandle) is DxfEntity dimension && dimension.Visible != show)
-                {
-                    targets.Add(dimension);
-                    planned.Add(
-                        new CadEditRecord(
-                            CadEditRecordKind.PropertyChanged,
-                            dim.DimensionHandle,
-                            "Visible",
-                            show ? "No" : "Yes",
-                            show ? "Yes" : "No"
-                        )
-                    );
+                    if (work.Entity(dim.DimensionHandle) is DxfEntity dimension && dimension.Visible != show)
+                    {
+                        targets.Add(dimension);
+                        planned.Add(
+                            new CadEditRecord(
+                                CadEditRecordKind.PropertyChanged,
+                                dim.DimensionHandle,
+                                "Visible",
+                                show ? "No" : "Yes",
+                                show ? "Yes" : "No"
+                            )
+                        );
+                    }
                 }
             }
 

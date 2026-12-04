@@ -104,7 +104,9 @@ namespace OpenCAD2D
                     : thaw ? "thaw"
                     : reset ? "reset"
                     : "change viewport visibility";
-                yield return CadPrompt.ForString("Enter layer name(s) to " + what + " or <select objects>");
+                yield return CadPrompt.ForString(
+                    "Enter layer name(s) to " + what + " or <specify layers by object selection>"
+                );
                 List<string> layers;
 
                 if (c.Input.IsNone || string.IsNullOrWhiteSpace(c.Input.Text))
