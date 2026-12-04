@@ -18,7 +18,7 @@ namespace OpenCAD2D.Wpf
     /// A program that watches the clipboard asks the app that set it for the text, and the app answers only while its
     /// thread takes messages, so every wait between tries answers them.
     /// </summary>
-    public sealed class CadWindowsClipboard : ICadClipboard
+    public sealed class CadWindowsClipboard : ICadClipboard, ICadClipboardSourceProbe
     {
         private const int Tries = 5;
 
@@ -26,6 +26,7 @@ namespace OpenCAD2D.Wpf
         internal const string BusyMessage = "The clipboard is in use by another program: try again.";
 
         private readonly Action<DataObject> _write;
+        private readonly Func<IDataObject> _readObject;
 
         /// <summary>The wait between the tries of the flush, as the clipboard of WPF has it.</summary>
         private const int FlushWait = 100;
@@ -55,11 +56,21 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Makes the clipboard of Windows.</summary>
         public CadWindowsClipboard()
-            : this(SetAndFlush) { }
+            : this(SetAndFlush, Clipboard.GetDataObject) { }
 
         /// <summary>Makes the clipboard over the way the data object is put on the real one, which a test replaces.</summary>
         /// <param name="write">Puts the data object on the clipboard; it throws a COMException where another app holds the clipboard.</param>
-        internal CadWindowsClipboard(Action<DataObject> write) => _write = write;
+        internal CadWindowsClipboard(Action<DataObject> write)
+            : this(write, Clipboard.GetDataObject) { }
+
+        /// <summary>Makes the clipboard over test seams for writing and reading the data object, never touching the real Windows clipboard.</summary>
+        /// <param name="write">Puts the data object on the clipboard.</param>
+        /// <param name="readObject">Gets the clipboard's data object.</param>
+        internal CadWindowsClipboard(Action<DataObject> write, Func<IDataObject> readObject)
+        {
+            _write = write;
+            _readObject = readObject;
+        }
 
         /// <inheritdoc/>
         /// <exception cref="InvalidOperationException">Another program kept the clipboard in use through every try: nothing was copied.</exception>
@@ -95,7 +106,7 @@ namespace OpenCAD2D.Wpf
             CadClipboardData read = null;
             Retry(() =>
             {
-                IDataObject held = Clipboard.GetDataObject();
+                IDataObject held = _readObject();
 
                 if (held == null)
                 {
@@ -125,6 +136,32 @@ namespace OpenCAD2D.Wpf
 
             return read;
         }
+
+        /// <summary>
+        /// Reads only whether the clipboard holds <see cref="CadClipboardData.Format"/> and its source header, never
+        /// reading plain text, the DXF body or any bitmap picture.
+        /// </summary>
+        internal string GetObjectsSource()
+        {
+            string source = null;
+            Retry(() =>
+            {
+                IDataObject held = _readObject();
+
+                if (held == null || !held.GetDataPresent(CadClipboardData.Format))
+                {
+                    source = null;
+                    return;
+                }
+
+                string format = held.GetData(CadClipboardData.Format) as string;
+                source = CadClipboardData.SourceFromFormat(format);
+            });
+
+            return source;
+        }
+
+        string ICadClipboardSourceProbe.GetObjectsSource() => GetObjectsSource();
 
         /// <summary>The bitmap the clipboard holds written as a PNG, with its alpha; null where it holds none or Windows cannot give it.</summary>
         private static byte[] PictureOf(IDataObject held)

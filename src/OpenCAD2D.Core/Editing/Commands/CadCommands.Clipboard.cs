@@ -33,14 +33,36 @@ namespace OpenCAD2D
             Sources.GetValue(document, d => Guid.NewGuid().ToString("N"));
 
         /// <summary>
+        /// Whether a clipboard source id came from <paramref name="document"/>, so that PASTEORIG refuses it and the
+        /// ribbon, canvas and Paste menus grey Paste to Original Coordinates.
+        /// </summary>
+        internal static bool CameFromSource(string source, CadDocument document) =>
+            !string.IsNullOrEmpty(source)
+            && document != null
+            && string.Equals(source, SourceOf(document), StringComparison.Ordinal);
+
+        /// <summary>
         /// Whether the clipboard holds drawing objects copied from <paramref name="document"/>, so that PASTEORIG refuses
         /// them and the ribbon, canvas and Paste menus grey Paste to Original Coordinates.
         /// </summary>
         internal static bool CameFrom(CadClipboardData data, CadDocument document) =>
-            data != null
-            && document != null
-            && data.HasObjects
-            && string.Equals(data.Source, SourceOf(document), StringComparison.Ordinal);
+            data != null && data.HasObjects && CameFromSource(data.Source, document);
+
+        /// <summary>
+        /// Whether <paramref name="clipboard"/> holds drawing objects copied from <paramref name="document"/>, using the
+        /// header-only probe on built-in clipboards so menus never read the DXF body, plain text or a bitmap picture.
+        /// </summary>
+        internal static bool CameFrom(ICadClipboard clipboard, CadDocument document)
+        {
+            if (clipboard == null || document == null)
+            {
+                return false;
+            }
+
+            return clipboard is ICadClipboardSourceProbe probe
+                ? CameFromSource(probe.GetObjectsSource(), document)
+                : CameFrom(clipboard.GetData(), document);
+        }
 
         /// <summary>
         /// The objects of a drawing copied as the clipboard holds them: a DXF of the drawing's version with copies of them and

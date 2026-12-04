@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO.Packaging;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -485,24 +486,28 @@ namespace OpenCAD2D.Wpf.UnitTest
                     model.Document.Selection.Set(new[] { handle });
                     model.Execute("COPYCLIP");
 
-                    // Opening the Paste menu (Click + ContextMenu.Opened) reads the clipboard once, not twice.
+                    // Opening the Paste menu (Click + ContextMenu.Opened) probes the clipboard header once and never calls full GetData().
                     clipboard.GetCalls = 0;
+                    clipboard.SourceProbeCalls = 0;
                     RibbonWave4Harness.Click(pasteArrow);
                     pasteArrow.ContextMenu.RaiseEvent(new RoutedEventArgs(ContextMenu.OpenedEvent));
                     Pump(workspace);
-                    Assert.Equal(1, clipboard.GetCalls);
+                    Assert.Equal(0, clipboard.GetCalls);
+                    Assert.Equal(1, clipboard.SourceProbeCalls);
                     Assert.False(model.CanPasteToOriginalCoordinates);
                     Assert.False(pasteOrig.IsEnabled);
 
-                    // Closing and re-opening on another drawing also reads the clipboard once.
+                    // Closing and re-opening on another drawing also probes once and never calls full GetData().
                     pasteArrow.ContextMenu.IsOpen = false;
                     Pump(workspace);
                     model.NewDrawing();
                     clipboard.GetCalls = 0;
+                    clipboard.SourceProbeCalls = 0;
                     RibbonWave4Harness.Click(pasteArrow);
                     pasteArrow.ContextMenu.RaiseEvent(new RoutedEventArgs(ContextMenu.OpenedEvent));
                     Pump(workspace);
-                    Assert.Equal(1, clipboard.GetCalls);
+                    Assert.Equal(0, clipboard.GetCalls);
+                    Assert.Equal(1, clipboard.SourceProbeCalls);
                     Assert.True(model.CanPasteToOriginalCoordinates);
                     Assert.True(pasteOrig.IsEnabled);
                     pasteArrow.ContextMenu.IsOpen = false;
@@ -681,11 +686,158 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.True(Assert.Single(model.PasteMenu(), i => i.Header == "Paste to Original Coordinates").IsEnabled);
         }
 
-        private sealed class CountingClipboard : ICadClipboard
+        [Fact]
+        public void CanvasRightClickAndRibbonPasteMenu_NeverCallFullClipboardGetData()
+        {
+            OnTab(
+                m => m.InsertTab,
+                Full,
+                (model, workspace, strip) =>
+                {
+                    var clipboard = new CountingClipboard();
+                    model.Clipboard = clipboard;
+                    model.SelectedTab = null;
+                    Layout(workspace, 3200);
+                    Pump(workspace);
+
+                    RibbonStrip homeStrip = StripOf(workspace, model);
+                    ButtonBase paste = BodyControls(Panel(homeStrip, "Clipboard")).OfType<ButtonBase>().First();
+                    ButtonBase pasteArrow = SplitArrowOf(paste);
+                    MenuItem pasteOrig = Assert.Single(MenuOf(pasteArrow), i =>
+                        (string)i.CommandParameter == "PASTEORIG"
+                    );
+
+                    string handle = model.Document.ModelSpace.Block.First().Handle;
+                    model.Document.Selection.Set(new[] { handle });
+                    model.Execute("COPYCLIP");
+                    model.Document.Selection.Clear();
+
+                    // Canvas right-click (Default menu) probes once and never calls full GetData().
+                    clipboard.GetCalls = 0;
+                    clipboard.SourceProbeCalls = 0;
+                    CadMenuItemViewModel defaultClipboard = Assert.Single(model.CanvasMenu(), i =>
+                        i.Header == "Clipboard"
+                    );
+                    Assert.False(
+                        Assert
+                            .Single(defaultClipboard.Items, i => i.Header == "Paste to Original Coordinates")
+                            .IsEnabled
+                    );
+                    Assert.Equal(0, clipboard.GetCalls);
+                    Assert.Equal(1, clipboard.SourceProbeCalls);
+
+                    // Canvas right-click (Edit menu) probes once and never calls full GetData().
+                    clipboard.SourceProbeCalls = 0;
+                    model.Document.Selection.Set(new[] { handle });
+                    CadMenuItemViewModel editClipboard = Assert.Single(model.CanvasMenu(), i =>
+                        i.Header == "Clipboard"
+                    );
+                    Assert.False(
+                        Assert.Single(editClipboard.Items, i => i.Header == "Paste to Original Coordinates").IsEnabled
+                    );
+                    Assert.Equal(0, clipboard.GetCalls);
+                    Assert.Equal(1, clipboard.SourceProbeCalls);
+                    model.Document.Selection.Clear();
+
+                    // Ribbon Paste menu refresh probes once and never calls full GetData().
+                    clipboard.SourceProbeCalls = 0;
+                    RibbonWave4Harness.Click(pasteArrow);
+                    pasteArrow.ContextMenu.RaiseEvent(new RoutedEventArgs(ContextMenu.OpenedEvent));
+                    Pump(workspace);
+                    Assert.False(model.CanPasteToOriginalCoordinates);
+                    Assert.False(pasteOrig.IsEnabled);
+                    Assert.Equal(0, clipboard.GetCalls);
+                    Assert.Equal(1, clipboard.SourceProbeCalls);
+                    pasteArrow.ContextMenu.IsOpen = false;
+
+                    // PasteMenu() probes once and never calls full GetData().
+                    clipboard.SourceProbeCalls = 0;
+                    Assert.False(
+                        Assert.Single(model.PasteMenu(), i => i.Header == "Paste to Original Coordinates").IsEnabled
+                    );
+                    Assert.Equal(0, clipboard.GetCalls);
+                    Assert.Equal(1, clipboard.SourceProbeCalls);
+                }
+            );
+        }
+
+        [Fact]
+        public void WindowsClipboardSourceProbe_NeverReadsBitmapOrText_AndReadsOnlyFormatHeader()
+        {
+            var model = new MainViewModel();
+            CadDocument docA = model.NewDrawing();
+            string sourceA = CadCommands.SourceOf(docA);
+
+            // 1. Bitmap-only clipboard: neither Bitmap nor UnicodeText is read or encoded.
+            var bitmapOnly = new GuardedDataObject(hasBitmap: true, hasText: false, cadFormat: null);
+            var windowsClipboard = new CadWindowsClipboard(_ => { }, () => bitmapOnly);
+            model.Clipboard = windowsClipboard;
+
+            Assert.Null(windowsClipboard.GetObjectsSource());
+            Assert.Equal(new[] { CadClipboardData.Format }, bitmapOnly.PresentChecks);
+            Assert.Empty(bitmapOnly.ReadFormats);
+
+            bitmapOnly.PresentChecks.Clear();
+            CadMenuItemViewModel bitmapMenu = Assert.Single(model.CanvasMenu(), i => i.Header == "Clipboard");
+            Assert.True(Assert.Single(bitmapMenu.Items, i => i.Header == "Paste to Original Coordinates").IsEnabled);
+            Assert.Equal(new[] { CadClipboardData.Format }, bitmapOnly.PresentChecks);
+            Assert.Empty(bitmapOnly.ReadFormats);
+
+            // 2. Private format + text + bitmap: reads only CadClipboardData.Format, never text or bitmap.
+            string formatA = new CadClipboardData(
+                "  0\nEOF\n",
+                "plain text",
+                source: sourceA,
+                sourceName: "Drawing1.dwg",
+                spaceName: "Model",
+                count: 1
+            ).ToFormat();
+            var withObjects = new GuardedDataObject(hasBitmap: true, hasText: true, cadFormat: formatA);
+            var objectsClipboard = new CadWindowsClipboard(_ => { }, () => withObjects);
+            model.Clipboard = objectsClipboard;
+
+            Assert.Equal(sourceA, objectsClipboard.GetObjectsSource());
+            Assert.Equal(new[] { CadClipboardData.Format }, withObjects.PresentChecks);
+            Assert.Equal(new[] { CadClipboardData.Format }, withObjects.ReadFormats);
+
+            withObjects.PresentChecks.Clear();
+            withObjects.ReadFormats.Clear();
+            CadMenuItemViewModel sameDocMenu = Assert.Single(model.CanvasMenu(), i => i.Header == "Clipboard");
+            Assert.False(Assert.Single(sameDocMenu.Items, i => i.Header == "Paste to Original Coordinates").IsEnabled);
+            Assert.Equal(new[] { CadClipboardData.Format }, withObjects.ReadFormats);
+
+            model.RefreshPasteMenu();
+            Assert.False(model.CanPasteToOriginalCoordinates);
+
+            // Switching to another drawing enables Paste to Original Coordinates using the same header probe.
+            model.NewDrawing();
+            withObjects.ReadFormats.Clear();
+            CadMenuItemViewModel otherDocMenu = Assert.Single(model.CanvasMenu(), i => i.Header == "Clipboard");
+            Assert.True(Assert.Single(otherDocMenu.Items, i => i.Header == "Paste to Original Coordinates").IsEnabled);
+            Assert.Equal(new[] { CadClipboardData.Format }, withObjects.ReadFormats);
+
+            // 3. Busy clipboard: retries no more than the existing cap (5) and leaves PASTEORIG enabled without throwing.
+            int busyTries = 0;
+            var busyClipboard = new CadWindowsClipboard(
+                _ => { },
+                () =>
+                {
+                    busyTries++;
+                    throw new COMException("CLIPBRD_E_CANT_OPEN");
+                }
+            );
+            model.Clipboard = busyClipboard;
+            Assert.Null(busyClipboard.GetObjectsSource());
+            Assert.Equal(5, busyTries);
+        }
+
+        private sealed class CountingClipboard : ICadClipboard, ICadClipboardSourceProbe
         {
             private readonly CadMemoryClipboard _inner = new CadMemoryClipboard();
 
             public int GetCalls { get; set; }
+
+            public int SourceProbeCalls { get; set; }
 
             public void SetData(CadClipboardData data) => _inner.SetData(data);
 
@@ -694,6 +846,82 @@ namespace OpenCAD2D.Wpf.UnitTest
                 GetCalls++;
                 return _inner.GetData();
             }
+
+            string ICadClipboardSourceProbe.GetObjectsSource()
+            {
+                SourceProbeCalls++;
+                return _inner.GetObjectsSource();
+            }
+        }
+
+        private sealed class GuardedDataObject : IDataObject
+        {
+            private readonly bool _hasBitmap;
+            private readonly bool _hasText;
+            private readonly string _cadFormat;
+
+            public GuardedDataObject(bool hasBitmap, bool hasText, string cadFormat)
+            {
+                _hasBitmap = hasBitmap;
+                _hasText = hasText;
+                _cadFormat = cadFormat;
+            }
+
+            public List<string> PresentChecks { get; } = new List<string>();
+
+            public List<string> ReadFormats { get; } = new List<string>();
+
+            public bool GetDataPresent(string format) => GetDataPresent(format, true);
+
+            public bool GetDataPresent(string format, bool autoConvert)
+            {
+                PresentChecks.Add(format);
+                if (string.Equals(format, CadClipboardData.Format, StringComparison.Ordinal))
+                {
+                    return _cadFormat != null;
+                }
+
+                if (string.Equals(format, DataFormats.Bitmap, StringComparison.Ordinal))
+                {
+                    return _hasBitmap;
+                }
+
+                if (string.Equals(format, DataFormats.UnicodeText, StringComparison.Ordinal))
+                {
+                    return _hasText;
+                }
+
+                return false;
+            }
+
+            public bool GetDataPresent(Type format) => false;
+
+            public object GetData(string format) => GetData(format, true);
+
+            public object GetData(string format, bool autoConvert)
+            {
+                ReadFormats.Add(format);
+                if (string.Equals(format, CadClipboardData.Format, StringComparison.Ordinal))
+                {
+                    return _cadFormat;
+                }
+
+                throw new InvalidOperationException("Unexpected clipboard format read: " + format);
+            }
+
+            public object GetData(Type format) => throw new InvalidOperationException("Unexpected typed read.");
+
+            public string[] GetFormats() => GetFormats(true);
+
+            public string[] GetFormats(bool autoConvert) => Array.Empty<string>();
+
+            public void SetData(object data) => throw new NotSupportedException();
+
+            public void SetData(string format, object data) => throw new NotSupportedException();
+
+            public void SetData(Type format, object data) => throw new NotSupportedException();
+
+            public void SetData(string format, object data, bool autoConvert) => throw new NotSupportedException();
         }
     }
 }

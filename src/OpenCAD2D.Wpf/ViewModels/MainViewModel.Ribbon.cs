@@ -448,8 +448,9 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// Reads the session clipboard once and returns whether Paste to Original Coordinates (PASTEORIG) is allowed for
-        /// the drawing shown: false when no drawing is open or the clipboard holds objects copied from this drawing.
+        /// Probes the clipboard's drawing-source header once and returns whether Paste to Original Coordinates (PASTEORIG)
+        /// is allowed for the drawing shown: false when no drawing is open or the clipboard holds objects copied from this
+        /// drawing. Never reads the DXF body, plain text or a bitmap picture on built-in clipboards.
         /// </summary>
         private bool IsPasteToOriginalCoordinatesAllowed()
         {
@@ -460,7 +461,7 @@ namespace OpenCAD2D.Wpf
 
             try
             {
-                return !CadCommands.CameFrom(_clipboard?.GetData(), _current.Document);
+                return !CadCommands.CameFrom(_clipboard, _current.Document);
             }
             catch (Exception exception) when (!(exception is OutOfMemoryException))
             {
