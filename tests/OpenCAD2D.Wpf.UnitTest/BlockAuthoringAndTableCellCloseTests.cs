@@ -100,6 +100,45 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void SwitchingToAnotherDrawingTab_DoesNotCloseAuthoringPalettes_UntilLastDrawingCloses()
+        {
+            var model = new MainViewModel { AskSaveChanges = _ => CadSaveChoice.DontSave };
+            CadDocument first = DrawingWithBlock("a.dxf");
+            CadDocument second = CadDocument.From(CadTemplate.CreateMetric(), "b.dxf");
+            model.OpenDocument(first);
+            model.Execute("-BEDIT");
+            model.Execute("PANEL");
+
+            AuthoringPaletteViewModel palette = null;
+            int closeCalls = 0;
+            model.ShowAuthoringPalette = shown =>
+            {
+                palette = shown;
+
+                if (shown == null)
+                {
+                    closeCalls++;
+                }
+            };
+
+            model.StartCommand("BAUTHORPALETTE");
+            Assert.NotNull(palette);
+
+            // Opening / switching to another drawing tab keeps the palette open.
+            model.OpenDocument(second);
+            Assert.Same(second, model.Document);
+            Assert.NotNull(palette);
+            Assert.Equal(0, closeCalls);
+
+            // Closing both drawings (reaching the start screen) closes the palette once.
+            Assert.True(model.CloseDocument());
+            Assert.True(model.CloseDocument());
+            Assert.False(model.HasDocument);
+            Assert.Null(palette);
+            Assert.Equal(1, closeCalls);
+        }
+
+        [Fact]
         public void ClosingDrawingWithTableCellSelected_HandingOverToAnotherOpenDrawing_HidesTheTableCellTab()
         {
             var model = new MainViewModel { AskSaveChanges = _ => CadSaveChoice.DontSave };

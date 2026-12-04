@@ -425,6 +425,8 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
+            place = WithComplexXdata(place, complex);
+
             if (pending.Block != null)
             {
                 pending.Block.Entries.Add(place);
@@ -436,26 +438,10 @@ namespace OpenCAD2D.Lisp
             return Put(session, session.Document.WorkingSpace, place) ? list : null;
         }
 
-        #region The polyline
-
-        /// <summary>The placement of a polyline: its records written as a small DXF and brought in as a paste brings them, the vertices and the end with it.</summary>
-        private static Placement PlacePolyline(PendingComplex complex)
+        /// <summary>Wraps a complex entity's placement so its head (POLYLINE or INSERT) and parts (VERTEX or ATTRIB) keep their -3 XDATA.</summary>
+        private static Placement WithComplexXdata(Placement placed, PendingComplex complex)
         {
-            DxfDatabase fragment;
-
-            try
-            {
-                fragment = DxfDatabase.Parse(Wrap(PolylineRecords(complex)));
-            }
-            catch (Exception exception) when (!(exception is OutOfMemoryException))
-            {
-                GeometryHelperLog.Warn("LispDrawing: entmake could not read the polyline it was given.", exception);
-                return null;
-            }
-
-            Placement placed = PlaceFragment(fragment);
-
-            if (placed == null || !complex.HasXdata)
+            if (!complex.HasXdata)
             {
                 return placed;
             }
@@ -488,6 +474,26 @@ namespace OpenCAD2D.Lisp
 
                 return made;
             };
+        }
+
+        #region The polyline
+
+        /// <summary>The placement of a polyline: its records written as a small DXF and brought in as a paste brings them, the vertices and the end with it.</summary>
+        private static Placement PlacePolyline(PendingComplex complex)
+        {
+            DxfDatabase fragment;
+
+            try
+            {
+                fragment = DxfDatabase.Parse(Wrap(PolylineRecords(complex)));
+            }
+            catch (Exception exception) when (!(exception is OutOfMemoryException))
+            {
+                GeometryHelperLog.Warn("LispDrawing: entmake could not read the polyline it was given.", exception);
+                return null;
+            }
+
+            return PlaceFragment(fragment);
         }
 
         private static void WriteGroup(StringBuilder text, int code, string value) =>

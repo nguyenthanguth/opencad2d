@@ -111,10 +111,7 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                if (
-                    entity is DxfPolyline2d heavy
-                    && Math.Abs(Math.Abs(heavy.Normal.Z) - 1.0) <= Tolerance.Default.EqualVector
-                )
+                if (entity is DxfPolyline2d heavy && Flat(heavy))
                 {
                     DxfEntity side = SideAt2d(heavy, at, c.Session.Tolerance);
 
@@ -186,19 +183,38 @@ namespace OpenCAD2D
                     ?? SideRun(polyline, vertex, 1, segments, out chosen);
         }
 
-        /// <summary>The side of an old-style 2D polyline nearest a point, taken through <see cref="SideAt"/>.</summary>
+        /// <summary>
+        /// The side of an old-style 2D polyline nearest a point, taken through <see cref="SideAt"/>: converts simple and
+        /// curve-fitted polylines with <see cref="DxfPolyline.ConvertFrom"/> (keeping elevation and normal), and falls back to
+        /// <see cref="DxfPolyline2d.ToGeoPolylineArc3"/> for spline-fitted or R12 polylines that <c>ConvertFrom</c> refuses.
+        /// </summary>
         private static DxfEntity SideAt2d(DxfPolyline2d polyline, GeoPoint2 at, Tolerance tolerance)
         {
+            var light = new DxfPolyline();
+
             try
             {
-                var light = new DxfPolyline();
-                light.SetFromGeCurve(polyline.ToGeoPolylineArc2(tolerance));
-                return SideAt(light, at, tolerance, out _);
+                light.ConvertFrom(polyline, false);
             }
-            catch (Exception exception) when (exception is InvalidOperationException || exception is ArgumentException)
+            catch (ArgumentException)
+            {
+                try
+                {
+                    light.Normal = polyline.Normal;
+                    light.SetFromGeCurve(polyline.ToGeoPolylineArc3());
+                }
+                catch (Exception exception)
+                    when (exception is InvalidOperationException || exception is ArgumentException)
+                {
+                    return null;
+                }
+            }
+            catch (InvalidOperationException)
             {
                 return null;
             }
+
+            return SideAt(light, at, tolerance, out _);
         }
 
         /// <summary>The first side that has length (a line or an arc) from a segment on, going by a step, as a line or an arc of its own; null where there is none.</summary>

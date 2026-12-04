@@ -380,11 +380,6 @@ namespace OpenCAD2D
             s.Record(new CadEditRecord(CadEditRecordKind.Added, handle) { Space = space });
         }
 
-        /// <summary>
-        /// The sweep of the arc that leaves a point a way and ends along a chord from it: twice the angle between the two. NaN
-        /// where the chord runs straight back along the way, within the point tolerance across it (a way along +X and a chord
-        /// from 0, 0 to -10, 0), which no arc leaves by: its sweep would be a whole turn of an endless radius.
-        /// </summary>
         /// <summary>The unit tangent leaving a segment of a polyline: along the chord for a line, turned by half the sweep for an arc.</summary>
         private static GeoVector2 LeavingTangent(GeoVector2 span, bool arcs, double sweep)
         {
@@ -452,48 +447,20 @@ namespace OpenCAD2D
 
                 if (arcs)
                 {
-                    string[] keywords = hatchMode
-                        ? (
-                            segments >= 1
-                                ? new[]
-                                {
-                                    "Angle",
-                                    "CEnter",
-                                    "CLose",
-                                    "Direction",
-                                    "Line",
-                                    "Radius",
-                                    "Second pt",
-                                    "Undo",
-                                    "Endpoint of arc",
-                                }
-                                : new[]
-                                {
-                                    "Angle",
-                                    "CEnter",
-                                    "Direction",
-                                    "Line",
-                                    "Radius",
-                                    "Second pt",
-                                    "Undo",
-                                    "Endpoint of arc",
-                                }
-                        )
-                        : (
-                            segments >= 1
-                                ? new[]
-                                {
-                                    "Angle",
-                                    "CEnter",
-                                    "CLose",
-                                    "Direction",
-                                    "Line",
-                                    "Radius",
-                                    "Second pt",
-                                    "Undo",
-                                }
-                                : new[] { "Angle", "CEnter", "Direction", "Line", "Radius", "Second pt", "Undo" }
-                        );
+                    var keywords = new List<string> { "Angle", "CEnter" };
+
+                    if (segments >= 1)
+                    {
+                        keywords.Add("CLose");
+                    }
+
+                    keywords.AddRange(new[] { "Direction", "Line", "Radius", "Second pt", "Undo" });
+
+                    if (hatchMode)
+                    {
+                        keywords.Add("Endpoint of arc");
+                    }
+
                     yield return hatchMode
                         ? CadPrompt.ForPoint("Enter an arc boundary option", last, keywords, "Endpoint").WithoutOr()
                         : CadPrompt
@@ -683,6 +650,11 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>
+        /// The sweep of the arc that leaves a point a way and ends along a chord from it: twice the angle between the two. NaN
+        /// where the chord runs straight back along the way, within the point tolerance across it (a way along +X and a chord
+        /// from 0, 0 to -10, 0), which no arc leaves by: its sweep would be a whole turn of an endless radius.
+        /// </summary>
         private static double SweepLeaving(Tolerance tolerance, GeoVector2 way, GeoVector2 chord)
         {
             double turn = Math.Atan2(way.X * chord.Y - way.Y * chord.X, Dot(way, chord));

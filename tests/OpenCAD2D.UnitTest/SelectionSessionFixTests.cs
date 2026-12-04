@@ -209,11 +209,21 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(new[] { a }, session.Gathering);
 
             // AutoCAD 2021: (setq picked (ssget)) starts its own selection (only B), then feeds the returned
-            // selection set back to MOVE's "Select objects:" prompt, so MOVE takes A+B while picked holds B alone.
+            // selection set back to MOVE's "Select objects:" prompt without duplicating the restored prompt line.
+            int beforeLisp = session.History.Count;
             Run(session, "(setq picked (ssget))");
             Assert.Empty(session.Gathering);
             session.FeedSelection(new[] { b });
             session.Enter();
+
+            string[] transcript = session.History.Skip(beforeLisp).ToArray();
+            Assert.Equal(6, transcript.Length);
+            Assert.Equal("Select objects: (setq picked (ssget))", transcript[0]);
+            Assert.Equal("Select objects:", transcript[1]);
+            Assert.Equal("1 found", transcript[2]);
+            Assert.Equal("Select objects:", transcript[3]);
+            Assert.StartsWith("<Selection set:", transcript[4]);
+            Assert.Equal("1 found, 2 total", transcript[5]);
 
             Assert.Equal("MOVE", session.Current.Name);
             Assert.Equal("Select objects:", session.PromptText);
@@ -295,6 +305,35 @@ namespace OpenCAD2D.UnitTest
             Near(new GeoPoint3(0, 10, 0), Entity<DxfLine>(document, a).StartPoint);
             Near(new GeoPoint3(0, 110, 0), Entity<DxfLine>(document, b).StartPoint);
             Near(new GeoPoint3(0, 210, 0), Entity<DxfLine>(document, c).StartPoint);
+        }
+
+        [Fact]
+        public void LispSelectionSet_TypedAtOffsetSingleObjectPrompt_SelectsFirstObject_MatchingAutoCad()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+
+            Run(session, "LINE", P(0, 0), P(10, 0), Enter);
+            Run(session, "LINE", P(0, 20), P(10, 20), Enter);
+
+            // AutoCAD 2021 (offset_ssget.log): OFFSET 5 -> (ssget "_L") -> 0,25 offsets the last line (y=20) to y=25.
+            Run(session, "OFFSET", "5");
+            int beforeOffsetLisp = session.History.Count;
+            Run(session, "(ssget \"_L\")");
+            string[] offsetTranscript = session.History.Skip(beforeOffsetLisp).ToArray();
+            Assert.Equal(2, offsetTranscript.Length);
+            Assert.Equal("Select object to offset or [Exit/Undo] <Exit>: (ssget \"_L\")", offsetTranscript[0]);
+            Assert.StartsWith("<Selection set:", offsetTranscript[1]);
+            Assert.Equal("Specify point on side to offset or [Exit/Multiple/Undo] <Exit>:", session.PromptText);
+            Run(session, P(0, 25), Enter);
+            Assert.False(session.IsRunning);
+            Near(new GeoPoint3(0, 25, 0), All<DxfLine>(document.ModelSpace).Last().StartPoint);
+
+            // AutoCAD 2021 (offset_ssget.log): OFFSET 3 -> (ssget "_X") -> 0,5 offsets the first object in the set (y=0) to y=3.
+            Run(session, "OFFSET", "3", "(ssget \"_X\")", P(0, 5), Enter);
+            Assert.False(session.IsRunning);
+            Near(new GeoPoint3(0, 3, 0), All<DxfLine>(document.ModelSpace).Last().StartPoint);
         }
 
         [Fact]
