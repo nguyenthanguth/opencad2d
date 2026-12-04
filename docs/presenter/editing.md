@@ -1319,7 +1319,7 @@ QUICKPROPERTIES (`QP`) shows the Quick Properties panel near the cursor over the
 where none are): the kind and count, then Color, Layer and Linetype, edited as in Properties, one undo step each. QPMODE starts
 at -1, as AutoCAD 2021's does; above nought the panel comes up whenever objects are picked with no command running, and
 Ctrl+Shift+P switches its sign, saying `<Quick Properties panel on>` or `<Quick Properties panel off>`. QPLOCATION starts at 0 and takes 0 or 1 (`Requires 0 or 1 only.` for the rest) as AutoCAD 2021's does, but is only kept: the panel is always
-placed by the cursor and clamped inside the owner window's monitor work area (`DclWindowHost.MonitorWorkArea`) so it stays clear of the monitor edges and taskbar. The panel's customization (the CUI's lists by object kind) is not built; QPMODE and QPLOCATION last for the
+placed by the cursor and clamped inside the work area of the monitor the window is on so it stays clear of the monitor edges and taskbar. The panel's customization (the CUI's lists by object kind) is not built; QPMODE and QPLOCATION last for the
 session.
 
 A dimension's picture is laid out from its style as AutoCAD 2021 lays it out: DIMTAD puts the words on the line, which

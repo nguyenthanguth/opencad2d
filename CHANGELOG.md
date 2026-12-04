@@ -6,15 +6,15 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 - **FIXED.** Status bar cursor coordinates (`CursorText`) are now hidden when no drawing is open, matching the other drawing-only status bar items.
 
-- **FIXED.** The Properties panel is now hidden on the start screen while no drawing is open (matching AutoCAD's Start tab), with its View › Palettes toggle off and unlit and `PROPERTIES`/`PROPERTIESCLOSE` off there; when a drawing opens, the panel returns in the state it was last left in.
+- **FIXED.** The Properties panel is now hidden on the start screen while no drawing is open (matching AutoCAD's Start tab), with its View › Palettes toggle off and unlit and `Ctrl+1`, `PROPERTIES` and `PROPERTIESCLOSE` off there; when a drawing opens, the panel returns in the state it was last left in.
 
 - **FIXED.** Dimension colour, linetype and lineweight rows (`Dim line color`, `Ext line color`, `Text color`, `Fill color`, `Dim line linetype`, `Ext line 1 linetype`, `Ext line 2 linetype`, `Dim line lineweight`, `Ext line lineweight`), tolerance colour rows and hatch `Background color` in the Properties palette now show drop-downs with colour swatches (`None` / `Background` included where applicable) and support `Select Color...`.
 
-- **FIXED.** The Quick Properties panel is now clamped inside the owner window's monitor work area (`DclWindowHost.MonitorWorkArea`) so it no longer opens partly off-screen or behind the taskbar near monitor edges.
+- **FIXED.** The Quick Properties panel is now clamped inside the work area of the monitor the window is on so it no longer opens partly off-screen or behind the taskbar near monitor edges.
 
 - **FIXED.** External References palette: `Select New Path…` is now disabled when a nested reference (or the current drawing) is selected; `Make Absolute`, `Make Relative` and `Remove Path` now act on every selected own reference in one undo step; and `Reload All References` now groups `-XREF`, `-IMAGE` and `-PDFUNDERLAY` reloads into a single undo step so one `U` restores all previously unloaded references.
 
-- **FIXED.** Updated stale DXF-only wording in the shell to reflect DWG and DXF support: the Drawings panel header button tooltip now reads `Open a drawing (Ctrl+O)`, the start screen button reads `Open…  ·  Ctrl+O`, and the no-drawing command line message reads `No drawing is open: Ctrl+O opens a drawing.`.
+- **FIXED.** Updated stale DXF-only wording in the shell to reflect DWG and DXF support: the Drawings panel header button tooltip now reads `Open a drawing (Ctrl+O)`, the start screen button reads `Open…  ·  Ctrl+O`, the no-drawing command line message reads `No drawing is open: Ctrl+O opens a drawing.`, and `MainViewModel.NewDrawingWelcomeText` reads `Welcome. Ctrl+O opens a drawing, Ctrl+N starts a new drawing.`.
 
 - **FIXED.** Annotate › Dimensions › Text Angle now runs `DIMTEDIT \ A` (asking for the dimension first and then the text angle, with tooltip `Text Angle (DIMTEDIT, Angle)`), matching AutoCAD 2021, instead of `DIMEDIT R`.
 

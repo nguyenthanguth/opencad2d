@@ -30,7 +30,7 @@ namespace OpenCAD2D.Wpf
     public sealed partial class MainViewModel : ObservableObject
     {
         /// <summary>The line the command line shows before anything has been written to it, where no extension offers a new document of its own (<see cref="NewDocumentOffer"/>).</summary>
-        public const string NewDrawingWelcomeText = "Welcome. Ctrl+O opens a DXF, Ctrl+N starts a new drawing.";
+        public const string NewDrawingWelcomeText = "Welcome. Ctrl+O opens a drawing, Ctrl+N starts a new drawing.";
 
         /// <summary>The label at the top left of the canvas in model space.</summary>
         public const string ModelViewportLabel = "[-][Model][2D Wireframe]";

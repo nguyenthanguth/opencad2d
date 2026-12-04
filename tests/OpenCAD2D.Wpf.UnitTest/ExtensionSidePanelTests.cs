@@ -128,6 +128,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         {
             OnWorkspace(true, (model, extension, workspace) =>
             {
+                model.NewDrawing();
                 model.KeepPanelLayout(300.0, 250.0, 320.0, true, true);
                 Layout(workspace);
 
@@ -159,18 +160,20 @@ namespace OpenCAD2D.Wpf.UnitTest
             double plain = 0.0;
             OnWorkspace(false, (model, extension, workspace) =>
             {
-                // 1 600 less the list of 288 and Properties of 312 leaves a canvas of 1 000.
+                // On the start screen Properties is hidden: 1 600 less the list of 288 leaves a canvas of 1 312.
                 plain = StartScreenOf(workspace).ActualWidth;
             });
             Assert.Equal(760.0, plain, 0.5);
 
             OnWorkspace(true, (model, extension, workspace) =>
             {
-                // With the panel of 320 the canvas is 680 wide, and the start screen is no wider.
+                // With the side panel widened to 632, 1 600 less 288 and 632 leaves a canvas of 680, and the start screen is no wider.
+                model.KeepPanelLayout(288.0, 312.0, 632.0, false, false);
+                Layout(workspace);
                 FrameworkElement start = StartScreenOf(workspace);
                 double left = start.TranslatePoint(new Point(0, 0), workspace).X;
 
-                Assert.Equal(680.0, 1600.0 - 312.0 - CanvasLeft(workspace), 1.0);
+                Assert.Equal(680.0, 1600.0 - CanvasLeft(workspace), 1.0);
                 Assert.True(start.ActualWidth <= 680.5, "The start screen is " + start.ActualWidth + " wide.");
                 Assert.True(left >= CanvasLeft(workspace) - 0.5, "The start screen begins at " + left + ".");
             });

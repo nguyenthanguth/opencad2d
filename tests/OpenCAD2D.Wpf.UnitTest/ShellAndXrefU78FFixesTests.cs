@@ -104,6 +104,12 @@ namespace OpenCAD2D.Wpf.UnitTest
                         Assert.True(model.IsPropertiesPanelShown);
                         Assert.Equal(Visibility.Collapsed, dock.Visibility);
 
+                        // Ctrl+1 on the start screen leaves Properties' remembered state alone.
+                        Assert.True(model.RunKey("Ctrl+1"));
+                        Pump(workspace);
+                        Assert.True(model.IsPropertiesPanelShown);
+                        Assert.Equal(Visibility.Collapsed, dock.Visibility);
+
                         // Opening a drawing brings Properties back as it was (shown).
                         model.NewDrawing();
                         Pump(workspace);
@@ -122,6 +128,8 @@ namespace OpenCAD2D.Wpf.UnitTest
                         Assert.Equal(Visibility.Collapsed, dock.Visibility);
                         Assert.False(toggle.IsEnabled);
                         Assert.False(toggle.IsChecked);
+                        Assert.True(model.RunKey("Ctrl+1"));
+                        Assert.False(model.IsPropertiesPanelShown);
 
                         model.NewDrawing();
                         Pump(workspace);
@@ -140,6 +148,8 @@ namespace OpenCAD2D.Wpf.UnitTest
                         Assert.Equal(Visibility.Collapsed, dock.Visibility);
                         Assert.False(toggle.IsEnabled);
                         Assert.False(toggle.IsChecked);
+                        Assert.True(model.RunKey("Ctrl+1"));
+                        Assert.True(model.IsPropertiesPanelShown);
 
                         model.NewDrawing();
                         Pump(workspace);
@@ -557,6 +567,10 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                         model.Execute("foo");
                         Assert.Equal("No drawing is open: Ctrl+O opens a drawing.", model.History.Last());
+                        Assert.Equal(
+                            "Welcome. Ctrl+O opens a drawing, Ctrl+N starts a new drawing.",
+                            MainViewModel.NewDrawingWelcomeText
+                        );
                     }
                     finally
                     {
