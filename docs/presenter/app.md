@@ -178,7 +178,9 @@ deleted any more, and the Drawing Recovery Manager still lists and opens them, a
 Each copy is written to a temporary file and put in the place of the last one when whole, so that a failed autosave leaves the last copy; an autosave never makes a `.bak`.
 The user's file itself is never written. A drawing with a command running, with a reference edited in
 place (REFEDIT: its file would hold the working set's copies, as Save refuses), or with the Block Editor open (BEDIT: its copy
-would hold uncommitted block edits, as Save refuses; logged when skipped) is left for the next time, and the copies are not
+would hold uncommitted block edits, as Save refuses; logged when skipped, and a crash during BEDIT likewise leaves any earlier
+pre-BEDIT copy untouched rather than writing uncommitted block edits) is left for the next time, without restarting the autosave
+clock so the next 1-minute check writes the copy as soon as the command, REFEDIT or BEDIT ends, and the copies are not
 listed in the file list.
 
 A copy is written only when the drawing has changed since its last copy (or since it was saved): a drawing modified once is not

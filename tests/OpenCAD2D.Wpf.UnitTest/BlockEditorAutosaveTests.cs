@@ -5,6 +5,7 @@ using System.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Enums;
+using GeometryHelper.Geometry;
 using Xunit;
 
 namespace OpenCAD2D.Wpf.UnitTest
@@ -255,6 +256,137 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             Assert.Equal(new[] { copy }, model.Autosave());
             Assert.Single(CadDrawingFile.Open(copy).ModelSpace);
+
+            CloseWithoutSavingAll(model);
+        }
+
+        [Fact]
+        public void AutosaveIfDue_SkippedInBlockEditor_DoesNotRestartClock_AndWritesOnNextCheckAfterBclose()
+        {
+            MainViewModel model = OpenSavedDrawingWithBlock(out _);
+            model.ApplySettings(new GlobalSettings { AutosaveMinutes = 10, AutosaveFolder = AutosaveDir() });
+            string copy = At("plan.autosave.dxf");
+            var t0 = new DateTime(2026, 12, 4, 12, 0, 0, DateTimeKind.Utc);
+            DateTime lastAutosave = t0;
+
+            OpenAndEditB1(model);
+
+            // Before SAVETIME has elapsed, nothing runs.
+            Assert.Empty(model.AutosaveIfDue(t0.AddMinutes(9), ref lastAutosave));
+            Assert.Equal(t0, lastAutosave);
+
+            // At SAVETIME (10 min), the drawing is skipped in BEDIT and the autosave clock does NOT restart.
+            Assert.Empty(model.AutosaveIfDue(t0.AddMinutes(10), ref lastAutosave));
+            Assert.False(File.Exists(copy));
+            Assert.Equal(t0, lastAutosave);
+
+            // Still in BEDIT a minute later: still skipped, clock still unchanged.
+            Assert.Empty(model.AutosaveIfDue(t0.AddMinutes(11), ref lastAutosave));
+            Assert.False(File.Exists(copy));
+            Assert.Equal(t0, lastAutosave);
+
+            // Once BCLOSE saves the block, the very next 1-minute check writes the copy without waiting 10 minutes.
+            model.Execute("BCLOSE");
+            model.Execute("Save");
+            Assert.False(model.IsBlockEditing);
+
+            DateTime afterClose = t0.AddMinutes(12);
+            Assert.Equal(new[] { copy }, model.AutosaveIfDue(afterClose, ref lastAutosave));
+            Assert.Equal(afterClose, lastAutosave);
+            Assert.Equal(2, CadDrawingFile.Open(copy).BlockTable["B1"].Count());
+
+            // Once no drawing was skipped, the clock restarted at afterClose so the next edit waits SAVETIME.
+            DrawLine(model, "0,0", "40,0");
+            Assert.Empty(model.AutosaveIfDue(afterClose.AddMinutes(1), ref lastAutosave));
+            Assert.Equal(afterClose, lastAutosave);
+
+            DateTime nextDue = afterClose.AddMinutes(10);
+            Assert.Equal(new[] { copy }, model.AutosaveIfDue(nextDue, ref lastAutosave));
+            Assert.Equal(nextDue, lastAutosave);
+            Assert.Single(CadDrawingFile.Open(copy).ModelSpace);
+
+            CloseWithoutSavingAll(model);
+        }
+
+        [Fact]
+        public void AutosaveIfDue_SkippedForRunningCommandOpenGroupOrRefEdit_DoesNotRestartClock_AndWritesOnNextCheck()
+        {
+            DxfDatabase database = CadTemplate.CreateMetric();
+            var box = new DxfBlockTableRecord { Name = "BOX", Origin = new GeoPoint3(0, 0, 0) };
+            database.BlockTable.Add(box);
+            box.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(100, 0, 0)));
+            var reference = new DxfBlockReference(new GeoPoint3(0, 0, 0), box);
+            database.ModelSpace.AppendEntity(reference);
+            string path = _folder.Write("box.dxf", database);
+            string copy = At("box.autosave.dxf");
+
+            MainViewModel model = CreateModel();
+            model.ApplySettings(new GlobalSettings { AutosaveMinutes = 10, AutosaveFolder = AutosaveDir() });
+            Assert.True(model.Open(path));
+
+            var t0 = new DateTime(2026, 12, 4, 12, 0, 0, DateTimeKind.Utc);
+            DateTime lastAutosave = t0;
+
+            // 1. Running command: skipped at 10 min, clock stays at t0, written at 11 min once command ends.
+            DrawLine(model, "0,0", "10,0");
+            model.Execute("LINE");
+            model.Execute("0,0");
+            Assert.True(model.IsCommandRunning);
+
+            Assert.Empty(model.AutosaveIfDue(t0.AddMinutes(10), ref lastAutosave));
+            Assert.False(File.Exists(copy));
+            Assert.Equal(t0, lastAutosave);
+
+            model.Escape();
+            Assert.False(model.IsCommandRunning);
+
+            DateTime t1 = t0.AddMinutes(11);
+            Assert.Equal(new[] { copy }, model.AutosaveIfDue(t1, ref lastAutosave));
+            Assert.Equal(t1, lastAutosave);
+            Assert.Equal(2, CadDrawingFile.Open(copy).ModelSpace.Count());
+
+            // 2. Open undo group: skipped at t1 + 10 min, clock stays at t1, written at t1 + 11 min after EndGroup.
+            model.Document.BeginGroup("PYRUN");
+            Assert.True(
+                model
+                    .Document.ApplyEdit("draw", null, scope =>
+                        scope.Append(
+                            model.Document.ModelSpace,
+                            new DxfLine(new GeoPoint3(0, 5, 0), new GeoPoint3(10, 5, 0))
+                        )
+                    )
+                    .Succeeded
+            );
+            Assert.True(model.Document.IsInGroup);
+
+            Assert.Empty(model.AutosaveIfDue(t1.AddMinutes(10), ref lastAutosave));
+            Assert.Equal(t1, lastAutosave);
+
+            model.Document.EndGroup();
+            Assert.False(model.Document.IsInGroup);
+
+            DateTime t2 = t1.AddMinutes(11);
+            Assert.Equal(new[] { copy }, model.AutosaveIfDue(t2, ref lastAutosave));
+            Assert.Equal(t2, lastAutosave);
+            Assert.Equal(3, CadDrawingFile.Open(copy).ModelSpace.Count());
+
+            // 3. REFEDIT: skipped at t2 + 10 min, clock stays at t2, written at t2 + 11 min after CloseRefEdit.
+            Assert.True(model.Document.OpenRefEdit(new[] { reference.Handle }, null).Succeeded);
+            Assert.NotNull(model.Document.RefEdit);
+            DrawLine(model, "0,10", "50,10");
+            DxfEntity drawn = model.Document.ModelSpace.Block.Last();
+            Assert.True(model.Document.AddToRefEdit(new[] { drawn.Handle }).Succeeded);
+
+            Assert.Empty(model.AutosaveIfDue(t2.AddMinutes(10), ref lastAutosave));
+            Assert.Equal(t2, lastAutosave);
+
+            Assert.True(model.Document.CloseRefEdit(true).Succeeded);
+            Assert.Null(model.Document.RefEdit);
+
+            DateTime t3 = t2.AddMinutes(11);
+            Assert.Equal(new[] { copy }, model.AutosaveIfDue(t3, ref lastAutosave));
+            Assert.Equal(t3, lastAutosave);
+            Assert.Equal(2, CadDrawingFile.Open(copy).BlockTable["BOX"].Count());
 
             CloseWithoutSavingAll(model);
         }

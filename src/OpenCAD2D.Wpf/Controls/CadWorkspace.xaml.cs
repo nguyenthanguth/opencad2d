@@ -1345,16 +1345,7 @@ namespace OpenCAD2D.Wpf
             );
 
         /// <summary>Saves the copies of the drawings with changes once the minutes of Global settings have gone by since the last.</summary>
-        private void AutosaveIfDue()
-        {
-            int minutes = _model?.Settings.AutosaveMinutes ?? 0;
-
-            if (minutes > 0 && (DateTime.UtcNow - _lastAutosave).TotalMinutes >= minutes)
-            {
-                _lastAutosave = DateTime.UtcNow;
-                _model.Autosave();
-            }
-        }
+        private void AutosaveIfDue() => _model?.AutosaveIfDue(DateTime.UtcNow, ref _lastAutosave);
 
         /// <summary>Gives the canvas what Global settings say of it: colours, lineweights, font, wheel zoom, pickbox, aperture and whether a box may be dragged.</summary>
         private void OnSettingsApplied(object sender, EventArgs e)

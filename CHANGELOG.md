@@ -4,7 +4,7 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
-- **FIXED.** Autosave now skips any drawing whose Block Editor is open (logging the skip and leaving any earlier `.autosave` copy untouched until `BCLOSE` finishes) instead of writing uncommitted Block Editor edits to its `.autosave` copy, while other open modified drawings continue to autosave normally.
+- **FIXED.** Autosave now skips any drawing whose Block Editor is open (logging the skip and leaving any earlier `.autosave` copy untouched, including on a crash during `BEDIT`) instead of writing uncommitted Block Editor edits to its `.autosave` copy, while other open modified drawings continue to autosave normally; whenever a due drawing is skipped (for `BEDIT`, `REFEDIT`, a running command, an open undo group, or sheet set publish), the autosave clock is no longer restarted so the next 1-minute check writes the copy as soon as that state ends instead of waiting another `SAVETIME` interval.
 
 - **FIXED.** `-IMAGE` Attach and `IMAGEATTACH` now write the picture's pixel size in millimetres (IMAGEDEF groups 11/21) and resolution unit (group 281: `Inch` (5) for inch-based JPEG, TIFF and PCX headers, `Centimeter` (2) for metric JPEG, TIFF, PNG and BMP/DIB/RLE headers, `None` (0) with `1/width` pixel size when no resolution is recorded), matching AutoCAD 2021 across DXF and DWG save/reopen and keeping the Properties palette's `Scale` at `1.0000` right after attach.
 

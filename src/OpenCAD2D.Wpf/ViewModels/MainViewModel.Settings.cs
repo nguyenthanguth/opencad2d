@@ -334,6 +334,32 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
+        /// Runs <see cref="Autosave()"/> once <see cref="GlobalSettings.AutosaveMinutes"/> have passed since
+        /// <paramref name="lastAutosave"/>. Advances <paramref name="lastAutosave"/> to <paramref name="now"/> only when no
+        /// due drawing was skipped (for the Block Editor, REFEDIT, a running command, an open undo group or a sheet set
+        /// publish), so the window's 1-minute timer retries on the very next check after the reason ends instead of waiting
+        /// another <see cref="GlobalSettings.AutosaveMinutes"/>.
+        /// </summary>
+        internal IReadOnlyList<string> AutosaveIfDue(DateTime now, ref DateTime lastAutosave)
+        {
+            int minutes = _settings.AutosaveMinutes;
+
+            if (minutes <= 0 || (now - lastAutosave).TotalMinutes < minutes)
+            {
+                return Array.Empty<string>();
+            }
+
+            IReadOnlyList<string> written = RunAutosave(out bool skipped);
+
+            if (!skipped)
+            {
+                lastAutosave = now;
+            }
+
+            return written;
+        }
+
+        /// <summary>
         /// Saves a copy of each open drawing with changes not saved since its last copy, as AutoCAD's autosave does: for a
         /// named drawing, beside the file (plan.autosave.dxf for plan.dxf, plan.dwg.autosave.dxf for plan.dwg,
         /// plan.dwt.autosave.dxf for plan.dwt); for an untitled drawing, in <see cref="AutosaveFolder"/> with a per-drawing
@@ -345,18 +371,32 @@ namespace OpenCAD2D.Wpf
         /// A drawing with a command running, with a reference edited in place (its file would hold the working set's copies, as
         /// <see cref="SaveAs(string)"/> refuses), with the Block Editor open (its copy would hold uncommitted block edits, as
         /// <see cref="Save()"/> refuses; logged when skipped), or with nothing changed since its last copy, is left for the next
-        /// time; so are all of them while a sheet set publish runs. A copy this run wrote is removed when the drawing is saved or
-        /// closed, as AutoCAD removes its .sv$ file.
+        /// time; so are all of them while a sheet set publish runs. When any due drawing is skipped, the window's autosave clock
+        /// is not restarted so the next 1-minute check writes it once the reason ends. A copy this run wrote is removed when the
+        /// drawing is saved or closed, as AutoCAD removes its .sv$ file.
         /// </summary>
         /// <returns>The copies written.</returns>
-        public IReadOnlyList<string> Autosave()
+        public IReadOnlyList<string> Autosave() => RunAutosave(out _);
+
+        /// <summary>
+        /// Runs <see cref="Autosave()"/> and reports in <paramref name="skipped"/> whether any modified drawing due for
+        /// autosave was left for later (Block Editor, REFEDIT, a running command, an open undo group or a sheet set publish).
+        /// </summary>
+        private IReadOnlyList<string> RunAutosave(out bool skipped)
         {
             var written = new List<string>();
+            skipped = false;
+
+            if (_settings.AutosaveMinutes <= 0)
+            {
+                return written;
+            }
 
             // A sheet set publish reads the drawings on another thread: nothing is written until it ends, and the next autosave
             // takes the changes.
-            if (_settings.AutosaveMinutes <= 0 || IsPublishing)
+            if (IsPublishing)
             {
+                skipped = _files.Values.Any(f => f.Document != null && f.Document.IsModified && f.AutosaveDue);
                 return written;
             }
 
@@ -374,6 +414,7 @@ namespace OpenCAD2D.Wpf
 
                 if (file.Document.BlockEditor != null)
                 {
+                    skipped = true;
                     GeometryHelperLog.Info(
                         "MainViewModel: autosave skipped " + path + " while the Block Editor is open."
                     );
@@ -382,6 +423,7 @@ namespace OpenCAD2D.Wpf
 
                 if (file.Session.IsRunning || file.Document.IsInGroup || file.Document.RefEdit != null)
                 {
+                    skipped = true;
                     continue;
                 }
 
