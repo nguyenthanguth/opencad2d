@@ -326,7 +326,7 @@ namespace OpenCAD2D.UnitTest
 
             // Picked again, then the level line: the angle between them.
             Run(session, P(15, 20), P(80, 0));
-            Assert.Equal("Specify dimension arc line location or [Text]:", session.PromptText);
+            Assert.Equal("Specify dimension arc line location or [Mtext/Text/Angle/Quadrant]:", session.PromptText);
             Run(session, P(40, 15), Enter);
             Assert.False(session.IsRunning);
 

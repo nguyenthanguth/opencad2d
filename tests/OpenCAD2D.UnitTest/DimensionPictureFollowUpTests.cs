@@ -865,6 +865,166 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void DimRadiusAndDimDiameter_OfferMtextTextAngleOnOneLine_RefuseInvalidInput_AndApplyAngle_AsAutoCad()
+        {
+            // AutoCAD 2021 (accoreconsole): DIMRADIUS and DIMDIAMETER prompt
+            // "Specify dimension line location or [Mtext/Text/Angle]:" on one line, refuse invalid text with
+            // "Invalid point input.", accept Mtext, Text and Angle, and rotate the dimension text by Angle.
+            CadCommandSession session = Metric(s => { });
+            Run(session, "C", P(300, 0), "25");
+            Run(session, "A", "C", P(500, 0), P(525, 0), P(500, 25));
+
+            Run(session, "DRA", P(325, 0));
+            Assert.Equal("Specify dimension line location or [Mtext/Text/Angle]:", session.PromptText);
+
+            Run(session, "BAD");
+            Assert.Contains("Invalid point input.", session.History.Last());
+            Assert.Equal("Specify dimension line location or [Mtext/Text/Angle]:", session.PromptText);
+
+            Run(session, "M");
+            Assert.Equal("Enter dimension text <25>:", session.PromptText);
+            Run(session, "RM <>");
+            Assert.Equal("Specify dimension line location or [Mtext/Text/Angle]:", session.PromptText);
+
+            Run(session, "T");
+            Assert.Equal("Enter dimension text <25>:", session.PromptText);
+            Run(session, "RTXT");
+            Assert.Equal("Specify dimension line location or [Mtext/Text/Angle]:", session.PromptText);
+
+            Run(session, "A");
+            Assert.Equal("Specify angle of dimension text:", session.PromptText);
+            Run(session, "20");
+            Assert.Equal("Specify dimension line location or [Mtext/Text/Angle]:", session.PromptText);
+
+            Run(session, P(350, 20));
+            DxfDimension radiusDim = Made(session);
+            Assert.Equal("RTXT", radiusDim.DimensionText);
+            Assert.Equal(20.0, radiusDim.TextRotation * 180.0 / Math.PI, 9);
+            Assert.Equal(20.0 * Math.PI / 180.0, Words(radiusDim).Rotation, 9);
+
+            // DIMRADIUS on an arc uses the same one-line prompt.
+            Run(session, "DRA", P(525, 0));
+            Assert.Equal("Specify dimension line location or [Mtext/Text/Angle]:", session.PromptText);
+            Run(session, P(540, 20));
+            Assert.False(session.IsRunning);
+
+            // DIMDIAMETER likewise offers [Mtext/Text/Angle] on one line, refuses invalid input, and applies Angle.
+            Run(session, "DDI", P(325, 0));
+            Assert.Equal("Specify dimension line location or [Mtext/Text/Angle]:", session.PromptText);
+
+            Run(session, "BAD");
+            Assert.Contains("Invalid point input.", session.History.Last());
+            Assert.Equal("Specify dimension line location or [Mtext/Text/Angle]:", session.PromptText);
+
+            Run(session, "M", "DM <>");
+            Assert.Equal("Specify dimension line location or [Mtext/Text/Angle]:", session.PromptText);
+
+            Run(session, "T", "DTXT", "A", "25", P(350, -20));
+            DxfDimension diameterDim = Made(session);
+            Assert.Equal("DTXT", diameterDim.DimensionText);
+            Assert.Equal(25.0, diameterDim.TextRotation * 180.0 / Math.PI, 9);
+            Assert.Equal(25.0 * Math.PI / 180.0, Words(diameterDim).Rotation, 9);
+
+            AssertReopens(session.Document);
+        }
+
+        [Fact]
+        public void DimAngular_OffersMtextTextAngleQuadrantOnOneLine_RefusesInvalidInput_AndAppliesAngleAndQuadrant_AsAutoCad()
+        {
+            // AutoCAD 2021 (accoreconsole): DIMANGULAR prompts
+            // "Specify dimension arc line location or [Mtext/Text/Angle/Quadrant]:" on one line across all four
+            // branches (2 lines, arc, circle, vertex), refuses invalid text with "Invalid point input.", accepts
+            // Mtext, Text, Angle and Quadrant ("Specify quadrant:" silently re-asks on invalid text or Enter, locks
+            // the measured sector and places the dimension text at the chosen location).
+            CadCommandSession session = Metric(s => { });
+            Run(session, "L", P(0, 0), P(100, 0), Enter);
+            Run(session, "L", P(0, 0), P(60, 80), Enter);
+            Run(session, "C", P(300, 0), "25");
+            Run(session, "A", "C", P(500, 0), P(525, 0), P(500, 25));
+
+            // 1. Two lines: prompt, refusal, Mtext, Text, Angle.
+            Run(session, "DAN", P(50, 0), P(30, 40));
+            Assert.Equal("Specify dimension arc line location or [Mtext/Text/Angle/Quadrant]:", session.PromptText);
+
+            Run(session, "BAD");
+            Assert.Contains("Invalid point input.", session.History.Last());
+            Assert.Equal("Specify dimension arc line location or [Mtext/Text/Angle/Quadrant]:", session.PromptText);
+
+            Run(session, "M", "AM <>");
+            Assert.Equal("Specify dimension arc line location or [Mtext/Text/Angle/Quadrant]:", session.PromptText);
+
+            Run(session, "T", "ATXT");
+            Assert.Equal("Specify dimension arc line location or [Mtext/Text/Angle/Quadrant]:", session.PromptText);
+
+            Run(session, "A");
+            Assert.Equal("Specify angle of dimension text:", session.PromptText);
+            Run(session, "12");
+            Assert.Equal("Specify dimension arc line location or [Mtext/Text/Angle/Quadrant]:", session.PromptText);
+
+            Run(session, P(50, 20));
+            DxfDimension twoLines = Made(session);
+            Assert.Equal("ATXT", twoLines.DimensionText);
+            Assert.Equal(12.0, twoLines.TextRotation * 180.0 / Math.PI, 9);
+            Assert.Equal(12.0 * Math.PI / 180.0, Words(twoLines).Rotation, 9);
+
+            // 2. Two lines with Quadrant: silent re-ask on invalid text / Enter, locked sector measurement, text at pick.
+            Run(session, "DAN", P(50, 0), P(30, 40), "Q");
+            Assert.Equal("Specify quadrant:", session.PromptText);
+
+            int beforeBad = session.History.Count;
+            Run(session, "BAD");
+            Assert.Equal("Specify quadrant:", session.PromptText);
+            Assert.Equal(beforeBad + 1, session.History.Count);
+
+            int beforeEnter = session.History.Count;
+            Run(session, Enter);
+            Assert.Equal("Specify quadrant:", session.PromptText);
+            Assert.Equal(beforeEnter + 1, session.History.Count);
+
+            Run(session, P(-20, 30));
+            Assert.Equal("Specify dimension arc line location or [Mtext/Text/Angle/Quadrant]:", session.PromptText);
+
+            Run(session, "T");
+            Assert.Equal("Enter dimension text <127>:", session.PromptText);
+            Run(session, Enter);
+            Assert.Equal("Specify dimension arc line location or [Mtext/Text/Angle/Quadrant]:", session.PromptText);
+
+            Run(session, P(50, 20));
+            var twoLinesQ = (DxfLineAngularDimension2)Made(session);
+            Assert.Equal(Math.PI - Math.Atan2(80.0, 60.0), twoLinesQ.Measurement, 9);
+            Assert.False(twoLinesQ.UsingDefaultTextPosition);
+            Near(new GeoPoint3(50, 20, 0), twoLinesQ.TextPosition);
+            Assert.True(twoLinesQ.ArcPoint.X < 0.0 && twoLinesQ.ArcPoint.Y > 0.0);
+
+            // 3. Arc with Quadrant outside (270 deg) then location inside (90 deg sector).
+            Run(session, "DAN", P(525, 0));
+            Assert.Equal("Specify dimension arc line location or [Mtext/Text/Angle/Quadrant]:", session.PromptText);
+            Run(session, "Q", P(480, -20), P(520, 20));
+            var arcQ = (DxfPoint3AngularDimension)Made(session);
+            Assert.Equal(1.5 * Math.PI, arcQ.Measurement, 9);
+            Assert.False(arcQ.UsingDefaultTextPosition);
+            Near(new GeoPoint3(520, 20, 0), arcQ.TextPosition);
+
+            // 4. Circle with Quadrant and Angle.
+            Run(session, "DAN", P(325, 0), P(300, 25));
+            Assert.Equal("Specify dimension arc line location or [Mtext/Text/Angle/Quadrant]:", session.PromptText);
+            Run(session, "Q", P(280, -20), "A", "15", P(320, 20));
+            var circleQ = (DxfPoint3AngularDimension)Made(session);
+            Assert.Equal(1.5 * Math.PI, circleQ.Measurement, 9);
+            Assert.Equal(15.0, circleQ.TextRotation * 180.0 / Math.PI, 9);
+
+            // 5. Specify vertex with Quadrant and Angle.
+            Run(session, "DAN", Enter, P(200, 200), P(250, 200), P(200, 250));
+            Assert.Equal("Specify dimension arc line location or [Mtext/Text/Angle/Quadrant]:", session.PromptText);
+            Run(session, "Q", P(180, 180), "A", "22", P(230, 230));
+            var vertexQ = (DxfPoint3AngularDimension)Made(session);
+            Assert.Equal(1.5 * Math.PI, vertexQ.Measurement, 9);
+            Assert.Equal(22.0, vertexQ.TextRotation * 180.0 / Math.PI, 9);
+
+            AssertReopens(session.Document);
+        }
+
+        [Fact]
         public void Qdim_UprightWrites270Degrees_WithUnchangedPictureOutwardBaselineAndTurnedUcs_AsAutoCad()
         {
             // AutoCAD 2021 (accoreconsole): QDIM writes upright dimensions at 270 degrees in WCS (300 in UCS Z 30,
