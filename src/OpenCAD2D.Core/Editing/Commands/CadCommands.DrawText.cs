@@ -90,7 +90,15 @@ namespace OpenCAD2D
             return text;
         }
 
-        private static IEnumerable<CadPrompt> Text(CadCommandContext c)
+        private static IEnumerable<CadPrompt> Text(CadCommandContext c) => TextBody(c, false);
+
+        /// <summary>
+        /// TEXT/DTEXT and -TEXT: the same banner, start-point options (Justify, Style, hidden justification keywords, Enter to
+        /// continue below the previous text), height and rotation prompts; TEXT loops at "Enter text:" until a blank line, while
+        /// -TEXT (and TEXT run from AutoLISP) takes one line and ends immediately, and an empty line in -TEXT clears the
+        /// continue-below state, as AutoCAD 2021 does.
+        /// </summary>
+        private static IEnumerable<CadPrompt> TextBody(CadCommandContext c, bool singleLine)
         {
             int justify = c.Session.RunsForLisp ? 0 : (int)c.Remembered("text.justify", 0.0);
 
@@ -389,6 +397,11 @@ namespace OpenCAD2D
 
                 if (c.Input.Kind != CadInputKind.Text || c.Input.Text.Length == 0)
                 {
+                    if (singleLine)
+                    {
+                        c.Remember("text.next", 0.0);
+                    }
+
                     yield break;
                 }
 
@@ -413,8 +426,8 @@ namespace OpenCAD2D
                 c.Remember("text.next.height", height);
                 c.Remember("text.next.angle", angle);
 
-                // Run by a routine's command, AutoCAD takes the one line and ends: no in-place editor opens for a second.
-                if (c.Session.RunsForLisp)
+                // -TEXT, and TEXT run by a routine's command, take the one line and end: no in-place editor opens for a second.
+                if (singleLine || c.Session.RunsForLisp)
                 {
                     yield break;
                 }

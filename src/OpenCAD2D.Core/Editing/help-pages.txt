@@ -40,6 +40,7 @@
 -RENAME editing.html#the-commands
 -SCALELISTEDIT editing.html#the-commands
 -TABLE editing.html#the-commands
+-TEXT editing.html#the-commands
 -UNITS editing.html#the-commands
 -VIEW editing.html#the-commands
 -VPORTS editing.html#the-commands

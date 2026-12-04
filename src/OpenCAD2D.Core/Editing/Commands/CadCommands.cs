@@ -56,6 +56,7 @@ namespace OpenCAD2D
             registry.Add(new CadCommand("ARC", Arc));
             registry.Add(new CadCommand("RECTANG", Rectangle));
             registry.Add(new CadCommand("TEXT", Text));
+            registry.Add(new CadCommand("-TEXT", c => TextBody(c, true)));
             registry.Add(new CadCommand("DTEXT", Text));
             registry.Add(new CadCommand("MTEXT", MText));
             registry.Add(new CadCommand("MLEADER", MLeader));
