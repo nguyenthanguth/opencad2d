@@ -23,8 +23,9 @@ namespace OpenCAD2D
     /// </para>
     /// <para>
     /// An external reference read keeps the time and size its file had, so that one changed on disk since stands as
-    /// <see cref="CadReferenceStatus.NeedsReloading"/> until Reload reads it again. Unloading is the presenter's own and is not
-    /// saved: no group of a DXF file says an external reference is unloaded.
+    /// <see cref="CadReferenceStatus.NeedsReloading"/> until Reload reads it again. For external references and PDF
+    /// underlays, unloading is the presenter's own and is not saved: no group of a DXF file says an external reference
+    /// or PDF underlay is unloaded. For raster images, unloading writes IMAGEDEF group 280 and is saved with the drawing.
     /// </para>
     /// </remarks>
     public sealed class CadXrefManager : IDisposable

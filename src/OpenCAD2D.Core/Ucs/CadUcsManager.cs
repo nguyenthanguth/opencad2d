@@ -150,20 +150,26 @@ namespace OpenCAD2D
         /// UCSICON and the UCS dialog do: U puts it back, and the drawing is modified. Nothing is recorded where it stays as it was.
         /// </summary>
         /// <param name="on">Whether the icon is shown.</param>
-        internal void ChangeIconOn(bool on) => ChangeIconBits((IconBits & ~1) | (on ? 1 : 0));
+        /// <param name="stepName">The name of the undo step where recorded outside an open group.</param>
+        /// <returns>What came of the edit: done, with no record where the setting did not change.</returns>
+        internal CadEditResult ChangeIconOn(bool on, string stepName = CadDocument.UcsIconProperty) =>
+            ChangeIconBits((IconBits & ~1) | (on ? 1 : 0), stepName);
 
         /// <summary>
         /// Puts the UCS icon at the origin or at the lower left corner as one undo step, as <see cref="ChangeIconOn"/> does.
         /// </summary>
         /// <param name="atOrigin">Whether it is drawn at the origin of the system where that is in view.</param>
-        internal void ChangeIconAtOrigin(bool atOrigin) => ChangeIconBits((IconBits & ~2) | (atOrigin ? 2 : 0));
+        /// <param name="stepName">The name of the undo step where recorded outside an open group.</param>
+        /// <returns>What came of the edit: done, with no record where the setting did not change.</returns>
+        internal CadEditResult ChangeIconAtOrigin(bool atOrigin, string stepName = CadDocument.UcsIconProperty) =>
+            ChangeIconBits((IconBits & ~2) | (atOrigin ? 2 : 0), stepName);
 
         /// <summary>Changes <see cref="IconBits"/> as one undo step (or part of the group open) using the same replay as <see cref="IconBitsRecord"/>.</summary>
-        private void ChangeIconBits(int bits)
+        private CadEditResult ChangeIconBits(int bits, string stepName)
         {
             int was = IconBits;
-            _document.ApplySetting(
-                CadDocument.UcsIconProperty,
+            return _document.ApplySetting(
+                stepName,
                 CadDocument.UcsIconProperty,
                 () => IconBits.ToString(CultureInfo.InvariantCulture),
                 () => SetIconBits(bits),

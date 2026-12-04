@@ -415,7 +415,7 @@ namespace OpenCAD2D
         /// <summary>
         /// Sets Annotation scale, UCS icon On and UCS icon at origin of the drawing, the rows of no selection that are no layer, colour
         /// or the like: the scale as CANNOSCALE sets it, one undo step; the icon as UCSICON sets it, one undo step through
-        /// <see cref="CadUcsManager.IconBitsRecord"/>.
+        /// <see cref="CadUcsManager.ChangeIconOn"/> and <see cref="CadUcsManager.ChangeIconAtOrigin"/>.
         /// </summary>
         private static CadEditResult SetDrawing(CadDocument document, string label, string text)
         {
@@ -448,23 +448,9 @@ namespace OpenCAD2D
                 return CadEditResult.Refuse(label + " is Yes or No.");
             }
 
-            int was = document.Ucs.IconBits;
-            int next = label == "UCS icon On" ? (was & ~1) | (yes ? 1 : 0) : (was & ~2) | (yes ? 2 : 0);
-
-            if (next == was)
-            {
-                return CadEditResult.Done(Array.Empty<CadEditRecord>());
-            }
-
-            CadEditRecord record = document.Ucs.IconBitsRecord(next);
-            return document.ApplySetting(
-                "Properties",
-                record.Property,
-                () => document.Ucs.IconBits.ToString(CultureInfo.InvariantCulture),
-                () => document.Ucs.SetIconBits(next),
-                record.Replay,
-                false
-            );
+            return label == "UCS icon On"
+                ? document.Ucs.ChangeIconOn(yes, "Properties")
+                : document.Ucs.ChangeIconAtOrigin(yes, "Properties");
         }
     }
 }
