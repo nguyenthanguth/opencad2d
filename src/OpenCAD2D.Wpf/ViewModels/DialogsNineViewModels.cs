@@ -39,6 +39,12 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the options the dialog sets.</summary>
         public CadExportPdfOptions Options => _options;
 
+        /// <summary>Gets or sets the folder of plot style tables Page Setup Override… lists; null or empty for the built-in tables.</summary>
+        public string PlotStyleFolder { get; set; }
+
+        /// <summary>Gets or sets whether the drawing plots by named plot styles (.stb) rather than by colour (.ctb).</summary>
+        public bool PlotsByName { get; set; }
+
         /// <summary>Gets or sets how Browse… shows the Save dialog: it sets the job's file, or null where it was cancelled.</summary>
         public Action<CadExportJob> BrowseFile { get; set; }
 
@@ -152,7 +158,7 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            var dialog = new PageSetupOverrideViewModel(_options.PageSetupOverride);
+            var dialog = new PageSetupOverrideViewModel(_options.PageSetupOverride, PlotStyleFolder, PlotsByName);
 
             if (!ShowPageSetupOverride(dialog) || !dialog.TryAccept())
             {
@@ -249,6 +255,7 @@ namespace OpenCAD2D.Wpf
             new[] { "None", "monochrome.ctb", "grayscale.ctb" };
 
         private readonly CadPlotSettings _settings;
+        private readonly List<CadPaper> _papers;
         private string _paper;
         private string _styleTable;
         private bool _landscape;
@@ -258,20 +265,46 @@ namespace OpenCAD2D.Wpf
         private bool _scaleLineweights;
         private string _message = string.Empty;
 
-        /// <summary>Makes the dialog over the settings it overrides.</summary>
+        /// <summary>Makes the dialog over the settings it overrides, listing the built-in colour-dependent plot style tables and any table the settings name.</summary>
         /// <param name="settings">The settings, changed on OK.</param>
         /// <exception cref="ArgumentNullException">Thrown when the settings are null.</exception>
         public PageSetupOverrideViewModel(CadPlotSettings settings)
+            : this(settings, null, false) { }
+
+        /// <summary>Makes the dialog over the settings it overrides, listing the plot style tables of a folder of the drawing's kind.</summary>
+        /// <param name="settings">The settings, changed on OK.</param>
+        /// <param name="plotStyleFolder">The folder of plot style tables to list; null or empty for the built-in tables.</param>
+        /// <param name="plotsByName">True for named plot style tables (.stb), false for colour-dependent ones (.ctb).</param>
+        /// <exception cref="ArgumentNullException">Thrown when the settings are null.</exception>
+        public PageSetupOverrideViewModel(CadPlotSettings settings, string plotStyleFolder, bool plotsByName)
         {
             _settings = settings ?? throw new ArgumentNullException(nameof(settings));
-            Papers = CadPaper.Standard.Select(p => p.Label).ToList();
-            CadPaper paper = CadPaper.Standard.FirstOrDefault(p => p.IsSameAs(settings.Paper)) ?? CadPaper.Default;
+            _papers = new List<CadPaper>(CadPaper.Standard);
+            CadPaper paper = _papers.FirstOrDefault(p => p.IsSameAs(settings.Paper));
+
+            if (paper == null)
+            {
+                if (settings.Paper != null && !settings.Paper.IsPixels)
+                {
+                    paper = settings.Paper;
+                    _papers.Add(paper);
+                }
+                else
+                {
+                    paper = CadPaper.Default;
+                }
+            }
+
+            Papers = _papers.Select(p => p.Label).ToList();
             _paper = paper.Label;
-            _styleTable = StyleTableNames[
-                !settings.PlotWithPlotStyles || settings.StyleTable == CadPlotStyleTable.None ? 0
-                : settings.StyleTable == CadPlotStyleTable.Monochrome ? 1
-                : 2
-            ];
+
+            string current = settings.EffectiveStyleSheet;
+            StyleTables = PlotDialogViewModel.StyleSheetsOf(plotStyleFolder, plotsByName, current);
+            _styleTable =
+                current.Length == 0
+                    ? PlotDialogViewModel.NoStyleSheet
+                    : StyleTables.FirstOrDefault(s => string.Equals(s, current, StringComparison.OrdinalIgnoreCase))
+                        ?? current;
             _landscape = settings.Landscape;
             _fitToPaper = settings.FitToPaper;
             _paperUnits = Text(settings.PaperUnits);
@@ -279,7 +312,7 @@ namespace OpenCAD2D.Wpf
             _scaleLineweights = settings.ScaleLineweights;
         }
 
-        /// <summary>Gets the paper sizes of the presenter's PDF plotter, as "ISO A1 (841.00 x 594.00 MM)".</summary>
+        /// <summary>Gets the paper sizes of the presenter's PDF plotter (and the settings' own sheet when non-standard), as "ISO A1 (841.00 x 594.00 MM)".</summary>
         public IReadOnlyList<string> Papers { get; }
 
         /// <summary>Gets or sets the paper size chosen, one of <see cref="Papers"/>.</summary>
@@ -289,14 +322,14 @@ namespace OpenCAD2D.Wpf
             set => Set(ref _paper, Papers.Contains(value) ? value : _paper);
         }
 
-        /// <summary>Gets the plot style tables listed.</summary>
-        public IReadOnlyList<string> StyleTables => StyleTableNames;
+        /// <summary>Gets the plot style tables listed: None, the tables of the plot style folder of the drawing's kind, and the current table where it is missing from the folder.</summary>
+        public IReadOnlyList<string> StyleTables { get; }
 
         /// <summary>Gets or sets the plot style table chosen, one of <see cref="StyleTables"/>.</summary>
         public string StyleTable
         {
             get => _styleTable;
-            set => Set(ref _styleTable, StyleTableNames.Contains(value) ? value : _styleTable);
+            set => Set(ref _styleTable, StyleTables.Contains(value) ? value : _styleTable);
         }
 
         /// <summary>Gets or sets whether the drawing is plotted landscape.</summary>
@@ -374,13 +407,10 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            _settings.Paper = CadPaper.Standard.First(p => p.Label == _paper);
-            int table = StyleTableNames.ToList().IndexOf(_styleTable);
-            _settings.PlotWithPlotStyles = table > 0;
-            _settings.StyleTable =
-                table == 1 ? CadPlotStyleTable.Monochrome
-                : table == 2 ? CadPlotStyleTable.Grayscale
-                : CadPlotStyleTable.None;
+            _settings.Paper = _papers.First(p => p.Label == _paper);
+            bool useStyles = !string.Equals(_styleTable, PlotDialogViewModel.NoStyleSheet, StringComparison.Ordinal);
+            _settings.PlotWithPlotStyles = useStyles;
+            _settings.StyleSheet = useStyles ? _styleTable : string.Empty;
             _settings.Landscape = _landscape;
             _settings.FitToPaper = _fitToPaper;
             _settings.PaperUnits = paperUnits;

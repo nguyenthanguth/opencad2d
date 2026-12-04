@@ -17,6 +17,7 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="/OpenCAD2D.Wpf;component/Themes/StyleDialogs.xaml" />
             </ResourceDictionary.MergedDictionaries>
+            <local:BoolToVisibilityConverter x:Key="Hidden" Invert="True" />
 
             <!-- A group of fields as the design's fieldset: framed and rounded, its legend in semibold over the frame's top. -->
             <Style x:Key="Fieldset" TargetType="HeaderedContentControl">
@@ -207,6 +208,7 @@
                         MinWidth="75"
                         Margin="0,0,8,0"
                         Click="OnApply"
+                        Visibility="{Binding IsPageSetup, Converter={StaticResource Hidden}}"
                     />
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                         <Button
@@ -217,7 +219,7 @@
                             Margin="0,0,8,0"
                             Click="OnOk"
                             IsDefault="True"
-                            IsEnabled="{Binding CanPlot}"
+                            IsEnabled="{Binding CanAccept}"
                         />
                         <Button
                             Style="{StaticResource GhDialogButton}"
@@ -447,6 +449,7 @@
                                     Content="{Binding PlotToFileText}"
                                     IsChecked="{Binding PlotsToFile, Mode=TwoWay}"
                                     IsEnabled="{Binding IsPlotToFileEnabled}"
+                                    Visibility="{Binding IsPageSetup, Converter={StaticResource Hidden}}"
                                     HorizontalAlignment="Left"
                                 />
                             </StackPanel>
@@ -493,13 +496,27 @@
                         </Grid>
                     </HeaderedContentControl>
 
-                    <!-- Paper size beside Number of copies. -->
-                    <Grid Margin="0,0,0,10">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="10" />
-                            <ColumnDefinition Width="150" />
-                        </Grid.ColumnDefinitions>
+                    <!-- Paper size beside Number of copies (copies hidden in Page Setup mode). -->
+                    <DockPanel Margin="0,0,0,10">
+                        <HeaderedContentControl
+                            DockPanel.Dock="Right"
+                            Width="150"
+                            Margin="10,0,0,0"
+                            Style="{StaticResource Fieldset}"
+                            Header="Number of copies"
+                            Visibility="{Binding IsPageSetup, Converter={StaticResource Hidden}}"
+                        >
+                            <TextBox
+                                Style="{StaticResource StyleBox}"
+                                Text="{Binding CopiesText, UpdateSourceTrigger=PropertyChanged}"
+                                Width="60"
+                                HorizontalAlignment="Left"
+                                IsEnabled="{Binding IsCopiesEnabled}"
+                                ToolTip="1 to 999 for a printer; 1 for a file"
+                                ToolTipService.ShowOnDisabled="True"
+                                AutomationProperties.Name="Number of copies, 1 for a file"
+                            />
+                        </HeaderedContentControl>
                         <HeaderedContentControl Style="{StaticResource Fieldset}" Header="Paper size">
                             <ComboBox
                                 Style="{StaticResource GhComboBox}"
@@ -509,22 +526,7 @@
                                 AutomationProperties.Name="Paper size"
                             />
                         </HeaderedContentControl>
-                        <HeaderedContentControl
-                            Grid.Column="2"
-                            Style="{StaticResource Fieldset}"
-                            Header="Number of copies"
-                        >
-                            <TextBox
-                                Style="{StaticResource StyleBox}"
-                                Text="{Binding CopiesText, UpdateSourceTrigger=PropertyChanged}"
-                                Width="60"
-                                HorizontalAlignment="Left"
-                                IsEnabled="{Binding IsCopiesEnabled}"
-                                ToolTip="1 to 999 for a printer; 1 for a file"
-                                AutomationProperties.Name="Number of copies, 1 for a file"
-                            />
-                        </HeaderedContentControl>
-                    </Grid>
+                    </DockPanel>
 
                     <!-- Plot area beside Plot offset. -->
                     <Grid Margin="0,0,0,10">
@@ -842,6 +844,7 @@
                                 Content="Plot in background"
                                 IsChecked="False"
                                 IsEnabled="False"
+                                Visibility="{Binding IsPageSetup, Converter={StaticResource Hidden}}"
                                 HorizontalAlignment="Left"
                                 Margin="0,0,0,5"
                             />
@@ -882,11 +885,16 @@
                                 HorizontalAlignment="Left"
                                 Margin="0,0,0,5"
                             />
-                            <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
+                            <StackPanel
+                                Orientation="Horizontal"
+                                Margin="0,0,0,5"
+                                Visibility="{Binding IsPageSetup, Converter={StaticResource Hidden}}"
+                            >
                                 <CheckBox
                                     Style="{StaticResource StyleCheck}"
                                     Content="Plot stamp on"
                                     IsChecked="{Binding PlotStampOn, Mode=TwoWay}"
+                                    Visibility="{Binding IsPageSetup, Converter={StaticResource Hidden}}"
                                     VerticalAlignment="Center"
                                 />
                                 <Button
@@ -903,6 +911,7 @@
                                 Style="{StaticResource StyleCheck}"
                                 Content="Save changes to layout"
                                 IsChecked="{Binding SaveChangesToLayout, Mode=TwoWay}"
+                                Visibility="{Binding IsPageSetup, Converter={StaticResource Hidden}}"
                                 HorizontalAlignment="Left"
                             />
                         </StackPanel>

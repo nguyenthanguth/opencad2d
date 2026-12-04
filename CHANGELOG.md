@@ -4,6 +4,16 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** The Page Setup dialog (PAGESETUP) now enables OK even on an empty drawing so page setups can be created or modified on a new drawing or template, hides plot-only controls (Apply to Layout, Plot to file, Number of copies, Plot in background, Plot stamp on, and Save changes to layout) while keeping Preview…, and omits Window from What to plot when opened from the Page Setup Manager with no saved window.
+
+- **FIXED.** Plot preview (PREVIEW and the Plot dialog's Preview…) now shows the actual output device name in its toolbar summary and uses `px` instead of `mm` in its paper status line for raster devices (for OpenCAD2D PNG, `OpenCAD2D PNG · 1920 x 1080 Pixels landscape · …` and `Paper 1920 × 1080 px · printable area dashed`).
+
+- **FIXED.** Save As PDF's Page Setup Override now lists None and the plot style tables of the drawing's plot style folder (keeping the current table when missing from the folder, such as `company.ctb`) and writes `StyleSheet` by name instead of clearing custom tables to None with `PlotWithPlotStyles` off; it also preserves any non-standard paper size already set on the layout.
+
+- **FIXED.** Plotting from PREVIEW now writes the normalized settings shown in the preview (for example, when a layout's page setup names a deleted view and the preview falls back to Display, Plot writes Display instead of the raw page setup's Extents fallback).
+
+- **FIXED.** Disabled controls with explanatory tooltips in the Plot dialog (Number of copies when plotting to a file) and Save As PDF (`Window <` when Export is not Window) now set `ToolTipService.ShowOnDisabled="True"` so their tooltips appear while disabled.
+
 ## 2.4.1 (2026-12-04)
 
 - **FIXED.** The Insertion (`INS`) object snap now still finds the base point of a clipped block reference (`XCLIP`) when the aperture is on its clip boundary with `XCLIPFRAME` set to `0`, matching AutoCAD 2021; all other object snap modes (`END`, `MID`, `NEA`, `INT`, `GCE`, `PER`, and the rest) continue to ignore the hidden frame.

@@ -101,6 +101,7 @@ namespace OpenCAD2D.Wpf
         private string _paperUnitsText;
         private string _drawingUnitsText;
         private bool _saveChanges;
+        private bool _openedFromManager;
 
         /// <summary>Makes the dialog of a plot a command handed to the window.</summary>
         /// <param name="document">The document.</param>
@@ -159,33 +160,14 @@ namespace OpenCAD2D.Wpf
             _mmPaper = _settings.Paper.IsPixels || _settings.IsPrinter ? CadPaper.Default : _settings.Paper;
             Papers = PapersOf(_settings);
             ViewNames = CadPlotSettings.ViewNames(document, Space);
-            var view = new PlotAreaRow(
-                CadPlotArea.View,
-                ViewNames.Count > 0 ? "a named view" : "no named view",
-                ViewNames.Count > 0
-            );
-            Areas = Space.IsModel
-                ? new[]
-                {
-                    new PlotAreaRow(CadPlotArea.Display, "what the view shows"),
-                    new PlotAreaRow(CadPlotArea.Extents, "every object"),
-                    new PlotAreaRow(CadPlotArea.Limits, "LIMMIN to LIMMAX"),
-                    view,
-                    new PlotAreaRow(CadPlotArea.Window, "two points"),
-                }
-                : new[]
-                {
-                    new PlotAreaRow(CadPlotArea.Display, "what the view shows"),
-                    new PlotAreaRow(CadPlotArea.Extents, "every object"),
-                    new PlotAreaRow(CadPlotArea.Layout, "the sheet"),
-                    view,
-                    new PlotAreaRow(CadPlotArea.Window, "two points"),
-                };
+            Areas = AreasOf();
 
             if (Space.IsModel && _settings.Area == CadPlotArea.Layout)
             {
                 _settings.Area = CadPlotArea.Extents;
             }
+
+            DropUnpickableWindow();
 
             ChooseView();
 
@@ -460,21 +442,24 @@ namespace OpenCAD2D.Wpf
             return true;
         }
 
-        private List<string> StyleSheetsOf()
+        internal static List<string> StyleSheetsOf(string plotStyleFolder, bool plotsByName, string currentStyleSheet)
         {
             var list = new List<string> { NoStyleSheet };
-            list.AddRange(CadPlotStyleFolder.Names(Document.PlotStyleFolder, PlotsByName));
+            list.AddRange(CadPlotStyleFolder.Names(plotStyleFolder, plotsByName));
 
             if (
-                _settings.StyleSheet.Length > 0
-                && !list.Contains(_settings.StyleSheet, StringComparer.OrdinalIgnoreCase)
+                !string.IsNullOrEmpty(currentStyleSheet)
+                && !list.Contains(currentStyleSheet, StringComparer.OrdinalIgnoreCase)
             )
             {
-                list.Add(_settings.StyleSheet);
+                list.Add(currentStyleSheet);
             }
 
             return list;
         }
+
+        private List<string> StyleSheetsOf() =>
+            StyleSheetsOf(Document.PlotStyleFolder, PlotsByName, _settings.StyleSheet);
 
         /// <summary>The table chosen has changed, or what is in the folder: the list, the choice, the note and the buttons are read again.</summary>
         private void RaiseStyleSheet()
@@ -516,7 +501,19 @@ namespace OpenCAD2D.Wpf
         /// Gets or sets whether the Page Setup Manager opened this form, as Modify… and New… do: Window&lt; and Add… are then
         /// greyed, there being no canvas to pick on and the page setup being kept by OK. Set by the manager before it is shown.
         /// </summary>
-        public bool OpenedFromManager { get; set; }
+        public bool OpenedFromManager
+        {
+            get => _openedFromManager;
+            set
+            {
+                if (Set(ref _openedFromManager, value))
+                {
+                    Raise(nameof(CanPickWindow));
+                    Raise(nameof(CanAddPageSetup));
+                    RefreshAreas();
+                }
+            }
+        }
 
         /// <summary>Gets whether Window&lt; can be pressed: not while a named page setup is edited, which has no canvas to pick on.</summary>
         public bool CanPickWindow => PageSetupName == null && !OpenedFromManager;
@@ -561,6 +558,9 @@ namespace OpenCAD2D.Wpf
                     named.PdfShx = _settings.PdfShx;
                     _settings = named;
                     ChooseView();
+                    Areas = AreasOf();
+                    DropUnpickableWindow();
+                    Raise(nameof(Areas));
                     RefreshDevice();
                 }
             }
@@ -721,8 +721,8 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>Gets the entries of the What to plot list: Display, Extents, Limits and Window, Layout in place of Limits in a layout.</summary>
-        public IReadOnlyList<PlotAreaRow> Areas { get; }
+        /// <summary>Gets the entries of the What to plot list: Display, Extents, Limits and Window (omitted in the Page Setup Manager's form when no window is saved), Layout in place of Limits in a layout.</summary>
+        public IReadOnlyList<PlotAreaRow> Areas { get; private set; }
 
         /// <summary>Gets or sets the entry chosen.</summary>
         public PlotAreaRow Area
@@ -1142,6 +1142,9 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets whether there is something to plot.</summary>
         public bool CanPlot => !Page.IsEmpty;
 
+        /// <summary>Gets whether OK can be pressed: always in PAGESETUP's form (even on an empty drawing), else where there is something to plot (<see cref="CanPlot"/>).</summary>
+        public bool CanAccept => IsPageSetup || CanPlot;
+
         /// <summary>Gets the file a plot is offered as: the drawing's name and the space's, "plan-level2-Model.pdf".</summary>
         public string SuggestedFileName
         {
@@ -1559,6 +1562,58 @@ namespace OpenCAD2D.Wpf
             RefreshPicture();
         }
 
+        private bool HasSavedWindow =>
+            !_settings.Window.IsEmpty && (_settings.Window.Width > 0.0 || _settings.Window.Height > 0.0);
+
+        private void DropUnpickableWindow()
+        {
+            if (_settings.Area == CadPlotArea.Window && !CanPickWindow && !HasSavedWindow)
+            {
+                _settings.Area = CadPlotArea.Display;
+            }
+        }
+
+        private IReadOnlyList<PlotAreaRow> AreasOf()
+        {
+            var view = new PlotAreaRow(
+                CadPlotArea.View,
+                ViewNames.Count > 0 ? "a named view" : "no named view",
+                ViewNames.Count > 0
+            );
+            var list = Space.IsModel
+                ? new List<PlotAreaRow>
+                {
+                    new PlotAreaRow(CadPlotArea.Display, "what the view shows"),
+                    new PlotAreaRow(CadPlotArea.Extents, "every object"),
+                    new PlotAreaRow(CadPlotArea.Limits, "LIMMIN to LIMMAX"),
+                    view,
+                }
+                : new List<PlotAreaRow>
+                {
+                    new PlotAreaRow(CadPlotArea.Display, "what the view shows"),
+                    new PlotAreaRow(CadPlotArea.Extents, "every object"),
+                    new PlotAreaRow(CadPlotArea.Layout, "the sheet"),
+                    view,
+                };
+
+            if (CanPickWindow || HasSavedWindow)
+            {
+                list.Add(new PlotAreaRow(CadPlotArea.Window, "two points"));
+            }
+
+            return list;
+        }
+
+        private void RefreshAreas()
+        {
+            Areas = AreasOf();
+            DropUnpickableWindow();
+            Raise(nameof(Areas));
+            Raise(nameof(Area));
+            Raise(nameof(IsWindow));
+            RefreshPicture();
+        }
+
         private void RefreshPictureOnly()
         {
             Raise(nameof(SheetWidthText));
@@ -1567,6 +1622,7 @@ namespace OpenCAD2D.Wpf
             Raise(nameof(SheetPictureHeight));
             Raise(nameof(SheetPictureMargins));
             Raise(nameof(CanPlot));
+            Raise(nameof(CanAccept));
         }
 
         private static bool TryNumber(string text, out double value) =>
