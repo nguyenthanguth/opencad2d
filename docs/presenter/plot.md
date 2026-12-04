@@ -74,6 +74,7 @@ CadPlotPage page = CadPlotPage.Compute(document, document.ModelSpace, settings, 
 | Upside down | the sheet turned half round about its middle after the plot is laid: (120, 60) at (397.5, 281) |
 | Not centred | the area's lower left corner at the printable corner plus the offset: (3, 4) puts (120, 60) at (8, 9) |
 | Layout | a layout's sheet, its origin at the printable corner plus the offset, at 1:1 unless fitted: the paper (-7.5, -20) to (412.5, 277) of an A3 layout lies on the whole sheet |
+| Window | the window given; an empty one (0, 0) to (0, 0) gives an empty page, which plots nothing, as AutoCAD's -PLOT answers it with `Invalid Window` |
 | Limits | LIMMIN to LIMMAX in model space, a layout's own limits in a layout |
 | Display | what the view shows, the extents where no view is given; -PLOT of a space other than the one shown plots that space's own last view, as AutoCAD does (Model from Layout1 plots the Model tab's view, Layout1 from Model the layout's), or its extents where the window has not shown it |
 | View | the window of a named view of the space's kind (`CadPlotSettings.ViewName`): a view 2 000 wide and 1 000 high about (3 000, 2 000) plots (2 000, 1 500) to (4 000, 2 500), at 0.205 on A3 fitted; a view the drawing lacks plots the extents; a twist is not applied |

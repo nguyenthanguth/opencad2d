@@ -91,7 +91,8 @@ namespace OpenCAD2D
         /// sheet; a viewport VPMAX has maximized is laid as it was before. Fitted, the scale is the larger that keeps the area in the printable area; else the settings' own. The plot
         /// is centred in the printable area where asked, else moved by the offset from its corner; a layout's sheet plotted as
         /// the layout is placed by its origin, the paper's (0, 0) at the printable corner plus the offset. Upside down turns the
-        /// sheet half round about its middle last.
+        /// sheet half round about its middle last. A window that is empty, as a page setup saved with the window (0, 0) to
+        /// (0, 0), gives an empty page, which plots nothing, as AutoCAD's -PLOT answers it with Invalid Window.
         /// </summary>
         /// <param name="document">The document.</param>
         /// <param name="space">The space plotted.</param>
