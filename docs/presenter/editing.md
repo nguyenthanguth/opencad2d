@@ -1370,10 +1370,17 @@ diameter along the chosen horizontal, vertical or rotated direction for DIMLINEA
 DIMALIGNED, tied as Quadrant at each end's angle) or an arc (its chord ends), refusing any other object with
 `Object selected is not a line, arc or circle.` and asking `Select object to dimension:` again. Mtext and Text ask for
 the words, Angle turns them (`Specify angle of dimension text:`), and Rotated sets the line's angle (`Specify angle of
-dimension line <0>:`): 0,0 to 100,0 rotated 30 measures 86.6025, and a rotated angle perpendicular to the two origins
-turns by +90 degrees (mod 360) and measures their full span (0,0 to 10,0 with R 90 gives 10 at 180 degrees; 0,0 to 0,10
-with R 0 gives 10 at 90 degrees), while explicit Vertical on level points or Horizontal on plumb points creates a 0
-dimension, as in AutoCAD 2021. Two origins typed or picked with no snap that holds on to an object make a dimension nothing follows, and DIMLINEAR says `Non-associative dimension created.` before it asks the line's place (DIMASSOC 2). Words turned by Angle stand centred on the line whatever DIMTAD says, the line broken where their turned box
+dimension line <0>:`): 0,0 to 100,0 rotated 30 at (50, 40) measures 86.6025. Both unfixed DIMLINEAR (base angle 0) and
+Rotated (base angle R) pick between R and R + 90 degrees (mod 360) in the UCS frame turned by R: the line flips to
+R + 90 when the location lies outside (or on the edge of) the origins' span along R and strictly inside their span
+across R, or when the projection along R is at most 1e-6, and otherwise keeps R (0,0 to 100,0 with R 60 gives 86.6025
+at 150 degrees at (50, 30) and 50 at 60 degrees at (50, 5); 0,0 to 10,0 with R 89 at (5, 5) gives 9.9985 at 179
+degrees; 0,0 to 10,0.0001 with R 90 gives 10 at 180 degrees at (5, 5) and 0.0001 at 90 degrees at (20, 5); 0,0 to 10,0
+with R 90 gives 10 at 180 degrees anywhere; 0,0 to 0,10 with R 0 gives 10 at 90 degrees; unfixed 0,0 to 100,50 gives
+100 at 0 degrees in the corners such as (200, 60) and 50 at 90 degrees beside the span at (150, 25)). QDIM uses the same
+rule with base angle 0 except that it stays level on the X-span edge (flips only strictly outside the X span and
+strictly inside the Y span: (0, 0) to (100, 50) at (100, 25) gives 100 at 0 degrees). Explicit Horizontal and Vertical
+never flip, creating a 0 dimension when the origins have zero projection along them, as in AutoCAD 2021. Two origins typed or picked with no snap that holds on to an object make a dimension nothing follows, and DIMLINEAR says `Non-associative dimension created.` before it asks the line's place (DIMASSOC 2). Words turned by Angle stand centred on the line whatever DIMTAD says, the line broken where their turned box
 and the gap cross it: "100" 5.25 wide and 2.5 high turned 45 breaks it 2.65 each side of the middle. Turned words
 fit between the extension lines by the reach of their box, grown by DIMGAP, along the line (its width over the cosine of
 the turn and its height over the sine: "100" turned 30 needs 7.55, turned 60 6.56, turned 90 3.8), more than the chord the

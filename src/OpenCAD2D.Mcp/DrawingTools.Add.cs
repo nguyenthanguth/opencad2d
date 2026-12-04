@@ -167,7 +167,7 @@ namespace OpenCAD2D.Mcp
             OpenWorld = false
         )]
         [Description(
-            "Adds a linear dimension of the distance between two points along a direction, as DIMLINEAR: the dimension line runs through location, level or upright. With no angle it is level when location is above or below the two points and upright when it is to their left or right. One undo step."
+            "Adds a linear dimension of the distance between two points along a direction, as DIMLINEAR: the dimension line runs through location, level or upright. With no angle it goes upright when the points are plumb or location lies outside (or on the edge of) their X span and strictly inside their Y span, and stays level everywhere else (including corners outside both spans). One undo step."
         )]
         public AddedResult AddLinearDim(
             [Description("First point [x, y].")] double[] first,

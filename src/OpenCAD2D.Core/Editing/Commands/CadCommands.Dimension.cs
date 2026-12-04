@@ -548,14 +548,24 @@ namespace OpenCAD2D
         )
         {
             // A linear dimension measures along the X or Y axis of the UCS, as AutoCAD's: in a UCS turned 30 degrees it is a
-            // rotated dimension of 30 or 120 degrees.
+            // rotated dimension of 30 or 120 degrees. Unfixed (base 0) and Rotated (base R) both pick base or base + 90 by
+            // where the dimension line goes; explicit Horizontal and Vertical stay fixed.
             CadUcs ucs = c.Session.Ucs;
             double equal = c.Session.Tolerance.EqualPoint;
+            double zeroProjection = Math.Min(equal, LinearZeroProjection);
             double angle = aligned
                 ? Math.Atan2(p2.Y - p1.Y, p2.X - p1.X)
                 : Turned(
                     ucs.AngleToWorld(
-                        fixedAngle ?? LinearAngle(ucs.ToUcs(p1), ucs.ToUcs(p2), ucs.ToUcs(location), equal)
+                        fixedAngle.HasValue && !rotated
+                            ? fixedAngle.Value
+                            : LinearAngle(
+                                ucs.ToUcs(p1),
+                                ucs.ToUcs(p2),
+                                ucs.ToUcs(location),
+                                fixedAngle ?? 0.0,
+                                zeroProjection
+                            )
                     )
                 );
             var along = new GeoVector2(Math.Cos(angle), Math.Sin(angle));
@@ -563,26 +573,16 @@ namespace OpenCAD2D
             made = null;
             words = null;
 
-            if (measured <= equal)
+            if (aligned)
             {
-                if (aligned)
+                if (measured <= equal)
                 {
                     return null;
                 }
-
-                // AutoCAD 2021: DIMLINEAR Rotated perpendicular to p2-p1 turns by +90 degrees (mod 360) and measures the
-                // full span; explicit Horizontal on plumb points or Vertical on level points creates a 0 dimension.
-                if (rotated)
-                {
-                    angle = Turned(angle + Math.PI / 2.0);
-                    along = new GeoVector2(Math.Cos(angle), Math.Sin(angle));
-                    measured = Math.Abs((p2 - p1).X * along.X + (p2 - p1).Y * along.Y);
-                }
-
-                if (measured <= equal)
-                {
-                    measured = 0.0;
-                }
+            }
+            else if (measured <= zeroProjection)
+            {
+                measured = 0.0;
             }
 
             GeoPoint2 q1 = location + along * ((p1 - location).X * along.X + (p1 - location).Y * along.Y);
@@ -1473,28 +1473,55 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// The angle of a linear dimension AutoCAD takes from where its line is put: level where the origins lie level or the
-        /// point lies above or below them, upright where the origins lie plumb or the point lies to their left or right, else
-        /// by which way it lies farther out.
+        /// AutoCAD 2021's projection cutoff at or below which a linear dimension treats the origins as having zero span along an
+        /// axis (measured in accoreconsole: at most 1e-6 flips unconditionally across scales 1..1000).
         /// </summary>
-        private static double LinearAngle(GeoPoint2 p1, GeoPoint2 p2, GeoPoint2 location, double equal = 0.0)
+        private const double LinearZeroProjection = 1E-6;
+
+        /// <summary>
+        /// The angle in the UCS a linear dimension (unfixed at <paramref name="baseAngle"/> = 0, or Rotated at
+        /// <paramref name="baseAngle"/>) takes from where its line is put, as AutoCAD 2021 chooses it: in the frame turned by
+        /// <paramref name="baseAngle"/>, it flips to <paramref name="baseAngle"/> + 90 degrees when the two origins have zero
+        /// projection along <paramref name="baseAngle"/> (at most <paramref name="equal"/>) or when <paramref name="location"/>
+        /// lies outside (or, when <paramref name="includeEdge"/> is true, on the edge of) their span along
+        /// <paramref name="baseAngle"/> and strictly inside their span across it; otherwise it stays at
+        /// <paramref name="baseAngle"/>.
+        /// </summary>
+        internal static double LinearAngle(
+            GeoPoint2 p1,
+            GeoPoint2 p2,
+            GeoPoint2 location,
+            double baseAngle = 0.0,
+            double equal = LinearZeroProjection,
+            bool includeEdge = true
+        )
         {
-            double dx = Math.Abs(p2.X - p1.X);
-            double dy = Math.Abs(p2.Y - p1.Y);
+            double cos = Math.Cos(baseAngle);
+            double sin = Math.Sin(baseAngle);
+            double u1 = p1.X * cos + p1.Y * sin;
+            double u2 = p2.X * cos + p2.Y * sin;
+            double v1 = -p1.X * sin + p1.Y * cos;
+            double v2 = -p2.X * sin + p2.Y * cos;
 
-            if (dy <= equal && dx > equal)
+            if (Math.Abs(u2 - u1) <= equal && Math.Abs(v2 - v1) > equal)
             {
-                return 0.0;
+                return baseAngle + Math.PI / 2.0;
             }
 
-            if (dx <= equal && dy > equal)
+            if (Math.Abs(v2 - v1) <= equal)
             {
-                return Math.PI / 2.0;
+                return baseAngle;
             }
 
-            double outX = Math.Max(Math.Min(p1.X, p2.X) - location.X, location.X - Math.Max(p1.X, p2.X));
-            double outY = Math.Max(Math.Min(p1.Y, p2.Y) - location.Y, location.Y - Math.Max(p1.Y, p2.Y));
-            return outX > outY ? Math.PI / 2.0 : 0.0;
+            double u = location.X * cos + location.Y * sin;
+            double v = -location.X * sin + location.Y * cos;
+            double uMin = Math.Min(u1, u2);
+            double uMax = Math.Max(u1, u2);
+            double vMin = Math.Min(v1, v2);
+            double vMax = Math.Max(v1, v2);
+            bool outsideU = includeEdge ? (u <= uMin || u >= uMax) : (u < uMin || u > uMax);
+            bool insideV = v > vMin && v < vMax;
+            return outsideU && insideV ? baseAngle + Math.PI / 2.0 : baseAngle;
         }
 
         /// <summary>The words a dimension shows: the measurement as the style writes it, put in the place of a &lt;&gt; of text typed.</summary>

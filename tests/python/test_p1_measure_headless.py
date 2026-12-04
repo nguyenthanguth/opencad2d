@@ -150,6 +150,35 @@ def test_a_dimension_in_a_style_of_its_own_is_drawn_in_that_style() -> None:
     assert big.box.max_y - big.box.min_y > plain.box.max_y - plain.box.min_y + 1.0
 
 
+@pytest.mark.parametrize(
+    ("first", "second", "location", "expected_measurement", "expected_degrees"),
+    [
+        ((0, 0), (100, 50), (200, 60), 100.0, 0.0),
+        ((0, 0), (100, 50), (150, 25), 50.0, 90.0),
+        ((0, 0), (100, 50), (100, 25), 50.0, 90.0),
+        ((0, 0), (100, 50), (150, 0), 100.0, 0.0),
+        ((0, 0), (5e-7, 100), (0, 150), 100.0, 90.0),
+        ((0, 0), (100, 5e-7), (150, 2e-7), 100.0, 0.0),
+    ],
+)
+def test_a_linear_dimension_without_angle_follows_dimlinear_span_rule(
+    first: tuple[float, float],
+    second: tuple[float, float],
+    location: tuple[float, float],
+    expected_measurement: float,
+    expected_degrees: float,
+) -> None:
+    drawing = _drawing()
+
+    measured = drawing.measure_dimension("linear", [first, second, location])
+    added = drawing.add_linear_dim(first, second, location)
+    drawing.commit()
+
+    _equal(measured, added)
+    assert math.degrees(added.net.Rotation) == pytest.approx(expected_degrees, abs=1e-6)
+    assert added.net.Measurement == pytest.approx(expected_measurement, abs=1e-6)
+
+
 def test_a_measure_queues_nothing_and_takes_no_handle() -> None:
     drawing = _drawing()
     line = drawing.add_line((0, 0), (10, 0))

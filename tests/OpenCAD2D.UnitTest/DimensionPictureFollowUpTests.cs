@@ -473,5 +473,258 @@ namespace OpenCAD2D.UnitTest
 
             AssertReopens(session.Document);
         }
+
+        [Theory]
+        [InlineData(0.0, 0.0, 10.0, 0.0001, "90", 5.0, 5.0, 180.0, 10.0)]
+        [InlineData(0.0, 0.0, 10.0, 0.0001, "90", 20.0, 5.0, 90.0, 0.0001)]
+        [InlineData(0.0, 0.0, 10.0, 1.0, "90", 5.0, 5.0, 180.0, 10.0)]
+        [InlineData(0.0, 0.0, 10.0, 1E-7, "90", 20.0, 5.0, 180.0, 10.0)]
+        [InlineData(0.0, 0.0, 10.0, 0.0, "89", 5.0, 5.0, 179.0, 9.998476951563913)]
+        [InlineData(0.0, 0.0, 100.0, 0.0, "60", 50.0, 30.0, 150.0, 86.60254037844386)]
+        [InlineData(0.0, 0.0, 100.0, 0.0, "60", 50.0, 5.0, 60.0, 50.0)]
+        [InlineData(0.0, 0.0, 100.0, 0.0, "44", -100.0, -100.0, 134.0, 69.46583704589973)]
+        [InlineData(0.0, 0.0, 100.0, 0.0, "46", -100.0, -100.0, 46.0, 69.46583704589973)]
+        [InlineData(0.0, 0.0, 100.0, 0.0, "300", 50.0, 30.0, 30.0, 86.60254037844386)]
+        [InlineData(0.0, 0.0, 100.0, 0.0, "-60", 50.0, 30.0, 30.0, 86.60254037844386)]
+        [InlineData(0.0, 0.0, 100.0, 0.0, "0", 150.0, 0.0, 0.0, 100.0)]
+        [InlineData(0.0, 0.0, 100.0, 50.0, "180", 130.0, 25.0, 270.0, 50.0)]
+        [InlineData(0.0, 0.0, 100.0, 50.0, "180", -30.0, 25.0, 270.0, 50.0)]
+        [InlineData(0.0, 0.0, 100.0, 50.0, "180", -30.0, -30.0, 180.0, 100.0)]
+        public void DimLinear_RotatedPicksROrRPlus90ByLocationSpan_AsAutoCad(
+            double x1,
+            double y1,
+            double x2,
+            double y2,
+            string rotationDegrees,
+            double locX,
+            double locY,
+            double expectedDegrees,
+            double expectedMeasurement
+        )
+        {
+            // AutoCAD 2021 (accoreconsole): in the frame turned by R, DIMLINEAR R flips to (R + 90) mod 360 when the
+            // dimension line location lies outside (or on the edge of) the origins' span along R and strictly inside their
+            // span across R, or when the projection along R is zero (<= 1e-6); otherwise it keeps R.
+            CadCommandSession session = Metric(s => { });
+            Run(session, "DLI", P(x1, y1), P(x2, y2), "R", rotationDegrees, P(locX, locY));
+
+            var dimension = (DxfRotatedDimension)Made(session);
+            Assert.Equal(expectedDegrees, dimension.Rotation * 180.0 / Math.PI, 6);
+            Assert.Equal(expectedMeasurement, dimension.Measurement, 6);
+            Assert.Equal(
+                expectedDegrees,
+                double.Parse(Group(session.Document, dimension.Handle, 50), CultureInfo.InvariantCulture),
+                6
+            );
+            Assert.Equal(
+                expectedMeasurement,
+                double.Parse(Group(session.Document, dimension.Handle, 42), CultureInfo.InvariantCulture),
+                6
+            );
+            AssertReopens(session.Document);
+        }
+
+        [Theory]
+        [InlineData(200.0, 60.0, 0.0, 100.0)]
+        [InlineData(200.0, 55.0, 0.0, 100.0)]
+        [InlineData(-150.0, -5.0, 0.0, 100.0)]
+        [InlineData(110.0, 200.0, 0.0, 100.0)]
+        [InlineData(500.0, -1.0, 0.0, 100.0)]
+        [InlineData(-50.0, 80.0, 0.0, 100.0)]
+        [InlineData(-50.0, 25.0, 90.0, 50.0)]
+        [InlineData(150.0, 25.0, 90.0, 50.0)]
+        [InlineData(50.0, 80.0, 0.0, 100.0)]
+        [InlineData(50.0, -30.0, 0.0, 100.0)]
+        [InlineData(50.0, 25.0, 0.0, 100.0)]
+        [InlineData(99.0, 25.0, 0.0, 100.0)]
+        [InlineData(0.0, 25.0, 90.0, 50.0)]
+        [InlineData(100.0, 25.0, 90.0, 50.0)]
+        [InlineData(0.0001, 25.0, 0.0, 100.0)]
+        [InlineData(99.9999, 25.0, 0.0, 100.0)]
+        [InlineData(150.0, 0.0, 0.0, 100.0)]
+        [InlineData(150.0, 50.0, 0.0, 100.0)]
+        [InlineData(-50.0, 0.0, 0.0, 100.0)]
+        [InlineData(-50.0, 50.0, 0.0, 100.0)]
+        [InlineData(150.0, 0.0001, 90.0, 50.0)]
+        [InlineData(150.0, 49.9999, 90.0, 50.0)]
+        [InlineData(0.0, 0.0, 0.0, 100.0)]
+        [InlineData(100.0, 50.0, 0.0, 100.0)]
+        [InlineData(100.0, 0.0, 0.0, 100.0)]
+        [InlineData(0.0, 50.0, 0.0, 100.0)]
+        public void DimLinear_UnfixedPicksHorizontalOrVerticalBySpanRegionsAndEdges_AsAutoCad(
+            double locX,
+            double locY,
+            double expectedDegrees,
+            double expectedMeasurement
+        )
+        {
+            // AutoCAD 2021 (accoreconsole) on (0,0)-(100,50): only points with x <= 0 or x >= 100 and 0 < y < 50 go
+            // vertical (90, measuring 50); all 4 corners, inside-both, top/bottom, and y = 0 or y = 50 edges stay
+            // horizontal (0, measuring 100).
+            CadCommandSession session = Metric(s => { });
+            Run(session, "DLI", P(0, 0), P(100, 50), P(locX, locY));
+
+            var dimension = (DxfRotatedDimension)Made(session);
+            Assert.Equal(expectedDegrees, dimension.Rotation * 180.0 / Math.PI, 6);
+            Assert.Equal(expectedMeasurement, dimension.Measurement, 6);
+        }
+
+        [Fact]
+        public void DimLinear_NearLevelAutoExplicitHVTurnedUcsPreviewAndQdim_MatchAutoCadSpanRule()
+        {
+            // Near-level (0,0)-(10,0.0001): outside y-span at (30,0.5) stays horizontal (10); strictly inside y-span
+            // at (30,0.00005) flips vertical (0.0001); explicit H and V never flip.
+            CadCommandSession session = Metric(s => { });
+            Run(session, "DLI", P(0, 0), P(10, 0.0001), P(30, 0.5));
+            var nearOut = (DxfRotatedDimension)All<DxfDimension>(session.Document.ModelSpace).Last();
+            Assert.Equal(0.0, nearOut.Rotation * 180.0 / Math.PI, 6);
+            Assert.Equal(10.0, nearOut.Measurement, 6);
+
+            Run(session, "DLI", P(0, 0), P(10, 0.0001), P(30, 0.00005));
+            var nearIn = (DxfRotatedDimension)All<DxfDimension>(session.Document.ModelSpace).Last();
+            Assert.Equal(90.0, nearIn.Rotation * 180.0 / Math.PI, 6);
+            Assert.Equal(0.0001, nearIn.Measurement, 6);
+
+            Run(session, "DLI", P(0, 0), P(100, 50), "H", P(150, 25));
+            var explicitH = (DxfRotatedDimension)All<DxfDimension>(session.Document.ModelSpace).Last();
+            Assert.Equal(0.0, explicitH.Rotation * 180.0 / Math.PI, 6);
+            Assert.Equal(100.0, explicitH.Measurement, 6);
+
+            Run(session, "DLI", P(0, 0), P(100, 50), "V", P(50, 80));
+            var explicitV = (DxfRotatedDimension)All<DxfDimension>(session.Document.ModelSpace).Last();
+            Assert.Equal(90.0, explicitV.Rotation * 180.0 / Math.PI, 6);
+            Assert.Equal(50.0, explicitV.Measurement, 6);
+
+            Run(session, "DLI", P(0, 0), P(10, 0.0001), "V", P(15, 5));
+            var explicitVSmall = (DxfRotatedDimension)All<DxfDimension>(session.Document.ModelSpace).Last();
+            Assert.Equal(90.0, explicitVSmall.Rotation * 180.0 / Math.PI, 6);
+            Assert.Equal(0.0001, explicitVSmall.Measurement, 6);
+
+            // Drag preview matches the made dimension for both unfixed corner (200,60) and Rotated R 60 flip/keep.
+            Run(session, "DLI", P(0, 0), P(100, 50));
+            PreviewTests.PreviewMakes(session, P(200, 60));
+            var previewCorner = (DxfRotatedDimension)All<DxfDimension>(session.Document.ModelSpace).Last();
+            Assert.Equal(0.0, previewCorner.Rotation * 180.0 / Math.PI, 6);
+            Assert.Equal(100.0, previewCorner.Measurement, 6);
+
+            Run(session, "DLI", P(0, 0), P(100, 0), "R", "60");
+            PreviewTests.PreviewMakes(session, P(50, 30));
+            var previewRotatedFlip = (DxfRotatedDimension)All<DxfDimension>(session.Document.ModelSpace).Last();
+            Assert.Equal(150.0, previewRotatedFlip.Rotation * 180.0 / Math.PI, 6);
+            Assert.Equal(86.60254037844386, previewRotatedFlip.Measurement, 6);
+
+            Run(session, "DLI", P(0, 0), P(100, 0), "R", "60");
+            PreviewTests.PreviewMakes(session, P(50, 5));
+            var previewRotatedKeep = (DxfRotatedDimension)All<DxfDimension>(session.Document.ModelSpace).Last();
+            Assert.Equal(60.0, previewRotatedKeep.Rotation * 180.0 / Math.PI, 6);
+            Assert.Equal(50.0, previewRotatedKeep.Measurement, 6);
+
+            // Turned UCS (Z 30): rule applies in UCS coordinates, writing world angle in [0, 360).
+            Run(session, "UCS", "Z", "30");
+            Run(session, "DLI", "0,0", "100,50", "200,60");
+            var ucsCorner = (DxfRotatedDimension)All<DxfDimension>(session.Document.ModelSpace).Last();
+            Assert.Equal(30.0, ucsCorner.Rotation * 180.0 / Math.PI, 6);
+            Assert.Equal(100.0, ucsCorner.Measurement, 6);
+
+            Run(session, "DLI", "0,0", "100,50", "150,25");
+            var ucsSide = (DxfRotatedDimension)All<DxfDimension>(session.Document.ModelSpace).Last();
+            Assert.Equal(120.0, ucsSide.Rotation * 180.0 / Math.PI, 6);
+            Assert.Equal(50.0, ucsSide.Measurement, 6);
+
+            Run(session, "DLI", "0,0", "100,0", "R", "60", "50,30");
+            var ucsRotFlip = (DxfRotatedDimension)All<DxfDimension>(session.Document.ModelSpace).Last();
+            Assert.Equal(180.0, ucsRotFlip.Rotation * 180.0 / Math.PI, 6);
+            Assert.Equal(86.60254037844386, ucsRotFlip.Measurement, 6);
+
+            Run(session, "DLI", "0,0", "100,0", "R", "60", "50,5");
+            var ucsRotKeep = (DxfRotatedDimension)All<DxfDimension>(session.Document.ModelSpace).Last();
+            Assert.Equal(90.0, ucsRotKeep.Rotation * 180.0 / Math.PI, 6);
+            Assert.Equal(50.0, ucsRotKeep.Measurement, 6);
+            Run(session, "UCS", "W");
+
+            // QDIM goes through LinearAngle: corner (200,60) is horizontal (100), beside (150,25) is vertical (50),
+            // and a level line put beside it at (130,2) stays horizontal (100).
+            Run(session, "L", P(0, 0), P(100, 50), Enter);
+            string diagonal = All<DxfLine>(session.Document.ModelSpace).Last().Handle;
+            Run(session, "QDIM", new[] { diagonal }, Enter, P(200, 60));
+            var qdimCorner = (DxfRotatedDimension)All<DxfDimension>(session.Document.ModelSpace).Last();
+            Assert.Equal(0.0, qdimCorner.Rotation * 180.0 / Math.PI, 6);
+            Assert.Equal(100.0, qdimCorner.Measurement, 6);
+
+            Run(session, "QDIM", new[] { diagonal }, Enter, P(150, 25));
+            var qdimSide = (DxfRotatedDimension)All<DxfDimension>(session.Document.ModelSpace).Last();
+            Assert.Equal(90.0, qdimSide.Rotation * 180.0 / Math.PI, 6);
+            Assert.Equal(50.0, qdimSide.Measurement, 6);
+
+            Run(session, "L", P(0, 0), P(100, 0), Enter);
+            string levelLine = All<DxfLine>(session.Document.ModelSpace).Last().Handle;
+            Run(session, "QDIM", new[] { levelLine }, Enter, P(130, 2));
+            var qdimLevel = (DxfRotatedDimension)All<DxfDimension>(session.Document.ModelSpace).Last();
+            Assert.Equal(0.0, qdimLevel.Rotation * 180.0 / Math.PI, 6);
+            Assert.Equal(100.0, qdimLevel.Measurement, 6);
+
+            AssertReopens(session.Document);
+        }
+
+        [Fact]
+        public void Qdim_OnHorizontalSpanEdgeStaysLevel_AndStrictlyOutsideGoesUpright_AsAutoCad()
+        {
+            // AutoCAD 2021 (accoreconsole): unlike DIMLINEAR, QDIM stays level on both x-span edges (qdim_100_25,
+            // qd_u0, and F_edgeU over (0,0)-(30,80)-(100,20) at (100,40) and (0,40)) and goes upright only strictly
+            // outside the x-span while strictly inside the y-span.
+            CadCommandSession session = Metric(s => { });
+            Run(session, "L", P(0, 0), P(100, 50), Enter);
+            string single = All<DxfLine>(session.Document.ModelSpace).Last().Handle;
+
+            foreach (GeoPoint2 edge in new[] { P(100, 25), P(0, 25) })
+            {
+                Run(session, "QDIM", new[] { single }, Enter, edge);
+                var made = (DxfRotatedDimension)All<DxfDimension>(session.Document.ModelSpace).Last();
+                Assert.Equal(0.0, made.Rotation * 180.0 / Math.PI, 6);
+                Assert.Equal(100.0, made.Measurement, 6);
+            }
+
+            foreach (GeoPoint2 outside in new[] { P(100.0001, 25), P(-0.0001, 25) })
+            {
+                Run(session, "QDIM", new[] { single }, Enter, outside);
+                var made = (DxfRotatedDimension)All<DxfDimension>(session.Document.ModelSpace).Last();
+                Assert.Equal(90.0, made.Rotation * 180.0 / Math.PI, 6);
+                Assert.Equal(50.0, made.Measurement, 6);
+            }
+
+            // Two-line chain (0,0)-(30,80)-(100,20), bbox (0,0)-(100,80): F_edgeU at (100,40) and F_u0 at (0,40)
+            // make two horizontal dimensions (30 and 70); just outside at (100.0001,40) and (-0.0001,40) make two
+            // vertical dimensions (20 and 60).
+            Run(session, "L", P(0, 0), P(30, 80), P(100, 20), Enter);
+            string[] chain = All<DxfLine>(session.Document.ModelSpace).Skip(1).Select(l => l.Handle).ToArray();
+
+            foreach (GeoPoint2 edge in new[] { P(100, 40), P(0, 40) })
+            {
+                int before = All<DxfDimension>(session.Document.ModelSpace).Count;
+                Run(session, "QDIM", chain, Enter, edge);
+                List<DxfRotatedDimension> added = All<DxfDimension>(session.Document.ModelSpace)
+                    .Skip(before)
+                    .Cast<DxfRotatedDimension>()
+                    .ToList();
+                Assert.Equal(2, added.Count);
+                Assert.All(added, d => Assert.Equal(0.0, d.Rotation * 180.0 / Math.PI, 6));
+                Assert.Equal(new[] { 30.0, 70.0 }, added.Select(d => Math.Round(d.Measurement, 6)));
+            }
+
+            foreach (GeoPoint2 outside in new[] { P(100.0001, 40), P(-0.0001, 40) })
+            {
+                int before = All<DxfDimension>(session.Document.ModelSpace).Count;
+                Run(session, "QDIM", chain, Enter, outside);
+                List<DxfRotatedDimension> added = All<DxfDimension>(session.Document.ModelSpace)
+                    .Skip(before)
+                    .Cast<DxfRotatedDimension>()
+                    .ToList();
+                Assert.Equal(2, added.Count);
+                Assert.All(added, d => Assert.Equal(90.0, d.Rotation * 180.0 / Math.PI, 6));
+                Assert.Equal(new[] { 20.0, 60.0 }, added.Select(d => Math.Round(d.Measurement, 6)));
+            }
+
+            AssertReopens(session.Document);
+        }
     }
 }
