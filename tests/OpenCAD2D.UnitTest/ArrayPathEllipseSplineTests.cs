@@ -128,6 +128,39 @@ namespace OpenCAD2D.UnitTest
             NearAngle(rotRad, actualRot, tol);
         }
 
+        /// <summary>
+        /// Pins every item of a spline path array to GeometryHelper's exact arc-length position and tangent (to 1e-9),
+        /// alongside AutoCAD's looser spline quadrature checks.
+        /// </summary>
+        private static void PinExactSpline(
+            DxfSpline spline,
+            List<CadArrayItem> items,
+            double[] distances,
+            bool fromEnd,
+            bool align = true
+        )
+        {
+            double length = spline.GetDistanceAtParameter(spline.EndParam);
+            Assert.Equal(distances.Length, items.Count);
+            double firstAngle = 0.0;
+
+            for (int k = 0; k < distances.Length; k++)
+            {
+                double at = Math.Min(Math.Max(fromEnd ? length - distances[k] : distances[k], 0.0), length);
+                double t = spline.GetParameterAtDistance(at);
+                GeoPoint3 pt = spline.GetPointAtParameter(t);
+                GeoVector3 deriv = spline.GetFirstDerivative(t);
+                double angle = fromEnd ? Math.Atan2(-deriv.Y, -deriv.X) : Math.Atan2(deriv.Y, deriv.X);
+
+                if (k == 0)
+                {
+                    firstAngle = angle;
+                }
+
+                AtRot(items[k], pt.X, pt.Y, align ? angle : firstAngle, 1E-9);
+            }
+        }
+
         /// <summary>Open cubic spline through (0,100), (50,150), (100,100), (150,150), matching AutoCAD SPLINE.</summary>
         private static DxfSpline OpenFitSpline()
         {
@@ -352,7 +385,8 @@ namespace OpenCAD2D.UnitTest
         public void OpenSpline_MeasureDivideFromEndAlignOffAndTangent_MatchAutoCad2021()
         {
             // Measure 50 from start (SPLINE_OPEN_M50)
-            CadDocument d1 = WithCurve(OpenFitSpline(), out string l1, out string p1);
+            DxfSpline open1 = OpenFitSpline();
+            CadDocument d1 = WithCurve(open1, out string l1, out string p1);
             Start(d1, "ARRAYPATH", new[] { l1 }, Enter, P(0, 100), "AS", "Y", "I", "50", Enter, Enter);
             CadAssocArray arr1 = Read(d1, out List<CadArrayItem> items1);
             Assert.Equal(5, items1.Count);
@@ -364,14 +398,21 @@ namespace OpenCAD2D.UnitTest
             AtRot(items1[2], 68.57461114, 133.42570452, 5.38044438, 3E-4);
             AtRot(items1[3], 103.52690023, 99.31022861, 6.22212876, 3E-4);
             AtRot(items1[4], 138.93818396, 131.92459075, 1.00330152, 3E-4);
+            PinExactSpline(open1, items1, new[] { 0.0, 50.0, 100.0, 150.0, 200.0 }, fromEnd: false);
 
-            // RowProfile edge uses AcGe::kNurbCurve3d (90 = 42).
+            // RowProfile edge uses AcGe::kNurbCurve3d (90 = 42) with AutoCAD's AcArray capacity (6/8/8 for 6 control points).
             CadArrays.Record record = CadArrays.Find(d1.Database, TheArray(d1));
             Assert.Equal(p1, record.PathHandle);
-            Assert.Contains(EdgeGroups(d1), g => g.Key == 90 && g.Value == "42");
+            List<KeyValuePair<int, string>> edgeGroups = EdgeGroups(d1);
+            Assert.Contains(edgeGroups, g => g.Key == 90 && g.Value == "42");
+            int cpRun = edgeGroups.FindIndex(g => g.Key == 90 && g.Value == "6");
+            Assert.True(cpRun >= 0 && cpRun + 2 < edgeGroups.Count);
+            Assert.Equal("8", edgeGroups[cpRun + 1].Value);
+            Assert.Equal("8", edgeGroups[cpRun + 2].Value);
 
             // Measure 50 from end (SPLINE_OPEN_FROMEND_M50)
-            CadDocument d2 = WithCurve(OpenFitSpline(), out string l2, out _);
+            DxfSpline open2 = OpenFitSpline();
+            CadDocument d2 = WithCurve(open2, out string l2, out _);
             Start(d2, "ARRAYPATH", new[] { l2 }, Enter, P(150, 150), "AS", "Y", "I", "50", Enter, Enter);
             CadAssocArray arr2 = Read(d2, out List<CadArrayItem> items2);
             Assert.True(arr2.FromEnd);
@@ -381,9 +422,11 @@ namespace OpenCAD2D.UnitTest
             AtRot(items2[2], 81.42538886, 116.57429548, 2.23885173, 3E-4);
             AtRot(items2[3], 46.47309977, 150.68977139, 3.08053610, 3E-4);
             AtRot(items2[4], 11.06181604, 118.07540925, 4.14489418, 3E-4);
+            PinExactSpline(open2, items2, new[] { 0.0, 50.0, 100.0, 150.0, 200.0 }, fromEnd: true);
 
             // Divide 5 Align Yes (SPLINE_OPEN_DIV5_ALIGNY)
-            CadDocument d3 = WithCurve(OpenFitSpline(), out string l3, out _);
+            DxfSpline open3 = OpenFitSpline();
+            CadDocument d3 = WithCurve(open3, out string l3, out _);
             Start(d3, "ARRAYPATH", new[] { l3 }, Enter, P(0, 100), "AS", "Y", "M", "D", "I", "5", Enter);
             Read(d3, out List<CadArrayItem> items3);
             Assert.Equal(5, items3.Count);
@@ -392,6 +435,13 @@ namespace OpenCAD2D.UnitTest
             AtRot(items3[2], 75.0, 125.0, 5.35589009, 2E-4);
             AtRot(items3[3], 117.84607090, 105.27495776, 0.69840563, 2E-4);
             AtRot(items3[4], 150.0, 150.0, 1.03037683);
+            double openLen = open3.GetDistanceAtParameter(open3.EndParam);
+            PinExactSpline(
+                open3,
+                items3,
+                new[] { 0.0, openLen * 0.25, openLen * 0.5, openLen * 0.75, openLen },
+                fromEnd: false
+            );
 
             // Divide 5 Align No (SPLINE_OPEN_DIV5_ALIGNN)
             CadDocument d4 = WithCurve(OpenFitSpline(), out string l4, out _);
@@ -429,7 +479,8 @@ namespace OpenCAD2D.UnitTest
         public void ClosedSplineAndRationalSpline_AssociativePathArray_MatchAutoCad2021()
         {
             // Closed periodic spline Measure 60 (SPLINE_CLOSED_M60)
-            CadDocument d1 = WithCurve(ClosedFitSpline(), out string l1, out _);
+            DxfSpline closed1 = ClosedFitSpline();
+            CadDocument d1 = WithCurve(closed1, out string l1, out _);
             Start(d1, "ARRAYPATH", new[] { l1 }, Enter, P(100, 0), "AS", "Y", "I", "60", Enter, Enter);
             CadAssocArray arr1 = Read(d1, out List<CadArrayItem> items1);
             Assert.True(arr1.PathClosed);
@@ -439,9 +490,11 @@ namespace OpenCAD2D.UnitTest
             AtRot(items1[2], 104.24585774, 6.73277601, 1.09935163, 1E-4);
             AtRot(items1[3], 97.53147183, 62.91216927, 2.31920912, 1E-4);
             AtRot(items1[4], 42.20686677, 80.46702381, 3.23582594, 1E-4);
+            PinExactSpline(closed1, items1, new[] { 0.0, 60.0, 120.0, 180.0, 240.0 }, fromEnd: false);
 
             // Closed periodic spline Divide 4 (SPLINE_CLOSED_DIV4_ALIGNY)
-            CadDocument d2 = WithCurve(ClosedFitSpline(), out string l2, out _);
+            DxfSpline closed2 = ClosedFitSpline();
+            CadDocument d2 = WithCurve(closed2, out string l2, out _);
             Start(d2, "ARRAYPATH", new[] { l2 }, Enter, P(100, 0), "AS", "Y", "M", "D", "I", "4", Enter);
             Read(d2, out List<CadArrayItem> items2);
             Assert.Equal(4, items2.Count);
@@ -449,6 +502,13 @@ namespace OpenCAD2D.UnitTest
             AtRot(items2[1], 81.18298153, -14.41432120, 0.42816281, 1E-4);
             AtRot(items2[2], 100.0, 60.0, 2.22787126, 1E-4);
             AtRot(items2[3], 18.81702852, 74.41432578, 3.56975529, 1E-4);
+            double closedLen = closed2.GetDistanceAtParameter(closed2.EndParam);
+            PinExactSpline(
+                closed2,
+                items2,
+                new[] { 0.0, closedLen * 0.25, closedLen * 0.5, closedLen * 0.75 },
+                fromEnd: false
+            );
 
             // Rational degree-2 spline with weights (1, 2.5, 1)
             var rational = new DxfSpline(
@@ -554,7 +614,75 @@ namespace OpenCAD2D.UnitTest
             AtRot(cwItems[2], 50.04879118, 98.89583319, 1.65898661);
             AtRot(cwItems[3], 98.34167192, 124.98624596, 0.01659089);
 
-            // Elliptical arc crossing 0 deg (300..60 deg): EndParam > StartParam in RowProfile edge, and Divide 4 items.
+            // Elliptical arc crossing 0 deg (params 4.993423881887503..7.572946732471669, ratio 0.6): AutoCAD 2021
+            // places all 4 Divide items cleanly from StartPoint to EndPoint (CROSS_300_60_R06_DIV4).
+            var crossingR06 = new DxfEllipse(
+                new GeoPoint3(100.0, 100.0, 0.0),
+                new GeoVector3(0.0, 0.0, 1.0),
+                new GeoVector3(50.0, 0.0, 0.0),
+                0.6,
+                0.0,
+                2.0 * Math.PI
+            );
+            crossingR06.StartAngle = crossingR06.GetAngleAtParameter(4.993423881887503);
+            crossingR06.EndAngle = crossingR06.GetAngleAtParameter(7.572946732471669);
+            CadDocument dCrossR06 = WithCurve(crossingR06, out string lCrossR06, out _);
+            Start(
+                dCrossR06,
+                "ARRAYPATH",
+                new[] { lCrossR06 },
+                Enter,
+                P(113.8675, 71.1769),
+                "AS",
+                "Y",
+                "M",
+                "D",
+                "I",
+                "4",
+                Enter
+            );
+            Read(dCrossR06, out List<CadArrayItem> crossR06Items);
+            Assert.Equal(4, crossR06Items.Count);
+            AtRot(crossR06Items[0], 113.86750491, 71.17693232, 0.17150355);
+            AtRot(crossR06Items[1], 143.45121297, 85.15691566, 0.81161288);
+            AtRot(crossR06Items[2], 143.45121297, 114.84308434, 2.32997978);
+            AtRot(crossR06Items[3], 113.86750491, 128.82306768, 2.97008910);
+
+            // Elliptical arc params 0.5..2.5 rad (StartParam != 0, ratio 0.5): AutoCAD 2021 places all 4 Divide items
+            // cleanly to EndPoint (ELLARC_05_25_DIV4).
+            var nonZeroStart = new DxfEllipse(
+                new GeoPoint3(100.0, 100.0, 0.0),
+                new GeoVector3(0.0, 0.0, 1.0),
+                new GeoVector3(50.0, 0.0, 0.0),
+                0.5,
+                0.0,
+                2.0 * Math.PI
+            );
+            nonZeroStart.StartAngle = nonZeroStart.GetAngleAtParameter(0.5);
+            nonZeroStart.EndAngle = nonZeroStart.GetAngleAtParameter(2.5);
+            CadDocument dNonZero = WithCurve(nonZeroStart, out string lNonZero, out _);
+            Start(
+                dNonZero,
+                "ARRAYPATH",
+                new[] { lNonZero },
+                Enter,
+                P(143.8791, 111.9856),
+                "AS",
+                "Y",
+                "M",
+                "D",
+                "I",
+                "4",
+                Enter
+            );
+            Read(dNonZero, out List<CadArrayItem> nonZeroItems);
+            Assert.Equal(4, nonZeroItems.Count);
+            AtRot(nonZeroItems[0], 143.87912809, 111.98563847, 2.40041908);
+            AtRot(nonZeroItems[1], 117.09150434, 123.49404435, 2.96168841);
+            AtRot(nonZeroItems[2], 87.70011913, 124.23176082, 3.26781634);
+            AtRot(nonZeroItems[3], 59.94281922, 114.96180360, 3.73143274);
+
+            // Elliptical arc crossing 0 deg (300..60 deg, ratio 0.5): EndParam > StartParam in RowProfile edge, and Divide 4 items.
             var crossing = new DxfEllipse(
                 new GeoPoint3(100.0, 100.0, 0.0),
                 new GeoVector3(0.0, 0.0, 1.0),
@@ -570,7 +698,7 @@ namespace OpenCAD2D.UnitTest
             AtRot(crossItems[0], 113.86750491, 75.98077693, 0.14334757);
             AtRot(crossItems[1], 142.60187112, 86.91297802, 0.68311058);
             AtRot(crossItems[2], 142.60187112, 113.08702198, 2.45848208);
-            // Unlike AutoCAD 2021's bug on non-zero StartParam Divide, our last item sits cleanly at EndPoint.
+            // Unlike AutoCAD 2021's sporadic AcGeEllipArc3d::paramAtLength overshoot at ratio 0.5, our last item sits cleanly at EndPoint.
             AtRot(crossItems[3], 113.86750491, 124.01922307, 2.99824508);
 
             // Closed non-periodic CV spline Divide 4 (SPLINE_CLOSED_NONPER_DIV4)
@@ -603,12 +731,106 @@ namespace OpenCAD2D.UnitTest
 
             // And every item sits at exact true arc-length quarter of the spline (to 1e-9).
             double cvLen = closedCv.GetDistanceAtParameter(closedCv.EndParam);
-            for (int k = 0; k < 4; k++)
-            {
-                GeoPoint3 exact = closedCv.GetPointAtDist(k * cvLen / 4.0);
-                Near(exact.X, cvItems[k].Matrix[0, 3], 1E-9);
-                Near(exact.Y, cvItems[k].Matrix[1, 3], 1E-9);
-            }
+            PinExactSpline(closedCv, cvItems, new[] { 0.0, cvLen * 0.25, cvLen * 0.5, cvLen * 0.75 }, fromEnd: false);
+        }
+
+        [Fact]
+        public void ClosedPathPickedPastHalfLength_RunsClockwiseForEllipseAndCircle_AsAutoCad2021()
+        {
+            // Full ellipse C(100,100), major (50,0), ratio 0.5, Measure 60, picked at (100,75) (past half length):
+            CadDocument dEll = WithCurve(FullEllipse(), out string lEll, out _);
+            Start(dEll, "ARRAYPATH", new[] { lEll }, Enter, P(100, 75), "AS", "Y", "I", "60", Enter, Enter);
+            CadAssocArray ellArr = Read(dEll, out List<CadArrayItem> ellItems);
+            Assert.True(ellArr.FromEnd);
+            Assert.Equal(4, ellItems.Count);
+            AtRot(ellItems[0], 150.0, 100.0, 4.71238898);
+            AtRot(ellItems[1], 100.55279856, 75.00152798, 3.14712092);
+            AtRot(ellItems[2], 50.04879118, 98.89583319, 1.65898661);
+            AtRot(ellItems[3], 98.34167192, 124.98624596, 0.01659089);
+
+            // Switch point is half the length: t = pi - 0.05 runs counter-clockwise, t = pi + 0.05 runs clockwise.
+            GeoPoint3 beforeHalf = FullEllipse().GetPointAtParameter(Math.PI - 0.05);
+            CadDocument dCcw = WithCurve(FullEllipse(), out string lCcw, out _);
+            Start(
+                dCcw,
+                "ARRAYPATH",
+                new[] { lCcw },
+                Enter,
+                P(beforeHalf.X, beforeHalf.Y),
+                "AS",
+                "Y",
+                "I",
+                "60",
+                Enter,
+                Enter
+            );
+            Assert.False(Read(dCcw, out _).FromEnd);
+
+            GeoPoint3 pastHalf = FullEllipse().GetPointAtParameter(Math.PI + 0.05);
+            CadDocument dCw = WithCurve(FullEllipse(), out string lCw, out _);
+            Start(
+                dCw,
+                "ARRAYPATH",
+                new[] { lCw },
+                Enter,
+                P(pastHalf.X, pastHalf.Y),
+                "AS",
+                "Y",
+                "I",
+                "60",
+                Enter,
+                Enter
+            );
+            Assert.True(Read(dCw, out _).FromEnd);
+
+            // Circle C(100,100) R50, Measure 60, picked at (100,50) (past half length):
+            var circle = new DxfCircle(new GeoPoint3(100.0, 100.0, 0.0), new GeoVector3(0.0, 0.0, 1.0), 50.0);
+            CadDocument dCir = WithCurve(circle, out string lCir, out _);
+            Start(dCir, "ARRAYPATH", new[] { lCir }, Enter, P(100, 50), "AS", "Y", "I", "60", Enter, Enter);
+            CadAssocArray cirArr = Read(dCir, out List<CadArrayItem> cirItems);
+            Assert.True(cirArr.FromEnd);
+            Assert.Equal(5, cirItems.Count);
+            AtRot(cirItems[0], 150.0, 100.0, 4.71238898);
+            AtRot(cirItems[1], 118.11788772, 53.39804570, 3.51238898);
+            AtRot(cirItems[2], 63.13031422, 66.22684097, 2.31238898);
+            AtRot(cirItems[3], 55.16207918, 122.12602216, 1.11238898);
+            AtRot(cirItems[4], 104.37494917, 149.80823044, 6.19557429);
+
+            // Reopening the DXF with PathDirection = 0 and rebuilding via CadArrays.Edit keeps clockwise direction.
+            CadDocument reopenedCir = CadDocument.From(DxfDatabase.Parse(dCir.Database.ToText()), "cir-cw.dxf");
+            CadAssocArray readCir = Read(reopenedCir, out _);
+            Assert.True(readCir.FromEnd);
+            Assert.True(CadArrays.Edit(reopenedCir, TheArray(reopenedCir).Handle, _ => { }).Succeeded);
+            Read(reopenedCir, out List<CadArrayItem> rebuiltCir);
+            Assert.Equal(5, rebuiltCir.Count);
+            AtRot(rebuiltCir[0], 150.0, 100.0, 4.71238898);
+            AtRot(rebuiltCir[1], 118.11788772, 53.39804570, 3.51238898);
+            AtRot(rebuiltCir[4], 104.37494917, 149.80823044, 6.19557429);
+        }
+
+        [Fact]
+        public void LineFillPathMeasureArray_StretchingPathGrowsItemCountAndUndoRestores()
+        {
+            var linePath = new DxfLine(new GeoPoint3(0.0, 50.0, 0.0), new GeoPoint3(100.0, 50.0, 0.0));
+            CadDocument document = WithCurve(linePath, out string src, out string path);
+            Start(document, "ARRAYPATH", new[] { src }, Enter, P(10, 50), "AS", "Y", "I", "15", Enter, Enter);
+            CadAssocArray before = Read(document, out List<CadArrayItem> itemsBefore);
+            Assert.True(before.FillPath);
+            Assert.Equal(7, before.Items);
+            Assert.Equal(7, itemsBefore.Count);
+
+            int endGrip = FindGrip(document, path, 100.0, 50.0);
+            Assert.True(endGrip >= 0);
+            Assert.True(CadGrips.Drag(document, path, endGrip, new GeoPoint2(200.0, 50.0)).Succeeded);
+            CadAssocArray after = Read(document, out List<CadArrayItem> itemsAfter);
+            Assert.Equal(14, after.Items);
+            Assert.Equal(14, itemsAfter.Count);
+            AtRot(itemsAfter[13], 195.0, 50.0, 0.0);
+
+            Assert.True(document.Undo());
+            CadAssocArray undone = Read(document, out List<CadArrayItem> itemsUndone);
+            Assert.Equal(7, undone.Items);
+            Assert.Equal(7, itemsUndone.Count);
         }
     }
 }

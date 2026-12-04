@@ -578,13 +578,15 @@ namespace OpenCAD2D
             IReadOnlyList<GeoPoint3> points = data.GetControlPoints();
             IReadOnlyList<double> weights = data.Rational ? data.GetWeights() : Array.Empty<double>();
             double knotTolerance = data.KnotTolerance > 0.0 ? data.KnotTolerance : 1E-9;
+            int Capacity(int count) => count == 0 ? 0 : Math.Max(count, 8);
+
             g.G(90, 42);
             g.G(70, 0);
             g.G(70, 0);
             g.G(90, data.Degree);
             g.G(40, knotTolerance);
             g.G(90, knots.Count);
-            g.G(90, knots.Count);
+            g.G(90, Capacity(knots.Count));
             g.G(90, 8);
 
             foreach (double knot in knots)
@@ -593,7 +595,7 @@ namespace OpenCAD2D
             }
 
             g.G(90, weights.Count);
-            g.G(90, weights.Count);
+            g.G(90, Capacity(weights.Count));
             g.G(90, 8);
 
             foreach (double weight in weights)
@@ -602,7 +604,7 @@ namespace OpenCAD2D
             }
 
             g.G(90, points.Count);
-            g.G(90, points.Count);
+            g.G(90, Capacity(points.Count));
             g.G(90, 8);
 
             foreach (GeoPoint3 point in points)
