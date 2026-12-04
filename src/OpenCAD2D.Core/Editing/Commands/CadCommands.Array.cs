@@ -278,7 +278,8 @@ namespace OpenCAD2D
                             "Enter total distance between start and end rows",
                             up,
                             rows,
-                            distance
+                            distance,
+                            offerExpressionDefault: true
                         )
                     )
                     {
@@ -287,7 +288,7 @@ namespace OpenCAD2D
 
                     up = distance.Value ?? up;
 
-                    foreach (CadPrompt prompt in AskArrayElevation(c, 0.0, distance, true))
+                    foreach (CadPrompt prompt in AskArrayElevation(c, elevation, distance, true))
                     {
                         yield return prompt;
                     }
@@ -352,7 +353,8 @@ namespace OpenCAD2D
                             "Enter total distance between start and end levels",
                             deep,
                             levels,
-                            distance
+                            distance,
+                            offerExpressionDefault: true
                         )
                     )
                     {
@@ -579,7 +581,8 @@ namespace OpenCAD2D
                             "Enter total distance between start and end rows",
                             apart,
                             rows,
-                            distance
+                            distance,
+                            offerExpressionDefault: true
                         )
                     )
                     {
@@ -588,7 +591,7 @@ namespace OpenCAD2D
 
                     apart = distance.Value ?? apart;
 
-                    foreach (CadPrompt prompt in AskArrayElevation(c, 0.0, distance, true))
+                    foreach (CadPrompt prompt in AskArrayElevation(c, elevation, distance, true))
                     {
                         yield return prompt;
                     }
@@ -616,7 +619,8 @@ namespace OpenCAD2D
                             "Enter total distance between start and end levels",
                             deep,
                             levels,
-                            distance
+                            distance,
+                            offerExpressionDefault: true
                         )
                     )
                     {
@@ -1289,7 +1293,8 @@ namespace OpenCAD2D
             string total,
             double now,
             int count,
-            Ref<double?> result
+            Ref<double?> result,
+            bool offerExpressionDefault = false
         )
         {
             result.Value = null;
@@ -1326,7 +1331,7 @@ namespace OpenCAD2D
                     foreach (
                         CadPrompt prompt in AskArrayExpression(
                             c,
-                            null,
+                            offerExpressionDefault ? Length(now) : null,
                             v =>
                                 IsNought(c, v)
                                     ? "The parameter cannot be set to 0.  Enter a non-zero number or expression."
@@ -1655,7 +1660,7 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Asks the incrementing elevation between rows of an array, matching AutoCAD 2021's <c>[Expresson]</c> prompt
-        /// spelling while accepting both <c>Expresson</c> and <c>Expression</c>.
+        /// spelling in ARRAYRECT, ARRAYPOLAR, ARRAYPATH and ARRAYEDIT while accepting both <c>Expresson</c> and <c>Expression</c>.
         /// </summary>
         private static IEnumerable<CadPrompt> AskArrayElevation(
             CadCommandContext c,
