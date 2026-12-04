@@ -633,9 +633,12 @@ and a sheet added twice from files of one name is numbered (`plan-level2-Model (
 - **Publish to** is the plotter named in the page setup, or PDF. For PDF, **Multi-sheet file** writes one file of a page for
   each sheet, each page the size of its own sheet; **Single-sheet files** writes a file for each sheet, named by the sheet
   (`plan-level2-Layout1.pdf`) in the **Output folder**, which is the first drawing's folder where it is empty. The multi-sheet
-  **File name** is the first drawing's name where it is empty (`plan-level2.pdf`). With the plotter named in the page
+  **File name** is the first drawing's name where it is empty (`plan-level2.pdf`), and its tooltip updates live with the full
+  output path as either **Output folder** or **File name** is typed; both boxes keep spaces as typed (such as `D:\My Drawings`
+  and `Floor Plan`) and trim leading or trailing spaces when used. With the plotter named in the page
   setup, a sheet whose page setup names a printer this computer has (`SavedPlotter`, as the Plot dialog reads it) is printed
-  there on the sheet of the printer's list nearest the size asked, **Number of copies** (1 to 99) times; a sheet whose plotter
+  there on the sheet of the printer's list nearest the size asked, **Number of copies** (1 to 99; its tooltip still shows when
+  disabled for PDF) times; a sheet whose plotter
   is not a printer here (AutoCAD's `DWG To PDF.pc3`, or none) is written as a PDF of its own. DWF and DWFx have no writer: a
   list of AutoCAD's that asks them is published as PDF, and says so.
 - **Publish in background** is a box that does nothing here: a publish runs at once. **Open in viewer when done** opens each PDF

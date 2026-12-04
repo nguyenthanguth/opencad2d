@@ -680,8 +680,8 @@ refused with `Requires an integer between 0 and 31.`
 ### The application menu and Recent Documents
 
 The OpenCAD2D mark at the top left (the application menu button) drops the application menu, as AutoCAD's: a search box for the commands (by name, then by description), then New, Open,
-Save, Save As, Import, Export, Print, Drawing Utilities and Close, and Options and Exit at the foot. Entries of AutoCAD 2021's menu that have no command here are left out, not shown greyed. Resting the pointer on an item with ▸
-shows its list at the right; a click on the item runs the first entry of its list, and a click on Export runs EXPORTPDF.
+Save, Save As, Import, Export, Print, Drawing Utilities and Close, and Options and Exit (with tooltip `Close the program (QUIT, Alt+F4)`) at the foot. Entries of AutoCAD 2021's menu that have no command here are left out, not shown greyed. Resting the pointer on an item with ▸
+shows its list at the right; a click on the item runs the first entry of its list, except Export (which runs EXPORTPDF) and Drawing Utilities (which only shows its list and has no default command).
 
 | Item | Entries |
 |---|---|
@@ -689,7 +689,7 @@ shows its list at the right; a click on the item runs the first entry of its lis
 | Open | Drawing (the Open dialog, Ctrl+O), Sheet Set (OPENSHEETSET) |
 | Save As | Drawing (SAVEAS), Drawing Template (SAVEAS with the template type chosen), Other Formats (EXPORT, as Export's) |
 | Import | Other Formats (IMPORT): AutoCAD 2021's PDF and DGN have no command here and are left out |
-| Export | DWF and DWFx (EXPORTDWF, EXPORTDWFX, which say there is no writer; the ribbon's Export DWF is greyed with that tooltip), PDF (EXPORTPDF), PNG, JPG and BMP (PNGOUT, JPGOUT, BMPOUT), Block or objects to a DXF (WBLOCK), Other Formats (EXPORT, which writes Bitmap, Metafile, Encapsulated PS, Block and DXX Extract); AutoCAD 2021's 3D DWF, DGN and FBX have no command here and are left out |
+| Export | DWF and DWFx (greyed with the ribbon's reason that there is no DWF/DWFx writer yet, use Export PDF; EXPORTDWF and EXPORTDWFX remain on the command line), PDF (EXPORTPDF), PNG, JPG and BMP (PNGOUT, JPGOUT, BMPOUT), Block or objects to a DXF (WBLOCK), Other Formats (EXPORT, which writes Bitmap, Metafile, Encapsulated PS, Block and DXX Extract); AutoCAD 2021's 3D DWF, DGN and FBX have no command here and are left out |
 | Print | Plot (PLOT), Batch Plot (PUBLISH), Plot Preview (PREVIEW), Page Setup (PAGESETUP), Manage Plot Styles (STYLESMANAGER) |
 | Drawing Utilities | Drawing Properties (DWGPROPS), Units (UNITS), Audit (AUDIT), Status (STATUS), Purge (PURGE), Recover (RECOVER), Open the Drawing Recovery Manager (DRAWINGRECOVERY); AutoCAD 2021's Recover with Xrefs has no command here and is left out; its Drawing Standards stands under Save As in AutoCAD and is the Standards keyword of SAVEAS here |
 | Close | Current Drawing (CLOSE), All Drawings |
@@ -699,13 +699,13 @@ As AutoCAD's `^C^C` macros, every entry ends the command running first, a LINE w
 With no item under the pointer, the right of the menu shows **Recent Documents**: the pinned files first in the order they
 were pinned, a rule, then the others by the date they were opened, newest first, 9 in all unless more are pinned. A file
 opened by any way (the Open dialog, a file dropped on the window, the app's command line, the lists themselves) goes to
-the top; files opened within the same tick of the clock keep the order they were opened in. The pin at the right of a row pins or unpins it. Resting the pointer on a name shows its preview picture, path,
+the top; files opened within the same tick of the clock keep the order they were opened in. The pin at the right of a row pins or unpins it and refreshes the list in place while the menu stays open. Resting the pointer on a name shows its preview picture, path,
 version, date and size: only the top of the file (for `$ACADVER`) and its end (for the THUMBNAILIMAGE section) are read,
 and only then, on a worker thread, so a list of large files, or of files on a slow share, shows at once and the picture
 comes when read. A file chosen that is no longer on the disk is taken off the list, the command line saying `Cannot find
 D:\plans\gone.dxf: it is taken off the recent files.` The list and its pins are kept in the settings file.
 
-The search box lists, below what is typed, first the commands and system variables whose name holds it, as the command
+The search box keeps spaces as typed (so multi-word phrases such as `draw circle` or `bevel corner` can be typed word by word, trimming only when searching) and lists, below what is typed, first the commands and system variables whose name holds it, as the command
 line's AutoComplete orders them, then, under a rule, the commands whose name and description hold every word of it: "bevel
 corner" finds CHAMFER (`Bevel the corner of two lines`) and "damaged" finds RECOVER (`Open a damaged drawing and repair
 it`), the description being the one the Shortcuts page of Global settings shows at the right of each command. A command
@@ -714,7 +714,7 @@ a click, runs the first row or the one clicked, and the menu closes. AUTOCOMPLET
 variable INPUTSEARCHDELAY, and AUTOCOMPLETEMODE, its alias of -INPUTSEARCHOPTIONS, are typed as in AutoCAD (both checked
 in its console).
 
-The search box of the title bar ("Type a keyword or phrase") lists the same commands under the box as it is typed, by name and description, and Enter or a click starts the first row or the one clicked and empties the box; Esc empties it, and it lists nothing where no drawing is open. It searches the presenter's own commands only: AutoCAD's box also searches help and its community, which are not here. In code `MainViewModel.TitleSearchText`, `TitleSearchResults` and `RunTitleSearchResult`.
+The search box of the title bar ("Type a keyword or phrase") keeps spaces as typed and lists the same commands under the box as it is typed, by name and description, and Enter or a click starts the first row or the one clicked and empties the box; Esc empties it, and it lists nothing where no drawing is open. It searches the presenter's own commands only: AutoCAD's box also searches help and its community, which are not here. In code `MainViewModel.TitleSearchText`, `TitleSearchResults` and `RunTitleSearchResult`.
 
 ### The Manage tab
 

@@ -21,19 +21,18 @@ namespace OpenCAD2D.Wpf
             get => _titleSearchText;
             set
             {
-                if (Set(ref _titleSearchText, (value ?? string.Empty).Trim()))
+                if (Set(ref _titleSearchText, value ?? string.Empty))
                 {
+                    string query = _titleSearchText.Trim();
                     TitleSearchResults =
-                        _titleSearchText.Length == 0
-                            ? Array.Empty<CommandSuggestionViewModel>()
-                            : SearchCommands(_titleSearchText);
+                        query.Length == 0 ? Array.Empty<CommandSuggestionViewModel>() : SearchCommands(query);
                     Raise(nameof(IsTitleSearching));
                 }
             }
         }
 
         /// <summary>Gets whether the search box holds text: the list of commands is shown below it.</summary>
-        public bool IsTitleSearching => _titleSearchText.Length > 0;
+        public bool IsTitleSearching => !string.IsNullOrWhiteSpace(_titleSearchText);
 
         /// <summary>Gets the commands the search found, as the command line's AutoComplete orders them; none where no drawing is open.</summary>
         public IReadOnlyList<CommandSuggestionViewModel> TitleSearchResults

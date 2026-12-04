@@ -290,6 +290,7 @@
                             Text="{Binding CopiesText, UpdateSourceTrigger=PropertyChanged}"
                             IsEnabled="{Binding IsCopiesEnabled}"
                             ToolTip="1 to 99; only a sheet printed has copies"
+                            ToolTipService.ShowOnDisabled="True"
                             AutomationProperties.Name="Number of copies"
                         />
 

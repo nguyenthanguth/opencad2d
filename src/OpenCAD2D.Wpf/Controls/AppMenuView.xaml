@@ -126,6 +126,7 @@
                         Style="{StaticResource GhDialogButton}"
                         Content="{Binding ExitText}"
                         Command="{Binding ExitCommand}"
+                        ToolTip="Close the program (QUIT, Alt+F4)"
                     />
                 </StackPanel>
             </Border>
