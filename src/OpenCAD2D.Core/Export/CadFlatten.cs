@@ -203,11 +203,11 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The box of an entity in millimetres, as <see cref="CadDrawingJson"/> and <see cref="CadDrawingGraph"/> write it: the
-        /// box it is drawn in (the letters of a word, the picture of a dimension, the width of a polyline; the box
-        /// <see cref="CadSpatial.Bounds(CadDocument, CadSpace)"/> gives) for an entity that stood in a space, else the library's
-        /// extents. That is so for a piece of a block, which is a copy the display list holds no box of (it holds the
-        /// reference's whole box under the reference's handle), and for an entity the space draws nothing of (on a frozen layer).
-        /// Null where the entity has no box at all.
+        /// box <see cref="CadSpatial.Bounds(CadDocument, CadSpace)"/> gives for an entity that stood in a space (the letters of a
+        /// word, the picture of a dimension, the width of a polyline, and the loops' box of a hatch whose pattern draws no line or
+        /// at FILLMODE 0 on a visible layer), else the library's extents (for a piece of a block, which the display list holds no
+        /// separate box of, and for an entity on an off or frozen layer). Null only where the entity has no extents at all (such
+        /// as a hatch with no loops or a polyline with no vertices).
         /// </summary>
         internal double[] BoxOf(CadFlatEntity entity)
         {

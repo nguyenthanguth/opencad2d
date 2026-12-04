@@ -3431,10 +3431,11 @@ another, and `Key point` picks the nearest constraint point (end, middle or cent
 (`Specify a key point on a source object as the base point:`, refusing picks on another object with
 `A key point on the source object of the array must be specified.` and picks on nothing with
 `No valid constraint point found.`). Every count, spacing, angle and elevation prompt of ARRAYRECT, ARRAYPOLAR and
-ARRAYPATH offering `[Expression]`, `[EXpression]` or `[Expresson]` (spelt so by AutoCAD at row elevation, with
-`Expression` typed in full also accepted) asks `Enter expression<default>:` (or `Enter expression:` for
-spacing) and evaluates arithmetic expressions and drawing parameters, refusing invalid syntax, out-of-range counts or
-disallowed zero values with AutoCAD 2021's messages. The parameters live in the drawing's associative network, in an
+ARRAYPATH offering `[Expression]`, `[EXpression]` or `[Expresson]` (spelt `[Expresson]` by AutoCAD 2021 at row elevation in
+ARRAYRECT, ARRAYPOLAR and ARRAYEDIT, with `Expression` typed in full also accepted, and offering the current row elevation
+as default on re-entry) asks `Enter expression<default>:` (or `Enter expression:` for ARRAYRECT column spacing) and
+evaluates arithmetic expressions and drawing parameters, refusing invalid syntax, out-of-range counts or disallowed zero
+values with AutoCAD 2021's messages. The parameters live in the drawing's associative network, in an
 `ACDBASSOCACTION` with an `ACDBASSOCARRAYACTIONBODY` (the parameters' class, each item's index, matrix and INSERT, and the INSERT's
 own matrix), the values of the parameters by name (`Items`, `ItemSpacing`, `Rows`, `RowSpacing`, `RowElevation`, `Levels`,
 `LevelSpacing`; `AxesAngle` for a rectangular array, `FillAngle`, `Radius` and `StartAngle` for a polar one, `Direction` and
