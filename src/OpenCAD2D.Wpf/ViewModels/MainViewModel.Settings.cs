@@ -1155,7 +1155,8 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// The aliases and keys of <paramref name="registry"/> that came neither from <see cref="CadShortcuts.Default"/> nor
-        /// from an earlier <see cref="ApplyShortcuts"/> call.
+        /// from an earlier <see cref="ApplyShortcuts"/> call, restoring any extra target an earlier <see cref="ApplyShortcuts"/>
+        /// call replaced.
         /// </summary>
         private CadShortcuts ExtraShortcutsOf(CadCommandRegistry registry)
         {
@@ -1169,7 +1170,7 @@ namespace OpenCAD2D.Wpf
         private static IEnumerable<KeyValuePair<string, string>> ExtraEntries(
             IReadOnlyDictionary<string, string> current,
             IReadOnlyDictionary<string, string> autoCad,
-            Dictionary<string, string> applied
+            Dictionary<string, AppliedShortcut> applied
         )
         {
             foreach (KeyValuePair<string, string> pair in current)
@@ -1181,10 +1182,15 @@ namespace OpenCAD2D.Wpf
 
                 if (
                     applied != null
-                    && applied.TryGetValue(pair.Key, out string target)
-                    && string.Equals(target, pair.Value, StringComparison.OrdinalIgnoreCase)
+                    && applied.TryGetValue(pair.Key, out AppliedShortcut entry)
+                    && string.Equals(entry.Target, pair.Value, StringComparison.OrdinalIgnoreCase)
                 )
                 {
+                    if (entry.Replaced != null)
+                    {
+                        yield return new KeyValuePair<string, string>(pair.Key, entry.Replaced);
+                    }
+
                     continue;
                 }
 
@@ -1193,7 +1199,7 @@ namespace OpenCAD2D.Wpf
         }
 
         private static void RecordApplied(
-            Dictionary<string, string> applied,
+            Dictionary<string, AppliedShortcut> applied,
             IReadOnlyDictionary<string, string> settings,
             IReadOnlyDictionary<string, string> extras,
             IReadOnlyDictionary<string, string> autoCad
@@ -1203,28 +1209,42 @@ namespace OpenCAD2D.Wpf
 
             foreach (KeyValuePair<string, string> pair in settings)
             {
-                if (
-                    autoCad.ContainsKey(pair.Key)
-                    || (
-                        extras.TryGetValue(pair.Key, out string existing)
-                        && string.Equals(existing, pair.Value, StringComparison.OrdinalIgnoreCase)
-                    )
-                )
+                if (autoCad.ContainsKey(pair.Key))
                 {
                     continue;
                 }
 
-                applied[pair.Key] = pair.Value;
+                extras.TryGetValue(pair.Key, out string existing);
+
+                if (existing != null && string.Equals(existing, pair.Value, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                applied[pair.Key] = new AppliedShortcut(pair.Value, existing);
             }
+        }
+
+        private readonly struct AppliedShortcut
+        {
+            public AppliedShortcut(string target, string replaced)
+            {
+                Target = target;
+                Replaced = replaced;
+            }
+
+            public string Target { get; }
+
+            public string Replaced { get; }
         }
 
         private sealed class AppliedShortcuts
         {
-            public Dictionary<string, string> Aliases { get; } =
-                new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            public Dictionary<string, AppliedShortcut> Aliases { get; } =
+                new Dictionary<string, AppliedShortcut>(StringComparer.OrdinalIgnoreCase);
 
-            public Dictionary<string, string> Keys { get; } =
-                new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            public Dictionary<string, AppliedShortcut> Keys { get; } =
+                new Dictionary<string, AppliedShortcut>(StringComparer.OrdinalIgnoreCase);
         }
     }
 }
