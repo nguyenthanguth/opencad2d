@@ -685,5 +685,31 @@ namespace OpenCAD2D.UnitTest
             Assert.NotNull(got.PlotStamp);
             Assert.True(got.PdfShx);
         }
+
+        [Fact]
+        public void Plan_EmptyPaperDisplayLayoutWithViewport1_IsNotSkipped_AsAutoCad()
+        {
+            // AutoCAD 2021 (-PUBLISH via .dsd): a layout whose page setup is Display plots its viewport 1 saved view
+            // (not paper extents), so a Display layout with a valid viewport 1 and no paper-space entities is plottable.
+            DxfDatabase database = CadTemplate.CreateMetric();
+            var sheet = new DxfLayout { LayoutName = "DisplaySheet" };
+            sheet.AddToLayoutDictionary(database, null);
+            DxfViewport vp1 = sheet.Initialize();
+            sheet.PlotType = DxfPlotType.Display;
+            vp1.ViewCenter = new GeoPoint2(50.0, 50.0);
+            vp1.ViewHeight = 60.0;
+            vp1.Width = 100.0;
+            vp1.Height = 60.0;
+            CadDocument document = CadDocument.From(database, Path.Combine(_folder, "display-only.dxf"));
+            var list = new CadPublishList(document);
+            list.Options.IncludeModel = false;
+            list.AddCurrentDrawing();
+
+            IReadOnlyList<CadPublishStep> steps = list.Plan(null);
+            CadPublishStep displayStep = steps.Single(s => s.Sheet.LayoutName == "DisplaySheet");
+
+            Assert.Null(displayStep.Skipped);
+            Assert.Equal(CadPlotArea.Display, displayStep.Settings.Area);
+        }
     }
 }

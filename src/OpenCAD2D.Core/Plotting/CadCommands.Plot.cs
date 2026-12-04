@@ -513,10 +513,11 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The saved view of a layout's paper-space viewport 1: a box of its view height and aspect (<c>Width / Height</c>,
-        /// falling back to <paramref name="referenceView"/>'s aspect or 1:1) centred on <c>ViewTarget + ViewCenter</c>.
-        /// Empty for model space or a layout with no valid viewport 1.
+        /// falling back to <paramref name="referenceView"/>'s aspect or 1:1) centred on
+        /// <see cref="CadViewports.FromView"/> of its <c>ViewCenter</c>. Empty for model space or a layout with no valid
+        /// viewport 1.
         /// </summary>
-        private static DisplayBox SavedLayoutView(CadSpace space, CadView referenceView)
+        internal static DisplayBox SavedLayoutView(CadSpace space, CadView referenceView = null)
         {
             if (space == null || space.IsModel || space.Layout == null)
             {
@@ -541,9 +542,13 @@ namespace OpenCAD2D
                 : 1.0;
             double halfHeight = sheet.ViewHeight / 2.0;
             double halfWidth = halfHeight * aspect;
-            double centerX = sheet.ViewTarget.X + sheet.ViewCenter.X;
-            double centerY = sheet.ViewTarget.Y + sheet.ViewCenter.Y;
-            return new DisplayBox(centerX - halfWidth, centerY - halfHeight, centerX + halfWidth, centerY + halfHeight);
+            GeoPoint2 center = CadViewports.FromView(sheet, sheet.ViewCenter);
+            return new DisplayBox(
+                center.X - halfWidth,
+                center.Y - halfHeight,
+                center.X + halfWidth,
+                center.Y + halfHeight
+            );
         }
 
         /// <summary>The printer of Windows of a name, letters of either case the same; null for none, or where the name is empty.</summary>
