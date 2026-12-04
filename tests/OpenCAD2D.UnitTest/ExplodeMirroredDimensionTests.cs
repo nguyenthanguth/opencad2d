@@ -479,5 +479,45 @@ namespace OpenCAD2D.UnitTest
                 line.Contains("rotation:") && line.Trim().EndsWith("180", StringComparison.Ordinal)
             );
         }
+
+        [Fact]
+        public void ExplodeOfAUniformOuterInsertHoldingAMirroredInnerInsert_ExplodesOneLevelThenRedrawsUpright()
+        {
+            CadDocument doc = Blank();
+            doc.ApplyEdit("dimtad", null, s =>
+            {
+                s.Database.Dimtad = 0;
+                s.Database.DimStyleTable["Standard"].Dimtad = 0;
+            });
+            CadCommandSession session = Session(doc);
+            Run(session, "DIMLINEAR", P(0, 0), P(100, 0), P(50, 20));
+            DxfRotatedDimension created = All<DxfRotatedDimension>(doc.ModelSpace).Single();
+            string innerPicture = created.DimBlock.Name;
+            Run(session, "-BLOCK", "INNER", P(0, 0), new[] { created.Handle }, Enter);
+
+            Run(session, "-INSERT", "INNER", P(0, 0), "-1", "1", "0");
+            DxfBlockReference innerInsert = Assert.Single(All<DxfBlockReference>(doc.ModelSpace));
+            Run(session, "-BLOCK", "OUTER", P(0, 0), new[] { innerInsert.Handle }, Enter);
+
+            Run(session, "-INSERT", "OUTER", P(200, 50), "1", "1", "0");
+            DxfBlockReference outerInsert = Assert.Single(All<DxfBlockReference>(doc.ModelSpace));
+
+            // First EXPLODE breaks OUTER into the mirrored INNER INSERT (one level, as AutoCAD does).
+            Run(session, "EXPLODE", new[] { outerInsert.Handle }, Enter);
+            Assert.Empty(All<DxfDimension>(doc.ModelSpace));
+            DxfBlockReference revealed = Assert.Single(All<DxfBlockReference>(doc.ModelSpace));
+            NearVector(new GeoVector3(-1.0, 1.0, 1.0), revealed.ScaleFactors);
+
+            // Second EXPLODE breaks the mirrored INNER INSERT into an upright redrawn dimension.
+            Run(session, "EXPLODE", new[] { revealed.Handle }, Enter);
+            DxfRotatedDimension exploded = Assert.Single(All<DxfRotatedDimension>(doc.ModelSpace));
+            NearVector(new GeoVector3(0.0, 0.0, 1.0), exploded.Normal);
+            NearPoint(new GeoPoint3(200.0, 50.0, 0.0), exploded.XLine1Point);
+            NearPoint(new GeoPoint3(100.0, 50.0, 0.0), exploded.XLine2Point);
+            NearPoint(new GeoPoint3(100.0, 70.0, 0.0), exploded.DimLinePoint);
+            NearPoint(new GeoPoint3(150.0, 70.0, 0.0), exploded.TextPosition);
+            Assert.Equal(Math.PI, exploded.Rotation, 6);
+            Assert.NotEqual(innerPicture, exploded.DimBlock.Name);
+        }
     }
 }

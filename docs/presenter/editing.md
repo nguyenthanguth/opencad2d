@@ -325,7 +325,9 @@ mirror crosses the plane's x axis: "ABC" held top left at (30.45, 20.09), landed
 held top right at (169.55, 20.09), its base point at the left of the words less the landing gap. A mirror line at 45
 degrees turns the plane's x axis square to itself, not back, and the words are held by the same side. At 1 the words are
 mirrored with the rest and say they run against the plane's x axis. A multileader of a block is based where a leader from
-the left meets the block, the box from 150 to 180 at (150, 25).
+the left meets the block, the box from 150 to 180 at (150, 25). A plan dimension likewise keeps normal `(0, 0, 1)` under
+either MIRRTEXT, normalises its stored rotation / horizontal direction to `[0, 360°)`, reflects any oblique slant (`DIMEDIT`
+Oblique) so its extension lines and text position mirror as in AutoCAD 2021, and redraws its picture.
 
 ### Selecting first
 
@@ -423,10 +425,12 @@ user blocks and unnamed blocks (`User     Unnamed`), as AutoCAD 2021 lists what 
 `Units: Millimeters   Conversion:    1.0000` with the conversion in a field of ten and offers `[Basepoint/Scale/X/Y/Z/Rotate/Explode/REpeat]` at the insertion
 point: Explode asks `Explode block [Yes/No] <Yes>:` and the point again, and the block is exploded where it is placed; REpeat
 (typed `RE`, as `R` is Rotate) places the block again and again until Enter; Scale and X offer `<1>`, and a negative X scale
-factor defaults Z to `|X|` as AutoCAD 2021 does. EXPLODE, BURST and `-INSERT` with Explode of a mirrored block reference holding
-plan dimensions restore each flipped dimension's normal from `(0, 0, -1)` back to `(0, 0, 1)`, keep its angles in `[0, 360°)`
-(reflecting any oblique slant), clear group 12 and redraw a fresh `*D` block so the exploded dimension sits where the inserted one
-was drawn. AUDIT asks `Fix any errors
+factor defaults Z to `|X|` as AutoCAD 2021 does. EXPLODE, BURST and `-INSERT` with Explode of a block reference keep every
+exploded plan dimension's stored rotation / horizontal direction in `[0, 360°)`; when the reference is mirrored they also
+restore each flipped dimension's normal from `(0, 0, -1)` back to `(0, 0, 1)`, reflect any oblique slant, clear group 12
+and redraw a fresh `*D` block so the exploded dimension sits where the inserted one was drawn (an explicit text rotation,
+group 53, is still turned with the insert where AutoCAD keeps it unchanged, and a non-uniformly scaled insert does not write
+group 51). AUDIT asks `Fix any errors
 detected? [Yes/No] <N>:` and reports as AutoCAD 2021's console does: `Auditing Header`, `Auditing Tables`, `Auditing Entities
 Pass 1`, `Pass 1 100     objects audited` (the count of objects rounded up to a hundred, from the presenter's own count),
 `Auditing Entities Pass 2` and its count, `Auditing Blocks`, ` 0       Blocks audited`, `Auditing AcDsRecords`, a line for each
