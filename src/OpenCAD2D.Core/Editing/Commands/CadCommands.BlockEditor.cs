@@ -41,6 +41,8 @@ namespace OpenCAD2D
             "MSPACE",
             "PSPACE",
             "MVIEW",
+            "VPORTS",
+            "-VPORTS",
             "QSAVE",
             "SAVEAS",
         };

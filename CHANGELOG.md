@@ -42,6 +42,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 - **FIXED.** `EXPORTPDF`, `PUBLISH` and `-PUBLISH` (typed, through AutoLISP `(command)` and from the Output ribbon tab and application menu) are now refused inside the Block Editor (`BEDIT`) with `Not allowed in the Block Editor.`, matching `PLOT`, `PREVIEW` and `PAGESETUP`.
 
+- **FIXED.** `VPORTS`, `VIEWPORTS` and `-VPORTS` (typed, through AutoLISP `(command)` and from the View ribbon's Model Viewports buttons) are now refused inside the Block Editor (`BEDIT`) with `Not allowed in the Block Editor.`, matching `MSPACE`, `PSPACE` and `MVIEW`, so model space is no longer tiled behind the Block Editor.
+
 ## 2.4.1 (2026-12-04)
 
 - **FIXED.** The Insertion (`INS`) object snap now still finds the base point of a clipped block reference (`XCLIP`) when the aperture is on its clip boundary with `XCLIPFRAME` set to `0`, matching AutoCAD 2021; all other object snap modes (`END`, `MID`, `NEA`, `INT`, `GCE`, `PER`, and the rest) continue to ignore the hidden frame.

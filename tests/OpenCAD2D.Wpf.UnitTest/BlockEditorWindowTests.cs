@@ -248,5 +248,48 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Empty(dialogs);
             Assert.True(model.IsBlockEditing);
         }
+
+        [Fact]
+        public void VportsCommands_AreRefusedInTheBlockEditor_WithoutOpeningTheDialogOrTilingModelSpace()
+        {
+            CadDocument document = Plan();
+            MainViewModel model = Open(document);
+            var dialogs = new System.Collections.Generic.List<string>();
+            model.ShowViewports = dialog =>
+            {
+                dialogs.Add("VPORTS");
+                return false;
+            };
+
+            model.Execute("-BEDIT");
+            model.Execute("DOOR_900");
+            Assert.True(model.IsBlockEditing);
+
+            void AssertRefused(Action press)
+            {
+                int before = model.History.Count;
+                press();
+                Assert.True(model.History.Count > before);
+                Assert.Equal("Not allowed in the Block Editor.", model.History.Last());
+                Assert.False(model.Session.IsRunning);
+            }
+
+            AssertRefused(() => model.StartCommandCommand.Execute("VPORTS"));
+            AssertRefused(() => model.StartCommandCommand.Execute("VIEWPORTS"));
+            AssertRefused(() => model.StartCommandCommand.Execute("-VPORTS"));
+            AssertRefused(() => model.StartCommandWithOptionCommand.Execute("-VPORTS 2 Vertical"));
+            AssertRefused(() => model.StartCommandWithOptionCommand.Execute("-VPORTS Join"));
+            AssertRefused(() => model.StartCommandWithOptionCommand.Execute("-VPORTS Toggle"));
+
+            Assert.Empty(dialogs);
+            Assert.True(model.IsBlockEditing);
+            Assert.Single(document.TiledViewports.Tiles);
+            Assert.False(document.TiledViewports.IsTiled);
+
+            model.Execute("BCLOSE");
+            Assert.False(model.IsBlockEditing);
+            Assert.Single(document.TiledViewports.Tiles);
+            Assert.False(document.TiledViewports.IsTiled);
+        }
     }
 }

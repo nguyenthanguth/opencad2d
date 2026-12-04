@@ -2881,7 +2881,7 @@ and goes on with it, the one opened left as it was. BCLOSE (BC) asks `Save chang
 saved, so a new block never saved is not made. A door of one line given a second and saved shows both in every INSERT,
 and one undo after BCLOSE takes the session back. Commands that leave the block or work on another space (BEDIT, XREF,
 XATTACH, IMAGEATTACH, PDFATTACH, -PDFATTACH, LAYOUT, PLOT, PREVIEW, PAGESETUP, EXPORTPDF, PUBLISH, -PUBLISH, MSPACE,
-PSPACE, MVIEW, QSAVE, SAVEAS) say `Not allowed in the Block Editor.`.
+PSPACE, MVIEW, VPORTS, -VPORTS, QSAVE, SAVEAS) say `Not allowed in the Block Editor.`.
 BEDIT opens in the World UCS, and UCS and UCSMAN are refused inside it (`** UCS command not allowed in block editor. **`),
 as in AutoCAD 2021. BCLOSE, by Save, Discard or with nothing changed, gives model space its UCS back as it was before
 BEDIT, without its name; UCS Previous then gives the World UCS, and once more that UCS.
