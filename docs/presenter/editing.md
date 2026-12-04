@@ -1371,8 +1371,9 @@ its leader up to 35.764, across 8 as it rises 5, then 5 more to 45.764; the firs
 arrowheads (words moved to (1192, 15): up to 5, across, up 5 more).
 Under DIMTMOVE 2 the leader stays where it ends and does not run on under the words.
 
-DIMLINEAR asks `Specify dimension line location or [Mtext/Text/Angle/Horizontal/Vertical/Rotated]:` and DIMALIGNED
-`[Mtext/Text/Angle]`, as AutoCAD 2021: `<select object>` (Enter at the first origin prompt) takes a line, the picked
+DIMLINEAR asks `Specify dimension line location or\n[Mtext/Text/Angle/Horizontal/Vertical/Rotated]:` and DIMALIGNED
+`Specify dimension line location or\n[Mtext/Text/Angle]:` (putting `[Mtext/Text/Angle]` on a second line after both two
+origins and `<select object>`), as AutoCAD 2021: `<select object>` (Enter at the first origin prompt) takes a line, the picked
 segment of a light polyline (straight or arc, tied directly to the picked segment's ends), a circle (measuring its
 diameter along the chosen horizontal, vertical or rotated direction for DIMLINEAR, or through the pick point for
 DIMALIGNED, tied as Quadrant at each end's angle) or an arc (its chord ends), refusing any other object with
@@ -1889,8 +1890,12 @@ its words put at (30, 0) and its jog at (15, -50) has its lines from (0, -100) t
 arrowhead at the rim. Words put on the other side of the rim from the foot of the centre drawn go three quarters of the
 way from that centre to the rim, as AutoCAD 2021 puts them: put 80 out at 14 degrees they stand at (36.38, -15.905). Under DIMTIH the words stay level, on the line whatever DIMTAD says where it is not level, and the line is broken where it runs through their box grown by the gap; where that box reaches past the back of the arrowhead the line is still drawn from the back to the box's far end, over the arrowhead, as AutoCAD 2021 draws it: "R8" put 4 along a radius of 8 at 30 degrees has a line from 5.5 to 6.708. Its
 grips are the chord point, the centre drawn, the jog and the words. DIM dimensions what is clicked: a line, then where its
-dimension goes or a second line for the angle; a circle's diameter, an arc's radius; a click on nothing starts a linear
-dimension. Angular on an arc asks "Specify angular dimension location or [Radius/Diameter/Mtext/Text/text aNgle/Undo]",
+dimension goes or a second line for the angle; a circle's diameter, an arc's radius; a click on nothing (or a typed or
+snapped point) starts a linear dimension, asking `Specify second extension line origin or [Undo]:` (Undo steps back to
+DIM's first prompt) and then `Specify dimension line location or second line for angle [Mtext/Text/text aNgle/Undo]:`
+(no Horizontal/Vertical/Rotated; Mtext and Text ask for the words, `text aNgle` (`N`) turns them, Undo steps back to the
+second origin keeping entered text and text angle, Enter exits DIM, and `Non-associative dimension created.` is written
+when placed from unsnapped points under DIMASSOC 2). Angular on an arc asks "Specify angular dimension location or [Radius/Diameter/Mtext/Text/text aNgle/Undo]",
 and Radius or Diameter there go back to the arc's own prompt, the words given on the way kept. Its options run the commands of their names, and Layer puts the dimensions made next on a layer. DIM asks as
 AutoCAD 2021's own DIM does: a circle offers Radius or Diameter and no angle ("Specify diameter dimension location or
 [Radius/Mtext/Text/text aNgle/Undo]"), an arc also Angular; Continue asks "Select extension line origin to continue or

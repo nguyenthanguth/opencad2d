@@ -497,7 +497,11 @@ Enter plot area [Display/Extents/Window] <Display>: E
 Detailed plot configuration? [Yes/No] <No>:
 ```
 
-On a layout the area is asked as `Enter plot area [Current layout/All layouts] <Current Layout>:`. Window asks
+On a layout the area is asked as `Enter plot area [Current layout/All layouts] <Current Layout>:`. With detailed
+configuration answered No, Current layout and All layouts keep each layout's saved page setup plot area (so a layout
+saved with a valid Window exports that window rather than the whole layout, and one saved with an empty or
+zero-width/zero-height Window prints `Invalid Window Area` and writes nothing, matching AutoCAD 2021); answering Yes to
+detailed configuration overrides the area to Layout. Window on Model asks
 `Specify first corner:` and `Specify opposite corner:`. Yes at the detailed configuration asks the paper size, its units,
 the orientation, the scale, the plot styles, the style table and the lineweights, in -PLOT's words. The file is then asked
 in the window's Save As PDF dialog, or with FILEDIA 0 as `Enter file name <C:\Plans\plan-level2-Model.pdf>:`. -PLOT's

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
 using Xunit;
 using static OpenCAD2D.UnitTest.EditingDrawings;
 
@@ -329,6 +330,118 @@ namespace OpenCAD2D.UnitTest
             Assert.All(book.Pages, p => Assert.Equal(CadPlotArea.Layout, p.Settings.Area));
             Assert.All(book.Pages, p => Assert.Equal(CadPlotSettings.PdfDevice, p.Settings.DeviceName));
             Assert.Equal("Plot written to " + file + ".", session.History.Last());
+        }
+
+        private CadDocument LayoutWithWindow(double minX, double minY, double maxX, double maxY)
+        {
+            DxfDatabase database = CadTemplate.CreateMetric();
+            CadDocument document = CadDocument.From(database, Path.Combine(_folder, "sheet.dxf"));
+            CadSpace layout = document.Spaces.First(s => !s.IsModel);
+            document.CurrentSpace = layout;
+            layout.Layout.PlotType = DxfPlotType.Window;
+            layout.Layout.PlotWindowArea = new DxfExtents2d(new GeoPoint2(minX, minY), new GeoPoint2(maxX, maxY));
+            return document;
+        }
+
+        [Theory]
+        [InlineData(0.0, 0.0, 0.0, 0.0)]
+        [InlineData(10.0, 10.0, 10.0, 80.0)]
+        [InlineData(5.0, 5.0, 5.0, 5.0)]
+        public void DashExport_LayoutWithEmptyWindowPageSetup_PrintsInvalidWindowAreaAndWritesNothing_AsAutoCad(
+            double minX,
+            double minY,
+            double maxX,
+            double maxY
+        )
+        {
+            // AutoCAD 2021 (accoreconsole): -EXPORT Pdf, Current layout, Detailed=No on a layout saved as Window
+            // with an empty or zero-width/zero-height window prints "Invalid Window Area" and writes nothing.
+            CadDocument document = LayoutWithWindow(minX, minY, maxX, maxY);
+            var written = new List<object>();
+            var asked = new List<CadExportJob>();
+            string file = Path.Combine(_folder, "empty-window.pdf");
+            CadCommandSession session = Stubbed(document, j => file, null, written, asked);
+
+            Run(session, "-EXPORT", "P", "C", "N");
+
+            Assert.False(session.IsRunning);
+            Assert.Empty(written);
+            Assert.Equal("Invalid Window Area", session.History.Last());
+        }
+
+        [Fact]
+        public void DashExport_LayoutWithRealWindowPageSetup_ExportsTheWindow_AndDetailedOverridesToLayout_AsAutoCad()
+        {
+            // AutoCAD 2021 (accoreconsole): -EXPORT Pdf, Current layout, Detailed=No on a layout saved with a real
+            // Window exports that Window (not the whole layout); Detailed=Yes overrides to Layout for both real and
+            // empty windows.
+            CadDocument document = LayoutWithWindow(10.0, 10.0, 100.0, 80.0);
+            var written = new List<object>();
+            var asked = new List<CadExportJob>();
+            string file = Path.Combine(_folder, "real-window.pdf");
+            CadCommandSession session = Stubbed(document, j => file, null, written, asked);
+
+            Run(session, "-EXPORT", "P", "C", "N");
+
+            Assert.False(session.IsRunning);
+            CadPlotJob plot = Assert.IsType<CadPlotJob>(Assert.Single(written));
+            Assert.Equal(CadPlotArea.Window, plot.Settings.Area);
+            Assert.Equal(new DisplayBox(10.0, 10.0, 100.0, 80.0), plot.Settings.Window);
+            CadPlotPage page = CadPlotPage.Compute(document, plot.Space, plot.Settings, DisplayBox.Empty);
+            Assert.Equal(new DisplayBox(10.0, 10.0, 100.0, 80.0), page.Area);
+
+            // Detailed=Yes overrides the layout's saved Window (even an empty one) to Layout.
+            CadDocument emptyWindowDoc = LayoutWithWindow(0.0, 0.0, 0.0, 0.0);
+            written.Clear();
+            asked.Clear();
+            CadCommandSession detailedSession = Stubbed(emptyWindowDoc, j => file, null, written, asked);
+
+            Run(detailedSession, "-EXPORT", "P", "C", "Y", Enter, Enter, Enter, Enter, Enter, Enter, Enter);
+
+            Assert.False(detailedSession.IsRunning);
+            CadPlotJob detailedPlot = Assert.IsType<CadPlotJob>(Assert.Single(written));
+            Assert.Equal(CadPlotArea.Layout, detailedPlot.Settings.Area);
+        }
+
+        [Fact]
+        public void DashExport_AllLayouts_PreservesRealWindowAndRefusesEmptyWindow_AsAutoCad()
+        {
+            // AutoCAD 2021 (accoreconsole): All layouts keeps each layout's saved Window when valid, and prints
+            // "Invalid Window Area" without writing anything if a layout has an empty Window.
+            DxfDatabase database = CadTemplate.CreateMetric();
+            var sheet = new DxfLayout { LayoutName = "Sheet 2" };
+            sheet.AddToLayoutDictionary(database, null);
+            sheet.Initialize();
+            CadDocument document = CadDocument.From(database, Path.Combine(_folder, "sheet.dxf"));
+            CadSpace first = document.Spaces.First(s => !s.IsModel);
+            document.CurrentSpace = first;
+            first.Layout.PlotType = DxfPlotType.Window;
+            first.Layout.PlotWindowArea = new DxfExtents2d(new GeoPoint2(10.0, 10.0), new GeoPoint2(100.0, 80.0));
+            var written = new List<object>();
+            var asked = new List<CadExportJob>();
+            string file = Path.Combine(_folder, "all-real.pdf");
+            CadCommandSession session = Stubbed(document, j => file, null, written, asked);
+
+            Run(session, "-EXPORT", "P", "A", "N");
+
+            Assert.False(session.IsRunning);
+            CadPlotBook book = Assert.IsType<CadPlotBook>(Assert.Single(written));
+            Assert.Equal(2, book.Pages.Count);
+            Assert.Equal(CadPlotArea.Window, book.Pages[0].Settings.Area);
+            Assert.Equal(new DisplayBox(10.0, 10.0, 100.0, 80.0), book.Pages[0].Settings.Window);
+            Assert.Equal(CadPlotArea.Layout, book.Pages[1].Settings.Area);
+
+            // An empty Window on Layout1 cancels All layouts with "Invalid Window Area".
+            written.Clear();
+            document.Spaces.First(s => !s.IsModel).Layout.PlotWindowArea = new DxfExtents2d(
+                new GeoPoint2(0.0, 0.0),
+                new GeoPoint2(0.0, 0.0)
+            );
+            Run(session, "-EXPORT", "P", "A", "N");
+
+            Assert.False(session.IsRunning);
+            Assert.Empty(written);
+            Assert.Equal("Invalid Window Area", session.History.Last());
         }
     }
 }

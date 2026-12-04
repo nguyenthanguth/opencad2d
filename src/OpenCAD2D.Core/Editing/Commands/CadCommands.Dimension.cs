@@ -127,17 +127,21 @@ namespace OpenCAD2D
             WordsStarts.Add(words, new StrongBox<GeoPoint3>(P3(point)));
         }
 
+        private static readonly string[] DimLineLocationKeywords = { "Mtext", "Text", "text aNgle", "Undo" };
+
         private static IEnumerable<CadPrompt> DimLinear(CadCommandContext c) => DimLine(c, false);
 
         private static IEnumerable<CadPrompt> DimAligned(CadCommandContext c) => DimLine(c, true);
 
         /// <summary>
-        /// DIMLINEAR and DIMALIGNED: two origins (or a line selected), then where the line goes, with AutoCAD 2021's options:
-        /// Mtext and Text ask for the words, Angle turns them, and DIMLINEAR's Horizontal, Vertical and Rotated set the angle
-        /// of the line, Rotated 30 measuring 0,0 to 100,0 as 86.6025. DIM gives the first origin it
-        /// was answered with as <paramref name="first"/>, and the last point before it as <paramref name="lastBefore"/>, and the
-        /// command goes on from there. A perpendicular or a tangent snapped at the first origin is drawn from the last point given
-        /// before it, as AutoCAD 2021 draws it, and tied with that point as its last point.
+        /// DIMLINEAR, DIMALIGNED and DIM's two-origin linear branch: two origins (or a line selected for DIMLINEAR and
+        /// DIMALIGNED), then where the line goes, with AutoCAD 2021's prompts and options: Mtext and Text ask for the
+        /// words, Angle (text aNgle in DIM) turns them, and DIMLINEAR's Horizontal, Vertical and Rotated set the angle of
+        /// the line, Rotated 30 measuring 0,0 to 100,0 as 86.6025. DIM gives the first origin it was answered with as
+        /// <paramref name="first"/>, and the last point before it as <paramref name="lastBefore"/>, asking the second
+        /// origin with [Undo] and the location with [Mtext/Text/text aNgle/Undo] (no H/V/R). A perpendicular or a tangent
+        /// snapped at the first origin is drawn from the last point given before it, as AutoCAD 2021 draws it, and tied
+        /// with that point as its last point.
         /// </summary>
         private static IEnumerable<CadPrompt> DimLine(
             CadCommandContext c,
@@ -155,99 +159,148 @@ namespace OpenCAD2D
             }
 
             GeoPoint2 last = lastBefore ?? c.Session.LastPoint;
+            bool fromDim = first.HasValue;
+            GeoPoint2 p1;
+            GeoPoint2 p2 = default;
+            var tied = new DxfOsnapPointRef[2];
+            DxfCircle pickedCircle = null;
 
-            if (!first.HasValue)
+            if (fromDim)
+            {
+                p1 = first.Value;
+                // DIM gives its own answer as the first origin, whose snap is still the input here.
+                tied[0] = CadDimAssociation.FromSnap(c.Document, 0, c.Input.Snap, last);
+            }
+            else
             {
                 yield return CadPrompt
                     .ForPoint("Specify first extension line origin or", null, null, "select object")
                     .SnappingFrom(last);
-            }
 
-            GeoPoint2 p1;
-            GeoPoint2 p2;
-            var tied = new DxfOsnapPointRef[2];
-            DxfCircle pickedCircle = null;
-
-            if (first.HasValue || c.Input.IsPoint)
-            {
-                p1 = first ?? c.Input.Point;
-                // DIM gives its own answer as the first origin, whose snap is still the input here.
-                tied[0] = CadDimAssociation.FromSnap(c.Document, 0, c.Input.Snap, last);
-                yield return CadPrompt.ForPoint("Specify second extension line origin", p1);
-
-                if (!c.Input.IsPoint)
+                if (c.Input.IsPoint)
                 {
-                    yield break;
-                }
+                    p1 = c.Input.Point;
+                    tied[0] = CadDimAssociation.FromSnap(c.Document, 0, c.Input.Snap, last);
+                    yield return CadPrompt.ForPoint("Specify second extension line origin", p1);
 
-                p2 = c.Input.Point;
-                tied[1] = CadDimAssociation.FromSnap(c.Document, 1, c.Input.Snap, p1, tied[0]);
-
-                // Points that hold on to no object make a dimension nothing follows, as AutoCAD 2021 says before it asks the place.
-                if (c.Database.DimAssoc == 2 && tied[0] == null && tied[1] == null)
-                {
-                    c.Write("Non-associative dimension created.");
-                }
-            }
-            else
-            {
-                while (true)
-                {
-                    yield return CadPrompt.ForEntity("Select object to dimension");
-
-                    if (c.Input.Kind != CadInputKind.Selection)
+                    if (!c.Input.IsPoint)
                     {
                         yield break;
                     }
 
-                    DxfEntity picked = c.Document.FindEntity(c.Input.Handles[0]);
-                    GeoPoint2? pickedAt = c.Input.IsPickedAt ? c.Input.Point : (GeoPoint2?)null;
+                    p2 = c.Input.Point;
+                    tied[1] = CadDimAssociation.FromSnap(c.Document, 1, c.Input.Snap, p1, tied[0]);
 
-                    if (TryDimObject(c, picked, pickedAt, aligned, out p1, out p2, out tied, out pickedCircle))
+                    // Points that hold on to no object make a dimension nothing follows, as AutoCAD 2021 says before it asks the place.
+                    if (c.Database.DimAssoc == 2 && tied[0] == null && tied[1] == null)
                     {
-                        break;
+                        c.Write("Non-associative dimension created.");
                     }
-
-                    c.Write("Object selected is not a line, arc or circle.");
                 }
-            }
+                else
+                {
+                    while (true)
+                    {
+                        yield return CadPrompt.ForEntity("Select object to dimension");
 
-            if ((p2 - p1).Length <= c.Session.Tolerance.EqualPoint)
-            {
-                c.Write("*Invalid* The two origins are one point.");
-                yield break;
+                        if (c.Input.Kind != CadInputKind.Selection)
+                        {
+                            yield break;
+                        }
+
+                        DxfEntity picked = c.Document.FindEntity(c.Input.Handles[0]);
+                        GeoPoint2? pickedAt = c.Input.IsPickedAt ? c.Input.Point : (GeoPoint2?)null;
+
+                        if (TryDimObject(c, picked, pickedAt, aligned, out p1, out p2, out tied, out pickedCircle))
+                        {
+                            break;
+                        }
+
+                        c.Write("Object selected is not a line, arc or circle.");
+                    }
+                }
+
+                if ((p2 - p1).Length <= c.Session.Tolerance.EqualPoint)
+                {
+                    c.Write("*Invalid* The two origins are one point.");
+                    yield break;
+                }
             }
 
             string text = null;
             double? fixedAngle = null;
             bool rotated = false;
             double? textAngle = null;
+            bool needSecond = fromDim;
 
             while (true)
             {
-                // AutoCAD 2021's options: [Mtext/Text/Angle/Horizontal/Vertical/Rotated] on a line of its own until
-                // Horizontal or Vertical fixes the axis, then [Mtext/Text/Angle] on one line.
-                bool lockedAxis = aligned || (fixedAngle.HasValue && !rotated);
-                string[] keywords = lockedAxis
-                    ? new[] { "Mtext", "Text", "Angle" }
-                    : new[] { "Mtext", "Text", "Angle", "Horizontal", "Vertical", "Rotated" };
+                if (needSecond)
+                {
+                    // AutoCAD 2021's DIM asks the second origin with [Undo]; Undo returns to DIM's main prompt.
+                    yield return CadPrompt.ForPoint("Specify second extension line origin", p1, new[] { "Undo" });
+
+                    if (c.Input.Is("Undo") || !c.Input.IsPoint)
+                    {
+                        yield break;
+                    }
+
+                    p2 = c.Input.Point;
+                    tied[1] = CadDimAssociation.FromSnap(c.Document, 1, c.Input.Snap, p1, tied[0]);
+
+                    if ((p2 - p1).Length <= c.Session.Tolerance.EqualPoint)
+                    {
+                        c.Write("*Invalid* The two origins are one point.");
+                        yield break;
+                    }
+
+                    needSecond = false;
+                }
+
+                CadPrompt location;
+
+                if (fromDim)
+                {
+                    // AutoCAD 2021's DIM linear branch asks this one-line prompt without "or" and never offers H/V/R.
+                    location = CadPrompt
+                        .ForPoint(
+                            "Specify dimension line location or second line for angle",
+                            p2,
+                            DimLineLocationKeywords
+                        )
+                        .WithoutOr()
+                        .Refusing("Invalid point input.");
+                }
+                else
+                {
+                    // AutoCAD 2021's options: DIMALIGNED puts [Mtext/Text/Angle] on a second line; DIMLINEAR puts
+                    // [Mtext/Text/Angle/Horizontal/Vertical/Rotated] on a second line until Horizontal or Vertical
+                    // fixes the axis, then [Mtext/Text/Angle] on one line.
+                    bool fixedByHV = fixedAngle.HasValue && !rotated;
+                    string[] keywords =
+                        aligned || fixedByHV
+                            ? new[] { "Mtext", "Text", "Angle" }
+                            : new[] { "Mtext", "Text", "Angle", "Horizontal", "Vertical", "Rotated" };
+                    location = CadPrompt
+                        .ForPoint("Specify dimension line location", p2, keywords)
+                        .Refusing("Invalid point input.");
+
+                    if (!fixedByHV)
+                    {
+                        location.BreakingBeforeKeywords();
+                    }
+                }
+
+                GeoPoint2 second = p2;
                 string words = text;
                 double? fixedTo = fixedAngle;
                 bool isRotated = rotated;
                 double? turned = textAngle;
-                CadPrompt location = CadPrompt
-                    .ForPoint("Specify dimension line location", p2, keywords)
-                    .Refusing("Invalid point input.");
-
-                if (!lockedAxis)
-                {
-                    location.BreakingBeforeKeywords();
-                }
 
                 yield return location.Previewing(DimPreview(c, input =>
                     {
                         GeoPoint2 a = p1;
-                        GeoPoint2 b = p2;
+                        GeoPoint2 b = second;
 
                         if (pickedCircle != null)
                         {
@@ -282,7 +335,7 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                if (c.Input.Is("Angle"))
+                if (c.Input.Is(fromDim ? "text aNgle" : "Angle"))
                 {
                     yield return CadPrompt.ForAngle("Specify angle of dimension text");
 
@@ -294,21 +347,27 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                if (c.Input.Is("Horizontal"))
+                if (fromDim && c.Input.Is("Undo"))
+                {
+                    needSecond = true;
+                    continue;
+                }
+
+                if (!fromDim && c.Input.Is("Horizontal"))
                 {
                     fixedAngle = 0.0;
                     rotated = false;
                     continue;
                 }
 
-                if (c.Input.Is("Vertical"))
+                if (!fromDim && c.Input.Is("Vertical"))
                 {
                     fixedAngle = Math.PI / 2.0;
                     rotated = false;
                     continue;
                 }
 
-                if (c.Input.Is("Rotated"))
+                if (!fromDim && c.Input.Is("Rotated"))
                 {
                     // The angle of the line in the UCS, 0 on Enter, as AutoCAD 2021 asks it.
                     yield return CadPrompt.ForAngle("Specify angle of dimension line", null, null, Number(0.0));
@@ -323,6 +382,11 @@ namespace OpenCAD2D
             if (!c.Input.IsPoint)
             {
                 yield break;
+            }
+
+            if (fromDim && c.Database.DimAssoc == 2 && tied[0] == null && tied[1] == null)
+            {
+                c.Write("Non-associative dimension created.");
             }
 
             if (pickedCircle != null)

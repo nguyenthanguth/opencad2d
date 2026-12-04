@@ -4,6 +4,12 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `DIMALIGNED` now puts `[Mtext/Text/Angle]` on a second line at its dimension line location prompt (`Specify dimension line location or\n[Mtext/Text/Angle]:`), both after two origins and after `<select object>`, matching AutoCAD 2021 (while `DIMLINEAR` continues to drop the line break after `Horizontal` or `Vertical`).
+
+- **FIXED.** `DIM`'s two-origin linear branch now matches AutoCAD 2021's prompts and options: it asks `Specify second extension line origin or [Undo]:` (with `Undo` stepping back to `DIM`'s first prompt) and `Specify dimension line location or second line for angle [Mtext/Text/text aNgle/Undo]:` (never offering `Horizontal`/`Vertical`/`Rotated` or `Angle`, accepting `Mtext`/`Text`, `text aNgle` (`N`), and `Undo` back to the second origin while keeping entered text/angle, exiting `DIM` on Enter, and printing `Non-associative dimension created.` when placed from unsnapped points under `DIMASSOC 2`).
+
+- **FIXED.** `-EXPORT` `Pdf` on a layout (`Current layout` or `All layouts`) with `Detailed plot configuration?` answered `No` now keeps each layout's saved page setup plot area instead of forcing `Layout`: a layout saved with an empty or zero-width/zero-height `Window` now prints `Invalid Window Area` and writes nothing, and a layout saved with a valid `Window` exports that window (while answering `Yes` to detailed configuration overrides the area to `Layout`), matching AutoCAD 2021.
+
 - **FIXED.** `-IMAGE` Attach and `IMAGEATTACH` now write the picture's pixel size in millimetres (IMAGEDEF groups 11/21) and resolution unit (group 281: `Inch` (5) for inch-based JPEG, TIFF and PCX headers, `Centimeter` (2) for metric JPEG, TIFF, PNG and BMP/DIB/RLE headers, `None` (0) with `1/width` pixel size when no resolution is recorded), matching AutoCAD 2021 across DXF and DWG save/reopen and keeping the Properties palette's `Scale` at `1.0000` right after attach.
 
 - **FIXED.** `DCDISPLAY` now also accepts AutoCAD 2021's hidden `Showall` and `Hideall` options (and their underscored forms and prefixes) at `Enter an option [Show/Hide]<Show>:`, ending the command and showing or hiding all dynamic dimensional constraints across every space of the drawing (leaving annotational constraints untouched), rather than refusing them with `Invalid option keyword.`.

@@ -281,7 +281,6 @@ namespace OpenCAD2D
                 );
 
                 all = c.Input.Is("All layouts");
-                settings.Area = CadPlotArea.Layout;
             }
 
             yield return CadPrompt.ForKeyword("Detailed plot configuration?", PlotYesNo, "No");
@@ -289,6 +288,11 @@ namespace OpenCAD2D
 
             if (detailed)
             {
+                if (!space.IsModel)
+                {
+                    settings.Area = CadPlotArea.Layout;
+                }
+
                 foreach (CadPrompt prompt in PlotPaperSize(c, settings))
                 {
                     yield return prompt;
@@ -390,7 +394,17 @@ namespace OpenCAD2D
             {
                 CadPlotSettings settings = detailed?.Clone() ?? CadPlotSettings.Read(c.Document, layout);
                 settings.UseDevice(CadPlotSettings.PdfDevice);
-                settings.Area = CadPlotArea.Layout;
+
+                if (detailed != null)
+                {
+                    settings.Area = CadPlotArea.Layout;
+                }
+
+                if (HasInvalidExportWindow(settings))
+                {
+                    c.Write("Invalid Window Area");
+                    return null;
+                }
 
                 if (output == null)
                 {
@@ -423,12 +437,29 @@ namespace OpenCAD2D
             return file;
         }
 
+        /// <summary>Whether the settings ask for a Window whose box is empty or has zero width or height.</summary>
+        private static bool HasInvalidExportWindow(CadPlotSettings settings) =>
+            settings.Area == CadPlotArea.Window
+            && (
+                settings.Window.IsEmpty
+                || !(settings.Window.Width > 0.0)
+                || !(settings.Window.Height > 0.0)
+                || double.IsInfinity(settings.Window.Width)
+                || double.IsInfinity(settings.Window.Height)
+            );
+
         /// <summary>
         /// The PDF of a plot handed to the window's writer, and what became of it said on the command line. Gives the file
         /// written, null where none was.
         /// </summary>
         private static string ExportedPdf(CadCommandContext c, CadSpace space, CadPlotSettings settings, string file)
         {
+            if (HasInvalidExportWindow(settings))
+            {
+                c.Write("Invalid Window Area");
+                return null;
+            }
+
             if (!file.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
             {
                 file += ".pdf";
