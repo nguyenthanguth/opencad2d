@@ -2884,7 +2884,8 @@ already. A drawing of R2007 or older says it cannot hold one. The External Refer
 Unresolved, Unreferenced), shows the page as its preview, and its Attach PDF… item runs PDFATTACH; Unload, Reload, Detach and Change Path run -PDFUNDERLAY
 (`?`, Detach, Path, Reload, Unload, each asking the names of the definitions with wildcards and commas, as -IMAGE does), which is the library's own form for the
 palette and not an AutoCAD command; Detach, Unload and Reload each record one undo step (U restores a detached, unloaded or
-reloaded underlay).
+reloaded underlay), and Unload/Reload write AutoCAD 2021's `ACAD` / `NOLOAD` extended data on each `PDFDEFINITION` (stored in AutoCAD 2021's `ACAD_PDFDEFINITIONS` dictionary, while still reading legacy `ACAD_PDFUNDERLAYS` from older drawings) so an
+unloaded PDF underlay stays unloaded after saving and reopening in DXF and DWG. Inside an attached external reference, both unloaded raster images and unloaded PDF underlays stay hidden in the host drawing, matching AutoCAD 2021.
 
 An underlay is drawn at its place with the colours the PDF has: its fade (0 to 100) and contrast (0 to 100, 100 as it is) take the colours towards the background, Monochrome makes
 them grey, and "Adjust colors for background" (on for a new underlay) turns the lightness of every colour over on a dark background, black to white and white to
