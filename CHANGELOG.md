@@ -4,6 +4,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `-TEXT` is now registered as AutoCAD 2021's command-line single-line text command, reusing `TEXT`'s banner, start-point options (`Justify`, `Style`, hidden justification keywords, and `Enter` to continue below the previous text), height and rotation prompts, and ending immediately after one `Enter text:` line (empty text creates no entity); `-TEXT` and `-MTEXT` also enforce `LIMCHECK` (`**Outside limits`).
+
 - **FIXED.** `-IMAGE` Attach and `IMAGEATTACH` now write the picture's pixel size in millimetres (IMAGEDEF groups 11/21) and resolution unit (group 281: `Inch` (5) for inch-based JPEG, TIFF and PCX headers, `Centimeter` (2) for metric JPEG, TIFF, PNG and BMP/DIB/RLE headers, `None` (0) with `1/width` pixel size when no resolution is recorded), matching AutoCAD 2021 across DXF and DWG save/reopen and keeping the Properties palette's `Scale` at `1.0000` right after attach.
 
 - **FIXED.** `DCDISPLAY` now also accepts AutoCAD 2021's hidden `Showall` and `Hideall` options (and their underscored forms and prefixes) at `Enter an option [Show/Hide]<Show>:`, ending the command and showing or hiding all dynamic dimensional constraints across every space of the drawing (leaving annotational constraints untouched), rather than refusing them with `Invalid option keyword.`.
