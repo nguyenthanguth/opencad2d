@@ -48,6 +48,11 @@ namespace OpenCAD2D.Wpf.UnitTest
             window.Content = null;
             body.DataContext = context;
             Layout(body);
+            // A body that fits its dialog to the screen sizes its rows from the window it is shown in, so it is laid
+            // out at the design's size before it is measured.
+            body.Measure(new Size(window.Width, window.Height));
+            body.Arrange(new Rect(0, 0, window.Width, window.Height));
+            body.UpdateLayout();
             // Nothing is cut: what the parts ask for fits the window the design gives.
             body.Measure(new Size(window.Width, double.PositiveInfinity));
             Assert.True(
