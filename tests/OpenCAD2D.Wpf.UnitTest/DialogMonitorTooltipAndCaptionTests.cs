@@ -160,8 +160,8 @@ namespace OpenCAD2D.Wpf.UnitTest
                             dialog.FitToWorkArea(smallSecondary);
                             Assert.Equal(1008, dialog.Width);
                             Assert.Equal(524, dialog.Height);
-                            Assert.InRange(dialog.Left, smallSecondary.Left, smallSecondary.Right - dialog.Width);
-                            Assert.InRange(dialog.Top, smallSecondary.Top, smallSecondary.Bottom - dialog.Height);
+                            Assert.Equal(-1264, dialog.Left, 6);
+                            Assert.Equal(16, dialog.Top, 6);
 
                             // Very small work area still honours the 800 x 480 floors.
                             dialog.FitToWorkArea(new Rect(0, 0, 600, 400));
