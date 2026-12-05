@@ -296,9 +296,10 @@ namespace OpenCAD2D.UnitTest
                 }
             }
 
-            // A blank drawing has no multiline style, table style or the like until the command that needs one makes it, while the
-            // variable already says the name of the standard one: it is written off here, not asked to be fixed.
-            Assert.Equal(new[] { "CMLSTYLE", "CTABLESTYLE" }, refused.OrderBy(n => n, StringComparer.Ordinal));
+            // A blank drawing has no table style until the command that needs one makes it, while the variable already says the
+            // name of the standard one: it is written off here, not asked to be fixed. CMLSTYLE takes "Standard" back even before
+            // the style is made, as MLINE draws with it then.
+            Assert.Equal(new[] { "CTABLESTYLE" }, refused.OrderBy(n => n, StringComparer.Ordinal));
         }
     }
 }
