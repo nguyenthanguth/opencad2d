@@ -69,9 +69,8 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Compares symbol names in an ordinal order that does not depend on the culture or the .NET runtime, reproducing
-        /// AutoCAD 2021's listed order (measured in accoreconsole: <c>A B, a!, A#B, A-B, A.B, A_B, A0, AB</c> for -LAYER ?
-        /// and <c>A-B, A_B, A0, AB, Ab_x, abc, ABD</c> for -PURGE Regapps): character by character after
+        /// Compares layer and linetype names in a culture-independent order matching AutoCAD 2021's <c>-LAYER ?</c> and
+        /// <c>VPLAYER Ltype ?</c> listings (<c>A B, a!, A#B, A-B, A.B, A_B, A0, AB</c>): character by character after
         /// <see cref="char.ToUpperInvariant"/>, non-alphanumeric characters before digits before letters, by ordinal code
         /// within each class, shorter prefix first, and <see cref="string.CompareOrdinal(string, string)"/> as the final
         /// tie-break.
@@ -104,6 +103,277 @@ namespace OpenCAD2D
             char.IsLetter(c) ? 2
             : char.IsDigit(c) ? 1
             : 0;
+
+        /// <summary>
+        /// Compares registered application names in a deterministic, culture-independent order matching AutoCAD 2021's
+        /// <c>-PURGE Regapps</c> listing (Windows en-US <c>SORT_STRINGSORT</c> primary and diacritic weights): pass 1
+        /// compares primary weights (<c>' &lt; - &lt; space/ASCII punctuation &lt; +&lt;=&gt; &lt; non-ASCII symbols &lt;
+        /// digits &lt; Latin letters A..Z with diacritics folded and Æ/Œ/ß/Þ/Ĳ expanded &lt; non-Latin letters such as
+        /// Greek Ω, Cyrillic and CJK</c>), pass 2 breaks primary ties by fixed Latin diacritic order left to right (e.g.
+        /// <c>ETUDE &lt; ÉTUDE &lt; ETUDF</c>, <c>EA &lt; EÁ &lt; ÉA &lt; ÉÁ</c>, <c>D &lt; Ď &lt; Đ &lt; Ð</c>), and the
+        /// final tie-break compares length then <see cref="string.CompareOrdinal(string, string)"/>.
+        /// </summary>
+        private static int CompareRegAppNames(string a, string b)
+        {
+            // Pass 1: primary weights (rank, primary code), expanding Latin ligatures (Æ, Œ, ß, Þ, Ĳ) to two primary slots.
+            int ia = 0;
+            int ib = 0;
+            ushort pendingA = 0;
+            ushort pendingB = 0;
+
+            while (true)
+            {
+                bool hasA = NextRegAppPrimary(a, ref ia, ref pendingA, out byte rankA, out ushort primA);
+                bool hasB = NextRegAppPrimary(b, ref ib, ref pendingB, out byte rankB, out ushort primB);
+
+                if (!hasA || !hasB)
+                {
+                    if (hasA != hasB)
+                    {
+                        return hasA ? 1 : -1;
+                    }
+
+                    break;
+                }
+
+                if (rankA != rankB)
+                {
+                    return rankA.CompareTo(rankB);
+                }
+
+                if (primA != primB)
+                {
+                    return primA.CompareTo(primB);
+                }
+            }
+
+            // Pass 2: diacritic weights left to right across the matched primary slots.
+            ia = 0;
+            ib = 0;
+            int skipA = 0;
+            int skipB = 0;
+
+            while (true)
+            {
+                bool hasA = NextRegAppDiacritic(a, ref ia, ref skipA, out byte diaA);
+                bool hasB = NextRegAppDiacritic(b, ref ib, ref skipB, out byte diaB);
+
+                if (!hasA || !hasB)
+                {
+                    break;
+                }
+
+                if (diaA != diaB)
+                {
+                    return diaA.CompareTo(diaB);
+                }
+            }
+
+            return a.Length != b.Length ? a.Length.CompareTo(b.Length) : string.CompareOrdinal(a, b);
+        }
+
+        private static bool NextRegAppPrimary(
+            string text,
+            ref int index,
+            ref ushort pending,
+            out byte rank,
+            out ushort primary
+        )
+        {
+            if (pending != 0)
+            {
+                rank = 7;
+                primary = pending;
+                pending = 0;
+                return true;
+            }
+
+            if (index >= text.Length)
+            {
+                rank = 0;
+                primary = 0;
+                return false;
+            }
+
+            RegAppCharWeight(text[index++], out rank, out primary, out pending, out _);
+            return true;
+        }
+
+        private static bool NextRegAppDiacritic(string text, ref int index, ref int pendingZero, out byte diacritic)
+        {
+            if (pendingZero > 0)
+            {
+                pendingZero--;
+                diacritic = 0;
+                return true;
+            }
+
+            if (index >= text.Length)
+            {
+                diacritic = 0;
+                return false;
+            }
+
+            RegAppCharWeight(text[index++], out _, out _, out ushort second, out diacritic);
+
+            if (second != 0)
+            {
+                pendingZero = 1;
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// Maps a character to its fixed primary rank (0..8), primary code (Latin letters scaled by 2 so Ŋ, ſ and Ŧ sit
+        /// between N/O, S/T and T/U as measured in AutoCAD 2021), optional second primary code for Latin ligatures
+        /// (Æ/Œ/ß/Þ/Ĳ), and fixed Latin diacritic weight. No culture or NLS lookups are used.
+        /// </summary>
+        private static void RegAppCharWeight(
+            char raw,
+            out byte rank,
+            out ushort primary1,
+            out ushort primary2,
+            out byte diacritic
+        )
+        {
+            primary2 = 0;
+            diacritic = 0;
+            char c = char.ToUpperInvariant(raw);
+
+            if (c >= 'A' && c <= 'Z')
+            {
+                rank = 7;
+                primary1 = (ushort)(c * 2);
+                return;
+            }
+
+            if (c >= '0' && c <= '9')
+            {
+                rank = 6;
+                primary1 = c;
+                return;
+            }
+
+            if (c <= '~')
+            {
+                primary1 = c;
+                rank =
+                    c == '\'' ? (byte)1
+                    : c == '-' ? (byte)2
+                    : c == '+' || c == '<' || c == '=' || c == '>' ? (byte)4
+                    : c < ' ' ? (byte)0
+                    : (byte)3;
+                return;
+            }
+
+            if (TryLatinRegAppWeight(c, out primary1, out primary2, out diacritic))
+            {
+                rank = 7;
+                return;
+            }
+
+            if (char.IsLetter(c))
+            {
+                rank = 8;
+                primary1 = c;
+                return;
+            }
+
+            rank = char.IsDigit(c) ? (byte)6 : (byte)5;
+            primary1 = c;
+        }
+
+        /// <summary>
+        /// Fixed Latin diacritic orders measured in AutoCAD 2021 (<c>-PURGE R * N</c>, Windows en-US
+        /// <c>SORT_STRINGSORT</c>): entry 0 of each string is the ASCII base letter (diacritic weight 0), followed by its
+        /// non-ASCII variants in ascending diacritic order (1, 2, ...). Covers Latin-1 Supplement, Latin Extended-A,
+        /// Vietnamese Ơ/Ư and Latin Extended Additional U+1EA0..U+1EF9 without any culture lookup.
+        /// </summary>
+        private static readonly Dictionary<char, ushort> RegAppLatinTable = BuildRegAppLatinTable();
+
+        private static Dictionary<char, ushort> BuildRegAppLatinTable()
+        {
+            string[] groups =
+            {
+                "AÁÀÂÄĂĀÃÅĄẤẦẮẰẪẴẢẨẲẠẬẶ",
+                "CĆĊĈČÇ",
+                "DĎĐÐ",
+                "EÉÈĖÊËĚĔĒẼĘẾỀỄẺỂẸỆ",
+                "GĠĜĞĢ",
+                "HĤĦ",
+                "IÍÌıİÎÏĬĪĨĮỈỊ",
+                "JĴ",
+                "KĸĶ",
+                "LĹĽĻŁ",
+                "NŃŇÑŅ",
+                "OÓÒÔÖŎŌÕŐỐỒØỖỎƠỔỌỚỜỠỘỞỢ",
+                "RŔŘŖ",
+                "SŚŜŠŞ",
+                "TŤŢ",
+                "UÚÙÛÜŬŪŨŮŲŰỦƯỤỨỪỮỬỰ",
+                "WŴ",
+                "YÝỲŶŸỸỶỴ",
+                "ZŹŻŽ",
+            };
+            var table = new Dictionary<char, ushort>(160);
+
+            foreach (string group in groups)
+            {
+                int primary = group[0] * 2;
+
+                for (int i = 1; i < group.Length; i++)
+                {
+                    table[group[i]] = (ushort)((primary << 8) | i);
+                }
+            }
+
+            // Distinct primary Latin letters sitting between two ASCII letters in AutoCAD 2021.
+            table['Ŋ'] = (ushort)(('N' * 2 + 1) << 8);
+            table['ſ'] = (ushort)(('S' * 2 + 1) << 8);
+            table['Ŧ'] = (ushort)(('T' * 2 + 1) << 8);
+            return table;
+        }
+
+        private static bool TryLatinRegAppWeight(char c, out ushort primary1, out ushort primary2, out byte diacritic)
+        {
+            primary2 = 0;
+            diacritic = 0;
+
+            switch (c)
+            {
+                case 'Æ':
+                    primary1 = 'A' * 2;
+                    primary2 = 'E' * 2;
+                    return true;
+                case 'Œ':
+                    primary1 = 'O' * 2;
+                    primary2 = 'E' * 2;
+                    return true;
+                case 'ß':
+                    primary1 = 'S' * 2;
+                    primary2 = 'S' * 2;
+                    return true;
+                case 'Þ':
+                    primary1 = 'T' * 2;
+                    primary2 = 'H' * 2;
+                    return true;
+                case 'Ĳ':
+                    primary1 = 'I' * 2;
+                    primary2 = 'J' * 2;
+                    return true;
+            }
+
+            if (RegAppLatinTable.TryGetValue(c, out ushort packed))
+            {
+                primary1 = (ushort)(packed >> 8);
+                diacritic = (byte)(packed & 0xFF);
+                return true;
+            }
+
+            primary1 = 0;
+            return false;
+        }
 
         /// <summary>
         /// Asks "Enter layer name(s) to list &lt;*&gt;:" and returns the matching layer names in AutoCAD 2021's listed

@@ -299,8 +299,9 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Plots a space of a drawing to a PDF file of one page, replacing a file of the name, as EXPORTPDF does: the page setup
-        /// of the layout (its sheet, scale and plot style), the lines at the lineweights of the plot, text as text, and for
+        /// Plots a space of a drawing to a PDF file of one page, replacing a file of the name, as EXPORTPDF and PUBLISH do:
+        /// the page setup of the layout (its sheet, scale and plot style, using paper-space viewport 1's saved view for a
+        /// Display layout when present, as PUBLISH does), the lines at the lineweights of the plot, text as text, and for
         /// model space the extents. An A3 sheet on its side is 1 190.5512 by 841.8898 points. A space with no sheet recorded in
         /// its plot settings (a drawing made in code, never set up) is fitted to the default sheet, ISO A3, as AutoCAD fits a
         /// page setup it has not been given; one with a sheet is plotted at the scale it records.
@@ -332,7 +333,7 @@ namespace OpenCAD2D
                 settings.FitToPaper = true;
             }
 
-            return CadPdfWriter.Write(path, document, space, settings, DisplayBox.Empty);
+            return CadPdfWriter.Write(path, document, space, settings, CadCommands.DisplayOf(null, document, space));
         }
 
         /// <summary>Whether the sheet of a layout is drawn in inches: its plot settings say inches and give a paper size.</summary>
