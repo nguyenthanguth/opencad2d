@@ -302,7 +302,8 @@ namespace OpenCAD2D
         {
             var layout = new DxfLayout { LayoutName = name };
             layout.AddToLayoutDictionary(database, null);
-            layout.Initialize();
+            DxfViewport sheetViewport = layout.Initialize();
+            CadZoom.FitSheetViewport(sheetViewport, CadSpace.SheetBox(layout), CadZoom.ConsoleAspect);
             return layout;
         }
 

@@ -869,6 +869,7 @@ namespace OpenCAD2D.Wpf
             _pathFills.Clear();
             _rays.Clear();
             _viewports.Clear();
+            _list = null;
             _built = false;
 
             // What a prompt's preview moved and the block an INSERT dragged are let go with the command, with the letters

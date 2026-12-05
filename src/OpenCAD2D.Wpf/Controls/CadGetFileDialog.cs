@@ -97,7 +97,11 @@ namespace OpenCAD2D.Wpf
                 folder = !string.IsNullOrEmpty(directory) && Directory.Exists(directory) ? directory : string.Empty;
                 name = Path.GetFileName(given);
             }
-            catch (Exception exception) when (exception is ArgumentException || exception is NotSupportedException)
+            catch (Exception exception)
+                when (exception is ArgumentException
+                    || exception is NotSupportedException
+                    || exception is PathTooLongException
+                )
             {
                 folder = string.Empty;
                 name = string.Empty;

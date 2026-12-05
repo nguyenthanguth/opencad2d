@@ -190,6 +190,11 @@ namespace OpenCAD2D
 
             ICadEntityOwner owner = FindOwner(entity);
 
+            if (owner == null)
+            {
+                return false;
+            }
+
             // While the owner applies, the document knows the edits it makes are the owner's own, not to be handed back to it.
             document.EnterOwner();
 

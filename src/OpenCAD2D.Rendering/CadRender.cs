@@ -30,10 +30,10 @@ namespace OpenCAD2D
     public static class CadRender
     {
         /// <summary>The most pixels along a side of a picture.</summary>
-        private const int MostSide = 16384;
+        internal const int MostSide = 16384;
 
         /// <summary>The most pixels in a picture: 400 MB of blue, green, red and alpha.</summary>
-        private const long MostPixels = 100000000L;
+        internal const long MostPixels = 100000000L;
 
         /// <summary>The pixels along the longer side of a picture of model space of no size given: the width of <c>--screenshot</c>.</summary>
         private const int ModelSide = 1600;
@@ -159,9 +159,14 @@ namespace OpenCAD2D
         public static double[] Transform(CadDocument document, CadRenderOptions options)
         {
             Set(document, options, out CadView view, out _);
-            Affine2 m = view.DrawingToScreen;
-            return new[] { m.A, m.C, m.E, m.B, m.D, m.F, 0.0, 0.0, 1.0 };
+            return MatrixOf(view.DrawingToScreen);
         }
+
+        /// <summary>A 2D affine transform as the nine numbers of a 3 by 3 matrix row by row.</summary>
+        internal static double[] MatrixOf(Affine2 m) => new[] { m.A, m.C, m.E, m.B, m.D, m.F, 0.0, 0.0, 1.0 };
+
+        /// <summary>Whether a number is neither NaN nor infinite.</summary>
+        internal static bool IsFinite(double value) => !double.IsNaN(value) && !double.IsInfinity(value);
 
         /// <summary>
         /// Draws a space of a drawing in flat ids and gives, for every pixel, the class of what is drawn on it and the entity that
@@ -223,7 +228,10 @@ namespace OpenCAD2D
 
             using (SKBitmap picture = CadRasterWriter.Draw(document, space, view, canvas, null))
             {
-                File.WriteAllBytes(path, CadRasterWriter.Encode(picture, CadImageFormat.Png));
+                CadSettingsFile.ReplacingBytes(
+                    CadSettingsFile.LongIfNeeded(path),
+                    CadRasterWriter.Encode(picture, CadImageFormat.Png)
+                );
             }
         }
 
@@ -282,20 +290,24 @@ namespace OpenCAD2D
             CadSpace space = Set(document, options, out CadView view, out CanvasOptions canvas);
             int width = (int)view.Width;
             int height = (int)view.Height;
-            var drawn = new MemoryStream();
+            string text;
 
-            using (SKCanvas svg = SKSvgCanvas.Create(SKRect.Create((float)view.Width, (float)view.Height), drawn))
-            using (var renderer = new SkiaCanvasRenderer())
+            using (var drawn = new MemoryStream())
             {
-                renderer.Render(svg, document, space, view, canvas);
-                svg.Flush();
+                using (SKCanvas svg = SKSvgCanvas.Create(SKRect.Create((float)view.Width, (float)view.Height), drawn))
+                using (var renderer = new SkiaCanvasRenderer())
+                {
+                    renderer.Render(svg, document, space, view, canvas);
+                    svg.Flush();
+                }
+
+                // Skia writes the size of the picture and no viewBox, so that the picture would not scale where it is shown at another size.
+                text = Encoding.UTF8.GetString(drawn.ToArray());
             }
 
-            // Skia writes the size of the picture and no viewBox, so that the picture would not scale where it is shown at another size.
-            string text = Encoding.UTF8.GetString(drawn.ToArray());
             string box = " viewBox=\"0 0 " + width + " " + height + "\"";
             text = new Regex(@"(<svg[^>]*?\sheight=""[^""]*"")").Replace(text, "$1" + box, 1);
-            File.WriteAllBytes(path, new UTF8Encoding(false).GetBytes(text));
+            CadSettingsFile.ReplacingBytes(CadSettingsFile.LongIfNeeded(path), new UTF8Encoding(false).GetBytes(text));
         }
 
         /// <summary>
@@ -399,10 +411,35 @@ namespace OpenCAD2D
                 );
             }
 
+            DisplayBox requested = options.Box;
+            bool hasNaN =
+                double.IsNaN(requested.MinX)
+                || double.IsNaN(requested.MinY)
+                || double.IsNaN(requested.MaxX)
+                || double.IsNaN(requested.MaxY);
+
+            if (
+                hasNaN
+                || (
+                    !requested.IsEmpty
+                    && (
+                        !IsFinite(requested.MinX)
+                        || !IsFinite(requested.MinY)
+                        || !IsFinite(requested.MaxX)
+                        || !IsFinite(requested.MaxY)
+                        || !IsFinite(requested.Width)
+                        || !IsFinite(requested.Height)
+                    )
+                )
+            )
+            {
+                throw new ArgumentException("The box must have finite coordinates.", nameof(options));
+            }
+
             CadSpace space = Find(document, options.Layout);
             Prepare(document);
-            bool given = !options.Box.IsEmpty;
-            DisplayBox box = given ? options.Box : document.GetDisplay(space).Bounds.Union(space.PaperBounds);
+            bool given = !requested.IsEmpty;
+            DisplayBox box = given ? requested : document.GetDisplay(space).Bounds.Union(space.PaperBounds);
             GetSize(options, space, box, out int width, out int height);
             view = new CadView(width, height);
             view.ZoomTo(box, given ? 0.0 : ExtentsMargin);
@@ -427,8 +464,8 @@ namespace OpenCAD2D
             return space;
         }
 
-        /// <summary>Finds a space by the name of its tab, letters of either case the same; the current space for null.</summary>
-        private static CadSpace Find(CadDocument document, string layout)
+        /// <summary>Finds a space by the name of its tab, letters of either case the same; the current space for null; null when missing.</summary>
+        internal static CadSpace FindOrNull(CadDocument document, string layout)
         {
             if (document == null)
             {
@@ -448,8 +485,13 @@ namespace OpenCAD2D
                 }
             }
 
-            throw new ArgumentException("The drawing has no layout named " + layout + ".", nameof(layout));
+            return null;
         }
+
+        /// <summary>Finds a space by the name of its tab, letters of either case the same; the current space for null.</summary>
+        internal static CadSpace Find(CadDocument document, string layout) =>
+            FindOrNull(document, layout)
+            ?? throw new ArgumentException("The drawing has no layout named " + layout + ".", nameof(layout));
 
         /// <summary>The size of the picture in pixels by the rules of <see cref="CadRender"/>, within the caps.</summary>
         private static void GetSize(
@@ -492,7 +534,13 @@ namespace OpenCAD2D
                 pixelsWide = Pixels(ModelSide * w / h);
             }
 
-            if (pixelsWide > MostSide || pixelsHigh > MostSide || pixelsWide * pixelsHigh > MostPixels)
+            if (
+                !IsFinite(pixelsWide)
+                || !IsFinite(pixelsHigh)
+                || pixelsWide > MostSide
+                || pixelsHigh > MostSide
+                || pixelsWide * pixelsHigh > MostPixels
+            )
             {
                 throw new ArgumentException(
                     "A picture of "

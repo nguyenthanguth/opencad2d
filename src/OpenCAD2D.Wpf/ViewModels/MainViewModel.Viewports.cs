@@ -276,27 +276,29 @@ namespace OpenCAD2D.Wpf
         {
             var scales = new List<KeyValuePair<string, double>>();
 
-            try
+            if (_current?.Document != null)
             {
-                DxfObjectContextCollection list = _current.Document.Database.ObjectContextManager?.GetContextCollection(
-                    "ACDB_ANNOTATIONSCALES"
-                );
-
-                foreach (
-                    DxfAnnotationScale scale in (
-                        (IEnumerable<DxfObjectContext>)list ?? Array.Empty<DxfObjectContext>()
-                    ).OfType<DxfAnnotationScale>()
-                )
+                try
                 {
-                    if (scale.Scale > 0.0 && !double.IsInfinity(scale.Scale))
+                    DxfObjectContextCollection list =
+                        _current.Document.Database.ObjectContextManager?.GetContextCollection("ACDB_ANNOTATIONSCALES");
+
+                    foreach (
+                        DxfAnnotationScale scale in (
+                            (IEnumerable<DxfObjectContext>)list ?? Array.Empty<DxfObjectContext>()
+                        ).OfType<DxfAnnotationScale>()
+                    )
                     {
-                        scales.Add(new KeyValuePair<string, double>(scale.Name, scale.Scale));
+                        if (scale.Scale > 0.0 && !double.IsInfinity(scale.Scale))
+                        {
+                            scales.Add(new KeyValuePair<string, double>(scale.Name, scale.Scale));
+                        }
                     }
                 }
-            }
-            catch (Exception)
-            {
-                // A list that cannot be read offers the standard scales.
+                catch (Exception ex) when (!CadCrashLog.IsFatal(ex))
+                {
+                    GeometryHelper.GeometryHelperLog.Debug("MainViewModel.DrawingScales: " + ex.Message);
+                }
             }
 
             if (scales.Count == 0)
@@ -341,6 +343,11 @@ namespace OpenCAD2D.Wpf
         /// <summary>The names of the drawing's annotation scales, in the order of its list; 1:1 alone where it has none.</summary>
         private IReadOnlyList<string> AnnotationScales()
         {
+            if (_current?.Document == null)
+            {
+                return Array.Empty<string>();
+            }
+
             var names = new List<string>();
 
             try
@@ -356,9 +363,9 @@ namespace OpenCAD2D.Wpf
                     names.Add(scale.Name);
                 }
             }
-            catch (Exception)
+            catch (Exception ex) when (!CadCrashLog.IsFatal(ex))
             {
-                // A list that cannot be read offers the annotation scale alone.
+                GeometryHelper.GeometryHelperLog.Debug("MainViewModel.AnnotationScales: " + ex.Message);
             }
 
             if (names.Count == 0)

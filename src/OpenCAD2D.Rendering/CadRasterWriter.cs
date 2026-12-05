@@ -46,7 +46,7 @@ namespace OpenCAD2D.Wpf
 
             using (SKBitmap picture = Draw(document, job.Space, job.View, options, job.Handles))
             {
-                File.WriteAllBytes(job.FileName, Encode(picture, job.Format));
+                CadSettingsFile.ReplacingBytes(CadSettingsFile.LongIfNeeded(job.FileName), Encode(picture, job.Format));
             }
         }
 
@@ -130,8 +130,7 @@ namespace OpenCAD2D.Wpf
                 throw new InvalidOperationException("Nothing to plot: the plot area of " + space.Name + " is empty.");
             }
 
-            int width = (int)Math.Round(page.SheetWidth);
-            int height = (int)Math.Round(page.SheetHeight);
+            ValidateSize(page.SheetWidth, page.SheetHeight, out int width, out int height);
             IReadOnlyList<string> stamped = Array.Empty<string>();
             bool jpeg = string.Equals(
                 settings.DeviceName,
@@ -144,6 +143,13 @@ namespace OpenCAD2D.Wpf
                 using (SKSurface surface = SKSurface.Create(picture.Info, picture.GetPixels(), picture.RowBytes))
                 using (var renderer = new SkiaCanvasRenderer())
                 {
+                    if (surface == null)
+                    {
+                        throw new InvalidOperationException(
+                            "SkiaSharp could not create a raster surface of this size."
+                        );
+                    }
+
                     surface.Canvas.Clear(SKColors.White);
 
                     // The sheet's pixels, Y upward from its lower left corner, to the image's rows from the top.
@@ -175,7 +181,10 @@ namespace OpenCAD2D.Wpf
                     surface.Canvas.Flush();
                 }
 
-                File.WriteAllBytes(path, Encode(picture, jpeg ? CadImageFormat.Jpeg : CadImageFormat.Png));
+                CadSettingsFile.ReplacingBytes(
+                    CadSettingsFile.LongIfNeeded(path),
+                    Encode(picture, jpeg ? CadImageFormat.Jpeg : CadImageFormat.Png)
+                );
             }
 
             CadPdfWriter.LogStamp(settings.PlotStamp, stamped, path);
@@ -204,29 +213,17 @@ namespace OpenCAD2D.Wpf
             CadView view,
             CanvasOptions options,
             IReadOnlyCollection<string> handles
-        )
-        {
-            int width = Math.Max(1, (int)Math.Round(view.Width));
-            int height = Math.Max(1, (int)Math.Round(view.Height));
-            var picture = new SKBitmap(new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Premul));
-
-            using (SKSurface surface = SKSurface.Create(picture.Info, picture.GetPixels(), picture.RowBytes))
-            using (var renderer = new SkiaCanvasRenderer())
+        ) => RenderBitmap(view.Width, view.Height, (canvas, _, renderer) =>
             {
                 if (handles == null)
                 {
-                    renderer.RenderScene(surface.Canvas, document, space, view, options);
+                    renderer.RenderScene(canvas, document, space, view, options);
                 }
                 else
                 {
-                    renderer.RenderOnly(surface.Canvas, document, space, view, options, handles);
+                    renderer.RenderOnly(canvas, document, space, view, options, handles);
                 }
-
-                surface.Canvas.Flush();
-            }
-
-            return picture;
-        }
+            });
 
         /// <summary>
         /// A view drawn as <see cref="Draw"/> draws it, the entities selected drawn highlighted over it as the canvas draws its
@@ -242,20 +239,77 @@ namespace OpenCAD2D.Wpf
         )
         {
             options = options ?? new CanvasOptions();
-            int width = Math.Max(1, (int)Math.Round(view.Width));
-            int height = Math.Max(1, (int)Math.Round(view.Height));
+            return RenderBitmap(view.Width, view.Height, (canvas, pixels, renderer) =>
+            {
+                renderer.RenderScene(canvas, document, space, view, options);
+                renderer.RenderHighlight(canvas, document, space, view, options, selected, false, pixels);
+            });
+        }
+
+        /// <summary>Allocates a BGRA8888 bitmap within the pixel caps, draws onto its surface and disposes it on fault.</summary>
+        private static SKBitmap RenderBitmap(
+            double rawWidth,
+            double rawHeight,
+            Action<SKCanvas, SKPixmap, SkiaCanvasRenderer> render
+        )
+        {
+            ValidateSize(rawWidth, rawHeight, out int width, out int height);
             var picture = new SKBitmap(new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Premul));
 
-            using (SKSurface surface = SKSurface.Create(picture.Info, picture.GetPixels(), picture.RowBytes))
-            using (SKPixmap pixels = picture.PeekPixels())
-            using (var renderer = new SkiaCanvasRenderer())
+            try
             {
-                renderer.RenderScene(surface.Canvas, document, space, view, options);
-                renderer.RenderHighlight(surface.Canvas, document, space, view, options, selected, false, pixels);
-                surface.Canvas.Flush();
+                using (SKSurface surface = SKSurface.Create(picture.Info, picture.GetPixels(), picture.RowBytes))
+                using (SKPixmap pixels = picture.PeekPixels())
+                using (var renderer = new SkiaCanvasRenderer())
+                {
+                    if (surface == null)
+                    {
+                        throw new InvalidOperationException(
+                            "SkiaSharp could not create a raster surface of this size."
+                        );
+                    }
+
+                    render(surface.Canvas, pixels, renderer);
+                    surface.Canvas.Flush();
+                }
+
+                return picture;
+            }
+            catch
+            {
+                picture.Dispose();
+                throw;
+            }
+        }
+
+        /// <summary>Validates raster image dimensions against finite bounds and the pixel caps shared with <see cref="CadRender"/>.</summary>
+        private static void ValidateSize(double rawWidth, double rawHeight, out int width, out int height)
+        {
+            if (!CadRender.IsFinite(rawWidth) || !CadRender.IsFinite(rawHeight))
+            {
+                throw new ArgumentException("A picture must have finite dimensions.");
             }
 
-            return picture;
+            double rw = Math.Max(1.0, Math.Round(rawWidth));
+            double rh = Math.Max(1.0, Math.Round(rawHeight));
+
+            if (rw > CadRender.MostSide || rh > CadRender.MostSide || rw * rh > CadRender.MostPixels)
+            {
+                throw new ArgumentException(
+                    "A picture of "
+                        + rw.ToString("0", System.Globalization.CultureInfo.InvariantCulture)
+                        + " by "
+                        + rh.ToString("0", System.Globalization.CultureInfo.InvariantCulture)
+                        + " pixels is over the most, "
+                        + CadRender.MostSide
+                        + " a side or "
+                        + CadRender.MostPixels
+                        + " pixels in all."
+                );
+            }
+
+            width = (int)rw;
+            height = (int)rh;
         }
 
         /// <summary>The bytes of the file of a picture whose every pixel is opaque.</summary>
@@ -294,10 +348,25 @@ namespace OpenCAD2D.Wpf
         {
             int width = picture.Width;
             int height = picture.Height;
-            int row = (width * 3 + 3) & ~3;
-            int image = row * height;
+
+            if (width <= 0 || height <= 0)
+            {
+                throw new ArgumentException("A bitmap must have positive dimensions.", nameof(picture));
+            }
+
+            long rowLong = ((long)width * 3 + 3) & ~3L;
+            long imageLong = rowLong * height;
+            long srcLong = (long)picture.RowBytes * height;
+
+            if (rowLong > int.MaxValue || imageLong > int.MaxValue - 54 || srcLong > int.MaxValue)
+            {
+                throw new ArgumentException("A bitmap of these dimensions exceeds the maximum size.", nameof(picture));
+            }
+
+            int row = (int)rowLong;
+            int image = (int)imageLong;
             var bytes = new byte[54 + image];
-            var pixels = new byte[picture.RowBytes * height];
+            var pixels = new byte[(int)srcLong];
             Marshal.Copy(picture.GetPixels(), pixels, 0, pixels.Length);
             bytes[0] = (byte)'B';
             bytes[1] = (byte)'M';

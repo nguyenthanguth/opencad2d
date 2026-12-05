@@ -59,6 +59,14 @@ namespace OpenCAD2D.Wpf
         {
             model.TilesChanged -= OnTilesChanged;
             model.PropertyChanged -= OnViewUtilityChanged;
+            TilesView.Attach(null, null);
+
+            if (_quickProperties != null)
+            {
+                QuickPropertiesWindow existing = _quickProperties;
+                _quickProperties = null;
+                existing.Close();
+            }
         }
 
         private void OnTilesChanged(object sender, EventArgs e) => LayOutTiles();
@@ -127,10 +135,7 @@ namespace OpenCAD2D.Wpf
             }
 
             _quickProperties.ResetCollapse();
-            Point cursor = PointToScreen(Mouse.GetPosition(this));
-            PresentationSource source = PresentationSource.FromVisual(this);
-            Matrix toDip = source?.CompositionTarget?.TransformFromDevice ?? Matrix.Identity;
-            Point at = toDip.Transform(cursor);
+            Point at = CadWindowPlacer.PointToScreenDip(this, Mouse.GetPosition(this));
             Rect workArea = CadWindowPlacer.MonitorWorkArea(owner);
             double width = _quickProperties.ActualWidth > 0 ? _quickProperties.ActualWidth : _quickProperties.Width;
             _quickProperties.Body.Measure(new Size(width, double.PositiveInfinity));

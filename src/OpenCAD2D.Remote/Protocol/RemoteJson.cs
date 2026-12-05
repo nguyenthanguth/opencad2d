@@ -147,7 +147,15 @@ namespace OpenCAD2D.Remote
         /// </summary>
         /// <param name="value">The number.</param>
         /// <returns>The text, with a point and no group separator.</returns>
-        public static string Number(double value) => RemoteNumbers.Write(value);
+        public static string Number(double value)
+        {
+            if (double.IsNaN(value) || double.IsInfinity(value))
+            {
+                throw new ArgumentException("A number in a message has to be finite.", nameof(value));
+            }
+
+            return RemoteNumbers.Write(value);
+        }
 
         /// <summary>Reads JSON text into a value.</summary>
         /// <exception cref="FormatException">Thrown when the text is not JSON this reader takes.</exception>
@@ -190,11 +198,6 @@ namespace OpenCAD2D.Remote
                     text.Append(l.ToString(CultureInfo.InvariantCulture));
                     break;
                 case double d:
-                    if (double.IsNaN(d) || double.IsInfinity(d))
-                    {
-                        throw new ArgumentException("A number in a message has to be finite.");
-                    }
-
                     text.Append(Number(d));
                     break;
                 case JsonObject o:

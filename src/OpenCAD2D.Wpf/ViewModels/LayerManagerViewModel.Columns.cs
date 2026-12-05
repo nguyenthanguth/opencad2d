@@ -29,6 +29,8 @@ namespace OpenCAD2D.Wpf
                 );
         }
 
+        internal int TransparencyPercent => _transparency;
+
         /// <summary>
         /// Gets or sets the transparency of the layer in per cent, 0 to 90, as AutoCAD's Transparency column shows it (alpha 127 is
         /// 50); a value outside 0 to 90 is refused on the command line as -LAYER TRansparency refuses it.

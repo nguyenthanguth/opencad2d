@@ -137,7 +137,7 @@ namespace OpenCAD2D
 
                 if (
                     !closed
-                    && points.Count >= 4
+                    && points.Count >= 3
                     && (points[points.Count - 1] - points[0]).Length <= c.Session.Tolerance.EqualPoint
                 )
                 {
@@ -438,6 +438,7 @@ namespace OpenCAD2D
                 }
 
                 var wanted = new HashSet<string>(c.Input.Handles, StringComparer.OrdinalIgnoreCase);
+                double tol = Math.Max(c.Session.Tolerance.EqualPoint, 1E-9);
                 var after = new List<IReadOnlyList<CadBoundaryLoop>>();
                 bool changed = false;
 
@@ -452,10 +453,15 @@ namespace OpenCAD2D
                     }
 
                     changed = true;
+                    List<CadBoundaryLoop> outers = kept.Where(l => l.Depth == 0).ToList();
 
-                    if (kept.Any(l => l.Depth == 0))
+                    if (outers.Count > 0)
                     {
-                        after.Add(kept.AsReadOnly());
+                        List<CadBoundaryLoop> surviving = kept.Where(l =>
+                                l.Depth == 0 || outers.Any(o => Nested(l, o, tol))
+                            )
+                            .ToList();
+                        after.Add(surviving.AsReadOnly());
                     }
                 }
 

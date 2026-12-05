@@ -335,8 +335,7 @@ namespace OpenCAD2D.Wpf
             SelectedRule = rule;
         }
 
-        private bool TryNumber(string text, out double value) =>
-            double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value) && value >= 0.0;
+        private bool TryNumber(string text, out double value) => BlockNumbers.TryRead(text, out value) && value >= 0.0;
 
         /// <summary>Gets whether both tolerances are numbers of nought or more, which OK needs.</summary>
         public bool IsValid => TryNumber(_distanceText, out _) && TryNumber(_angleText, out _);

@@ -119,35 +119,13 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>… : a folder dialog opened on the folder given; null when the user cancelled.</summary>
-        private static string AskFolder(Window owner, string folder)
-        {
-            bool start = !string.IsNullOrEmpty(folder) && Directory.Exists(folder);
-#if NET8_0_OR_GREATER
-            var dialog = new OpenFolderDialog { Title = "Choose the folder the tool's own folder is made in" };
-
-            if (start)
-            {
-                dialog.InitialDirectory = folder;
-            }
-
-            return dialog.ShowDialog(owner) == true ? dialog.FolderName : null;
-#else
-            var dialog = new SaveFileDialog
-            {
-                Title = "Choose the folder the tool's own folder is made in",
-                FileName = "Save the tool in this folder",
-                Filter = "Folders|*.folder",
-                OverwritePrompt = false,
-            };
-
-            if (start)
-            {
-                dialog.InitialDirectory = folder;
-            }
-
-            return dialog.ShowDialog(owner) == true ? Path.GetDirectoryName(dialog.FileName) : null;
-#endif
-        }
+        private static string AskFolder(Window owner, string folder) =>
+            CadFolderDialog.Pick(
+                owner,
+                "Choose the folder the tool's own folder is made in",
+                folder,
+                "Save the tool in this folder"
+            );
 
         private void OnHeaderDown(object sender, MouseButtonEventArgs e)
         {

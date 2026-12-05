@@ -487,10 +487,11 @@ namespace OpenCAD2D.Wpf.Plugins
             }
 
             // The folder of the plugin that asks first, then every plugin's, the latest loaded first.
-            string asking =
+            string askingLocation =
                 args.RequestingAssembly != null && !args.RequestingAssembly.IsDynamic
-                    ? Path.GetDirectoryName(args.RequestingAssembly.Location)
+                    ? args.RequestingAssembly.Location
                     : null;
+            string asking = !string.IsNullOrEmpty(askingLocation) ? Path.GetDirectoryName(askingLocation) : null;
             var folders = new List<KeyValuePair<string, string>>();
 
             lock (Gate)

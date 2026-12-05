@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using GeometryHelper;
 
@@ -34,6 +35,7 @@ namespace OpenCAD2D.Remote
     public sealed partial class CadApplication : IDisposable
     {
         private readonly RemoteConnection _connection;
+        private readonly object _documentsGate = new object();
         private readonly Dictionary<int, CadRemoteDocument> _documents = new Dictionary<int, CadRemoteDocument>();
 
         /// <summary>Connects to the app the user activated last.</summary>
@@ -54,7 +56,17 @@ namespace OpenCAD2D.Remote
 
             Running = app;
             _connection = new RemoteConnection(app.Instance);
-            Features = FeaturesOf(_connection.Request(new JsonObject().Set("op", RemoteOps.Hello)));
+
+            try
+            {
+                Features = FeaturesOf(_connection.Request(new JsonObject().Set("op", RemoteOps.Hello)));
+            }
+            catch
+            {
+                _connection.Dispose();
+                throw;
+            }
+
             Documents = new CadRemoteDocuments(this);
         }
 
@@ -94,7 +106,17 @@ namespace OpenCAD2D.Remote
                 string.Empty
             );
             _connection = new RemoteConnection(pipe, processId, token);
-            Features = FeaturesOf(_connection.Request(new JsonObject().Set("op", RemoteOps.Hello)));
+
+            try
+            {
+                Features = FeaturesOf(_connection.Request(new JsonObject().Set("op", RemoteOps.Hello)));
+            }
+            catch
+            {
+                _connection.Dispose();
+                throw;
+            }
+
             Documents = new CadRemoteDocuments(this);
         }
 
@@ -102,7 +124,11 @@ namespace OpenCAD2D.Remote
         private static int ProcessOf(string pipe)
         {
             string[] parts = pipe.Split('.');
-            return parts.Length > 1 && int.TryParse(parts[1], out int processId) ? processId : 0;
+            return
+                parts.Length > 1
+                && int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out int processId)
+                ? processId
+                : 0;
         }
 
         /// <summary>
@@ -375,7 +401,7 @@ namespace OpenCAD2D.Remote
             JsonObject answer = _connection.Request(
                 new JsonObject().Set("op", RemoteOps.Open).Set("path", Path.GetFullPath(path))
             );
-            return Known((JsonObject)answer.Get("document"));
+            return Known(answer.GetObject("document"), answer.GetLong("id"));
         }
 
         /// <summary>Starts a new drawing and shows it.</summary>
@@ -389,11 +415,66 @@ namespace OpenCAD2D.Remote
                     .Set("op", RemoteOps.New)
                     .Set("template", template == null ? null : Path.GetFullPath(template))
             );
-            return Known((JsonObject)answer.Get("document"));
+            return Known(answer.GetObject("document"), answer.GetLong("id"));
         }
 
         /// <summary>The drawing of an entry of the app's answer: the one this connection has made already, its facts brought up to date.</summary>
-        internal CadRemoteDocument Known(JsonObject entry)
+        internal CadRemoteDocument Known(JsonObject entry, long requestId = 0)
+        {
+            if (entry == null)
+            {
+                throw new CadRemoteException("The app sent an incomplete document answer.");
+            }
+
+            lock (_documentsGate)
+            {
+                return KnownLocked(entry, requestId);
+            }
+        }
+
+        /// <summary>Updates the document cache from the app's open list and drops any drawing no longer open.</summary>
+        internal List<CadRemoteDocument> SyncDocuments(JsonArray entries, long requestId)
+        {
+            var documents = new List<CadRemoteDocument>(entries.Count);
+            var openIds = new HashSet<int>();
+
+            lock (_documentsGate)
+            {
+                foreach (object item in entries)
+                {
+                    if (!(item is JsonObject entry))
+                    {
+                        throw new CadRemoteException("The app sent an incomplete document list.");
+                    }
+
+                    CadRemoteDocument document = KnownLocked(entry, requestId);
+                    openIds.Add(document.Id);
+                    documents.Add(document);
+                }
+
+                List<int> closed = null;
+
+                foreach (KeyValuePair<int, CadRemoteDocument> pair in _documents)
+                {
+                    if (!openIds.Contains(pair.Key) && pair.Value.LastSeenRequestId < requestId)
+                    {
+                        (closed ?? (closed = new List<int>())).Add(pair.Key);
+                    }
+                }
+
+                if (closed != null)
+                {
+                    foreach (int id in closed)
+                    {
+                        _documents.Remove(id);
+                    }
+                }
+            }
+
+            return documents;
+        }
+
+        private CadRemoteDocument KnownLocked(JsonObject entry, long requestId)
         {
             int id = (int)entry.GetLong("id");
 
@@ -403,8 +484,43 @@ namespace OpenCAD2D.Remote
                 _documents[id] = document;
             }
 
-            document.Update(entry);
+            if (requestId == 0 || requestId >= document.LastSeenRequestId)
+            {
+                if (requestId > document.LastSeenRequestId)
+                {
+                    document.LastSeenRequestId = requestId;
+                }
+
+                document.Update(entry);
+            }
+
             return document;
+        }
+
+        /// <summary>Updates a document's cached metadata under the document lock.</summary>
+        internal void UpdateDocument(CadRemoteDocument document, JsonObject entry, long requestId)
+        {
+            lock (_documentsGate)
+            {
+                if (requestId == 0 || requestId >= document.LastSeenRequestId)
+                {
+                    if (requestId > document.LastSeenRequestId)
+                    {
+                        document.LastSeenRequestId = requestId;
+                    }
+
+                    document.Update(entry);
+                }
+            }
+        }
+
+        /// <summary>Removes a closed drawing from the cache.</summary>
+        internal void Forget(int id)
+        {
+            lock (_documentsGate)
+            {
+                _documents.Remove(id);
+            }
         }
 
         /// <summary>
@@ -412,6 +528,14 @@ namespace OpenCAD2D.Remote
         /// that raises <see cref="ObjectDisposedException"/> and opens no new pipe (a connection lost by the app is opened
         /// again; one closed here is not): make a new <see cref="CadApplication"/>. Calling it again does nothing.
         /// </summary>
-        public void Dispose() => _connection.Dispose();
+        public void Dispose()
+        {
+            _connection.Dispose();
+
+            lock (_documentsGate)
+            {
+                _documents.Clear();
+            }
+        }
     }
 }

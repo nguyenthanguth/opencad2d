@@ -302,6 +302,7 @@ namespace OpenCAD2D.UnitTest
         {
             // Model LINEs x=1, 2, 3 with unsorted handles 100, 104, 102 and Layout1 LINEs x=10, 11 with unsorted handles 103, 101.
             CadDocument source = Blank();
+            CadTemplate.UseMillimetreSheet(source.Database);
             source.Database.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(1, 0, 0), new GeoPoint3(1, 1, 0)));
             source.Database.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(2, 0, 0), new GeoPoint3(2, 1, 0)));
             source.Database.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(3, 0, 0), new GeoPoint3(3, 1, 0)));
@@ -338,7 +339,8 @@ namespace OpenCAD2D.UnitTest
             );
             CadCommandSession session = Session(parsed);
 
-            // Walk with a 30-step guard; must visit every entity once in rising handle order (100, 101, 102, 103, 104) and end.
+            // Walk with a 30-step guard; AutoCAD 2021 (ent_r71_exact.out) walks DXF-loaded active paper space in its
+            // own list order (103, 101) followed by model space in its own list order (100, 104, 102), with entlast = 102.
             string walk = Eval(
                 session,
                 "(setq e (entnext) xs nil steps 0) "
@@ -346,10 +348,91 @@ namespace OpenCAD2D.UnitTest
                     + "(setq el (entget e) steps (1+ steps)) "
                     + "(if (= (cdr (assoc 0 el)) \"LINE\") (setq xs (cons (car (cdr (assoc 10 el))) xs))) "
                     + "(setq e (entnext e))) "
-                    + "(list (null e) (reverse xs) (entnext (entlast)))"
+                    + "(list (null e) (reverse xs) (cdr (assoc 5 (entget (entlast)))) (entnext (entlast)))"
             );
 
-            Assert.Equal("(T (1.0 11.0 3.0 10.0 2.0) nil)", walk);
+            Assert.Equal("(T (10.0 11.0 1.0 2.0 3.0) \"102\" nil)", walk);
+        }
+
+        [Fact]
+        public void EntnextAndEntlast_OutOfOrderModelHandles_DoNotReorderWhenLayoutEntityIsAdded()
+        {
+            // Measured in AutoCAD 2021 (ent_model_only, ent_entmake_paper, ent_erase_order, ent_paper_only):
+            // DXF Model handles 100, 104, 102 with an empty layout walk 100 -> 104 -> 102 (entlast 102).
+            // Adding a layout entity appends it after 102 without reordering Model handles; adding another Model entity
+            // appends after that layout entity. Erasing walks entlast backwards through the exact same order.
+            CadDocument source = Blank();
+            CadTemplate.UseMillimetreSheet(source.Database);
+            source.Database.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(1, 0, 0), new GeoPoint3(1, 1, 0)));
+            source.Database.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(2, 0, 0), new GeoPoint3(2, 1, 0)));
+            source.Database.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(3, 0, 0), new GeoPoint3(3, 1, 0)));
+            string h1 = source.Database.ModelSpace.OfType<DxfLine>().ElementAt(0).Handle;
+            string h2 = source.Database.ModelSpace.OfType<DxfLine>().ElementAt(1).Handle;
+            string h3 = source.Database.ModelSpace.OfType<DxfLine>().ElementAt(2).Handle;
+            string dxf = source.Database.ToText();
+            dxf = ReplaceDxfHandle(dxf, h1, "__M1__");
+            dxf = ReplaceDxfHandle(dxf, h2, "__M2__");
+            dxf = ReplaceDxfHandle(dxf, h3, "__M3__");
+            dxf = dxf.Replace("__M1__", "100").Replace("__M2__", "104").Replace("__M3__", "102");
+
+            CadCommandSession session = Session(CadDocument.From(DxfDatabase.Parse(dxf), "ooo-model.dxf"));
+            const string walkHandles =
+                "(defun walk-h (/ e out steps) (setq e (entnext) out nil steps 0) "
+                + "(while (and e (< steps 30)) (setq out (cons (cdr (assoc 5 (entget e))) out) steps (1+ steps) e (entnext e))) "
+                + "(list (null e) (reverse out) (if (entlast) (cdr (assoc 5 (entget (entlast)))) nil) (entnext (entlast))))";
+            Value(session, walkHandles);
+
+            // Empty layout: 100, 104, 102, entlast = 102.
+            Assert.Equal("(T (\"100\" \"104\" \"102\") \"102\" nil)", Eval(session, "(walk-h)"));
+
+            // Add one Layout1 entity: Model order MUST remain 100, 104, 102, followed by the new layout entity.
+            Value(session, "(setvar \"CTAB\" \"Layout1\")");
+            Value(
+                session,
+                "(entmake '((0 . \"LINE\") (67 . 1) (410 . \"Layout1\") (10 10.0 0.0 0.0) (11 11.0 0.0 0.0)))"
+            );
+            Assert.Equal("\"Layout1\"", Eval(session, "(cdr (assoc 410 (entget (entlast))))"));
+            string pHandle = Eval(session, "(cdr (assoc 5 (entget (entlast))))");
+            Assert.Equal($"(T (\"100\" \"104\" \"102\" {pHandle}) {pHandle} nil)", Eval(session, "(walk-h)"));
+
+            // Add one more Model entity: appears after the layout entity, Model's 100, 104, 102 still untouched.
+            Value(session, "(setvar \"CTAB\" \"Model\")");
+            Value(session, "(entmake '((0 . \"LINE\") (10 4.0 0.0 0.0) (11 4.0 1.0 0.0)))");
+            Assert.Equal("\"Model\"", Eval(session, "(cdr (assoc 410 (entget (entlast))))"));
+            string mHandle = Eval(session, "(cdr (assoc 5 (entget (entlast))))");
+            Assert.Equal($"(T (\"100\" \"104\" \"102\" {pHandle} {mHandle}) {mHandle} nil)", Eval(session, "(walk-h)"));
+
+            // Erasing the added entities and then 102, 104 steps entlast backwards through the same order.
+            Value(session, "(entdel (entlast))");
+            Assert.Equal(pHandle, Eval(session, "(cdr (assoc 5 (entget (entlast))))"));
+            Value(session, "(entdel (entlast))");
+            Assert.Equal("\"102\"", Eval(session, "(cdr (assoc 5 (entget (entlast))))"));
+            Value(session, "(entdel (handent \"102\"))");
+            Assert.Equal("\"104\"", Eval(session, "(cdr (assoc 5 (entget (entlast))))"));
+            Value(session, "(entdel (handent \"104\"))");
+            Assert.Equal("\"100\"", Eval(session, "(cdr (assoc 5 (entget (entlast))))"));
+
+            // Paper-only out-of-order handles 110, 114, 112 in DXF, then add one Model entity (AutoCAD ent_paper_only).
+            CadDocument pSrc = Blank();
+            DxfBlockTableRecord pBlock = pSrc.ActivePaperSpace().Block;
+            pBlock.AppendEntity(new DxfLine(new GeoPoint3(1, 0, 0), new GeoPoint3(1, 1, 0)));
+            pBlock.AppendEntity(new DxfLine(new GeoPoint3(2, 0, 0), new GeoPoint3(2, 1, 0)));
+            pBlock.AppendEntity(new DxfLine(new GeoPoint3(3, 0, 0), new GeoPoint3(3, 1, 0)));
+            string hp1 = pBlock.OfType<DxfLine>().ElementAt(0).Handle;
+            string hp2 = pBlock.OfType<DxfLine>().ElementAt(1).Handle;
+            string hp3 = pBlock.OfType<DxfLine>().ElementAt(2).Handle;
+            string pDxf = pSrc.Database.ToText();
+            pDxf = ReplaceDxfHandle(pDxf, hp1, "__P1__");
+            pDxf = ReplaceDxfHandle(pDxf, hp2, "__P2__");
+            pDxf = ReplaceDxfHandle(pDxf, hp3, "__P3__");
+            pDxf = pDxf.Replace("__P1__", "110").Replace("__P2__", "114").Replace("__P3__", "112");
+
+            CadCommandSession pSession = Session(CadDocument.From(DxfDatabase.Parse(pDxf), "ooo-paper.dxf"));
+            Value(pSession, walkHandles);
+            Assert.Equal("(T (\"110\" \"114\" \"112\") \"112\" nil)", Eval(pSession, "(walk-h)"));
+            Value(pSession, "(entmake '((0 . \"LINE\") (10 5.0 0.0 0.0) (11 5.0 1.0 0.0)))");
+            string addedM = Eval(pSession, "(cdr (assoc 5 (entget (entlast))))");
+            Assert.Equal($"(T (\"110\" \"114\" \"112\" {addedM}) {addedM} nil)", Eval(pSession, "(walk-h)"));
         }
 
         private static string ReplaceDxfHandle(string dxf, string oldHandle, string placeholder) =>
@@ -423,7 +506,9 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void Row82_Sssetfirst_RestrictsSelectionToWorkingSpace()
         {
-            CadCommandSession session = Session(Blank());
+            // Configured metric layout has no initial viewport 1, so only the Layout1 CIRCLE is in WorkingSpace
+            // while Model's LINE is filtered out.
+            CadCommandSession session = Session(CadDocument.From(CadTemplate.CreateMetric(), "metric.dxf"));
             Value(session, "(entmake '((0 . \"LINE\") (10 0 0 0) (11 5 0 0)))");
             Value(session, "(setvar \"CTAB\" \"Layout1\")");
             Value(session, "(entmake '((0 . \"CIRCLE\") (10 2 2 0) (40 . 1.0)))");
@@ -436,6 +521,22 @@ namespace OpenCAD2D.UnitTest
             );
 
             Assert.Equal("(1 \"CIRCLE\")", result);
+
+            // AutoCAD 2021 (r4_sssetfirst.txt): on a blank drawing after TILEMODE 0, paper-space viewport 1 is
+            // created on Layout1 and IS kept by (sssetfirst nil (ssget "X")) alongside Layout1 entities.
+            CadCommandSession blank = Session(Blank());
+            Value(blank, "(entmake '((0 . \"LINE\") (10 0 0 0) (11 5 0 0)))");
+            Value(blank, "(setvar \"TILEMODE\" 0)");
+            Value(blank, "(entmake '((0 . \"CIRCLE\") (10 2 2 0) (40 . 1.0)))");
+
+            string blankResult = Eval(
+                blank,
+                "(sssetfirst nil (ssget \"X\")) "
+                    + "(setq got (cadr (ssgetfirst))) "
+                    + "(list (sslength got) (cdr (assoc 0 (entget (ssname got 0)))) (cdr (assoc 0 (entget (ssname got 1)))))"
+            );
+
+            Assert.Equal("(2 \"CIRCLE\" \"VIEWPORT\")", blankResult);
         }
 
         [Fact]

@@ -125,25 +125,8 @@ namespace OpenCAD2D.Wpf
             return answer == MessageBoxResult.Cancel ? (bool?)null : answer == MessageBoxResult.No;
         }
 
-        private static string AskFolder(Window owner, string folder)
-        {
-            // The folder is the one the file dialog is left in: neither WPF of .NET Framework nor this project has a folder dialog.
-            var dialog = new Microsoft.Win32.OpenFileDialog
-            {
-                Title = "Select a Folder for Generated Files",
-                FileName = "Select this folder",
-                ValidateNames = false,
-                CheckFileExists = false,
-                CheckPathExists = true,
-            };
-
-            if (!string.IsNullOrEmpty(folder) && System.IO.Directory.Exists(folder))
-            {
-                dialog.InitialDirectory = folder;
-            }
-
-            return dialog.ShowDialog(owner) == true ? System.IO.Path.GetDirectoryName(dialog.FileName) : null;
-        }
+        private static string AskFolder(Window owner, string folder) =>
+            CadFolderDialog.Pick(owner, "Select a Folder for Generated Files", folder);
 
         private void OnHeaderDown(object sender, MouseButtonEventArgs e)
         {

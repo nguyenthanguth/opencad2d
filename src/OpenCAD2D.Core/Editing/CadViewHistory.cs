@@ -7,7 +7,10 @@ namespace OpenCAD2D
     /// The views ZOOM Previous goes back to, as AutoCAD keeps them: a list for model space, one for the paper of each layout,
     /// and one for each viewport of a layout, the newest last, 20 at most each. AutoCAD 2021's console, zooming one viewport
     /// 30 times, gives back 20 of them, and a viewport never zoomed answers "No previous view saved." while another has
-    /// twelve; leaving for the paper and coming back keeps them.
+    /// twelve; switching MSPACE/PSPACE on the same layout, no-op switches to the current space, and renaming the current
+    /// layout keep the lists, while switching spaces clears paper-space and floating-viewport lists (including U/REDO landing
+    /// in a layout), and switching forward into Model space (TILEMODE 1, CTAB Model, tab click) clears Model's list while
+    /// U/REDO landing back in Model keeps Model's list.
     /// </summary>
     internal sealed class CadViewHistory
     {
@@ -59,6 +62,51 @@ namespace OpenCAD2D
         /// <summary>Puts a viewport's list as it was, the views given.</summary>
         internal void Restore(string viewport, KeyValuePair<GeoPoint2, double>[] views) =>
             Replace(List(_viewports, viewport), views);
+
+        /// <summary>Moves a space's ZOOM Previous list to its replacement space object (when a layout is renamed or rebound).</summary>
+        internal void MoveSpace(CadSpace from, CadSpace to)
+        {
+            if (
+                from != null
+                && to != null
+                && !ReferenceEquals(from, to)
+                && _spaces.TryGetValue(from, out List<DisplayBox> list)
+            )
+            {
+                _spaces.Remove(from);
+                _spaces[to] = list;
+            }
+        }
+
+        /// <summary>Clears one space's ZOOM Previous list.</summary>
+        internal void ClearSpace(CadSpace space)
+        {
+            if (space != null)
+            {
+                _spaces.Remove(space);
+            }
+        }
+
+        /// <summary>Clears every paper-space layout's and floating viewport's ZOOM Previous list, leaving model space's list intact.</summary>
+        internal void ClearPaperSpaces()
+        {
+            var paper = new List<CadSpace>();
+
+            foreach (CadSpace space in _spaces.Keys)
+            {
+                if (!space.IsModel)
+                {
+                    paper.Add(space);
+                }
+            }
+
+            foreach (CadSpace space in paper)
+            {
+                _spaces.Remove(space);
+            }
+
+            _viewports.Clear();
+        }
 
         /// <summary>A list with an item pushed on it, as <see cref="Add(CadSpace, DisplayBox)"/> pushes: 20 at most, the oldest dropped.</summary>
         internal static T[] Pushed<T>(T[] list, T item)

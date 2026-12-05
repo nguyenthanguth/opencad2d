@@ -996,11 +996,12 @@ namespace OpenCAD2D
                     // AutoCAD 2021 joins two such arcs with a last bulge of nought.
                     List<PeditPoint> frame = PeditFrame(polyline);
 
-                    if (frame.Count > 0)
+                    if (frame.Count == 0)
                     {
-                        frame[frame.Count - 1].Bulge = 0.0;
+                        continue;
                     }
 
+                    frame[frame.Count - 1].Bulge = 0.0;
                     chains.Add(new PeditChain(handle, polyline, frame));
                 }
             }
@@ -1294,8 +1295,12 @@ namespace OpenCAD2D
         )
         {
             GeoVector2 chord = to - from;
+            double length = chord.Length;
 
-            if (bulge == 0.0 || chord.Length <= 0.0)
+            if (
+                length <= Tolerance.Default.EqualPoint
+                || Math.Abs(bulge) * length / 2.0 <= Tolerance.Default.EqualPoint
+            )
             {
                 center = from;
                 radius = 0.0;
@@ -1320,8 +1325,9 @@ namespace OpenCAD2D
         {
             GeoVector2 u = p1 - p0;
             double length = u.Length;
+            double tol = Tolerance.Default.EqualPoint;
 
-            if (length <= 0.0)
+            if (length <= tol)
             {
                 return;
             }
@@ -1330,14 +1336,13 @@ namespace OpenCAD2D
             GeoVector2 w = center - p0;
             double along = w.X * u.X + w.Y * u.Y;
             double off = w.X * u.Y - w.Y * u.X;
-            double left = radius * radius - off * off;
 
-            if (left < 0.0)
+            if (Math.Abs(off) > radius + tol)
             {
                 return;
             }
 
-            double half = Math.Sqrt(left);
+            double half = Math.Sqrt(Math.Max(0.0, radius * radius - off * off));
             found.Add(p0 + u * (along - half));
             found.Add(p0 + u * (along + half));
         }
@@ -1347,8 +1352,9 @@ namespace OpenCAD2D
         {
             GeoVector2 between = c1 - c0;
             double d = between.Length;
+            double tol = Tolerance.Default.EqualPoint;
 
-            if (d <= 0.0 || d > r0 + r1 || d < Math.Abs(r0 - r1))
+            if (d <= tol || d > r0 + r1 + tol || d < Math.Abs(r0 - r1) - tol)
             {
                 return;
             }
@@ -1378,7 +1384,11 @@ namespace OpenCAD2D
                 Math.Atan2(end.Y - center.Y, end.X - center.X) - Math.Atan2(start.Y - center.Y, start.X - center.X);
             double turn = 2.0 * Math.PI;
             sweep = bulge > 0.0 ? ((sweep % turn) + turn) % turn : -((((-sweep) % turn) + turn) % turn);
-            return Math.Abs(sweep) <= Tolerance.Default.EqualVector ? double.NaN : Math.Tan(sweep / 4.0);
+            return
+                Math.Abs(sweep) <= Tolerance.Default.EqualVector
+                || turn - Math.Abs(sweep) <= Tolerance.Default.EqualVector
+                ? double.NaN
+                : Math.Tan(sweep / 4.0);
         }
 
         /// <summary>Where the line through two points meets that through two others; null where they run parallel.</summary>
@@ -1477,6 +1487,12 @@ namespace OpenCAD2D
                 }
 
                 frame = PeditFrame(polyline);
+
+                if (frame.Count == 0)
+                {
+                    break;
+                }
+
                 at = Math.Max(0, Math.Min(at, frame.Count - 1));
                 GeoPoint2 here = PeditWorld(polyline, frame[at].At);
                 yield return CadPrompt

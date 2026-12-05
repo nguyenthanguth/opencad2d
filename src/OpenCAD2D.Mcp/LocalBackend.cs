@@ -115,8 +115,24 @@ namespace OpenCAD2D.Mcp
 
         public IReadOnlyList<DxfDimStyleTableRecord> DimensionStyles() => Document.Database.DimStyleTable.ToList();
 
-        public IReadOnlyList<DxfBlockTableRecord> Blocks() =>
-            Document.Database.BlockTable.Where(b => !b.IsLayout && !b.IsAnonymous && !b.Name.StartsWith("*")).ToList();
+        public IReadOnlyList<DxfBlockTableRecord> Blocks()
+        {
+            List<DxfBlockTableRecord> list = Document
+                .Database.BlockTable.Where(b =>
+                    !b.IsLayout && !b.IsAnonymous && !b.Name.StartsWith("*", StringComparison.Ordinal)
+                )
+                .ToList();
+
+            foreach (DxfBlockTableRecord dependent in CadRemoteServer.DependentBlocks(Document))
+            {
+                if (!Document.Database.BlockTable.Has(dependent.Name))
+                {
+                    list.Add(dependent);
+                }
+            }
+
+            return list;
+        }
 
         public BlockSlice BlockPage(string name, int skip, int take)
         {
@@ -304,26 +320,7 @@ namespace OpenCAD2D.Mcp
         public IReadOnlyList<string> Add(IReadOnlyList<DxfEntity> entities, string layout)
         {
             CadSpace space = SpaceNamed(layout);
-            var batch = new DxfDatabase("AC1027");
-            var group = new List<DxfEntity>();
-
-            foreach (DxfEntity entity in entities)
-            {
-                DxfEntity copy = entity.Clone();
-                Provide(batch, copy);
-
-                // The app draws a dimension's picture; the copy only needs a block of its own to be added with.
-                if (copy is DxfDimension dimension && dimension.DimBlock == null)
-                {
-                    var picture = new DxfBlockTableRecord { Name = "*D" };
-                    batch.BlockTable.Add(picture);
-                    dimension.DimBlock = picture;
-                }
-
-                batch.ModelSpace.AppendEntity(copy);
-                group.Add(copy);
-            }
-
+            List<DxfEntity> group = BuildBatch(entities, null, out DxfDatabase batch);
             var handles = new List<string>();
             CadEditResult result = Document.ApplyEdit("MCP", Array.Empty<CadEditRecord>(), scope =>
                 InsertGroup(scope, batch, space, group, handles)
@@ -337,11 +334,42 @@ namespace OpenCAD2D.Mcp
             return handles;
         }
 
+        /// <summary>Clones entities into a temporary batch database, providing each referenced table record from the drawing (and optionally <paramref name="records"/>).</summary>
+        private List<DxfEntity> BuildBatch(
+            IReadOnlyList<DxfEntity> entities,
+            DxfDatabase records,
+            out DxfDatabase batch
+        )
+        {
+            batch = new DxfDatabase("AC1027");
+            var group = new List<DxfEntity>();
+
+            foreach (DxfEntity entity in entities)
+            {
+                DxfEntity copy = entity.Clone();
+                ProvideFor(batch, copy, records);
+
+                // The app draws a dimension's picture; the copy only needs a block of its own to be added with.
+                if (copy is DxfDimension dimension && dimension.DimBlock == null)
+                {
+                    var picture = new DxfBlockTableRecord { Name = "*D" };
+                    batch.BlockTable.Add(picture);
+                    dimension.DimBlock = picture;
+                }
+
+                batch.ModelSpace.AppendEntity(copy);
+                group.Add(copy);
+            }
+
+            return group;
+        }
+
         /// <summary>
-        /// Gives the small drawing a record of each name the entity brings that the drawing has (its linetype, its text style,
-        /// its block), so that the copy into the drawing keeps the drawing's own record; refuses a name the drawing has not.
+        /// Gives the small drawing a record of each name the entity brings that the drawing (or <paramref name="records"/>) has
+        /// (its linetype, its text style, its block), so that the copy into the drawing keeps the drawing's own record; refuses a
+        /// name neither has.
         /// </summary>
-        private void Provide(DxfDatabase batch, DxfEntity entity)
+        private void ProvideFor(DxfDatabase batch, DxfEntity entity, DxfDatabase records)
         {
             DxfDatabase database = Document.Database;
             string linetype = entity.Linetype;
@@ -353,7 +381,7 @@ namespace OpenCAD2D.Mcp
                 && !string.Equals(linetype, "CONTINUOUS", StringComparison.OrdinalIgnoreCase)
             )
             {
-                if (!database.LinetypeTable.Has(linetype))
+                if (!database.LinetypeTable.Has(linetype) && !(records != null && records.LinetypeTable.Has(linetype)))
                 {
                     throw new ArgumentException("The drawing has no linetype " + linetype + ".");
                 }
@@ -371,7 +399,7 @@ namespace OpenCAD2D.Mcp
 
             if (!string.IsNullOrEmpty(style) && !string.Equals(style, "Standard", StringComparison.OrdinalIgnoreCase))
             {
-                if (!database.TextStyleTable.Has(style))
+                if (!database.TextStyleTable.Has(style) && !(records != null && records.TextStyleTable.Has(style)))
                 {
                     throw new ArgumentException(
                         "The drawing has no text style " + style + ": list_text_styles shows the ones it has."
@@ -386,7 +414,7 @@ namespace OpenCAD2D.Mcp
 
             if (entity is DxfBlockReference insert)
             {
-                if (!database.BlockTable.Has(insert.Name))
+                if (!database.BlockTable.Has(insert.Name) && !(records != null && records.BlockTable.Has(insert.Name)))
                 {
                     throw new ArgumentException(
                         "The drawing has no block " + insert.Name + ": list_blocks shows the ones it has."
@@ -441,11 +469,8 @@ namespace OpenCAD2D.Mcp
             }
         }
 
-        public void AddLayer(LayerRow layer)
-        {
-            Document.BeginGroup("MCP");
-
-            try
+        public void AddLayer(LayerRow layer) =>
+            Group(() =>
             {
                 Check(CadLayerEditor.Add(Document, layer.Name));
                 Check(CadLayerEditor.SetLinetype(Document, layer.Name, layer.Linetype));
@@ -471,15 +496,7 @@ namespace OpenCAD2D.Mcp
                 {
                     Check(CadLayerEditor.SetPlottable(Document, layer.Name, false));
                 }
-            }
-            catch
-            {
-                Document.CancelGroup();
-                throw;
-            }
-
-            Document.EndGroup();
-        }
+            });
 
         private static void Check(CadEditResult result)
         {
@@ -537,24 +554,15 @@ namespace OpenCAD2D.Mcp
         public void SetProperties(IReadOnlyList<string> handles, string layer, int? color, string linetype)
         {
             Found(handles);
-            Document.BeginGroup("MCP");
-
-            try
+            Group(() =>
             {
                 Set(handles, "Layer", layer);
                 Set(handles, "Color", color.HasValue ? ColorText(color.Value) : null);
                 Set(handles, "Linetype", linetype);
-            }
-            catch
-            {
-                Document.CancelGroup();
-                throw;
-            }
-
-            Document.EndGroup();
+            });
         }
 
-        private static string ColorText(int index) =>
+        internal static string ColorText(int index) =>
             index == 256 ? "ByLayer"
             : index == 0 ? "ByBlock"
             : index.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -574,7 +582,18 @@ namespace OpenCAD2D.Mcp
             }
         }
 
-        public bool Undo() => Document.Undo();
+        public bool Undo()
+        {
+            CadUndoStep step = Document.NextUndo;
+            bool undone = Document.Undo();
+
+            if (undone)
+            {
+                McpViews.ApplyStep(Document, step, undo: true);
+            }
+
+            return undone;
+        }
 
         public string Save(string path)
         {

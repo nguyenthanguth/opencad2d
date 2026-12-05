@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Reflection;
+using System.Runtime.ExceptionServices;
 
 namespace OpenCAD2D.Plugins
 {
@@ -51,6 +52,15 @@ namespace OpenCAD2D.Plugins
             Kind = kind;
             Minimum = attribute.Minimum;
             Maximum = attribute.Maximum;
+
+            if (
+                (kind == CadSettingKind.Number || kind == CadSettingKind.Integer)
+                && (double.IsNaN(Minimum) || double.IsNaN(Maximum) || Minimum > Maximum)
+            )
+            {
+                throw new ArgumentException("its range is not valid: minimum must not exceed maximum or be NaN.");
+            }
+
             Choices = kind == CadSettingKind.Choice ? Enum.GetNames(property.PropertyType) : Array.Empty<string>();
             Default = Value;
         }
@@ -126,7 +136,14 @@ namespace OpenCAD2D.Plugins
                 }
                 else
                 {
-                    _property.SetValue(_target, converted, null);
+                    try
+                    {
+                        _property.SetValue(_target, converted, null);
+                    }
+                    catch (TargetInvocationException invocation) when (invocation.InnerException is ArgumentException)
+                    {
+                        ExceptionDispatchInfo.Capture(invocation.InnerException).Throw();
+                    }
                 }
             }
         }
@@ -187,7 +204,7 @@ namespace OpenCAD2D.Plugins
                 case CadSettingKind.Integer:
                     double whole = InRange(ToNumber(value));
 
-                    if (whole != Math.Floor(whole) || whole < int.MinValue || whole > int.MaxValue)
+                    if (!IsWholeInt32(whole))
                     {
                         throw new ArgumentException(
                             "The setting " + Label + " is a whole number, not " + Text(value) + ".",
@@ -254,9 +271,21 @@ namespace OpenCAD2D.Plugins
             return number;
         }
 
+        internal static bool IsWholeInt32(double value) =>
+            value == Math.Floor(value) && value >= int.MinValue && value <= int.MaxValue;
+
+        internal static string FormatDouble(double value) => value.ToString("R", CultureInfo.InvariantCulture);
+
         private double InRange(double number)
         {
-            if (double.IsNaN(number) || double.IsInfinity(number) || number < Minimum || number > Maximum)
+            if (
+                double.IsNaN(number)
+                || double.IsInfinity(number)
+                || double.IsNaN(Minimum)
+                || double.IsNaN(Maximum)
+                || number < Minimum
+                || number > Maximum
+            )
             {
                 throw new ArgumentOutOfRangeException(
                     nameof(Value),

@@ -67,26 +67,93 @@ namespace OpenCAD2D.Mcp
         /// <param name="createFolder">Whether the folder is made where it is not there; false for a file the app writes, or one whose job may still be refused and must leave no folder behind.</param>
         /// <returns>The full path.</returns>
         /// <exception cref="ArgumentException">Thrown for no path, another extension, a file that is there and not to be replaced, or the open drawing's own file.</exception>
-        public static string Target(string path, string extension, bool overwrite, string own, bool createFolder = true)
+        public static string Target(
+            string path,
+            string extension,
+            bool overwrite,
+            string own,
+            bool createFolder = true
+        ) =>
+            ResolveTarget(
+                path,
+                new[] { extension },
+                extension,
+                "Give the path of the " + extension + " file to write.",
+                current => "The file is " + extension + ", not " + current + ": ",
+                allowOwn: false,
+                overwrite,
+                own,
+                createFolder
+            );
+
+        /// <summary>
+        /// Gives the full path of a drawing <c>save</c> writes to: <c>.dxf</c> where there is no extension, any other than
+        /// <c>.dxf</c> or <c>.dwg</c> refused, and a file that is there (a PDF, another drawing) refused unless
+        /// <paramref name="overwrite"/>. The open drawing's own file is not a clash: it is what <c>save</c> is for.
+        /// </summary>
+        /// <param name="path">The path the agent gave.</param>
+        /// <param name="overwrite">Whether a file already there may be replaced.</param>
+        /// <param name="own">The file of the open drawing, or null where it has none.</param>
+        /// <returns>The full path, or null when it is the drawing's own file, which is saved with no path.</returns>
+        /// <exception cref="ArgumentException">Thrown for no path, a path that is not a full path, another extension, or a file that is there and not to be replaced.</exception>
+        public static string SaveTarget(string path, bool overwrite, string own) =>
+            ResolveTarget(
+                path,
+                new[] { ".dxf", ".dwg", ".dwt" },
+                ".dxf",
+                "Give the path of the .dxf, .dwg or .dwt file to write.",
+                current => "A drawing is saved as .dxf, .dwg or .dwt, not " + current + ": ",
+                allowOwn: true,
+                overwrite,
+                own,
+                createFolder: true
+            );
+
+        private static string ResolveTarget(
+            string path,
+            string[] allowedExtensions,
+            string defaultExtension,
+            string emptyMessage,
+            Func<string, string> wrongExtensionPrefix,
+            bool allowOwn,
+            bool overwrite,
+            string own,
+            bool createFolder
+        )
         {
             if (string.IsNullOrWhiteSpace(path))
             {
-                throw new ArgumentException("Give the path of the " + extension + " file to write.");
+                throw new ArgumentException(emptyMessage);
             }
 
             string given = path.Trim();
+
+            if (
+                given.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal)
+                || given.EndsWith(Path.AltDirectorySeparatorChar.ToString(), StringComparison.Ordinal)
+            )
+            {
+                throw new ArgumentException("Give a file path, not a folder: " + given + ".");
+            }
+
             string current = Path.GetExtension(given);
 
             if (current.Length == 0)
             {
-                given += extension;
+                given += defaultExtension;
             }
-            else if (!string.Equals(current, extension, StringComparison.OrdinalIgnoreCase))
+            else if (!allowedExtensions.Any(e => string.Equals(current, e, StringComparison.OrdinalIgnoreCase)))
             {
-                throw new ArgumentException("The file is " + extension + ", not " + current + ": " + given + ".");
+                throw new ArgumentException(wrongExtensionPrefix(current) + given + ".");
             }
 
             string full = FullPath(given);
+            string folder = Path.GetDirectoryName(full);
+
+            if (string.IsNullOrEmpty(folder) || string.IsNullOrEmpty(Path.GetFileName(full)))
+            {
+                throw new ArgumentException("Give a file path, not a folder or share root: " + path.Trim() + ".");
+            }
 
             if (own != null)
             {
@@ -94,6 +161,11 @@ namespace OpenCAD2D.Mcp
 
                 if (match == CadFileComparison.Same)
                 {
+                    if (allowOwn)
+                    {
+                        return null;
+                    }
+
                     throw new ArgumentException(
                         "That is the open drawing's own file, "
                             + full
@@ -118,74 +190,9 @@ namespace OpenCAD2D.Mcp
 
             if (createFolder)
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(full));
+                Directory.CreateDirectory(folder);
             }
 
-            return full;
-        }
-
-        /// <summary>
-        /// Gives the full path of a drawing <c>save</c> writes to: <c>.dxf</c> where there is no extension, any other than
-        /// <c>.dxf</c> or <c>.dwg</c> refused, and a file that is there (a PDF, another drawing) refused unless
-        /// <paramref name="overwrite"/>. The open drawing's own file is not a clash: it is what <c>save</c> is for.
-        /// </summary>
-        /// <param name="path">The path the agent gave.</param>
-        /// <param name="overwrite">Whether a file already there may be replaced.</param>
-        /// <param name="own">The file of the open drawing, or null where it has none.</param>
-        /// <returns>The full path, or null when it is the drawing's own file, which is saved with no path.</returns>
-        /// <exception cref="ArgumentException">Thrown for no path, a path that is not a full path, another extension, or a file that is there and not to be replaced.</exception>
-        public static string SaveTarget(string path, bool overwrite, string own)
-        {
-            if (string.IsNullOrWhiteSpace(path))
-            {
-                throw new ArgumentException("Give the path of the .dxf, .dwg or .dwt file to write.");
-            }
-
-            string given = path.Trim();
-            string current = Path.GetExtension(given);
-
-            if (current.Length == 0)
-            {
-                given += ".dxf";
-            }
-            else if (
-                !string.Equals(current, ".dxf", StringComparison.OrdinalIgnoreCase)
-                && !string.Equals(current, ".dwg", StringComparison.OrdinalIgnoreCase)
-                && !string.Equals(current, ".dwt", StringComparison.OrdinalIgnoreCase)
-            )
-            {
-                throw new ArgumentException(
-                    "A drawing is saved as .dxf, .dwg or .dwt, not " + current + ": " + given + "."
-                );
-            }
-
-            string full = FullPath(given);
-
-            if (own != null)
-            {
-                CadFileComparison match = CadPaths.CompareFiles(Path.GetFullPath(own), full);
-
-                if (match == CadFileComparison.Same)
-                {
-                    return null;
-                }
-
-                if (match == CadFileComparison.Unknown)
-                {
-                    throw new ArgumentException(
-                        "Cannot tell whether " + full + " is the open drawing's file: give another path."
-                    );
-                }
-            }
-
-            if (File.Exists(full) && !overwrite)
-            {
-                throw new ArgumentException(
-                    "The file " + full + " is there already: pass overwrite true to replace it, or give another path."
-                );
-            }
-
-            Directory.CreateDirectory(Path.GetDirectoryName(full));
             return full;
         }
 

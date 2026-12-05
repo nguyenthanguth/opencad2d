@@ -40,7 +40,7 @@ namespace OpenCAD2D.Mcp
                     {
                         case "word":
                         case "text":
-                            session.Feed(step.Text);
+                            session.FeedLiteralAnswer(step.Text);
                             fresh = false;
                             break;
                         case "enter":
@@ -58,6 +58,18 @@ namespace OpenCAD2D.Mcp
                             fresh = false;
                             break;
                         default:
+                            if (session.IsRunning)
+                            {
+                                string waiting = session.PromptText;
+                                session.Escape();
+                                throw new InvalidOperationException(
+                                    "The command was still asking \""
+                                        + waiting
+                                        + "\" and was cancelled. "
+                                        + Said(session, mark)
+                                );
+                            }
+
                             CadMake.Run(Document, step.What, step.Args);
                             fresh = true;
                             break;
@@ -118,7 +130,34 @@ namespace OpenCAD2D.Mcp
                 .Select(e => new EntityRef(e.Handle, e))
                 .ToList();
 
-        public IReadOnlyList<string> Make(string what, CadMakeArgs args) => CadMake.Run(Document, what, args);
+        public IReadOnlyList<string> Make(string what, CadMakeArgs args)
+        {
+            bool layoutChange = what == "rename_layout" || what == "delete_layout";
+            Dictionary<string, double[]> beforeViews = layoutChange ? McpViews.Capture(Document) : null;
+            CadUndoStep beforeStep = layoutChange ? Document.NextUndo : null;
+            IReadOnlyList<string> result = CadMake.Run(Document, what, args);
+
+            if (layoutChange)
+            {
+                if (what == "rename_layout")
+                {
+                    McpViews.Rename(Document, args.Text("name"), args.Text("new_name"));
+                }
+                else
+                {
+                    McpViews.Set(Document, args.Text("name"), null);
+                }
+
+                McpViews.Prune(Document);
+
+                if (!Document.IsInGroup && Document.NextUndo != null && !ReferenceEquals(Document.NextUndo, beforeStep))
+                {
+                    McpViews.RecordStep(Document.NextUndo, beforeViews, McpViews.Capture(Document));
+                }
+            }
+
+            return result;
+        }
 
         public bool MakesInApp(string what) => false;
 
@@ -131,25 +170,7 @@ namespace OpenCAD2D.Mcp
         {
             CadSpace space = SpaceNamed(layout);
             Found(erase);
-            var batch = new DxfDatabase("AC1027");
-            var group = new List<DxfEntity>();
-
-            foreach (DxfEntity entity in add)
-            {
-                DxfEntity copy = entity.Clone();
-                ProvideFor(batch, copy, records);
-
-                if (copy is DxfDimension dimension && dimension.DimBlock == null)
-                {
-                    var picture = new DxfBlockTableRecord { Name = "*D" };
-                    batch.BlockTable.Add(picture);
-                    dimension.DimBlock = picture;
-                }
-
-                batch.ModelSpace.AppendEntity(copy);
-                group.Add(copy);
-            }
-
+            List<DxfEntity> group = BuildBatch(add, records, out DxfDatabase batch);
             var handles = new List<string>();
             List<CadEditRecord> planned = erase
                 .Select(h => new CadEditRecord(CadEditRecordKind.Erased, h, "MCP"))
@@ -245,64 +266,6 @@ namespace OpenCAD2D.Mcp
             }
         }
 
-        /// <summary>As <c>Provide</c>, with the records the same step brings counted as the drawing's own.</summary>
-        private void ProvideFor(DxfDatabase batch, DxfEntity entity, DxfDatabase records)
-        {
-            if (records == null)
-            {
-                Provide(batch, entity);
-                return;
-            }
-
-            DxfDatabase database = Document.Database;
-            string linetype = entity.Linetype;
-
-            if (
-                !string.IsNullOrEmpty(linetype)
-                && !string.Equals(linetype, "BYLAYER", StringComparison.OrdinalIgnoreCase)
-                && !string.Equals(linetype, "BYBLOCK", StringComparison.OrdinalIgnoreCase)
-                && !string.Equals(linetype, "CONTINUOUS", StringComparison.OrdinalIgnoreCase)
-                && !batch.LinetypeTable.Has(linetype)
-            )
-            {
-                if (!database.LinetypeTable.Has(linetype) && !records.LinetypeTable.Has(linetype))
-                {
-                    throw new ArgumentException("The drawing has no linetype " + linetype + ".");
-                }
-
-                batch.LinetypeTable.Add(new DxfLinetypeTableRecord { Name = linetype });
-            }
-
-            string style =
-                entity is DxfDBText text ? text.TextStyleName
-                : entity is DxfMText mtext ? mtext.TextStyleName
-                : null;
-
-            if (
-                !string.IsNullOrEmpty(style)
-                && !string.Equals(style, "Standard", StringComparison.OrdinalIgnoreCase)
-                && !batch.TextStyleTable.Has(style)
-            )
-            {
-                if (!database.TextStyleTable.Has(style) && !records.TextStyleTable.Has(style))
-                {
-                    throw new ArgumentException("The drawing has no text style " + style + ".");
-                }
-
-                batch.TextStyleTable.Add(new DxfTextStyleTableRecord { Name = style });
-            }
-
-            if (entity is DxfBlockReference insert && !batch.BlockTable.Has(insert.Name))
-            {
-                if (!database.BlockTable.Has(insert.Name) && !records.BlockTable.Has(insert.Name))
-                {
-                    throw new ArgumentException("The drawing has no block " + insert.Name + ".");
-                }
-
-                batch.BlockTable.Add(new DxfBlockTableRecord { Name = insert.Name });
-            }
-        }
-
         public void ModifyLayer(LayerRow look)
         {
             LayerRow was = Layers()
@@ -314,9 +277,7 @@ namespace OpenCAD2D.Mcp
             }
 
             string name = was.Name;
-            Document.BeginGroup("MCP");
-
-            try
+            Group(() =>
             {
                 if (was.Color != look.Color)
                 {
@@ -352,14 +313,7 @@ namespace OpenCAD2D.Mcp
                 {
                     Check(CadLayerEditor.SetPlottable(Document, name, look.IsPlottable));
                 }
-            }
-            catch
-            {
-                Document.CancelGroup();
-                throw;
-            }
-
-            Document.EndGroup();
+            });
         }
 
         public void SetVariable(string name, object value) => Session.Editor.SetVariable(name, value);
@@ -379,7 +333,18 @@ namespace OpenCAD2D.Mcp
             IReadOnlyList<string> frozenLayers
         ) => CadLayouts.AddViewport(Document, layout, frame.ToArray(), scale, center?.ToArray(), frozenLayers);
 
-        public bool Redo() => Document.Redo();
+        public bool Redo()
+        {
+            CadUndoStep step = Document.NextRedo;
+            bool redone = Document.Redo();
+
+            if (redone)
+            {
+                McpViews.ApplyStep(Document, step, undo: false);
+            }
+
+            return redone;
+        }
 
         public bool TryOffset(
             string handle,

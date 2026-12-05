@@ -262,7 +262,11 @@ namespace OpenCAD2D
                     || (colors != null && !(EffectiveColor(entity, palette) is int index && colors.Contains(index)))
                     || (handles != null && !handles.Contains(item.Handle))
                     || (inside != null && !inside.Contains(item.Handle))
-                    || (request.Selectable && entity is DxfViewport viewport && viewport.Number == 1)
+                    || (
+                        request.Selectable
+                        && entity is DxfViewport viewport
+                        && (viewport.Number == 1 || (viewport.Number <= 0 && viewport.Id == 1))
+                    )
                     || (like != null && !match.All(k => Same(k, like, entity, palette)))
                 )
                 {
@@ -446,7 +450,7 @@ namespace OpenCAD2D
             names == null || names.Count == 0
                 ? null
                 : new HashSet<string>(
-                    names.Select(n => upper ? n.Trim().ToUpperInvariant() : n.Trim()),
+                    names.Where(n => n != null).Select(n => upper ? n.Trim().ToUpperInvariant() : n.Trim()),
                     StringComparer.OrdinalIgnoreCase
                 );
 
@@ -606,6 +610,7 @@ namespace OpenCAD2D
             types == null || types.Count == 0
                 ? null
                 : types
+                    .Where(t => t != null)
                     .Select(t =>
                         t.Trim().EndsWith("Dimension", StringComparison.OrdinalIgnoreCase)
                         || t.Trim().EndsWith("Dimension2", StringComparison.OrdinalIgnoreCase)
@@ -663,7 +668,8 @@ namespace OpenCAD2D
                         Style = mtext.TextStyleName,
                     };
                     break;
-                case DxfMLeader mleader when mleader.ContentType == DxfContentType.MTextContent:
+                case DxfMLeader mleader
+                    when mleader.ContentType == DxfContentType.MTextContent && mleader.MText != null:
                     yield return new CadTextPart
                     {
                         Kind = entity.DxfName,

@@ -108,7 +108,7 @@ namespace OpenCAD2D
 
                     return true;
                 case CadToolKind.Hatch:
-                    if (!Start("HATCH", tool))
+                    if (!Start(at.HasValue ? "-HATCH" : "HATCH", tool))
                     {
                         return false;
                     }

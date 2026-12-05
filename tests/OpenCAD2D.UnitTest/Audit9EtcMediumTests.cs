@@ -514,7 +514,8 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("Angle = 90°", session.History);
         }
 
-        // #104 (B1): LIMMIN, LIMMAX and LIMCHECK in a layout agree with LIMITS (sheet limits + $LIMCHECK) and refuse writes in a layout
+        // #104 (B1/B2): LIMMIN, LIMMAX and LIMCHECK in a layout agree with LIMITS ($PLIMMIN/$PLIMMAX + $LIMCHECK)
+        // and refuse writes across SETVAR, typed variable name, System Variables window (SetFromText), and LISP setvar.
         [Fact]
         public void LimitsVariables_InLayout_AgreeWithLimitsAndRefuseWrite()
         {
@@ -522,28 +523,27 @@ namespace OpenCAD2D.UnitTest
             db.Limmin = new GeoPoint2(1, 2);
             db.Limmax = new GeoPoint2(500, 400);
             db.Limcheck = false;
-            db.Plimmin = new GeoPoint2(3, 4);
-            db.Plimmax = new GeoPoint2(210, 297);
             db.Plimcheck = false;
             CadDocument doc = CadDocument.From(db, "paper-limits.dxf");
             CadSpace layout1 = doc.Spaces[1];
-            DxfExtents2d sheet1 = layout1.Layout.Limits;
             doc.ShowSpace(layout1);
 
             CadCommandSession session = Session(doc);
             session.Tolerance = Tol;
 
+            Assert.True(CadLimits.Of(doc, out GeoPoint2 expectedMinPt, out GeoPoint2 expectedMaxPt));
+            Assert.Equal(new GeoPoint2(-0.25, -0.25), expectedMinPt);
             string expectedMin =
-                sheet1.MinPoint.X.ToString("F4", CultureInfo.InvariantCulture)
+                expectedMinPt.X.ToString("F4", CultureInfo.InvariantCulture)
                 + ","
-                + sheet1.MinPoint.Y.ToString("F4", CultureInfo.InvariantCulture);
+                + expectedMinPt.Y.ToString("F4", CultureInfo.InvariantCulture);
             string expectedMax =
-                sheet1.MaxPoint.X.ToString("F4", CultureInfo.InvariantCulture)
+                expectedMaxPt.X.ToString("F4", CultureInfo.InvariantCulture)
                 + ","
-                + sheet1.MaxPoint.Y.ToString("F4", CultureInfo.InvariantCulture);
+                + expectedMaxPt.Y.ToString("F4", CultureInfo.InvariantCulture);
 
-            // LIMMIN/LIMMAX match the layout's sheet limits and what LIMITS prompts.
-            Assert.Equal(expectedMin, Var(session, "LIMMIN"));
+            // LIMMIN/LIMMAX match CadLimits.Of (-0.2500,-0.2500 on Letter Layout1) and what LIMITS prompts.
+            Assert.Equal("-0.2500,-0.2500", Var(session, "LIMMIN"));
             Assert.Equal(expectedMax, Var(session, "LIMMAX"));
             Run(session, "LIMITS");
             Assert.Contains("<" + expectedMin + ">:", session.PromptText);
@@ -553,12 +553,31 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("1", Var(session, "LIMCHECK"));
             Assert.True(doc.Database.Limcheck);
 
-            // Writing LIMMAX in a layout is refused as read-only and does not touch Model space limits.
+            // Writing LIMMAX / LIMMIN in a layout is refused across SETVAR, typed name, SetFromText, and LISP setvar,
+            // and leaves both layout and Model space limits untouched.
             Run(session, "SETVAR", "LIMMAX");
             Assert.Contains("LIMMAX = " + expectedMax + " (read only)", session.History);
             Assert.Contains("Cannot set LIMMAX when paper margins or background are displayed.", session.History);
-            Assert.Equal(new GeoPoint2(500, 400), doc.Database.Limmax);
+
+            Run(session, "LIMMIN");
+            Assert.Contains("LIMMIN = " + expectedMin + " (read only)", session.History);
+            Assert.Contains("Cannot set LIMMIN when paper margins or background are displayed.", session.History);
+
+            Assert.Equal(
+                "Cannot set LIMMAX when paper margins or background are displayed.",
+                session.Registry.FindVariable("LIMMAX").SetFromText(session, "100,80")
+            );
+            Assert.Equal(
+                "Cannot set LIMMIN when paper margins or background are displayed.",
+                session.Registry.FindVariable("LIMMIN").SetFromText(session, "1,2")
+            );
+
             Assert.False(session.Registry.FindVariable("LIMMAX").SetFromLisp(session, new[] { 100.0, 80.0 }));
+            Assert.False(session.Registry.FindVariable("LIMMIN").SetFromLisp(session, new[] { 1.0, 2.0 }));
+
+            Assert.Equal(expectedMin, Var(session, "LIMMIN"));
+            Assert.Equal(expectedMax, Var(session, "LIMMAX"));
+            Assert.Equal(new GeoPoint2(1, 2), doc.Database.Limmin);
             Assert.Equal(new GeoPoint2(500, 400), doc.Database.Limmax);
         }
 
