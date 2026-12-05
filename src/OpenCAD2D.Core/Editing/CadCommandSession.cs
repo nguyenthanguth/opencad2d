@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -208,14 +209,16 @@ namespace OpenCAD2D
         /// </summary>
         internal Func<CadSpace, CadView> ViewOfSpace { get; set; }
 
-        private CadView _consoleView;
+        private readonly ConditionalWeakTable<CadSpace, CadView> _consoleViews =
+            new ConditionalWeakTable<CadSpace, CadView>();
 
         /// <summary>
-        /// The view ZOOM, PAN, -VIEW and headless <c>(osnap)</c> work on: <see cref="View"/> where the window gave one, else a
-        /// view of this session's own, 942 by 534 pixels starting from the drawing's saved <c>*Active</c> VPORT centre and
-        /// height (falling back to 10 units of height about the origin when the drawing has none), as AutoCAD 2021's console
-        /// starts a drawing. <see cref="View"/> stays null, and what a drawing with no view does by that (a size in pixels it
-        /// has none of) is as it was.
+        /// The view ZOOM, PAN, -VIEW and headless <c>(osnap)</c> work on: <see cref="View"/> where the window gave one, else
+        /// one 942 by 534 pixel view per space of this session's own initialized through <see cref="CadZoom.FitInitialView"/>
+        /// (model space from the saved <c>*Active</c> VPORT or 10 units high about the origin; each layout from its saved
+        /// paper-space viewport 1 or its <see cref="CadSpace.PaperBounds"/>; Block Editor spaces from their extents) with any
+        /// cross-space <see cref="CadSpace.PendingView"/> applied via <see cref="CadZoom.ApplyPendingView"/>. <see cref="View"/>
+        /// stays null, and what a drawing with no view does by that (a size in pixels it has none of) is as it was.
         /// </summary>
         internal CadView CommandView
         {
@@ -226,31 +229,17 @@ namespace OpenCAD2D
                     return View;
                 }
 
-                if (_consoleView == null)
-                {
-                    _consoleView = new CadView(942.0, 534.0);
-                    CadTiledViewport saved = Document?.TiledViewports.Current;
+                CadSpace space = Document.CurrentSpace ?? Document.ModelSpace;
 
-                    if (
-                        saved != null
-                        && saved.Height > 0.0
-                        && !double.IsInfinity(saved.Height)
-                        && !double.IsNaN(saved.Height)
-                        && !double.IsInfinity(saved.Center.X)
-                        && !double.IsNaN(saved.Center.X)
-                        && !double.IsInfinity(saved.Center.Y)
-                        && !double.IsNaN(saved.Center.Y)
-                    )
-                    {
-                        _consoleView.ZoomToHeight(saved.Center.X, saved.Center.Y, saved.Height);
-                    }
-                    else
-                    {
-                        _consoleView.ZoomToHeight(0.0, 0.0, 10.0);
-                    }
+                if (!_consoleViews.TryGetValue(space, out CadView view))
+                {
+                    view = new CadView(CadZoom.ConsoleWidth, CadZoom.ConsoleHeight);
+                    CadZoom.FitInitialView(Document, space, view, headless: true);
+                    _consoleViews.Add(space, view);
                 }
 
-                return _consoleView;
+                CadZoom.ApplyPendingView(space, view);
+                return view;
             }
         }
 

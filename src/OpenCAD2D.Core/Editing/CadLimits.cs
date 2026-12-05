@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -69,6 +70,38 @@ namespace OpenCAD2D
             min = limits.MinPoint;
             max = limits.MaxPoint;
             return true;
+        }
+
+        /// <summary>
+        /// Gets the finite, non-empty limits box of <paramref name="space"/> (<c>$LIMMIN</c>..<c>$LIMMAX</c> for model
+        /// space, <see cref="DxfLayout.Limits"/> for a layout), or <see cref="DisplayBox.Empty"/> where none is valid.
+        /// </summary>
+        internal static DisplayBox BoxOf(CadDocument document, CadSpace space)
+        {
+            GeoPoint2 min;
+            GeoPoint2 max;
+
+            if (space == null || space.IsModel || space.Layout == null)
+            {
+                min = document.Database.Limmin;
+                max = document.Database.Limmax;
+            }
+            else
+            {
+                DxfExtents2d limits = space.Layout.Limits;
+                min = limits.MinPoint;
+                max = limits.MaxPoint;
+            }
+
+            return
+                Guard.IsFinite(min.X)
+                && Guard.IsFinite(min.Y)
+                && Guard.IsFinite(max.X)
+                && Guard.IsFinite(max.Y)
+                && max.X > min.X
+                && max.Y > min.Y
+                ? new DisplayBox(min.X, min.Y, max.X, max.Y)
+                : DisplayBox.Empty;
         }
 
         /// <summary>Whether a point is outside the limits and LIMCHECK is on for a command that checks its points.</summary>

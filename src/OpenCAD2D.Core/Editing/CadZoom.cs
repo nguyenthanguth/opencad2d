@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -13,6 +14,111 @@ namespace OpenCAD2D
     /// </summary>
     internal static class CadZoom
     {
+        /// <summary>Default pixel width of a headless console view, matching AutoCAD 2021's console SCREENSIZE.</summary>
+        internal const double ConsoleWidth = 942.0;
+
+        /// <summary>Default pixel height of a headless console view, matching AutoCAD 2021's console SCREENSIZE.</summary>
+        internal const double ConsoleHeight = 534.0;
+
+        /// <summary>Whether a saved tiled viewport carries a finite centre and positive height that a view can start from.</summary>
+        internal static bool HasValidTile(CadTiledViewport tile) =>
+            tile != null
+            && tile.Height > 0.0
+            && Guard.IsFinite(tile.Height)
+            && Guard.IsFinite(tile.Center.X)
+            && Guard.IsFinite(tile.Center.Y);
+
+        /// <summary>
+        /// Fits a newly created view of <paramref name="space"/> in one place for both the window and headless sessions:
+        /// model space outside the Block Editor starts from the drawing's saved <c>*Active</c> tile when valid (in the
+        /// window only when tiled, else extents; headless falling back to 10 units high about the origin); a paper-space
+        /// layout restores viewport 1 when valid or fits <see cref="CadSpace.PaperBounds"/> headless (order-independent of
+        /// entities drawn later) and fits <see cref="Extents"/> in the window; a Block Editor space fits its extents
+        /// (falling back to 10 units high about the origin headless when empty) rather than reading model space's
+        /// <c>*Active</c> tile. Returns the saved model tile applied, or null.
+        /// </summary>
+        internal static CadTiledViewport FitInitialView(
+            CadDocument document,
+            CadSpace space,
+            CadView view,
+            bool headless
+        )
+        {
+            if (space == document.ModelSpace && !space.IsBlockEditor)
+            {
+                CadTiledViewports tiles = document.TiledViewports;
+                CadTiledViewport current = tiles?.Current;
+
+                if (HasValidTile(current) && (headless || tiles.IsTiled))
+                {
+                    view.ZoomToHeight(current.Center.X, current.Center.Y, current.Height);
+                    return current;
+                }
+
+                if (headless)
+                {
+                    view.ZoomToHeight(0.0, 0.0, 10.0);
+                }
+                else
+                {
+                    view.ZoomTo(Extents(document, space));
+                }
+
+                return null;
+            }
+
+            if (!space.IsModel && headless)
+            {
+                if (CadCommands.TrySavedLayoutView(space, out GeoPoint2 center, out double height, out _))
+                {
+                    view.ZoomToHeight(center.X, center.Y, height);
+                    return null;
+                }
+
+                DisplayBox paper = space.PaperBounds;
+
+                if (!paper.IsEmpty)
+                {
+                    view.ZoomTo(paper);
+                }
+                else
+                {
+                    view.ZoomToHeight(0.0, 0.0, 10.0);
+                }
+
+                return null;
+            }
+
+            DisplayBox extents = Extents(document, space);
+
+            if (headless && extents.IsEmpty)
+            {
+                view.ZoomToHeight(0.0, 0.0, 10.0);
+            }
+            else
+            {
+                view.ZoomTo(extents);
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// Applies a named view waiting in <see cref="CadSpace.PendingView"/> (from a cross-space <c>-VIEW Restore</c>) to
+        /// <paramref name="view"/> once and clears it; returns true when applied.
+        /// </summary>
+        internal static bool ApplyPendingView(CadSpace space, CadView view)
+        {
+            if (space?.PendingView == null)
+            {
+                return false;
+            }
+
+            view.ZoomTo(space.PendingView.Value, 0.0);
+            space.PendingView = null;
+            return true;
+        }
+
         /// <summary>What a space draws and, in a layout, its sheet, as a double click of the middle button shows them: what ZOOM Extents fits.</summary>
         internal static DisplayBox Extents(CadDocument document, CadSpace shown) =>
             CadBlockAuthoring.WithGlyphs(document, shown, document.GetDisplay(shown).Bounds.Union(shown.PaperBounds));

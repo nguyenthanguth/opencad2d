@@ -1191,8 +1191,15 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            // The viewport shows all of model space, as AutoCAD's MVIEW zooms a new viewport to the extents.
+            // The viewport shows all of model space, as AutoCAD's MVIEW zooms a new viewport to the extents (or to
+            // LIMMIN..LIMMAX when model space is empty).
             DisplayBox model = c.Document.GetDisplay(c.Document.ModelSpace).Bounds;
+
+            if (model.IsEmpty)
+            {
+                model = CadLimits.BoxOf(c.Document, c.Document.ModelSpace);
+            }
+
             double viewHeight = 1.0;
             var viewCenter = new GeoPoint2(0.0, 0.0);
 
