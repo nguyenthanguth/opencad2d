@@ -16,7 +16,7 @@ namespace OpenCAD2D.Mcp
         private static readonly DxfEntity[] NoEntities = Array.Empty<DxfEntity>();
 
         /// <summary>Makes the name of a record: one line, no character AutoCAD refuses in a name.</summary>
-        private static string RecordName(string name, string what)
+        internal static string RecordName(string name, string what)
         {
             string trimmed = name?.Trim();
 
@@ -120,6 +120,11 @@ namespace OpenCAD2D.Mcp
             {
                 string label = RecordName(name, "dimension style");
 
+                if (label.IndexOf('$') >= 0)
+                {
+                    throw new ArgumentException("A dimension style needs a name, with no $ in it.");
+                }
+
                 if (
                     !(scale > 0.0)
                     || !(text_height > 0.0)
@@ -155,7 +160,7 @@ namespace OpenCAD2D.Mcp
 
                 var records = new DxfDatabase("AC1027");
 
-                if (textStyle != null)
+                if (textStyle != null && !records.TextStyleTable.Has(textStyle))
                 {
                     records.TextStyleTable.Add(new DxfTextStyleTableRecord { Name = textStyle });
                 }
@@ -188,6 +193,7 @@ namespace OpenCAD2D.Mcp
                         );
                     }
 
+                    CheckDimensionVariable(variable.Key, variable.Value);
                     values[variable.Key] = Boxed(typeof(DxfDimStyleTableRecord), variable.Key, variable.Value);
                 }
 
@@ -196,15 +202,65 @@ namespace OpenCAD2D.Mcp
                 return new RecordResult { Name = label };
             });
 
+        /// <summary>Checks AutoCAD's domain bounds on the dimension size variables when overridden through <c>variables</c>.</summary>
+        private static void CheckDimensionVariable(string name, double value)
+        {
+            if (double.IsNaN(value) || double.IsInfinity(value))
+            {
+                throw new ArgumentException("The dimension variable " + name + " is a finite number.");
+            }
+
+            if (string.Equals(name, "Dimtxt", StringComparison.Ordinal) && !(value > 0.0))
+            {
+                throw new ArgumentException("The dimension variable Dimtxt is above 0.");
+            }
+
+            if (
+                (
+                    string.Equals(name, "Dimscale", StringComparison.Ordinal)
+                    || string.Equals(name, "Dimasz", StringComparison.Ordinal)
+                )
+                && value < 0.0
+            )
+            {
+                throw new ArgumentException("The dimension variable " + name + " is 0 or more.");
+            }
+        }
+
         /// <summary>A number as the object the property of a style takes: a double, an integer, a switch or an enum value.</summary>
         private static object Boxed(Type type, string name, double value)
         {
+            if (double.IsNaN(value) || double.IsInfinity(value))
+            {
+                throw new ArgumentException("The dimension variable " + name + " is a finite number.");
+            }
+
             Type kind = type.GetProperty(name, BindingFlags.Public | BindingFlags.Instance)?.PropertyType
                 ?? throw new ArgumentException(name + " is no dimension variable.");
 
             if (kind.IsEnum)
             {
-                return Enum.ToObject(kind, (int)Math.Round(value));
+                double rounded = Math.Round(value);
+
+                if (rounded < int.MinValue || rounded > int.MaxValue)
+                {
+                    throw new ArgumentException("The value for dimension variable " + name + " is out of range.");
+                }
+
+                int raw = (int)rounded;
+
+                if (!Enum.IsDefined(kind, raw))
+                {
+                    throw new ArgumentException(
+                        "The value "
+                            + raw.ToString(CultureInfo.InvariantCulture)
+                            + " is not valid for dimension variable "
+                            + name
+                            + "."
+                    );
+                }
+
+                return Enum.ToObject(kind, raw);
             }
 
             if (kind == typeof(bool))
@@ -212,14 +268,47 @@ namespace OpenCAD2D.Mcp
                 return value != 0.0;
             }
 
-            if (kind == typeof(double) || kind == typeof(float))
+            if (kind == typeof(double))
             {
                 return value;
             }
 
+            if (kind == typeof(float))
+            {
+                if (Math.Abs(value) > float.MaxValue)
+                {
+                    throw new ArgumentException("The value for dimension variable " + name + " is out of range.");
+                }
+
+                return (float)value;
+            }
+
             if (kind == typeof(int) || kind == typeof(short) || kind == typeof(byte))
             {
-                return Convert.ChangeType(Math.Round(value), kind, CultureInfo.InvariantCulture);
+                double rounded = Math.Round(value);
+                double min =
+                    kind == typeof(int) ? int.MinValue
+                    : kind == typeof(short) ? short.MinValue
+                    : byte.MinValue;
+                double max =
+                    kind == typeof(int) ? int.MaxValue
+                    : kind == typeof(short) ? short.MaxValue
+                    : byte.MaxValue;
+
+                if (rounded < min || rounded > max)
+                {
+                    throw new ArgumentException(
+                        "The value for dimension variable "
+                            + name
+                            + " is between "
+                            + min.ToString("0", CultureInfo.InvariantCulture)
+                            + " and "
+                            + max.ToString("0", CultureInfo.InvariantCulture)
+                            + "."
+                    );
+                }
+
+                return Convert.ChangeType(rounded, kind, CultureInfo.InvariantCulture);
             }
 
             throw new ArgumentException(

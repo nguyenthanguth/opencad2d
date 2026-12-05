@@ -447,12 +447,23 @@ namespace OpenCAD2D.Mcp
                     throw new ArgumentException("A bulge is a finite number.");
                 }
 
-                // Two corners enclose something only where the two arcs differ: a bulge and its opposite go there and back.
-                if (corners.Count == 2 && Math.Abs(bulges[0] + bulges[1]) <= Tol.EqualVector)
+                // Two corners enclose something only where they are distinct and the two arcs differ.
+                if (corners.Count == 2)
                 {
-                    throw new ArgumentException(
-                        "The two corners and their bulges enclose no area: the second side goes back along the first."
-                    );
+                    double dx = corners[1].X - corners[0].X;
+                    double dy = corners[1].Y - corners[0].Y;
+
+                    if (Math.Sqrt(dx * dx + dy * dy) <= Tol.EqualPoint)
+                    {
+                        throw new ArgumentException("The two corners of a hatch boundary are the same point.");
+                    }
+
+                    if (Math.Abs(bulges[0] + bulges[1]) <= Tol.EqualVector)
+                    {
+                        throw new ArgumentException(
+                            "The two corners and their bulges enclose no area: the second side goes back along the first."
+                        );
+                    }
                 }
 
                 loops.Add(
@@ -587,8 +598,22 @@ namespace OpenCAD2D.Mcp
                 return new AddedResult { Handle = handles.FirstOrDefault(), Kind = entity.DxfName };
             });
 
-        private static string DimStyle(IDrawingBackend drawing, string style) =>
-            string.IsNullOrWhiteSpace(style) ? drawing.CurrentDimensionStyle : style.Trim();
+        private static string DimStyle(IDrawingBackend drawing, string style)
+        {
+            if (string.IsNullOrWhiteSpace(style))
+            {
+                return drawing.CurrentDimensionStyle;
+            }
+
+            string wanted = style.Trim();
+            DxfDimStyleTableRecord found = drawing
+                .DimensionStyles()
+                .FirstOrDefault(s => string.Equals(s.Name, wanted, StringComparison.OrdinalIgnoreCase));
+            return found?.Name
+                ?? throw new ArgumentException(
+                    "The drawing has no dimension style " + wanted + ": list_dimension_styles shows the ones it has."
+                );
+        }
 
         private static string Words(string text) =>
             string.IsNullOrEmpty(text) ? throw new ArgumentException("A text needs words.") : text;

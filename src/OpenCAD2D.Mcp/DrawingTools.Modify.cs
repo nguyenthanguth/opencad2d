@@ -7,6 +7,7 @@ using System.Text.RegularExpressions;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using ModelContextProtocol.Server;
+using OpenCAD2D.Remote;
 
 namespace OpenCAD2D.Mcp
 {
@@ -129,7 +130,10 @@ namespace OpenCAD2D.Mcp
 
             for (int i = 0; i < rows.Handles.Length; i++)
             {
-                boxes[rows.Handles[i]] = string.Join(",", Corners(rows.Boxes, i));
+                boxes[rows.Handles[i]] = string.Join(
+                    ",",
+                    Corners(rows.Boxes, i).Select(v => v.ToString("R", CultureInfo.InvariantCulture))
+                );
             }
 
             IEnumerable<EntityRef> items = Editing(drawing).Objects(handles);
@@ -665,7 +669,7 @@ namespace OpenCAD2D.Mcp
                     }
 
                     Corner(drawing, script, list[0], first_point);
-                    Corner(drawing, script, list[1], second_point);
+                    Corner(drawing, script, list.Count > 1 ? list[1] : list[0], second_point);
                     return script;
                 },
                 "FILLETRAD"
@@ -728,7 +732,7 @@ namespace OpenCAD2D.Mcp
 
                     CommandScript script = new CommandScript().Word("CHAMFER").Word("D").Number(distance1).Number(d2);
                     Corner(drawing, script, list[0], first_point);
-                    Corner(drawing, script, list[1], second_point);
+                    Corner(drawing, script, list.Count > 1 ? list[1] : list[0], second_point);
                     return script;
                 },
                 "CHAMFERA",
@@ -782,8 +786,9 @@ namespace OpenCAD2D.Mcp
             [Description("The delta or total length in millimetres, or the percentage (100 leaves the length).")]
                 double value,
             [Description("A point [x, y] on the object near the end to change.")] double[] end_point
-        ) => Modify("lengthen", new[] { handle }, true, (drawing, list) =>
+        ) => _session.Run("lengthen", true, drawing =>
             {
+                List<string> list = Handles(new[] { handle });
                 string word;
 
                 switch ((mode ?? string.Empty).Trim().ToLowerInvariant())
@@ -803,7 +808,57 @@ namespace OpenCAD2D.Mcp
 
                 Finite("The value", value);
                 GeoPoint3 p = Point("end_point", end_point);
-                return new CommandScript().Word("LENGTHEN").Word(word).Number(value).Point(p.X, p.Y).Enter();
+                IDrawingEditing editing = Editing(drawing);
+                RemoteBackend remote = drawing as RemoteBackend;
+
+                if (remote != null)
+                {
+                    remote.RefuseWhileRunning();
+                }
+
+                CadRemoteSnapshot snap = remote != null && !remote.InPlan ? remote.Document.TakeSnapshot() : null;
+                ModifiedResult made = null;
+
+                try
+                {
+                    editing.Group(() =>
+                    {
+                        made = Script(drawing, list, true, () =>
+                            new CommandScript().Word("LENGTHEN").Word(word).Number(value).Point(p.X, p.Y).Enter()
+                        );
+                    });
+                    return made;
+                }
+                catch
+                {
+                    if (snap != null)
+                    {
+                        try
+                        {
+                            remote.Document.Reset(snap);
+                        }
+                        catch (CadRemoteException)
+                        {
+                            // Never hide the original failure with a secondary reset error.
+                        }
+                    }
+
+                    throw;
+                }
+                finally
+                {
+                    if (snap != null)
+                    {
+                        try
+                        {
+                            remote.Document.Release(snap);
+                        }
+                        catch (CadRemoteException)
+                        {
+                            // Best-effort release if the app disconnected.
+                        }
+                    }
+                }
             });
 
         [McpServerTool(
@@ -862,13 +917,5 @@ namespace OpenCAD2D.Mcp
                     Message = redone ? "The step was done again." : "There was nothing to do again.",
                 };
             });
-
-        private static void Finite(string what, params double[] numbers)
-        {
-            if (numbers.Any(n => double.IsNaN(n) || double.IsInfinity(n)))
-            {
-                throw new ArgumentException(what + " are finite numbers.");
-            }
-        }
     }
 }

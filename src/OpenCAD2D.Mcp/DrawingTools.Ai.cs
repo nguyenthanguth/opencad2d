@@ -364,6 +364,11 @@ namespace OpenCAD2D.Mcp
 
                 if (given.Length == 5)
                 {
+                    if (!(given[2] > 0.0 && given[3] > 0.0))
+                    {
+                        throw new ArgumentException("A frame has a width and a height above nought.");
+                    }
+
                     given = Upright(given);
                 }
 
@@ -762,28 +767,10 @@ namespace OpenCAD2D.Mcp
             );
         }
 
-        private static void NotNegative(string what, double value)
-        {
-            if (double.IsNaN(value) || double.IsInfinity(value) || value < 0.0)
-            {
-                throw new ArgumentException(what + " is a finite number of nought or more, not " + value + ".");
-            }
-        }
+        private static void NotNegative(string what, double value) => EntityFactory.NotNegative(what, value);
 
-        private static void Positive(string what, double value)
-        {
-            if (double.IsNaN(value) || double.IsInfinity(value) || value <= 0.0)
-            {
-                throw new ArgumentException(what + " is a finite number above nought, not " + value + ".");
-            }
-        }
+        private static void Positive(string what, double value) => EntityFactory.Positive(what, value);
 
-        private static void Finite(string what, double value)
-        {
-            if (double.IsNaN(value) || double.IsInfinity(value))
-            {
-                throw new ArgumentException(what + " is a finite number, not " + value + ".");
-            }
-        }
+        private static void Finite(string what, params double[] values) => EntityFactory.Finite(what, values);
     }
 }
