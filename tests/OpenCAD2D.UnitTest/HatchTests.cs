@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -446,6 +447,104 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Empty(list.Items);
             Assert.Empty(index.Crossing(new DisplayBox(-1, -1, 31, 21)));
+            Assert.Equal(30.0, list.Bounds.MaxX, 9);
+            Assert.Equal(20.0, list.Bounds.MaxY, 9);
+        }
+
+        [Theory]
+        [InlineData(0.0, 0.0, 10.0, 0.0, 0.0, false)]
+        [InlineData(0.0, 0.0, 10.0, 5.0, 0.0, false)]
+        [InlineData(45.0, 0.0, 0.0, 5.0, 5.0, false)]
+        [InlineData(90.0, 15.0, 0.0, 0.0, 5.0, false)]
+        [InlineData(0.0, 0.0, 10.0, 5.0, 0.0, true)]
+        [InlineData(0.0, 0.0, 10.0, 0.0, 0.0, true)]
+        public void AZeroPerpendicularSpacingPatternDrawsNothingWithOrWithoutAlongOffset(
+            double angleDegrees,
+            double baseX,
+            double baseY,
+            double offsetX,
+            double offsetY,
+            bool dashed
+        )
+        {
+            // AutoCAD 2021 (accoreconsole): group 78 pattern lines with 45/46 = (0,0) or with non-zero offset purely
+            // along the line (0 deg with 45=5, 46=0; 45 deg with 45=5, 46=5; dashed or solid) draw nothing (ssget C/W
+            // = 0, EXPLODE = 0 lines), and -HATCH refuses .pat files with delta-y = 0 at 0 deg or 90 deg.
+            // The 90 deg row (45=0, 46=5) is a deliberate deviation: read from DXF, AutoCAD 2021 fills it solid at
+            // FILLMODE 1 (nothing at 0), only because its cos(90 deg) leaves a spacing of about 6e-17; ours counts a
+            // spacing within 1e-12 of the offset length as zero and draws nothing, as AutoCAD does for the same .pat.
+            var database = new DxfDatabase("AC1027");
+            var hatch = new DxfHatch();
+            hatch.SetHatchPattern(DxfHatchPatternType.PreDefined, "ZTEST");
+            hatch.AppendLoop(DxfHatchLoopTypes.External, Square, null);
+            hatch.SetPatternDefinitions(
+                new[]
+                {
+                    new DxfPatternDefinition(
+                        angleDegrees * Math.PI / 180.0,
+                        baseX,
+                        baseY,
+                        offsetX,
+                        offsetY,
+                        dashed ? new[] { 4.0, -2.0 } : Array.Empty<double>()
+                    ),
+                }
+            );
+            database.ModelSpace.AppendEntity(hatch);
+
+            // Round-trip through DXF as well so group 78/45/46 parsing is exercised end-to-end.
+            DxfDatabase reopened;
+
+            using (var memory = new MemoryStream())
+            {
+                database.Save(memory);
+                memory.Position = 0;
+                reopened = DxfDatabase.Open(memory);
+            }
+
+            CadDocument document = CadDocument.From(reopened);
+
+            DisplayList2 list = document.GetDisplay(document.ModelSpace);
+            PickIndex index = document.GetPickIndex(document.ModelSpace);
+
+            Assert.Empty(list.Items);
+            Assert.Empty(index.Crossing(new DisplayBox(5, 5, 25, 15)));
+            Assert.Empty(index.Window(new DisplayBox(-1, -1, 31, 21)));
+            Assert.Equal(0.0, list.Bounds.MinX, 9);
+            Assert.Equal(0.0, list.Bounds.MinY, 9);
+            Assert.Equal(30.0, list.Bounds.MaxX, 9);
+            Assert.Equal(20.0, list.Bounds.MaxY, 9);
+        }
+
+        [Theory]
+        [InlineData(5.0, 0.0, false)]
+        [InlineData(0.0, 0.0, false)]
+        [InlineData(5.0, 0.0, true)]
+        [InlineData(0.0, 0.0, true)]
+        public void AMixedPatternWithAZeroSpacingLineDrawsNothingAsInAutoCAD(
+            double zeroOffsetX,
+            double zeroOffsetY,
+            bool validFirst
+        )
+        {
+            // AutoCAD 2021 (accoreconsole): a two-line hatch where one line has zero perpendicular spacing (either
+            // (5,0) or (0,0), before or after a valid (0,5) line) draws nothing (crossInt=0, win=0, EXPLODE=0 lines).
+            var zeroLine = new DxfPatternDefinition(0.0, 0.0, 10.0, zeroOffsetX, zeroOffsetY, Array.Empty<double>());
+            var validLine = new DxfPatternDefinition(0.0, 0.0, 0.0, 0.0, 5.0, Array.Empty<double>());
+
+            var database = new DxfDatabase("AC1027");
+            var hatch = new DxfHatch();
+            hatch.SetHatchPattern(DxfHatchPatternType.PreDefined, "ZMIX");
+            hatch.AppendLoop(DxfHatchLoopTypes.External, Square, null);
+            hatch.SetPatternDefinitions(validFirst ? new[] { validLine, zeroLine } : new[] { zeroLine, validLine });
+            database.ModelSpace.AppendEntity(hatch);
+            CadDocument document = CadDocument.From(database);
+
+            DisplayList2 list = document.GetDisplay(document.ModelSpace);
+            PickIndex index = document.GetPickIndex(document.ModelSpace);
+
+            Assert.Empty(list.Items);
+            Assert.Empty(index.Crossing(new DisplayBox(5, 5, 25, 15)));
             Assert.Equal(30.0, list.Bounds.MaxX, 9);
             Assert.Equal(20.0, list.Bounds.MaxY, 9);
         }
