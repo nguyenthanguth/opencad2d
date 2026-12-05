@@ -12,6 +12,7 @@ namespace OpenCAD2D.UnitTest
     /// The AutoLISP files a document has loaded, which Load/Unload Applications lists (the interpreter's <c>LoadedFiles</c>, the
     /// session's <c>LoadedLispFiles</c>), the commands each defined, Unload, and the folder APPLOAD keeps in the settings.
     /// </summary>
+    [Collection("LispSerial")]
     public sealed class LispLoadedFilesTests : IDisposable
     {
         private readonly string _folder = Path.Combine(

@@ -82,27 +82,35 @@ namespace OpenCAD2D.UnitTest
         public void Row08_BlackboardAndPropagate_RejectMutableObjects_AndDoNotPinClosedDocument()
         {
             LispApplication.Reset();
-            var one = new LispInterpreter();
-            one.Run("(vl-load-com)");
-            one.Run("(setq sa (vlax-make-safearray vlax-vbDouble '(0 . 1)))");
 
-            // AutoCAD 2021 (probe6-bb): (vl-bb-set 'sa sa) -> ; error: Visual LISP: Illegal inter-doc import/export object #<safearray...>
-            Assert.Equal(
-                "; error: Visual LISP: Illegal inter-doc import/export object #<safearray...>",
-                one.Run("(vl-bb-set 'sa sa)").Output
-            );
+            try
+            {
+                var one = new LispInterpreter();
+                one.Run("(vl-load-com)");
+                one.Run("(setq sa (vlax-make-safearray vlax-vbDouble '(0 . 1)))");
 
-            // Detaching a propagated defun must not retain the source CadDocument after it is closed.
-            WeakReference documentRef = PropagateFromTemporarySession();
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
-            GC.Collect();
+                // AutoCAD 2021 (probe6-bb): (vl-bb-set 'sa sa) -> ; error: Visual LISP: Illegal inter-doc import/export object #<safearray...>
+                Assert.Equal(
+                    "; error: Visual LISP: Illegal inter-doc import/export object #<safearray...>",
+                    one.Run("(vl-bb-set 'sa sa)").Output
+                );
 
-            Assert.False(documentRef.IsAlive);
+                // Detaching a propagated defun must not retain the source CadDocument after it is closed.
+                WeakReference documentRef = PropagateFromTemporarySession();
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                GC.Collect();
 
-            // Another interpreter still receives and runs the propagated function.
-            var two = new LispInterpreter();
-            Assert.Equal("43", two.Run("(gh_m69_fn 42)").Output);
+                Assert.False(documentRef.IsAlive);
+
+                // Another interpreter still receives and runs the propagated function.
+                var two = new LispInterpreter();
+                Assert.Equal("43", two.Run("(gh_m69_fn 42)").Output);
+            }
+            finally
+            {
+                LispApplication.Reset();
+            }
         }
 
         private static WeakReference PropagateFromTemporarySession()
@@ -490,6 +498,8 @@ namespace OpenCAD2D.UnitTest
             }
             finally
             {
+                LispApplication.Reset();
+
                 try
                 {
                     Directory.Delete(root, true);
