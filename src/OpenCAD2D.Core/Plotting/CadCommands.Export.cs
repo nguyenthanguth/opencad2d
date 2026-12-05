@@ -530,36 +530,26 @@ namespace OpenCAD2D
         /// Reads an integer export plot-area variable (EXPORTMODELSPACE or EXPORTPAPERSPACE) from the drawing's
         /// AcDbVariableDictionary via <see cref="DxfDatabase.Variable"/>; 0 where absent or out of range.
         /// </summary>
-        private static int ReadExportAreaVariable(DxfDatabase database, string name, int maxValue)
-        {
-            try
-            {
-                return
-                    int.TryParse(
-                        database.Variable(name),
-                        NumberStyles.Integer,
-                        CultureInfo.InvariantCulture,
-                        out int value
-                    )
-                    && value >= 0
-                    && value <= maxValue
-                    ? value
-                    : 0;
-            }
-            catch (InvalidOperationException)
-            {
-                return 0;
-            }
-        }
+        private static int ReadExportAreaVariable(DxfDatabase database, string name, int maxValue) =>
+            int.TryParse(database.Variable(name), NumberStyles.Integer, CultureInfo.InvariantCulture, out int value)
+            && value >= 0
+            && value <= maxValue
+                ? value
+                : 0;
 
         /// <summary>
         /// Writes an integer export plot-area variable into the drawing's AcDbVariableDictionary via
         /// <see cref="DxfDatabase.SetVariable"/> inside the command's undo step when its value changes, matching
-        /// AutoCAD 2021 (DBMOD bit 4 and U reverting under -EXPORT).
+        /// AutoCAD 2021 (DBMOD bit 4 and U reverting under -EXPORT). Skips quietly when the drawing cannot hold a
+        /// DICTIONARYVAR (no named object dictionary or no CLASSES section to list DICTIONARYVAR).
         /// </summary>
         private static void WriteExportAreaVariable(CadCommandContext c, string name, int oldValue, int newValue)
         {
-            if (newValue == oldValue)
+            if (
+                newValue == oldValue
+                || c.Database.NamedObjectsDictionary == null
+                || (!c.Database.File.HasClass("DICTIONARYVAR") && !c.Database.File.ListsClasses())
+            )
             {
                 return;
             }

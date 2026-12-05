@@ -1069,5 +1069,66 @@ namespace OpenCAD2D.UnitTest
             CadPlotJob savedJob = Assert.IsType<CadPlotJob>(Assert.Single(written));
             Assert.Equal(new DisplayBox(0.0, 0.0, 60.0, 60.0), savedJob.Settings.Window);
         }
+
+        [Fact]
+        public void DashExport_OnEntitiesOnlyAc1015AndAc1009Drawings_SkipsVariableWriteQuietlyAndPlots()
+        {
+            const string entitiesOnlyAc1015Dxf =
+                "  0\nSECTION\n  2\nHEADER\n  9\n$ACADVER\n  1\nAC1015\n  0\nENDSEC\n"
+                + "  0\nSECTION\n  2\nENTITIES\n"
+                + "  0\nLINE\n  8\n0\n 10\n0\n 20\n0\n 30\n0\n 11\n100\n 21\n50\n 31\n0\n"
+                + "  0\nENDSEC\n  0\nEOF\n";
+            const string entitiesOnlyNoHeaderDxf =
+                "  0\nSECTION\n  2\nENTITIES\n"
+                + "  0\nLINE\n  8\n0\n 10\n0\n 20\n0\n 30\n0\n 11\n100\n 21\n50\n 31\n0\n"
+                + "  0\nENDSEC\n  0\nEOF\n";
+            const string r12Dxf =
+                "  0\nSECTION\n  2\nHEADER\n  9\n$ACADVER\n  1\nAC1009\n  0\nENDSEC\n"
+                + "  0\nSECTION\n  2\nENTITIES\n"
+                + "  0\nLINE\n  8\n0\n 10\n0\n 20\n0\n 30\n0\n 11\n100\n 21\n50\n 31\n0\n"
+                + "  0\nENDSEC\n  0\nEOF\n";
+
+            var cases = new[]
+            {
+                (Name: "entities-only-ac1015.dxf", Content: entitiesOnlyAc1015Dxf, Version: (string)"AC1015"),
+                (Name: "entities-only-no-header.dxf", Content: entitiesOnlyNoHeaderDxf, Version: (string)null),
+                (Name: "r12.dxf", Content: r12Dxf, Version: (string)"AC1009"),
+            };
+
+            foreach (var testCase in cases)
+            {
+                string path = Path.Combine(_folder, testCase.Name);
+                File.WriteAllText(path, testCase.Content);
+                CadDocument document = CadDocument.Open(path);
+                Assert.Equal(testCase.Version, document.Database.Version);
+                Assert.Null(document.Database.NamedObjectsDictionary);
+
+                var written = new List<object>();
+                var asked = new List<CadExportJob>();
+                CadCommandSession session = Stubbed(
+                    document,
+                    j => Path.Combine(_folder, "out.pdf"),
+                    null,
+                    written,
+                    asked
+                );
+                Run(session, "FILEDIA", "0");
+
+                int historyBefore = session.History.Count;
+                Run(session, "-EXPORT", "P", "E", "N", "min.pdf");
+                Assert.False(session.IsRunning);
+                CadPlotJob job = Assert.IsType<CadPlotJob>(Assert.Single(written));
+                Assert.Equal(CadPlotArea.Extents, job.Settings.Area);
+                Assert.False(document.IsModified);
+                Assert.False(document.CanUndo);
+
+                var added = session.History.Skip(historyBefore).ToList();
+                Assert.DoesNotContain(added, line =>
+                    line.IndexOf("named object dictionary", StringComparison.OrdinalIgnoreCase) >= 0
+                    || line.IndexOf("CLASSES", StringComparison.OrdinalIgnoreCase) >= 0
+                    || line.IndexOf("has no", StringComparison.OrdinalIgnoreCase) >= 0
+                );
+            }
+        }
     }
 }

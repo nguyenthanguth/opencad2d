@@ -42,6 +42,12 @@ namespace OpenCAD2D.UnitTest
                 new DisplayBox(0, 0, 0.000000999999, 40),
                 new DisplayBox(20, 20, 20.000000999999, 60),
                 new DisplayBox(20, 20, 60, 20.0000001),
+                // Off-origin IEEE-754 subtractions that fall just under 1e-6 (measured in AutoCAD 2021 -PLOT:
+                // 10.000001 - 10 = 9.9999999925e-7 and 100.000001 - 100 = 9.9999999748e-7 are both refused).
+                new DisplayBox(10, 0, 10.000001, 100),
+                new DisplayBox(0, 10, 100, 10.000001),
+                new DisplayBox(100, 0, 100.000001, 100),
+                new DisplayBox(0, 100, 100, 100.000001),
                 // Large UTM coordinates (measured in AutoCAD 2021 -PLOT): zero width/height and
                 // 1200000000.000001 - 1200000000 (~9.54e-7 in double) are refused as Invalid Window.
                 new DisplayBox(0, 1_200_000_000.0, 100, 1_200_000_000.0),
