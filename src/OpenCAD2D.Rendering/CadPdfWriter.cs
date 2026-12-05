@@ -418,8 +418,7 @@ namespace OpenCAD2D.Wpf
                                 page,
                                 settings,
                                 SheetToPoints(page),
-                                shxText: settings.PdfShx,
-                                pdf: true
+                                shxText: settings.PdfShx
                             );
 
                             if (settings.PdfHyperlinks)

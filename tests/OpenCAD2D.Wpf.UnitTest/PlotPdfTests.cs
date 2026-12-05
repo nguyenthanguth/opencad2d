@@ -348,41 +348,110 @@ namespace OpenCAD2D.Wpf.UnitTest
             return streams;
         }
 
-        /// <summary>The text the pages show, each string of a Tj or TJ decoded through the ToUnicode maps, the strings joined.</summary>
+        /// <summary>The text the pages show, each string of a Tj or TJ decoded through its font's ToUnicode map (both 1-byte Type 3 and 2-byte CID fonts, bfchar and bfrange), the strings joined.</summary>
         public static string Text(byte[] pdf)
         {
-            List<string> streams = Streams(pdf);
-            var map = new Dictionary<int, string>();
+            Encoding latin = Encoding.GetEncoding(28591);
+            string raw = latin.GetString(pdf);
+            var streamsByObj = new Dictionary<int, string>();
+            var streams = new List<string>();
 
-            foreach (string cmap in streams.Where(s => s.Contains("begincmap")))
+            foreach (
+                Match match in Regex.Matches(
+                    raw,
+                    @"/Length (\d+)(?:(?!endobj).)*?>>\s*stream\r?\n",
+                    RegexOptions.Singleline
+                )
+            )
             {
-                string chars = string.Concat(
-                    Regex
-                        .Matches(cmap, @"beginbfchar(.*?)endbfchar", RegexOptions.Singleline)
-                        .Cast<Match>()
-                        .Select(m => m.Groups[1].Value)
-                );
-                string ranges = string.Concat(
-                    Regex
-                        .Matches(cmap, @"beginbfrange(.*?)endbfrange", RegexOptions.Singleline)
-                        .Cast<Match>()
-                        .Select(m => m.Groups[1].Value)
-                );
+                int length = int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture);
+                int start = match.Index + match.Length;
+                byte[] data = pdf.Skip(start).Take(length).ToArray();
+                int head = raw.LastIndexOf(" obj", match.Index, StringComparison.Ordinal);
+                bool deflated =
+                    head >= 0
+                    && raw.IndexOf("/FlateDecode", head, match.Index + match.Length - head, StringComparison.Ordinal)
+                        >= 0;
 
-                foreach (Match m in Regex.Matches(chars, @"<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>"))
+                if (deflated && data.Length > 2)
                 {
-                    map[Convert.ToInt32(m.Groups[1].Value, 16)] = Unicode(m.Groups[2].Value);
+                    using (var input = new MemoryStream(data, 2, data.Length - 2))
+                    using (var inflate = new DeflateStream(input, CompressionMode.Decompress))
+                    using (var output = new MemoryStream())
+                    {
+                        inflate.CopyTo(output);
+                        data = output.ToArray();
+                    }
                 }
 
-                foreach (Match m in Regex.Matches(ranges, @"<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>"))
-                {
-                    int low = Convert.ToInt32(m.Groups[1].Value, 16);
-                    int high = Convert.ToInt32(m.Groups[2].Value, 16);
-                    int first = Convert.ToInt32(m.Groups[3].Value, 16);
+                string decoded = latin.GetString(data);
+                streams.Add(decoded);
 
-                    for (int code = low; code <= high; code++)
+                if (head > 0)
+                {
+                    Match id = Regex.Match(raw.Substring(Math.Max(0, head - 20), Math.Min(20, head)), @"(\d+)\s+0$");
+
+                    if (id.Success)
                     {
-                        map[code] = char.ConvertFromUtf32(first + code - low);
+                        streamsByObj[int.Parse(id.Groups[1].Value, CultureInfo.InvariantCulture)] = decoded;
+                    }
+                }
+            }
+
+            var cmapsByObj = new Dictionary<int, Tuple<Dictionary<int, string>, int>>();
+            var mergedMap = new Dictionary<int, string>();
+            int mergedHexWidth = 4;
+
+            foreach (KeyValuePair<int, string> pair in streamsByObj)
+            {
+                if (!pair.Value.Contains("begincmap"))
+                {
+                    continue;
+                }
+
+                Tuple<Dictionary<int, string>, int> parsed = ParseCMap(pair.Value);
+                cmapsByObj[pair.Key] = parsed;
+                mergedHexWidth = parsed.Item2;
+
+                foreach (KeyValuePair<int, string> entry in parsed.Item1)
+                {
+                    mergedMap[entry.Key] = entry.Value;
+                }
+            }
+
+            // Map each PDF font resource name (e.g. "F4") to its font object's ToUnicode CMap.
+            var fontObjToCMap = new Dictionary<int, Tuple<Dictionary<int, string>, int>>();
+
+            foreach (Match obj in Regex.Matches(raw, @"(\d+)\s+0\s+obj\b(.*?)endobj", RegexOptions.Singleline))
+            {
+                Match toUni = Regex.Match(obj.Groups[2].Value, @"/ToUnicode\s+(\d+)\s+0\s+R");
+
+                if (
+                    toUni.Success
+                    && cmapsByObj.TryGetValue(
+                        int.Parse(toUni.Groups[1].Value, CultureInfo.InvariantCulture),
+                        out Tuple<Dictionary<int, string>, int> cmap
+                    )
+                )
+                {
+                    fontObjToCMap[int.Parse(obj.Groups[1].Value, CultureInfo.InvariantCulture)] = cmap;
+                }
+            }
+
+            var fontNameToCMap = new Dictionary<string, Tuple<Dictionary<int, string>, int>>(StringComparer.Ordinal);
+
+            foreach (Match res in Regex.Matches(raw, @"/Font\s*<<(.*?)>>", RegexOptions.Singleline))
+            {
+                foreach (Match f in Regex.Matches(res.Groups[1].Value, @"/([^\s/]+)\s+(\d+)\s+0\s+R"))
+                {
+                    if (
+                        fontObjToCMap.TryGetValue(
+                            int.Parse(f.Groups[2].Value, CultureInfo.InvariantCulture),
+                            out Tuple<Dictionary<int, string>, int> cmap
+                        )
+                    )
+                    {
+                        fontNameToCMap[f.Groups[1].Value] = cmap;
                     }
                 }
             }
@@ -391,22 +460,48 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             foreach (string content in streams.Where(s => s.Contains(" Tj") || s.Contains("TJ")))
             {
-                foreach (Match m in Regex.Matches(content, @"<([0-9A-Fa-f]*)>\s*Tj|\[([^\]]*)\]\s*TJ"))
+                Dictionary<int, string> map = mergedMap;
+                int hexWidth = mergedHexWidth;
+
+                foreach (
+                    Match m in Regex.Matches(
+                        content,
+                        @"/([^\s/]+)\s+[-+0-9.]+\s+Tf|<([0-9A-Fa-f]*)>\s*Tj|\[([^\]]*)\]\s*TJ"
+                    )
+                )
                 {
+                    if (m.Groups[1].Success)
+                    {
+                        if (
+                            fontNameToCMap.TryGetValue(
+                                m.Groups[1].Value,
+                                out Tuple<Dictionary<int, string>, int> selected
+                            )
+                        )
+                        {
+                            map = selected.Item1;
+                            hexWidth = selected.Item2;
+                        }
+
+                        continue;
+                    }
+
                     IEnumerable<string> strings =
-                        m.Groups[1].Success && m.Value.EndsWith("Tj", StringComparison.Ordinal)
-                            ? new[] { m.Groups[1].Value }
+                        m.Groups[2].Success && m.Value.EndsWith("Tj", StringComparison.Ordinal)
+                            ? new[] { m.Groups[2].Value }
                             : Regex
-                                .Matches(m.Groups[2].Value, @"<([0-9A-Fa-f]*)>")
+                                .Matches(m.Groups[3].Value, @"<([0-9A-Fa-f]*)>")
                                 .Cast<Match>()
                                 .Select(x => x.Groups[1].Value);
 
                     foreach (string hex in strings)
                     {
-                        for (int i = 0; i + 3 < hex.Length; i += 4)
+                        int step = hexWidth > 0 && hex.Length % hexWidth == 0 ? hexWidth : 4;
+
+                        for (int i = 0; i + step <= hex.Length; i += step)
                         {
                             shown.Append(
-                                map.TryGetValue(Convert.ToInt32(hex.Substring(i, 4), 16), out string letter)
+                                map.TryGetValue(Convert.ToInt32(hex.Substring(i, step), 16), out string letter)
                                     ? letter
                                     : "?"
                             );
@@ -418,6 +513,72 @@ namespace OpenCAD2D.Wpf.UnitTest
             }
 
             return shown.ToString();
+        }
+
+        private static Tuple<Dictionary<int, string>, int> ParseCMap(string cmap)
+        {
+            var map = new Dictionary<int, string>();
+            int hexWidth = 4;
+            Match space = Regex.Match(
+                cmap,
+                @"begincodespacerange\s*<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>",
+                RegexOptions.Singleline
+            );
+
+            if (space.Success && space.Groups[1].Value.Length >= 2)
+            {
+                hexWidth = space.Groups[1].Value.Length;
+            }
+
+            string chars = string.Concat(
+                Regex
+                    .Matches(cmap, @"beginbfchar(.*?)endbfchar", RegexOptions.Singleline)
+                    .Cast<Match>()
+                    .Select(m => m.Groups[1].Value)
+            );
+            string ranges = string.Concat(
+                Regex
+                    .Matches(cmap, @"beginbfrange(.*?)endbfrange", RegexOptions.Singleline)
+                    .Cast<Match>()
+                    .Select(m => m.Groups[1].Value)
+            );
+
+            foreach (Match m in Regex.Matches(chars, @"<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>"))
+            {
+                map[Convert.ToInt32(m.Groups[1].Value, 16)] = Unicode(m.Groups[2].Value);
+            }
+
+            foreach (Match m in Regex.Matches(ranges, @"<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>"))
+            {
+                int low = Convert.ToInt32(m.Groups[1].Value, 16);
+                int high = Convert.ToInt32(m.Groups[2].Value, 16);
+                int first = Convert.ToInt32(m.Groups[3].Value, 16);
+
+                for (int code = low; code <= high; code++)
+                {
+                    map[code] = char.ConvertFromUtf32(first + code - low);
+                }
+            }
+
+            foreach (
+                Match m in Regex.Matches(
+                    ranges,
+                    @"<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*\[([^\]]*)\]",
+                    RegexOptions.Singleline
+                )
+            )
+            {
+                int low = Convert.ToInt32(m.Groups[1].Value, 16);
+                int high = Convert.ToInt32(m.Groups[2].Value, 16);
+                MatchCollection entries = Regex.Matches(m.Groups[3].Value, @"<([0-9A-Fa-f]+)>");
+
+                for (int code = low, idx = 0; code <= high && idx < entries.Count; code++, idx++)
+                {
+                    map[code] = Unicode(entries[idx].Groups[1].Value);
+                }
+            }
+
+            return Tuple.Create(map, hexWidth);
         }
 
         /// <summary>Asserts each object the cross-reference table lists in use is found at its offset, and startxref at the table.</summary>

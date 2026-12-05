@@ -375,6 +375,20 @@ namespace OpenCAD2D.UnitTest
                     Path.GetFullPath(boldItalicFile),
                     CadFontFiles.Find(new[] { folder }, "SampleFam", bold: true, italic: true)
                 );
+
+                // A localized or unusual subfamily name (e.g. German "Fett" / abbreviated "Bd") with head.macStyle
+                // bold bit set is still recognised as bold.
+                string localizedFolder = Path.Combine(folder, "localized");
+                Directory.CreateDirectory(localizedFolder);
+                string locRegular = Path.Combine(localizedFolder, "LocFam-Regular.ttf");
+                string locFett = Path.Combine(localizedFolder, "LocFam-Fett.ttf");
+                File.WriteAllBytes(locRegular, MinimalNameHeadTtf("LocFam", "Regular", 0));
+                File.WriteAllBytes(locFett, MinimalNameHeadTtf("LocFam", "Fett", 1));
+
+                Assert.Equal(
+                    Path.GetFullPath(locFett),
+                    CadFontFiles.Find(new[] { localizedFolder }, "LocFam", bold: true)
+                );
             }
             finally
             {

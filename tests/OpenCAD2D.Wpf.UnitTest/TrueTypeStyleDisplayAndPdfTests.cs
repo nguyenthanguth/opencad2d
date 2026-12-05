@@ -163,26 +163,76 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.DoesNotContain(regFonts, f => f.IndexOf("Italic", StringComparison.OrdinalIgnoreCase) >= 0);
         }
 
+        private static bool HasType3Font(byte[] pdf) =>
+            Encoding.GetEncoding(28591).GetString(pdf).IndexOf("/Subtype /Type3", StringComparison.Ordinal) >= 0;
+
         [Fact]
-        public void DisplayAndPdf_LucidaConsoleBold_DrawsSyntheticBoldOnDisplayAndSearchableRegularInPdf()
+        public void DisplayAndPdf_LucidaConsoleBold_DrawsSyntheticBoldOnDisplayAndSearchableBoldInPdf()
         {
-            // Lucida Console has no separate bold file on Windows. AutoCAD 2021 still draws LC_BOLD differently from
-            // LC_REG (MTEXT W=102.126 vs 103.055), and the display renderer preserves synthetic bold (92.4479 vs
-            // 89.6674, as on base), while PDF falls back to the regular face file so text stays embedded and searchable
-            // instead of becoming Type 3 glyph paths.
+            // Lucida Console has no separate bold file on Windows: bold differs from regular (AutoCAD 2021's Lucida
+            // Console Bold is narrower at MTEXT W=102.126 vs 103.055, whereas Windows' synthetic bold here is wider at
+            // 92.4479 vs 89.6674, preserving base behaviour), and PDF draws the same synthetic bold face (Type 3 with
+            // ToUnicode CMap) so text remains searchable.
             CadDocument regular = MakeDocument("Lucida Console", "lucon.ttf", false, false, 49, false);
             CadDocument bold = MakeDocument("Lucida Console", "lucon.ttf", true, false, 49, false);
 
             double regWidth = RenderedOutlineWidth(regular);
             double boldWidth = RenderedOutlineWidth(bold);
 
-            Assert.Equal(89.6674, regWidth, 3);
-            Assert.Equal(92.4479, boldWidth, 3);
+            Assert.Equal(89.6674, regWidth, 4);
+            Assert.Equal(92.4479, boldWidth, 4);
             Assert.True(boldWidth > regWidth + 2.0);
 
-            byte[] pdf = WritePdf(bold);
-            Assert.Contains(Sample, Pdf.Text(pdf).Replace("\n", string.Empty));
-            Pdf.AssertCrossReferencesPointAtTheirObjects(pdf);
+            byte[] regPdf = WritePdf(regular);
+            byte[] boldPdf = WritePdf(bold);
+            Assert.False(HasType3Font(regPdf));
+            Assert.True(HasType3Font(boldPdf));
+            Assert.Contains(Sample, Pdf.Text(regPdf).Replace("\n", string.Empty));
+            Assert.Contains(Sample, Pdf.Text(boldPdf).Replace("\n", string.Empty));
+            Pdf.AssertCrossReferencesPointAtTheirObjects(boldPdf);
+        }
+
+        [Theory]
+        [InlineData("Gulim", "gulim.ttc", 49)]
+        [InlineData("MS Gothic", "msgothic.ttc", 49)]
+        public void Pdf_GulimAndMsGothicBold_DrawBoldNotRegularAndKeepSearchableText(
+            string family,
+            string fileName,
+            int pitchAndFamily
+        )
+        {
+            // Both inline MTEXT \f...|b1; codes and a Bold text style must draw bold in PDF (Type 3 synthetic bold,
+            // matching screen display and base) rather than falling back to the regular TrueType font, while keeping
+            // searchable text via the Type 3 ToUnicode CMap.
+            CadDocument regularDoc = MakeDocument(family, fileName, false, false, pitchAndFamily, false);
+            CadDocument styleBoldDoc = MakeDocument(family, fileName, true, false, pitchAndFamily, false);
+
+            var inlineDb = new DxfDatabase("AC1027");
+            inlineDb.ModelSpace.AppendEntity(
+                new DxfMText
+                {
+                    Contents = @"{\f" + family + "|b1|i0;" + Sample + "}",
+                    Location = new GeoPoint3(10, 20, 0),
+                    TextHeight = 10.0,
+                    Attachment = DxfAttachmentPoint.TopLeft,
+                }
+            );
+            CadDocument inlineBoldDoc = CadDocument.From(inlineDb);
+            inlineBoldDoc.Fonts = new CadFonts(null, CadFonts.BuiltInName, null, SkiaCanvasRenderer.HasFamily);
+
+            byte[] regPdf = WritePdf(regularDoc);
+            byte[] styleBoldPdf = WritePdf(styleBoldDoc);
+            byte[] inlineBoldPdf = WritePdf(inlineBoldDoc);
+
+            Assert.False(HasType3Font(regPdf));
+            Assert.True(HasType3Font(styleBoldPdf));
+            Assert.True(HasType3Font(inlineBoldPdf));
+            Assert.Empty(BaseFonts(styleBoldPdf));
+            Assert.Empty(BaseFonts(inlineBoldPdf));
+            Assert.Contains(Sample, Pdf.Text(styleBoldPdf).Replace("\n", string.Empty));
+            Assert.Contains(Sample, Pdf.Text(inlineBoldPdf).Replace("\n", string.Empty));
+            Pdf.AssertCrossReferencesPointAtTheirObjects(styleBoldPdf);
+            Pdf.AssertCrossReferencesPointAtTheirObjects(inlineBoldPdf);
         }
 
         [Theory]
@@ -234,18 +284,18 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void Pdf_TahomaBoldItalic_KeepsRealBoldFaceWhenItalicFileIsMissing()
+        public void DisplayAndPdf_TahomaBoldItalic_DrawsBoldItalicOnScreenAndSearchableInPdf()
         {
-            // Tahoma ships with tahoma.ttf and tahomabd.ttf (no italic file). In PDF output, bold+italic keeps the real
-            // Tahoma Bold face rather than dropping all the way back to regular.
+            // Tahoma ships with tahoma.ttf and tahomabd.ttf (no italic file). Both screen and PDF use DirectWrite's
+            // bold-italic face (synthetic italic over Tahoma Bold), keeping searchable text in PDF.
             CadDocument regular = MakeDocument("Tahoma", "tahoma.ttf", false, false, 34, false);
             CadDocument boldItalic = MakeDocument("Tahoma", "tahoma.ttf", true, true, 34, false);
 
             Assert.True(RenderedOutlineWidth(boldItalic) > RenderedOutlineWidth(regular) + 1.0);
 
             byte[] pdf = WritePdf(boldItalic);
+            Assert.True(HasType3Font(pdf));
             Assert.Contains(Sample, Pdf.Text(pdf).Replace("\n", string.Empty));
-            Assert.Contains(BaseFonts(pdf), f => f.IndexOf("Bold", StringComparison.OrdinalIgnoreCase) >= 0);
             Pdf.AssertCrossReferencesPointAtTheirObjects(pdf);
         }
     }

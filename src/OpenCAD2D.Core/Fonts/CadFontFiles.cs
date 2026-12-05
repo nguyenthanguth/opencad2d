@@ -220,9 +220,8 @@ namespace OpenCAD2D
                 : new FaceNames(
                     names.Families,
                     names.IsRegular && plain,
-                    names.IsBold || (headBold && !names.IsOtherStyle),
-                    names.IsItalic || (headItalic && !names.IsOtherStyle),
-                    names.IsOtherStyle
+                    names.IsBold || headBold,
+                    names.IsItalic || headItalic
                 );
         }
 
@@ -235,7 +234,6 @@ namespace OpenCAD2D
             bool regular = true;
             bool bold = false;
             bool italic = false;
-            bool otherStyle = false;
 
             for (int i = 0; i < count && 6 + 12 * (i + 1) <= table.Length; i++)
             {
@@ -287,15 +285,10 @@ namespace OpenCAD2D
                     {
                         italic = true;
                     }
-
-                    if (!isRegular && !isBold && !isItalic)
-                    {
-                        otherStyle = true;
-                    }
                 }
             }
 
-            return families.Count == 0 ? null : new FaceNames(families.ToArray(), regular, bold, italic, otherStyle);
+            return families.Count == 0 ? null : new FaceNames(families.ToArray(), regular, bold, italic);
         }
 
         private static byte[] Bytes(Stream stream, long at, int count)
@@ -331,13 +324,12 @@ namespace OpenCAD2D
 
         private sealed class FaceNames
         {
-            public FaceNames(string[] families, bool isRegular, bool isBold, bool isItalic, bool isOtherStyle)
+            public FaceNames(string[] families, bool isRegular, bool isBold, bool isItalic)
             {
                 Families = families;
                 IsRegular = isRegular;
                 IsBold = isBold;
                 IsItalic = isItalic;
-                IsOtherStyle = isOtherStyle;
             }
 
             public string[] Families { get; }
@@ -347,8 +339,6 @@ namespace OpenCAD2D
             public bool IsBold { get; }
 
             public bool IsItalic { get; }
-
-            public bool IsOtherStyle { get; }
         }
     }
 }
