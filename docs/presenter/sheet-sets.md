@@ -309,8 +309,8 @@ The wizard is `NewSheetSetViewModel` (the logic) and `NewSheetSetWindow` in `Ope
   "Description (optional):", "Store sheet set data file (.dst) here <...>:" (a folder that is not there is made on a Yes) and, for an
   example, "Create a folder hierarchy based on subsets [Yes/No] <No>:". A file of that name already there is answered "This file already
   exists. Please enter a different filename." and the name asked again. The set is made as `CadSheetSetFile.CreateFromExample` or
-  `CreateFromDrawings` make it and opened in the Sheet Set Manager. Until the wizard is built the palette's New Sheet Set... runs these
-  questions.
+  `CreateFromDrawings` make it and opened in the Sheet Set Manager. In the window, the palette's New Sheet Set… item opens the
+  Create Sheet Set wizard.
 
 ## The variables
 
@@ -443,5 +443,6 @@ is SSLOCATE and `CadCommandSession.SheetSetFound` SSFOUND. `CadSheetSetFile.Open
 lock (`CadSheetSetLock`) or opening read-only (`IsReadOnly`, `ReadOnlyReason`, `LockedBy`), and `ReleaseLock` lets it go; `Change` refuses a
 read-only set. `CadSheetSetExamples` lists the examples and `CadSheetListTable` makes and updates the table (`Update` takes new settings, as Edit Sheet List Table Settings gives them, and `ReadSetFile` says which set a table was made from); the window shows the table's dialog through `MainViewModel.ShowSheetListTable`.
 
-The dialogs (New Sheet, Import, Rename & Renumber, the Properties and the Create
-Sheet Set wizard), publishing and eTransmit are added by the packages that build them.
+The dialogs (New Sheet, Import Layouts as Sheets, Rename & Renumber, Sheet Set / Subset / Sheet Properties — see
+[Sheet set dialogs](sheet-sets-dialogs.md)), the Create Sheet Set wizard, sheet set publishing and eTransmit
+are all built in and opened from the Sheet Set Manager's menus.

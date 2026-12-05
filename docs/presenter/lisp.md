@@ -68,7 +68,7 @@ session.Feed("(command \"CIRCLE\" '(0 0) 5)");              // Command: (command
 | Errors | `*error*`, `vl-catch-all-apply`, `vl-catch-all-error-p`, `vl-catch-all-error-message`, `exit`, `quit`, `*push-error-using-command*`, `*push-error-using-stack*`, `*pop-error-mode*` |
 | Units | `rtos`, `angtos`, `distof`, `angtof`, which read the drawing's LUNITS, LUPREC, AUNITS, AUPREC, ANGBASE, ANGDIR and DIMZIN; `cvunit`, which converts between units |
 | Geometry | `angle`, `distance`, `polar`, `inters` |
-| The rest | `type`, `eval`, `read`, `set`, `boundp`, `eq`, `equal`, `load`, `defun-q-list-ref`, `defun-q-list-set`, `vl-symbol-value`, `vl-symbolp`, `vl-consp`, `vl-load-com` (which defines the [ActiveX functions](#activex-objects)), `ver`, `autoload` |
+| The rest | `type`, `eval`, `read`, `set`, `boundp`, `eq`, `equal`, `load`, `defun-q-list-ref`, `defun-q-list-set`, `vl-symbol-value`, `vl-symbolp`, `vl-consp`, `vl-load-com` (which defines the [ActiveX functions](#activex-objects)), `ver`, `autoload`, `atoms-family` |
 | Visual LISP lists | `vl-sort`, `vl-sort-i`, `vl-position`, `vl-remove`, `vl-remove-if`, `vl-remove-if-not`, `vl-member-if`, `vl-member-if-not`, `vl-some`, `vl-every`, `vl-list*`, `vl-list-length` |
 | Visual LISP strings | `vl-string-search`, `vl-string-subst`, `vl-string-position`, `vl-string-mismatch`, `vl-string-elt`, `vl-string-translate`, `vl-string-trim`, `vl-string-left-trim`, `vl-string-right-trim`, `vl-string->list`, `vl-list->string` |
 | Files | `open`, `close`, `read-line`, `read-char`, `write-line`, `write-char`, `findfile`, `vl-filename-base`, `vl-filename-directory`, `vl-filename-extension`, `vl-filename-mktemp`, `vl-file-size`, `vl-file-systime`, `vl-file-directory-p`, `vl-file-copy`, `vl-file-rename`, `vl-file-delete`, `vl-mkdir`, `vl-directory-files`, `findtrustedfile` |
@@ -76,7 +76,7 @@ session.Feed("(command \"CIRCLE\" '(0 0) 5)");              // Command: (command
 | ActiveX variants and safearrays | after `vl-load-com`: `vlax-make-variant`, `vlax-variant-type`, `vlax-variant-value`, `vlax-variant-change-type`, `vlax-make-safearray`, `vlax-safearray-fill`, `vlax-safearray->list`, `vlax-safearray-get-element`, `vlax-safearray-put-element`, `vlax-safearray-get-dim`, `vlax-safearray-get-l-bound`, `vlax-safearray-get-u-bound`, `vlax-safearray-type`, `vlax-3d-point`, `vlax-tmatrix`, `variant-value`, `safearray-value`, and the constants `vlax-vbEmpty` to `vlax-vbArray`; `:vlax-true` and `:vlax-false` always, and their older names `safearray`, `safearray-get-dim`, `safearray-get-l-bound`, `safearray-get-u-bound`, `safearray-get-element`, `safearray-put-element`, `safearray-type`, `variant` and `variant-type` |
 | Environment | `getenv`, `setenv`, `getcfg`, `setcfg` |
 | Memory and the old interpreter | `gc`, `mem`, `alloc`, `expand`, `pragma`, `arx`, `ads`, which do nothing or give what an empty session gives |
-| AutoCAD alone | `arxload`, `arxunload`, the twenty `vlisp-` functions, `vlax-add-cmd`, `vlax-remove-cmd`, `vlax-reg-app`, the three product keys, `vl-init`, `vlarts-init`, `vl-bt`, `vl-bt-on`, `vl-bt-off`, `c:vlide` and `c:vldebug`, which are defined and refused |
+| AutoCAD alone | `arxload`, `arxunload`, the twenty `vlisp-` functions, `vlax-add-cmd`, `vlax-remove-cmd`, `vlax-reg-app`, the three product keys, `vl-init`, `vlarts-init`, `vl-bt`, `vl-bt-on`, `vl-bt-off`, `c:vlide`, `c:vldebug`, `vl-vbaload`, `vl-vbarun`, `vl-arx-import`, `vl-acad-defun` and `vl-acad-undefun`, which are defined and refused |
 | Menus and help | `menugroup`, `vmon`, `help`, `setfunhelp`, `fnsplitl`, `acdimenableupdate`, and, in a drawing's interpreter, `menucmd` and `getcname`; `vl-exit-with-error` and `vl-exit-with-value` are with the errors |
 | Commands | `command`, `vl-cmdf`, `command-s`, and the symbol `PAUSE` |
 | Asking | `getpoint`, `getcorner`, `getdist`, `getangle`, `getorient`, `getint`, `getreal`, `getstring`, `getkword`, `initget`, `entsel`, `nentsel`, `nentselp`, `getfiled` |
@@ -86,14 +86,14 @@ session.Feed("(command \"CIRCLE\" '(0 0) 5)");              // Command: (command
 | Extended data and dictionaries | `regapp`, `xdroom`, `xdsize`, `namedobjdict`, `dictsearch`, `dictnext`, `dictadd`, `dictremove`, `dictrename` |
 | Variables | `getvar`, `setvar` |
 | The session | `trans`, `osnap`, `alert`, `grtext`, `grdraw`, `grvecs`, `grclear`, `grread`, `redraw`, `textbox`, `textscr`, `textpage`, `graphscr` |
-| ActiveX data | after `vl-load-com`: `vlax-ldata-put`, `vlax-ldata-get`, `vlax-ldata-delete`, `vlax-ldata-list`, `vlax-ldata-test` |
+| ActiveX data | `vlax-ldata-put`, `vlax-ldata-get`, `vlax-ldata-delete`, `vlax-ldata-list`, `vlax-ldata-test` (defined from the start; in AutoCAD 2021 after `vl-load-com`) |
 | ActiveX curves | after `vl-load-com`: the eighteen `vlax-curve-` functions, `getStartParam` to `isPlanar` |
-| ActiveX objects | after `vl-load-com`: `vlax-get-acad-object`, `vlax-ename->vla-object`, `vlax-vla-object->ename`, `vlax-get-property`, `vlax-put-property`, `vlax-invoke-method`, `vlax-get`, `vlax-put`, `vlax-invoke`, `vlax-for` (before it too), `vlax-map-collection`, `vlax-property-available-p`, `vlax-method-applicable-p`, `vlax-object-released-p`, `vlax-release-object`, `vlax-erased-p`, `vlax-read-enabled-p`, `vlax-write-enabled-p`, `vlax-typeinfo-available-p`; refused with a message: `vlax-create-object`, `vlax-get-object`, `vlax-get-or-create-object`, `vlax-import-type-library`, `vlax-dump-object` |
+| ActiveX objects | after `vl-load-com`: `vlax-get-acad-object`, `vlax-ename->vla-object`, `vlax-vla-object->ename`, `vlax-get-property`, `vlax-put-property`, `vlax-invoke-method`, `vlax-get`, `vlax-put`, `vlax-invoke`, `vlax-for` (before it too), `vlax-map-collection`, `vlax-dump-object`, `vlax-property-available-p`, `vlax-method-applicable-p`, `vlax-object-released-p`, `vlax-release-object`, `vlax-erased-p`, `vlax-read-enabled-p`, `vlax-write-enabled-p`, `vlax-typeinfo-available-p`; refused with a message: `vlax-create-object`, `vlax-get-object`, `vlax-get-or-create-object`, `vlax-import-type-library` |
 | ActiveX members | after `vl-load-com`: 143 `vla-get-`, `vla-put-` and method functions of the objects of the drawing |
 | Reactors | the 46 `vlr-` functions, the nineteen constructors among them (`vlr-command-reactor`, `vlr-lisp-reactor`, `vlr-sysvar-reactor`, `vlr-dwg-reactor`, `vlr-editor-reactor`, `vlr-object-reactor`, `vlr-acdb-reactor` and twelve more), `vlr-add`, `vlr-remove`, `vlr-reactors`, `vlr-data`, `vlr-owner-add` and the rest, with `vl-load-reactors` and `vlax-queueexpr`: [Reactors](#reactors) |
 | Dialogs | `load_dialog`, `unload_dialog`, `new_dialog`, `start_dialog`, `done_dialog`, `term_dialog`, `action_tile`, `get_tile`, `set_tile`, `mode_tile`, `get_attr`, `client_data_tile`, `start_list`, `add_list`, `end_list`, `start_image`, `fill_image`, `vector_image`, `slide_image`, `end_image`, `dimx_tile`, `dimy_tile`, and the variables `$key`, `$value`, `$reason`, `$data`, `$x` and `$y` inside an action |
 
-The functions of the last thirteen rows read or change the drawing, so they exist in the interpreter of a drawing and not in a bare
+The functions of the last fourteen rows read or change the drawing, so they exist in the interpreter of a drawing and not in a bare
 [`LispInterpreter`](xref:OpenCAD2D.Lisp.LispInterpreter): `(getvar "OSMODE")` there is `; error: no function
 definition: GETVAR`. The pure ones, `angle`, `distance`, `polar`, `inters` and `cvunit`, need no drawing and are in both, and
 so are the Visual LISP rows of lists, strings, files and the registry, blackboard and drawings, and the ActiveX variants and
@@ -248,7 +248,7 @@ refused.
 ### APPLOAD
 
 APPLOAD (Manage tab, Applications, Load Manager) shows Load/Unload Applications, a window of 900 by 700 that waits over
-the presenter until Close, so there is one place for AutoLISP files and plugins. What a file writes goes to the command line as it loads. The window has a toolbar, three chips and
+the presenter until Close, so there is one place for AutoLISP files and plugins. What a file writes goes to the command line as it loads. The window has a toolbar, five chips and
 one table.
 
 **Load… (.lsp, .dll)** shows the Windows Open dialog, several files allowed, with the filters "Applications
@@ -266,7 +266,7 @@ the settings keep (`appLoadFolder` under `support`). Each file is loaded in the 
 | `requirements.txt` | loads the Python tool of its folder as PYLOAD does: its commands and ribbon buttons come from its `plugin.json` and no Python starts ([Python commands and tools](python.md#where-tools-load-from)); the line is `Stairs loaded: STAIRSPY.` |
 | `Rings.py` | refused: a lone `.py` is not a tool, and the line says to put it in `Pythons\Rings\` as `__init__.py` ([a lone `.py`](python.md#a-lone-py)) |
 | `.arx`, `.dbx`, `.dvb`, `.fas`, `.vlx` | refused with `tools.fas cannot be loaded: .arx, .dbx, .dvb, .fas and .vlx files are not supported.` |
-| any other file | refused with `readme.txt is not an AutoLISP file or a plugin.` |
+| any other file | refused with `readme.txt is not an AutoLISP file, a Python file or a plugin.` |
 
 Every line goes to the command history, and a load that fails is also told in the window, by the
 [load-result line](#the-load-result-line). **Reload** loads the rows chosen again: an AutoLISP file is
@@ -469,7 +469,8 @@ refused with the line that says how to make it a tool.
 Each drawing that opens runs, in this order:
 
 1. `acad.lsp`, the first one found along the search path (the support folders, then the Lisps folder), once for the run of
-   the program, and not again for the drawings opened after the first;
+   the program, and not again for the drawings opened after the first (set
+   [`LispStartup.AcadLspAsDoc`](xref:OpenCAD2D.Lisp.LispStartup.AcadLspAsDoc) to `true` to load it into every drawing instead);
 2. `acaddoc.lsp`, the first one found along the search path, for every drawing;
 3. each `.lsp` file in [the Lisps folder](#the-lisps-folder) and its subfolders, in the order of the walk;
 4. each file of the Startup Suite, in order;
@@ -953,7 +954,7 @@ lselsetp nil`.
 ## Entities and tables
 
 `(entget ename [apps])` gives the entity as an association list: `(-1 . ename)` first, then its groups in the order the
-presenter holds them. The pointer groups (330, 340-369, 390-399, 480-481) are entity names, the points (10-18, 110-112, 210,
+presenter holds them. The pointer groups (330-369, 390-399, 480-481) are entity names, the points (10-18, 110-112, 210,
 1010-1013) lists of their coordinates, two for each vertex `10` of an LWPOLYLINE, the integers and reals follow the group's
 type, and the `102` groups are kept. Extended data is `(-3 ("APP" ...))` for the applications named in `apps`, and
 `'("*")` gives every one. An erased or unknown entity gives `nil`. A group the presenter does not hold is not invented, except
@@ -1256,8 +1257,12 @@ Variables added for routines:
 | Variable | Value |
 |---|---|
 | `PRODUCT` | `"OpenCAD2D"`, read-only. AutoCAD gives `"AutoCAD"`, so `(= (getvar "PRODUCT") "AutoCAD")` tells a routine which program runs it |
+| `PROGRAM` | `"acad"`, read-only (as in AutoCAD 2021, so routines that test `PROGRAM` take AutoCAD's path) |
+| `PLATFORM` | `"Microsoft Windows NT Version 6.2 (x64)"`, read-only (as in AutoCAD 2021) |
 | `ACADVER` | `"24.0"`, read-only: the AutoCAD version whose behaviour the presenter follows, so a routine that checks the version takes AutoCAD 2021's path |
-| `CMDACTIVE` | read-only: 1 while a command runs, 2 transparent, 4 a script, 32 AutoLISP |
+| `ERRNO` | `-32768` to `32767`, 0 at first, kept for the session without undo |
+| `OSMODE` (headless) | `0` to `32767`, `167` at first, registered automatically when a session has no window (replaced by the window's own `OSMODE` when hosted in WPF) |
+| `CMDACTIVE` | read-only: 1 while a command runs, 2 transparent, 4 a script |
 | `CMDNAMES` | read-only: the name of the command running, `""` for none |
 | `UCSXDIR`, `UCSYDIR` | read-only: the axes of the UCS |
 | `LISPINIT` | read-only, 1 |
@@ -1411,7 +1416,9 @@ list is `bad argument type: listp 5`, and a dotted one is an error too: `(vl-pos
 ### Strings and Unicode
 
 Wherever one of these functions takes a string, a symbol stands for its name in capitals: `(vl-string-search "B" 'abc)` is
-`1`. Any other value is `bad argument type: (or stringp symbolp): 1`. Positions count from 0.
+`1`, and any other value is `bad argument type: (or stringp symbolp): 1`. `vl-string->list` is the exception (as in AutoCAD
+2021): it requires a string, so `(vl-string->list 'abc)` is `bad argument type: stringp ABC` and `(vl-string->list 1)` is
+`bad argument type: stringp 1`. Positions count from 0.
 
 | Function | Gives | Example |
 |---|---|---|
@@ -1551,7 +1558,7 @@ points. Any other name, a bare one or one with a relative folder like `files/not
 the current folder, then in the folder of the drawing (none for a drawing that was never saved), then in the support folders
 in order, those of Global settings' Folder preference, then in [the Lisps folder](#the-lisps-folder). The first place that
 has it wins: a file `Sub/x.txt` is found in a support folder's `Sub`, as AutoCAD 2021 finds `en-us/3d.lsp` of its
-support folder. A name of a file of code (`.lsp`, `.dcl`, `.fas` and seven more) skips the first two places while
+support folder. A name of a file of code (`.lsp`, `.dcl`, `.fas` and eight more, `.py` among them) skips the first two places while
 LEGACYCODESEARCH is 0, its initial value, as in AutoCAD 2021 ([Trusted folders and
 SECURELOAD](#trusted-folders-and-secureload)). `(findfile "C:/work/notes.txt")` is `"C:\\work\\notes.txt"`, and `""`, a
 name that ends in a separator, and a name nothing has give `nil`. `load` looks in the support folders and not in the folder
@@ -1731,14 +1738,18 @@ curve functions, and the errors for a value that is no object. The objects thems
 AutoCAD 2021, 523 forms each written with its value to a file. The 668 tests of the stage say beside each expected value
 whether AutoCAD gave it, the ActiveX reference gives it, or it is the presenter's own choice.
 
-There are 143 `vla-` functions (84 `vla-get-`, 42 `vla-put-` and 17 for methods), 56 `vlax-` functions (18 of them
-`vlax-curve-`), the 11 `vlax-vb` constants and the two old names `variant-value` and `safearray-value`. Everything is
+There are 143 `vla-` functions (84 `vla-get-`, 42 `vla-put-` and 17 for methods), 57 `vlax-` functions in the ActiveX stage
+(18 of them `vlax-curve-`; 69 `vlax-` functions in all including `vlax-ldata-*`, `vlax-queueexpr` and the AutoCAD-alone refusals),
+the 11 `vlax-vb` constants and the 11 old variant and safearray names (`variant-value`, `safearray-value`, `variant`,
+`variant-type`, `safearray`, `safearray-get-dim`, `safearray-get-l-bound`, `safearray-get-u-bound`, `safearray-get-element`,
+`safearray-put-element` and `safearray-type`). Everything is
 headless: a routine that runs here in a session with no window reads the same objects.
 
 ### vl-load-com and what exists before it
 
-AutoCAD 2021 has one ActiveX name before `(vl-load-com)`, `vlax-for`, and the presenter has the same one: `(type
-vlax-make-variant)` is `nil` and `(type vlax-for)` is `SUBR`. The symbols `:vlax-true` and `:vlax-false` evaluate to
+AutoCAD 2021 has one ActiveX name before `(vl-load-com)`, `vlax-for`: `(type vlax-make-variant)` is `nil` and `(type
+vlax-for)` is `SUBR`. In the presenter, `vlax-for`, the five `vlax-ldata-*` functions, the `vlr-*` reactor functions and
+`vlax-queueexpr` are also defined from the start, so routines that call them without `(vl-load-com)` still run. The symbols `:vlax-true` and `:vlax-false` evaluate to
 themselves always. `(vl-load-com)` defines the rest, once for each drawing (a second call does nothing more) and writes
 nothing. The constants it sets are ordinary symbols: `(setq vlax-vbDouble 99)` changes one. So are the 898 constants of the
 enumerations of the ActiveX library, `acSelectionSetAll` (5), `acActiveViewport`, `acPaperSpace`, `acAttachmentPointTopLeft`,
@@ -1841,8 +1852,10 @@ empty variant for variants and `nil` for objects. `(vlax-safearray-fill a list)`
 nested by dimension, and converts each to the element type: a 1 given to an array of strings is `"1"`, a 1.6 given to
 integers is 2, a `"a"` given to doubles is the coercion error above. `vlax-safearray->list` gives the elements, nested by
 dimension. `vlax-safearray-get-element` and `-put-element` take one index for each dimension; `-get-dim`, `-get-l-bound`,
-`-get-u-bound` (the dimension counts from 1) and `-type` tell its shape. `variant-value` and `safearray-value` are the old
-names of `vlax-variant-value` and `vlax-safearray->list`.
+`-get-u-bound` (the dimension counts from 1) and `-type` tell its shape. The 11 old names without the `vlax-` prefix are
+aliases for the same functions: `variant`, `variant-type`, `variant-value`, `safearray`, `safearray-value` (for
+`vlax-safearray->list`), `safearray-get-dim`, `safearray-get-l-bound`, `safearray-get-u-bound`, `safearray-get-element`,
+`safearray-put-element` and `safearray-type`.
 
 ```text
 Command: (setq a (vlax-make-safearray vlax-vbDouble '(0 . 2)))
@@ -2626,8 +2639,8 @@ The values are written as `prin1` writes them: a Boolean as -1 or 0, a point as 
 interface's name is the one AutoCAD's type library gives (`A logical grouping of data, similar to transparent acetate overlays
 on a drawing` for a layer, `An AutoCAD drawing` for the document); an interface not listed in the source is worded as
 `AutoCAD Arc Interface` is. AutoCAD lists every member of an interface and the presenter those of its own object model (the
-table of this section), so a dump has fewer lines. A property AutoCAD cannot give is written as `AutoCAD.Application`, and the
-presenter does the same for a value it has none for. A value that is no object is `bad argument type: VLA-OBJECT 5`.
+table of this section), so a dump has fewer lines. An empty property value prints as `nil`, and a property whose getter raises
+an error (`LispException`) is skipped. A value that is no object is `bad argument type: VLA-OBJECT 5`.
 
 ### What is parked in the ActiveX stage
 
@@ -2673,8 +2686,10 @@ reactions are optional: `(vlr-command-reactor)` is a reactor with none. `vlr-rea
 groups, each the kind's keyword and then its reactors, the newest first and the kind of the newest first; the reactors of a kind
 answer an event oldest first, and one added again goes last. `vlr-reactions` lists the reactions the last one set first, with
 the callback as an upper-case symbol; a callback given as a string is the symbol of that name, and the function is looked up when
-the event comes, so a function defined or changed later is the one called. A reaction a kind does not have is
-`invalid reaction name: :VLR-modified`, and `vlr-reaction-names` lists the names of a kind or of a reactor. `vlr-remove-all`
+the event comes, so a function defined or changed later is the one called. `(vlr-reaction-set reactor event callback)` sets
+or replaces one reaction and gives the callback's name as an upper-case string. A reaction a kind does not have is
+`invalid reaction name: :VLR-modified`, `vlr-reaction-names` lists the names of a kind or of a reactor, and `(vlr-types)`
+lists all nineteen reactor kind keywords. `vlr-remove-all`
 removes every reactor, or those of a kind, and gives what it removed in the shape of `vlr-reactors`.
 
 ### The events that fire
@@ -2735,7 +2750,8 @@ object reactor, the owners objects of the drawing (`vlr-owner-add` and `vlr-owne
 and an owner that is no object `parameter is not a valid dispatch interface (IDispatch) argument: 1`. `vlr-pers` marks a reactor
 persistent and `vlr-pers-p`, `vlr-pers-list` and `vlr-pers-release` read and clear the mark (`vlr-pers-release` returns `nil` when the reactor is not persistent). **The mark is kept for the session
 only**: nothing is written to the drawing and nothing is read back, so a routine must make its reactors again when it loads, as
-the common ones do. `vlr-pers-dictname` is `"VL-REACTORS"`. `vlr-notification` and `vlr-set-notification` keep
+the common ones do. `vlr-pers-dictname` is `"VL-REACTORS"`, `(vlr-pers-activate ...)` gives `nil`, and `(vlr-document r)`
+checks that `r` is a reactor and gives `nil`. `vlr-notification` and `vlr-set-notification` keep
 `active-document-only` or `all-documents` and do nothing with it: a reactor belongs to the drawing whose routine made it, as
 AutoCAD's does when the notification is `active-document-only`. `vlr-trace-reaction` writes `; Reaction: :VLR-commandWillStart;
 argument list: (...)`, `vlr-beep-reaction` writes nothing, `vlr-current-reaction-name` is the keyword of the callback running and
@@ -2795,9 +2811,9 @@ Every tile kind of AutoCAD's DCL is read:
 | Kind | What it is | `get_tile` gives |
 |---|---|---|
 | `dialog` | the window; `label` is its title, `initial_focus` the key of the tile that starts with the focus | |
-| `row`, `column`, `boxed_row`, `boxed_column` | clusters that lay their tiles left to right or top to bottom; a boxed one has a border and its label | `""` |
+| `row`, `column`, `boxed_row`, `boxed_column` | clusters that lay their tiles left to right or top to bottom; a boxed one has a border and its label | `nil` |
 | `radio_row`, `radio_column`, `boxed_radio_row`, `boxed_radio_column` | a cluster of `radio_button`s of which one is on | the key of the button that is on, `""` for none |
-| `concatenation`, `paragraph` | text parts laid side by side or one over the other | `""` |
+| `concatenation`, `paragraph` | text parts laid side by side or one over the other | `nil` |
 | `button` | a push button; `is_default` and `is_cancel` mark the exits | `nil` |
 | `edit_box` | a line of text; `edit_width` characters wide, `edit_limit` characters long (132 where not given), `password_char` hides it | its text |
 | `list_box` | a list; `multiple_select`, `tabs`, `tab_truncate`, `allow_accept` | the chosen items from 0, `"0 2"`; `""` for none |
@@ -2807,7 +2823,7 @@ Every tile kind of AutoCAD's DCL is read:
 | `text`, `text_part`, `errtile` | text; `is_bold` | what it shows: its `value` once it has one, else its `label`; an `errtile` `""` |
 | `image`, `image_button` | a picture the routine draws with `fill_image` and `vector_image`; `aspect_ratio` | `nil` |
 | `slider` | a bar between `min_value` (0) and `max_value` (10000) with `small_increment` and `big_increment`; vertical with `layout = vertical` | an integer in range |
-| `spacer`, `spacer_0`, `spacer_1` | room between tiles | `""` |
+| `spacer`, `spacer_0`, `spacer_1` | room between tiles | `nil` |
 
 `width` and `height` count characters, 6 pixels wide and 13 high as AutoCAD counts them: a list box with `width = 20` is
 120 pixels wide and an image with `height = 4` is 52 high. `fixed_width`, `fixed_height`, `alignment`,
@@ -2887,7 +2903,9 @@ fixnump: 1.5`, `(get_tile)` is `too few arguments`, `(get_tile "a" "b")` is `too
 
 With no dialog open, which is also where `new_dialog` gave `nil`: `get_tile`, `set_tile`, `action_tile`, `mode_tile`,
 `client_data_tile`, the list and the image functions give `nil`, `get_attr` gives `""`, `dimx_tile` and `dimy_tile` give `0`,
-`done_dialog` gives `(0 0)`, `start_dialog` gives `0` and `term_dialog` gives `nil`. A key that no tile has gives the same.
+`done_dialog` gives `(0 0)`, `start_dialog` gives `0` and `term_dialog` gives `nil`. With a dialog open, a key that no tile has
+gives the same values except for `action_tile` (which returns `T`), `start_image` (which returns the key string), and
+`fill_image` / `vector_image` (which return the colour integer while drawing nothing).
 All of this is AutoCAD's console's own, measured. In a dialog the values are those the full AutoCAD 2021 gave:
 
 - A `toggle` keeps any text set in it (`"7"` reads back as `"7"`); a `slider` clamps to its range (500 in a slider up to
@@ -2951,8 +2969,8 @@ dialog on the command line of a session with no window prints `no dialog`.
   the button that has the focus, else the default one.
 - A box whose text was changed and which still has the focus when the dialog closes gets its action first, with `$reason` 2.
   (The order after the exit tile's action is the presenter's choice.)
-- `(done_dialog)` before `(start_dialog)` gives `(0 0)` and does nothing; the dialog is then shown. A dialog that has
-  already ended gives its status again at once, without being shown.
+- `(done_dialog)` before `(start_dialog)` gives `(0 0)` and does nothing; the dialog is then shown. Calling `(start_dialog)`
+  again after the dialog has ended gives `0` without showing it again, since closing removes it from the open-dialog stack.
 - `(done_dialog)` called by an action ends the dialog whose action it is, also where the action has made another dialog with
   `new_dialog` since (its tile functions then work on the new one, but the status and the end are the action's dialog's), and
   where it started one that has ended; with dialogs shown inside one another each action ends its own.
@@ -3080,7 +3098,7 @@ compares the drawings and the transcripts.
 - `slide_image` draws nothing and gives `nil`, writing `slide_image: slides are not supported by OpenCAD2D yet`
   once for the dialog; the presenter has no slide reader. A dialog with an icon still works.
 - The colour tiles and dialogs of `acad.dcl` (its own file, read where it is found), `audit_level`, the file `acad.dce`,
-  `fixed_width_font` beyond a monospace font, the DIASTAT variable, and
+  `fixed_width_font` (kept for `get_attr` only; controls always draw in Segoe UI), the DIASTAT variable, and
   dialogs larger than the screen.
 - Measured with real mouse clicks in the full AutoCAD 2021 on a probe dialog of our own (L9): a `multiple_select` list is an
   extended list (a plain click replaces the choice, Ctrl toggles an item, Shift takes a range, the value always lists the
@@ -3193,7 +3211,9 @@ space, and has none of the characters `"`, `*`, `,`, `/`, `:`, `;`, `<`, `=`, `>
 either end, when the second argument is a number other than 0. `acad_strlsort` sorts a list of strings by the codes of their
 lower-case letters, one after the other, so `_` stands between `9` and `a` and `a10` comes before `a2`; words that differ only in
 case come in the reverse of the order they were given (`("b" "a" "C" "c" "A")` gives `("A" "a" "b" "c" "C")`); a list with
-anything but strings in it gives `nil`. `(xstrcase "Hello")` is `"HELLO"`. `(ver)` is `"Visual LISP 2021 (en)"`.
+anything but strings in it gives `nil`. `(xstrcase "Hello")` is `"HELLO"`. `(ver)` is `"Visual LISP 2021 (en)"`. `(atoms-family format [names])` lists every interned
+symbol in ordinal order (or, with a list of name strings, the ones that exist and `nil` for the rest), as strings when
+`format` is `1` and as symbols otherwise.
 
 **Menus and help.** The presenter loads no menu groups, and these answer as AutoCAD 2021's console does. `(menucmd "M=$(getvar,clayer)")`
 gives the DIESEL result as a string (`"0"`; `"M=abc"` is `"abc"`), and any other string, `"P1=*"` or `"GACAD.ID_Line=~"`, gives `nil`.
@@ -3246,7 +3266,7 @@ colour tiles of `acad.dcl`, `audit_level` and the `acad.dce` file are left out, 
 [that section](#what-is-parked-in-the-dialog-stage) says. A `vl-sort` function that is no ordering can give
 another list than AutoCAD's: for `'(2 1 2 1)` and a function that always answers `nil` AutoCAD gave `(1 2 1)` and the presenter
 gives `(2 1 2 1)`, and for `'(1 2 3 2 1)` and one that always answers `T`, `(1 2 3 1)` and `(1 2 3 2 1)`. `vl-list->string` leaves out the codes
-outside 1 to 65535 where AutoCAD printed other text, a `vl-filename-mktemp` counter does not go past 999, and Unicode typed
+outside 1 to 65535 where AutoCAD printed other text, and Unicode typed
 at the command line reaches `read-line` through the ANSI code page. Every stage of the plan is built; the trusted folders
 of the last, L6, are [above](#trusted-folders-and-secureload).
 
