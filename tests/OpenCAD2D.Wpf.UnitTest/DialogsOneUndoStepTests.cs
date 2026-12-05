@@ -438,7 +438,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void RibbonDimStyleBox_AsksBeforeDiscardingStyleOverrides_AndCancelKeepsThem()
+        public void RibbonDimStyleBox_DiscardsStyleOverridesWithoutAsking_MatchingAutoCadDimstyleRestore()
         {
             var model = new MainViewModel();
             var document = CadDocument.From(CadTemplate.CreateMetric(), "ribbon-overrides.dxf");
@@ -453,7 +453,8 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.NotEmpty(CadDimStyleEditor.Overrides(document.Database));
             Assert.Equal(7.0, document.Database.Dimtxt);
 
-            // Cancel keeps the current style and its overrides intact.
+            // Switching the current style from the ribbon discards overrides directly without asking,
+            // matching AutoCAD 2021's -DIMSTYLE Restore.
             int asked = 0;
             model.ConfirmDiscardDimStyleOverrides = () =>
             {
@@ -462,25 +463,12 @@ namespace OpenCAD2D.Wpf.UnitTest
             };
             model.CurrentDimStyle = "OC_25";
 
-            Assert.Equal(1, asked);
-            Assert.Equal(initial, model.CurrentDimStyle);
-            Assert.Equal(7.0, document.Database.Dimtxt);
-            Assert.NotEmpty(CadDimStyleEditor.Overrides(document.Database));
-
-            // Confirming switches to OC_25 and discards overrides (matching AutoCAD -DIMSTYLE Restore).
-            model.ConfirmDiscardDimStyleOverrides = () =>
-            {
-                asked++;
-                return true;
-            };
-            model.CurrentDimStyle = "OC_25";
-
-            Assert.Equal(2, asked);
+            Assert.Equal(0, asked);
             Assert.Equal("OC_25", model.CurrentDimStyle);
             Assert.Equal(styleText, document.Database.Dimtxt);
             Assert.Empty(CadDimStyleEditor.Overrides(document.Database));
 
-            // Restyling a selected dimension does not change $DIMSTYLE or ask about overrides.
+            // Restyling a selected dimension does not change $DIMSTYLE or its overrides.
             model.Execute("DIMALIGNED");
             model.Execute("0,0");
             model.Execute("10,0");
@@ -490,11 +478,10 @@ namespace OpenCAD2D.Wpf.UnitTest
             model.Execute("DIMTXT");
             model.Execute("9");
             document.Selection.Set(new[] { dim.Handle });
-            int askedBeforeSelect = asked;
 
             model.CurrentDimStyle = initial;
 
-            Assert.Equal(askedBeforeSelect, asked);
+            Assert.Equal(0, asked);
             Assert.Equal(initial, dim.DimensionStyleName);
             Assert.Equal("OC_25", CadDimStyleEditor.Current(document.Database));
             Assert.Equal(9.0, document.Database.Dimtxt);

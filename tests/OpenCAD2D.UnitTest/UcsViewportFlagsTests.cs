@@ -1,0 +1,200 @@
+using System;
+using System.IO;
+using System.Linq;
+using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
+using Xunit;
+using static OpenCAD2D.UnitTest.EditingDrawings;
+
+namespace OpenCAD2D.UnitTest
+{
+    /// <summary>
+    /// UCSVP and UCSFOLLOW kept per viewport in the drawing, matching AutoCAD 2021:
+    /// model space tiled viewports (<c>*Active</c> VPORT group 65 and group 71 bit 8),
+    /// layout sheet viewports (id 1) and floating layout viewports (VIEWPORT group 71 and group 90 bit 8),
+    /// saved and read across DXF round-trips, with SETVAR one undo step marking the drawing modified.
+    /// </summary>
+    public sealed class UcsViewportFlagsTests
+    {
+        [Fact]
+        public void UcsVpAndUcsFollow_AreStoredInDrawing_AndSetvarMarksModifiedAsOneUndoStep()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            CadSystemVariable ucsvp = session.Registry.FindVariable("UCSVP");
+            CadSystemVariable ucsfollow = session.Registry.FindVariable("UCSFOLLOW");
+
+            Assert.Equal(CadVariableStorage.Drawing, ucsvp.Storage);
+            Assert.Equal(CadVariableStorage.Drawing, ucsfollow.Storage);
+            Assert.True(ucsvp.IsInDrawing);
+            Assert.True(ucsfollow.IsInDrawing);
+
+            Assert.False(document.IsModified);
+            Run(session, "SETVAR", "UCSVP", "0");
+            Assert.False(document.Ucs.SaveWithViewport);
+            Assert.True(document.IsModified);
+            Assert.Equal("SETVAR", document.NextUndo.Name);
+
+            Run(session, "SETVAR", "UCSFOLLOW", "1");
+            Assert.True(document.Ucs.FollowToPlan);
+            Assert.Equal("SETVAR", document.NextUndo.Name);
+
+            Run(session, "U");
+            Assert.False(document.Ucs.FollowToPlan);
+            Assert.False(document.Ucs.SaveWithViewport);
+
+            Run(session, "U");
+            Assert.True(document.Ucs.SaveWithViewport);
+            Assert.False(document.CanUndo);
+        }
+
+        [Fact]
+        public void UcsVpAndUcsFollow_AreIndependentPerModelTile_AndRoundTripThroughDxf()
+        {
+            string path = Path.Combine(
+                Path.GetTempPath(),
+                "opencad2d-ucsvp-tiles-" + Guid.NewGuid().ToString("N") + ".dxf"
+            );
+
+            try
+            {
+                CadDocument document = Blank();
+                CadCommandSession session = Session(document);
+
+                // Split model space into two vertical tiles (tile 2 current, tile 3 other).
+                Run(session, "-VPORTS", "2", "V");
+                Assert.Equal(2, document.TiledViewports.Tiles.Count);
+                int firstTileId = document.TiledViewports.Current.Id;
+                int otherTileId = document.TiledViewports.Tiles[1].Id;
+
+                Run(session, "SETVAR", "UCSVP", "0");
+                Run(session, "SETVAR", "UCSFOLLOW", "1");
+                Assert.False(document.Ucs.SaveWithViewport);
+                Assert.True(document.Ucs.FollowToPlan);
+
+                // Switch to the other tile: it keeps its own defaults (UCSVP=1, UCSFOLLOW=0).
+                Assert.True(document.TiledViewports.MakeCurrent(otherTileId));
+                Assert.True(document.Ucs.SaveWithViewport);
+                Assert.False(document.Ucs.FollowToPlan);
+
+                // Undo from the other tile reverts the first tile's UCSFOLLOW without touching the other tile.
+                Run(session, "U");
+                Assert.True(document.Ucs.SaveWithViewport);
+                Assert.False(document.Ucs.FollowToPlan);
+                Assert.True(document.TiledViewports.MakeCurrent(firstTileId));
+                Assert.False(document.Ucs.SaveWithViewport);
+                Assert.False(document.Ucs.FollowToPlan);
+
+                // Redo puts UCSFOLLOW=1 back on the first tile, then save and reopen.
+                Assert.True(document.Redo());
+                Assert.False(document.Ucs.SaveWithViewport);
+                Assert.True(document.Ucs.FollowToPlan);
+
+                document.SaveAs(path);
+
+                CadDocument reopened = CadDocument.Open(path);
+                Assert.Equal(2, reopened.TiledViewports.Tiles.Count);
+                Assert.False(reopened.Ucs.SaveWithViewport);
+                Assert.True(reopened.Ucs.FollowToPlan);
+
+                int reopenedOther = reopened.TiledViewports.Tiles[1].Id;
+                Assert.True(reopened.TiledViewports.MakeCurrent(reopenedOther));
+                Assert.True(reopened.Ucs.SaveWithViewport);
+                Assert.False(reopened.Ucs.FollowToPlan);
+            }
+            finally
+            {
+                if (File.Exists(path))
+                {
+                    File.Delete(path);
+                }
+            }
+        }
+
+        [Fact]
+        public void UcsVpAndUcsFollow_AreIndependentPerLayoutViewportAndPaperSpace_AndRoundTripThroughDxf()
+        {
+            string path = Path.Combine(
+                Path.GetTempPath(),
+                "opencad2d-ucsvp-layout-" + Guid.NewGuid().ToString("N") + ".dxf"
+            );
+
+            try
+            {
+                CadDocument document = Blank();
+                CadCommandSession session = Session(document);
+                CadSpace layout = document.Spaces.Single(s => !s.IsModel);
+                document.CurrentSpace = layout;
+
+                // Create two floating viewports on Layout1.
+                Run(session, "MVIEW", P(0, 0), P(50, 50));
+                Run(session, "MVIEW", P(60, 0), P(110, 50));
+                DxfViewport[] viewports = layout.Layout.GetViewports().Where(v => v.Number > 1).ToArray();
+                Assert.Equal(2, viewports.Length);
+                DxfViewport vp1 = viewports[0];
+                DxfViewport vp2 = viewports[1];
+
+                // Paper space (id 1) starts at UCSVP=1, UCSFOLLOW=0 and changes independently.
+                Assert.True(document.Ucs.SaveWithViewport);
+                Assert.False(document.Ucs.FollowToPlan);
+                Run(session, "SETVAR", "UCSVP", "0");
+                Run(session, "SETVAR", "UCSFOLLOW", "1");
+                Assert.False(document.Ucs.SaveWithViewport);
+                Assert.True(document.Ucs.FollowToPlan);
+
+                // Enter viewport 1: starts at UCSVP=1, UCSFOLLOW=0 (independent of paper space).
+                document.EnterViewport(vp1.Handle);
+                Assert.True(document.Ucs.SaveWithViewport);
+                Assert.False(document.Ucs.FollowToPlan);
+
+                Run(session, "SETVAR", "UCSVP", "0");
+                Run(session, "SETVAR", "UCSFOLLOW", "1");
+                Assert.False(vp1.UcsPerViewport);
+                Assert.True(vp1.UcsFollowModeOn);
+                Assert.True(vp2.UcsPerViewport);
+                Assert.False(vp2.UcsFollowModeOn);
+
+                // Enter viewport 2: untouched.
+                document.LeaveViewport();
+                document.EnterViewport(vp2.Handle);
+                Assert.True(document.Ucs.SaveWithViewport);
+                Assert.False(document.Ucs.FollowToPlan);
+
+                // Save and reopen: DXF groups 71 and 90 bit 8 preserve every viewport's flags.
+                document.LeaveViewport();
+                document.SaveAs(path);
+
+                CadDocument reopened = CadDocument.Open(path);
+                CadSpace reopenedLayout = reopened.Spaces.Single(s => !s.IsModel);
+                reopened.CurrentSpace = reopenedLayout;
+
+                // Paper space sheet viewport (id 1) preserved UCSVP=0, UCSFOLLOW=1.
+                Assert.False(reopened.Ucs.SaveWithViewport);
+                Assert.True(reopened.Ucs.FollowToPlan);
+
+                DxfViewport[] reopenedVps = reopenedLayout
+                    .Layout.GetViewports()
+                    .Where(v => v.Number > 1)
+                    .OrderBy(v => v.CenterPoint.X)
+                    .ToArray();
+                Assert.Equal(2, reopenedVps.Length);
+
+                reopened.EnterViewport(reopenedVps[0].Handle);
+                Assert.False(reopened.Ucs.SaveWithViewport);
+                Assert.True(reopened.Ucs.FollowToPlan);
+
+                reopened.LeaveViewport();
+                reopened.EnterViewport(reopenedVps[1].Handle);
+                Assert.True(reopened.Ucs.SaveWithViewport);
+                Assert.False(reopened.Ucs.FollowToPlan);
+            }
+            finally
+            {
+                if (File.Exists(path))
+                {
+                    File.Delete(path);
+                }
+            }
+        }
+    }
+}

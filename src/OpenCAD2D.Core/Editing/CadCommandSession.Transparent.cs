@@ -186,6 +186,14 @@ namespace OpenCAD2D
             }
 
             Write(echo);
+
+            // Any edit a transparent command makes (such as 'PICKADD or 'SETVAR before LINE's first segment) joins the
+            // running command's own undo step, matching AutoCAD 2021 where one U undoes both under the outer command's name.
+            if (Current != null)
+            {
+                EnsureGroup(Current.Name);
+            }
+
             _suspended.Push(new Suspended(this, saveGathering: true));
             started = true;
             Clear();

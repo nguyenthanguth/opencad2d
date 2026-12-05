@@ -1014,6 +1014,7 @@ namespace OpenCAD2D.Wpf
             IReadOnlyList<GlobalSettingSection>
         >(StringComparer.Ordinal);
         private GlobalSettings _working;
+        private string _openedJson;
         private GlobalSettingCategory _category;
         private CadSupportFolders _roots = CadSupportFolders.Default;
         private string _search = string.Empty;
@@ -1114,6 +1115,7 @@ namespace OpenCAD2D.Wpf
             OkCommand = new DelegateCommand(_ => Ok(), _ => !HasErrors);
             CancelCommand = new DelegateCommand(_ => CloseRequested?.Invoke(this, false));
             Load(_model.Settings.Clone());
+            _openedJson = _working.ToJson();
             _category = Categories.FirstOrDefault(c =>
                 string.Equals(c.Name, category, StringComparison.OrdinalIgnoreCase)
             ) ?? Categories[0];
@@ -1402,14 +1404,11 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            // What the dialog does not edit is the window's as it stands now, not as it was when the dialog opened: a recent file,
-            // a command used or a plugin's value that Remote, MCP or a tool recorded while the dialog was open stays.
-            GlobalSettings live = _model.Settings;
-            _working.CopyRecordsFrom(live);
-            _working.PluginSettings = new List<string>(live.PluginSettings);
-            _working.PluginSnaps = new List<string>(live.PluginSnaps);
-            _working.CopyRecordsBaselineFrom(live);
-            _model.ApplySettings(_working);
+            // Apply only the keys this dialog changed since it opened (or last applied), keeping every key changed
+            // elsewhere while the dialog was open (palette bounds, status bar items, toggles, records, plugin state).
+            GlobalSettings merged = _working.WithChangesAppliedTo(_openedJson, _model.Settings);
+            _model.ApplySettings(merged);
+            _openedJson = _working.ToJson();
             Notice = "Applied.";
             return true;
         }

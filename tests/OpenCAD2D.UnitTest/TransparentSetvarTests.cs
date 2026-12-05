@@ -67,5 +67,65 @@ namespace OpenCAD2D.UnitTest
             Assert.Empty(session.RecentInput);
             Assert.False(session.FeedRecentInput(0));
         }
+
+        [Fact]
+        public void TransparentPickaddBeforeLinesFirstSegment_UndoesLineAndPickaddInOneU()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Assert.Equal(1, document.PickAdd);
+
+            // AutoCAD 2021: LINE, 'PICKADD 0, 0,0, 10,0, Enter, then one U undoes both LINE and PICKADD.
+            Run(session, "LINE", "'PICKADD", "0", "0,0", "10,0", Enter);
+
+            Assert.Equal(0, document.PickAdd);
+            Assert.Single(All<DxfLine>(document.ModelSpace));
+            Assert.Equal("LINE", document.NextUndo.Name);
+
+            Run(session, "U");
+
+            Assert.Empty(All<DxfLine>(document.ModelSpace));
+            Assert.Equal(1, document.PickAdd);
+            Assert.False(document.CanUndo);
+            Assert.Contains("LINE", session.History);
+        }
+
+        [Fact]
+        public void TransparentSetvarAndLtscaleBeforeLinesFirstSegment_UndoInOneU()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+
+            Run(session, "LINE", "'SETVAR", "PICKADD", "0", "'LTSCALE", "3", "0,0", "10,0", Enter);
+
+            Assert.Equal(0, document.PickAdd);
+            Assert.Equal(3.0, document.Database.Ltscale, 9);
+            Assert.Single(All<DxfLine>(document.ModelSpace));
+            Assert.Equal("LINE", document.NextUndo.Name);
+
+            Run(session, "U");
+
+            Assert.Empty(All<DxfLine>(document.ModelSpace));
+            Assert.Equal(1, document.PickAdd);
+            Assert.Equal(1.0, document.Database.Ltscale, 9);
+            Assert.False(document.CanUndo);
+        }
+
+        [Fact]
+        public void TransparentPickaddBeforeCancelledLine_UndoesInOneStepNamedLine()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+
+            Run(session, "LINE", "'PICKADD", "0", Esc);
+
+            Assert.Equal(0, document.PickAdd);
+            Assert.Equal("LINE", document.NextUndo.Name);
+
+            Run(session, "U");
+
+            Assert.Equal(1, document.PickAdd);
+            Assert.False(document.CanUndo);
+        }
     }
 }

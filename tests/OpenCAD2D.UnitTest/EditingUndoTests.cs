@@ -34,7 +34,7 @@ namespace OpenCAD2D.UnitTest
 
             Assert.True(document.Undo());
             Assert.Equal(start, document.Database.ToText());
-            Assert.False(document.IsModified);
+            Assert.True(document.IsModified);
             Near(new GeoPoint3(100, 0, 0), Entity<DxfLine>(document, "A1").EndPoint);
 
             Assert.True(document.Redo());
@@ -310,6 +310,59 @@ namespace OpenCAD2D.UnitTest
 
             Assert.False(document.HasFile);
             Assert.Throws<InvalidOperationException>(() => document.Save());
+        }
+
+        [Fact]
+        public void UndoingVariableOrEntityStepBackToSavedPoint_KeepsIsModifiedTrue_MatchingAutoCadDbmod()
+        {
+            string path = Path.Combine(
+                Path.GetTempPath(),
+                "opencad2d-dbmod-undo-" + Guid.NewGuid().ToString("N") + ".dxf"
+            );
+
+            try
+            {
+                // Variable step: LTSCALE 2 -> U keeps IsModified true (AutoCAD 2021 DBMOD = 4 before and after U).
+                CadDocument varDoc = Blank();
+                CadCommandSession varSession = Session(varDoc);
+                Assert.False(varDoc.IsModified);
+                Run(varSession, "LTSCALE", "2");
+                Assert.True(varDoc.IsModified);
+                Run(varSession, "U");
+                Assert.Equal(1.0, varDoc.Database.Ltscale, 9);
+                Assert.False(varDoc.CanUndo);
+                Assert.True(varDoc.IsModified);
+                varDoc.SaveAs(path);
+                Assert.False(varDoc.IsModified);
+
+                // Entity step: LINE -> U keeps IsModified true (AutoCAD 2021 DBMOD = 5 before and after U).
+                CadDocument entDoc = Blank();
+                CadCommandSession entSession = Session(entDoc);
+                Assert.False(entDoc.IsModified);
+                Run(entSession, "LINE", "0,0", "10,0", Enter);
+                Assert.True(entDoc.IsModified);
+                Run(entSession, "U");
+                Assert.Empty(All<DxfLine>(entDoc.ModelSpace));
+                Assert.False(entDoc.CanUndo);
+                Assert.True(entDoc.IsModified);
+                entDoc.SaveAs(path);
+                Assert.False(entDoc.IsModified);
+
+                // In-memory variable step: PICKADD -> U never marks IsModified (AutoCAD 2021 DBMOD = 0).
+                CadDocument memDoc = Blank();
+                CadCommandSession memSession = Session(memDoc);
+                Run(memSession, "PICKADD", "0");
+                Assert.False(memDoc.IsModified);
+                Run(memSession, "U");
+                Assert.False(memDoc.IsModified);
+            }
+            finally
+            {
+                if (File.Exists(path))
+                {
+                    File.Delete(path);
+                }
+            }
         }
 
         [Fact]

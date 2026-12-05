@@ -122,9 +122,8 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// Gets or sets what warns that making another dimension style current from the ribbon discards active style overrides
-        /// ("Setting another style current will discard your style overrides."): true to go on, false to cancel and keep them.
-        /// Set by the workspace; with none the style is made current.
+        /// Retained for API compatibility; <see cref="CurrentDimStyle"/> matches AutoCAD 2021's <c>-DIMSTYLE Restore</c>
+        /// by switching the current dimension style and discarding active style overrides directly without asking.
         /// </summary>
         public Func<bool> ConfirmDiscardDimStyleOverrides { get; set; }
 
@@ -142,8 +141,9 @@ namespace OpenCAD2D.Wpf
         /// Gets or sets the dimension style shown by the dimension style boxes of Home and Annotate: with dimensions, leaders
         /// or tolerances selected their shared dimension style (null when mixed), else the drawing's current dimension style
         /// (<c>$DIMSTYLE</c>). Picking a style restyles those selected objects in one undo step (leaving other selected kinds
-        /// and <c>$DIMSTYLE</c> unchanged), or sets <c>$DIMSTYLE</c> when none are selected; picking
-        /// <see cref="ManageDimensionStyles"/> asks for the Dimension Style Manager.
+        /// and <c>$DIMSTYLE</c> unchanged), or sets <c>$DIMSTYLE</c> directly and discards active overrides when none are
+        /// selected (matching AutoCAD 2021's <c>-DIMSTYLE Restore</c>); picking <see cref="ManageDimensionStyles"/> asks for
+        /// the Dimension Style Manager.
         /// </summary>
         public string CurrentDimStyle
         {
@@ -156,11 +156,7 @@ namespace OpenCAD2D.Wpf
                     "DIMSTYLE",
                     "Dim style",
                     SelectedGeneral()?.DimStyleHandles,
-                    (doc, style) =>
-                        CadDimStyleEditor.Overrides(doc.Database).Count > 0
-                        && ConfirmDiscardDimStyleOverrides?.Invoke() == false
-                            ? CadEditResult.Done(Array.Empty<CadEditRecord>())
-                            : CadDimStyleEditor.SetCurrent(doc, style)
+                    CadDimStyleEditor.SetCurrent
                 );
         }
 

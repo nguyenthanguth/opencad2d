@@ -723,25 +723,29 @@ namespace OpenCAD2D
                 CadSystemVariable
                     .Whole(
                         "UCSVP",
-                        false,
+                        true,
                         0,
                         1,
                         s => s.Document.Ucs.SaveWithViewport ? 1 : 0,
-                        (c, v) => c.Document.Ucs.SaveWithViewport = v != 0
+                        (c, s, v) => c.Document.Ucs.SetSaveWithViewport(v != 0, s),
+                        "UCSVP"
                     )
-                    .KeptIn(CadVariableStorage.NotSaved)
+                    .KeptIn(CadVariableStorage.Drawing)
+                    .AlsoRecording((s, v) => s.Document.Ucs.SaveWithViewportRecord(v != 0), true)
             );
             registry.AddVariable(
                 CadSystemVariable
                     .Whole(
                         "UCSFOLLOW",
-                        false,
+                        true,
                         0,
                         1,
                         s => s.Document.Ucs.FollowToPlan ? 1 : 0,
-                        (c, v) => c.Document.Ucs.FollowToPlan = v != 0
+                        (c, s, v) => c.Document.Ucs.SetFollowToPlan(v != 0, s),
+                        "UCSFOLLOW"
                     )
-                    .KeptIn(CadVariableStorage.NotSaved)
+                    .KeptIn(CadVariableStorage.Drawing)
+                    .AlsoRecording((s, v) => s.Document.Ucs.FollowToPlanRecord(v != 0), true)
             );
             registry.AddVariable(
                 CadSystemVariable.ReadOnly("DWGNAME", CadVariableKind.Text, s => "\"" + s.Document.Title + "\"")
