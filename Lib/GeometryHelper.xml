@@ -75581,8 +75581,11 @@
         <member name="M:GeometryHelper.Dxf.DxfNurbs.KnotLengths">
             <summary>The lengths from the start to each knot of the domain, from the knot of index degree on, as <see cref="M:GeometryHelper.Dxf.DxfNurbs.LengthBetween(System.Double,System.Double)"/> measures them.</summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfNurbs.ExactKnotLengths">
+            <summary>The exact cumulative lengths from the start to each knot of the domain, worked out once per spline.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfNurbs.ParameterAtLength(System.Double)">
-            <summary>The parameter at a length from the start, found by halving and Newton's steps until it no longer moves.</summary>
+            <summary>The parameter at a length from the start, found in its single knot span by halving and Newton's steps until it no longer moves.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfNurbs.Closest(GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3@)">
             <summary>The parameter of the point of the spline nearest a point, and that point: the least parameter where two are as near.</summary>
@@ -75595,6 +75598,9 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfNurbs.Derivatives(System.Int32,System.Double,System.Int32)">
             <summary>The basis functions of a span and their derivatives up to an order, The NURBS Book's A2.3.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfNurbs.Derivatives(System.Int32,System.Double,System.Int32,GeometryHelper.Dxf.DxfNurbs.BasisScratch)">
+            <summary>Computes the basis functions of a span and their derivatives up to an order into reusable scratch arrays.</summary>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfNurbsEdit">
             <summary>

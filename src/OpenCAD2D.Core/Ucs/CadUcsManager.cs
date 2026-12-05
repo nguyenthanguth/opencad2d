@@ -50,6 +50,10 @@ namespace OpenCAD2D
         // Layouts that had no sheet viewport (id 1) at open or last save (so their saved paper icon bits are 1).
         private readonly HashSet<string> _savedDefaultLayouts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
+        // Subset of _savedDefaultLayouts touched by UCSICON since open or last save, tracked by layout key instead of
+        // synthetic viewport handles so undone or reused handles cannot displace saved entries or match other viewports.
+        private readonly HashSet<string> _touchedDefaultLayouts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
         // Whether each was changed since the drawing was opened, which a save writes; kept set by an undo, which writes the
         // system it goes back to again, as the drawing may have been saved with the one it left.
         private bool _modelChanged;
@@ -222,14 +226,9 @@ namespace OpenCAD2D
                 return;
             }
 
-            if (
-                layout != null
-                && !string.IsNullOrEmpty(viewport.Handle)
-                && !_savedIcons.ContainsKey(viewport.Handle)
-                && _savedDefaultLayouts.Contains(LayoutKey(layout))
-            )
+            if (layout != null)
             {
-                _savedIcons[viewport.Handle] = new SavedIcon(1, LayoutKey(layout), false);
+                TouchDefaultLayout(LayoutKey(layout));
             }
 
             if (Bits(viewport.UcsIconVisible, viewport.UcsIconAtOrigin) != normalized)
@@ -246,6 +245,11 @@ namespace OpenCAD2D
             {
                 SetIconBits(target, bits);
                 return;
+            }
+
+            if (target.ViewportHandle == null)
+            {
+                TouchDefaultLayout(target.LayoutKey);
             }
 
             DxfViewport viewport =
@@ -288,7 +292,13 @@ namespace OpenCAD2D
             )
             {
                 Replay = addsViewport
-                    ? (Action<CadDocument, bool>)((document, _) => document.Ucs.Raise())
+                    ? (Action<CadDocument, bool>)(
+                        (document, _) =>
+                        {
+                            document.Ucs.TouchDefaultLayout(target.LayoutKey);
+                            document.Ucs.Raise();
+                        }
+                    )
                     : ReplayIcon(target, was, bits),
             };
 
@@ -937,6 +947,7 @@ namespace OpenCAD2D
             _savedModelIconBits = _modelIconBits;
             _savedIcons.Clear();
             _savedDefaultLayouts.Clear();
+            _touchedDefaultLayouts.Clear();
 
             foreach (CadSpace space in _document.Spaces)
             {
@@ -989,10 +1000,22 @@ namespace OpenCAD2D
                 return true;
             }
 
+            foreach (string layoutKey in _touchedDefaultLayouts)
+            {
+                DxfLayout layout = FindLayout(layoutKey);
+
+                if (layout != null && ReadLayoutIconBits(layout) != 1)
+                {
+                    return true;
+                }
+            }
+
             if (_savedIcons.Count == 0)
             {
                 return false;
             }
+
+            Dictionary<string, string> layoutKeysByBlockHandle = null;
 
             foreach (KeyValuePair<string, SavedIcon> entry in _savedIcons)
             {
@@ -1005,6 +1028,24 @@ namespace OpenCAD2D
                     item != null && !item.IsRemoved && DxfEntity.Of(item) is DxfViewport found && !found.IsErased
                         ? found
                         : null;
+
+                if (viewport != null)
+                {
+                    if (layoutKeysByBlockHandle == null)
+                    {
+                        layoutKeysByBlockHandle = LayoutKeysByBlockHandle();
+                    }
+
+                    if (
+                        (viewport.Id == 1) != entry.Value.FallbackToLayout
+                        || string.IsNullOrEmpty(viewport.OwnerHandle)
+                        || !layoutKeysByBlockHandle.TryGetValue(viewport.OwnerHandle, out string ownerLayoutKey)
+                        || !string.Equals(ownerLayoutKey, entry.Value.LayoutKey, StringComparison.OrdinalIgnoreCase)
+                    )
+                    {
+                        viewport = null;
+                    }
+                }
 
                 if (viewport != null)
                 {
@@ -1025,6 +1066,37 @@ namespace OpenCAD2D
             }
 
             return false;
+        }
+
+        private void TouchDefaultLayout(string layoutKey)
+        {
+            if (!string.IsNullOrEmpty(layoutKey) && _savedDefaultLayouts.Contains(layoutKey))
+            {
+                _touchedDefaultLayouts.Add(layoutKey);
+            }
+        }
+
+        private Dictionary<string, string> LayoutKeysByBlockHandle()
+        {
+            var map = new Dictionary<string, string>(_document.Spaces.Count, StringComparer.OrdinalIgnoreCase);
+
+            foreach (CadSpace space in _document.Spaces)
+            {
+                if (space.IsModel || space.Layout == null)
+                {
+                    continue;
+                }
+
+                DxfBlockTableRecord block =
+                    space.Block != null && !space.Block.IsErased ? space.Block : space.Layout.BlockTableRecord;
+
+                if (block != null && !string.IsNullOrEmpty(block.Handle))
+                {
+                    map[block.Handle] = LayoutKey(space.Layout);
+                }
+            }
+
+            return map;
         }
 
         private bool IsIconModifiedByLayout()
@@ -1080,6 +1152,8 @@ namespace OpenCAD2D
                     if (
                         !string.IsNullOrEmpty(viewport.Handle)
                         && _savedIcons.TryGetValue(viewport.Handle, out SavedIcon saved)
+                        && (viewport.Id == 1) == saved.FallbackToLayout
+                        && string.Equals(saved.LayoutKey, layoutKey, StringComparison.OrdinalIgnoreCase)
                     )
                     {
                         if (Bits(viewport.UcsIconVisible, viewport.UcsIconAtOrigin) != saved.Bits)
@@ -1087,10 +1161,7 @@ namespace OpenCAD2D
                             return true;
                         }
 
-                        if (
-                            saved.FallbackToLayout
-                            && string.Equals(saved.LayoutKey, layoutKey, StringComparison.OrdinalIgnoreCase)
-                        )
+                        if (saved.FallbackToLayout)
                         {
                             matchedSavedSheet = true;
                         }

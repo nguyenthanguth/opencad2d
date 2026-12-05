@@ -3509,9 +3509,9 @@ own matrix), the values of the parameters by name (`Items`, `ItemSpacing`, `Rows
 `LevelSpacing`; `AxesAngle` for a rectangular array, `FillAngle`, `Radius` and `StartAngle` for a polar one, `Direction` and
 `AlignItems` where they are not the defaults; `AlignItems`, `FillPath`, `MaintainZ`, `Orientation`, `TangentOrientationAngle`,
 `PathDirection` and `Method` for a path), dependencies on the two blocks, the INSERT and, for a path array, the path curve, and
-the vertex parameters `BaseNormal`, `Origin` and `basePoint` and the edge `RowProfile` (the path curve as a line, an arc, a circle
-or a chain of them for a polyline; for a rectangular array whose rows are turned, the line along its column axis). A path that is
-no line, arc, circle or polyline of lines and arcs in the plan (an ellipse, a spline) says so and makes separate objects; so does a
+the vertex parameters `BaseNormal`, `Origin` and `basePoint` and the edge `RowProfile` (the path curve as a line, an arc, a circle,
+an ellipse, a spline or a chain of lines and arcs for a polyline; for a rectangular array whose rows are turned, the line along its column axis). A path that is
+no line, arc, circle, ellipse, planar polyline or valid spline says so and makes separate objects; so does a
 drawing older than R2010, which holds no associations (`Associative arrays need a drawing of R2010 or later: the items are made as
 separate objects.`). Levels and the elevation between rows, which the separate copies leave out, are built in an associative
 array: two levels 7 apart and rows 4 higher put the item (0, 1, 1) of a rectangular array 25 along at (0, 25, 11).
@@ -3523,7 +3523,7 @@ items made again from the parameters were equal to AutoCAD's to a millionth). EX
 of each item, put where the item stands, and takes the objects out of the network; ERASE does the same; MOVE, ROTATE and SCALE of
 the INSERT keep the array (the matrix of the INSERT that the body keeps follows it; a path array moved on its own is made plain,
 as its items stand on the path, and one turned, scaled or mirrored together with its path too, while one moved together with its
-path by a translation stays an array, its items written again on the path where it is); the path curve moved or stretched writes the array again along it; COPY and MIRROR make an array
+path by a translation stays an array, its items written again on the path where it is); the path curve moved or stretched writes the array again along it (growing or shrinking `FillPath` Measure item counts as the curve length changes); COPY and MIRROR make an array
 of its own, with blocks of its own, so that a change of the one leaves the other (a copy of a path array keeps its picture but is
 no longer tied to the path).
 
@@ -3653,11 +3653,12 @@ says `Objects selected to be arrayed may not be selected as path curve.`), write
 when `ARRAYASSOCIATIVITY` is 0 or the drawing is older than R2010) and
 offers `Select grip to edit array or [ASsociative/Method/Base point/Tangent direction/Items/Rows/Levels/Align items/Z
 direction/eXit]<eXit>:`, the array drawn as a preview, until eXit or Enter makes it, one undo step. When associative (the
-default, `ARRAYASSOCIATIVITY` 1, see Associative arrays above) it creates one associative array along a line, arc, circle or
-2D polyline path; an ellipse or spline path is not yet supported as an associative path and writes `The path is not a line,
-arc, circle or polyline: the items are made as separate objects.` and makes separate objects. When `ARRAYASSOCIATIVITY` is 0
+default, `ARRAYASSOCIATIVITY` 1, see Associative arrays above) it creates one associative array along a line, arc, circle, ellipse,
+2D polyline or spline path (rebuilding items on `ARRAYEDIT` and when the path is moved or grip-stretched, including growing or
+shrinking `FillPath` Measure counts); any other unsupported path writes `The path is not a line, arc, circle, ellipse, polyline or
+spline: the items are made as separate objects.` and makes separate objects. When `ARRAYASSOCIATIVITY` is 0
 or `ASsociative` is answered `No` every item is a separate object, and the objects themselves stay the first item. The items follow the path from the end
-nearest the pick (a closed path from its start, a circle from angle nought, counter-clockwise). Measure, the default,
+nearest the pick (a closed path from its start, a circle from angle nought, counter-clockwise when picked in the first half of its length and clockwise when picked past half its length). Measure, the default,
 asks `Specify the distance between items along path or [Expression] <15.0000>:` (one and a half times the width of the
 objects), says `Maximum items = 4` (the count that fits along the path at that spacing) and asks `Specify number of items or
 [Fill entire path/Expression] <4>:`: a path of 100 measured by 30 holds 4 items, at 0, 30, 60 and 90, and a circle of radius
@@ -3672,7 +3673,7 @@ entire path` (or shrinking spacing in fill mode) keeps the current count or spac
 `Method` to `Divide` keeps the current item count (for instance 3 Measure items switched to Divide still offer `<3>:` at
 `Items`). Divide asks `Enter
 number of items along path or [Expression] <7>:` and spreads them evenly, the last at the end of an open path: 7 items on a
-path of 100 are 16.6667 apart. Each item carries the place of the objects relative to the start of the path with it, so
+path of 100 are 16.6667 apart (on open elliptical arcs, OpenCAD2D always places the last Divide item at the arc's end, whereas AutoCAD 2021 puts the last Divide item back at the arc's start on some arcs — such as `300°..60°` at ratio `0.5` — and at the end on others, such as ratio `0.6` or `0.5..2.5` rad). Each item carries the place of the objects relative to the start of the path with it, so
 objects 100 below the path stay 100 below it all along; Base point (`Specify base point or [Key point] <end of path
 curve>:`) names the point of the objects that goes on the start of the path, which moves them there as the first item (a
 line from (0, 0) to (10, 0) with its middle (5, 0) as the base point lies from (-5, 100) to (5, 100) on a path that starts
@@ -4416,7 +4417,7 @@ POLYGON offers, 3 to 1024, TRIMEXTENDMODE 1 Quick or 0 Standard the mode TRIM an
 1 associative or 0 separate objects whether ARRAYRECT, ARRAYPOLAR and ARRAYPATH (and ARRAY) make associative arrays by
 default (kept in Global settings as `GlobalSettings.ArrayAssociativity` across open drawings and restarts with no undo step;
 `ASsociative` inside those commands updates it; `-ARRAY` is unaffected; drawings older than R2010 still make separate
-objects, and an associative path array needs a line, arc, circle or polyline path). SAVETIME is the
+objects, and an associative path array needs a line, arc, circle, ellipse, planar polyline or valid spline path). SAVETIME is the
 autosave interval in minutes, 0 to 600, as Global settings keeps it, and ZOOMFACTOR, 3 to 100, the step of a notch of
 the wheel, 1 + ZOOMFACTOR / 120: 60 is the 1.5 Global settings starts at. DISTANCE, AREA and PERIMETER give the last measure
 DIST and AREA made (AREA and DIST are commands too, so SETVAR AREA reads the variable), and LASTPOINT the last point
