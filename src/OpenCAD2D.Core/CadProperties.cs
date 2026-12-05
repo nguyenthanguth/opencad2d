@@ -12,14 +12,14 @@ namespace OpenCAD2D
     {
         /// <summary>Makes a row.</summary>
         /// <param name="label">The label.</param>
-        /// <param name="value">The value as text; "*Varies*" where the selected entities differ.</param>
+        /// <param name="value">The value as text; "*VARIES*" where the selected entities differ.</param>
         /// <param name="isReadOnly">Whether the value cannot be edited.</param>
         public CadPropertyRow(string label, string value, bool isReadOnly)
             : this(label, value, isReadOnly, null) { }
 
         /// <summary>Makes a row whose value is one of a list, as the Justify row of an MTEXT offers Top left to Bottom right.</summary>
         /// <param name="label">The label.</param>
-        /// <param name="value">The value as text; "*Varies*" where the selected entities differ.</param>
+        /// <param name="value">The value as text; "*VARIES*" where the selected entities differ.</param>
         /// <param name="isReadOnly">Whether the value cannot be edited.</param>
         /// <param name="choices">The values the row offers, in the order of AutoCAD's drop-down; null for a row typed into.</param>
         public CadPropertyRow(string label, string value, bool isReadOnly, IReadOnlyList<string> choices)
@@ -93,7 +93,7 @@ namespace OpenCAD2D
         public bool Varies => Value == VariesText;
 
         /// <summary>The text of a value that differs among the selected entities.</summary>
-        public const string VariesText = "*Varies*";
+        public const string VariesText = "*VARIES*";
 
         /// <summary>The value of a check box that is ticked.</summary>
         public const string YesText = "Yes";
@@ -700,7 +700,7 @@ namespace OpenCAD2D
 
             foreach (DxfEntity entity in entities)
             {
-                var groups = new List<CadPropertyGroup> { General(entity) };
+                var groups = new List<CadPropertyGroup> { General(entity, document.Database) };
 
                 if (oneKind)
                 {
@@ -943,7 +943,7 @@ namespace OpenCAD2D
             var format = new Formats(database);
             return (entity, own) =>
             {
-                var rows = new List<CadPropertyRow>(General(entity).Rows);
+                var rows = new List<CadPropertyRow>(General(entity, database).Rows);
 
                 if (own)
                 {
@@ -957,18 +957,79 @@ namespace OpenCAD2D
             };
         }
 
-        /// <summary>The General group of one entity.</summary>
-        private static CadPropertyGroup General(DxfEntity entity)
+        /// <summary>The General group of one entity, in AutoCAD 2021's order (Thickness only for kinds with group 39).</summary>
+        private static CadPropertyGroup General(DxfEntity entity, DxfDatabase database)
         {
+            bool colorDependent = Read(() => database.PlotStyleMode, true);
             var rows = new List<CadPropertyRow>
             {
                 new CadPropertyRow("Color", Read(() => ColorText(entity.Color), "ByLayer"), false),
                 new CadPropertyRow("Layer", entity.Layer ?? "0", false),
                 new CadPropertyRow("Linetype", Read(() => LinetypeText(entity.Linetype), "ByLayer"), false),
                 new CadPropertyRow("Linetype scale", Read(() => Length(entity.LinetypeScale), Length(1.0)), false),
+                colorDependent
+                    ? new CadPropertyRow("Plot style", "ByColor", true)
+                    : new CadPropertyRow(
+                        "Plot style",
+                        Read(() => EntityPlotStyleText(database, entity), "ByLayer"),
+                        false,
+                        PlotStyleChoices(database)
+                    ),
                 new CadPropertyRow("Lineweight", Read(() => LineWeightText(entity.LineWeight), "ByLayer"), false),
+                new CadPropertyRow("Transparency", Read(() => TransparencyText(entity.Transparency), "ByLayer"), false),
+                new CadPropertyRow(
+                    "Hyperlink",
+                    Read(() => CadHyperlinks.First(entity)?.DisplayString ?? string.Empty, string.Empty),
+                    false
+                ),
             };
+
+            if (CadPropertyEditor.TryGetThickness(entity, out double thickness))
+            {
+                rows.Add(new CadPropertyRow("Thickness", Length(thickness), false));
+            }
+
             return new CadPropertyGroup("General", rows);
+        }
+
+        /// <summary>The named plot style of an entity (group 390) in a named-plot-style drawing, or ByLayer where none is set.</summary>
+        private static string EntityPlotStyleText(DxfDatabase database, DxfEntity entity)
+        {
+            string handle = entity.Item?.File?.CommonValueOf(entity.Item, 390);
+
+            if (string.IsNullOrEmpty(handle) || database.PlotStyleNameDictionary == null)
+            {
+                return "ByLayer";
+            }
+
+            foreach (DxfDBDictionaryEntry entry in database.PlotStyleNameDictionary)
+            {
+                if (string.Equals(entry.Value?.Handle, handle, StringComparison.OrdinalIgnoreCase))
+                {
+                    return entry.Key;
+                }
+            }
+
+            return "ByLayer";
+        }
+
+        /// <summary>The named plot styles offered for an entity in a named-plot-style drawing: ByLayer followed by the dictionary's names.</summary>
+        private static IReadOnlyList<string> PlotStyleChoices(DxfDatabase database)
+        {
+            var names = new List<string> { "ByLayer" };
+
+            if (database.PlotStyleNameDictionary != null)
+            {
+                foreach (DxfDBDictionaryEntry entry in database.PlotStyleNameDictionary)
+                {
+                    if (!names.Contains(entry.Key, StringComparer.OrdinalIgnoreCase))
+                    {
+                        names.Add(entry.Key);
+                    }
+                }
+            }
+
+            return names;
         }
 
         /// <summary>
