@@ -299,38 +299,83 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Spacing"))
                 {
-                    yield return CadPrompt.ForDistance(
-                        "Specify the distance between columns",
-                        null,
-                        new[] { "Unit cell" },
-                        Length(across)
-                    );
+                    bool cellPicked = false;
 
-                    if (c.Input.Is("Unit cell"))
+                    while (true)
                     {
-                        yield return CadPrompt.ForPoint("Specify first corner");
+                        yield return CadPrompt.ForDistance(
+                            "Specify the distance between columns",
+                            null,
+                            new[] { "Unit cell" },
+                            Length(across)
+                        );
 
-                        if (!c.Input.IsPoint)
+                        if (c.Input.Is("Unit cell"))
                         {
+                            yield return CadPrompt.ForPoint("Specify first corner");
+
+                            if (c.Input.IsPoint)
+                            {
+                                GeoPoint2 corner = c.Input.Point;
+                                yield return CadPrompt.ForPoint("Specify other corner", corner);
+
+                                if (c.Input.IsPoint)
+                                {
+                                    GeoVector2 cell = c.Session.Ucs.ToUcs(c.Input.Point - corner);
+
+                                    if (!IsNought(c, cell.X))
+                                    {
+                                        across = cell.X;
+                                    }
+
+                                    if (!IsNought(c, cell.Y))
+                                    {
+                                        up = cell.Y;
+                                    }
+                                }
+                            }
+
+                            cellPicked = true;
+                            break;
+                        }
+
+                        if (c.Input.Kind == CadInputKind.Number && IsNought(c, c.Input.Number))
+                        {
+                            c.Write("Value must be nonzero.");
                             continue;
                         }
 
-                        GeoPoint2 corner = c.Input.Point;
-                        yield return CadPrompt.ForPoint("Specify other corner", corner);
-
-                        if (c.Input.IsPoint)
+                        if (c.Input.Kind == CadInputKind.Number)
                         {
-                            GeoVector2 cell = c.Session.Ucs.ToUcs(c.Input.Point - corner);
-                            across = cell.X;
-                            up = cell.Y;
+                            across = c.Input.Number;
                         }
 
+                        break;
+                    }
+
+                    if (cellPicked)
+                    {
                         continue;
                     }
 
-                    across = c.Input.Kind == CadInputKind.Number ? c.Input.Number : across;
-                    yield return CadPrompt.ForDistance("Specify the distance between rows", null, null, Length(up));
-                    up = c.Input.Kind == CadInputKind.Number ? c.Input.Number : up;
+                    while (true)
+                    {
+                        yield return CadPrompt.ForDistance("Specify the distance between rows", null, null, Length(up));
+
+                        if (c.Input.Kind == CadInputKind.Number && IsNought(c, c.Input.Number))
+                        {
+                            c.Write("Value must be nonzero.");
+                            continue;
+                        }
+
+                        if (c.Input.Kind == CadInputKind.Number)
+                        {
+                            up = c.Input.Number;
+                        }
+
+                        break;
+                    }
+
                     continue;
                 }
 
@@ -532,7 +577,15 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Angle between"))
                 {
-                    foreach (CadPrompt prompt in AskArrayAngle(c, "Specify angle between items", step, distance))
+                    foreach (
+                        CadPrompt prompt in AskArrayAngle(
+                            c,
+                            "Specify angle between items",
+                            step,
+                            distance,
+                            positiveOnly: true
+                        )
+                    )
                     {
                         yield return prompt;
                     }
@@ -756,23 +809,30 @@ namespace OpenCAD2D
                                 c.Selected,
                                 input =>
                                 {
-                                    if (Math.Abs(input.Number) <= Tolerance.Default.EqualAngleRad)
+                                    if (Math.Abs(input.Number) <= AngleEpsilon)
                                     {
                                         return null;
                                     }
 
                                     double between = input.Number * Math.Sign(fill == 0.0 ? 1.0 : fill);
-                                    return PolarMoves(centre, basePoint, Between(fill, between), between, 1, 0.0, true)
+                                    int previewItems = Between(fill, between);
+
+                                    if (
+                                        previewItems < 2
+                                        || (long)(previewItems - 1) * c.Selected.Count > CadAssocArray.MostItems
+                                    )
+                                    {
+                                        return null;
+                                    }
+
+                                    return PolarMoves(centre, basePoint, previewItems, between, 1, 0.0, true)
                                         .ConvertAll(CadPreview.Flat);
                                 },
                                 true
                             )
                         );
 
-                    if (
-                        c.Input.Kind != CadInputKind.Number
-                        || Math.Abs(c.Input.Number) <= Tolerance.Default.EqualAngleRad
-                    )
+                    if (c.Input.Kind != CadInputKind.Number || Math.Abs(c.Input.Number) <= AngleEpsilon)
                     {
                         c.Write("Requires an angle between items other than nought.");
                         yield break;
@@ -780,6 +840,21 @@ namespace OpenCAD2D
 
                     step = c.Input.Number * Math.Sign(fill == 0.0 ? 1.0 : fill);
                     items = Between(fill, step);
+                }
+                else if (Math.Abs(fill) <= AngleEpsilon)
+                {
+                    while (true)
+                    {
+                        yield return CadPrompt.ForAngle("Angle between items " + FillWays(c), centre).Turning();
+
+                        if (c.Input.Kind == CadInputKind.Number && Math.Abs(c.Input.Number) > AngleEpsilon)
+                        {
+                            step = c.Input.Number;
+                            break;
+                        }
+
+                        c.Write("Requires valid numeric angle or second point.");
+                    }
                 }
                 else
                 {
@@ -789,6 +864,11 @@ namespace OpenCAD2D
                 if (items < 2)
                 {
                     c.Write("One-element array, nothing to do.");
+                    yield break;
+                }
+
+                if (ExceedsMaxArray(c, items))
+                {
                     yield break;
                 }
 
@@ -825,6 +905,11 @@ namespace OpenCAD2D
             if (rows == 1 && columns == 1)
             {
                 c.Write("One-element array, nothing to do.");
+                yield break;
+            }
+
+            if (ExceedsMaxArray(c, (long)rows * columns))
+            {
                 yield break;
             }
 
@@ -957,16 +1042,50 @@ namespace OpenCAD2D
         /// <summary>The ways a fill angle turns, as AutoCAD says them: a number above nought is clockwise with ANGDIR 1.</summary>
         private static string FillWays(CadCommandContext c) => c.Database.Angdir ? "(+=cw, -=ccw)" : "(+=ccw, -=cw)";
 
+        /// <summary>Rejects a -ARRAY request whose copy count exceeds AutoCAD's MaxArray limit (100 000).</summary>
+        private static bool ExceedsMaxArray(CadCommandContext c, long totalItems)
+        {
+            long copies = (totalItems - 1) * c.Selected.Count;
+
+            if (copies <= CadAssocArray.MostItems)
+            {
+                return false;
+            }
+
+            c.Write("Request rejected.");
+            c.Write(
+                "This would create approximately "
+                    + copies.ToString(CultureInfo.InvariantCulture)
+                    + " objects, exceeding the limit of "
+                    + CadAssocArray.MostItems.ToString(CultureInfo.InvariantCulture)
+                    + " objects imposed by the MaxArray setting."
+            );
+            return true;
+        }
+
+        private const double AngleEpsilon = 1E-9;
+
         /// <summary>The items of a polar array filling an angle a given angle apart: a whole turn by 60 degrees has six, a half turn seven.</summary>
         private static int Between(double fill, double step)
         {
-            bool whole = Math.Abs(Math.Abs(fill) - 2.0 * Math.PI) <= Tolerance.Default.EqualAngleRad;
-            return (int)Math.Floor(Math.Abs(fill / step) + 1E-9) + (whole ? 0 : 1);
+            if (Math.Abs(step) <= AngleEpsilon)
+            {
+                return 0;
+            }
+
+            bool whole = Math.Abs(Math.Abs(fill) - 2.0 * Math.PI) <= AngleEpsilon;
+            double count = Math.Floor(Math.Abs(fill / step) + 1E-9) + (whole ? 0 : 1);
+            return double.IsNaN(count) || double.IsInfinity(count) || count > MostItems ? 0 : (int)count;
         }
 
         /// <summary>The angle a polar array fills: a whole turn its items share evenly, else as far as its last item.</summary>
         private static double Fill(int items, double step)
         {
+            if (items <= 1)
+            {
+                return step;
+            }
+
             double whole = step * items;
             return Math.Abs(Math.Abs(whole) - 2.0 * Math.PI) <= 1E-9 ? whole : step * (items - 1);
         }
@@ -1379,11 +1498,20 @@ namespace OpenCAD2D
             string offered,
             Ref<GeoPoint2?> result,
             Func<GeoPoint2, GeoPoint2?> resolveKeyPoint = null,
-            string arrayHandle = null
+            string arrayHandle = null,
+            IReadOnlyList<string> sourceHandles = null,
+            string message = "Specify base point",
+            string keyWord = "Key point"
         )
         {
             result.Value = null;
-            CadPrompt basePrompt = CadPrompt.ForPoint("Specify base point", null, new[] { "Key point" }, offered);
+            IReadOnlyList<string> sources = sourceHandles ?? c.Selected;
+            CadPrompt basePrompt = CadPrompt.ForPoint(message, null, new[] { keyWord }, offered);
+
+            if (!string.Equals(keyWord, "Key point", StringComparison.Ordinal))
+            {
+                basePrompt.Abbreviating(new[] { keyWord }, new[] { "K" });
+            }
 
             if (offered == null)
             {
@@ -1398,7 +1526,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            if (!c.Input.Is("Key point"))
+            if (!c.Input.Is(keyWord))
             {
                 yield break;
             }
@@ -1415,7 +1543,7 @@ namespace OpenCAD2D
                 GeoPoint2 pick = c.Input.Point;
                 GeoPoint2? keyPoint =
                     resolveKeyPoint != null ? resolveKeyPoint(pick)
-                    : TryKeyPointOnSource(c, pick, out GeoPoint2 found) ? found
+                    : TryKeyPointOnSource(c, sources, pick, out GeoPoint2 found) ? found
                     : (GeoPoint2?)null;
 
                 if (keyPoint.HasValue)
@@ -1434,7 +1562,7 @@ namespace OpenCAD2D
                     bool own =
                         arrayHandle != null
                             ? string.Equals(arrayHandle, h, StringComparison.OrdinalIgnoreCase)
-                            : ContainsHandle(c.Selected, h);
+                            : ContainsHandle(sources, h);
 
                     if (own)
                     {
@@ -1472,14 +1600,19 @@ namespace OpenCAD2D
         /// constraint point (end, middle or centre, via <see cref="CadConstraintShapes"/> and <see cref="SegmentNear"/>) as
         /// AutoCAD 2021's Key point takes it.
         /// </summary>
-        private static bool TryKeyPointOnSource(CadCommandContext c, GeoPoint2 pick, out GeoPoint2 keyPoint)
+        private static bool TryKeyPointOnSource(
+            CadCommandContext c,
+            IReadOnlyList<string> sources,
+            GeoPoint2 pick,
+            out GeoPoint2 keyPoint
+        )
         {
             keyPoint = default;
             double aperture = Math.Max(c.Session.PickAperture, c.Session.Tolerance.EqualPoint);
 
             foreach (string handle in c.Document.GetPickIndex(c.Space).Pick(pick.X, pick.Y, aperture))
             {
-                if (!ContainsHandle(c.Selected, handle))
+                if (!ContainsHandle(sources, handle))
                 {
                     continue;
                 }
@@ -1622,44 +1755,76 @@ namespace OpenCAD2D
             CadCommandContext c,
             string message,
             double nowRad,
-            Ref<double?> result
+            Ref<double?> result,
+            bool positiveOnly = false
         )
         {
             result.Value = null;
-            string offered = Number(nowRad * 180.0 / Math.PI);
-            yield return CadPrompt.ForAngle(message, null, new[] { "EXpression" }, offered).Turning();
+            double shownRad = positiveOnly ? Math.Abs(nowRad) : (c.Database.Angdir ? -nowRad : nowRad);
+            string offered = Number(shownRad * 180.0 / Math.PI);
+            double angleTolRad = AngleEpsilon;
+            double angleTolDeg = angleTolRad * 180.0 / Math.PI;
 
-            if (c.Input.Is("EXpression"))
+            while (true)
             {
-                var evaluated = new Ref<double?>();
+                yield return CadPrompt.ForAngle(message, null, new[] { "EXpression" }, offered).Turning();
 
-                foreach (
-                    CadPrompt prompt in AskArrayExpression(
-                        c,
-                        offered,
-                        v =>
-                            IsNought(c, v)
-                                ? "The parameter cannot be set to 0.  Enter a non-zero number or expression."
-                                : null,
-                        evaluated
-                    )
-                )
+                if (c.Input.Is("EXpression"))
                 {
-                    yield return prompt;
+                    var evaluated = new Ref<double?>();
+
+                    foreach (
+                        CadPrompt prompt in AskArrayExpression(
+                            c,
+                            offered,
+                            v =>
+                                positiveOnly
+                                    ? (
+                                        v <= angleTolDeg
+                                            ? "The parameter cannot be set to 0 or negative value.  Enter a positive number or expression."
+                                            : null
+                                    )
+                                    : (
+                                        Math.Abs(v) <= angleTolDeg
+                                            ? "The parameter cannot be set to 0.  Enter a non-zero number or expression."
+                                            : null
+                                    ),
+                            evaluated
+                        )
+                    )
+                    {
+                        yield return prompt;
+                    }
+
+                    if (evaluated.Value.HasValue)
+                    {
+                        double radians = evaluated.Value.Value * Math.PI / 180.0;
+                        result.Value = c.Database.Angdir ? -radians : radians;
+                    }
+
+                    yield break;
                 }
 
-                if (evaluated.Value.HasValue)
+                if (c.Input.Kind == CadInputKind.Number)
                 {
-                    double radians = evaluated.Value.Value * Math.PI / 180.0;
-                    result.Value = c.Database.Angdir ? -radians : radians;
+                    double signed = c.Database.Angdir ? -c.Input.Number : c.Input.Number;
+
+                    if (positiveOnly && signed <= angleTolRad)
+                    {
+                        c.Write("Value must be positive and nonzero.");
+                        continue;
+                    }
+
+                    if (!positiveOnly && Math.Abs(signed) <= angleTolRad)
+                    {
+                        c.Write("The parameter cannot be set to 0.  Enter a non-zero number or expression.");
+                        continue;
+                    }
+
+                    result.Value = c.Input.Number;
                 }
 
                 yield break;
-            }
-
-            if (c.Input.Kind == CadInputKind.Number)
-            {
-                result.Value = c.Input.Number;
             }
         }
 

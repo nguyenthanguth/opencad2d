@@ -140,7 +140,14 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                insert = c.Document.FindEntity(c.Input.Handles[0]) as DxfBlockReference;
+                DxfEntity picked = c.Document.FindEntity(c.Input.Handles[0]);
+
+                if (picked != null && c.Unlocked(new[] { picked.Handle }).Count == 0)
+                {
+                    continue;
+                }
+
+                insert = picked as DxfBlockReference;
                 record = insert == null ? null : CadArrays.Find(c.Database, insert);
                 array = record == null ? null : CadArrays.ReadArray(c.Document, record, out items);
 
@@ -387,7 +394,7 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Items") && array.Kind == CadArrayKind.Polar)
                 {
-                    double fill = array.Fill;
+                    double fill = Fill(array.Items, array.Clockwise ? -array.Between : array.Between);
 
                     foreach (
                         CadPrompt prompt in Count(
@@ -411,22 +418,23 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Angle between"))
                 {
-                    yield return CadPrompt
-                        .ForAngle(
+                    foreach (
+                        CadPrompt prompt in AskArrayAngle(
+                            c,
                             "Specify angle between items",
-                            null,
-                            new[] { "EXpression" },
-                            Number(array.Between * 180.0 / Math.PI)
+                            array.Between,
+                            distance,
+                            positiveOnly: true
                         )
-                        .Turning();
-
-                    if (
-                        c.Input.Kind == CadInputKind.Number
-                        && Math.Abs(c.Input.Number) > Tolerance.Default.EqualAngleRad
                     )
                     {
-                        array.Between = Math.Abs(c.Input.Number);
-                        array.Clockwise = c.Input.Number < 0.0;
+                        yield return prompt;
+                    }
+
+                    if (distance.Value.HasValue)
+                    {
+                        array.Between = Math.Abs(distance.Value.Value);
+                        array.Clockwise = distance.Value.Value < 0.0;
                         Commit();
                     }
 
@@ -435,21 +443,23 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Fill angle"))
                 {
-                    yield return CadPrompt
-                        .ForAngle(
-                            "Specify the angle to fill " + FillWays(c),
-                            null,
-                            new[] { "EXpression" },
-                            Number(array.Fill * 180.0 / Math.PI)
-                        )
-                        .Turning();
+                    double signedFill = Fill(array.Items, array.Clockwise ? -array.Between : array.Between);
 
-                    if (
-                        c.Input.Kind == CadInputKind.Number
-                        && Math.Abs(c.Input.Number) > Tolerance.Default.EqualAngleRad
+                    foreach (
+                        CadPrompt prompt in AskArrayAngle(
+                            c,
+                            "Specify the angle to fill " + FillWays(c),
+                            signedFill,
+                            distance
+                        )
                     )
                     {
-                        double step = StepOf(array.Items, c.Input.Number);
+                        yield return prompt;
+                    }
+
+                    if (distance.Value.HasValue)
+                    {
+                        double step = StepOf(array.Items, distance.Value.Value);
                         array.Between = Math.Abs(step);
                         array.Clockwise = step < 0.0;
                         Commit();
@@ -748,14 +758,23 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return CadPrompt.ForPoint(
-                "Select base point of replacement objects",
-                null,
-                new[] { "Key Point" },
-                "centroid"
-            );
+            var picked = new Ref<GeoPoint2?>();
 
-            GeoPoint3 base3 = c.Input.IsPoint ? P3(c.Input.Point) : CentreOfHandles(c, chosen);
+            foreach (
+                CadPrompt prompt in AskArrayBasePoint(
+                    c,
+                    "centroid",
+                    picked,
+                    sourceHandles: chosen,
+                    message: "Select base point of replacement objects",
+                    keyWord: "Key Point"
+                )
+            )
+            {
+                yield return prompt;
+            }
+
+            GeoPoint3 base3 = picked.Value.HasValue ? P3(picked.Value.Value) : CentreOfHandles(c, chosen);
 
             while (true)
             {

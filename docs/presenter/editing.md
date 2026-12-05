@@ -948,7 +948,8 @@ left as it is; one undo step. A loop with an ellipse or a spline edge, and a hat
 HATCHSETBOUNDARY asks `Select hatch object:`, `Select objects to be used for the new boundary:` and `Erase selected linework?
 [Yes/No] <N>:` (the three prompts AutoCAD 2021 asks), takes the hatch's loops out and makes them anew from the closed objects
 selected, the outer loops and the islands as HATCH finds them. The hatch follows the new objects where it followed the old
-(probed: it stayed associative), and where the answer is Yes the objects are erased and it follows nothing. A square 100 by 60
+(probed: it stayed associative), and where the answer is Yes the unlocked objects are erased (reporting any on locked layers
+without erasing them) and it follows nothing. A square 100 by 60
 hatched round a circle of radius 10 and given a closed polyline 100 by 60 elsewhere fills 6 000 square units after, one loop.
 Objects that are not closed are counted, `1 object is not closed and cannot be a hatch boundary.`, and where none is closed `Valid
 hatch boundary not found.` and nothing is changed.
@@ -958,18 +959,18 @@ hatch boundary not found.` and nothing is changed.
 Hatches/Origin/ANnotative/hatch COlor/LAyer/Transparency] <Properties>:`, the words of AutoCAD 2021's. Each option is one undo step on
 every hatch selected, except ADd boundaries, Remove boundaries and ASsociate, which work on the first. DIsassociate says `Hatch
 boundary associativity removed.` Style asks Ignore, Outer or Normal. Properties asks the pattern, scale and angle as -HATCH's
-Properties does and lays them on each hatch, which keeps its own origin, association and island style. DRaw order asks the five
+Properties does and lays them on each hatch, which keeps its own origin, association, island style and annotative state. DRaw order asks the five
 orders of -HATCH. ADd boundaries asks `Specify internal point or [Select objects]:` until Enter and adds each area found, or the
 loops of the closed objects selected, to the hatch, which follows their objects too where it followed those it had. Remove
 boundaries asks `Select objects:` and takes out the loops made of the objects selected (for a hatch that follows none, the loop
-with the same corners), an outer loop taking its islands with it. recreate Boundary asks `Enter type of boundary object
+with the same corners), an outer loop taking its nested islands with it while selecting one island leaves sibling islands alone. recreate Boundary asks `Enter type of boundary object
 [Region/Polyline] <Polyline>:` and `Reassociate hatch with new boundary? [Yes/No] <N>:`, and makes on the current layer a closed
 polyline round each loop (a loop that was a circle is a polyline of its arcs, as AutoCAD made it; a region where Region is
 chosen, which the hatch does not follow); with Yes the hatch follows the polylines. ASsociate asks `Specify internal point or
 [Select objects]:` and makes the hatch follow the objects that make the areas found, each loop those of the loop with the same
-corners. separate Hatches makes one hatch of each area (an outer loop and the islands after it), each following its own objects.
+corners. separate Hatches makes one hatch of each area (an outer loop and the islands nested inside it, regardless of loop order), each following its own objects.
 Origin asks `Set new origin` (a point) or `Default to boundary extents` (the corner or the middle of the box round the outer loops).
-ANnotative, hatch COlor (the colour and the background, the drawing's current colour for a dot, no background for a dot at the
+ANnotative (changing only the annotative state while keeping each hatch's own pattern), hatch COlor (the colour and the background, the drawing's current colour for a dot, no background for a dot at the
 second), LAyer and Transparency ask as -HATCH asks them, but change the hatches, not the settings of the next hatch.
 
 The contextual Hatch Creation tab (green, as the Array tab is) is shown while HATCH or GRADIENT runs with HPDLGMODE 2, and the
@@ -3563,7 +3564,7 @@ path by a translation stays an array, its items written again on the path where 
 of its own, with blocks of its own, so that a change of the one leaves the other (a copy of a path array keeps its picture but is
 no longer tied to the path).
 
-ARRAYEDIT asks `Select array:` (any other object says `Object selected is not an associative array.` and `1 was filtered out`,
+ARRAYEDIT asks `Select array:` (objects on locked layers say `1 was on a locked layer.`, any other non-array object says `Object selected is not an associative array.` and `1 was filtered out`,
 and it asks again), then offers the options of the array's kind until eXit or Enter, each change made at once (one undo step, the
 items made again, the INSERT keeping its handle): `Enter an option [Source/REPlace/Base point/Rows/Columns/Levels/RESet/eXit]
 <eXit>:` for a rectangular array, `[Source/REPlace/Base point/Items/Angle between/Fill angle/Rows/Levels/ROTate items/RESet/eXit]`

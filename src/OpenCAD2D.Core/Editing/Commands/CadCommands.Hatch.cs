@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -245,7 +246,7 @@ namespace OpenCAD2D
             string offered =
                 settings.Type == CadHatchType.Solid ? "Solid"
                 : settings.Type == CadHatchType.UserDefined ? "_USER"
-                : settings.Type == CadHatchType.Gradient ? settings.GradientName
+                : settings.Type == CadHatchType.Gradient ? "Gradient"
                 : settings.PatternName;
 
             while (true)
@@ -363,16 +364,27 @@ namespace OpenCAD2D
 
             if (settings.Type == CadHatchType.Pattern)
             {
-                yield return CadPrompt.ForDistance(
-                    "Specify a scale for the pattern",
-                    null,
-                    null,
-                    Length(settings.Scale)
-                );
-
-                if (c.Input.Kind == CadInputKind.Number && c.Input.Number > 0.0)
+                while (true)
                 {
-                    settings.Scale = c.Input.Number;
+                    yield return CadPrompt.ForDistance(
+                        "Specify a scale for the pattern",
+                        null,
+                        null,
+                        Length(settings.Scale)
+                    );
+
+                    if (c.Input.Kind == CadInputKind.Number && c.Input.Number <= 1E-9)
+                    {
+                        c.Write("Value must be positive and nonzero.");
+                        continue;
+                    }
+
+                    if (c.Input.Kind == CadInputKind.Number)
+                    {
+                        settings.Scale = c.Input.Number;
+                    }
+
+                    break;
                 }
             }
 
@@ -393,16 +405,27 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return CadPrompt.ForDistance(
-                "Specify spacing between the lines",
-                null,
-                null,
-                Length(settings.Spacing)
-            );
-
-            if (c.Input.Kind == CadInputKind.Number && c.Input.Number > 0.0)
+            while (true)
             {
-                settings.Spacing = c.Input.Number;
+                yield return CadPrompt.ForDistance(
+                    "Specify spacing between the lines",
+                    null,
+                    null,
+                    Length(settings.Spacing)
+                );
+
+                if (c.Input.Kind == CadInputKind.Number && c.Input.Number <= 1E-9)
+                {
+                    c.Write("Value must be positive and nonzero.");
+                    continue;
+                }
+
+                if (c.Input.Kind == CadInputKind.Number)
+                {
+                    settings.Spacing = c.Input.Number;
+                }
+
+                break;
             }
 
             yield return CadPrompt.ForKeyword(
@@ -661,7 +684,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            CadHatchSettings settings = CadHatchSettings.Of(hatch);
+            CadHatchSettings settings = HatchSettingsOf(hatch, c.Document);
             c.Document.HatchBeingEdited = settings;
 
             CadUiRequestEventArgs asked = c.Session.Ask("HATCHEDIT", c.Document);
@@ -717,7 +740,7 @@ namespace OpenCAD2D
         {
             var edited = (DxfHatch)s.Document.FindEntity(handle);
             bool annotative = edited.Annotative == DxfAnnotativeStates.True;
-            bool patternChanged = !SamePattern(CadHatchSettings.Of(edited), settings);
+            bool patternChanged = !SamePattern(CadHatchSettings.Of(edited), settings, new Tolerance(1E-9, 1E-9));
 
             List<DxfAnnotationScale> held =
                 annotative && patternChanged && settings.Annotative
@@ -753,19 +776,19 @@ namespace OpenCAD2D
         }
 
         /// <summary>Whether two sets of settings lay the same pattern: the type, the pattern and its angle, scale, spacing, double, and the gradient.</summary>
-        private static bool SamePattern(CadHatchSettings a, CadHatchSettings b) =>
+        private static bool SamePattern(CadHatchSettings a, CadHatchSettings b, Tolerance tolerance) =>
             a.Type == b.Type
-            && a.PatternName == b.PatternName
-            && a.Angle == b.Angle
-            && a.Scale == b.Scale
-            && a.Spacing == b.Spacing
+            && string.Equals(a.PatternName, b.PatternName, StringComparison.OrdinalIgnoreCase)
+            && Math.Abs(a.Angle - b.Angle) <= tolerance.EqualAngleRad * 180.0 / Math.PI
+            && Math.Abs(a.Scale - b.Scale) <= tolerance.EqualPoint
+            && Math.Abs(a.Spacing - b.Spacing) <= tolerance.EqualPoint
             && a.Double == b.Double
             && a.IslandStyle == b.IslandStyle
-            && a.GradientName == b.GradientName
+            && string.Equals(a.GradientName, b.GradientName, StringComparison.OrdinalIgnoreCase)
             && a.GradientColor1.Equals(b.GradientColor1)
             && a.GradientColor2.Equals(b.GradientColor2)
             && a.GradientOneColor == b.GradientOneColor
-            && a.GradientTint == b.GradientTint
+            && Math.Abs(a.GradientTint - b.GradientTint) <= tolerance.EqualPoint
             && a.GradientCentered == b.GradientCentered;
 
         /// <summary>
