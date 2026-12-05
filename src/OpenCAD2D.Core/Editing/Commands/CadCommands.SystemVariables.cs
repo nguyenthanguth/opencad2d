@@ -138,6 +138,12 @@ namespace OpenCAD2D
                 CadSystemVariable.Text("TEXTSTYLE", true, s => s.Document.Database.Textstyle, CurrentTextStyle)
             );
             registry.AddVariable(
+                CadSystemVariable
+                    .ReadOnly("TEXTJUSTIFY", CadVariableKind.Text, s => "\"" + ReadTextJustify(s) + "\"")
+                    .KeptIn(CadVariableStorage.Drawing)
+                    .AllowingLispSet(SetTextJustifyFromLisp)
+            );
+            registry.AddVariable(
                 Flag("MIRRTEXT", s => s.Document.Database.Mirrtext, (c, v) => c.Database.Mirrtext = v, "$MIRRTEXT")
             );
 

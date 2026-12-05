@@ -84,7 +84,7 @@ namespace OpenCAD2D.Lisp
 
         /// <summary>
         /// Sets a variable through its own rules and gives the value as it was given (q6: <c>(setvar "TEXTSIZE" 3)</c> is 3, and
-        /// <c>(getvar "TEXTSIZE")</c> then 3.0). A change of any variable with <see cref="CadSystemVariable.RecordsUndo"/> opens
+        /// <c>(getvar "TEXTSIZE")</c> then 3.0). A change of any variable with <see cref="CadSystemVariable.RecordsLispUndo"/> (its SETVAR undo, or a read-only variable AutoLISP may write) opens
         /// the undo step of the evaluation first (leaving <see cref="CadDocument.IsModified"/> false when only in-memory variables change).
         /// </summary>
         private static object SetVar(LispInterpreter lisp, CadCommandSession session, string name, object value)
@@ -100,7 +100,7 @@ namespace OpenCAD2D.Lisp
                         return false;
                     }
 
-                    if (variable.RecordsUndo)
+                    if (variable.RecordsLispUndo)
                     {
                         session.OpenLispStep();
                         session.HoldLispStep();

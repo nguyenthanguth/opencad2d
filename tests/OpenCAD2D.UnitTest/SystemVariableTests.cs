@@ -473,6 +473,7 @@ namespace OpenCAD2D.UnitTest
                     "TDUPDATE",
                     "TDUSRTIMER",
                     "TDUUPDATE",
+                    "TEXTJUSTIFY",
                     "TEXTLAYER",
                     "TEXTSIZE",
                     "TEXTSTYLE",
