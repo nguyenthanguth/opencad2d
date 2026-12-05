@@ -618,36 +618,13 @@ namespace OpenCAD2D.Wpf
         /// <summary>The picture of a file, at most 160 by 120, as 32-bit colour; null where it cannot be read.</summary>
         private static BitmapSource Thumbnail(string file)
         {
-            if (string.IsNullOrEmpty(file) || !File.Exists(file))
-            {
-                return null;
-            }
-
-            if (!CadRasterReader.IsDecodedByThePlatform(file))
-            {
-                // TGA, PCX, a DIB, an RLE bitmap and TIFF: the presenter's own decoders.
-                BitmapSource own = CadRasterBitmap.Read(file, 160);
-
-                if (own != null)
-                {
-                    return own;
-                }
-            }
-
             try
             {
-                var image = new BitmapImage();
-                image.BeginInit();
-                image.CacheOption = BitmapCacheOption.OnLoad;
-                image.UriSource = new Uri(file, UriKind.Absolute);
-                image.DecodePixelWidth = 160;
-                image.EndInit();
-                var converted = new FormatConvertedBitmap(image, PixelFormats.Bgra32, null, 0);
-                converted.Freeze();
-                return converted;
+                return LoadRasterPreview(file, 160, convertToBgra32: true);
             }
             catch (Exception e)
                 when (e is IOException
+                    || e is UnauthorizedAccessException
                     || e is NotSupportedException
                     || e is UriFormatException
                     || e is ArgumentException

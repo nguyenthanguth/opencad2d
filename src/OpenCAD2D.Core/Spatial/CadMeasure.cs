@@ -402,9 +402,22 @@ namespace OpenCAD2D
         /// </summary>
         private static void CopyLayer(DxfDatabase real, DxfDatabase scratch, string name)
         {
-            if (!string.IsNullOrEmpty(name) && real.LayerTable.Has(name) && !scratch.LayerTable.Has(name))
+            if (string.IsNullOrEmpty(name) || !real.LayerTable.Has(name))
+            {
+                return;
+            }
+
+            if (!scratch.LayerTable.Has(name))
             {
                 scratch.File.CopyTableRecords(real.File, "LAYER", new List<string> { name });
+            }
+            else
+            {
+                DxfLayerTableRecord from = real.LayerTable[name];
+                DxfLayerTableRecord to = scratch.LayerTable[name];
+                to.IsOff = from.IsOff;
+                to.IsFrozen = from.IsFrozen;
+                to.IsPlottable = from.IsPlottable;
             }
         }
     }

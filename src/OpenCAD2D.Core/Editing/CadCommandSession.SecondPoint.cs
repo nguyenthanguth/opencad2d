@@ -67,10 +67,10 @@ namespace OpenCAD2D
 
         private CadPrompt SecondPointPrompt(CadPrompt outer, GeoPoint2? first)
         {
-            string[] hidden = outer.Keywords.ToArray();
+            bool hasLispAsk = ReferenceEquals(outer, _lispAskPrompt) && _lispAsk != null;
+            string[] hidden = hasLispAsk ? _lispAsk.Keywords.ToArray() : outer.Keywords.ToArray();
             string refusal =
                 outer.Kind == CadPromptKind.Angle ? "Requires valid numeric angle or two points." : Refused(outer);
-            bool hasLispAsk = ReferenceEquals(outer, _lispAskPrompt) && _lispAsk != null;
 
             if (!first.HasValue)
             {

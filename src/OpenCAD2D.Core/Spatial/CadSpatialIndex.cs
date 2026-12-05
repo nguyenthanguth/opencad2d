@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
+using GeometryHelper;
 
 namespace OpenCAD2D
 {
@@ -54,7 +55,7 @@ namespace OpenCAD2D
             StringComparer.OrdinalIgnoreCase
         );
 
-        private string[] _kinds;
+        private volatile string[] _kinds;
 
         /// <summary>Gets the index of a list, made on the first call.</summary>
         public static CadSpatialIndex Of(DisplayList2 list) => Kept.GetValue(list, made => new CadSpatialIndex(made));
@@ -218,6 +219,21 @@ namespace OpenCAD2D
             public CadTextFrame[] Frames;
         }
 
+        /// <summary>Gets whether the entity of a slot has a finite non-empty box.</summary>
+        public bool HasBox(int slot)
+        {
+            double minX = HandleBox[4 * slot];
+            double minY = HandleBox[4 * slot + 1];
+            double maxX = HandleBox[4 * slot + 2];
+            double maxY = HandleBox[4 * slot + 3];
+            return Guard.IsFinite(minX)
+                && Guard.IsFinite(minY)
+                && Guard.IsFinite(maxX)
+                && Guard.IsFinite(maxY)
+                && minX <= maxX
+                && minY <= maxY;
+        }
+
         /// <summary>Gets the number of the entity of a handle, or -1 where the list draws none of that handle.</summary>
         public int Find(string handle) => handle != null && _slots.TryGetValue(handle, out int slot) ? slot : -1;
 
@@ -227,19 +243,29 @@ namespace OpenCAD2D
         /// </summary>
         public string[] KindsOf(CadDocument document)
         {
-            if (_kinds == null)
+            string[] made = _kinds;
+
+            if (made == null)
             {
-                var kinds = new string[HandleCount];
-
-                for (int i = 0; i < kinds.Length; i++)
+                lock (_gate)
                 {
-                    kinds[i] = document.FindEntity(Handles[i])?.DxfName;
-                }
+                    made = _kinds;
 
-                _kinds = kinds;
+                    if (made == null)
+                    {
+                        made = new string[HandleCount];
+
+                        for (int i = 0; i < made.Length; i++)
+                        {
+                            made[i] = document.FindEntity(Handles[i])?.DxfName;
+                        }
+
+                        _kinds = made;
+                    }
+                }
             }
 
-            return _kinds;
+            return made;
         }
 
         /// <summary>The box an item is drawn in: a text's as it is measured, a ray's its base point alone, any other's visible bounds.</summary>
@@ -363,6 +389,11 @@ namespace OpenCAD2D
 
             if (parts != null)
             {
+                if (top && text.VisibleBounds.IsEmpty)
+                {
+                    return;
+                }
+
                 foreach (DisplayItem2 part in parts)
                 {
                     if (part is DisplayText2 word)
@@ -379,6 +410,11 @@ namespace OpenCAD2D
             }
 
             DisplayText2 shown = top ? Measured(text) : text;
+
+            if (shown.VisibleBounds.IsEmpty)
+            {
+                return;
+            }
 
             if (!string.IsNullOrWhiteSpace(text.Text))
             {

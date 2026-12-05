@@ -984,7 +984,7 @@ namespace OpenCAD2D.Lisp
             return Math.Min(at, pairs.Count);
         }
 
-        private static bool IsOpening(KeyValuePair<int, object> pair) =>
+        internal static bool IsOpening(KeyValuePair<int, object> pair) =>
             pair.Value is string text && text.StartsWith("{", StringComparison.Ordinal);
 
         private static bool InHead(int code)
@@ -1129,7 +1129,7 @@ namespace OpenCAD2D.Lisp
                 // The 280 before the tag is the version of the attribute, the one after it the lock of its position.
                 int tag = rest.FindIndex(p => p.Key == 2);
 
-                for (int i = rest.Count - 1; i >= 0; i--)
+                for (int i = 0; i < rest.Count; i++)
                 {
                     if (rest[i].Key == 280)
                     {
@@ -1141,10 +1141,10 @@ namespace OpenCAD2D.Lisp
                         {
                             version = rest[i].Value;
                         }
-
-                        rest.RemoveAt(i);
                     }
                 }
+
+                rest.RemoveAll(p => p.Key == 280);
             }
 
             var merged = new List<KeyValuePair<int, object>>(body.Count + 8);
@@ -1258,7 +1258,56 @@ namespace OpenCAD2D.Lisp
                 }
                 else
                 {
-                    record.Insert(BodyStart(record) + 1, Pair(90, count));
+                    int start = BodyStart(record);
+                    int insertAt = start < record.Count && record[start].Key == 100 ? start + 1 : start;
+                    record.Insert(insertAt, Pair(90, count));
+                }
+            }
+
+            List<KeyValuePair<int, object>> ltypeDashes = null;
+            bool replaceLtypeDashes = false;
+
+            if (type == "LTYPE")
+            {
+                bool hasDashGroups = changes.Exists(p => IsLtypeDashCode(p.Key));
+                bool zeroDashCount = changes.Exists(p => p.Key == 73 && p.Value is int n && n == 0);
+
+                if (hasDashGroups || zeroDashCount)
+                {
+                    replaceLtypeDashes = true;
+                    ltypeDashes = changes.FindAll(p => IsLtypeDashCode(p.Key));
+                    changes = changes.FindAll(p => !IsLtypeDashCode(p.Key));
+                }
+            }
+
+            bool splitAttribute280 = false;
+            KeyValuePair<int, object>? attributeVersion = null;
+            KeyValuePair<int, object>? attributeLock = null;
+
+            if ((type == "ATTRIB" || type == "ATTDEF") && changes.Exists(p => p.Key == 280))
+            {
+                int changeTag = changes.FindIndex(p => p.Key == 2);
+
+                if (changeTag >= 0)
+                {
+                    splitAttribute280 = true;
+
+                    for (int i = 0; i < changes.Count; i++)
+                    {
+                        if (changes[i].Key == 280)
+                        {
+                            if (i > changeTag)
+                            {
+                                attributeLock = changes[i];
+                            }
+                            else
+                            {
+                                attributeVersion = changes[i];
+                            }
+                        }
+                    }
+
+                    changes = changes.FindAll(p => p.Key != 280);
                 }
             }
 
@@ -1294,6 +1343,20 @@ namespace OpenCAD2D.Lisp
                 taken.Add(placed);
             }
 
+            if (splitAttribute280)
+            {
+                ApplyAttribute280(record, attributeVersion, attributeLock);
+            }
+
+            if (replaceLtypeDashes)
+            {
+                int firstDash = record.FindIndex(p => IsLtypeDashCode(p.Key));
+                int where = firstDash < 0 ? record.Count : firstDash;
+                record.RemoveAll(p => IsLtypeDashCode(p.Key));
+                where = Math.Min(where, record.Count);
+                record.InsertRange(where, ltypeDashes);
+            }
+
             // AutoCAD 2021 (probe3-details): shortening an MTEXT's text drops surplus old group-3 chunks.
             if (type == "MTEXT" && changes.Exists(p => p.Key == 1 || p.Key == 3))
             {
@@ -1326,23 +1389,67 @@ namespace OpenCAD2D.Lisp
                 held[pair.Key] = held.TryGetValue(pair.Key, out int count) ? count + 1 : 1;
             }
 
-            // From the end, so that the last group of a code is the one kept; the groups come back in their order.
             var kept = new List<KeyValuePair<int, object>>(changes.Count);
-            var seen = new HashSet<int>();
 
-            for (int i = changes.Count - 1; i >= 0; i--)
+            if (type == "HATCH")
             {
-                int code = changes[i].Key;
+                // AutoCAD 2021 (probe-r2b, probe-r3): HATCH header groups (8, 62, ...) take the last value, while
+                // AcDbHatch body groups (53, 40, 52, 41, ...) are read first-wins and ignore trailing appended duplicates.
+                var lastHead = new Dictionary<int, int>();
 
-                if (!seen.Add(code) && !Repeats(type, code, held))
+                for (int i = 0; i < changes.Count; i++)
                 {
-                    continue;
+                    if (IsHeadCode(changes[i].Key))
+                    {
+                        lastHead[changes[i].Key] = i;
+                    }
                 }
 
-                kept.Add(changes[i]);
-            }
+                var bodyTaken = new Dictionary<int, int>();
 
-            kept.Reverse();
+                for (int i = 0; i < changes.Count; i++)
+                {
+                    int code = changes[i].Key;
+
+                    if (IsHeadCode(code))
+                    {
+                        if (lastHead[code] == i)
+                        {
+                            kept.Add(changes[i]);
+                        }
+
+                        continue;
+                    }
+
+                    int limit = held.TryGetValue(code, out int existing) ? existing : 1;
+                    bodyTaken.TryGetValue(code, out int used);
+
+                    if (used < limit)
+                    {
+                        bodyTaken[code] = used + 1;
+                        kept.Add(changes[i]);
+                    }
+                }
+            }
+            else
+            {
+                // From the end, so that the last group of a code is the one kept; the groups come back in their order.
+                var seen = new HashSet<int>();
+
+                for (int i = changes.Count - 1; i >= 0; i--)
+                {
+                    int code = changes[i].Key;
+
+                    if (!seen.Add(code) && !Repeats(type, code, held))
+                    {
+                        continue;
+                    }
+
+                    kept.Add(changes[i]);
+                }
+
+                kept.Reverse();
+            }
             var result = new List<KeyValuePair<int, object>>(kept.Count);
 
             foreach (KeyValuePair<int, object> pair in kept)
@@ -1387,8 +1494,94 @@ namespace OpenCAD2D.Lisp
                 case "ATTRIB":
                 case "ATTDEF":
                     return code == 280;
+                case "LTYPE":
+                    return IsLtypeDashCode(code);
                 default:
                     return false;
+            }
+        }
+
+        private static bool IsLtypeDashCode(int code)
+        {
+            switch (code)
+            {
+                case 49:
+                case 74:
+                case 75:
+                case 340:
+                case 46:
+                case 50:
+                case 44:
+                case 45:
+                case 9:
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        private static void ApplyAttribute280(
+            List<KeyValuePair<int, object>> record,
+            KeyValuePair<int, object>? version,
+            KeyValuePair<int, object>? locked
+        )
+        {
+            int tag = record.FindIndex(p => p.Key == 2);
+
+            if (version.HasValue)
+            {
+                int existing = -1;
+
+                for (int i = 0; i < (tag >= 0 ? tag : record.Count); i++)
+                {
+                    if (record[i].Key == 280)
+                    {
+                        existing = i;
+                        break;
+                    }
+                }
+
+                if (existing >= 0)
+                {
+                    record[existing] = version.Value;
+                }
+                else
+                {
+                    int insertAt = tag >= 0 ? tag : record.Count;
+                    record.Insert(insertAt, version.Value);
+
+                    if (tag >= 0)
+                    {
+                        tag++;
+                    }
+                }
+            }
+
+            if (locked.HasValue)
+            {
+                int firstPost = -1;
+
+                for (int i = record.Count - 1; i > tag; i--)
+                {
+                    if (record[i].Key == 280)
+                    {
+                        if (firstPost >= 0)
+                        {
+                            record.RemoveAt(firstPost);
+                        }
+
+                        firstPost = i;
+                    }
+                }
+
+                if (firstPost >= 0)
+                {
+                    record[firstPost] = locked.Value;
+                }
+                else
+                {
+                    record.Add(locked.Value);
+                }
             }
         }
 

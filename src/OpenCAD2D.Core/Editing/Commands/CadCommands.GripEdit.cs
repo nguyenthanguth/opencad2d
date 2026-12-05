@@ -461,6 +461,7 @@ namespace OpenCAD2D
             c.OpenUndoStep();
             var copies = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             var made = new List<string>();
+            var moved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             bool any = false;
 
             for (int i = 0; i < hot.Count; i++)
@@ -505,13 +506,26 @@ namespace OpenCAD2D
                 }
                 else
                 {
+                    moved.Add(handle);
                     any = true;
                 }
             }
 
             if (copy)
             {
-                placed.Add(made);
+                List<string> unused = made.FindAll(h => !moved.Contains(h));
+
+                if (unused.Count > 0)
+                {
+                    EraseAll(c, unused);
+                }
+
+                List<string> kept = made.FindAll(moved.Contains);
+
+                if (kept.Count > 0)
+                {
+                    placed.Add(kept);
+                }
             }
 
             return any;

@@ -68,7 +68,7 @@ namespace OpenCAD2D.Mcp
         }
 
         /// <summary>The commands of the app as the core registers them, to ask which of them take the selection made before them.</summary>
-        private static readonly Lazy<CadCommandRegistry> Commands = new Lazy<CadCommandRegistry>(
+        internal static readonly Lazy<CadCommandRegistry> Commands = new Lazy<CadCommandRegistry>(
             CadCommandRegistry.CreateDefault
         );
 
@@ -206,7 +206,8 @@ namespace OpenCAD2D.Mcp
                 if (!completed)
                 {
                     string waiting = output.LastOrDefault() ?? string.Empty;
-                    Document.SendCommand(EscapeLine + "\n", TimeSpan.Zero);
+                    completed = true;
+                    TryCancel();
                     throw new InvalidOperationException(
                         "The command was still asking \"" + waiting + "\" and was cancelled. " + Said(output)
                     );
@@ -216,13 +217,26 @@ namespace OpenCAD2D.Mcp
             {
                 if (!completed)
                 {
-                    Document.SendCommand(EscapeLine + "\n", TimeSpan.Zero);
+                    completed = true;
+                    TryCancel();
                 }
 
                 throw;
             }
 
             return string.Join("\n", output);
+        }
+
+        private void TryCancel()
+        {
+            try
+            {
+                Document.SendCommand(EscapeLine + "\n", TimeSpan.Zero);
+            }
+            catch (Exception ex) when (ex is CadRemoteException || ex is InvalidOperationException)
+            {
+                // Keep the caller's original failure intact when the app cannot take the cancel.
+            }
         }
 
         private static string Said(List<string> output) =>
@@ -304,31 +318,53 @@ namespace OpenCAD2D.Mcp
                     .ToList();
             }
 
-            List<EntityRef> found = OldApp(() =>
-                Document
-                    .ObjectsOf(handles)
-                    .Select(e => new EntityRef(Document.HandleOf(e), e))
-                    .Where(e => e.Handle != null)
-                    .ToList()
-            );
+            var byHandle = new Dictionary<string, EntityRef>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (
+                EntityRef item in OldApp(() =>
+                    Document
+                        .ObjectsOf(handles)
+                        .Select(e => new EntityRef(Document.HandleOf(e), e))
+                        .Where(e => e.Handle != null)
+                        .ToList()
+                )
+            )
+            {
+                if (!byHandle.ContainsKey(item.Handle))
+                {
+                    byHandle[item.Handle] = item;
+                }
+            }
 
             // The app does not hand out a viewport: one that is asked for is read from a copy of its database.
             List<string> missing = handles
-                .Where(h => !found.Any(f => string.Equals(f.Handle, h, StringComparison.OrdinalIgnoreCase)))
+                .Select(Document.HandleOfTicket)
+                .Where(h => !byHandle.ContainsKey(h))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
 
             if (missing.Count > 0)
             {
-                foreach (
-                    KeyValuePair<string, DxfEntity> viewport in ViewportsOf(missing)
-                        .OrderBy(v => v.Key, StringComparer.Ordinal)
-                )
+                foreach (KeyValuePair<string, DxfEntity> viewport in ViewportsOf(missing))
                 {
-                    found.Add(new EntityRef(viewport.Key, viewport.Value));
+                    if (!byHandle.ContainsKey(viewport.Key))
+                    {
+                        byHandle[viewport.Key] = new EntityRef(viewport.Value.Handle ?? viewport.Key, viewport.Value);
+                    }
                 }
             }
 
-            return found;
+            var ordered = new List<EntityRef>();
+
+            foreach (string handle in handles)
+            {
+                if (byHandle.TryGetValue(Document.HandleOfTicket(handle), out EntityRef item))
+                {
+                    ordered.Add(item);
+                }
+            }
+
+            return ordered;
         }
 
         public IReadOnlyList<string> Make(string what, CadMakeArgs args) => Document.Make(what, args.Values);

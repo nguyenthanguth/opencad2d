@@ -379,12 +379,17 @@ namespace OpenCAD2D.Wpf
                     {
                         StartCommand("LAYERSTATE");
                     }
-                    else
+                    else if (!RefusedWhileOpening("-LAYER"))
                     {
                         StartCommand("-LAYER");
                         Execute("stAte");
                         Execute("Restore");
-                        _current.Session.Feed(value);
+
+                        if (_current != null && _current.Session.IsRunning)
+                        {
+                            _current.Session.Feed(value);
+                        }
+
                         Execute("");
                         Execute("");
                     }

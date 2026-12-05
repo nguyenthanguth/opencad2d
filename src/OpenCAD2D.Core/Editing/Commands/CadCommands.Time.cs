@@ -62,13 +62,13 @@ namespace OpenCAD2D
                     CultureInfo.InvariantCulture,
                     out int interval
                 )
-                && interval > 0
+                && interval >= 0
             )
             {
                 minutes = interval;
             }
 
-            TimeSpan? autosave = times.NextAutosave(minutes);
+            TimeSpan? autosave = minutes > 0 ? times.NextAutosave(minutes) : null;
             c.Write(string.Empty);
             c.Write(TimeLine("Current time:", CadDocumentTimes.Show(times.Clock())));
             c.Write("Times for this drawing:");
@@ -84,7 +84,9 @@ namespace OpenCAD2D
             c.Write(
                 TimeLine(
                     "  Next automatic save in:",
-                    autosave.HasValue ? CadDocumentTimes.Show(autosave.Value) : "<no modifications yet>"
+                    minutes == 0 ? "<disabled>"
+                        : autosave.HasValue ? CadDocumentTimes.Show(autosave.Value)
+                        : "<no modifications yet>"
                 )
             );
             c.Write(string.Empty);

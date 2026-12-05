@@ -539,8 +539,9 @@ namespace OpenCAD2D
             bool withZ,
             Func<CadCommandSession, GeoPoint3> get,
             Action<CadCommandContext, GeoPoint2> set,
-            string record
-        ) => Point(name, true, withZ, get, set, record);
+            string record,
+            Func<CadCommandContext, string> readOnly = null
+        ) => Point(name, true, withZ, get, set, record, readOnly);
 
         /// <summary>A point, kept in the drawing or the app's, shown with its Z where it has one.</summary>
         internal static CadSystemVariable Point(
@@ -549,12 +550,13 @@ namespace OpenCAD2D
             bool withZ,
             Func<CadCommandSession, GeoPoint3> get,
             Action<CadCommandContext, GeoPoint2> set,
-            string record
+            string record,
+            Func<CadCommandContext, string> readOnly = null
         )
         {
             var variable = new CadSystemVariable(name, CadVariableKind.Point, inDrawing, s => Show(get(s), withZ));
             variable._edit = s => EditPoint(get(s), withZ);
-            variable._ask = c => AskPoint(c, variable, withZ, get, set, record);
+            variable._ask = c => AskPoint(c, variable, withZ, get, set, record, readOnly);
             variable._numbers = s =>
             {
                 GeoPoint3 point = get(s);
@@ -562,7 +564,7 @@ namespace OpenCAD2D
             };
             variable._planar = !withZ;
             variable._rule = withZ ? "A point: x,y,z." : "A point: x,y.";
-            variable._setFromLisp = (c, v) => SetPoint(c, variable, get, set, record, v);
+            variable._setFromLisp = (c, v) => SetPoint(c, variable, get, set, record, readOnly, v);
             return variable;
         }
 
@@ -872,11 +874,13 @@ namespace OpenCAD2D
             Func<CadCommandSession, GeoPoint3> get,
             Action<CadCommandContext, GeoPoint2> set,
             string record,
+            Func<CadCommandContext, string> readOnly,
             object given
         )
         {
             if (
-                !(given is double[] p)
+                readOnly?.Invoke(c) != null
+                || !(given is double[] p)
                 || p.Length < 2
                 || p.Length > 3
                 || !Guard.IsFinite(p[0])
@@ -1567,9 +1571,19 @@ namespace OpenCAD2D
             bool withZ,
             Func<CadCommandSession, GeoPoint3> get,
             Action<CadCommandContext, GeoPoint2> set,
-            string record
+            string record,
+            Func<CadCommandContext, string> readOnly
         )
         {
+            string refused = readOnly?.Invoke(c);
+
+            if (refused != null)
+            {
+                c.Write(variable.Name + " = " + variable.GetValue(c.Session) + " (read only)");
+                c.Write(refused);
+                yield break;
+            }
+
             GeoPoint3 old = get(c.Session);
             GeoPoint2 last = c.Session.LastPoint;
             CadPrompt prompt = CadPrompt

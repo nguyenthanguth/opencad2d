@@ -352,7 +352,8 @@ namespace OpenCAD2D.Wpf
             }
 
             tiles.ReadView = tile => ReadTileView(file, tile);
-            tiles.Changed += (s, e) => OnTilesChanged(file);
+            file.TilesChangedHandler = (s, e) => OnTilesChanged(file);
+            tiles.Changed += file.TilesChangedHandler;
         }
 
         /// <summary>The view the canvas shows in model space, read into the current tile.</summary>

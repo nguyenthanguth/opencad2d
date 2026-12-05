@@ -153,6 +153,22 @@ namespace OpenCAD2D.Lisp
                 throw new LispException("syntax error");
             }
 
+            for (object tail = rest.Cdr; ; )
+            {
+                if (tail is LispCons next)
+                {
+                    tail = next.Cdr;
+                }
+                else if (tail != null)
+                {
+                    throw LispInterpreter.TypeError("consp", tail);
+                }
+                else
+                {
+                    break;
+                }
+            }
+
             object given = lisp.Eval(rest.Car);
             LispVlaObject target =
                 given as LispVlaObject ?? throw LispInterpreter.TypeError("VLA-object collection:", given);
@@ -193,6 +209,11 @@ namespace OpenCAD2D.Lisp
         private static object MapCollection(LispInterpreter lisp, LispActiveX ax, object[] a)
         {
             LispVlaObject target = LispActiveX.ObjectOf(a[0]);
+
+            if (target.IsReleased)
+            {
+                throw LispActiveX.Released();
+            }
 
             if (
                 target.Kind != LispVlaKind.Collection

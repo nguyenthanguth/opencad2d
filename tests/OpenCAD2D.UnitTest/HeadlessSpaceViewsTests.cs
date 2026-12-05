@@ -1342,7 +1342,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void SetvarLimminLimmax_InNonPrimaryLayout_UpdatesLayoutLimitsAndUndoes()
+        public void SetvarLimminLimmax_InNonPrimaryLayout_RefusesAsReadOnly()
         {
             CadCommandSession session = Session(Blank());
             Run(session, "-LAYOUT", "N", "L9");
@@ -1351,44 +1351,40 @@ namespace OpenCAD2D.UnitTest
 
             double[] beforeMin = Assert.IsType<double[]>(session.Editor.GetVariable("LIMMIN"));
             double[] beforeMax = Assert.IsType<double[]>(session.Editor.GetVariable("LIMMAX"));
+            DxfExtents2d beforeLimits = session.Document.CurrentSpace.Layout.Limits;
 
-            // REGEN ends the -LAYOUT S undo chain so the Lisp setvar forms record their own step in L9.
-            Run(session, "REGEN");
-            Value(session, "(setvar \"LIMMIN\" '(1.0 2.0))");
-            Value(session, "(setvar \"LIMMAX\" '(100.0 80.0))");
+            // AutoCAD 2021 refuses (setvar "LIMMIN"/"LIMMAX" ...) in a layout when paper margins/background are shown.
+            Assert.Contains("AutoCAD variable setting rejected", Value(session, "(setvar \"LIMMIN\" '(1.0 2.0))"));
+            Assert.Contains("AutoCAD variable setting rejected", Value(session, "(setvar \"LIMMAX\" '(100.0 80.0))"));
+
+            // Typed SETVAR, typed variable name, and System Variables window (SetFromText) refuse with AutoCAD's words.
+            Run(session, "SETVAR", "LIMMIN");
+            Assert.Contains("Cannot set LIMMIN when paper margins or background are displayed.", session.History);
+
+            Run(session, "LIMMAX");
+            Assert.Contains("Cannot set LIMMAX when paper margins or background are displayed.", session.History);
+
+            Assert.Equal(
+                "Cannot set LIMMIN when paper margins or background are displayed.",
+                session.Registry.FindVariable("LIMMIN").SetFromText(session, "5,6")
+            );
+            Assert.Equal(
+                "Cannot set LIMMAX when paper margins or background are displayed.",
+                session.Registry.FindVariable("LIMMAX").SetFromText(session, "100,80")
+            );
 
             double[] afterMin = Assert.IsType<double[]>(session.Editor.GetVariable("LIMMIN"));
             double[] afterMax = Assert.IsType<double[]>(session.Editor.GetVariable("LIMMAX"));
-            Assert.Equal(1.0, afterMin[0], 6);
-            Assert.Equal(2.0, afterMin[1], 6);
-            Assert.Equal(100.0, afterMax[0], 6);
-            Assert.Equal(80.0, afterMax[1], 6);
+            Assert.Equal(beforeMin[0], afterMin[0], 6);
+            Assert.Equal(beforeMin[1], afterMin[1], 6);
+            Assert.Equal(beforeMax[0], afterMax[0], 6);
+            Assert.Equal(beforeMax[1], afterMax[1], 6);
 
             DxfExtents2d layoutLimits = session.Document.CurrentSpace.Layout.Limits;
-            Assert.Equal(1.0, layoutLimits.MinPoint.X, 6);
-            Assert.Equal(2.0, layoutLimits.MinPoint.Y, 6);
-            Assert.Equal(100.0, layoutLimits.MaxPoint.X, 6);
-            Assert.Equal(80.0, layoutLimits.MaxPoint.Y, 6);
-
-            // Consecutive Lisp evaluations join into one undo step; one U stays in L9 and restores both limits.
-            Run(session, "U");
-            Assert.Equal("L9", session.Document.CurrentSpace.Name);
-            double[] undoneMin = Assert.IsType<double[]>(session.Editor.GetVariable("LIMMIN"));
-            double[] undoneMax = Assert.IsType<double[]>(session.Editor.GetVariable("LIMMAX"));
-            Assert.Equal(beforeMin[0], undoneMin[0], 6);
-            Assert.Equal(beforeMin[1], undoneMin[1], 6);
-            Assert.Equal(beforeMax[0], undoneMax[0], 6);
-            Assert.Equal(beforeMax[1], undoneMax[1], 6);
-
-            // Typed SETVAR also updates and undoes cleanly on the non-primary layout.
-            Run(session, "SETVAR", "LIMMIN", "5,6");
-            double[] typedMin = Assert.IsType<double[]>(session.Editor.GetVariable("LIMMIN"));
-            Assert.Equal(5.0, typedMin[0], 6);
-            Assert.Equal(6.0, typedMin[1], 6);
-            Run(session, "U");
-            double[] typedUndone = Assert.IsType<double[]>(session.Editor.GetVariable("LIMMIN"));
-            Assert.Equal(beforeMin[0], typedUndone[0], 6);
-            Assert.Equal(beforeMin[1], typedUndone[1], 6);
+            Assert.Equal(beforeLimits.MinPoint.X, layoutLimits.MinPoint.X, 6);
+            Assert.Equal(beforeLimits.MinPoint.Y, layoutLimits.MinPoint.Y, 6);
+            Assert.Equal(beforeLimits.MaxPoint.X, layoutLimits.MaxPoint.X, 6);
+            Assert.Equal(beforeLimits.MaxPoint.Y, layoutLimits.MaxPoint.Y, 6);
         }
 
         [Fact]

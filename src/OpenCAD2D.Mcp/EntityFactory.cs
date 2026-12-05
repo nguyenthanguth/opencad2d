@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -80,7 +81,7 @@ namespace OpenCAD2D.Mcp
         public static DxfMText MText(string text, GeoPoint3 insert, double height, double width, string style)
         {
             Positive("The height of an MTEXT", height);
-            Finite("The width of an MTEXT", width);
+            NotNegative("The width of an MTEXT", width);
             var made = new DxfMText
             {
                 Contents = text,
@@ -175,7 +176,12 @@ namespace OpenCAD2D.Mcp
         )
         {
             Rim(center, radius, location, "radius", out GeoPoint3 middle, out GeoPoint3 near, out _);
-            return Styled(new DxfRadialDimension(middle, near, 0.0, text ?? string.Empty, null), style);
+            var made = new DxfRadialDimension(middle, near, 0.0, text ?? string.Empty, null)
+            {
+                TextPosition = new GeoPoint3(location.X, location.Y, 0.0),
+                UsingDefaultTextPosition = false,
+            };
+            return Styled(made, style);
         }
 
         /// <summary>A diameter dimension of the circle or arc about a centre, as DIMDIAMETER makes one.</summary>
@@ -188,7 +194,12 @@ namespace OpenCAD2D.Mcp
         )
         {
             Rim(center, radius, location, "diameter", out _, out GeoPoint3 near, out GeoPoint3 far);
-            return Styled(new DxfDiametricDimension(near, far, 0.0, text ?? string.Empty, null), style);
+            var made = new DxfDiametricDimension(near, far, 0.0, text ?? string.Empty, null)
+            {
+                TextPosition = new GeoPoint3(location.X, location.Y, 0.0),
+                UsingDefaultTextPosition = false,
+            };
+            return Styled(made, style);
         }
 
         /// <summary>An angular dimension of the angle at a vertex between the rays through two points, as DIMANGULAR makes one from three points.</summary>
@@ -222,6 +233,14 @@ namespace OpenCAD2D.Mcp
                 {
                     throw new ArgumentException("A ray of an angular dimension starts and ends at its vertex.");
                 }
+            }
+
+            double ldx = location.X - vertex.X;
+            double ldy = location.Y - vertex.Y;
+
+            if (Math.Sqrt(ldx * ldx + ldy * ldy) <= Tiny)
+            {
+                throw new ArgumentException("The arc location of an angular dimension cannot be at its vertex.");
             }
 
             return Styled(
@@ -292,7 +311,12 @@ namespace OpenCAD2D.Mcp
         public static T Looks<T>(T entity, string layer, int? color, string linetype, string currentLayer = null)
             where T : DxfEntity
         {
-            string targetLayer = string.IsNullOrEmpty(layer) ? currentLayer : layer;
+            if (color.HasValue && (color.Value < 0 || color.Value > 256))
+            {
+                throw new ArgumentException("A colour index is 0 to 256.");
+            }
+
+            string targetLayer = string.IsNullOrEmpty(layer) ? currentLayer : DrawingTools.RecordName(layer, "layer");
 
             if (!string.IsNullOrEmpty(targetLayer))
             {
@@ -342,22 +366,42 @@ namespace OpenCAD2D.Mcp
             far = new GeoPoint3(center.X - ux * radius, center.Y - uy * radius, 0.0);
         }
 
-        private static void Finite(string what, params double[] numbers)
+        internal static void Finite(string what, params double[] numbers)
         {
             foreach (double number in numbers)
             {
                 if (double.IsNaN(number) || double.IsInfinity(number))
                 {
-                    throw new ArgumentException(what + " is a finite number, not " + number + ".");
+                    throw new ArgumentException(
+                        what + " is a finite number, not " + number.ToString(CultureInfo.InvariantCulture) + "."
+                    );
                 }
             }
         }
 
-        private static void Positive(string what, double number)
+        internal static void Positive(string what, double number)
         {
             if (double.IsNaN(number) || double.IsInfinity(number) || number <= 0.0)
             {
-                throw new ArgumentException(what + " is a finite number above nought, not " + number + ".");
+                throw new ArgumentException(
+                    what
+                        + " is a finite number above nought, not "
+                        + number.ToString(CultureInfo.InvariantCulture)
+                        + "."
+                );
+            }
+        }
+
+        internal static void NotNegative(string what, double number)
+        {
+            if (double.IsNaN(number) || double.IsInfinity(number) || number < 0.0)
+            {
+                throw new ArgumentException(
+                    what
+                        + " is a finite number of nought or more, not "
+                        + number.ToString(CultureInfo.InvariantCulture)
+                        + "."
+                );
             }
         }
     }

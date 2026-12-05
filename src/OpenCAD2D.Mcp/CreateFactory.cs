@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -15,14 +16,6 @@ namespace OpenCAD2D.Mcp
         /// <summary>The bulge of a quarter of a circle, <c>tan(pi / 8)</c>.</summary>
         private static readonly double QuarterBulge = Math.Tan(Math.PI / 8.0);
 
-        private static void Finite(string what, params double[] numbers)
-        {
-            if (numbers.Any(n => double.IsNaN(n) || double.IsInfinity(n)))
-            {
-                throw new ArgumentException(what + " are finite numbers.");
-            }
-        }
-
         private static void Vertex(DxfPolyline polyline, double x, double y, double bulge, double width = 0.0) =>
             polyline.AddVertexAt(polyline.NumberOfVertices, new GeoPoint2(x, y), bulge, width, width);
 
@@ -32,7 +25,7 @@ namespace OpenCAD2D.Mcp
         /// </summary>
         public static DxfPolyline Rectangle(GeoPoint3 first, GeoPoint3 second, double fillet, double chamfer)
         {
-            Finite("The corners", first.X, first.Y, second.X, second.Y);
+            EntityFactory.Finite("The corners", first.X, first.Y, second.X, second.Y);
             double x0 = Math.Min(first.X, second.X);
             double x1 = Math.Max(first.X, second.X);
             double y0 = Math.Min(first.Y, second.Y);
@@ -55,7 +48,13 @@ namespace OpenCAD2D.Mcp
             if (cut * 2.0 >= Math.Min(width, height) && cut > 0.0)
             {
                 throw new ArgumentException(
-                    "A fillet or chamfer of " + cut + " is too big for a rectangle " + width + " by " + height + "."
+                    "A fillet or chamfer of "
+                        + cut.ToString(CultureInfo.InvariantCulture)
+                        + " is too big for a rectangle "
+                        + width.ToString(CultureInfo.InvariantCulture)
+                        + " by "
+                        + height.ToString(CultureInfo.InvariantCulture)
+                        + "."
                 );
             }
 
@@ -92,7 +91,7 @@ namespace OpenCAD2D.Mcp
         /// </summary>
         public static DxfPolyline Polygon(GeoPoint3 center, double radius, int sides, bool inscribed, double rotation)
         {
-            Finite("The centre and rotation", center.X, center.Y, rotation);
+            EntityFactory.Finite("The centre and rotation", center.X, center.Y, rotation);
 
             if (sides < 3 || sides > 1024)
             {
@@ -122,7 +121,8 @@ namespace OpenCAD2D.Mcp
 
         /// <summary>
         /// An ellipse about a centre, its major axis to a point, the minor over the major as the ratio; the whole ellipse, or the
-        /// arc from the start to the end angle (radians, parameters from the major axis, counter-clockwise).
+        /// arc from the start to the end geometric angle in radians from the major axis, counter-clockwise (passed straight to
+        /// <see cref="DxfEllipse"/>, which writes the eccentric parameters to DXF).
         /// </summary>
         public static DxfEllipse Ellipse(
             GeoPoint3 center,
@@ -132,7 +132,7 @@ namespace OpenCAD2D.Mcp
             double endAngle
         )
         {
-            Finite("The ellipse", center.X, center.Y, majorEnd.X, majorEnd.Y, startAngle, endAngle);
+            EntityFactory.Finite("The ellipse", center.X, center.Y, majorEnd.X, majorEnd.Y, startAngle, endAngle);
             var major = new GeoVector3(majorEnd.X - center.X, majorEnd.Y - center.Y, 0.0);
 
             if (major.Length <= 1e-9)
@@ -143,6 +143,11 @@ namespace OpenCAD2D.Mcp
             if (!(ratio > 0.0 && ratio <= 1.0))
             {
                 throw new ArgumentException("The ratio of the minor radius to the major is above 0 and up to 1.");
+            }
+
+            if (Math.Abs(endAngle - startAngle) <= 1e-9)
+            {
+                throw new ArgumentException("The start and end angles of an elliptical arc must differ.");
             }
 
             return new DxfEllipse(center, new GeoVector3(0.0, 0.0, 1.0), major, ratio, startAngle, endAngle);
@@ -182,7 +187,22 @@ namespace OpenCAD2D.Mcp
 
             if (closed)
             {
-                throw new ArgumentException("A closed spline is made from fit points: give fit_points.");
+                int n = points.Count;
+                var wrapped = new List<GeoPoint3>(n + degree);
+
+                for (int i = 0; i < n + degree; i++)
+                {
+                    wrapped.Add(points[i % n]);
+                }
+
+                var periodicKnots = new List<double>(wrapped.Count + degree + 1);
+
+                for (int i = 0; i < wrapped.Count + degree + 1; i++)
+                {
+                    periodicKnots.Add(i);
+                }
+
+                return new DxfSpline(degree, false, true, true, wrapped, periodicKnots, null, 1E-10, 1E-10);
             }
 
             int p = Math.Min(degree, points.Count - 1);
@@ -209,7 +229,7 @@ namespace OpenCAD2D.Mcp
         /// <summary>A point object.</summary>
         public static DxfDBPoint Point(GeoPoint3 at)
         {
-            Finite("The point", at.X, at.Y);
+            EntityFactory.Finite("The point", at.X, at.Y);
             return new DxfDBPoint(at);
         }
 
@@ -219,7 +239,7 @@ namespace OpenCAD2D.Mcp
         /// </summary>
         public static DxfPolyline Donut(GeoPoint3 center, double inner, double outer)
         {
-            Finite("The donut", center.X, center.Y, inner, outer);
+            EntityFactory.Finite("The donut", center.X, center.Y, inner, outer);
 
             if (!(outer > 0.0) || !(inner >= 0.0) || inner >= outer)
             {
@@ -239,7 +259,7 @@ namespace OpenCAD2D.Mcp
         /// <summary>A construction line through a point at an angle (radians), unbounded both ways.</summary>
         public static DxfXline Xline(GeoPoint3 through, double angle)
         {
-            Finite("The line", through.X, through.Y, angle);
+            EntityFactory.Finite("The line", through.X, through.Y, angle);
             return new DxfXline
             {
                 BasePoint = through,
@@ -250,7 +270,7 @@ namespace OpenCAD2D.Mcp
         /// <summary>A ray from a point at an angle (radians), unbounded one way.</summary>
         public static DxfRay Ray(GeoPoint3 from, double angle)
         {
-            Finite("The ray", from.X, from.Y, angle);
+            EntityFactory.Finite("The ray", from.X, from.Y, angle);
             return new DxfRay { BasePoint = from, UnitDir = new GeoVector3(Math.Cos(angle), Math.Sin(angle), 0.0) };
         }
 
@@ -266,7 +286,7 @@ namespace OpenCAD2D.Mcp
 
             foreach (GeoPoint3 point in points)
             {
-                Finite("The points", point.X, point.Y);
+                EntityFactory.Finite("The points", point.X, point.Y);
                 leader.AppendVertex(point);
             }
 

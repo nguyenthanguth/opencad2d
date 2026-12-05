@@ -14,7 +14,7 @@ namespace OpenCAD2D.Lisp
             Define("EQUAL", 2, 3, a => Bool(Equal(a[0], a[1], a.Length > 2 ? ToDouble(Number(a[2])) : 0.0)));
             Define("SET", 2, 2, Set);
             Define("EVAL", 1, 1, a => Eval(a[0]));
-            Define("READ", 1, 1, a => Read(Str(a[0])));
+            Define("READ", 0, 1, a => a.Length == 0 ? null : Read(Str(a[0])));
             Define("ATOMS-FAMILY", 1, 2, AtomsFamily);
             Define("DEFUN-Q-LIST-REF", 1, 1, a => a[0] is LispSymbol s ? s.Value as LispCons : null);
             Define("VL-SYMBOL-VALUE", 1, 1, a => a[0] is LispSymbol s ? s.Value : throw TypeError("symbolp", a[0]));
@@ -55,21 +55,16 @@ namespace OpenCAD2D.Lisp
             // run of the memory knows (867, 785, 703 for three calls of (expand 5)); 0 and negative numbers are given back as they are.
             Define("EXPAND", 0, 1, a => a.Length == 0 ? 0 : Int(a[0]));
             Define("PRAGMA", 0, -1, Pragma);
-            Define("VL-INFP", 1, 1, a => Bool(double.IsInfinity(Real(a[0]))));
+            Define("VL-INFP", 1, 1, a => Bool(double.IsInfinity(ToDouble(Number(a[0])))));
             Define("VL-NANP", 1, 1, a =>
             {
-                Real(a[0]);
+                Number(a[0]);
 
                 // AutoCAD 2021 answers nil for every NaN a routine can make: the indefinite -nan(ind).0 of (- x x) and the
                 // nan.0 and -nan.0 of (atof "nan") alike (probes g4b, g4c).
                 return null;
             });
         }
-
-        private static double Real(object value) =>
-            value is int i ? i
-            : value is double d ? d
-            : throw TypeError("numberp", value, colon: true);
 
         /// <summary>
         /// <c>(mem)</c>: writes the shape of AutoCAD's report, the collector's counts and the table of dynamic memory segments,
@@ -308,9 +303,11 @@ namespace OpenCAD2D.Lisp
                     throw new LispException("invalid argument supplied, must be a string. " + Print(item, true));
                 }
 
-                if (_symbols.TryGetValue(wanted.ToUpperInvariant(), out LispSymbol found))
+                string upper = wanted.ToUpperInvariant();
+
+                if (_symbols.TryGetValue(upper, out LispSymbol found))
                 {
-                    result.Add(strings ? (object)found.Name : found);
+                    result.Add(strings ? (object)upper : found);
                 }
                 else
                 {

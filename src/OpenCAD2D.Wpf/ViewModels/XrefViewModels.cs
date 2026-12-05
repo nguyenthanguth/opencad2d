@@ -61,7 +61,12 @@ namespace OpenCAD2D.Wpf
             {
                 size = document.HasFile && File.Exists(document.FileName) ? new FileInfo(document.FileName).Length : -1;
             }
-            catch (IOException)
+            catch (Exception ex)
+                when (ex is IOException
+                    || ex is UnauthorizedAccessException
+                    || ex is ArgumentException
+                    || ex is NotSupportedException
+                )
             {
                 size = -1;
             }
@@ -500,30 +505,12 @@ namespace OpenCAD2D.Wpf
 
                 if (image)
                 {
-                    // TGA, PCX, a DIB and an RLE bitmap, and the TIFFs Windows cannot read, are read by the presenter's own decoders.
-                    if (!CadRasterReader.IsDecodedByThePlatform(path))
-                    {
-                        BitmapSource own = CadRasterBitmap.Read(path, width);
-
-                        if (own != null)
-                        {
-                            return own;
-                        }
-                    }
-
-                    var picture = new BitmapImage();
-                    picture.BeginInit();
-                    picture.CacheOption = BitmapCacheOption.OnLoad;
-                    picture.DecodePixelWidth = width;
-                    picture.UriSource = new Uri(path);
-                    picture.EndInit();
-                    picture.Freeze();
-                    return picture;
+                    return LoadRasterPreview(path, width, convertToBgra32: false);
                 }
 
                 return CadStylePreview.Drawing(CadDrawingFile.Open(path), fonts, width, height);
             }
-            catch (Exception exception)
+            catch (Exception exception) when (!CadCrashLog.IsFatal(exception))
             {
                 GeometryHelperLog.Debug(
                     "ExternalReferencesViewModel: no preview of " + path + ": " + exception.Message
@@ -543,9 +530,22 @@ namespace OpenCAD2D.Wpf
 
             if (reference.IsImage || reference.IsPdf)
             {
-                System.Diagnostics.Process.Start(
-                    new System.Diagnostics.ProcessStartInfo(reference.FoundAt) { UseShellExecute = true }
-                );
+                try
+                {
+                    System.Diagnostics.Process.Start(
+                        new System.Diagnostics.ProcessStartInfo(reference.FoundAt) { UseShellExecute = true }
+                    );
+                }
+                catch (Exception exception)
+                    when (exception is System.ComponentModel.Win32Exception
+                        || exception is IOException
+                        || exception is UnauthorizedAccessException
+                        || exception is InvalidOperationException
+                    )
+                {
+                    _model.Say("Cannot open " + reference.FoundAt + ": " + exception.Message);
+                }
+
                 return;
             }
 

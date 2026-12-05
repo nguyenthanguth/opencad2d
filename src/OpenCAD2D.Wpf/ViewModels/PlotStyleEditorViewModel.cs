@@ -381,7 +381,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>The name of the Form View tab.</summary>
         public const string FormViewTab = "Form View";
 
-        private readonly string _folder;
+        private string _folder;
         private string _fileName;
         private string _tab = GeneralTab;
         private string _scaleText;
@@ -645,26 +645,46 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            string name = Path.GetFileNameWithoutExtension(path);
-            string problem = CadPlotStyleFolder.CheckFileName(name);
+            string name;
+            string fullPath;
 
-            if (problem != null)
+            try
             {
-                Message = problem;
+                name = Path.GetFileNameWithoutExtension(path);
+                string problem = CadPlotStyleFolder.CheckFileName(name);
+
+                if (problem != null)
+                {
+                    Message = problem;
+                    return false;
+                }
+
+                fullPath = Path.GetFullPath(path);
+
+                if (!string.Equals(Path.GetExtension(fullPath), Extension, StringComparison.OrdinalIgnoreCase))
+                {
+                    fullPath = Path.Combine(Path.GetDirectoryName(fullPath), name + Extension);
+                }
+            }
+            catch (Exception exception)
+                when (exception is IOException
+                    || exception is UnauthorizedAccessException
+                    || exception is ArgumentException
+                    || exception is NotSupportedException
+                )
+            {
+                Message = "The table could not be saved: " + exception.Message;
                 return false;
             }
 
-            if (!string.Equals(Path.GetExtension(path), Extension, StringComparison.OrdinalIgnoreCase))
-            {
-                path = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path)), name + Extension);
-            }
-
-            if (!Write(path))
+            if (!Write(fullPath))
             {
                 return false;
             }
 
-            _fileName = Path.GetFileName(path);
+            _folder = Path.GetDirectoryName(fullPath);
+            _fileName = Path.GetFileName(fullPath);
+            Raise(nameof(Location));
             Raise(nameof(FileName));
             Raise(nameof(Title));
             return true;

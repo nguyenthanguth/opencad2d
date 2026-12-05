@@ -57,15 +57,7 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
-            int typePair = given.FindIndex(p => p.Key == 0);
-
-            if (
-                typePair >= 0
-                && !(
-                    given[typePair].Value is string type
-                    && string.Equals(type, item.Type, StringComparison.OrdinalIgnoreCase)
-                )
-            )
+            if (!MatchesItemType(given, item.Type))
             {
                 return null;
             }
@@ -394,6 +386,15 @@ namespace OpenCAD2D.Lisp
 
             string file = Has(changes, 3) ? (string)LastOf(changes, 3) : null;
             string big = Has(changes, 4) ? (string)LastOf(changes, 4) : null;
+
+            if (
+                (file != null && !LispEntityData.IsStorable("STYLE", 3, file))
+                || (big != null && !LispEntityData.IsStorable("STYLE", 4, big))
+            )
+            {
+                return null;
+            }
+
             int generation = hasGeneration ? (int)LastOf(changes, 71) : 0;
             int flags = hasFlags ? (int)LastOf(changes, 70) : 0;
             return s =>
@@ -491,16 +492,12 @@ namespace OpenCAD2D.Lisp
 
             foreach (KeyValuePair<int, object> change in changes)
             {
-                if (table == "DIMSTYLE" && (change.Key == 5 || change.Key == 6 || change.Key == 7))
+                if (table == "DIMSTYLE" && IsDimStyleArrowBlockCode(change.Key))
                 {
                     continue;
                 }
 
-                int code =
-                    table != "DIMSTYLE" ? change.Key
-                    : change.Key == 270 ? 277
-                    : change.Key == 287 ? 289
-                    : change.Key;
+                int code = table == "DIMSTYLE" ? DimStyleFileCode(change.Key) : change.Key;
 
                 if (code == 2 || code == 105 || (code == 70 && (table == "DIMSTYLE" || table == "APPID")))
                 {

@@ -7,6 +7,7 @@ using System.Reflection;
 using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
 using System.Text;
+using System.Threading;
 using GeometryHelper;
 
 namespace OpenCAD2D.Plugins
@@ -60,6 +61,7 @@ namespace OpenCAD2D.Plugins
         // The settings file, where it could not be opened: it is left alone while it is there.
         private string _notRead;
         private readonly HashSet<string> _confirmed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private static int _nextInstance;
         private readonly CadCommand[] _commands;
         private int _loads;
 
@@ -81,7 +83,7 @@ namespace OpenCAD2D.Plugins
         )
         {
             _loader = loader ?? throw new ArgumentNullException(nameof(loader));
-            PluginFolder = Path.GetFullPath(pluginFolder ?? throw new ArgumentNullException(nameof(pluginFolder)));
+            PluginFolder = NormalizePath(pluginFolder ?? throw new ArgumentNullException(nameof(pluginFolder)));
             SettingsPath = Path.GetFullPath(settingsPath ?? throw new ArgumentNullException(nameof(settingsPath)));
 
             if (shadowFolder == null)
@@ -91,6 +93,8 @@ namespace OpenCAD2D.Plugins
                 shadowFolder = Path.Combine(
                     root,
                     Process.GetCurrentProcess().Id.ToString(CultureInfo.InvariantCulture)
+                        + "-"
+                        + Interlocked.Increment(ref _nextInstance).ToString(CultureInfo.InvariantCulture)
                 );
             }
 
@@ -211,12 +215,9 @@ namespace OpenCAD2D.Plugins
                 registry.Shortcuts = new CadShortcuts(aliases, registry.Shortcuts.Keys);
             }
 
-            foreach (CadLoadedPlugin plugin in _plugins)
+            foreach (CadLoadedPlugin plugin in LoadedInOrder())
             {
-                if (plugin.IsLoaded)
-                {
-                    AddDistinct(refused, plugin.Plugin.AddTo(registry));
-                }
+                AddDistinct(refused, plugin.Plugin.AddTo(registry));
             }
 
             return refused;
@@ -360,12 +361,21 @@ namespace OpenCAD2D.Plugins
                 );
             }
 
-            if (plugin.IsLoaded)
+            bool wasLoaded = plugin.IsLoaded;
+
+            if (wasLoaded)
             {
                 UnloadQuietly(plugin);
             }
 
-            return LoadFrom(plugin.Path, CadPluginAction.Reload, mode);
+            CadPluginResult result = LoadFrom(plugin.Path, CadPluginAction.Reload, mode);
+
+            if (wasLoaded && !result.Succeeded)
+            {
+                Changed();
+            }
+
+            return result;
         }
 
         /// <summary>Puts a plugin on the startup list, or takes it off, and writes the list; a plugin of the plugin folder is loaded at every start anyway.</summary>
@@ -381,7 +391,7 @@ namespace OpenCAD2D.Plugins
                 return false;
             }
 
-            int at = _startup.FindIndex(p => string.Equals(p, plugin.Path, StringComparison.OrdinalIgnoreCase));
+            int at = _startup.FindIndex(p => SamePath(p, plugin.Path));
 
             if (loadAtStartup && at < 0)
             {
@@ -421,7 +431,7 @@ namespace OpenCAD2D.Plugins
 
             _plugins.Remove(plugin);
 
-            if (_startup.RemoveAll(p => string.Equals(p, plugin.Path, StringComparison.OrdinalIgnoreCase)) > 0)
+            if (_startup.RemoveAll(p => SamePath(p, plugin.Path)) > 0)
             {
                 WriteSettings();
             }
@@ -441,18 +451,11 @@ namespace OpenCAD2D.Plugins
                 throw new ArgumentNullException(nameof(folder));
             }
 
-            string full = Path.GetFullPath(Unquote(folder))
-                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            string full = NormalizePath(Unquote(folder));
 
             foreach (string trusted in TrustedFolders)
             {
-                if (
-                    string.Equals(
-                        trusted.TrimEnd(Path.DirectorySeparatorChar),
-                        full,
-                        StringComparison.OrdinalIgnoreCase
-                    )
-                )
+                if (SamePath(trusted, full))
                 {
                     return false;
                 }
@@ -474,9 +477,8 @@ namespace OpenCAD2D.Plugins
                 throw new ArgumentNullException(nameof(folder));
             }
 
-            string full = Path.GetFullPath(Unquote(folder))
-                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-            int at = _trusted.FindIndex(t => string.Equals(t, full, StringComparison.OrdinalIgnoreCase));
+            string full = NormalizePath(Unquote(folder));
+            int at = _trusted.FindIndex(t => SamePath(t, full));
 
             if (at < 0)
             {
@@ -499,7 +501,7 @@ namespace OpenCAD2D.Plugins
                 throw new ArgumentNullException(nameof(path));
             }
 
-            string full = Path.GetFullPath(Unquote(path));
+            string full = NormalizePath(Unquote(path));
 
             foreach (string folder in TrustedFolders)
             {
@@ -546,7 +548,12 @@ namespace OpenCAD2D.Plugins
         /// <summary>Unloads every plugin and deletes the copies of their files that can be deleted; a copy the runtime still holds is deleted at a later start.</summary>
         public void Dispose()
         {
-            foreach (CadLoadedPlugin plugin in _plugins)
+            foreach (CadCommandRegistry registry in _registries.ToArray())
+            {
+                Detach(registry);
+            }
+
+            foreach (CadLoadedPlugin plugin in _plugins.ToArray())
             {
                 if (plugin.IsLoaded)
                 {
@@ -563,7 +570,7 @@ namespace OpenCAD2D.Plugins
 
             try
             {
-                full = Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                full = NormalizePath(path);
             }
             catch (Exception exception)
                 when (exception is ArgumentException
@@ -806,15 +813,14 @@ namespace OpenCAD2D.Plugins
                 )
             );
             bool installed = IsInThePluginFolder(full);
-            var entry = new CadLoadedPlugin(name, full, manifest, installed, trusted)
+            var entry = new CadLoadedPlugin(name, full, manifest, installed, trusted, isFolder)
             {
                 IsSource = project != null,
                 Plugin = plugin,
                 Assemblies = assemblies,
                 ShadowFolder = copies,
                 LoadSequence = sequence,
-                LoadAtStartup =
-                    installed || _startup.Exists(p => string.Equals(p, full, StringComparison.OrdinalIgnoreCase)),
+                LoadAtStartup = installed || _startup.Exists(p => SamePath(p, full)),
             };
             _plugins.Add(entry);
             _plugins.Sort(Compare);
@@ -920,7 +926,16 @@ namespace OpenCAD2D.Plugins
         /// </summary>
         private static void CopyLibraries(string copies)
         {
-            var found = new List<string>(Directory.GetFiles(copies, "*.dll", SearchOption.AllDirectories));
+            var found = new List<string>();
+
+            foreach (string library in Directory.GetFiles(copies, "*.dll", SearchOption.AllDirectories))
+            {
+                if (string.Equals(Path.GetExtension(library), ".dll", StringComparison.OrdinalIgnoreCase))
+                {
+                    found.Add(library);
+                }
+            }
+
             found.Sort(StringComparer.Ordinal);
 
             foreach (string library in found)
@@ -930,6 +945,7 @@ namespace OpenCAD2D.Plugins
                 if (!File.Exists(beside))
                 {
                     File.Copy(library, beside);
+                    ClearReadOnly(beside);
                 }
             }
         }
@@ -947,19 +963,20 @@ namespace OpenCAD2D.Plugins
             {
                 string dll = Path.Combine(copies, Path.GetFileName(path));
                 File.Copy(path, dll, true);
+                ClearReadOnly(dll);
                 string pdb = Path.ChangeExtension(path, ".pdb");
 
                 if (File.Exists(pdb))
                 {
-                    File.Copy(pdb, Path.ChangeExtension(dll, ".pdb"), true);
+                    string copyPdb = Path.ChangeExtension(dll, ".pdb");
+                    File.Copy(pdb, copyPdb, true);
+                    ClearReadOnly(copyPdb);
                 }
 
                 return new List<string> { dll };
             }
 
-            var files = new List<string>(Directory.GetFiles(copies, "*.dll", SearchOption.TopDirectoryOnly));
-            files.Sort(StringComparer.OrdinalIgnoreCase);
-            return files;
+            return Sorted(DllsOf(copies));
         }
 
         /// <summary>Copies a folder and the folders below it; <paramref name="project"/> leaves out its bin and obj, which a build of the project wrote.</summary>
@@ -969,11 +986,18 @@ namespace OpenCAD2D.Plugins
 
             foreach (string file in Directory.GetFiles(from))
             {
-                File.Copy(file, Path.Combine(to, Path.GetFileName(file)), true);
+                string target = Path.Combine(to, Path.GetFileName(file));
+                File.Copy(file, target, true);
+                ClearReadOnly(target);
             }
 
             foreach (string folder in Directory.GetDirectories(from))
             {
+                if ((File.GetAttributes(folder) & FileAttributes.ReparsePoint) != 0)
+                {
+                    continue;
+                }
+
                 string name = Path.GetFileName(folder);
 
                 if (
@@ -1149,25 +1173,56 @@ namespace OpenCAD2D.Plugins
         }
 
         /// <summary>Whether a plugin's path is in the plugin folder at any depth, as a plugin of Plugins\Company\ToolA is.</summary>
-        private bool IsInThePluginFolder(string path) =>
-            path.StartsWith(
-                PluginFolder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
-                    + Path.DirectorySeparatorChar,
+        private bool IsInThePluginFolder(string path) => IsIn(path, PluginFolder);
+
+        private static string NormalizePath(string path)
+        {
+            string full = Path.GetFullPath(path);
+            string root = Path.GetPathRoot(full);
+            return string.Equals(full, root, StringComparison.OrdinalIgnoreCase)
+                ? full
+                : full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        }
+
+        private static bool TryNormalizePath(string path, out string normalized)
+        {
+            normalized = null;
+
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                return false;
+            }
+
+            try
+            {
+                normalized = NormalizePath(Unquote(path));
+                return true;
+            }
+            catch (Exception exception)
+                when (exception is ArgumentException
+                    || exception is NotSupportedException
+                    || exception is PathTooLongException
+                )
+            {
+                return false;
+            }
+        }
+
+        private static bool SamePath(string a, string b)
+        {
+            if (a == null || b == null)
+            {
+                return a == b;
+            }
+
+            return string.Equals(
+                TryNormalizePath(a, out string na) ? na : a,
+                TryNormalizePath(b, out string nb) ? nb : b,
                 StringComparison.OrdinalIgnoreCase
             );
+        }
 
-        private static bool SamePath(string a, string b) =>
-            string.Equals(
-                a?.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
-                b?.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
-                StringComparison.OrdinalIgnoreCase
-            );
-
-        private bool IsLoaded(string path) =>
-            _plugins.Exists(p =>
-                p.IsLoaded
-                && string.Equals(p.Path, path.TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase)
-            );
+        private bool IsLoaded(string path) => _plugins.Exists(p => p.IsLoaded && SamePath(p.Path, path));
 
         /// <summary>Whether a file outside the trusted folders may be loaded: asked until it is confirmed for its folder in the session.</summary>
         private bool Confirmed(string path)
@@ -1386,23 +1441,20 @@ namespace OpenCAD2D.Plugins
 
                 foreach (string path in settings?.Startup ?? new List<string>())
                 {
-                    if (
-                        !string.IsNullOrWhiteSpace(path)
-                        && !_startup.Exists(p => string.Equals(p, path, StringComparison.OrdinalIgnoreCase))
-                    )
+                    if (TryNormalizePath(path, out string normalized) && !_startup.Exists(p => SamePath(p, normalized)))
                     {
-                        _startup.Add(path);
+                        _startup.Add(normalized);
                     }
                 }
 
                 foreach (string folder in settings?.Trusted ?? new List<string>())
                 {
                     if (
-                        !string.IsNullOrWhiteSpace(folder)
-                        && !_trusted.Exists(t => string.Equals(t, folder, StringComparison.OrdinalIgnoreCase))
+                        TryNormalizePath(folder, out string normalized)
+                        && !_trusted.Exists(t => SamePath(t, normalized))
                     )
                     {
-                        _trusted.Add(folder);
+                        _trusted.Add(normalized);
                     }
                 }
             }
@@ -1489,13 +1541,20 @@ namespace OpenCAD2D.Plugins
         }
 
         /// <summary>Gets whether a full path lies strictly inside a folder.</summary>
-        internal static bool IsIn(string path, string folder) =>
-            !string.IsNullOrEmpty(path)
-            && path.StartsWith(
-                folder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
-                    + Path.DirectorySeparatorChar,
-                StringComparison.OrdinalIgnoreCase
-            );
+        internal static bool IsIn(string path, string folder)
+        {
+            if (string.IsNullOrEmpty(path) || string.IsNullOrEmpty(folder))
+            {
+                return false;
+            }
+
+            string prefix =
+                folder[folder.Length - 1] == Path.DirectorySeparatorChar
+                || folder[folder.Length - 1] == Path.AltDirectorySeparatorChar
+                    ? folder
+                    : folder + Path.DirectorySeparatorChar;
+            return path.Length > prefix.Length && path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
+        }
 
         private static string Unquote(string text)
         {
@@ -1505,16 +1564,88 @@ namespace OpenCAD2D.Plugins
                 : trimmed;
         }
 
-        private static string Safe(string name)
+        private static readonly HashSet<string> ReservedDeviceNames = new HashSet<string>(
+            StringComparer.OrdinalIgnoreCase
+        )
+        {
+            "CON",
+            "PRN",
+            "AUX",
+            "NUL",
+            "COM1",
+            "COM2",
+            "COM3",
+            "COM4",
+            "COM5",
+            "COM6",
+            "COM7",
+            "COM8",
+            "COM9",
+            "LPT1",
+            "LPT2",
+            "LPT3",
+            "LPT4",
+            "LPT5",
+            "LPT6",
+            "LPT7",
+            "LPT8",
+            "LPT9",
+        };
+
+        internal static string Safe(string name)
         {
             var safe = new StringBuilder(name.Length);
+            char[] invalid = Path.GetInvalidFileNameChars();
 
             foreach (char c in name)
             {
-                safe.Append(Array.IndexOf(Path.GetInvalidFileNameChars(), c) >= 0 || c == ' ' ? '_' : c);
+                safe.Append(Array.IndexOf(invalid, c) >= 0 || char.IsWhiteSpace(c) ? '_' : c);
             }
 
-            return safe.ToString();
+            string text = safe.ToString().TrimEnd('.', ' ');
+
+            if (text.Length == 0)
+            {
+                return "plugin";
+            }
+
+            int dot = text.IndexOf('.');
+            string stem = dot >= 0 ? text.Substring(0, dot) : text;
+            return ReservedDeviceNames.Contains(stem) ? "_" + text : text;
+        }
+
+        private static void ClearReadOnly(string path)
+        {
+            try
+            {
+                FileAttributes attributes = File.GetAttributes(path);
+
+                if ((attributes & FileAttributes.ReadOnly) != 0)
+                {
+                    File.SetAttributes(path, attributes & ~FileAttributes.ReadOnly);
+                }
+            }
+            catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException) { }
+        }
+
+        private static void ClearReadOnlyTree(string folder)
+        {
+            foreach (string file in Directory.GetFiles(folder))
+            {
+                ClearReadOnly(file);
+            }
+
+            foreach (string sub in Directory.GetDirectories(folder))
+            {
+                ClearReadOnly(sub);
+
+                if ((File.GetAttributes(sub) & FileAttributes.ReparsePoint) == 0)
+                {
+                    ClearReadOnlyTree(sub);
+                }
+            }
+
+            ClearReadOnly(folder);
         }
 
         private static void TryDelete(string folder)
@@ -1523,6 +1654,7 @@ namespace OpenCAD2D.Plugins
             {
                 if (Directory.Exists(folder))
                 {
+                    ClearReadOnlyTree(folder);
                     Directory.Delete(folder, true);
                 }
             }
@@ -1545,13 +1677,26 @@ namespace OpenCAD2D.Plugins
             }
 
             int self = Process.GetCurrentProcess().Id;
-            var folders = new List<string>(Directory.GetDirectories(root));
-            folders.Sort(StringComparer.OrdinalIgnoreCase);
+            List<string> folders;
+
+            try
+            {
+                folders = Sorted(new List<string>(Directory.GetDirectories(root)));
+            }
+            catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
+            {
+                GeometryHelperLog.Debug("CadPluginManager: the copies folder " + root + " cannot be listed.");
+                return;
+            }
 
             foreach (string folder in folders)
             {
+                string leaf = Path.GetFileName(folder);
+                int dash = leaf.IndexOf('-');
+                string pidText = dash >= 0 ? leaf.Substring(0, dash) : leaf;
+
                 if (
-                    !int.TryParse(Path.GetFileName(folder), NumberStyles.None, CultureInfo.InvariantCulture, out int id)
+                    !int.TryParse(pidText, NumberStyles.None, CultureInfo.InvariantCulture, out int id)
                     || id == self
                     || Running(id)
                 )

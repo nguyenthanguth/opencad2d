@@ -96,16 +96,33 @@ namespace OpenCAD2D
                     step = step / (count - 1);
                 }
 
+                var plans = new List<CadEditPlan>(count - 1);
+
                 for (int i = 1; i < count; i++)
                 {
-                    made.AddRange(
-                        Transform(
-                            c,
+                    plans.Add(
+                        CadEdits.Transform(
                             c.Selected,
                             GeoTransform3.Translation(new GeoVector3(step.X * i, step.Y * i, 0.0)),
                             true
                         )
                     );
+                }
+
+                CadEditResult applied = c.Apply(null, s =>
+                {
+                    foreach (CadEditPlan plan in plans)
+                    {
+                        plan.Write(s);
+                    }
+                });
+
+                if (applied.Succeeded)
+                {
+                    foreach (CadEditPlan plan in plans)
+                    {
+                        made.AddRange(plan.Made);
+                    }
                 }
 
                 yield break;

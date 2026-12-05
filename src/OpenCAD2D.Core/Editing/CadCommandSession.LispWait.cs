@@ -78,6 +78,55 @@ namespace OpenCAD2D
         internal bool IsLispWaiting => _lisp != null && _lisp.IsWaiting;
 
         /// <summary>
+        /// The active user command, skipping the internal LISP wait carrier (<see cref="_lispCommand"/>): null when only an
+        /// AutoLISP wait runs at the Command prompt, or the interrupted command when an AutoLISP wait runs inside one.
+        /// </summary>
+        internal CadCommand ActiveCommand
+        {
+            get
+            {
+                if (Current != null && !ReferenceEquals(Current, _lispCommand))
+                {
+                    return Current;
+                }
+
+                foreach (Suspended frame in _suspended)
+                {
+                    if (frame.Command != null && !ReferenceEquals(frame.Command, _lispCommand))
+                    {
+                        return frame.Command;
+                    }
+                }
+
+                return null;
+            }
+        }
+
+        /// <summary>Gets whether a transparent command (other than the internal LISP wait carrier) runs inside another command.</summary>
+        internal bool HasTransparentCommand
+        {
+            get
+            {
+                int count = Current != null && !ReferenceEquals(Current, _lispCommand) ? 1 : 0;
+
+                foreach (Suspended frame in _suspended)
+                {
+                    if (frame.Command != null && !ReferenceEquals(frame.Command, _lispCommand))
+                    {
+                        count++;
+
+                        if (count > 1)
+                        {
+                            return true;
+                        }
+                    }
+                }
+
+                return false;
+            }
+        }
+
+        /// <summary>
         /// Opens the undo step of the evaluation before a change made outside any command (entmake, entmod, entdel, setvar of
         /// a drawing variable), once: named after the <c>c:</c> command, or <c>(Lisp Expression)</c> for a form typed. Inside a
         /// command the routine started, the change joins that command's step and this does nothing. The step ends with the
@@ -427,6 +476,22 @@ namespace OpenCAD2D
             }
 
             IReadOnlyList<string> keywords = ask.Keywords;
+            var shown = new List<string>(keywords.Count);
+            var global = new List<string>();
+
+            foreach (string word in keywords)
+            {
+                if (word.Length > 1 && word[0] == '_')
+                {
+                    global.Add(word);
+                }
+                else
+                {
+                    shown.Add(word);
+                }
+            }
+
+            string[] hiddenGlobal = global.Count > 0 ? global.ToArray() : null;
             bool anyText = (ask.Flags & 128) != 0;
             GeoPoint2? basePoint = null;
 
@@ -439,36 +504,44 @@ namespace OpenCAD2D
                 LastPoint = world;
             }
 
+            CadPrompt built;
+
             switch (ask.Kind)
             {
                 case LispAskKind.Point:
                 case LispAskKind.Corner:
-                    return CadPrompt.ForPoint(text, basePoint, keywords, null, anyText).AsRaw();
+                    built = CadPrompt.ForPoint(text, basePoint, shown, null, anyText).AsRaw();
+                    break;
                 case LispAskKind.Distance:
                     CadPrompt distance = CadPrompt
-                        .ForDistance(text, basePoint, keywords)
+                        .ForDistance(text, basePoint, shown)
                         .AsRaw()
                         .RefusingNumbers(ask.Flags);
-                    return anyText ? distance.AcceptingText() : distance;
+                    built = anyText ? distance.AcceptingText() : distance;
+                    break;
                 case LispAskKind.Angle:
                 case LispAskKind.Orient:
-                    CadPrompt angle = CadPrompt.ForAngle(text, basePoint, keywords).AsRaw().RefusingNumbers(ask.Flags);
+                    CadPrompt angle = CadPrompt.ForAngle(text, basePoint, shown).AsRaw().RefusingNumbers(ask.Flags);
                     angle = ask.Kind == LispAskKind.Orient ? angle.Plain() : angle;
-                    return anyText ? angle.AcceptingText() : angle;
+                    built = anyText ? angle.AcceptingText() : angle;
+                    break;
                 case LispAskKind.Integer:
                 case LispAskKind.Real:
-                    return CadPrompt.ForKeywordOrText(text, keywords, null).AsRaw(endsAtSpace: true);
+                    built = CadPrompt.ForKeywordOrText(text, shown, null).AsRaw(endsAtSpace: true);
+                    break;
                 case LispAskKind.String:
                     return CadPrompt.ForString(text).AsRaw(endsAtSpace: !ask.Spaces);
                 case LispAskKind.Line:
                     // read-line and read-char show no prompt: the line typed is echoed alone (AutoCAD 2021, r7), spaces and all.
                     return CadPrompt.ForString(string.Empty).AsRaw();
                 case LispAskKind.Keyword:
-                    CadPrompt keyword = CadPrompt.ForKeyword(text, keywords).AsRaw();
-                    return anyText ? keyword.AcceptingText() : keyword;
+                    CadPrompt keyword = CadPrompt.ForKeyword(text, shown).AsRaw();
+                    built = anyText ? keyword.AcceptingText() : keyword;
+                    break;
                 case LispAskKind.Entity:
                 case LispAskKind.NestedEntity:
-                    return CadPrompt.ForEntity(text, keywords).Expecting("Last").AsRaw();
+                    built = CadPrompt.ForEntity(text, shown).Expecting("Last").AsRaw();
+                    break;
                 case LispAskKind.Input:
                     // grread shows no words and writes no line; what is pressed or clicked answers it (CadCommandSession.GrRead.cs).
                     return CadPrompt.ForGrRead(ask.Moves);
@@ -482,6 +555,8 @@ namespace OpenCAD2D
 
                     return selection;
             }
+
+            return hiddenGlobal != null ? built.Hiding(hiddenGlobal) : built;
         }
 
         /// <summary>
@@ -506,7 +581,7 @@ namespace OpenCAD2D
             {
                 if (
                     (ask.Kind == LispAskKind.Integer || ask.Kind == LispAskKind.Real)
-                    && TryLispNumber(ask, input.Text, out object number)
+                    && TryLispNumber(ask, input.Typed ?? input.Text, out object number)
                 )
                 {
                     answer = number;
@@ -584,23 +659,43 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// The handles in the order of their hex numbers, ties broken ordinally by text: newest (highest) first when
+        /// <paramref name="newestFirst"/> is true, oldest (lowest) first otherwise.
+        /// </summary>
+        internal static List<string> SortHandlesByNumber(IEnumerable<string> handles, bool newestFirst)
+        {
+            var numbered = new List<KeyValuePair<ulong, string>>();
+
+            foreach (string handle in handles)
+            {
+                ulong.TryParse(handle, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out ulong value);
+                numbered.Add(new KeyValuePair<ulong, string>(value, handle));
+            }
+
+            numbered.Sort(
+                (a, b) =>
+                {
+                    int order = newestFirst ? b.Key.CompareTo(a.Key) : a.Key.CompareTo(b.Key);
+                    return order != 0 ? order : string.CompareOrdinal(a.Value, b.Value);
+                }
+            );
+
+            var sorted = new List<string>(numbered.Count);
+
+            foreach (KeyValuePair<ulong, string> pair in numbered)
+            {
+                sorted.Add(pair.Value);
+            }
+
+            return sorted;
+        }
+
+        /// <summary>
         /// The handles in the order of their numbers, the newest first, ties by the text: the order AutoCAD counts the set of ALL in
         /// (runs/hhh and runs/nnn: a routine that walks the set meets the line made last before the text made first).
         /// </summary>
-        private static List<string> NewestFirst(IEnumerable<string> handles)
-        {
-            var sorted = new List<string>(handles);
-            sorted.Sort(
-                (a, b) =>
-                {
-                    ulong.TryParse(a, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out ulong x);
-                    ulong.TryParse(b, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out ulong y);
-                    int order = y.CompareTo(x);
-                    return order != 0 ? order : string.CompareOrdinal(a, b);
-                }
-            );
-            return sorted;
-        }
+        private static List<string> NewestFirst(IEnumerable<string> handles) =>
+            SortHandlesByNumber(handles, newestFirst: true);
 
         /// <summary>Parses a typed answer as an integer or real for getint/getreal without writing refusals.</summary>
         private static bool TryLispNumber(LispAsk ask, string text, out object value)
@@ -665,14 +760,18 @@ namespace OpenCAD2D
 
             if (integer)
             {
-                if (!int.TryParse(typed, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int whole))
+                if (!IsWholeToken(typed))
                 {
                     return AnyTextOr(ask, typed, "Requires an integer value.", out answer);
                 }
 
-                if (whole < -32768 || whole > 32767)
+                if (
+                    !int.TryParse(typed, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int whole)
+                    || whole < -32768
+                    || whole > 32767
+                )
                 {
-                    return Refuse("Requires an integer between -32768 and 32767.");
+                    return AnyTextOr(ask, typed, "Requires an integer between -32768 and 32767.", out answer);
                 }
 
                 answer = whole;
@@ -690,6 +789,27 @@ namespace OpenCAD2D
 
             answer = real;
             return !NumberRefused(ask.Flags, real);
+        }
+
+        /// <summary>Whether <paramref name="text"/> is an optional sign followed by one or more ASCII digits (even if it overflows 32-bit int).</summary>
+        private static bool IsWholeToken(string text)
+        {
+            int start = text.Length > 0 && (text[0] == '+' || text[0] == '-') ? 1 : 0;
+
+            if (start >= text.Length)
+            {
+                return false;
+            }
+
+            for (int i = start; i < text.Length; i++)
+            {
+                if (text[i] < '0' || text[i] > '9')
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         /// <summary>With <c>(initget 128)</c> the text that is no number is the answer; else the refusal is written.</summary>

@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using GeometryHelper.Geometry;
 
@@ -86,33 +85,17 @@ namespace OpenCAD2D.Lisp
         /// </summary>
         internal static List<string> PickFirstHandles(CadCommandSession session)
         {
-            var numbered = new List<KeyValuePair<ulong, string>>();
+            var live = new List<string>();
 
             foreach (string handle in session.Document.Selection.Handles)
             {
-                if (session.Document.FindEntity(handle) == null)
+                if (session.Document.FindEntity(handle) != null)
                 {
-                    continue;
+                    live.Add(handle);
                 }
-
-                ulong.TryParse(handle, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out ulong value);
-                numbered.Add(new KeyValuePair<ulong, string>(value, handle));
             }
 
-            numbered.Sort(
-                (x, y) =>
-                {
-                    int order = x.Key.CompareTo(y.Key);
-                    return order != 0 ? order : string.CompareOrdinal(x.Value, y.Value);
-                }
-            );
-
-            var handles = new List<string>(numbered.Count);
-
-            foreach (KeyValuePair<ulong, string> pair in numbered)
-            {
-                handles.Add(pair.Value);
-            }
+            List<string> handles = CadCommandSession.SortHandlesByNumber(live, newestFirst: false);
 
             // The set sssetfirst gave, while the selection is still those objects: in the order it had (AutoCAD 2021, feed fdval-full).
             IReadOnlyList<string> given = session.PickFirstOrder;
@@ -166,7 +149,7 @@ namespace OpenCAD2D.Lisp
                 return NestedAnswer(
                     lisp,
                     session,
-                    lisp.Ask(lisp.NewAsk(LispAskKind.NestedEntity, message)),
+                    Ask(lisp, StateOf(lisp), lisp.NewAsk(LispAskKind.NestedEntity, message)),
                     fourByFour: true
                 );
             }

@@ -188,7 +188,14 @@ namespace OpenCAD2D.Wpf
         /// <param name="height">The height of the window.</param>
         public void ZoomAt(double x, double y, double factor, double width, double height)
         {
-            if (!(PixelsPerMillimetre > 0.0) || !(factor > 0.0))
+            if (
+                !(PixelsPerMillimetre > 0.0)
+                || !(factor > 0.0)
+                || !(width > 0.0)
+                || !(height > 0.0)
+                || !(Page.SheetWidth > 0.0)
+                || !(Page.SheetHeight > 0.0)
+            )
             {
                 return;
             }
@@ -226,14 +233,26 @@ namespace OpenCAD2D.Wpf
             double w = Math.Abs(x1 - x0);
             double h = Math.Abs(y1 - y0);
 
-            if (!(PixelsPerMillimetre > 0.0) || w < 3.0 || h < 3.0)
+            if (
+                !(PixelsPerMillimetre > 0.0)
+                || w < 3.0
+                || h < 3.0
+                || !(width > 0.0)
+                || !(height > 0.0)
+                || !(Page.SheetWidth > 0.0)
+                || !(Page.SheetHeight > 0.0)
+            )
             {
                 return;
             }
 
+            double whole = 0.88 * Math.Min(width / Page.SheetWidth, height / Page.SheetHeight);
             double cx = CenterX + ((x0 + x1) / 2.0 - width / 2.0) / PixelsPerMillimetre;
             double cy = CenterY - ((y0 + y1) / 2.0 - height / 2.0) / PixelsPerMillimetre;
-            PixelsPerMillimetre *= Math.Min(width / w, height / h);
+            PixelsPerMillimetre = Math.Max(
+                whole / 100.0,
+                Math.Min(whole * 1000.0, PixelsPerMillimetre * Math.Min(width / w, height / h))
+            );
             CenterX = cx;
             CenterY = cy;
         }

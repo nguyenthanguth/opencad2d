@@ -1,4 +1,5 @@
 using System;
+using GeometryHelper;
 
 namespace OpenCAD2D
 {
@@ -17,9 +18,26 @@ namespace OpenCAD2D
         /// <param name="height">The height of the canvas in pixels.</param>
         public CadView(double width, double height)
         {
-            Width = Math.Max(1.0, width);
-            Height = Math.Max(1.0, height);
+            Width = ClampDimension(width);
+            Height = ClampDimension(height);
             PixelsPerUnit = 1.0;
+        }
+
+        private static double ClampDimension(double value) => Guard.IsFinite(value) && value > 1.0 ? value : 1.0;
+
+        /// <summary>Gets the axis-aligned width and height of a rectangle of size <paramref name="width"/> by <paramref name="height"/> turned by <paramref name="twist"/> radians.</summary>
+        internal static void RotatedBounds(
+            double width,
+            double height,
+            double twist,
+            out double turnedWidth,
+            out double turnedHeight
+        )
+        {
+            double cos = Math.Abs(Math.Cos(twist));
+            double sin = Math.Abs(Math.Sin(twist));
+            turnedWidth = width * cos + height * sin;
+            turnedHeight = width * sin + height * cos;
         }
 
         /// <summary>Gets the width of the canvas in pixels.</summary>
@@ -84,12 +102,7 @@ namespace OpenCAD2D
 
                 if (Twist != 0.0)
                 {
-                    double cos = Math.Abs(Math.Cos(Twist));
-                    double sin = Math.Abs(Math.Sin(Twist));
-                    double w = halfW * cos + halfH * sin;
-                    double h = halfW * sin + halfH * cos;
-                    halfW = w;
-                    halfH = h;
+                    RotatedBounds(halfW, halfH, Twist, out halfW, out halfH);
                 }
 
                 return new DisplayBox(CenterX - halfW, CenterY - halfH, CenterX + halfW, CenterY + halfH);
@@ -101,8 +114,8 @@ namespace OpenCAD2D
         /// <param name="height">The new height in pixels.</param>
         public void Resize(double width, double height)
         {
-            Width = Math.Max(1.0, width);
-            Height = Math.Max(1.0, height);
+            Width = ClampDimension(width);
+            Height = ClampDimension(height);
         }
 
         /// <summary>Gets the point of the drawing under a pixel.</summary>
@@ -150,6 +163,11 @@ namespace OpenCAD2D
         /// <param name="dy">Pixels down.</param>
         public void Pan(double dx, double dy)
         {
+            if (!Guard.IsFinite(dx) || !Guard.IsFinite(dy))
+            {
+                return;
+            }
+
             Unturn(dx / PixelsPerUnit, -dy / PixelsPerUnit, out double mx, out double my);
             CenterX -= mx;
             CenterY -= my;
@@ -161,6 +179,11 @@ namespace OpenCAD2D
         /// <param name="factor">The factor by which things grow; 1.2 is one wheel notch in, 1 / 1.2 one out.</param>
         public void ZoomAt(double px, double py, double factor)
         {
+            if (!Guard.IsFinite(px) || !Guard.IsFinite(py) || !Guard.IsFinite(factor) || !(factor > 0.0))
+            {
+                return;
+            }
+
             ScreenToDrawing(px, py, out double x, out double y);
             PixelsPerUnit = Math.Max(MinZoom, Math.Min(MaxZoom, PixelsPerUnit * factor));
             Unturn(
@@ -176,10 +199,20 @@ namespace OpenCAD2D
         /// <summary>Puts a point of the drawing at the centre at a zoom and a turn, as a view through a viewport is made.</summary>
         internal void Set(double centerX, double centerY, double pixelsPerUnit, double twist = 0.0)
         {
+            if (!Guard.IsFinite(centerX) || !Guard.IsFinite(centerY))
+            {
+                return;
+            }
+
             CenterX = centerX;
             CenterY = centerY;
-            PixelsPerUnit = Math.Max(MinZoom, Math.Min(MaxZoom, pixelsPerUnit));
-            Twist = twist;
+
+            if (Guard.IsFinite(pixelsPerUnit) && pixelsPerUnit > 0.0)
+            {
+                PixelsPerUnit = Math.Max(MinZoom, Math.Min(MaxZoom, pixelsPerUnit));
+            }
+
+            Twist = Guard.IsFinite(twist) ? twist : 0.0;
         }
 
         /// <summary>Shows a box wholly, with a margin, as ZOOM Extents does; through a twisted viewport the box turned.</summary>
@@ -187,7 +220,13 @@ namespace OpenCAD2D
         /// <param name="marginFraction">The margin as a fraction of the canvas, 0.05 for 5 per cent on each side.</param>
         public void ZoomTo(DisplayBox box, double marginFraction = 0.05)
         {
-            if (box.IsEmpty)
+            if (
+                box.IsEmpty
+                || !Guard.IsFinite(box.MinX)
+                || !Guard.IsFinite(box.MinY)
+                || !Guard.IsFinite(box.MaxX)
+                || !Guard.IsFinite(box.MaxY)
+            )
             {
                 CenterX = 0.0;
                 CenterY = 0.0;
@@ -200,14 +239,11 @@ namespace OpenCAD2D
 
             if (Twist != 0.0)
             {
-                double cos = Math.Abs(Math.Cos(Twist));
-                double sin = Math.Abs(Math.Sin(Twist));
-                double turned = w * cos + h * sin;
-                h = w * sin + h * cos;
-                w = turned;
+                RotatedBounds(w, h, Twist, out w, out h);
             }
 
-            double usable = 1.0 - 2.0 * marginFraction;
+            double margin = Guard.IsFinite(marginFraction) ? Math.Max(0.0, Math.Min(0.49, marginFraction)) : 0.05;
+            double usable = 1.0 - 2.0 * margin;
             PixelsPerUnit = Math.Max(MinZoom, Math.Min(MaxZoom, Math.Min(Width * usable / w, Height * usable / h)));
             CenterX = (box.MinX + box.MaxX) / 2.0;
             CenterY = (box.MinY + box.MaxY) / 2.0;
@@ -223,9 +259,15 @@ namespace OpenCAD2D
         /// <param name="height">The height of the view in drawing units; one of nought or less shows 1 pixel to the unit.</param>
         public void ZoomToHeight(double centerX, double centerY, double height)
         {
+            if (!Guard.IsFinite(centerX) || !Guard.IsFinite(centerY))
+            {
+                return;
+            }
+
             CenterX = centerX;
             CenterY = centerY;
-            PixelsPerUnit = height > 0.0 ? Math.Max(MinZoom, Math.Min(MaxZoom, Height / height)) : 1.0;
+            PixelsPerUnit =
+                Guard.IsFinite(height) && height > 0.0 ? Math.Max(MinZoom, Math.Min(MaxZoom, Height / height)) : 1.0;
         }
 
         /// <summary>A step along the canvas, X right and Y up, as a step of the drawing: turned back by the twist.</summary>
