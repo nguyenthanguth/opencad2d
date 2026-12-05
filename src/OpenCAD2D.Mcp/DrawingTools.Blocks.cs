@@ -197,7 +197,7 @@ namespace OpenCAD2D.Mcp
                 }
 
                 string blockName = RecordName(name, "block");
-                string targetLayer = string.IsNullOrEmpty(layer) ? null : RecordName(layer, "layer");
+                string targetLayer = string.IsNullOrWhiteSpace(layer) ? null : RecordName(layer, "layer");
 
                 if (color.HasValue)
                 {

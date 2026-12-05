@@ -266,7 +266,7 @@ namespace OpenCAD2D.Mcp.UnitTest
                 (string)(await harness.CallAsync("get_entity", ("handle", emptyIns)))["layer"]
             );
 
-            // Whitespace-only layer means the current layer on add_mleader, add_table and add_viewport (as on base).
+            // Whitespace-only layer means the current layer on add_mleader, add_table, insert_block_with_attributes and add_viewport (as on base).
             string wsMLeader = (string)
                 (
                     await harness.CallAsync(
@@ -296,6 +296,17 @@ namespace OpenCAD2D.Mcp.UnitTest
                 "CurrentLayer60",
                 (string)(await harness.CallAsync("get_entity", ("handle", wsTable)))["layer"]
             );
+
+            string wsIns = (string)
+                (
+                    await harness.CallAsync(
+                        "insert_block_with_attributes",
+                        ("name", "BLK60"),
+                        ("at", new[] { 30.0, 0.0 }),
+                        ("layer", "   ")
+                    )
+                )["handle"];
+            Assert.Equal("CurrentLayer60", (string)(await harness.CallAsync("get_entity", ("handle", wsIns)))["layer"]);
 
             JsonNode wsVp = await harness.CallAsync(
                 "add_viewport",
