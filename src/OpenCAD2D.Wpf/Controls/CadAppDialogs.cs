@@ -718,7 +718,7 @@ namespace OpenCAD2D.Wpf
             };
             model.Execute("LAYOUT");
             model.Execute("SA");
-            model.Execute(current.LayoutName);
+            model.FeedPromptAnswer(current.LayoutName);
             model.ShowTemplateOptions = null;
             model.AskExportFile = null;
 
