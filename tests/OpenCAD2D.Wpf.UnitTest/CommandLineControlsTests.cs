@@ -85,6 +85,51 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void CommandLineCloseButtons_ClickEvent_InvokesConfirmHideHookThroughXamlWiring()
+        {
+            TextWindowTextBoxTests.OnSta(() =>
+            {
+                using (var folder = new TestFolder())
+                {
+                    _ = PackUriHelper.UriSchemePack;
+                    var model = new MainViewModel { SettingsPath = Path.Combine(folder.FullPath, "settings.json") };
+                    model.OpenDocument(
+                        CadDocument.From(CadTemplate.CreateMetric(), Path.Combine(folder.FullPath, "a.dxf"))
+                    );
+
+                    var workspace = new CadWorkspace { DataContext = model };
+
+                    int calls = 0;
+                    model.ConfirmHideCommandLine = () =>
+                    {
+                        calls++;
+                        return CommandLineCloseChoice.Cancel;
+                    };
+
+                    try
+                    {
+                        Layout(workspace, 1280, 720);
+
+                        var historyClose = workspace.FindName("HistoryCloseButton") as Button;
+                        var inputClose = workspace.FindName("InputClose") as Button;
+                        Assert.NotNull(historyClose);
+                        Assert.NotNull(inputClose);
+
+                        historyClose.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                        inputClose.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+
+                        Assert.Equal(2, calls);
+                        Assert.True(model.IsCommandLineShown);
+                    }
+                    finally
+                    {
+                        workspace.DrawingCanvas.Dispose();
+                    }
+                }
+            });
+        }
+
+        [Fact]
         public void CommandLineCloseCross_HonoursConfirmHook_SavesSuppressionSetting_AndNeverCancelsRunningCommand()
         {
             TextWindowTextBoxTests.OnSta(() =>

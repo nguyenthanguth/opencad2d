@@ -126,124 +126,148 @@
                 Margin="12,0,12,4"
             />
 
-            <Border
-                DockPanel.Dock="Bottom"
-                Background="{StaticResource GhHeader}"
-                BorderBrush="{StaticResource GhBorder}"
-                BorderThickness="0,1,0,0"
-                Padding="12,10"
-            >
-                <StackPanel>
-                    <TextBlock Text="Insertion Options" FontWeight="SemiBold" Margin="0,0,0,6" />
-                    <CheckBox
-                        Style="{StaticResource BlockCheck}"
-                        IsChecked="{Binding SpecifyPointOnScreen, Mode=TwoWay}"
-                    >
-                        <TextBlock>
-                            <Run Text="Insertion Point " /><Run
-                                Text="(pick on the canvas)"
-                                Foreground="{StaticResource GhTextMuted}"
-                            />
-                        </TextBlock>
-                    </CheckBox>
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                        <CheckBox
-                            Style="{StaticResource StyleCheck}"
-                            IsChecked="{Binding SpecifyScaleOnScreen, Mode=TwoWay}"
-                            Margin="0,0,6,0"
-                            ToolTip="Specify scale on the command line"
-                        />
-                        <ComboBox Style="{StaticResource GhComboBox}" Width="120" SelectedIndex="0" IsEnabled="False">
-                            <ComboBoxItem Content="Uniform Scale" />
-                        </ComboBox>
-                        <TextBox
-                            Style="{StaticResource BlockNumber}"
-                            Width="70"
-                            Margin="6,0,0,0"
-                            Text="{Binding Scale, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                            AutomationProperties.Name="Uniform scale"
-                        />
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                        <CheckBox
-                            Style="{StaticResource StyleCheck}"
-                            Width="126"
-                            Content="Rotation"
-                            IsChecked="{Binding SpecifyRotationOnScreen, Mode=TwoWay}"
-                            ToolTip="Specify rotation on the command line"
-                        />
-                        <TextBox
-                            Style="{StaticResource BlockNumber}"
-                            Width="70"
-                            Text="{Binding Rotation, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                            AutomationProperties.Name="Rotation angle"
-                        />
-                        <TextBlock
-                            Text="°"
-                            Foreground="{StaticResource GhTextMuted}"
-                            Margin="6,0,0,0"
-                            VerticalAlignment="Center"
-                        />
-                    </StackPanel>
-                    <CheckBox Style="{StaticResource BlockCheck}" Content="Auto-placement" IsEnabled="False" />
-                    <CheckBox
-                        Style="{StaticResource BlockCheck}"
-                        Content="Repeat Placement"
-                        IsChecked="{Binding Repeat, Mode=TwoWay}"
-                    />
-                    <CheckBox
-                        Style="{StaticResource BlockCheck}"
-                        Content="Explode"
-                        IsChecked="{Binding Explode, Mode=TwoWay}"
-                    />
-                    <TextBlock
-                        Foreground="{StaticResource GhTextMuted}"
-                        TextWrapping="Wrap"
-                        Text="Click a block to insert it. Other drawing: Browse… picks a .dxf; each of its blocks shows here, or the whole file as one block."
-                    />
-                </StackPanel>
-            </Border>
-
             <ScrollViewer
                 x:Name="BodyScroll"
                 VerticalScrollBarVisibility="Auto"
                 HorizontalScrollBarVisibility="Disabled"
                 Focusable="False"
-                Padding="12,4,4,8"
             >
-                <ItemsControl ItemsSource="{Binding Tiles}" Focusable="False">
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate>
-                            <UniformGrid Columns="3" VerticalAlignment="Top" />
-                        </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate DataType="{x:Type local:BlockTileViewModel}">
-                            <Button Style="{StaticResource BlockTile}" Click="OnTile" ToolTip="{Binding Description}">
-                                <StackPanel>
-                                    <Border
-                                        Width="72"
-                                        Height="56"
-                                        Background="Black"
-                                        CornerRadius="2"
-                                        HorizontalAlignment="Center"
+                <Grid local:CadDialogFit.MinBodyHeight="340">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*" MinHeight="84" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <ScrollViewer
+                        x:Name="TilesScroll"
+                        Grid.Row="0"
+                        MinHeight="84"
+                        VerticalScrollBarVisibility="Auto"
+                        HorizontalScrollBarVisibility="Disabled"
+                        Focusable="False"
+                        Padding="12,4,4,8"
+                    >
+                        <ItemsControl ItemsSource="{Binding Tiles}" Focusable="False">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <UniformGrid Columns="3" VerticalAlignment="Top" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type local:BlockTileViewModel}">
+                                    <Button
+                                        Style="{StaticResource BlockTile}"
+                                        Click="OnTile"
+                                        ToolTip="{Binding Description}"
                                     >
-                                        <Image Source="{Binding Picture}" Stretch="Uniform" />
-                                    </Border>
-                                    <TextBlock
-                                        Text="{Binding DisplayName}"
-                                        FontSize="11"
-                                        FontWeight="Medium"
-                                        TextTrimming="CharacterEllipsis"
-                                        HorizontalAlignment="Center"
-                                        Margin="0,4,0,0"
-                                        MaxWidth="110"
+                                        <StackPanel>
+                                            <Border
+                                                Width="72"
+                                                Height="56"
+                                                Background="Black"
+                                                CornerRadius="2"
+                                                HorizontalAlignment="Center"
+                                            >
+                                                <Image Source="{Binding Picture}" Stretch="Uniform" />
+                                            </Border>
+                                            <TextBlock
+                                                Text="{Binding DisplayName}"
+                                                FontSize="11"
+                                                FontWeight="Medium"
+                                                TextTrimming="CharacterEllipsis"
+                                                HorizontalAlignment="Center"
+                                                Margin="0,4,0,0"
+                                                MaxWidth="110"
+                                            />
+                                        </StackPanel>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+
+                    <Border
+                        Grid.Row="1"
+                        Background="{StaticResource GhHeader}"
+                        BorderBrush="{StaticResource GhBorder}"
+                        BorderThickness="0,1,0,0"
+                        Padding="12,10"
+                    >
+                        <StackPanel>
+                            <TextBlock Text="Insertion Options" FontWeight="SemiBold" Margin="0,0,0,6" />
+                            <CheckBox
+                                Style="{StaticResource BlockCheck}"
+                                IsChecked="{Binding SpecifyPointOnScreen, Mode=TwoWay}"
+                            >
+                                <TextBlock>
+                                    <Run Text="Insertion Point " /><Run
+                                        Text="(pick on the canvas)"
+                                        Foreground="{StaticResource GhTextMuted}"
                                     />
-                                </StackPanel>
-                            </Button>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
+                                </TextBlock>
+                            </CheckBox>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                <CheckBox
+                                    Style="{StaticResource StyleCheck}"
+                                    IsChecked="{Binding SpecifyScaleOnScreen, Mode=TwoWay}"
+                                    Margin="0,0,6,0"
+                                    ToolTip="Specify scale on the command line"
+                                />
+                                <ComboBox
+                                    Style="{StaticResource GhComboBox}"
+                                    Width="120"
+                                    SelectedIndex="0"
+                                    IsEnabled="False"
+                                >
+                                    <ComboBoxItem Content="Uniform Scale" />
+                                </ComboBox>
+                                <TextBox
+                                    Style="{StaticResource BlockNumber}"
+                                    Width="70"
+                                    Margin="6,0,0,0"
+                                    Text="{Binding Scale, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    AutomationProperties.Name="Uniform scale"
+                                />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                <CheckBox
+                                    Style="{StaticResource StyleCheck}"
+                                    Width="126"
+                                    Content="Rotation"
+                                    IsChecked="{Binding SpecifyRotationOnScreen, Mode=TwoWay}"
+                                    ToolTip="Specify rotation on the command line"
+                                />
+                                <TextBox
+                                    Style="{StaticResource BlockNumber}"
+                                    Width="70"
+                                    Text="{Binding Rotation, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    AutomationProperties.Name="Rotation angle"
+                                />
+                                <TextBlock
+                                    Text="°"
+                                    Foreground="{StaticResource GhTextMuted}"
+                                    Margin="6,0,0,0"
+                                    VerticalAlignment="Center"
+                                />
+                            </StackPanel>
+                            <CheckBox Style="{StaticResource BlockCheck}" Content="Auto-placement" IsEnabled="False" />
+                            <CheckBox
+                                Style="{StaticResource BlockCheck}"
+                                Content="Repeat Placement"
+                                IsChecked="{Binding Repeat, Mode=TwoWay}"
+                            />
+                            <CheckBox
+                                Style="{StaticResource BlockCheck}"
+                                Content="Explode"
+                                IsChecked="{Binding Explode, Mode=TwoWay}"
+                            />
+                            <TextBlock
+                                Foreground="{StaticResource GhTextMuted}"
+                                TextWrapping="Wrap"
+                                Text="Click a block to insert it. Other drawing: Browse… picks a .dxf; each of its blocks shows here, or the whole file as one block."
+                            />
+                        </StackPanel>
+                    </Border>
+                </Grid>
             </ScrollViewer>
         </DockPanel>
     </Border>
