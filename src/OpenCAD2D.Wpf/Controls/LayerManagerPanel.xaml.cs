@@ -54,27 +54,67 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            model.PickColor = dialog => SelectColorWindow.Pick(Window.GetWindow(this), dialog);
-            model.PickLinetype = dialog => SelectLinetypeWindow.Pick(Window.GetWindow(this), dialog);
-            model.EditFilter = dialog => LayerFilterPropertiesWindow.Ask(Window.GetWindow(this), dialog);
-            model.ShowMessage = message =>
-            {
-                Window owner = Window.GetWindow(this);
+            model.PickColor = PickColorDialog;
+            model.PickLinetype = PickLinetypeDialog;
+            model.EditFilter = EditFilterDialog;
+            model.ShowMessage = ShowDialogMessage;
+        }
 
-                if (message == CadQuestionTexts.RenameRefused)
-                {
-                    CadQuestionWindow.ShowMessage(
-                        owner,
-                        CadQuestionTexts.RenameRefusedTitle,
-                        message,
-                        CadQuestionTexts.RenameRefusedDetail
-                    );
-                }
-                else
-                {
-                    CadQuestionWindow.ShowMessage(owner, message);
-                }
-            };
+        /// <summary>Releases any dialog delegates on <paramref name="model"/> that still point at this panel, so a closed floating palette is neither leaked nor used as a dialog owner.</summary>
+        internal void UnwireDialogs(LayerManagerViewModel model)
+        {
+            if (model == null)
+            {
+                return;
+            }
+
+            if (ReferenceEquals(model.PickColor?.Target, this))
+            {
+                model.PickColor = null;
+            }
+
+            if (ReferenceEquals(model.PickLinetype?.Target, this))
+            {
+                model.PickLinetype = null;
+            }
+
+            if (ReferenceEquals(model.EditFilter?.Target, this))
+            {
+                model.EditFilter = null;
+            }
+
+            if (ReferenceEquals(model.ShowMessage?.Target, this))
+            {
+                model.ShowMessage = null;
+            }
+        }
+
+        private bool PickColorDialog(SelectColorViewModel dialog) =>
+            SelectColorWindow.Pick(Window.GetWindow(this), dialog);
+
+        private bool PickLinetypeDialog(SelectLinetypeViewModel dialog) =>
+            SelectLinetypeWindow.Pick(Window.GetWindow(this), dialog);
+
+        private bool EditFilterDialog(LayerFilterEditViewModel dialog) =>
+            LayerFilterPropertiesWindow.Ask(Window.GetWindow(this), dialog);
+
+        private void ShowDialogMessage(string message)
+        {
+            Window owner = Window.GetWindow(this);
+
+            if (message == CadQuestionTexts.RenameRefused)
+            {
+                CadQuestionWindow.ShowMessage(
+                    owner,
+                    CadQuestionTexts.RenameRefusedTitle,
+                    message,
+                    CadQuestionTexts.RenameRefusedDetail
+                );
+            }
+            else
+            {
+                CadQuestionWindow.ShowMessage(owner, message);
+            }
         }
 
         /// <summary>Handles Alt+N, Alt+D, Alt+C, and Esc (returning focus to the canvas without closing the palette, D-A8).</summary>

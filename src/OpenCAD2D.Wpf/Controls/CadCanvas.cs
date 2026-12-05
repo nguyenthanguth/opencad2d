@@ -408,6 +408,7 @@ namespace OpenCAD2D.Wpf
         private Rect _menuArea;
         private int _menuRow = -1;
         private DispatcherTimer _menuTimer;
+        private bool _disposed;
 
         // The tip of the custom grip under the cursor: "Width = 900.00 · snaps 800 / 900 / 1000"; null for none.
         private string _gripTip;
@@ -470,6 +471,14 @@ namespace OpenCAD2D.Wpf
                 StopQueue();
                 _settle?.Stop();
                 _rest?.Stop();
+                _menuTimer?.Stop();
+                _scene?.Dispose();
+                _scene = null;
+                _marked?.Dispose();
+                _marked = null;
+                _gridPixels = null;
+                _gridBefore = null;
+                _sceneKey = null;
             };
         }
 
@@ -1714,14 +1723,34 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>A picture decoded on a worker thread: the canvas draws again on its own thread.</summary>
-        private void OnPictureDecoded(object sender, EventArgs e) => Dispatcher.BeginInvoke(new Action(RequestRender));
+        private void OnPictureDecoded(object sender, EventArgs e)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            Dispatcher.BeginInvoke(
+                new Action(() =>
+                {
+                    if (!_disposed && IsLoaded)
+                    {
+                        RequestRender();
+                    }
+                })
+            );
+        }
 
         /// <summary>Releases the typefaces of the renderer and the kept pictures.</summary>
         public void Dispose()
         {
+            _disposed = true;
             CadImageCache.Decoded -= OnPictureDecoded;
+            _renderQueued = false;
             StopQueue();
             _settle?.Stop();
+            _rest?.Stop();
+            _menuTimer?.Stop();
             _renderer.Dispose();
             _scene?.Dispose();
             _scene = null;
@@ -5392,10 +5421,7 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         private void ShowCycleList(CadDocument document, IReadOnlyList<string> handles, bool shift)
         {
-            Point cursor = PointToScreen(Mouse.GetPosition(this));
-            PresentationSource source = PresentationSource.FromVisual(this);
-            Matrix toDip = source?.CompositionTarget?.TransformFromDevice ?? Matrix.Identity;
-            Point cursorDip = toDip.Transform(cursor);
+            Point cursorDip = CadWindowPlacer.PointToScreenDip(this, Mouse.GetPosition(this));
             Window owner = Window.GetWindow(this);
             Rect workArea = owner != null ? CadWindowPlacer.MonitorWorkArea(owner) : SystemParameters.WorkArea;
             System.Windows.Controls.ContextMenu menu = BuildCycleMenu(document, handles, shift, cursorDip, workArea);
@@ -7237,7 +7263,7 @@ namespace OpenCAD2D.Wpf
 
         private void RequestRender()
         {
-            if (_renderQueued)
+            if (_disposed || _renderQueued)
             {
                 return;
             }

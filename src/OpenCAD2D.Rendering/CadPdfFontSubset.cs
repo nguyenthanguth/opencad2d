@@ -126,7 +126,13 @@ namespace OpenCAD2D.Wpf
             foreach (Face face in faces)
             {
                 byte[] file = Stream(bodies, face.File, pdf, entries);
-                Match name = Regex.Match(bodies[face.Descriptor], @"/FontName /([A-Z]{6})\+(\S+)");
+                Match name = Regex.Match(bodies[face.Descriptor], @"/FontName\s+/([A-Z]{6})\+([^\s/<>\[\](){}%]+)");
+
+                if (!name.Success)
+                {
+                    continue;
+                }
+
                 byte[] part =
                     file == null ? null : TrueType(file, face.Glyphs.Select(g => (ushort)g), name.Groups[2].Value);
 
@@ -238,62 +244,46 @@ namespace OpenCAD2D.Wpf
                     out xref
                 )
                 || xref <= 0
-                || xref >= text.Length
-                || string.CompareOrdinal(text, xref, "xref\n", 0, 5) != 0
+                || xref >= startxref
             )
             {
                 return false;
             }
 
-            int at = xref + 5;
-            int lineEnd = text.IndexOf('\n', at);
-            string[] head = lineEnd < 0 ? new string[0] : text.Substring(at, lineEnd - at).Split(' ');
+            var raw = new List<CadPdfOutline.XrefEntry>();
 
-            if (
-                head.Length != 2
-                || !int.TryParse(head[0], NumberStyles.None, CultureInfo.InvariantCulture, out int first)
-                || !int.TryParse(head[1], NumberStyles.None, CultureInfo.InvariantCulture, out int count)
-            )
+            if (!CadPdfOutline.TryReadXref(text, xref, startxref, raw, singleSection: true))
             {
                 return false;
             }
 
-            at = lineEnd + 1;
-
-            for (int i = 0; i < count; i++, at += 20)
+            foreach (CadPdfOutline.XrefEntry item in raw)
             {
-                if (
-                    at + 20 > text.Length
-                    || !int.TryParse(
-                        text.Substring(at, 10),
-                        NumberStyles.None,
-                        CultureInfo.InvariantCulture,
-                        out int offset
-                    )
-                )
-                {
-                    return false;
-                }
-
-                if (text[at + 17] == 'n')
+                if (item.InUse)
                 {
                     entries.Add(
                         new Entry
                         {
-                            Number = first + i,
-                            Line = at,
-                            Offset = offset,
+                            Number = item.Number,
+                            Line = item.Line,
+                            Offset = item.Offset,
                         }
                     );
                 }
             }
 
-            if (string.CompareOrdinal(text, at, "trailer", 0, 7) != 0 || entries.Count == 0)
+            if (entries.Count == 0)
             {
                 return false;
             }
 
-            entries.Sort((a, b) => a.Offset.CompareTo(b.Offset));
+            entries.Sort(
+                (a, b) =>
+                {
+                    int c = a.Offset.CompareTo(b.Offset);
+                    return c != 0 ? c : a.Number.CompareTo(b.Number);
+                }
+            );
 
             for (int i = 0; i < entries.Count; i++)
             {
@@ -327,9 +317,18 @@ namespace OpenCAD2D.Wpf
                 string text = body.Value;
                 Match file = Regex.Match(text, @"/Type /FontDescriptor[^>]*?/FontFile2 (\d+) 0 R");
 
-                if (file.Success && Regex.IsMatch(text, @"/FontName /[A-Z]{6}\+"))
+                if (
+                    file.Success
+                    && Regex.IsMatch(text, @"/FontName\s+/[A-Z]{6}\+")
+                    && int.TryParse(
+                        file.Groups[1].Value,
+                        NumberStyles.None,
+                        CultureInfo.InvariantCulture,
+                        out int fileObj
+                    )
+                )
                 {
-                    descriptors[body.Key] = int.Parse(file.Groups[1].Value, CultureInfo.InvariantCulture);
+                    descriptors[body.Key] = fileObj;
                 }
 
                 Match cid = Regex.Match(text, @"/FontDescriptor (\d+) 0 R");
@@ -339,9 +338,15 @@ namespace OpenCAD2D.Wpf
                     && text.Contains("/Subtype /CIDFontType2")
                     && text.Contains("/CIDToGIDMap /Identity")
                     && text.Contains("/BaseFont /")
+                    && int.TryParse(
+                        cid.Groups[1].Value,
+                        NumberStyles.None,
+                        CultureInfo.InvariantCulture,
+                        out int descObj
+                    )
                 )
                 {
-                    cids[body.Key] = int.Parse(cid.Groups[1].Value, CultureInfo.InvariantCulture);
+                    cids[body.Key] = descObj;
                 }
             }
 
@@ -353,7 +358,13 @@ namespace OpenCAD2D.Wpf
                     !type0.Success
                     || !body.Value.Contains("/Subtype /Type0")
                     || !body.Value.Contains("/Encoding /Identity-H")
-                    || !cids.TryGetValue(int.Parse(type0.Groups[1].Value, CultureInfo.InvariantCulture), out int d)
+                    || !int.TryParse(
+                        type0.Groups[1].Value,
+                        NumberStyles.None,
+                        CultureInfo.InvariantCulture,
+                        out int cidObj
+                    )
+                    || !cids.TryGetValue(cidObj, out int d)
                     || !descriptors.TryGetValue(d, out int file)
                     || !bodies.ContainsKey(file)
                 )
@@ -362,16 +373,29 @@ namespace OpenCAD2D.Wpf
                 }
 
                 Match unicode = Regex.Match(body.Value, @"/ToUnicode (\d+) 0 R");
+                int toUnicode = 0;
+
+                if (
+                    unicode.Success
+                    && !int.TryParse(
+                        unicode.Groups[1].Value,
+                        NumberStyles.None,
+                        CultureInfo.InvariantCulture,
+                        out toUnicode
+                    )
+                )
+                {
+                    toUnicode = 0;
+                }
+
                 faces.Add(
                     new Face
                     {
                         Type0 = body.Key,
-                        CidFont = int.Parse(type0.Groups[1].Value, CultureInfo.InvariantCulture),
+                        CidFont = cidObj,
                         Descriptor = d,
                         File = file,
-                        ToUnicode = unicode.Success
-                            ? int.Parse(unicode.Groups[1].Value, CultureInfo.InvariantCulture)
-                            : 0,
+                        ToUnicode = toUnicode,
                     }
                 );
             }
@@ -396,7 +420,17 @@ namespace OpenCAD2D.Wpf
                 {
                     foreach (Match name in Regex.Matches(fonts.Groups[1].Value, @"/([^\s/<>\[\]()]+)\s+(\d+) 0 R"))
                     {
-                        int number = int.Parse(name.Groups[2].Value, CultureInfo.InvariantCulture);
+                        if (
+                            !int.TryParse(
+                                name.Groups[2].Value,
+                                NumberStyles.None,
+                                CultureInfo.InvariantCulture,
+                                out int number
+                            )
+                        )
+                        {
+                            return null;
+                        }
 
                         if (names.TryGetValue(name.Groups[1].Value, out int was) && was != number)
                         {
@@ -412,7 +446,7 @@ namespace OpenCAD2D.Wpf
 
             string dictionaryOf(string body)
             {
-                int stream = body.IndexOf("stream", StringComparison.Ordinal);
+                int stream = CadPdfOutline.FindStreamKeyword(body);
                 return stream < 0 ? body : body.Substring(0, stream);
             }
         }
@@ -432,21 +466,28 @@ namespace OpenCAD2D.Wpf
         {
             var byType0 = faces.ToDictionary(f => f.Type0);
             var token = new Regex(
-                @"/([^\s/<>\[\]()]+)\s+[-+0-9.eE]+\s+Tf|<([0-9A-Fa-f\s]*)>\s*Tj|\[([^\]]*)\]\s*TJ",
+                @"\((?:\\.|[^\\()])*\)|/([^\s/<>\[\]()]+)\s+[-+0-9.eE]+\s+Tf|<([0-9A-Fa-f\s]*)>\s*Tj|\[([^\]]*)\]\s*TJ|(?<![A-Za-z0-9_/.])(q|Q)(?![A-Za-z0-9_])",
                 RegexOptions.CultureInvariant
             );
 
             foreach (Entry entry in entries)
             {
                 string body = bodies[entry.Number];
-                int streamAt = body.IndexOf("stream", StringComparison.Ordinal);
+                int streamAt = CadPdfOutline.FindStreamKeyword(body);
 
-                if (streamAt < 0 || body.Contains("/Length1") || body.Contains("/Subtype /Image"))
+                if (streamAt < 0)
                 {
                     continue;
                 }
 
-                if (!body.Contains("/FlateDecode") && body.Contains("/Filter"))
+                string dict = body.Substring(0, streamAt);
+
+                if (dict.Contains("/Length1") || dict.Contains("/Subtype /Image"))
+                {
+                    continue;
+                }
+
+                if (!dict.Contains("/FlateDecode") && dict.Contains("/Filter"))
                 {
                     return false;
                 }
@@ -471,9 +512,24 @@ namespace OpenCAD2D.Wpf
 
                 Face current = null;
                 bool set = false;
+                var saved = new Stack<(bool Set, Face Current)>();
 
                 foreach (Match match in token.Matches(content))
                 {
+                    if (match.Groups[4].Success)
+                    {
+                        if (match.Groups[4].Value == "q")
+                        {
+                            saved.Push((set, current));
+                        }
+                        else if (saved.Count > 0)
+                        {
+                            (set, current) = saved.Pop();
+                        }
+
+                        continue;
+                    }
+
                     if (match.Groups[1].Success)
                     {
                         set = true;
@@ -482,6 +538,18 @@ namespace OpenCAD2D.Wpf
                             && byType0.TryGetValue(number, out Face face)
                                 ? face
                                 : null;
+                        continue;
+                    }
+
+                    if (!match.Groups[2].Success && !match.Groups[3].Success)
+                    {
+                        // A PDF literal string skipped so operators inside text are not misread.
+                        continue;
+                    }
+
+                    if (set && current == null)
+                    {
+                        // A non-Type0 font (e.g. Type3 with 1-byte codes) is not subsetted here.
                         continue;
                     }
 
@@ -518,7 +586,7 @@ namespace OpenCAD2D.Wpf
                             }
                             else
                             {
-                                current?.Glyphs.Add(glyph);
+                                current.Glyphs.Add(glyph);
                             }
                         }
                     }
@@ -535,16 +603,55 @@ namespace OpenCAD2D.Wpf
             {
                 foreach (Match pair in Regex.Matches(section.Groups[1].Value, @"<([0-9A-Fa-f]+)>\s*<[0-9A-Fa-f]+>"))
                 {
-                    yield return Convert.ToInt32(pair.Groups[1].Value, 16);
+                    if (
+                        !int.TryParse(
+                            pair.Groups[1].Value,
+                            NumberStyles.AllowHexSpecifier,
+                            CultureInfo.InvariantCulture,
+                            out int code
+                        )
+                        || code < 0
+                        || code > 0xFFFF
+                    )
+                    {
+                        throw new InvalidDataException("A bfchar code lies outside the 16-bit glyph range.");
+                    }
+
+                    yield return code;
                 }
             }
 
             foreach (Match section in Regex.Matches(cmap, @"beginbfrange(.*?)endbfrange", RegexOptions.Singleline))
             {
-                foreach (Match range in Regex.Matches(section.Groups[1].Value, @"<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>"))
+                foreach (
+                    Match range in Regex.Matches(
+                        section.Groups[1].Value,
+                        @"<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*(?:<[0-9A-Fa-f]+>|\[[^\]]*\])"
+                    )
+                )
                 {
-                    int low = Convert.ToInt32(range.Groups[1].Value, 16);
-                    int high = Math.Min(Convert.ToInt32(range.Groups[2].Value, 16), low + 0xFFFF);
+                    if (
+                        !int.TryParse(
+                            range.Groups[1].Value,
+                            NumberStyles.AllowHexSpecifier,
+                            CultureInfo.InvariantCulture,
+                            out int low
+                        )
+                        || !int.TryParse(
+                            range.Groups[2].Value,
+                            NumberStyles.AllowHexSpecifier,
+                            CultureInfo.InvariantCulture,
+                            out int high
+                        )
+                        || low < 0
+                        || high < low
+                        || low > 0xFFFF
+                    )
+                    {
+                        throw new InvalidDataException("A bfrange lies outside the 16-bit glyph range.");
+                    }
+
+                    high = Math.Min(high, 0xFFFF);
 
                     for (int code = low; code <= high; code++)
                     {
@@ -562,20 +669,53 @@ namespace OpenCAD2D.Wpf
                 return null;
             }
 
-            int marker = body.IndexOf("stream", StringComparison.Ordinal);
-            Match length = Regex.Match(body, @"/Length (\d+)(?! \d+ R)");
+            int marker = CadPdfOutline.FindStreamKeyword(body);
 
-            if (marker < 0 || !length.Success || length.Index > marker)
+            if (marker < 0)
+            {
+                return null;
+            }
+
+            string dict = body.Substring(0, marker);
+            Match length = Regex.Match(dict, @"/Length\s+(\d+)(?!\s+\d+\s+R)");
+
+            if (
+                !length.Success
+                || !int.TryParse(length.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out int size)
+                || size < 0
+            )
             {
                 return null;
             }
 
             int start = marker + "stream".Length;
-            start += body[start] == '\r' ? 2 : 1;
-            int size = int.Parse(length.Groups[1].Value, CultureInfo.InvariantCulture);
+
+            if (start >= body.Length)
+            {
+                return null;
+            }
+
+            if (body[start] == '\r')
+            {
+                if (start + 1 >= body.Length || body[start + 1] != '\n')
+                {
+                    return null;
+                }
+
+                start += 2;
+            }
+            else if (body[start] == '\n')
+            {
+                start += 1;
+            }
+            else
+            {
+                return null;
+            }
+
             Entry entry = entries.First(e => e.Number == number);
 
-            if (start + size > body.Length)
+            if (size > body.Length - start || entry.Offset + start > pdf.Length - size)
             {
                 return null;
             }
@@ -583,9 +723,9 @@ namespace OpenCAD2D.Wpf
             byte[] data = new byte[size];
             Array.Copy(pdf, entry.Offset + start, data, 0, size);
 
-            if (!body.Contains("/FlateDecode"))
+            if (!dict.Contains("/FlateDecode"))
             {
-                return data;
+                return dict.Contains("/Filter") ? null : data;
             }
 
             if (data.Length < 3 || (data[0] & 0x0F) != 8)
@@ -613,16 +753,35 @@ namespace OpenCAD2D.Wpf
         /// <summary>The object of a font file with the data given, in the layout SkiaSharp writes it, the data deflated.</summary>
         private static byte[] FontObject(string was, byte[] font)
         {
+            int marker = CadPdfOutline.FindStreamKeyword(was);
+
+            if (marker < 0)
+            {
+                throw new InvalidDataException("A font file object has no stream.");
+            }
+
             byte[] packed = Deflated(font);
             string head = Regex.Replace(
                 Regex.Replace(
-                    was.Substring(0, was.IndexOf("stream", StringComparison.Ordinal)),
-                    @"/Length1 \d+",
+                    was.Substring(0, marker),
+                    @"/Length1\s+\d+",
                     "/Length1 " + font.Length.ToString(CultureInfo.InvariantCulture)
                 ),
-                @"/Length \d+",
+                @"/Length\s+\d+",
                 "/Length " + packed.Length.ToString(CultureInfo.InvariantCulture)
             );
+
+            if (!head.Contains("/FlateDecode"))
+            {
+                int close = head.LastIndexOf(">>", StringComparison.Ordinal);
+
+                if (close < 0)
+                {
+                    throw new InvalidDataException("A font file object has no dictionary.");
+                }
+
+                head = head.Insert(close, " /Filter /FlateDecode ");
+            }
 
             using (var output = new MemoryStream())
             {
@@ -748,8 +907,20 @@ namespace OpenCAD2D.Wpf
 
             for (int i = 0; i < faces && i < 64; i++)
             {
-                int face = (int)U32(font, 12 + 4 * i);
+                long faceOffset = U32(font, 12 + 4 * i);
+
+                if (faceOffset > font.Length - 12)
+                {
+                    throw new InvalidDataException("A face directory lies beyond the font.");
+                }
+
+                int face = (int)faceOffset;
                 int count = U16(font, face + 4);
+
+                if (faceOffset + 12 + 16L * count > font.Length)
+                {
+                    throw new InvalidDataException("A face table list lies beyond the font.");
+                }
 
                 for (int t = 0; t < count; t++)
                 {
@@ -760,9 +931,21 @@ namespace OpenCAD2D.Wpf
                         continue;
                     }
 
-                    int table = (int)U32(font, record + 8);
-                    int strings = table + U16(font, table + 4);
+                    long tableOffset = U32(font, record + 8);
+
+                    if (tableOffset > font.Length - 6)
+                    {
+                        throw new InvalidDataException("A name table lies beyond the font.");
+                    }
+
+                    int table = (int)tableOffset;
                     int records = U16(font, table + 2);
+                    long strings = tableOffset + U16(font, table + 4);
+
+                    if (strings > font.Length || tableOffset + 6 + 12L * records > font.Length)
+                    {
+                        throw new InvalidDataException("A name table directory lies beyond the font.");
+                    }
 
                     for (int r = 0; r < records; r++)
                     {
@@ -774,7 +957,7 @@ namespace OpenCAD2D.Wpf
                         }
 
                         int length = U16(font, at + 8);
-                        int from = strings + U16(font, at + 10);
+                        long from = strings + U16(font, at + 10);
 
                         if (from < 0 || from + length > font.Length)
                         {
@@ -783,7 +966,7 @@ namespace OpenCAD2D.Wpf
 
                         string text = (U16(font, at) == 1 ? Latin : Encoding.BigEndianUnicode).GetString(
                             font,
-                            from,
+                            (int)from,
                             length
                         );
 
@@ -828,6 +1011,11 @@ namespace OpenCAD2D.Wpf
 
             var tables = new Dictionary<string, int[]>(StringComparer.Ordinal);
             int count = U16(font, directory + 4);
+
+            if ((long)directory + 12 + 16L * count > font.Length)
+            {
+                throw new InvalidDataException("The font table directory lies beyond the font.");
+            }
 
             for (int i = 0; i < count; i++)
             {

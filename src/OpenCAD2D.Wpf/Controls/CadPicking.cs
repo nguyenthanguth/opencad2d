@@ -149,28 +149,13 @@ namespace OpenCAD2D.Wpf
                 return null;
             }
 
-            snap.Ucs = document.Ucs.WorkingOf(space);
-
-            // Through a viewport worked in, the layers frozen in it are not shown, and not snapped to.
-            snap.HiddenLayers = space.IsModel ? CadViewportSnap.FrozenIn(document.ActiveViewport) : null;
-
-            // The snaps of plugins ask the drawing for the entity under the cursor and hand it to their finders.
-            snap.Document = document;
-            snap.EntityOf = document.FindEntity;
-
-            try
+            return WithSnapContext(document, space, snap, () =>
             {
                 CadSnapResult own = snap.Snap(document.GetPickIndex(space), cursor, aperture, basePoint, drawnFrom);
 
                 // On the paper, the model space a viewport shows is snapped to as well, where it lies nearer the cursor.
                 return CadViewportSnap.Through(document, space, snap, own, cursor, aperture, basePoint, drawnFrom);
-            }
-            finally
-            {
-                snap.HiddenLayers = null;
-                snap.Document = null;
-                snap.EntityOf = null;
-            }
+            });
         }
 
         /// <summary>The cursor has rested at a point prompt: a point is acquired or let go for Extension, Parallel and tracking (<see cref="ObjectSnap.Acquire"/>).</summary>
@@ -189,11 +174,33 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
+            return WithSnapContext(document, space, snap, () =>
+                // On the paper, a point of the model space a viewport shows is acquired too, where none of the paper's is.
+                snap.Acquire(document.GetPickIndex(space), cursor, aperture, basePoint)
+                || CadViewportSnap.AcquireThrough(document, space, snap, cursor, aperture));
+        }
+
+        private static T WithSnapContext<T>(CadDocument document, CadSpace space, ObjectSnap snap, Func<T> work)
+        {
             snap.Ucs = document.Ucs.WorkingOf(space);
 
-            // On the paper, a point of the model space a viewport shows is acquired too, where none of the paper's is.
-            return snap.Acquire(document.GetPickIndex(space), cursor, aperture, basePoint)
-                || CadViewportSnap.AcquireThrough(document, space, snap, cursor, aperture);
+            // Through a viewport worked in, the layers frozen in it are not shown, and not snapped to or acquired.
+            snap.HiddenLayers = space.IsModel ? CadViewportSnap.FrozenIn(document.ActiveViewport) : null;
+
+            // The snaps of plugins ask the drawing for the entity under the cursor and hand it to their finders.
+            snap.Document = document;
+            snap.EntityOf = document.FindEntity;
+
+            try
+            {
+                return work();
+            }
+            finally
+            {
+                snap.HiddenLayers = null;
+                snap.Document = null;
+                snap.EntityOf = null;
+            }
         }
 
         /// <summary>A left click at a point of the drawing.</summary>
@@ -227,7 +234,15 @@ namespace OpenCAD2D.Wpf
                         return true;
                     }
 
-                    CadSnapResult snapped = Snap(document, space, snap, cursor, aperture, session.Prompt.BasePoint);
+                    CadSnapResult snapped = Snap(
+                        document,
+                        space,
+                        snap,
+                        cursor,
+                        aperture,
+                        session.Prompt.BasePoint,
+                        session.Prompt.SnapFrom
+                    );
 
                     // A click on the object an Extended Apparent Intersection offers picks it as the first of two, and takes no point.
                     if (snap != null && snap.TakeFirstObject(snapped))

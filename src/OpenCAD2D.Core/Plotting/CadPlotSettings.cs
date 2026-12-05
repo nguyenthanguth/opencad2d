@@ -799,6 +799,7 @@ namespace OpenCAD2D
                 layout.CopyFrom(setup);
                 layout.PlotSettingsName = key;
                 target.ForgetPaper();
+                CadLimits.SyncPrimaryPaperLimits(scope.Database, layout);
             });
         }
 
@@ -1299,11 +1300,11 @@ namespace OpenCAD2D
                     }
                 }
 
-                settings.Write(
-                    LayoutOf(scope.Document, target)
-                        ?? throw new InvalidOperationException("The space " + name + " has no LAYOUT.")
-                );
+                DxfLayout layout = LayoutOf(scope.Document, target)
+                    ?? throw new InvalidOperationException("The space " + name + " has no LAYOUT.");
+                settings.Write(layout);
                 target.ForgetPaper();
+                CadLimits.SyncPrimaryPaperLimits(scope.Database, layout);
             };
         }
 

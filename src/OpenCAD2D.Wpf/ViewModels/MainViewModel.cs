@@ -4216,9 +4216,17 @@ namespace OpenCAD2D.Wpf
             {
                 if (!Views.TryGetValue(space, out ViewState state))
                 {
-                    var view = new CadView(width, height);
-                    CadTiledViewport tile = CadZoom.FitInitialView(Document, space, view, headless: false);
-                    state = new ViewState(view) { SavedTile = tile, InitialLayoutFit = !space.IsModel };
+                    if (space.ShownView != null)
+                    {
+                        state = new ViewState(space.ShownView) { FitPending = false };
+                    }
+                    else
+                    {
+                        var view = new CadView(width, height);
+                        CadTiledViewport tile = CadZoom.FitInitialView(Document, space, view, headless: false);
+                        state = new ViewState(view) { SavedTile = tile, InitialLayoutFit = !space.IsModel };
+                    }
+
                     Views[space] = state;
                 }
 

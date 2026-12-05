@@ -134,12 +134,7 @@ namespace OpenCAD2D.Remote
             }
 
             Close();
-            var stream = new NamedPipeClientStream(
-                ".",
-                _pipe,
-                PipeDirection.InOut,
-                ReadTimeout > 0 ? PipeOptions.Asynchronous : PipeOptions.None
-            );
+            var stream = new NamedPipeClientStream(".", _pipe, PipeDirection.InOut, PipeOptions.Asynchronous);
 
             try
             {
@@ -197,12 +192,14 @@ namespace OpenCAD2D.Remote
 
         /// <summary>
         /// Sends a message and reads its answer, null where the app closed the channel. Where <see cref="ReadTimeout"/> is set the
-        /// whole exchange has that long: a timer closes the pipe, which ends a read or a write that waits (the pipe is opened for
-        /// overlapped I/O then, as a call on the other kind cannot be ended from outside).
+        /// whole exchange has that long: a timer closes the pipe, which ends a read or a write that waits (the pipe is always opened
+        /// for overlapped I/O so <see cref="ReadTimeout"/> can be raised after connecting).
         /// </summary>
         private JsonObject Ask(JsonObject message)
         {
-            if (ReadTimeout <= 0)
+            int timeout = ReadTimeout;
+
+            if (timeout <= 0)
             {
                 RemoteFrames.Write(_stream, message);
                 return RemoteFrames.Read(_stream);
@@ -229,7 +226,7 @@ namespace OpenCAD2D.Remote
                         }
                     },
                     null,
-                    ReadTimeout,
+                    timeout,
                     Timeout.Infinite
                 )
             )
@@ -241,7 +238,7 @@ namespace OpenCAD2D.Remote
 
                     if (answer == null && timedOut)
                     {
-                        throw new IOException("It did not answer within " + ReadTimeout + " ms.");
+                        throw new IOException("It did not answer within " + timeout + " ms.");
                     }
 
                     return answer;
@@ -251,7 +248,7 @@ namespace OpenCAD2D.Remote
                         && (ex is IOException || ex is ObjectDisposedException || ex is OperationCanceledException)
                     )
                 {
-                    throw new IOException("It did not answer within " + ReadTimeout + " ms.", ex);
+                    throw new IOException("It did not answer within " + timeout + " ms.", ex);
                 }
                 finally
                 {

@@ -143,7 +143,12 @@ namespace OpenCAD2D.Remote
         /// </summary>
         /// <returns>The drawing's database.</returns>
         /// <exception cref="CadRemoteException">Thrown when the drawing is closed.</exception>
-        public DxfDatabase GetDatabase() => DxfDatabase.Parse(Ask(RemoteOps.Database).GetString("text"));
+        public DxfDatabase GetDatabase()
+        {
+            string text = Ask(RemoteOps.Database).GetString("text")
+                ?? throw new CadRemoteException("The app sent an answer without 'text'.");
+            return DxfDatabase.Parse(text);
+        }
 
         private static CadRemoteBounds BoundsOf(JsonObject answer) =>
             new CadRemoteBounds(StringsOf(answer.GetArray("handles")), NumbersOf(answer.GetArray("boxes")));

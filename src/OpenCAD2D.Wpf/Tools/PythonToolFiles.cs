@@ -28,7 +28,8 @@ namespace OpenCAD2D.Wpf
         private readonly Action<Action> _post;
         private readonly CadPluginSettingStore _settings;
         private readonly Func<IEnumerable<string>> _snapKeywordsTaken;
-        private readonly List<CadCommandRegistry> _registries = new List<CadCommandRegistry>();
+        private readonly List<WeakReference<CadCommandRegistry>> _registries =
+            new List<WeakReference<CadCommandRegistry>>();
         private readonly List<LoadedTool> _loaded = new List<LoadedTool>();
         private readonly object _prepareGate = new object();
         private CadToolHost _host;
@@ -140,9 +141,9 @@ namespace OpenCAD2D.Wpf
                 throw new ArgumentNullException(nameof(registry));
             }
 
-            if (!_registries.Contains(registry))
+            if (!LiveRegistries().Any(r => ReferenceEquals(r, registry)))
             {
-                _registries.Add(registry);
+                _registries.Add(new WeakReference<CadCommandRegistry>(registry));
             }
 
             registry.Add(new CadCommand(Run, RunFileCommand));
@@ -151,6 +152,26 @@ namespace OpenCAD2D.Wpf
             {
                 AddTo(registry, tool);
             }
+        }
+
+        private List<CadCommandRegistry> LiveRegistries()
+        {
+            var live = new List<CadCommandRegistry>(_registries.Count);
+
+            for (int i = _registries.Count - 1; i >= 0; i--)
+            {
+                if (_registries[i].TryGetTarget(out CadCommandRegistry registry))
+                {
+                    live.Add(registry);
+                }
+                else
+                {
+                    _registries.RemoveAt(i);
+                }
+            }
+
+            live.Reverse();
+            return live;
         }
 
         private static void AddTo(CadCommandRegistry registry, LoadedTool tool)
@@ -283,9 +304,11 @@ namespace OpenCAD2D.Wpf
 
             var declared = new List<CadPluginCommandEntry>();
 
+            List<CadCommandRegistry> registries = LiveRegistries();
+
             foreach (CadPluginCommandEntry entry in manifest?.CommandEntries ?? new CadPluginCommandEntry[0])
             {
-                if (_registries.Any(r => r.Find(entry.Name) != null))
+                if (registries.Any(r => r.Find(entry.Name) != null))
                 {
                     session.Write("PYLOAD: " + entry.Name + " is a command already; " + name + " did not define it.");
                 }
@@ -337,7 +360,7 @@ namespace OpenCAD2D.Wpf
                 _loaded.Add(loaded);
             }
 
-            foreach (CadCommandRegistry registry in _registries)
+            foreach (CadCommandRegistry registry in registries)
             {
                 AddTo(registry, loaded);
             }
@@ -640,7 +663,7 @@ namespace OpenCAD2D.Wpf
 
         private void Drop(LoadedTool tool)
         {
-            foreach (CadCommandRegistry registry in _registries)
+            foreach (CadCommandRegistry registry in LiveRegistries())
             {
                 RemoveFrom(registry, tool);
             }
@@ -911,14 +934,26 @@ namespace OpenCAD2D.Wpf
                 yield break;
             }
 
-            if (!Path.HasExtension(name))
+            try
             {
-                name += ".py";
-            }
+                if (!Path.HasExtension(name))
+                {
+                    name += ".py";
+                }
 
-            if (!Path.IsPathRooted(name) && c.Document.HasFile)
+                if (!Path.IsPathRooted(name) && c.Document.HasFile)
+                {
+                    name = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(c.Document.FileName)), name);
+                }
+            }
+            catch (Exception exception)
+                when (exception is ArgumentException
+                    || exception is NotSupportedException
+                    || exception is PathTooLongException
+                )
             {
-                name = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(c.Document.FileName)), name);
+                c.Session.Write("Cannot find Python file \"" + name + "\".");
+                yield break;
             }
 
             // The command is running now: the run is posted, to begin when it has ended.

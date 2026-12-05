@@ -453,14 +453,18 @@ namespace OpenCAD2D
         /// <summary>Takes the Block Editor down: the space shown before BEDIT shown again, the selection let go.</summary>
         private void Leave(CadBlockEditor editor, bool saved)
         {
-            editor.Space.IsBlockEditor = false;
             _blockEditor = null;
             _displays.Remove(editor.Space);
             _indexes.Remove(editor.Space);
             _stale.Remove(editor.Space);
             _byHandle = null;
             Selection.Clear();
-            CurrentSpace = _spaces.Contains(editor.Previous) ? editor.Previous : ModelSpace;
+            AssignCurrentSpace(
+                _spaces.Contains(editor.Previous) ? editor.Previous : ModelSpace,
+                false,
+                clearViewHistory: false
+            );
+            editor.Space.IsBlockEditor = false;
             Ucs.LeaveBlockEditor();
 
             // Undo reaches past where the editor opened again: the drawing it goes to is read ahead, as after a step.
@@ -502,7 +506,7 @@ namespace OpenCAD2D
             _stale.Remove(editor.Space);
             _byHandle = null;
             Selection.Clear();
-            CurrentSpace = editor.Space;
+            AssignCurrentSpace(editor.Space, false, clearViewHistory: false);
             BlockEditorChanged?.Invoke(this, EventArgs.Empty);
         }
 

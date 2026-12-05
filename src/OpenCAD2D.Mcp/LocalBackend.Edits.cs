@@ -40,7 +40,7 @@ namespace OpenCAD2D.Mcp
                     {
                         case "word":
                         case "text":
-                            session.Feed(step.Text);
+                            session.FeedLiteralAnswer(step.Text);
                             fresh = false;
                             break;
                         case "enter":

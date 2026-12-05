@@ -78,7 +78,7 @@ namespace OpenCAD2D.Remote
         /// <param name="handles">The handles in the drawing, or the tickets of objects inserted and committed.</param>
         /// <returns>Copies of the objects as they are now, in the order the handles were given; a handle the drawing has no object of is left out.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the handles are null.</exception>
-        /// <exception cref="CadRemoteException">Thrown when the drawing is closed, a handle is the ticket of an object not committed yet, or the app does not know the request.</exception>
+        /// <exception cref="CadRemoteException">Thrown when the drawing is closed, a handle is the ticket of an object not committed yet or of a commit that made no object (such as an MTEXT inserted into an R12 drawing), or the app does not know the request.</exception>
         public IReadOnlyList<DxfEntity> GetObjectsByHandle(IEnumerable<string> handles)
         {
             if (handles == null)

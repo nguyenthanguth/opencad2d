@@ -120,6 +120,7 @@ namespace OpenCAD2D
                 else
                 {
                     layout.PlotType = DxfPlotType.Layout;
+                    CadLimits.SyncPrimaryPaperLimits(database, layout);
                 }
             }
         }
@@ -146,6 +147,7 @@ namespace OpenCAD2D
             Pin(database, "$TEXTSIZE", 40, 0.2);
             database.SetHeader("$LIMMIN", new DxfTypedValue(10, "0.0"), new DxfTypedValue(20, "0.0"));
             database.SetHeader("$LIMMAX", new DxfTypedValue(10, "12.0"), new DxfTypedValue(20, "9.0"));
+            CadLimits.SetPrimaryPaperLimits(database, new GeoPoint2(0.0, 0.0), new GeoPoint2(12.0, 9.0));
             Pin(database, "$TEXTSTYLE", 7, "Standard");
             Pin(database, "$CELTYPE", 6, "ByLayer");
             Pin(database, "$CLAYER", 8, "0");

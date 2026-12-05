@@ -379,7 +379,8 @@ namespace OpenCAD2D.Wpf
                     ui.BeginInvoke(DispatcherPriority.Background, retry);
                 }
             };
-            ComponentDispatcher.LeaveThreadModal += (s, e) => ui.BeginInvoke(DispatcherPriority.Background, retry);
+            EventHandler leftModal = (s, e) => ui.BeginInvoke(DispatcherPriority.Background, retry);
+            ComponentDispatcher.LeaveThreadModal += leftModal;
 
             if (channel != null)
             {
@@ -407,6 +408,7 @@ namespace OpenCAD2D.Wpf
             finally
             {
                 ComponentDispatcher.EnterThreadModal -= questionAsked;
+                ComponentDispatcher.LeaveThreadModal -= leftModal;
                 channel?.Dispose();
                 remote.Stop();
                 model.DisposePython();
@@ -1988,6 +1990,7 @@ namespace OpenCAD2D.Wpf
                 && kind != "insert"
                 && kind != "wblock"
                 && kind != "attdef"
+                && kind != "field"
                 && kind != "eattedit"
                 && kind != "bedit"
                 && kind != "bsaveas"

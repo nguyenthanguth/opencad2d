@@ -208,7 +208,19 @@ namespace OpenCAD2D.Wpf
             _autosave.Tick += (s, e) => AutosaveIfDue();
             _autosave.Tick += (s, e) => _model?.SaveCommandUse();
             Loaded += (s, e) => _autosave.Start();
-            Unloaded += (s, e) => _autosave.Stop();
+            Unloaded += (s, e) =>
+            {
+                _autosave.Stop();
+                _suggest.Stop();
+
+                if (_deactivatedOn != null)
+                {
+                    _deactivatedOn.Deactivated -= OnWindowDeactivated;
+                    _deactivatedOn.Activated -= OnWindowActivated;
+                    _deactivatedOn.Closing -= OnHostWindowClosing;
+                    _deactivatedOn = null;
+                }
+            };
 
             // AutoComplete: the list opens once no key has come for the delay of Input Settings (300 ms by default).
             _suggest.Tick += (s, e) =>
@@ -257,6 +269,14 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the canvas, so that a host can draw it at once (<see cref="CadCanvas.RenderNow"/>) before a screenshot.</summary>
         public CadCanvas DrawingCanvas => CanvasView;
+
+        /// <summary>Shows an AutoLISP alert owned by a host window (replaceable in window-free tests).</summary>
+        internal Action<Window, string> ShowOwnedAlert { get; set; } =
+            (owner, text) => MessageBox.Show(owner, text, "OpenCAD2D", MessageBoxButton.OK, MessageBoxImage.Warning);
+
+        /// <summary>Shows an AutoLISP alert when the workspace is hosted without a WPF <see cref="Window"/> (replaceable in window-free tests).</summary>
+        internal Action<string> ShowUnownedAlert { get; set; } =
+            text => MessageBox.Show(text, "OpenCAD2D", MessageBoxButton.OK, MessageBoxImage.Warning);
 
         /// <summary>Shows the Select File dialog for drawings, DWG first as AutoCAD's, and opens each one chosen.</summary>
         public void ShowOpenDialog()
@@ -327,6 +347,7 @@ namespace OpenCAD2D.Wpf
             if (_model.IsLayerManagerDocked)
             {
                 CloseFloatingLayerManager();
+                DockedLayerManagerPanel.WireDialogs(_model.LayerManager);
                 ApplyPanelLayout();
                 return;
             }
@@ -1146,13 +1167,18 @@ namespace OpenCAD2D.Wpf
                 _model.AskPythonFiles = (filter, folder) =>
                     AppLoadWindow.PickPython(Window.GetWindow(this), filter, folder);
                 _model.ShowAlert = text =>
-                    MessageBox.Show(
-                        Window.GetWindow(this),
-                        text,
-                        "OpenCAD2D",
-                        MessageBoxButton.OK,
-                        MessageBoxImage.Warning
-                    );
+                {
+                    Window owner = Window.GetWindow(this);
+
+                    if (owner != null)
+                    {
+                        ShowOwnedAlert(owner, text);
+                    }
+                    else
+                    {
+                        ShowUnownedAlert(text);
+                    }
+                };
                 _model.ShowDropMessage = (title, text) =>
                     CadQuestionWindow.ShowMessage(Window.GetWindow(this), title, text, string.Empty);
                 _model.AskGetFile = request => CadGetFileDialog.Show(Window.GetWindow(this), request);
@@ -2515,6 +2541,11 @@ namespace OpenCAD2D.Wpf
                     MTextEditorBox.Model = null;
                 }
 
+                if (MTextEditorBox.Document != null)
+                {
+                    MTextEditorBox.Document = null;
+                }
+
                 if (opened && (InPlaceTextBox.IsKeyboardFocusWithin || MTextEditorBox.IsKeyboardFocused))
                 {
                     CanvasView.Focus();
@@ -2535,6 +2566,8 @@ namespace OpenCAD2D.Wpf
             if (edit.Kind == CadInPlaceKind.Text)
             {
                 MTextEditorBox.Visibility = Visibility.Collapsed;
+                MTextEditorBox.Model = null;
+                MTextEditorBox.Document = null;
                 double size = Math.Max(8.0, edit.Height * unit / 0.72);
                 string family = _model.TrueTypeFamilyOf(edit.StyleName) ?? "Arial";
                 int rgb = _model.DrawnRgbOf(edit.Handle);

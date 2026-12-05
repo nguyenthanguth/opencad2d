@@ -31,7 +31,11 @@ namespace OpenCAD2D.Remote
 
             foreach (object each in answer.GetArray("rules"))
             {
-                var rule = (JsonObject)each;
+                if (!(each is JsonObject rule))
+                {
+                    throw new CadRemoteException("The app sent an incomplete standard rule answer.");
+                }
+
                 rules.Add(
                     new CadRemoteRuleScore(
                         rule.GetString("rule"),
@@ -47,7 +51,24 @@ namespace OpenCAD2D.Remote
 
             foreach (object each in answer.GetArray("violations"))
             {
-                var violation = (JsonObject)each;
+                if (!(each is JsonObject violation))
+                {
+                    throw new CadRemoteException("The app sent an incomplete standard violation answer.");
+                }
+
+                object rawBox = violation.Get("box");
+                double[] box = null;
+
+                if (rawBox != null)
+                {
+                    if (!(rawBox is JsonArray boxArray) || boxArray.Count != 4)
+                    {
+                        throw new CadRemoteException("The app sent a malformed violation box.");
+                    }
+
+                    box = NumbersOf(boxArray);
+                }
+
                 violations.Add(
                     new CadRemoteViolation(
                         violation.GetString("rule"),
@@ -55,7 +76,7 @@ namespace OpenCAD2D.Remote
                         violation.GetString("other"),
                         violation.GetString("space"),
                         violation.GetString("through"),
-                        violation.Get("box") is JsonArray box ? NumbersOf(box) : null,
+                        box,
                         violation.GetString("measured"),
                         violation.GetString("allowed"),
                         violation.GetDouble("value", double.NaN),

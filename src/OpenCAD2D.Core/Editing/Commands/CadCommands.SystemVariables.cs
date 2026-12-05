@@ -648,8 +648,22 @@ namespace OpenCAD2D
                 CadSystemVariable.Point(
                     "LIMMIN",
                     false,
-                    s => P3(s.Document.Database.Limmin),
-                    (c, v) => c.Database.Limmin = v,
+                    s =>
+                    {
+                        CadLimits.Of(s.Document, out GeoPoint2 min, out _);
+                        return P3(min);
+                    },
+                    (c, v) =>
+                    {
+                        if (c.Document.WorkingSpace.IsModel)
+                        {
+                            c.Database.Limmin = v;
+                        }
+                        else
+                        {
+                            CadLimits.SetPaperLimits(c.Database, c.Document.WorkingSpace, v, null);
+                        }
+                    },
                     "$LIMMIN"
                 )
             );
@@ -657,8 +671,22 @@ namespace OpenCAD2D
                 CadSystemVariable.Point(
                     "LIMMAX",
                     false,
-                    s => P3(s.Document.Database.Limmax),
-                    (c, v) => c.Database.Limmax = v,
+                    s =>
+                    {
+                        CadLimits.Of(s.Document, out _, out GeoPoint2 max);
+                        return P3(max);
+                    },
+                    (c, v) =>
+                    {
+                        if (c.Document.WorkingSpace.IsModel)
+                        {
+                            c.Database.Limmax = v;
+                        }
+                        else
+                        {
+                            CadLimits.SetPaperLimits(c.Database, c.Document.WorkingSpace, null, v);
+                        }
+                    },
                     "$LIMMAX"
                 )
             );
