@@ -350,12 +350,15 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void HeadlessViewRestore_AcrossSpaces_RecordsOneUndoStepAndZoomPrevious()
         {
-            // Measured in AutoCAD 2021 (view-restore-undo-zoomp.out & view-restore-cross-layout.out):
+            // Measured in AutoCAD 2021 (view-restore-undo-zoomp.out, view-restore-cross-layout.out,
+            // view-restore-redo-l2.out):
             // Model (50 @ 0,0) -> -VIEW R PV1 (Layout1 was 40 @ 10,10, PV1 is 200 @ 100,50):
             //   - ZOOM P returns Layout1 to 40 @ (10,10)
             //   - U undoes -VIEW in one step back to Model (50 @ 0,0) and restores Layout1 to 40 @ (10,10)
             //   - Second U (undoing TILEMODE 1) lands on Layout1 at 40 @ (10,10), not 200 @ (100,50)
-            //   - REDO returns to Layout1 at 200 @ (100,50) with 40 @ (10,10) back on ZOOM Previous
+            //   - A single REDO after one U returns to Layout1 at 200 @ (100,50) (AutoCAD's REDO only redoes one
+            //     step and clears paper-space ZOOM Previous on space switch, so ZOOM P prints "No previous view
+            //     saved." and stays at 200; OpenCAD2D's multi-step REDO and per-space ViewHistory are pinned below).
             CadCommandSession session = Session(Blank());
             Assert.Null(session.View);
 
@@ -394,7 +397,11 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(40.0, ViewSize(session), 6);
             AssertCenter(10.0, 10.0, session);
 
-            // REDO x2 returns to Layout1 at 200 @ (100,50), and ZOOM P still returns to 40 @ (10,10).
+            // OpenCAD2D's own multi-step REDO and preserved per-space ViewHistory: REDO x2 returns to Layout1 at
+            // 200 @ (100,50) and restores 40 @ (10,10) onto Layout1's ZOOM Previous list. AutoCAD 2021 differs: its
+            // REDO redoes only one step ("REDO must immediately follow the U or UNDO command." on the second REDO),
+            // and after one U then REDO of -VIEW R PV1, ZOOM P prints "No previous view saved." and stays at 200
+            // (view-restore-undo-zoomp.out, view-restore-redo-l2.out).
             Run(session, "REDO");
             Assert.True(session.Document.CurrentSpace.IsModel);
             Run(session, "REDO");
@@ -460,6 +467,22 @@ namespace OpenCAD2D.UnitTest
             Run(layered, "TILEMODE", "0");
             Assert.Equal(40.0, ViewSize(layered), 6);
             AssertCenter(10.0, 10.0, layered);
+
+            // An UNDO BEgin/End group that both switches space and edits the drawing returns to the starting space
+            // on U and switches back on REDO, matching AutoCAD 2021 (undogroup.out: AFTER_U CTAB=Model, AFTER_REDO
+            // CTAB=Layout1).
+            CadCommandSession grouped = Session(Blank());
+            Run(grouped, "UNDO", "BE");
+            Run(grouped, "TILEMODE", "0");
+            Run(grouped, "LINE", P(0, 0), P(5, 5), Enter);
+            Run(grouped, "UNDO", "E");
+            Assert.Equal("Layout1", grouped.Document.CurrentSpace.Name);
+
+            Run(grouped, "U");
+            Assert.True(grouped.Document.CurrentSpace.IsModel);
+
+            Run(grouped, "REDO");
+            Assert.Equal("Layout1", grouped.Document.CurrentSpace.Name);
         }
 
         [Fact]

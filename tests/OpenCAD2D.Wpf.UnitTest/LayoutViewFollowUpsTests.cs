@@ -152,7 +152,10 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.Equal(10.0, model.View.CenterX, 6);
                 Assert.Equal(10.0, model.View.CenterY, 6);
 
-                // REDO x2 returns to Layout1 at 200 @ (100,50) with ZOOM P back to 40 @ (10,10).
+                // OpenCAD2D's own multi-step REDO and preserved per-space ViewHistory: REDO x2 returns to Layout1 at
+                // 200 @ (100,50) with 40 @ (10,10) restored onto Layout1's ZOOM Previous list. AutoCAD 2021 differs:
+                // its REDO only redoes one step ("REDO must immediately follow the U or UNDO command.") and ZOOM P
+                // after U then REDO prints "No previous view saved." leaving 200 @ (100,50).
                 Run(model, "REDO");
                 Assert.True(model.Space.IsModel);
                 Run(model, "REDO");
