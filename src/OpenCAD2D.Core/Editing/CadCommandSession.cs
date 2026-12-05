@@ -1700,7 +1700,9 @@ namespace OpenCAD2D
         {
             var handles = new List<string>(_gathered);
             var pickOrder = new List<string>(_pickOrder);
-            List<KeyValuePair<string, GeoPoint2>> clicks = _clicks.FindAll(p => !_whole.Contains(p.Key));
+            List<KeyValuePair<string, GeoPoint2>> clicks = _clicks.FindAll(p =>
+                _gathered.Contains(p.Key) && !_whole.Contains(p.Key)
+            );
             List<Tuple<string, DisplayBox, bool>> windows = _windows.FindAll(w =>
                 _gathered.Contains(w.Item1) && !_unwindowed.Contains(w.Item1)
             );
@@ -1728,10 +1730,30 @@ namespace OpenCAD2D
         /// </summary>
         private bool Gather(List<string> handles, bool remove)
         {
-            // An interactive ssget with a filter counts only the objects that match it.
+            // An interactive ssget with a filter counts only the objects that match it; a command selection prompt with
+            // FiltersSelection (such as DIMBREAK Multiple's "Select dimensions:") likewise drops unlocked non-matching
+            // objects before "N found", keeping locked-layer objects for AfterFound ("1 was on a locked layer.") as
+            // AutoCAD 2021 does.
             if (!remove && _lispAsk?.Accepts != null)
             {
                 handles = handles.FindAll(h => _lispAsk.Accepts(h));
+            }
+            else if (!remove && Prompt != null && Prompt.FiltersSelection && Prompt.EntityFilter != null)
+            {
+                Func<string, bool> held = Prompt.AfterFound != null ? Document.RefEditLockTest() : null;
+                handles = handles.FindAll(h =>
+                {
+                    DxfEntity entity = Document.FindEntity(h);
+                    return entity != null
+                        && (
+                            Prompt.EntityFilter(entity)
+                            || (
+                                Prompt.AfterFound != null
+                                && (held == null || !held(h))
+                                && CadLayerEditor.IsLocked(Document.Database, entity.Layer)
+                            )
+                        );
+                });
             }
 
             // With :L the objects on a locked layer are found, and said to be, but not taken: AutoCAD 2021 (console, l2p pb).

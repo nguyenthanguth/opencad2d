@@ -324,14 +324,26 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Whether an entity is eligible for this selection prompt, or null when the prompt accepts every entity. Used by
-        /// canvas selection preview so objects filtered out by the command do not highlight.
+        /// canvas selection preview so objects filtered out by the command do not highlight, and when
+        /// <see cref="FiltersSelection"/> is true also excludes non-matching unlocked entities during selection gathering.
         /// </summary>
         internal Func<DxfEntity, bool> EntityFilter { get; private set; }
 
-        /// <summary>Restricts selection preview to entities accepted by <paramref name="filter"/> (<see cref="EntityFilter"/>).</summary>
-        internal CadPrompt Filtering(Func<DxfEntity, bool> filter)
+        /// <summary>
+        /// Whether <see cref="EntityFilter"/> also filters objects gathered by a selection prompt (counting only matching
+        /// unlocked objects in "N found", as AutoCAD 2021's <c>DIMBREAK Multiple</c> does), rather than restricting canvas
+        /// selection preview alone.
+        /// </summary>
+        internal bool FiltersSelection { get; private set; }
+
+        /// <summary>
+        /// Restricts selection preview to entities accepted by <paramref name="filter"/> (<see cref="EntityFilter"/>), and
+        /// when <paramref name="gather"/> is true also excludes non-matching unlocked entities when gathering the selection.
+        /// </summary>
+        internal CadPrompt Filtering(Func<DxfEntity, bool> filter, bool gather = false)
         {
             EntityFilter = filter;
+            FiltersSelection = gather && filter != null;
             return this;
         }
 
