@@ -310,6 +310,15 @@ namespace OpenCAD2D.Lisp
             return (int)number;
         }
 
+        /// <summary>
+        /// <c>(ssnamex set [index])</c>: how each entity of the set was selected, a list with one item for each, or for the one
+        /// of the index (a real is cut to a whole number, nil or a negative one gives all of them, one past the last gives nil;
+        /// AutoCAD 2021, probes e1 and e2 of C4b). An item is <c>(method name 0)</c>, the method as <see cref="LispSelectionSet.Method"/>
+        /// numbers it, with <c>-1</c> after it for a window or crossing and the point <c>(0 (x y z))</c> that picked it for a pick;
+        /// a window or crossing set gives the corners <c>(-1 (0 (x y z)) ...)</c> as a last item of the list, whichever item was
+        /// asked for. nil for a set with no entity. AutoCAD gives the points a fence crossed an entity at after each
+        /// entity of a fence set; here the item of a fence has none.
+        /// </summary>
         private static object SsNameX(object[] a)
         {
             LispSelectionSet set = SetOf(a[0]);
@@ -374,6 +383,12 @@ namespace OpenCAD2D.Lisp
                 request.Mode = mode;
                 next = 1;
 
+                // Unmeasured empty / underscore-only mode strings ("", "_") return nil as in base behaviour.
+                if (mode.Length == 0)
+                {
+                    return false;
+                }
+
                 if (mode.StartsWith("+.", StringComparison.Ordinal))
                 {
                     // AutoCAD point-mode combinations such as "+.", "+.:E:S", "+.:E:S:L": real AutoCAD modes this presenter does not implement yet (give nil as before).
@@ -402,13 +417,19 @@ namespace OpenCAD2D.Lisp
                     }
 
                     // AutoCAD 2021 (probe-high2 / probe-high3): ":", ":Q", ":Z" raise "too few arguments".
-                    if (mode == ":" || (mode.Length == 2 && !IsValidColonMode(mode)))
+                    if (mode == ":" || mode == ":Q" || mode == ":Z")
                     {
                         throw new LispException("too few arguments");
                     }
 
                     if (!IsValidColonMode(mode))
                     {
+                        // Unmeasured 2-char unknown colon strings (e.g. ":X") keep base nil; longer invalid strings (":FOOL", ":PASS") raise "bad ssget mode string".
+                        if (mode.Length == 2)
+                        {
+                            return false;
+                        }
+
                         throw new LispException("bad ssget mode string");
                     }
 
@@ -470,6 +491,12 @@ namespace OpenCAD2D.Lisp
                         // AutoCAD 2021 (probe-high / probe-high2 / probe-high3): "Q" and "Z" raise "too few arguments".
                         throw new LispException("too few arguments");
                     default:
+                        // Unmeasured single-letter strings (e.g. "Y", "K") keep base nil; multi-char invalid strings ("BOGUS", "XY") raise "bad ssget mode string".
+                        if (mode.Length == 1)
+                        {
+                            return false;
+                        }
+
                         throw new LispException("bad ssget mode string");
                 }
             }

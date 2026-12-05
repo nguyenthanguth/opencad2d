@@ -50,21 +50,28 @@ namespace OpenCAD2D.Lisp
             object list
         )
         {
-            if (given != null)
+            bool parsed = given != null;
+
+            if (!parsed && !TryReadRawRecordPairs(list, out given))
             {
-                int typePair = given.FindIndex(p => p.Key == 0);
+                return null;
+            }
 
-                if (
-                    typePair >= 0
-                    && !(
-                        given[typePair].Value is string type
-                        && string.Equals(type, item.Type, StringComparison.OrdinalIgnoreCase)
-                    )
+            int typePair = given.FindIndex(p => p.Key == 0);
+
+            if (
+                typePair >= 0
+                && !(
+                    given[typePair].Value is string type
+                    && string.Equals(type, item.Type, StringComparison.OrdinalIgnoreCase)
                 )
-                {
-                    return null;
-                }
+            )
+            {
+                return null;
+            }
 
+            if (parsed)
+            {
                 string[] kind = Array.Find(RecordMarkers, m => m[0] == item.Type);
 
                 // A record is taken from the list entget gives, with both subclass markers; a short list is nil (AutoCAD 2021, e1).
@@ -73,21 +80,11 @@ namespace OpenCAD2D.Lisp
                     return null;
                 }
             }
-            else if (!ValidateRawRecordList(item.Type, list))
-            {
-                return null;
-            }
 
             CadDocument document = session.Document;
+            RejectInvalidNegativeGroups(given);
 
-            if (given != null)
-            {
-                RejectInvalidNegativeGroups(given);
-            }
-
-            List<KeyValuePair<int, object>> xdataSource = given ?? ReadXdataPairs(list);
-
-            if (!TryXdata(lisp, document, xdataSource, out XdataChange xdata))
+            if (!TryXdata(lisp, document, given, out XdataChange xdata))
             {
                 return null;
             }
@@ -97,7 +94,7 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
-            List<KeyValuePair<int, object>> changes = given != null ? ChangesOf(given) : null;
+            List<KeyValuePair<int, object>> changes = parsed ? ChangesOf(given) : null;
             Action<CadEditScope> make;
 
             switch (item.Type)
@@ -146,11 +143,12 @@ namespace OpenCAD2D.Lisp
         }
 
         /// <summary>
-        /// Validates the raw entity list for an early-dispatched record (XRECORD): rejects dotted tails, non-pair items,
-        /// a mismatched group 0 type (returns false -> nil), and invalid negative group codes (throws <c>bad DXF group</c>).
+        /// Reads raw <c>(code . value)</c> pairs from a proper association list without DXF value-type validation so early-dispatched
+        /// records (XRECORD) can reuse the shared group 0 type check, <see cref="RejectInvalidNegativeGroups"/>, and <see cref="TryXdata"/>.
         /// </summary>
-        private static bool ValidateRawRecordList(string expectedType, object list)
+        private static bool TryReadRawRecordPairs(object list, out List<KeyValuePair<int, object>> pairs)
         {
+            pairs = new List<KeyValuePair<int, object>>();
             object cell = list;
 
             while (cell is LispCons cons)
@@ -160,22 +158,7 @@ namespace OpenCAD2D.Lisp
                     return false;
                 }
 
-                if (
-                    code == 0
-                    && !(
-                        group.Cdr is string type
-                        && string.Equals(type, expectedType, StringComparison.OrdinalIgnoreCase)
-                    )
-                )
-                {
-                    return false;
-                }
-
-                if (code < 0 && code != -1 && code != -3)
-                {
-                    throw new LispException("bad DXF group: " + LispInterpreter.Print(group, true));
-                }
-
+                pairs.Add(new KeyValuePair<int, object>(code, group.Cdr));
                 cell = cons.Cdr;
             }
 

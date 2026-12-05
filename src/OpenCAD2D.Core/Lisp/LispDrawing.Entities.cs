@@ -30,6 +30,9 @@ namespace OpenCAD2D.Lisp
             /// <summary>Maps localized <c>initget</c> keywords to their global counterparts (separated by <c>_</c>) for the next input wait.</summary>
             internal Dictionary<string, string> KeywordMap { get; set; }
 
+            /// <summary>The last non-model layout observed as current space, matching AutoCAD's active <c>*Paper_Space</c>.</summary>
+            internal CadSpace LastPaperSpace { get; set; }
+
             /// <summary>The objects <c>entdel</c> erased, by their handle: what is needed to put one back, and the space it stood in.</summary>
             internal Dictionary<string, KeyValuePair<CadClipboardData, string>> Erased { get; } =
                 new Dictionary<string, KeyValuePair<CadClipboardData, string>>(StringComparer.OrdinalIgnoreCase);
@@ -109,7 +112,7 @@ namespace OpenCAD2D.Lisp
             lisp.Define("ENTDEL", 1, 1, a => EntDel(lisp, session, state, a[0]));
             RegisterMenuFunctions(lisp, session);
             lisp.Define("ENTNEXT", 0, 1, a => EntNext(lisp, session, state, a));
-            lisp.Define("ENTLAST", 0, 0, a => lisp.OnOwner(() => EntLast(session)));
+            lisp.Define("ENTLAST", 0, 0, a => lisp.OnOwner(() => EntLast(session, state)));
             lisp.Define("ENTUPD", 1, 1, a => EntUpd(lisp, session, state, a[0]));
             lisp.Define("HANDENT", 1, 1, a => HandEnt(lisp, session, state, LispInterpreter.Str(a[0])));
         }
@@ -455,40 +458,141 @@ namespace OpenCAD2D.Lisp
 
         #region entlast, entnext, handent, entupd
 
-        /// <summary>The name of the last live entity made across Model and Paper spaces (by highest handle, or last in working space first when handles tie); nil for none.</summary>
-        private static object EntLast(CadCommandSession session)
+        /// <summary>Records the current space as the active paper space whenever it is a layout.</summary>
+        private static void RememberPaperSpace(CadDocument document, DrawingState state)
         {
-            CadDocument document = session.Document;
-            string bestHandle = null;
-            ulong bestNumber = 0;
-
-            foreach (CadSpace space in document.Spaces)
+            if (document.CurrentSpace != null && !document.CurrentSpace.IsModel && !document.CurrentSpace.IsBlockEditor)
             {
-                IReadOnlyList<DxfItem> items = IndexOf(space.Block).Items;
+                state.LastPaperSpace = document.CurrentSpace;
+            }
+        }
 
-                for (int i = items.Count - 1; i >= 0; i--)
+        private static bool ContainsSpace(IReadOnlyList<CadSpace> spaces, CadSpace target)
+        {
+            for (int i = 0; i < spaces.Count; i++)
+            {
+                if (ReferenceEquals(spaces[i], target))
                 {
-                    if (!items[i].IsRemoved && !string.IsNullOrEmpty(items[i].Handle))
-                    {
-                        ulong.TryParse(
-                            items[i].Handle,
-                            NumberStyles.HexNumber,
-                            CultureInfo.InvariantCulture,
-                            out ulong number
-                        );
-
-                        if (bestHandle == null || number > bestNumber)
-                        {
-                            bestHandle = items[i].Handle;
-                            bestNumber = number;
-                        }
-
-                        break;
-                    }
+                    return true;
                 }
             }
 
-            return bestHandle == null ? null : new LispEntityName(bestHandle);
+            return false;
+        }
+
+        private static ulong HandleNumber(string handle) =>
+            ulong.TryParse(handle, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out ulong value) ? value : 0;
+
+        /// <summary>The current (or last active) paper space layout, matching AutoCAD's active <c>*Paper_Space</c>; null when the drawing has no layouts.</summary>
+        private static CadSpace ActivePaperSpace(CadDocument document, DrawingState state)
+        {
+            RememberPaperSpace(document, state);
+
+            if (document.CurrentSpace != null && !document.CurrentSpace.IsModel && !document.CurrentSpace.IsBlockEditor)
+            {
+                return document.CurrentSpace;
+            }
+
+            if (state.LastPaperSpace != null && ContainsSpace(document.Spaces, state.LastPaperSpace))
+            {
+                return state.LastPaperSpace;
+            }
+
+            for (int i = document.Spaces.Count - 1; i >= 0; i--)
+            {
+                if (!document.Spaces[i].IsModel)
+                {
+                    return document.Spaces[i];
+                }
+            }
+
+            return null;
+        }
+
+        private static List<DxfItem> LiveItemsOf(DxfBlockTableRecord block)
+        {
+            IReadOnlyList<DxfItem> all = IndexOf(block).Items;
+            var live = new List<DxfItem>(all.Count);
+
+            for (int i = 0; i < all.Count; i++)
+            {
+                DxfItem item = all[i];
+
+                if (!item.IsRemoved && !string.IsNullOrEmpty(item.Handle))
+                {
+                    live.Add(item);
+                }
+            }
+
+            return live;
+        }
+
+        /// <summary>
+        /// The live main entities walked by <c>entnext</c> and <c>entlast</c>: Model space merged with the current (last active)
+        /// paper space in ascending handle order, never including non-current layouts (AutoCAD 2021, probe-r2b R71-3spaces-Model).
+        /// </summary>
+        private static List<DxfItem> WalkableEntities(CadDocument document, DrawingState state, out CadSpace paperSpace)
+        {
+            if (document.CurrentSpace != null && document.CurrentSpace.IsBlockEditor)
+            {
+                paperSpace = null;
+                return LiveItemsOf(document.CurrentSpace.Block);
+            }
+
+            paperSpace = ActivePaperSpace(document, state);
+            List<DxfItem> model = LiveItemsOf(document.ModelSpace.Block);
+
+            if (paperSpace == null)
+            {
+                return model;
+            }
+
+            List<DxfItem> paper = LiveItemsOf(paperSpace.Block);
+
+            if (paper.Count == 0)
+            {
+                return model;
+            }
+
+            if (model.Count == 0)
+            {
+                return paper;
+            }
+
+            var merged = new List<DxfItem>(model.Count + paper.Count);
+            int m = 0;
+            int p = 0;
+
+            while (m < model.Count && p < paper.Count)
+            {
+                if (HandleNumber(model[m].Handle) <= HandleNumber(paper[p].Handle))
+                {
+                    merged.Add(model[m++]);
+                }
+                else
+                {
+                    merged.Add(paper[p++]);
+                }
+            }
+
+            while (m < model.Count)
+            {
+                merged.Add(model[m++]);
+            }
+
+            while (p < paper.Count)
+            {
+                merged.Add(paper[p++]);
+            }
+
+            return merged;
+        }
+
+        /// <summary>The name of the last live entity made in Model space or the current paper space (highest handle); nil for none.</summary>
+        private static object EntLast(CadCommandSession session, DrawingState state)
+        {
+            List<DxfItem> walked = WalkableEntities(session.Document, state, out _);
+            return walked.Count == 0 ? null : new LispEntityName(walked[walked.Count - 1].Handle);
         }
 
         private static object EntNext(LispInterpreter lisp, CadCommandSession session, DrawingState state, object[] a)
@@ -498,9 +602,9 @@ namespace OpenCAD2D.Lisp
         }
 
         /// <summary>
-        /// The entity after the one named in the space it is in (continuing across spaces, Model then Paper spaces, as AutoCAD
-        /// does), the records that follow a polyline or a block reference with attributes (its vertices, its attributes, its end)
-        /// after it; with no name the first entity of the drawing. Nil after the last.
+        /// The entity after the one named across Model space and the current paper space in ascending handle order (AutoCAD 2021,
+        /// probe-r2b R71-3spaces-Model), never walking non-current layouts; the records that follow a polyline or a block reference
+        /// with attributes (its vertices, its attributes, its end) come first. With no name the first entity of the walk. Nil after the last.
         /// </summary>
         private static object EntNext(CadCommandSession session, DrawingState state, LispEntityName after)
         {
@@ -508,15 +612,8 @@ namespace OpenCAD2D.Lisp
 
             if (after == null)
             {
-                foreach (CadSpace space in document.Spaces)
-                {
-                    foreach (DxfItem item in Items(space.Block))
-                    {
-                        return new LispEntityName(item.Handle);
-                    }
-                }
-
-                return null;
+                List<DxfItem> walked = WalkableEntities(document, state, out _);
+                return walked.Count == 0 ? null : new LispEntityName(walked[0].Handle);
             }
 
             string handle = state.Resolve(after.Handle, document);
@@ -566,7 +663,7 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
-            // The records that follow the entity come first, skipping any removed followers, then the next entity of the block.
+            // The records that follow the entity come first, skipping any removed followers, then the next entity.
             DxfFile file = main.File;
             int record = found.Parent == null ? 0 : found.Index;
             int count = file.RecordCount(main);
@@ -581,6 +678,28 @@ namespace OpenCAD2D.Lisp
                 }
             }
 
+            if (ownerSpace != null)
+            {
+                List<DxfItem> walked = WalkableEntities(document, state, out CadSpace paperSpace);
+                bool inWalk =
+                    (document.CurrentSpace != null && document.CurrentSpace.IsBlockEditor)
+                        ? ReferenceEquals(ownerSpace, document.CurrentSpace)
+                        : ReferenceEquals(ownerSpace, document.ModelSpace) || ReferenceEquals(ownerSpace, paperSpace);
+
+                if (inWalk)
+                {
+                    for (int i = 0; i < walked.Count; i++)
+                    {
+                        if (ReferenceEquals(walked[i], main))
+                        {
+                            return i + 1 < walked.Count ? new LispEntityName(walked[i + 1].Handle) : null;
+                        }
+                    }
+
+                    return null;
+                }
+            }
+
             for (int i = at.Key + 1; i < index.Items.Count; i++)
             {
                 DxfItem item = index.Items[i];
@@ -588,30 +707,6 @@ namespace OpenCAD2D.Lisp
                 if (!item.IsRemoved && !string.IsNullOrEmpty(item.Handle))
                 {
                     return new LispEntityName(item.Handle);
-                }
-            }
-
-            // When at the end of a space, continue to the next space in the drawing (Model -> Paper spaces).
-            if (ownerSpace != null)
-            {
-                bool pastCurrent = false;
-
-                foreach (CadSpace space in document.Spaces)
-                {
-                    if (!pastCurrent)
-                    {
-                        if (ReferenceEquals(space, ownerSpace))
-                        {
-                            pastCurrent = true;
-                        }
-
-                        continue;
-                    }
-
-                    foreach (DxfItem item in Items(space.Block))
-                    {
-                        return new LispEntityName(item.Handle);
-                    }
                 }
             }
 
@@ -1433,6 +1528,7 @@ namespace OpenCAD2D.Lisp
         /// </summary>
         private static object EntMake(LispInterpreter lisp, CadCommandSession session, object list)
         {
+            RememberPaperSpace(session.Document, StateOf(lisp));
             // A dictionary and an XRECORD are objects, not entities: they are made with no owner (see TryMakeObject).
             if (TryMakeObject(session, list, false, out object madeObject))
             {
@@ -1587,16 +1683,16 @@ namespace OpenCAD2D.Lisp
 
             if (xdata != null)
             {
-                WriteMadeXdata(session, xdata);
+                WriteMadeXdata(session, StateOf(lisp), xdata);
             }
 
             return list;
         }
 
         /// <summary>Gives the entity just made, the last of the current space, the extended data of its list, in the step of the evaluation.</summary>
-        private static void WriteMadeXdata(CadCommandSession session, XdataChange xdata)
+        private static void WriteMadeXdata(CadCommandSession session, DrawingState state, XdataChange xdata)
         {
-            if (!(EntLast(session) is LispEntityName last))
+            if (!(EntLast(session, state) is LispEntityName last))
             {
                 return;
             }

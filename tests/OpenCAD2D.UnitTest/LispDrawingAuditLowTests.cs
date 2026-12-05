@@ -103,6 +103,7 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void Row132_VlaxCurveGetParamAtPoint_WorksAtLargeCoordinates()
         {
+            // Defensive hardening (tolerance scaled by coordinate magnitude); passes on base 770fce15 as well.
             CadCommandSession session = Session(Blank());
             Value(session, "(vl-load-com)");
             string result = Eval(

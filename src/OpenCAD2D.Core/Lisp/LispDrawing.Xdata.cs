@@ -626,22 +626,6 @@ namespace OpenCAD2D.Lisp
             change.Written.AddRange(groups);
         }
 
-        /// <summary>Extracts group -3 pairs directly from a raw DXF association list (used for XRECORD entmod before full DXF validation).</summary>
-        private static List<KeyValuePair<int, object>> ReadXdataPairs(object list)
-        {
-            var pairs = new List<KeyValuePair<int, object>>();
-
-            for (object cell = list; cell is LispCons cons; cell = cons.Cdr)
-            {
-                if (cons.Car is LispCons group && group.Car is int code && code == -3)
-                {
-                    pairs.Add(new KeyValuePair<int, object>(-3, group.Cdr));
-                }
-            }
-
-            return pairs;
-        }
-
         /// <summary>Whether a serialized list of extended-data groups exceeds AutoCAD's 16 383-byte limit.</summary>
         private static bool XdataExceedsLimit(IReadOnlyList<DxfTypedValue> groups) => XdataSize(groups) > XdataLimit;
 

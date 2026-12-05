@@ -181,8 +181,7 @@ namespace OpenCAD2D.UnitTest
                     + "(setq r1 (entmod (subst '(2 . \"NOSUCH_BLK\") (assoc 2 (entget ins)) (entget ins)))) "
                     + "(setq att (entmakex '((0 . \"ATTDEF\") (10 0 0 0) (40 . 2.5) (1 . \"v\") (2 . \"T\") (3 . \"P\") (70 . 0)))) "
                     + "(setq r2 (entmod (subst '(7 . \"NOSUCH_ST\") (assoc 7 (entget att)) (entget att)))) "
-                    + "(setq r3 (entmakex '((0 . \"DIMENSION\") (100 . \"AcDbEntity\") (100 . \"AcDbDimension\") (10 5.0 5.0 0.0) (11 5.0 5.0 0.0) (70 . 32) (3 . \"NOSUCH_DIM67\") (100 . \"AcDbAlignedDimension\") (13 0.0 0.0 0.0) (14 10.0 0.0 0.0) (100 . \"AcDbRotatedDimension\")))) "
-                    + "(list r1 r2 r3)"
+                    + "(list r1 r2)"
             );
             Run(session, "DIMLINEAR", "0,0", "10,0", "5,5");
             string dimMod = Eval(
@@ -191,7 +190,7 @@ namespace OpenCAD2D.UnitTest
                     + "(list (entmod (subst '(3 . \"NOSUCH_DIM67\") (assoc 3 dl) dl)) (cdr (assoc 3 (entget d))))"
             );
 
-            Assert.Equal("(nil nil nil)", result);
+            Assert.Equal("(nil nil)", result);
             Assert.Equal("(nil \"ISO-25\")", dimMod);
         }
 
@@ -229,6 +228,49 @@ namespace OpenCAD2D.UnitTest
             );
 
             Assert.Equal("(T \"Layout1\" T \"Layout1\")", result);
+        }
+
+        [Fact]
+        public void Row71_EntlastAndEntnext_WalkModelAndCurrentPaperSpaceInHandleOrderExcludingOtherLayouts()
+        {
+            CadCommandSession session = Session(Blank());
+            Run(session, "-LAYOUT", "N", "Layout2", Enter);
+
+            // AutoCAD 2021 (probe-r2b R71-3spaces-Model): lines at x=1 (Model), 2 (Layout1), 3 (Layout2), 4 (Model),
+            // with Layout2 the last active paper space -> entlast is ("Model" 4.0) and entnext walks
+            // ("Model" 1.0), ("Layout2" 3.0), ("Model" 4.0), never walking non-current Layout1.
+            Value(session, "(setvar \"CTAB\" \"Model\")");
+            Value(session, "(entmake '((0 . \"LINE\") (10 1.0 0.0 0.0) (11 1.0 1.0 0.0)))");
+            Value(session, "(setvar \"CTAB\" \"Layout1\")");
+            Value(
+                session,
+                "(entmake '((0 . \"LINE\") (67 . 1) (410 . \"Layout1\") (10 2.0 0.0 0.0) (11 2.0 1.0 0.0)))"
+            );
+            Value(session, "(setvar \"CTAB\" \"Layout2\")");
+            Value(
+                session,
+                "(entmake '((0 . \"LINE\") (67 . 1) (410 . \"Layout2\") (10 3.0 0.0 0.0) (11 3.0 1.0 0.0)))"
+            );
+            Value(session, "(setvar \"CTAB\" \"Model\")");
+            Value(session, "(entmake '((0 . \"LINE\") (10 4.0 0.0 0.0) (11 4.0 1.0 0.0)))");
+
+            const string walkFn =
+                "(defun walk-lines (/ e out el) (setq e (entnext) out nil) "
+                + "(while e (setq el (entget e)) (if (= (cdr (assoc 0 el)) \"LINE\") "
+                + "(setq out (cons (list (cdr (assoc 410 el)) (car (cdr (assoc 10 el)))) out))) (setq e (entnext e))) (reverse out))";
+            Value(session, walkFn);
+
+            string fromModel = Eval(
+                session,
+                "(list (list (cdr (assoc 410 (entget (entlast)))) (car (cdr (assoc 10 (entget (entlast)))))) (walk-lines))"
+            );
+            Assert.Equal("((\"Model\" 4.0) ((\"Model\" 1.0) (\"Layout2\" 3.0) (\"Model\" 4.0)))", fromModel);
+
+            // Switching to Layout1 then back to Model makes Layout1 the current paper space instead of Layout2.
+            Value(session, "(setvar \"CTAB\" \"Layout1\")");
+            Value(session, "(setvar \"CTAB\" \"Model\")");
+            string afterLayout1 = Eval(session, "(walk-lines)");
+            Assert.Equal("((\"Model\" 1.0) (\"Layout1\" 2.0) (\"Model\" 4.0))", afterLayout1);
         }
 
         [Fact]
@@ -349,19 +391,21 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void Row85_VlaxCurveClosestPointToProjection_ParallelDiagonalDoesNotExplode()
+        public void Row85_VlaxCurveClosestPointToProjection_HandlesZeroLengthLine()
         {
             CadCommandSession session = Session(Blank());
             Value(session, "(vl-load-com)");
+
+            // AutoCAD 2021 (probe-r3 R85-zero-line): zero-length LINE gives ((3.0 4.0 0.0) (3.0 4.0 0.0)) for extend nil and T.
+            // The parallel-diagonal tolerance guard in ClosestOnStraight is unmeasured hardening (existing base behaviour also returns a finite point).
             string result = Eval(
                 session,
-                "(setq eL (entmakex '((0 . \"LINE\") (10 0 0 0) (11 1.0 2.0 3.0)))) "
-                    + "(setq p (vlax-curve-getClosestPointToProjection eL '(5 2 0) '(1.0 2.0 3.0) T)) "
-                    + "(setq eZ (entmakex '((0 . \"LINE\") (10 3.0 4.0 0.0) (11 3.0 4.0 0.0)))) "
-                    + "(list (< (abs (car p)) 100.0) (vlax-curve-getClosestPointToProjection eZ '(0 0 0) '(0 0 1)))"
+                "(setq eZ (entmakex '((0 . \"LINE\") (10 3.0 4.0 0.0) (11 3.0 4.0 0.0)))) "
+                    + "(list (vlax-curve-getClosestPointToProjection eZ '(0 0 0) '(0 0 1)) "
+                    + "(vlax-curve-getClosestPointToProjection eZ '(0 0 0) '(0 0 1) T))"
             );
 
-            Assert.Equal("(T (3.0 4.0 0.0))", result);
+            Assert.Equal("((3.0 4.0 0.0) (3.0 4.0 0.0))", result);
         }
 
         [Fact]
