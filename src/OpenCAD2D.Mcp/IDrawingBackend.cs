@@ -192,7 +192,7 @@ namespace OpenCAD2D.Mcp
         /// <summary>Gets or sets the ground, <c>white</c> or <c>dark</c> (see <see cref="RenderOptions.Ground"/>); null for white.</summary>
         public string Background { get; set; }
 
-        /// <summary>Gets or sets the level of detail of small text, <c>canvas</c> or <c>full</c> (see <see cref="RenderOptions.EveryText"/>); null for canvas.</summary>
+        /// <summary>Gets or sets the level of detail of small text, <c>canvas</c>, <c>full</c> or a pixel height below which text is drawn as the canvas draws small text (see <see cref="RenderOptions.TextValue"/>); null for canvas.</summary>
         public string Text { get; set; }
 
         /// <summary>Gets or sets whether the picture is of what a plot draws (see <see cref="CadRenderOptions.PlotPreview"/>).</summary>

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using GeometryHelper;
 
@@ -16,14 +17,9 @@ namespace OpenCAD2D
     /// </summary>
     public static class CadTrueTypeFonts
     {
-        private static readonly Lazy<SortedDictionary<string, string>> Files = new Lazy<
-            SortedDictionary<string, string>
-        >(Scan);
+        private static readonly Lazy<FontCatalog> Catalog = new Lazy<FontCatalog>(ScanCatalog);
 
-        // The path of each font file by "/" and its name, and of each family's faces by the family, "|" and 1 or 0 for bold and for italic; written by the scan.
-        private static Dictionary<string, string> _paths = new Dictionary<string, string>(
-            StringComparer.OrdinalIgnoreCase
-        );
+        private static Func<string, bool, bool, string, double> _measureWidth;
 
         /// <summary>
         /// Gets or sets how wide the canvas draws letters of a TrueType font one unit high at their own width: given the family
@@ -32,15 +28,14 @@ namespace OpenCAD2D
         /// a test with no canvas, a letter is taken as 0.6 of the height wide, as a text's picking box takes it. The window sets
         /// it to the canvas's own measure.
         /// </summary>
-        public static Func<string, bool, bool, string, double> MeasureWidth { get; set; }
-
-        // The other names of each family (Korean, Japanese, Chinese ...) by the family; written by the scan.
-        private static Dictionary<string, string[]> _others = new Dictionary<string, string[]>(
-            StringComparer.OrdinalIgnoreCase
-        );
+        public static Func<string, bool, bool, string, double> MeasureWidth
+        {
+            get => Volatile.Read(ref _measureWidth);
+            set => Volatile.Write(ref _measureWidth, value);
+        }
 
         private static readonly Lazy<Task> Warming = new Lazy<Task>(() =>
-            CadWarmUp.Run("the TrueType fonts", () => _ = Files.Value)
+            CadWarmUp.Run("the TrueType fonts", () => _ = Catalog.Value)
         );
 
         /// <summary>
@@ -55,7 +50,7 @@ namespace OpenCAD2D
         public static Task WarmUp() => Warming.Value;
 
         /// <summary>Gets the families found, in ordinal order, letters of either case the same: Arial, Calibri, ...</summary>
-        public static IReadOnlyList<string> Families => Files.Value.Keys.ToList();
+        public static IReadOnlyList<string> Families => Catalog.Value.Files.Keys.ToList();
 
         /// <summary>
         /// Gets the file a style of a family is written with: the regular face's file name, as arial.ttf for Arial; the family's
@@ -66,7 +61,7 @@ namespace OpenCAD2D
         public static string FileOf(string family)
         {
             string name = (family ?? string.Empty).Trim();
-            return Files.Value.TryGetValue(name, out string file)
+            return Catalog.Value.Files.TryGetValue(name, out string file)
                 ? file
                 : name.Replace(" ", string.Empty).ToLowerInvariant() + ".ttf";
         }
@@ -82,7 +77,7 @@ namespace OpenCAD2D
         public static IReadOnlyList<string> LocalNamesOf(string family)
         {
             string name = (family ?? string.Empty).Trim();
-            return name.Length > 0 && Files.Value != null && _others.TryGetValue(name, out string[] names)
+            return name.Length > 0 && Catalog.Value.Others.TryGetValue(name, out string[] names)
                 ? names
                 : Array.Empty<string>();
         }
@@ -93,8 +88,8 @@ namespace OpenCAD2D
         public static string FamilyOf(string fileName)
         {
             string file = Path.GetFileName(fileName ?? string.Empty);
-            return Files
-                .Value.Where(p => string.Equals(p.Value, file, StringComparison.OrdinalIgnoreCase))
+            return Catalog
+                .Value.Files.Where(p => string.Equals(p.Value, file, StringComparison.OrdinalIgnoreCase))
                 .Select(p => p.Key)
                 .FirstOrDefault();
         }
@@ -106,7 +101,7 @@ namespace OpenCAD2D
         /// </summary>
         internal static string PathOf(string name, bool bold, bool italic)
         {
-            SortedDictionary<string, string> files = Files.Value;
+            FontCatalog catalog = Catalog.Value;
             string family = string.IsNullOrWhiteSpace(name) ? "Arial" : name.Trim();
             string extension = Path.GetExtension(family).ToLowerInvariant();
 
@@ -116,7 +111,7 @@ namespace OpenCAD2D
 
                 if (
                     styled != null
-                    && _paths.TryGetValue(styled + (bold ? "|1" : "|0") + (italic ? "1" : "0"), out string face)
+                    && catalog.Paths.TryGetValue(styled + (bold ? "|1" : "|0") + (italic ? "1" : "0"), out string face)
                 )
                 {
                     return face;
@@ -127,23 +122,30 @@ namespace OpenCAD2D
                     return family;
                 }
 
-                return _paths.TryGetValue("/" + Path.GetFileName(family), out string byFile) ? byFile : null;
+                return catalog.Paths.TryGetValue("/" + Path.GetFileName(family), out string byFile) ? byFile : null;
             }
 
             if (
-                _paths.TryGetValue(family + (bold ? "|1" : "|0") + (italic ? "1" : "0"), out string found)
-                || _paths.TryGetValue(family + "|00", out found)
+                catalog.Paths.TryGetValue(family + (bold ? "|1" : "|0") + (italic ? "1" : "0"), out string found)
+                || catalog.Paths.TryGetValue(family + "|00", out found)
             )
             {
                 return found;
             }
 
-            return files.TryGetValue(family, out string regular) && _paths.TryGetValue("/" + regular, out found)
+            return
+                catalog.Files.TryGetValue(family, out string regular)
+                && catalog.Paths.TryGetValue("/" + regular, out found)
                 ? found
                 : null;
         }
 
-        internal static SortedDictionary<string, string> Scan()
+        internal static SortedDictionary<string, string> Scan() => ScanCatalog().Files;
+
+        /// <summary>The other names of each family from a fresh scan of the font folders, uncached (for tests).</summary>
+        internal static Dictionary<string, string[]> ScanOthers() => ScanCatalog().Others;
+
+        private static FontCatalog ScanCatalog()
         {
             // For each family the file of its regular face, else of the shortest name, ties by the name's letters.
             var best = new SortedDictionary<string, KeyValuePair<int, string>>(StringComparer.OrdinalIgnoreCase);
@@ -249,9 +251,28 @@ namespace OpenCAD2D
                 files[pair.Key] = pair.Value.Value;
             }
 
-            _paths = paths;
-            _others = OtherNames(others);
-            return files;
+            return new FontCatalog(files, paths, OtherNames(others));
+        }
+
+        /// <summary>An immutable snapshot of the machine's TrueType families, face paths and local names, published once by <see cref="Catalog"/>.</summary>
+        private sealed class FontCatalog
+        {
+            internal FontCatalog(
+                SortedDictionary<string, string> files,
+                Dictionary<string, string> paths,
+                Dictionary<string, string[]> others
+            )
+            {
+                Files = files;
+                Paths = paths;
+                Others = others;
+            }
+
+            internal SortedDictionary<string, string> Files { get; }
+
+            internal Dictionary<string, string> Paths { get; }
+
+            internal Dictionary<string, string[]> Others { get; }
         }
 
         /// <summary>

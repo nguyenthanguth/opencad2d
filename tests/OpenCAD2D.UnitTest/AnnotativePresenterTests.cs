@@ -264,12 +264,129 @@ namespace OpenCAD2D.UnitTest
             db.Cannoscale = "1:50";
             Assert.Equal(125.0, Height(), 9);
 
-            // At 1:100 the text has no context: shown as it is read where every annotative object is visible, else not drawn.
+            // At 1:100 the text has no context: shown at its default scale (1:1) where every annotative object is visible, else not drawn.
             db.Cannoscale = "1:100";
             db.AnnoAllVisible = true;
             Assert.Equal(2.5, Height(), 9);
             db.AnnoAllVisible = false;
             Assert.Equal(-1.0, Height(), 9);
+        }
+
+        [Fact]
+        public void AnnotativeTextWithDefault1To50And1To1_IsDrawnAtDefaultHeightWhenCannoscaleIsUnsupported()
+        {
+            CadDocument document = CadDocument.From(CadTemplate.CreateMetric(), "metric.dxf");
+            DxfDatabase db = document.Database;
+            db.Cannoscale = "1:50";
+
+            var text = new DxfDBText
+            {
+                Position = new GeoPoint3(0, 0, 0),
+                TextString = "ABC",
+                Height = 125.0,
+            };
+            db.ModelSpace.AppendEntity(text);
+            text.Annotative = DxfAnnotativeStates.True;
+            text.AddContext(Scale(document, "1:1"));
+
+            double Height()
+            {
+                DisplayList2 list = new DisplayBuilder(db).Build(db.ModelSpace, true);
+                return list.Items.OfType<DisplayText2>().SingleOrDefault()?.Height ?? -1.0;
+            }
+
+            // Default 1:50 first, 1:1 added second: at unsupported 1:2, canvas draws default 1:50 (125.0), matching AutoCAD 2021 and Properties.
+            db.Cannoscale = "1:50";
+            Assert.Equal(125.0, Height(), 9);
+            db.Cannoscale = "1:1";
+            Assert.Equal(2.5, Height(), 9);
+            db.Cannoscale = "1:2";
+            db.AnnoAllVisible = true;
+            Assert.Equal(125.0, Height(), 9);
+            Assert.Equal(
+                "125.0000",
+                CadProperties
+                    .Describe(document, null, new[] { text.Handle })
+                    .Groups.SelectMany(g => g.Rows)
+                    .Single(r => r.Label == "Model text height")
+                    .Value
+            );
+            db.AnnoAllVisible = false;
+            Assert.Equal(-1.0, Height(), 9);
+
+            // Default promoted after removing 1:1 and re-adding 1:1: canvas still draws the new default (1:50) at unsupported 1:2.
+            db.ModelSpace.AppendEntity(
+                new DxfDBText
+                {
+                    Position = new GeoPoint3(0, 200, 0),
+                    TextString = "DEF",
+                    Height = 2.5,
+                }
+            );
+            text.Erase();
+            db.AnnoAllVisible = true;
+            db.Cannoscale = "1:1";
+            DxfDBText second = All<DxfDBText>(document.ModelSpace).Single();
+            second.Annotative = DxfAnnotativeStates.True;
+            second.AddContext(Scale(document, "1:50"));
+
+            db.Cannoscale = "1:2";
+            Assert.Equal(2.5, Height(), 9);
+
+            second.RemoveContext(Scale(document, "1:1"));
+            second.AddContext(Scale(document, "1:1"));
+            Assert.Equal(125.0, Height(), 9);
+            db.AnnoAllVisible = false;
+            Assert.Equal(-1.0, Height(), 9);
+        }
+
+        [Fact]
+        public void AnnotativeMTextAndInsertWithDefault1To50And1To1_AreDrawnAtDefaultSizeWhenCannoscaleIsUnsupported()
+        {
+            CadDocument document = CadDocument.From(CadTemplate.CreateMetric(), "metric.dxf");
+            DxfDatabase db = document.Database;
+            db.Cannoscale = "1:50";
+
+            var words = new DxfMText
+            {
+                Location = new GeoPoint3(0, 0, 0),
+                TextHeight = 125.0,
+                Contents = "ABC",
+            };
+            db.ModelSpace.AppendEntity(words);
+            words.Annotative = DxfAnnotativeStates.True;
+            words.AddContext(Scale(document, "1:1"));
+
+            var block = new DxfBlockTableRecord { Name = "ANBLK" };
+            db.BlockTable.Add(block);
+            block.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0)));
+            block.Annotative = DxfAnnotativeStates.True;
+            var insert = new DxfBlockReference(new GeoPoint3(0, 500, 0), block);
+            db.ModelSpace.AppendEntity(insert);
+            insert.AddContext(Scale(document, "1:50"));
+            insert.AddContext(Scale(document, "1:1"));
+
+            DisplayList2 BuildAt(string scale, bool allVisible)
+            {
+                db.Cannoscale = scale;
+                db.AnnoAllVisible = allVisible;
+                return new DisplayBuilder(db).Build(db.ModelSpace, true);
+            }
+
+            DisplayList2 at50 = BuildAt("1:50", true);
+            Assert.Equal(125.0, at50.Items.OfType<DisplayText2>().Single().Height, 9);
+            Assert.Equal(500.0, at50.Items.Where(i => !(i is DisplayText2)).Max(i => i.Bounds.MaxX - i.Bounds.MinX), 6);
+
+            DisplayList2 at1 = BuildAt("1:1", true);
+            Assert.Equal(2.5, at1.Items.OfType<DisplayText2>().Single().Height, 9);
+            Assert.Equal(10.0, at1.Items.Where(i => !(i is DisplayText2)).Max(i => i.Bounds.MaxX - i.Bounds.MinX), 6);
+
+            DisplayList2 at2 = BuildAt("1:2", true);
+            Assert.Equal(125.0, at2.Items.OfType<DisplayText2>().Single().Height, 9);
+            Assert.Equal(500.0, at2.Items.Where(i => !(i is DisplayText2)).Max(i => i.Bounds.MaxX - i.Bounds.MinX), 6);
+
+            DisplayList2 hidden = BuildAt("1:2", false);
+            Assert.Empty(hidden.Items);
         }
 
         [Fact]

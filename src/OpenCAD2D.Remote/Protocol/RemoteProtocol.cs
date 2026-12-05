@@ -255,7 +255,7 @@ namespace OpenCAD2D.Remote
 
         /// <summary>
         /// Draws a layout of the drawing as it stands in the app to a PNG, from the display list the app has (<c>layout</c>, <c>box</c>,
-        /// <c>width</c>, <c>height</c>, <c>dpi</c>, <c>background</c> as white or dark, <c>text</c> as canvas or full): <c>png</c> as base64,
+        /// <c>width</c>, <c>height</c>, <c>dpi</c>, <c>background</c> as white or dark, <c>text</c> as canvas, full or a pixel height): <c>png</c> as base64,
         /// <c>width</c> and <c>height</c>. Announced as the feature <c>renderPng</c>; a host with no drawing of its own refuses it.
         /// </summary>
         public const string RenderPng = "renderPng";

@@ -302,22 +302,27 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.Equal(expected[i].PixelHeight, bands[i].PixelHeight);
                 // Drawing the sheet once and playing it into each band gives the antialiasing of a few edge pixels a level
                 // or two apart (a band of 16 million bytes had 279 different, 93 pixels), and a pixel here and there a few
-                // more: nothing a printer shows. So few, and so little, is the same page.
+                // more: nothing a printer shows. Since circles are drawn as true curves (misc39) more edge pixels differ (band 3:
+                // 2232 bytes of 16 million) and a few by more than 64 levels (band 1: 12 bytes). So few, and so little, is the
+                // same page.
                 byte[] was = Pixels(expected[i]);
                 int differing = 0;
-                int most = 0;
+                int far = 0;
 
                 for (int k = 0; k < was.Length; k++)
                 {
                     if (was[k] != pixels[k])
                     {
                         differing++;
-                        most = Math.Max(most, Math.Abs(was[k] - pixels[k]));
+                        far += Math.Abs(was[k] - pixels[k]) > 64 ? 1 : 0;
                     }
                 }
 
-                Assert.True(differing <= was.Length / 10000, "band " + i + " differs in " + differing + " bytes");
-                Assert.True(most <= 64, "band " + i + " differs by " + most);
+                Assert.True(differing <= was.Length / 5000, "band " + i + " differs in " + differing + " bytes");
+                Assert.True(
+                    far <= was.Length / 100000,
+                    "band " + i + " differs by more than 64 levels in " + far + " of " + was.Length + " bytes"
+                );
                 Assert.Contains(pixels, b => b != 255);
             }
         }

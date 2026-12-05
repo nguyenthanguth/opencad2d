@@ -55,8 +55,13 @@ The page setups of the drawing's ACAD_PLOTSETTINGS are listed by
 
 ## The sheet
 
-[`CadPaper.Standard`](xref:OpenCAD2D.CadPaper) lists the sheets of OpenCAD2D PDF: ISO A0 to A4 and
-ANSI A to E, each on its side, with margins of 5 all round. [`CadPlotPage.Compute`](xref:OpenCAD2D.CadPlotPage)
+[`CadPaper.Standard`](xref:OpenCAD2D.CadPaper) lists the 99 sheets of OpenCAD2D PDF: first OpenCAD2D's original 10
+landscape sheets (ISO A0 to A4 and ANSI A to E, with margins of 5 mm all round, keeping `ISO A3` as `CadPaper.Default`),
+followed by the remaining 89 media of AutoCAD 2021's `DWG To PDF.pc3` in AutoCAD's order — ISO, ARCH and ANSI full bleed
+with 0 mm margins (such as `ISO full bleed B5 (250.00 x 176.00 MM)` and `ARCH full bleed D (36.00 x 24.00 Inches)`), ISO,
+ARCH and ANSI expand with 5 mm side and 10 mm top/bottom margins, and portrait ISO plus ARCH and ANSI standard sheets with
+5 mm side and 17 mm top/bottom margins (all writing AutoCAD's exact canonical name to DXF group 4 and reading back the
+matching sheet). [`CadPlotPage.Compute`](xref:OpenCAD2D.CadPlotPage)
 lays a plot on its sheet:
 
 ```csharp
@@ -76,7 +81,7 @@ CadPlotPage page = CadPlotPage.Compute(document, document.ModelSpace, settings, 
 | Layout | a layout's sheet, its origin at the printable corner plus the offset, at 1:1 unless fitted: the paper (-7.5, -20) to (412.5, 277) of an A3 layout lies on the whole sheet |
 | Window | the window given; an empty one or one narrower or lower than AutoCAD 2021's `1e-6` limit gives an empty page, which plots nothing, as AutoCAD's -PLOT answers it with `Invalid Window` |
 | Limits | LIMMIN to LIMMAX in model space, a layout's own limits in a layout |
-| Display | what the view shows, the extents where no view is given; PLOT, -PLOT, -EXPORT, EXPORTPDF, PUBLISH and -PUBLISH share one lookup that takes the open drawing's live view first (the canvas's view of the current space, else the window's kept view of another space — Model from Layout1 plots Model's live view, Layout1 from Model or Layout2 plots Layout1's live view), else for a layout its paper-space viewport 1's saved view (centre via `CadViewports.FromView`, height and aspect) where the window has not shown it, in a windowless session, or for a closed drawing read from disk, else its extents; `CadOutputJobs.PlotPdf` (`CadPlot.WritePdf`) and `CadOutputJobs.PublishPdf` reuse the same lookup with no session, so they always use paper-space viewport 1's saved view (or extents) and never the live view, even through `CadLiveOutput` on a drawing open in the app; `CadRender.WritePdf` uses the same lookup with no session too (viewport 1's saved view for a Display layout, extents where none is kept) |
+| Display | what the view shows, the extents where no view is given; PLOT, -PLOT, -EXPORT, EXPORTPDF, PUBLISH, -PUBLISH, multi-layout tab-menu Publish, and attached-app `CadLiveOutput` (`plotPdf` / `publishPdf` through the app host) share one lookup that takes the open drawing's live view first (the canvas's view of the current space, else the window's kept view of another space — Model from Layout1 plots Model's live view, Layout1 from Model or Layout2 plots Layout1's live view), else for a layout its paper-space viewport 1's saved view (centre via `CadViewports.FromView`, height and aspect) where the window has not shown it, in a windowless session, or for a closed drawing read from disk, else its extents; headless `CadOutputJobs.PlotPdf` (`CadPlot.WritePdf`), `CadOutputJobs.PublishPdf`, and `CadRender.WritePdf` reuse the same lookup with no session, so they use paper-space viewport 1's saved view (or extents) |
 | View | the window of a named view of the space's kind (`CadPlotSettings.ViewName`): a view 2 000 wide and 1 000 high about (3 000, 2 000) plots (2 000, 1 500) to (4 000, 2 500), at 0.205 on A3 fitted; a view the drawing lacks plots the extents; a twist is not applied |
 
 [`CadPlotScale.ListFor`](xref:OpenCAD2D.CadPlotScale) gives the Scale list: 1:1, 1:2, 1:5, 1:10, 1:20,
@@ -609,7 +614,7 @@ EXPORTPDF (`EPDF`) shows the window's Save As PDF dialog, as AutoCAD 2021's: the
   writes one PDF of a page for each layout in the order of the tabs. Window < closes the dialog; `Specify first corner:` and
   `Specify opposite corner:` are then asked and the window is written.
 - **Page setup** Current writes each space by its own page setup. Override writes it by the one Page Setup Override… sets:
-  the paper size (the sheets of the PDF plotter, ISO A0 to A4 and ANSI A to E, keeping any non-standard sheet already set),
+  the paper size (the 99 sheets of the PDF plotter — ISO A0 to A4 and ANSI A to E followed by AutoCAD 2021's remaining 89 `DWG To PDF.pc3` media — keeping any non-standard sheet already set),
   the plot style table (None and the tables of the drawing's plot style folder of its kind, keeping any table already set
   such as `company.ctb`), portrait or landscape, Fit to paper or a scale of millimetres to drawing units, and Scale
   lineweights. A scale not above nought is refused with `Enter a scale above nought.`; Override and its settings are kept

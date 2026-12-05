@@ -6,6 +6,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
 using Xunit;
 
 namespace OpenCAD2D.Wpf.UnitTest
@@ -414,6 +415,38 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.True(model.MoveLayoutTabs(new[] { "Layout1" }, null));
                 Assert.False(model.IsCommandRunning);
                 Assert.Equal(new[] { "Model", "Layout2", "Layout1" }, model.SpaceTabs.Select(t => t.Name).ToArray());
+            }
+        }
+
+        [Fact]
+        public void PlotFromTheMenuOfAnotherLayoutTab_TakesTheLiveViewOfThatLayout_NotItsExtents()
+        {
+            using (var folder = new TestFolder())
+            {
+                MainViewModel model = OpenWithLayouts(folder.FullPath, 2);
+                CadSpace layout2 = model.SpaceTabs[2].Space;
+                DxfViewport sheet = layout2.Layout.GetViewports().First(v => v.Number == 1);
+                sheet.ViewCenter = new GeoPoint2(50.0, 40.0);
+                sheet.ViewHeight = 30.0;
+                Assert.Same(model.Document.ModelSpace, model.Space);
+
+                PlotDialogViewModel openedPlot = null;
+                model.ShowPlot = p =>
+                {
+                    openedPlot = p;
+                    return false;
+                };
+                FindItem(model.SpaceTabs[2].Menu(), "Plot…").Command.Execute(null);
+
+                // As PLOT: the view the window keeps of the layout, else viewport 1's saved view; not the layout's extents.
+                DisplayBox expected = CadCommands.DisplayOf(model.Session, model.Document, layout2);
+                DisplayBox extents = model.Document.GetDisplay(layout2).Bounds;
+                Assert.False(expected.IsEmpty);
+                Assert.True(Math.Abs(expected.MaxY - expected.MinY - (extents.MaxY - extents.MinY)) > 1.0);
+                Assert.Equal(expected.MinX, openedPlot.JobDisplay.MinX, 6);
+                Assert.Equal(expected.MinY, openedPlot.JobDisplay.MinY, 6);
+                Assert.Equal(expected.MaxX, openedPlot.JobDisplay.MaxX, 6);
+                Assert.Equal(expected.MaxY, openedPlot.JobDisplay.MaxY, 6);
             }
         }
 

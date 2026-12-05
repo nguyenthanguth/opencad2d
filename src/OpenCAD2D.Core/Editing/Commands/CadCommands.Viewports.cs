@@ -270,10 +270,11 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// The points of the polygon VPCLIP's Polygonal asks, as PLINE asks them: "Specify next point or [Arc/Length/Undo]:", with
-        /// Close from the second segment on, the arc segments by their end point or an Angle, CEnter, Direction, Radius or Second
-        /// pt; Enter closes it with a straight edge. The vertices and the bulges of the edges leaving them are left in the
-        /// lists, none where the polygon was given up for want of three vertices.
+        /// The points of the polygon VPCLIP's and MVIEW's Polygonal ask, through <see cref="TracePolylineBoundary"/>:
+        /// "Specify next point or [Arc/Length/Undo]:" (Close from the second segment on), arc segments by their end point or
+        /// Angle, CEnter, Direction, Radius or Second pt; Enter closes with a straight edge in line mode or the tangent arc in
+        /// arc mode. The vertices and the bulges of the edges leaving them are left in the lists, none where the polygon was
+        /// given up for want of three vertices.
         /// </summary>
         private static IEnumerable<CadPrompt> ClipPolygon(
             CadCommandContext c,
@@ -292,10 +293,10 @@ namespace OpenCAD2D
                 CadPrompt prompt in TracePolylineBoundary(
                     c,
                     c.Input.Point,
-                    new GeoVector2(1.0, 0.0),
                     points,
                     bulges,
-                    hatchMode: false
+                    requireThreeVertices: true,
+                    preview: true
                 )
             )
             {

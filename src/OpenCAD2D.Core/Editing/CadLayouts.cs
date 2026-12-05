@@ -515,23 +515,21 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Writes group 71 of a layout's <c>AcDbLayout</c> subclass (its TabOrder), matching <see cref="DxfLayout.TabOrder"/>.</summary>
-        private static void SetTabOrder(DxfLayout layout, int order)
+        /// <summary>
+        /// The indices of an object's groups inside one subclass (after its group 100 marker and before the next one or
+        /// the first 1001), skipping groups inside 102 braces; <paramref name="markerIndex"/> is the index of the
+        /// marker, or -1 when the subclass is missing.
+        /// </summary>
+        internal static List<int> SubclassGroups(
+            IReadOnlyList<DxfTypedValue> groups,
+            string subclass,
+            out int markerIndex
+        )
         {
-            DxfItem item = layout.Item;
-
-            if (item == null || item.File == null)
-            {
-                return;
-            }
-
-            DxfFile file = item.File;
-            IReadOnlyList<DxfTypedValue> groups = file.GroupsOf(item);
-            string text = order.ToString(CultureInfo.InvariantCulture);
+            var indices = new List<int>();
             bool braced = false;
             bool inside = false;
-            int markerIndex = -1;
-            int insertAfter = -1;
+            markerIndex = -1;
 
             for (int i = 0; i < groups.Count; i++)
             {
@@ -553,7 +551,7 @@ namespace OpenCAD2D
                         break;
                     }
 
-                    if (string.Equals(group.Value.Trim(), "AcDbLayout", StringComparison.Ordinal))
+                    if (string.Equals(group.Value.Trim(), subclass, StringComparison.Ordinal))
                     {
                         inside = true;
                         markerIndex = i;
@@ -561,16 +559,41 @@ namespace OpenCAD2D
                 }
                 else if (!braced && inside)
                 {
-                    if (group.TypeCode == 71)
-                    {
-                        file.SetValueAt(item, i, text);
-                        return;
-                    }
+                    indices.Add(i);
+                }
+            }
 
-                    if (group.TypeCode == 1 || group.TypeCode == 70)
-                    {
-                        insertAfter = i;
-                    }
+            return indices;
+        }
+
+        /// <summary>Writes group 71 of a layout's <c>AcDbLayout</c> subclass (its TabOrder), matching <see cref="DxfLayout.TabOrder"/>.</summary>
+        private static void SetTabOrder(DxfLayout layout, int order)
+        {
+            DxfItem item = layout.Item;
+
+            if (item == null || item.File == null)
+            {
+                return;
+            }
+
+            DxfFile file = item.File;
+            IReadOnlyList<DxfTypedValue> groups = file.GroupsOf(item);
+            string text = order.ToString(CultureInfo.InvariantCulture);
+            int insertAfter = -1;
+
+            List<int> indices = SubclassGroups(groups, "AcDbLayout", out int markerIndex);
+
+            foreach (int i in indices)
+            {
+                if (groups[i].TypeCode == 71)
+                {
+                    file.SetValueAt(item, i, text);
+                    return;
+                }
+
+                if (groups[i].TypeCode == 1 || groups[i].TypeCode == 70)
+                {
+                    insertAfter = i;
                 }
             }
 
@@ -892,7 +915,10 @@ namespace OpenCAD2D
                     "The plotter has no sheet "
                         + name
                         + ": its sheets are "
-                        + string.Join(", ", CadPaper.Standard.Select(p => p.Name))
+                        + string.Join(
+                            ", ",
+                            CadPaper.Standard.Select(p => p.Name).Distinct(StringComparer.OrdinalIgnoreCase)
+                        )
                         + "."
                 );
         }

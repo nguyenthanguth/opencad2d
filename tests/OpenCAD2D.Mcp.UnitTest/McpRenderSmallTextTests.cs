@@ -114,7 +114,7 @@ namespace OpenCAD2D.Mcp.UnitTest
         }
 
         [Fact]
-        public async Task A_text_that_is_neither_canvas_nor_full_is_refused_in_words()
+        public async Task A_text_that_is_not_canvas_full_or_a_non_negative_finite_number_is_refused_in_words()
         {
             await using Bench bench = await Bench.Start("file");
             await Note(bench);
@@ -123,9 +123,127 @@ namespace OpenCAD2D.Mcp.UnitTest
             Assert.Contains("canvas", said);
             Assert.Contains("full", said);
             Assert.Contains("tiny", said);
+
+            foreach (object bad in new object[] { -1, -0.5, "-1", "-0.1", "NaN", "Infinity", "-Infinity" })
+            {
+                string refusal = await bench.Fail("render_png", ("text", bad));
+                Assert.Contains("canvas", refusal);
+                Assert.Contains("full", refusal);
+            }
+
             string svg = Path.Combine(TestFolder.Make("svgtextbad"), "never.svg");
             Assert.Contains("full", await bench.Fail("export_svg", ("path", svg), ("text", "tiny")));
+            Assert.Contains("full", await bench.Fail("export_svg", ("path", svg), ("text", -2)));
+            Assert.Contains("full", await bench.Fail("export_svg", ("path", svg), ("text", "NaN")));
+            Assert.Contains("full", await bench.Fail("export_svg", ("path", svg), ("text", "Infinity")));
             Assert.False(File.Exists(svg));
+        }
+
+        [Fact]
+        public async Task A_numeric_text_threshold_draws_text_at_or_above_it_in_full_and_below_it_as_a_bar()
+        {
+            await using Bench bench = await Bench.Start("file");
+
+            // 150 mm is 4.22 px high at 1 800 px across 64 m: bar at threshold 5 (or "canvas"), letters at threshold 3 or 0.
+            await Note(bench);
+
+            (int barDark, _, int barInk) = await Marks(bench, ("text", "canvas"));
+            (int fullDark, _, int fullInk) = await Marks(bench, ("text", "full"));
+            (int at5Dark, _, int at5Ink) = await Marks(bench, ("text", 5));
+            (int at3Dark, _, int at3Ink) = await Marks(bench, ("text", 3));
+            (int at3StrDark, _, int at3StrInk) = await Marks(bench, ("text", "3.0"));
+            (int at0Dark, _, int at0Ink) = await Marks(bench, ("text", 0));
+
+            Assert.Equal(barDark, at5Dark);
+            Assert.Equal(barInk, at5Ink);
+            Assert.Equal(fullDark, at3Dark);
+            Assert.Equal(fullInk, at3Ink);
+            Assert.Equal(fullDark, at3StrDark);
+            Assert.Equal(fullInk, at3StrInk);
+            Assert.Equal(fullDark, at0Dark);
+            Assert.Equal(fullInk, at0Ink);
+        }
+
+        [Fact]
+        public async Task A_numeric_text_threshold_splits_two_text_heights_and_works_when_attached()
+        {
+            await using Bench bench = await Bench.Start("app");
+
+            // 150 mm is 4.22 px high at (30 000, 20 000); 60 mm is 1.69 px high at (30 000, 30 000).
+            await Note(bench);
+            await bench.Add("add_text", ("text", "SMALL 456"), ("at", new[] { 30000.0, 30000.0 }), ("height", 60.0));
+
+            // At threshold 3: the 4.22 px note draws in letters, matching full, while the 1.69 px note stays a bar.
+            (int fullDark, _, int fullInk) = await Marks(bench, ("text", "full"));
+            (int at3Dark, _, int at3Ink) = await Marks(bench, ("text", 3));
+            Assert.Equal(fullDark, at3Dark);
+            Assert.Equal(fullInk, at3Ink);
+
+            // Check the 1.69 px note around y = 48 000 - 30 000 -> row ~506 (18 000 / 35.56 = 506).
+            async Task<int> SmallNoteInk(object textValue)
+            {
+                CallToolResult result = await bench.Harness.CallRawAsync(
+                    "render_png",
+                    ("box", new[] { 0.0, 0.0, 64000.0, 48000.0 }),
+                    ("width", 1800),
+                    ("text", textValue)
+                );
+                Assert.True(result.IsError != true);
+                using SKBitmap bitmap = SKBitmap.Decode(
+                    Assert.Single(result.Content.OfType<ImageContentBlock>()).DecodedData.ToArray()
+                );
+                int ink = 0;
+
+                for (int y = 490; y < 520; y++)
+                {
+                    for (int x = 835; x < 900; x++)
+                    {
+                        SKColor c = bitmap.GetPixel(x, y);
+                        ink += 255 - (c.Red + c.Green + c.Blue) / 3;
+                    }
+                }
+
+                return ink;
+            }
+
+            int smallBarInk = await SmallNoteInk("canvas");
+            int smallAt3Ink = await SmallNoteInk(3);
+            int smallFullInk = await SmallNoteInk("full");
+
+            Assert.Equal(smallBarInk, smallAt3Ink);
+            Assert.True(smallFullInk > 0);
+            Assert.True(smallFullInk < smallBarInk);
+        }
+
+        [Fact]
+        public async Task Export_svg_with_a_numeric_text_threshold_splits_small_and_full_text_at_that_pixel_height()
+        {
+            await using Bench bench = await Bench.Start("file");
+            await Note(bench);
+            string folder = TestFolder.Make("svgtextnum");
+            string asBar = Path.Combine(folder, "bar.svg");
+            string asLetters = Path.Combine(folder, "letters.svg");
+
+            // 150 mm is 4.22 px high: threshold 6 keeps it a bar, threshold 3 draws its letters.
+            await bench.Call(
+                "export_svg",
+                ("path", asBar),
+                ("box", new[] { 0.0, 0.0, 64000.0, 48000.0 }),
+                ("width", 1800),
+                ("text", 6)
+            );
+            await bench.Call(
+                "export_svg",
+                ("path", asLetters),
+                ("box", new[] { 0.0, 0.0, 64000.0, 48000.0 }),
+                ("width", 1800),
+                ("text", 3)
+            );
+
+            string barText = File.ReadAllText(asBar);
+            string lettersText = File.ReadAllText(asLetters);
+            Assert.NotEqual(barText, lettersText);
+            Assert.True(lettersText.Length > barText.Length, "The letters are more strokes than the bar.");
         }
 
         [Fact]

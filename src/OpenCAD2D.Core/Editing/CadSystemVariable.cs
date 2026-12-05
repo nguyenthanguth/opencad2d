@@ -82,6 +82,9 @@ namespace OpenCAD2D
         /// <summary>Gets whether <see cref="CadSystemVariable"/> itself records a change of the variable as an undo step.</summary>
         internal bool RecordsUndo => !IsReadOnly && !_noUndo;
 
+        /// <summary>Gets whether an AutoLISP <c>setvar</c> change of the variable opens a LISP undo step.</summary>
+        internal bool RecordsLispUndo => RecordsUndo || (_setFromLisp != null && !_noUndo);
+
         /// <summary>Gets whether a change of the variable is an undo step (either recorded here or by its own setter), matching AutoCAD 2021.</summary>
         internal bool IsUndone => !IsReadOnly && (!_noUndo || _selfRecorded);
 
@@ -568,6 +571,16 @@ namespace OpenCAD2D
         ) => new CadSystemVariable(name, kind, false, show) { _numbers = numbers };
 
         /// <summary>
+        /// Allows AutoLISP <c>setvar</c> to write a variable that remains read-only in SETVAR and the System Variables
+        /// window, as AutoCAD 2021 allows <c>(setvar "TEXTJUSTIFY" "MC")</c> while reporting <c>TEXTJUSTIFY</c> read-only.
+        /// </summary>
+        internal CadSystemVariable AllowingLispSet(Func<CadCommandContext, object, bool> setter)
+        {
+            _setFromLisp = setter;
+            return this;
+        }
+
+        /// <summary>
         /// The number or the point the variable holds, as CAL's <c>getvar</c> takes it: one value for a whole or real number
         /// (an angle in radians, a switch 0 or 1), three for a point (Z nought where the variable has two coordinates); null
         /// for a text, which <c>getvar</c> refuses.
@@ -630,8 +643,9 @@ namespace OpenCAD2D
         /// <summary>
         /// Sets the value AutoLISP's <c>setvar</c> gave, through the variable's own rules, as SETVAR would take it typed: a whole
         /// number may be given as a real that is whole (2.0 for 2), a real as a whole number, an angle in radians; a value out
-        /// of the variable's range, of another kind, or for a variable that is read only is refused. The change is made as
-        /// SETVAR makes it, an undo step for every variable with <see cref="RecordsUndo"/> (a lightweight in-memory step for
+        /// of the variable's range, of another kind, or for a variable that is read only is refused, except a read-only variable
+        /// AutoLISP may write (<see cref="AllowingLispSet"/>, as TEXTJUSTIFY). The change is made as SETVAR makes it, an undo
+        /// step for every variable with <see cref="RecordsLispUndo"/> (a lightweight in-memory step for
         /// session and app variables, leaving <see cref="CadDocument.IsModified"/> false), so the caller opens the step the
         /// change joins first.
         /// </summary>

@@ -559,13 +559,13 @@ namespace OpenCAD2D
                 ? value
                 : 0;
 
-        private static bool CanWriteExportAreaVariable(DxfDatabase database) =>
+        private static bool CanWriteDictionaryVariable(DxfDatabase database) =>
             database.NamedObjectsDictionary != null
             && (database.File.HasClass("DICTIONARYVAR") || database.File.ListsClasses());
 
         private static void SetExportAreaVariable(DxfDatabase database, string name, int value)
         {
-            if (CanWriteExportAreaVariable(database))
+            if (CanWriteDictionaryVariable(database))
             {
                 database.SetVariable(name, value.ToString(CultureInfo.InvariantCulture));
             }
@@ -579,7 +579,7 @@ namespace OpenCAD2D
         /// </summary>
         private static void WriteExportAreaVariable(CadCommandContext c, string name, int oldValue, int newValue)
         {
-            if (newValue == oldValue || !CanWriteExportAreaVariable(c.Database))
+            if (newValue == oldValue || !CanWriteDictionaryVariable(c.Database))
             {
                 return;
             }

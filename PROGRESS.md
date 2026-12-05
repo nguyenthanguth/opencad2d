@@ -16,7 +16,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
 
 - REVIEW BY GEMINI (the maintainer, 2026-12-03): five review streams (speed, commands, ui, api, robustness), reports in
   .reports/gemini/review-<area>/REPORT.md, each verified by a Claude reviewer (VERIFY.md) before any fix.
-  - [ ] commands: VERIFIED (12 real, 8 partly, 1 needs a GUI check; AutoCAD probed in accoreconsole). Fix packages, no
+  - [x] commands: DONE (audit1 2026-12-05: every item fixed and pinned by a test; CMD-12 MATCHPROP and CMD-19 BREAK wait on the AutoCAD GUI) VERIFIED (12 real, 8 partly, 1 needs a GUI check; AutoCAD probed in accoreconsole). Fix packages, no
     shared source file: P-A draw/viewports (CMD-02 PLINE arc bulge 1.6e16 on CLose, 05 LASTPOINT after U and LINE Enter
     continue, 08 MVIEW/VPORTS in MSPACE, 17 VPCLIP locked layer, 20 CIRCLE Ttr polylines); P-B selection (CMD-01 ALL
     takes objects on frozen layers, 04 'ZOOM Object empties the outer selection); P-C edit/zoom (CMD-14 UNDO Back
@@ -25,18 +25,18 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     polyline/circle/arc, 16 "or or" prompts and Key point, 18 TEXT MC and height 0); P-F named objects (CMD-06
     -OVERKILL Ignore keywords, 07 -PURGE Regapps, 21 LAYOUT names with spaces and -LAYER ?). Decision for the
     maintainer: arrays following ARRAYASSOCIATIVITY.
-  - [ ] robustness: VERIFIED (R2 HIGH: Mcp.exe registers no code pages, Korean/Vietnamese text of an R2000-R2004 DXF/DWG
+  - [x] robustness: DONE (audit1 2026-12-05: every item fixed and pinned by a test; R12 installer the maintainer's) VERIFIED (R2 HIGH: Mcp.exe registers no code pages, Korean/Vietnamese text of an R2000-R2004 DXF/DWG
     read and saved garbled; R1 a failed save over a read-only or held file loses the older .bak; R6 sheet set lock with a
     non-ASCII user name; R7 xref relative path between UNC servers/shares; R4 DRAWINGRECOVERY finds nothing after a crash
     (4A untitled drawings not autosaved: maintainer's decision); R3 PNG chunk length overflow; R5 cancelled
     PrepareDisplay keeps a partial display list; R8-R13 partly real, low). Packages P1 CadDrawingFile, P2 Mcp Program,
     P3 image/sheet-set lock/xref paths, P4 DisplayBuilder, P5 recovery, P6-P8 optional; installer (R12) maintainer's.
-  - [ ] api: VERIFIED, nothing serious (all LOW; Gemini's PLUG-1 "path traversal" runs only after the plugin is trusted;
+  - [x] api: DONE (audit1 2026-12-05: every item fixed and pinned by a test) VERIFIED, nothing serious (all LOW; Gemini's PLUG-1 "path traversal" runs only after the plugin is trusted;
     LISP-1 autoload and LISP-2 match AutoCAD 2021, no fix). Packages: P-plugins (PLUG-1 cache folder containment check,
     PLUG-2 a trusted folder itself counts as trusted), P-mcp (MCP-1 set_properties blank linetype, MCP-2 open/new_drawing
     descriptions when attached, MCP-3 set_draw_order reference case, MCP-4 describe_kinds lists complete + test),
     P-python optional (PY-1 add_text/add_mtext justify and rotation, keyword only).
-  - [ ] ui: VERIFIED (UI-01 HIGH: DelegateCommand ignores InvalidateRequerySuggested, so DesignCenter Back, the first
+  - [x] ui: DONE (audit1 2026-12-05: every item fixed and pinned by a test) VERIFIED (UI-01 HIGH: DelegateCommand ignores InvalidateRequerySuggested, so DesignCenter Back, the first
     Visibility State and Paragraph Add/Modify/Remove stay grey; UI-02 closing the last drawing during BEDIT leaves the
     Block Editor tab and the Parameters palette on the closed drawing; UI-03 caches keep the last closed drawing (not
     growing); UI-04 status bar clipped with many layouts; UI-05 six NoResize dialogs taller than 1080p at 150 %; UI-08
@@ -44,7 +44,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     UI-12 tooltips on disabled combos/checkboxes; UI-14 automation names; UI-06/11/13 not real; UI-07 known U7 L5).
     Packages UI-A CanExecute (decide: RaiseCanExecuteChanged per view model vs RequerySuggested in DelegateCommand),
     UI-B closing the last drawing, UI-C workspace shell (design first for UI-04), UI-D dialogs (design first for UI-05).
-  - [ ] speed: VERIFIED (none HIGH: SPD-02 FindGrips copies+sorts the whole selection, 192 ms at 1M after every
+  - [x] speed: DONE (audit1 2026-12-05: every item fixed and pinned by a test; SPD-06 kept as decided, not worth it) VERIFIED (none HIGH: SPD-02 FindGrips copies+sorts the whole selection, 192 ms at 1M after every
     redraw; SPD-03 a dash effect per item per render, 45-80 ms per 100k; SPD-05 highlight VisibleItems 177 ms / 46 MB at
     1M; SPD-08 PDF hyperlinks 0.38 s and 568 MB per page with a viewport over 1M items; SPD-09 DWG save holds ~2.4 GB for
     an 801 MB-as-text drawing; SPD-11 the 30 s spare keeps a closed document; SPD-04 DisplayBuilder keeps 19 MB; SPD-01,
@@ -274,15 +274,90 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     AnMText* width tests (7) failed in the check, and DimensionFollowUps9Tests.WordsOfALetterArialLacks (2) in a
     rerun of the whole suite, which otherwise passed 18628; each set passes alone (109/109): FLAKY under load
     (the machine ran four Gemini Wpf suites then), a font-measure race to look at if it comes back.
-  - Running (Gemini, from int13): misc30 (G3): the five parked notes below (UCSVP/UCSFOLLOW per viewport, ribbon
+  - Integration fix3/int14 (from main 2e10b7ae): misc34 (test-only; the U1 transparent ribbon buttons were already
+    fixed by d32b2eea and 4b544724), misc31 (Paper/Model text height rows of annotative text), misc33 (TEXTJUSTIFY,
+    TEXT height refusal, DIMREASSOCIATE objects, MOVE with (ssget)), each with its review nits. Filtered UnitTest
+    6769/6769, Wpf 192/192, PyStubs 77/77, csharpier clean. misc30 to join after its review.
+  - PARKED (misc31 review): GetContexts always lists the default scale first through GeometryHelper's API, so the
+    "default not first" path of CadProperties.DefaultScaleHandle is reached only by a DXF read (untested).
+  - Running (Gemini): misc30 (G3, from int13): the five parked notes below (UCSVP/UCSFOLLOW per viewport, ribbon
     Dimension Style box and overrides, Global Settings OK keeps keys saved elsewhere, transparent 'PICKADD then one U,
-    DBMOD after U back to the saved point); misc31 (other1): Properties Paper text height / Model text height of
-    annotative TEXT/MTEXT/ATTDEF (uic2 spec B1, uic2b1 review 5); misc32 (G3): AutoCAD's DWG To PDF.pc3 media added
-    to the built-in PDF plotter's paper list after our ten (psw leftover); misc33 (other1): C-B/C-E leftovers (TEXT
-    remembered justification and `abc` height refusal, DIMREASSOCIATE objects, MOVE with (ssget), 'ZOOM guard).
-    misc34 (G1): View tab Navigate and QuickCalc ribbon buttons run transparently as AutoCAD's acad.cuix macros (U1
-    leftover); misc35 (G5): hatch pattern lines of zero spacing (hatch0 review 2), CIRCLE Ttr and `_tan` on old-style
-    2D polylines (C-A leftover).
+    DBMOD after U back to the saved point); misc32 (G3, from int13): AutoCAD's DWG To PDF.pc3 media after our ten
+    sheets; misc35 (G5, from int13): hatch lines of zero spacing, CIRCLE Ttr and `_tan` on old-style 2D polylines;
+    audit1 (G1, read-only): which "## Open" leftovers are still open; misc36 (G2, from int14): the race behind the
+    font-measure test flakes of F3INT13; misc37 (G4, from int14): one polygon-boundary routine for VPCLIP/MVIEW
+    Polygonal and HATCH draW (C-A leftover); misc38 (other1, from int14, GeometryHelper fix3/misc38): annotative objects
+    at a scale they lack drawn at their default scale (misc31 review parked note). misc32 MERGED into int14 (1f87a95b)
+    with its review nits (size-less layouts read as before, sheet names listed once, one subclass group walk).
+  - AUDIT 2026-12-05 (audit1, read-only, .reports/gemini/fix3-audit1/HANDBACK.md): of the leftover notes in this
+    section 174 are fixed and pinned by tests (the five review streams, the wave 1-3 leftovers, U1-U10, MCP M1-M5,
+    V6/V9/V11, ghvp, misc27/misc29), 11 need the AutoCAD GUI (CMD-12, CMD-19, the XREF drag ghost, U34-11, Page Setup
+    Manager empty Window, u12c, DIM on two diagonal origins, EXPORTPDF on two equal points, ROTATE/SCALE Reference
+    between drawings, ribbon DimStyle overrides, Viewports dialog Four: Right/Left), 8 are decisions kept (R12, SPD-06,
+    the exact endpoint tie, the 45-degree dash lattice, FILL redraw, block library and .ctb editor, the script limit
+    100, the paper list now 99 by misc32). Open and headless, with their packages: P2 circles, M3 text threshold,
+    misc19 live view when attached (misc39); misc11 empty Model blank page, Sheet Set Publish view read off the worker
+    (misc40); P9 (osnap) aperture and clipped PDF underlay snaps (misc41); R-D 8.3/UNC duplicates and offline share
+    wait (misc42); P8 PickIndex VisibleBounds and in-place update (misc43); misc26 Greek tonos order, V8
+    CadLaunchChannel stop, V12 pip --no-deps test (misc44); E3 busy wording and add_table off the command line
+    (misc45); entmod-dim to the centre stays tied, standalone ETRANSMIT (misc46); tile grips shapes/hot, V7/V10 old
+    window tests left open (misc47); V8 read-only review of Display/Styles/Fonts/Linetypes (audit2). After misc30
+    merges (shared files): E4 burst raw arrays and few-core packing, misc18 r2 FindSpace reuse, U34-05 ribbon
+    TEXTLAYER/DIMLAYER/CCONSTRAINTFORM undo, V13 String prompt spaces in the app. PARKED: P2 multi-threaded
+    RenderScene (L, risky; tiles already split the work); H4 stays later.
+  - Running (Gemini, from int14 1f87a95b): misc39 (other1), misc40 (G3), misc41 (G3), misc42 (1997flowersshopp),
+    misc43 (other1), misc44 (G1), misc45 (G3), misc46 (other1), audit2 (G5, read-only); misc48 (G3, from int14
+    c01328cd): CIRCLE Ttr on a polyline at an elevation (misc35 review); misc47 (other1, from int14 1f87a95b).
+  - AUDIT2 2026-12-05 (Gemini G5, read-only, .reports/gemini/fix3-audit2/HANDBACK.md; unverified): 107 rows in
+    Display/Styles/Fonts/Linetypes/CadStandardRun/CadSpatial.Free/CadToolRun/CadPlugin (24 HIGH, 39 MEDIUM, 39 LOW,
+    plus duplicated helpers). Packages written from int14 50d4c570, each row proved by a red test before any fix or
+    listed NOT REAL: misc49 (DisplayBuilder, ClipCull, MText, Ole, DisplayList2), misc50 (Depth, Section, Shapes,
+    DisplayItems, DisplayClip2, DisplayClipRegion), misc51 (Styles), misc52 (Linetypes, Fonts except CadTextInk,
+    CadStandardRun, CadSpatial.Free, CadToolRun, CadPlugin incl. the HIGH ApiVersion "1.5.0" refusal). Held until
+    running jobs finish (CPU 100 %, commit 51.5/67.8 GB). After misc41/misc36 merge: the DisplayBuilder.Pdf rows (8,
+    9, 38, 73) and the CadTextInk/CadDimensionWords/CadTrueTypeFonts rows (45, 46, 56, 80, 90, 93, 101, 107).
+  - fix3/int14 MERGED into main (misc31-39, F3INT14 full check 17:37): UnitTest 18682 passed 1 skipped, Wpf 4608
+    passed 2 skipped 2 failed (AutoCadReferencePictures menu: known load flake, passed alone; PrintWriterBands: misc39's
+    native circles widen band-edge antialiasing, bounds raised in 623c890e, 11/11 alone), Plugins 149, Remote 400,
+    PyStubs 77, Mcp 696, pytest 1815 passed 1 skipped on coreclr and on netfx, csharpier 3082 files clean. The font
+    measuring flakes of F3INT13 did not show.
+  - OPEN (misc48 review): LINE, ARC, PLINE and the other draw commands draw at Z 0; AutoCAD 2021 puts typed points on
+    the UCS origin's Z plus ELEVATION as plain CIRCLE now does. Fold in: DrawingElevation (CadCommands.DrawCircle.cs:422)
+    reads model space's $ELEVATION in paper space too, where AutoCAD keeps $PELEVATION. Package when room.
+  - OPEN (misc41 review): headless (getvar "VIEWSIZE") returns nil, VIEWSIZE is not registered in Core; AutoCAD 2021
+    returns 1000.0 on the saved-view drawing. Package later.
+  - NOTE (misc42 review): the GetLongPathNameW P/Invoke in MainViewModel.PgpR32.cs repeats a private one in Core
+    (CadRemoteServer.Output.cs:357); share it later.
+  - misc37 MERGED into int14 (55abbe9a): VPCLIP/MVIEW Polygonal and -HATCH draW share one boundary loop that behaves
+    as AutoCAD 2021 (probes in .claude/tmp/misc37-acad). Review nits applied (-HATCH draW Close on the start point pins
+    one hatch of area 800, line and arc mode; editing.md says the two differences below). UnitTest
+    (PolylineBoundary|PlineArc|Viewport|Hatch|Mview) 796/796, Wpf (Viewport|Hatch|Polygon|Vpclip|Mview) 282/282.
+  - PARKED (misc37 review): two vertices, Arc, then CLose on a chord straight back: AutoCAD 2021 writes `Clip polyline
+    must have at least 3 vertices.` and `*Invalid*` and ends; ours writes `*Invalid*` and asks again
+    (PlineArcOppositeChordTests pins ours). Two vertices, Arc, Enter: AutoCAD adds `*Invalid*` after the refusal, ours
+    writes only the refusal (CadCommands.DrawPolyline.cs:555-562).
+  - misc39 MERGED into int14 (60603285): circles and arcs drawn as true curves (100 000 circles 496 -> 242 ms, pixels
+    the same within 0.5 %), MCP render text takes a pixel-height threshold, Display plots from the attached app and the
+    tab menu take the live view. Review nits applied (unused RenderOptions.EveryText removed, docs, CHANGELOG NEW and
+    CHANGED, a red-first test for the tab-menu Plot live view, MeasureWidth restored). Lead fix: PlotPrinterTests
+    expected 10 sheets, now 99 (misc32). Wpf (PublishWindow|PlotPrinter|LayoutTabMenu) green, PyStubs 77/77.
+  - misc36 MERGED into int14 (4f8d9de8): the font-measure flakes of F3INT13 came from a UnitTest calling
+    CadRender.Prepare, which set CadTrueTypeFonts.MeasureWidth process-wide; the test moved to the Wpf suite, Core keeps
+    measurements per measure and per CadFonts, races fixed. Review nits applied (fresh-scan compare, MeasureWidth
+    restored in a finally, LongRunning workers, CHANGELOG line). Filtered UnitTest (Text|Dimension|FontWarmUp) 3011/3011.
+  - misc38 MERGED into int14 (50d4c570; GeometryHelper fix3/misc38 9309bed9 fast-forwarded onto GH main, Lib from it):
+    annotative objects at a scale they lack draw their default scale (ANNOALLVISIBLE 1) as AutoCAD 2021; an annotative
+    INSERT at a supported scale now uses that scale's factor. Filtered UnitTest (Annot|Scale|Text) 2551/2551, Wpf
+    (Annot) 123/123. PARKED (review nit, speed): DxfDBObject.AnnotationScales.cs:656 TryInsertFactorAt calls
+    ContextsOfType uncached per annotative INSERT per display build; DxfBlockReference.Shown already caches it.
+  - misc35 MERGED into int14 (c01328cd, tests only): zero-spacing hatches and CIRCLE Ttr/_tan on old-style 2D
+    polylines pinned; review nit: the 90-degree DXF row and spacings within 1e-12 of the offset draw nothing where
+    AutoCAD 2021 fills a DXF hatch solid (deliberate, said in the test, docs and CHANGELOG). Filtered UnitTest
+    (Hatch|Circle|Polyline) 1052/1052.
+  - PARKED (misc35 review, needs both repositories): a pattern line of dash period 0 next to a valid line: AutoCAD
+    draws the valid line, ours draws nothing (DisplayBuilder.cs:4772 returns Empty for the whole hatch; GeometryHelper
+    DxfHatch.Explode.cs:753/834 would draw the zero-period line continuous). Skip that line in ReadPattern and in
+    GetHatchLinesData.
   - PARKED (big2 review): UCSVP and UCSFOLLOW are kept per viewport in the drawing by AutoCAD; ours are app-wide "Not saved".
   - PARKED (big2 review): measure whether AutoCAD 2021's ribbon Dimension Style box asks before discarding overrides.
   - PARKED (misc27 review): TRIM Fence/Crossing over a linear dimension writes nothing; AutoCAD writes `Cannot TRIM this object.`; Quick mode erases vs trims unmeasured.
@@ -492,7 +567,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     may draw the old drawing's handles for one pass after a switch; Grips() sorts the whole selection per pass;
     untiled model label still [-][Model] (AutoCAD [Top]); tile grips plain/cold only; the Viewports DIALOG's Four:
     Right/Left await a look at AutoCAD's own dialog.
-  - U1: View tab Quick Calculator and Navigate buttons still end the running command; MLEADER Esc at the landing
+  - U1: DONE (d32b2eea, 4b544724; pinned by misc34) View tab Quick Calculator and Navigate buttons still end the running command; MLEADER Esc at the landing
     prompt leaves a style-only undo step; transparent STYLE/PTYPE/BASE/MATCHPROP absent in the core.
 - [x] Review 2 of the whole repository (the maintainer, 2026-11-30; V1-V15 all merged by 2026-12-01 04:35, leftovers noted per area above), after the System Variables window and the Text
       Window are merged. The same areas as the first review (R1-R15, see `git show 3e44ef92:PROGRESS.md`), each a
@@ -518,7 +593,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
          "[Model]" and the views move between tiles. Each tile must keep its own view (centre, height, direction) and
          label ([Top]) whichever is active, as AutoCAD. -> verify: a test that switching the active tile N times keeps
          every tile's view unchanged; the label text.
-- [ ] MCP feedback of a user (.reports/opencad2d-mcp-feedback.md, the maintainer 2026-12-01; tested 2.2.0 attached
+- [x] (DONE, audit1 2026-12-05: M1-M5 merged) MCP feedback of a user (.reports/opencad2d-mcp-feedback.md, the maintainer 2026-12-01; tested 2.2.0 attached
       from Antigravity). Checked against main 9c08b864: 1.1, 1.2, 2, 3.1, 3.3, 3.5 and 3.6 are real; 3.2 and 3.7 are
       already done (run_plan fills $id.path inside arrays since 2.2.0: PlanRunner.Fill walks JsonArray), only the tool
       text does not say so; 3.4 is a new feature. Plan, each item a test red first, a review, a full check, a merge:
@@ -595,7 +670,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
            OK, M1 DIMSTYLE Override as AutoCAD's <style overrides>; L2-L4.
         Larger, for later (the maintainer's word): U7 M2 clickable prompt options, M3 toggle menus, M4 status
         buttons; U9 M1 layout tab menu, M3 selection preview; U10 M4 Drafting Settings tabs; U8 M1 General rows.
-- [ ] Review of the user interface against AutoCAD 2021 (the maintainer 2026-11-30), after or beside Review 2: every
+- [x] (DONE, audit1 2026-12-05: U1-U10 reviewed, F1-F8 and the larger items merged) Review of the user interface against AutoCAD 2021 (the maintainer 2026-11-30), after or beside Review 2: every
       control is tried, not only read — each item of the area runs its command from the control (window-free tests
       or an offscreen render where a window is needed; a short look in AutoCAD 2021's GUI where the behaviour is in
       doubt), and checks it does what AutoCAD's does, has the right state (enabled, checked, tooltip, icon), and is
@@ -616,7 +691,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
          layout tabs, paper space and viewports (MSPACE/PSPACE, VPMAX), drag and drop;
       U10 dialogs not reached above (Layer manager, styles managers, Drafting Settings, Options-like windows,
          Find/Replace, Attribute managers, Hatch editor, MTEXT editor), each opened, every control tried.
-- [ ] The next release carries the maximise button fix (3e44ef92) with the new work (the maintainer, 2026-11-30: no
+- [x] (DONE: released in 2.3.0) The next release carries the maximise button fix (3e44ef92) with the new work (the maintainer, 2026-11-30: no
       2.2.1 of its own).
 
 ## Left to the maintainer (checks that need a real desktop or the AutoCAD GUI)

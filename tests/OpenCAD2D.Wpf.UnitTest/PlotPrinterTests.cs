@@ -170,7 +170,10 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Equal("Letter", dialog.Settings.Paper.Name);
 
             dialog.Device = dialog.Devices.Single(d => d.Name == CadPlotSettings.PdfDevice);
-            Assert.Equal(10, dialog.Papers.Count);
+            // The PDF plotter's 99 sheets: OpenCAD2D's ten first, then AutoCAD 2021's other DWG To PDF media.
+            Assert.Equal(CadPaper.Standard.Count, dialog.Papers.Count);
+            Assert.Equal(99, dialog.Papers.Count);
+            Assert.Equal(CadPaper.Standard.Take(10).Select(p => p.Label), dialog.Papers.Take(10).Select(p => p.Label));
             Assert.Equal("ISO A3 (420.00 x 297.00 MM)", dialog.Paper.Label);
         }
 
@@ -183,7 +186,10 @@ namespace OpenCAD2D.Wpf.UnitTest
             dialog.Device = dialog.Devices.Single(d => d.Name == "Broken");
 
             Assert.True(dialog.IsPrinter);
-            Assert.Equal(10, dialog.Papers.Count);
+            // The PDF plotter's 99 sheets: OpenCAD2D's ten first, then AutoCAD 2021's other DWG To PDF media.
+            Assert.Equal(CadPaper.Standard.Count, dialog.Papers.Count);
+            Assert.Equal(99, dialog.Papers.Count);
+            Assert.Equal(CadPaper.Standard.Take(10).Select(p => p.Label), dialog.Papers.Take(10).Select(p => p.Label));
         }
 
         [Fact]

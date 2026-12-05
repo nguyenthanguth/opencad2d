@@ -517,7 +517,10 @@ namespace OpenCAD2D
             {
                 throw new ArgumentException(
                     "The paper is one of "
-                        + string.Join(", ", CadPaper.Standard.Select(p => p.Name))
+                        + string.Join(
+                            ", ",
+                            CadPaper.Standard.Select(p => p.Name).Distinct(StringComparer.OrdinalIgnoreCase)
+                        )
                         + ", or a size in millimetres as 420x297."
                 );
             }
@@ -545,7 +548,10 @@ namespace OpenCAD2D
                 {
                     throw new ArgumentException(
                         "The paper is one of "
-                            + string.Join(", ", CadPaper.Standard.Select(p => p.Name))
+                            + string.Join(
+                                ", ",
+                                CadPaper.Standard.Select(p => p.Name).Distinct(StringComparer.OrdinalIgnoreCase)
+                            )
                             + ", or a size in millimetres as 420x297."
                     );
                 }

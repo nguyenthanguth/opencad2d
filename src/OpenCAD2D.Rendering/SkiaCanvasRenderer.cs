@@ -59,6 +59,17 @@ namespace OpenCAD2D.Wpf
         public bool EveryTextInLetters { get; set; }
 
         /// <summary>
+        /// Gets or sets the pixel height below which text is drawn as the canvas draws small text (a solid bar when
+        /// <see cref="SmallTextAsBars"/> is true, or omitted when false); text at or above this height is drawn in its letters.
+        /// Null, the default, uses the canvas's own threshold (5 pixels for bars, 3 when bars are off); 0 draws every text in
+        /// its letters, as <see cref="EveryTextInLetters"/> true does.
+        /// </summary>
+        public double? SmallTextPixels { get; set; }
+
+        internal double EffectiveSmallTextPixels(double canvasDefault) =>
+            EveryTextInLetters ? 0.0 : (SmallTextPixels ?? canvasDefault);
+
+        /// <summary>
         /// Gets or sets how much wider than their printed width lineweights are drawn while shown, the Adjust Display Scale of
         /// Lineweight Settings: 1 by default, a 0.50 mm line about 2 pixels wide, 4 at 2.
         /// </summary>
@@ -1033,19 +1044,17 @@ namespace OpenCAD2D.Wpf
             ) =>
                 renderer._plot == null
                 && !options.SmallTextAsBars
-                && !options.EveryTextInLetters
                 && item is DisplayText2 text
                 && text.Parts == null
-                && text.Height * zoom < LeastTextPixels;
+                && text.Height * zoom < options.EffectiveSmallTextPixels(LeastTextPixels);
 
             /// <summary>Whether an item is a text of one look the screen draws as a bar, which lies in its box.</summary>
             private static bool IsBar(DisplayItem2 item, double zoom, CanvasOptions options) =>
                 options.SmallTextAsBars
-                && !options.EveryTextInLetters
                 && item is DisplayText2 text
                 && text.Parts == null
                 && !text.IsQuick
-                && text.Height * zoom < BarTextPixels;
+                && text.Height * zoom < options.EffectiveSmallTextPixels(BarTextPixels);
 
             /// <summary>
             /// The box on the canvas, in pixels, that holds every pixel an item drawn highlighted can touch: its box through the
@@ -1362,7 +1371,13 @@ namespace OpenCAD2D.Wpf
         /// asked for whatever the size. A plot draws everything as it is.
         /// </summary>
         private bool IsDot(DisplayItem2 item, CanvasOptions options, double zoom) =>
-            _plot == null && !(options.EveryTextInLetters && item is DisplayText2) && IsTiny(item, zoom);
+            _plot == null
+            && !(
+                item is DisplayText2 text
+                && text.Height * zoom
+                    >= options.EffectiveSmallTextPixels(options.SmallTextAsBars ? BarTextPixels : LeastTextPixels)
+            )
+            && IsTiny(item, zoom);
 
         /// <summary>
         /// Adds the dot of an item <see cref="IsDot"/> says is one: a pixel of its colour at the middle of its box. A wipeout that
@@ -2322,6 +2337,40 @@ namespace OpenCAD2D.Wpf
             double pixels
         )
         {
+            if (stroke.PathEffect == null && m.IsSimilarity && arc.Radius > 0.0)
+            {
+                double cx = m.X(arc.Cx, arc.Cy);
+                double cy = m.Y(arc.Cx, arc.Cy);
+                double r = arc.Radius * m.Scale;
+
+                if (
+                    r > 0.0
+                    && r < 1E6
+                    && Math.Abs(cx) < 1E6
+                    && Math.Abs(cy) < 1E6
+                    && !double.IsNaN(cx)
+                    && !double.IsNaN(cy)
+                    && !double.IsNaN(r)
+                )
+                {
+                    if (arc.IsCircle)
+                    {
+                        canvas.DrawCircle((float)cx, (float)cy, (float)r, stroke);
+                        return;
+                    }
+
+                    double cos = Math.Cos(arc.Start);
+                    double sin = Math.Sin(arc.Start);
+                    double dx0 = m.A * cos + m.C * sin;
+                    double dy0 = m.B * cos + m.D * sin;
+                    float startDeg = (float)(Math.Atan2(dy0, dx0) * (180.0 / Math.PI));
+                    float sweepDeg = (float)((m.Determinant < 0.0 ? -arc.Sweep : arc.Sweep) * (180.0 / Math.PI));
+                    var oval = new SKRect((float)(cx - r), (float)(cy - r), (float)(cx + r), (float)(cy + r));
+                    canvas.DrawArc(oval, startDeg, sweepDeg, false, stroke);
+                    return;
+                }
+            }
+
             double tolerance = pixels / zoom;
             double[] xy = arc.Flatten(tolerance);
             canvas.DrawPath(ChainPath(xy, xy.Length / 2, m, arc.IsCircle), stroke);
@@ -2959,14 +3008,17 @@ namespace OpenCAD2D.Wpf
         )
         {
             double heightPx = text.Height * zoom;
+            double threshold = options.EffectiveSmallTextPixels(
+                options.SmallTextAsBars ? BarTextPixels : LeastTextPixels
+            );
 
-            if (_plot == null && options.SmallTextAsBars && !options.EveryTextInLetters && heightPx < BarTextPixels)
+            if (_plot == null && options.SmallTextAsBars && heightPx < threshold)
             {
                 DrawTextBar(canvas, text, m, zoom, fill, color);
                 return;
             }
 
-            if (_plot == null && !options.EveryTextInLetters && heightPx < LeastTextPixels)
+            if (_plot == null && heightPx < threshold)
             {
                 return;
             }

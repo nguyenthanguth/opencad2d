@@ -95,6 +95,26 @@ namespace OpenCAD2D
         // The words after the size of an image in the list, "Full HD"; null for a sheet in millimetres.
         private readonly string _note;
 
+        // AutoCAD's canonical media name where it differs from the default MM form (inch sheets such as
+        // ARCH_full_bleed_D_(36.00_x_24.00_Inches)); null otherwise.
+        private readonly string _canonicalName;
+
+        /// <summary>A sheet of AutoCAD's DWG To PDF.pc3 with an explicit canonical name.</summary>
+        private CadPaper(
+            string name,
+            double width,
+            double height,
+            double marginLeft,
+            double marginBottom,
+            double marginRight,
+            double marginTop,
+            string canonicalName
+        )
+            : this(name, width, height, marginLeft, marginBottom, marginRight, marginTop)
+        {
+            _canonicalName = canonicalName;
+        }
+
         /// <summary>A size of an image: its sides in pixels, no margins.</summary>
         private CadPaper(int width, int height, string note)
             : this(
@@ -141,19 +161,24 @@ namespace OpenCAD2D
         /// <summary>Gets the margin at the top, in millimetres.</summary>
         public double MarginTop { get; }
 
-        /// <summary>Gets the name as the Paper size list shows it: <c>ISO A3 (420.00 x 297.00 MM)</c>, or for an image <c>1920 x 1080 Pixels (Full HD)</c>.</summary>
+        /// <summary>Gets the name as the Paper size list shows it: <c>ISO A3 (420.00 x 297.00 MM)</c>, <c>ARCH full bleed D (36.00 x 24.00 Inches)</c>, or for an image <c>1920 x 1080 Pixels (Full HD)</c>.</summary>
         public string Label =>
             _custom ? "Custom…"
             : IsPixels ? Name + " (" + _note + ")"
+            : _canonicalName != null ? _canonicalName.Replace('_', ' ')
             : Name + " (" + Mm(Width) + " x " + Mm(Height) + " MM)";
 
         /// <summary>
         /// Gets the name as a DXF keeps it in a layout's group 4, AutoCAD's <c>CanonicalMediaName</c>: the name's spaces as
-        /// underscores, then the size, <c>ISO_A3_(420.00_x_297.00_MM)</c>. An image is named the same way,
-        /// <c>1920_x_1080_Pixels_(1920.00_x_1080.00_MM)</c>, the DXF layer taking a name that ends in a size alone; the layout
-        /// keeps its units as pixels (group 72 = 2), which <see cref="CadPlotSettings.Read"/> reads back as the image's size.
+        /// underscores, then the size, <c>ISO_A3_(420.00_x_297.00_MM)</c> or <c>ARCH_full_bleed_D_(36.00_x_24.00_Inches)</c>.
+        /// An image is named the same way, <c>1920_x_1080_Pixels_(1920.00_x_1080.00_MM)</c>, the DXF layer taking a name that
+        /// ends in a size alone; the layout keeps its units as pixels (group 72 = 2), which <see cref="CadPlotSettings.Read"/>
+        /// reads back as the image's size.
         /// </summary>
-        public string CanonicalName => Name.Replace(' ', '_') + "_(" + Mm(Width) + "_x_" + Mm(Height) + "_MM)";
+        public string CanonicalName => _canonicalName ?? MmCanonicalName;
+
+        /// <summary>Gets the millimetre-suffixed canonical name accepted by <see cref="GeometryHelper.Dxf.DxfPlotSettings.CanonicalMediaName"/>.</summary>
+        internal string MmCanonicalName => Name.Replace(' ', '_') + "_(" + Mm(Width) + "_x_" + Mm(Height) + "_MM)";
 
         /// <summary>
         /// Gets the sizes of an image the raster devices offer, in the order of the list: 1280 by 720 (HD), 1600 by 1200
@@ -223,13 +248,17 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Gets the sheets the built-in PDF plotter offers, in the order of the list: ISO A0 to A4 (1 189 by 841 to 297 by 210)
-        /// and ANSI A to E (279.4 by 215.9 to 1 117.6 by 863.6), each on its side, with margins of 5 all round.
+        /// Gets the sheets the built-in PDF plotter offers, in the order of the list: first OpenCAD2D's original 10 landscape
+        /// sheets — ISO A0 to A4 (1 189 by 841 to 297 by 210) and ANSI A to E (279.4 by 215.9 to 1 117.6 by 863.6) with margins
+        /// of 5 all round — followed by the remaining 89 media of AutoCAD 2021's <c>DWG To PDF.pc3</c> in AutoCAD's order
+        /// (ISO, ARCH and ANSI full bleed with 0 margins; ISO, ARCH and ANSI expand with 5/10/5/10 mm margins; and portrait ISO,
+        /// ARCH and ANSI standard sheets with 5/17/5/17 mm margins).
         /// </summary>
         public static IReadOnlyList<CadPaper> Standard { get; } =
             Array.AsReadOnly(
                 new[]
                 {
+                    // OpenCAD2D's original 10 landscape sheets (margins of 5 all round), kept first and unchanged.
                     Sheet("ISO A0", 1189.0, 841.0),
                     Sheet("ISO A1", 841.0, 594.0),
                     Sheet("ISO A2", 594.0, 420.0),
@@ -240,6 +269,97 @@ namespace OpenCAD2D
                     Sheet("ANSI C", 558.8, 431.8),
                     Sheet("ANSI D", 863.6, 558.8),
                     Sheet("ANSI E", 1117.6, 863.6),
+                    // AutoCAD 2021 DWG To PDF.pc3 media in AutoCAD's order (excluding the 4 landscape ISO A1..A4
+                    // entries whose canonical name and label match entries 1..4 above).
+                    MmSheet("ISO full bleed B5", 250.0, 176.0, 0.0, 0.0),
+                    MmSheet("ISO full bleed B5", 176.0, 250.0, 0.0, 0.0),
+                    MmSheet("ISO full bleed B4", 353.0, 250.0, 0.0, 0.0),
+                    MmSheet("ISO full bleed B4", 250.0, 353.0, 0.0, 0.0),
+                    MmSheet("ISO full bleed B3", 500.0, 353.0, 0.0, 0.0),
+                    MmSheet("ISO full bleed B3", 353.0, 500.0, 0.0, 0.0),
+                    MmSheet("ISO full bleed B2", 707.0, 500.0, 0.0, 0.0),
+                    MmSheet("ISO full bleed B2", 500.0, 707.0, 0.0, 0.0),
+                    MmSheet("ISO full bleed B1", 1000.0, 707.0, 0.0, 0.0),
+                    MmSheet("ISO full bleed B1", 707.0, 1000.0, 0.0, 0.0),
+                    MmSheet("ISO full bleed B0", 1414.0, 1000.0, 0.0, 0.0),
+                    MmSheet("ISO full bleed B0", 1000.0, 1414.0, 0.0, 0.0),
+                    MmSheet("ISO full bleed A5", 210.0, 148.0, 0.0, 0.0),
+                    MmSheet("ISO full bleed A5", 148.0, 210.0, 0.0, 0.0),
+                    MmSheet("ISO full bleed 2A0", 1189.0, 1682.0, 0.0, 0.0),
+                    MmSheet("ISO full bleed 4A0", 1682.0, 2378.0, 0.0, 0.0),
+                    MmSheet("ISO full bleed A4", 297.0, 210.0, 0.0, 0.0),
+                    MmSheet("ISO full bleed A4", 210.0, 297.0, 0.0, 0.0),
+                    MmSheet("ISO full bleed A3", 420.0, 297.0, 0.0, 0.0),
+                    MmSheet("ISO full bleed A3", 297.0, 420.0, 0.0, 0.0),
+                    MmSheet("ISO full bleed A2", 594.0, 420.0, 0.0, 0.0),
+                    MmSheet("ISO full bleed A2", 420.0, 594.0, 0.0, 0.0),
+                    MmSheet("ISO full bleed A1", 841.0, 594.0, 0.0, 0.0),
+                    MmSheet("ISO full bleed A1", 594.0, 841.0, 0.0, 0.0),
+                    MmSheet("ISO full bleed A0", 841.0, 1189.0, 0.0, 0.0),
+                    InchSheet("ARCH full bleed E1", 30.0, 42.0, 0.0, 0.0),
+                    InchSheet("ARCH full bleed E", 36.0, 48.0, 0.0, 0.0),
+                    InchSheet("ARCH full bleed D", 36.0, 24.0, 0.0, 0.0),
+                    InchSheet("ARCH full bleed D", 24.0, 36.0, 0.0, 0.0),
+                    InchSheet("ARCH full bleed C", 24.0, 18.0, 0.0, 0.0),
+                    InchSheet("ARCH full bleed C", 18.0, 24.0, 0.0, 0.0),
+                    InchSheet("ARCH full bleed B", 18.0, 12.0, 0.0, 0.0),
+                    InchSheet("ARCH full bleed B", 12.0, 18.0, 0.0, 0.0),
+                    InchSheet("ARCH full bleed A", 12.0, 9.0, 0.0, 0.0),
+                    InchSheet("ARCH full bleed A", 9.0, 12.0, 0.0, 0.0),
+                    InchSheet("ANSI full bleed F", 28.0, 40.0, 0.0, 0.0),
+                    InchSheet("ANSI full bleed E", 34.0, 44.0, 0.0, 0.0),
+                    InchSheet("ANSI full bleed D", 34.0, 22.0, 0.0, 0.0),
+                    InchSheet("ANSI full bleed D", 22.0, 34.0, 0.0, 0.0),
+                    InchSheet("ANSI full bleed C", 22.0, 17.0, 0.0, 0.0),
+                    InchSheet("ANSI full bleed C", 17.0, 22.0, 0.0, 0.0),
+                    InchSheet("ANSI full bleed B", 17.0, 11.0, 0.0, 0.0),
+                    InchSheet("ANSI full bleed B", 11.0, 17.0, 0.0, 0.0),
+                    InchSheet("ANSI full bleed A", 11.0, 8.5, 0.0, 0.0),
+                    InchSheet("ANSI full bleed A", 8.5, 11.0, 0.0, 0.0),
+                    MmSheet("ISO expand A0", 841.0, 1189.0, 5.0, 10.0),
+                    MmSheet("ISO A0", 841.0, 1189.0, 5.0, 17.0),
+                    MmSheet("ISO expand A1", 841.0, 594.0, 5.0, 10.0),
+                    MmSheet("ISO expand A1", 594.0, 841.0, 5.0, 10.0),
+                    MmSheet("ISO A1", 594.0, 841.0, 5.0, 17.0),
+                    MmSheet("ISO expand A2", 594.0, 420.0, 5.0, 10.0),
+                    MmSheet("ISO expand A2", 420.0, 594.0, 5.0, 10.0),
+                    MmSheet("ISO A2", 420.0, 594.0, 5.0, 17.0),
+                    MmSheet("ISO expand A3", 420.0, 297.0, 5.0, 10.0),
+                    MmSheet("ISO expand A3", 297.0, 420.0, 5.0, 10.0),
+                    MmSheet("ISO A3", 297.0, 420.0, 5.0, 17.0),
+                    MmSheet("ISO expand A4", 297.0, 210.0, 5.0, 10.0),
+                    MmSheet("ISO expand A4", 210.0, 297.0, 5.0, 10.0),
+                    MmSheet("ISO A4", 210.0, 297.0, 5.0, 17.0),
+                    InchSheet("ARCH expand E1", 30.0, 42.0, 5.0, 10.0),
+                    InchSheet("ARCH E1", 30.0, 42.0, 5.0, 17.0),
+                    InchSheet("ARCH expand E", 36.0, 48.0, 5.0, 10.0),
+                    InchSheet("ARCH E", 36.0, 48.0, 5.0, 17.0),
+                    InchSheet("ARCH expand D", 36.0, 24.0, 5.0, 10.0),
+                    InchSheet("ARCH expand D", 24.0, 36.0, 5.0, 10.0),
+                    InchSheet("ARCH D", 36.0, 24.0, 5.0, 17.0),
+                    InchSheet("ARCH D", 24.0, 36.0, 5.0, 17.0),
+                    InchSheet("ARCH expand C", 24.0, 18.0, 5.0, 10.0),
+                    InchSheet("ARCH expand C", 18.0, 24.0, 5.0, 10.0),
+                    InchSheet("ARCH C", 24.0, 18.0, 5.0, 17.0),
+                    InchSheet("ARCH C", 18.0, 24.0, 5.0, 17.0),
+                    InchSheet("ANSI expand E", 34.0, 44.0, 5.0, 10.0),
+                    InchSheet("ANSI E", 34.0, 44.0, 5.0, 17.0),
+                    InchSheet("ANSI expand D", 34.0, 22.0, 5.0, 10.0),
+                    InchSheet("ANSI expand D", 22.0, 34.0, 5.0, 10.0),
+                    InchSheet("ANSI D", 34.0, 22.0, 5.0, 17.0),
+                    InchSheet("ANSI D", 22.0, 34.0, 5.0, 17.0),
+                    InchSheet("ANSI expand C", 22.0, 17.0, 5.0, 10.0),
+                    InchSheet("ANSI expand C", 17.0, 22.0, 5.0, 10.0),
+                    InchSheet("ANSI C", 22.0, 17.0, 5.0, 17.0),
+                    InchSheet("ANSI C", 17.0, 22.0, 5.0, 17.0),
+                    InchSheet("ANSI expand B", 17.0, 11.0, 5.0, 10.0),
+                    InchSheet("ANSI expand B", 11.0, 17.0, 5.0, 10.0),
+                    InchSheet("ANSI B", 17.0, 11.0, 5.0, 17.0),
+                    InchSheet("ANSI B", 11.0, 17.0, 5.0, 17.0),
+                    InchSheet("ANSI expand A", 11.0, 8.5, 5.0, 10.0),
+                    InchSheet("ANSI expand A", 8.5, 11.0, 5.0, 10.0),
+                    InchSheet("ANSI A", 11.0, 8.5, 5.0, 17.0),
+                    InchSheet("ANSI A", 8.5, 11.0, 5.0, 17.0),
                 }
             );
 
@@ -345,18 +465,34 @@ namespace OpenCAD2D
             double top
         )
         {
+            string trimmed = (canonical ?? string.Empty).Trim();
+
             if (!(width > 0.0) || !(height > 0.0))
             {
                 return null;
             }
 
-            string name = canonical ?? string.Empty;
+            string name = trimmed;
             int bracket = name.LastIndexOf("_(", StringComparison.Ordinal);
             name = (bracket > 0 ? name.Substring(0, bracket) : name).Replace('_', ' ').Trim();
 
             try
             {
                 var paper = new CadPaper(name.Length == 0 ? "Custom" : name, width, height, left, bottom, right, top);
+
+                if (trimmed.Length > 0)
+                {
+                    foreach (CadPaper standard in Standard)
+                    {
+                        if (
+                            string.Equals(standard.CanonicalName, trimmed, StringComparison.OrdinalIgnoreCase)
+                            && standard.IsSameAs(paper)
+                        )
+                        {
+                            return standard;
+                        }
+                    }
+                }
 
                 foreach (CadPaper standard in Standard)
                 {
@@ -379,6 +515,32 @@ namespace OpenCAD2D
 
         private static CadPaper Sheet(string name, double width, double height) =>
             new CadPaper(name, width, height, 5.0, 5.0, 5.0, 5.0);
+
+        private static CadPaper MmSheet(
+            string name,
+            double width,
+            double height,
+            double sideMargin,
+            double topBottomMargin
+        ) => new CadPaper(name, width, height, sideMargin, topBottomMargin, sideMargin, topBottomMargin);
+
+        private static CadPaper InchSheet(
+            string name,
+            double widthInches,
+            double heightInches,
+            double sideMargin,
+            double topBottomMargin
+        ) =>
+            new CadPaper(
+                name,
+                widthInches * 25.4,
+                heightInches * 25.4,
+                sideMargin,
+                topBottomMargin,
+                sideMargin,
+                topBottomMargin,
+                name.Replace(' ', '_') + "_(" + Mm(widthInches) + "_x_" + Mm(heightInches) + "_Inches)"
+            );
 
         private static string Mm(double value) => value.ToString("0.00", CultureInfo.InvariantCulture);
 

@@ -77,10 +77,16 @@ namespace OpenCAD2D.UnitTest
             var files = plain.Select(CadTrueTypeFonts.FileOf).ToList();
             var others = families.Select(f => string.Join("|", CadTrueTypeFonts.LocalNamesOf(f))).ToList();
             SortedDictionary<string, string> fresh = CadTrueTypeFonts.Scan();
+            Dictionary<string, string[]> freshOthers = CadTrueTypeFonts.ScanOthers();
 
             Assert.Equal(fresh.Keys, families);
             Assert.Equal(plain.Select(f => fresh[f]), files);
-            Assert.Equal(families.Select(f => string.Join("|", CadTrueTypeFonts.LocalNamesOf(f))), others);
+            Assert.Equal(
+                families.Select(f =>
+                    freshOthers.TryGetValue(f.Trim(), out string[] names) ? string.Join("|", names) : string.Empty
+                ),
+                others
+            );
         }
 
         [Fact]

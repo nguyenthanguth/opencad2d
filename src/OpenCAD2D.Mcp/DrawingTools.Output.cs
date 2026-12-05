@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -21,7 +22,7 @@ namespace OpenCAD2D.Mcp
             "True to replace a file that is there already; a file that is there is refused otherwise.";
 
         private const string TextText =
-            "canvas (the default) draws a text under 5 pixels high as a solid bar, as the app's canvas does on a sheet zoomed out; full draws every text in its letters however small (a note 150 mm high on a sheet 64 m across at 1800 pixels is 4.2 pixels: a bar by default, its letters with full), which is slower for a drawing of very many small texts. Anything else is refused.";
+            "canvas (the default) draws a text under 5 pixels high as a solid bar, as the app's canvas does on a sheet zoomed out; full (or 0) draws every text in its letters however small; a non-negative finite number (such as 2.5) draws text below that many pixels as small text and at or above it in full (a note 150 mm high on a sheet 64 m across at 1800 pixels is 4.2 pixels: a bar at canvas or 5, its letters at 3 or full). Negative, NaN, infinite or other values are refused.";
 
         private const string BackgroundText =
             "white (the default) draws on white with colour 7 black, as on paper; dark draws on the app canvas's own black with colour 7 white, as the canvas shows it, so that colours 2 (yellow) and 9 (light grey) read. Anything else is refused.";
@@ -347,14 +348,14 @@ namespace OpenCAD2D.Mcp
                 double dpi = 0.0,
             [Description(OverwriteText)] bool overwrite = false,
             [Description(BackgroundText)] string background = null,
-            [Description(TextText)] string text = null,
+            [Description(TextText)] JsonElement? text = null,
             [Description(PlotPreviewText)] bool plot_preview = false,
             [Description(PreviewStyleText)] string plot_style = null
         ) => _session.Run("export_svg", true, drawing =>
             {
                 double[] part = Normalised("box", box);
                 RenderOptions.Ground(background);
-                RenderOptions.EveryText(text);
+                string textOption = RenderOptions.TextValue(text);
                 string style = PreviewStyle(drawing, plot_preview, plot_style, background);
 
                 if (width < 0 || height < 0 || dpi < 0.0 || double.IsNaN(dpi))
@@ -372,7 +373,7 @@ namespace OpenCAD2D.Mcp
                     Height = height,
                     Dpi = dpi,
                     Background = background,
-                    Text = text,
+                    Text = textOption,
                     PlotPreview = plot_preview,
                     PlotStyle = style,
                 };

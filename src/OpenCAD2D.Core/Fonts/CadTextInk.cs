@@ -29,6 +29,7 @@ namespace OpenCAD2D
         private readonly CadFontFace _face;
         private readonly bool _bold;
         private readonly bool _italic;
+        private readonly Func<string, bool, bool, string, double> _measure;
         private readonly DxfTrueTypeFont _file;
         private readonly bool _readFailed;
         private readonly Dictionary<int, Letter> _letters = new Dictionary<int, Letter>();
@@ -36,11 +37,12 @@ namespace OpenCAD2D
             new Dictionary<double, Dictionary<int, double[]>>();
         private double _drawFactor = double.NaN;
 
-        private CadTextInk(CadFontFace face, bool bold, bool italic)
+        private CadTextInk(CadFontFace face, bool bold, bool italic, Func<string, bool, bool, string, double> measure)
         {
             _face = face;
             _bold = bold;
             _italic = italic;
+            _measure = face.Shx == null ? measure : null;
             _file = face.Shx == null ? FileOf(CadTrueTypeFonts.PathOf(face.Name, bold, italic), out _readFailed) : null;
         }
 
@@ -65,28 +67,31 @@ namespace OpenCAD2D
         {
             get
             {
-                if (double.IsNaN(_drawFactor))
+                lock (_letters)
                 {
-                    double factor = 1.0;
-                    Func<string, bool, bool, string, double> measure = CadTrueTypeFonts.MeasureWidth;
-                    DxfFont.Glyph h = _file?.GlyphOf('H');
-
-                    if (measure != null && h != null)
+                    if (double.IsNaN(_drawFactor))
                     {
-                        double drawn = measure(_face.Name, _bold, _italic, "H");
-                        factor = drawn > 1E-9 ? h.Advance / _file.Above / drawn : 1.0;
+                        double factor = 1.0;
+                        DxfFont.Glyph h = _file?.GlyphOf('H');
+
+                        if (_measure != null && h != null)
+                        {
+                            double drawn = _measure(_face.Name, _bold, _italic, "H");
+                            factor = drawn > 1E-9 ? h.Advance / _file.Above / drawn : 1.0;
+                        }
+
+                        _drawFactor = factor > 0.5 && factor < 2.0 ? factor : 1.0;
                     }
 
-                    _drawFactor = factor > 0.5 && factor < 2.0 ? factor : 1.0;
+                    return _drawFactor;
                 }
-
-                return _drawFactor;
             }
         }
 
-        /// <summary>The measure of a face in its regular, bold or italic cut, made once for the face.</summary>
+        /// <summary>The measure of a face in its regular, bold or italic cut, made once for the face and current canvas measure.</summary>
         internal static CadTextInk Of(CadFontFace face, bool bold, bool italic)
         {
+            Func<string, bool, bool, string, double> measure = face.Shx != null ? null : CadTrueTypeFonts.MeasureWidth;
             CadTextInk[] cuts = Kept.GetValue(face, f => new CadTextInk[4]);
             int cut = face.Shx != null ? 0 : (bold ? 1 : 0) + (italic ? 2 : 0);
 
@@ -94,9 +99,9 @@ namespace OpenCAD2D
             {
                 CadTextInk ink = cuts[cut];
 
-                if (ink == null)
+                if (ink == null || (face.Shx == null && !Equals(ink._measure, measure)))
                 {
-                    ink = new CadTextInk(face, cut % 2 == 1, cut >= 2);
+                    ink = new CadTextInk(face, cut % 2 == 1, cut >= 2, measure);
 
                     // A file that could not be read for a reason that may pass (it is held open, the disk is slow) is read again by the next
                     // call, not left unread for as long as the face lives.
@@ -308,18 +313,16 @@ namespace OpenCAD2D
 
             if (glyph == null)
             {
-                Func<string, bool, bool, string, double> measure = CadTrueTypeFonts.MeasureWidth;
-
                 // Without a measure from the canvas, a letter the face lacks is as wide and high as the font AutoCAD 2021 draws it
                 // from instead (SimSun for a Han character, the symbol font of Windows for the empty set): U+4E2D of arial.ttf 2.5
                 // high is 2.7095 wide and 3.2821 high, U+2205 2.4454 wide and 2.6927 high.
-                if (measure == null && !blank && Substitute(c, out double wide, out double high))
+                if (_measure == null && !blank && Substitute(c, out double wide, out double high))
                 {
                     return new Letter(wide, 0.0, wide, 0.0, high, true);
                 }
 
                 double advance =
-                    measure != null ? measure(_face.Name, _bold, _italic, text.Substring(from, i - from)) : 0.6;
+                    _measure != null ? _measure(_face.Name, _bold, _italic, text.Substring(from, i - from)) : 0.6;
                 return new Letter(advance, 0.0, blank ? 0.0 : advance, 0.0, blank ? 0.0 : 1.0, !blank);
             }
 

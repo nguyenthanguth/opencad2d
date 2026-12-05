@@ -386,6 +386,19 @@ namespace OpenCAD2D
                 );
             }
 
+            if (
+                options.SmallTextPixels.HasValue
+                && (!(options.SmallTextPixels.Value >= 0.0) || double.IsInfinity(options.SmallTextPixels.Value))
+            )
+            {
+                throw new ArgumentException(
+                    "The small-text threshold must be a non-negative finite number of pixels: "
+                        + options.SmallTextPixels.Value.ToString(CultureInfo.InvariantCulture)
+                        + ".",
+                    nameof(options)
+                );
+            }
+
             CadSpace space = Find(document, options.Layout);
             Prepare(document);
             bool given = !options.Box.IsEmpty;
@@ -396,7 +409,8 @@ namespace OpenCAD2D
             canvas = CanvasOf(
                 document,
                 options.PlotPreview ? 0xFFFFFF : options.Background,
-                options.EveryTextInLetters
+                options.EveryTextInLetters,
+                options.SmallTextPixels
             );
 
             if (options.PlotPreview)
@@ -502,7 +516,12 @@ namespace OpenCAD2D
         private static double Pixels(double length) => Math.Max(1.0, Math.Round(length, MidpointRounding.AwayFromZero));
 
         /// <summary>The options of the canvas of the app's default settings, the drawing's own say on lineweights, and a ground.</summary>
-        private static CanvasOptions CanvasOf(CadDocument document, int background, bool everyTextInLetters)
+        private static CanvasOptions CanvasOf(
+            CadDocument document,
+            int background,
+            bool everyTextInLetters,
+            double? smallTextPixels
+        )
         {
             var settings = new GlobalSettings();
             return new CanvasOptions
@@ -520,6 +539,7 @@ namespace OpenCAD2D
                 VisibleLineColor = settings.VisibleLines,
                 SmallTextAsBars = settings.SmallTextAsBars,
                 EveryTextInLetters = everyTextInLetters,
+                SmallTextPixels = smallTextPixels,
             };
         }
     }

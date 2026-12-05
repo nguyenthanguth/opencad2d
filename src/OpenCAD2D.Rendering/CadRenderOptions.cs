@@ -55,6 +55,14 @@ namespace OpenCAD2D
         public bool EveryTextInLetters { get; set; }
 
         /// <summary>
+        /// Gets or sets the pixel height below which text is drawn as the canvas draws small text (a solid bar of its colour);
+        /// text at or above this height is drawn in its letters. Null, the default, keeps the canvas's threshold (5 pixels); 0
+        /// draws every text in its letters, as <see cref="EveryTextInLetters"/> true does. Negative, NaN or infinite values are
+        /// refused.
+        /// </summary>
+        public double? SmallTextPixels { get; set; }
+
+        /// <summary>
         /// Gets or sets whether the picture shows what a plot draws: the layers whose Plot is off left out (Defpoints, and the
         /// frame of a viewport on one, though the viewport still shows its model space), every colour through the plot style table
         /// (<see cref="PlotStyle"/>), on white paper whatever <see cref="Background"/> is. False, the default, is the canvas's

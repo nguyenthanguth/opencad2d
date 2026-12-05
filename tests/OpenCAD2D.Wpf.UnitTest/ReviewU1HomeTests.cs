@@ -45,7 +45,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         /// <summary>The room, 4 000 by 3 000, fills 90 per cent of a canvas 600 high: 540 / 3 000 pixels to a unit, about (2 000, 1 500).</summary>
-        private static void AssertAtTheExtents(MainViewModel model)
+        internal static void AssertAtTheExtents(MainViewModel model)
         {
             Assert.Equal(0.18, model.View.PixelsPerUnit, 6);
             Assert.Equal(2000.0, model.View.CenterX, 3);

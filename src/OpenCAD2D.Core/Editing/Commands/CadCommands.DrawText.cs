@@ -90,6 +90,79 @@ namespace OpenCAD2D
             return text;
         }
 
+        /// <summary>
+        /// Reads the drawing's <c>TEXTJUSTIFY</c> variable from <c>AcDbVariableDictionary</c> (<c>"."</c> when absent,
+        /// matching AutoCAD 2021); falls back to session memory only when the drawing cannot hold a <c>DICTIONARYVAR</c>.
+        /// </summary>
+        private static string ReadTextJustify(CadCommandSession session)
+        {
+            string stored = session.Document.Database.Variable("TEXTJUSTIFY");
+
+            if (stored != null)
+            {
+                return stored;
+            }
+
+            if (
+                !CanWriteDictionaryVariable(session.Document.Database)
+                && session.Remembered.TryGetValue("text.justify", out double fallback)
+            )
+            {
+                int index = (int)fallback;
+
+                if (index >= 0 && index < DTextJustifications.Length)
+                {
+                    return DTextJustifications[index];
+                }
+            }
+
+            return ".";
+        }
+
+        private static int ReadTextJustifyIndex(CadCommandSession session)
+        {
+            int index = Array.IndexOf(DTextJustifications, ReadTextJustify(session));
+            return index >= 0 ? index : 0;
+        }
+
+        /// <summary>
+        /// Writes <c>TEXTJUSTIFY</c> into the drawing's <c>AcDbVariableDictionary</c> inside the active undo step when its
+        /// value changes, matching AutoCAD 2021 (DBMOD bit 4 and U reverting it), falling back to session memory only when
+        /// the drawing cannot hold a <c>DICTIONARYVAR</c>.
+        /// </summary>
+        private static void WriteTextJustify(CadCommandContext c, string value)
+        {
+            if (CanWriteDictionaryVariable(c.Database))
+            {
+                string previous = c.Database.Variable("TEXTJUSTIFY") ?? ".";
+
+                if (string.Equals(previous, value, StringComparison.Ordinal))
+                {
+                    return;
+                }
+
+                c.Apply(
+                    new[] { new CadEditRecord(CadEditRecordKind.SettingChanged, null, "TEXTJUSTIFY", previous, value) },
+                    s => s.Database.SetVariable("TEXTJUSTIFY", value)
+                );
+                return;
+            }
+
+            int index = Array.IndexOf(DTextJustifications, value);
+            c.Remember("text.justify", index >= 0 ? index : 0);
+        }
+
+        private static bool SetTextJustifyFromLisp(CadCommandContext c, object value)
+        {
+            if (!(value is string text))
+            {
+                return false;
+            }
+
+            WriteTextJustify(c, text);
+            return true;
+        }
+
         private static IEnumerable<CadPrompt> Text(CadCommandContext c) => TextBody(c, false);
 
         /// <summary>
@@ -100,12 +173,7 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> TextBody(CadCommandContext c, bool singleLine)
         {
-            int justify = c.Session.RunsForLisp ? 0 : (int)c.Remembered("text.justify", 0.0);
-
-            if (justify < 0 || justify >= DTextJustifications.Length)
-            {
-                justify = 0;
-            }
+            int justify = c.Session.RunsForLisp ? 0 : ReadTextJustifyIndex(c.Session);
 
             string style;
             DxfTextStyleTableRecord record;
@@ -180,7 +248,7 @@ namespace OpenCAD2D
 
                     if (!c.Session.RunsForLisp)
                     {
-                        c.Remember("text.justify", justify);
+                        WriteTextJustify(c, DTextJustifications[justify]);
                     }
 
                     yield return CadPrompt.ForPoint(
