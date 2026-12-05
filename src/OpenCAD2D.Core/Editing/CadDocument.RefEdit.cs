@@ -1403,7 +1403,7 @@ namespace OpenCAD2D
             }
             else
             {
-                return DiscardXref(database, header);
+                return DiscardRefEdit(database, header);
             }
 
             ErasePassingLayers(database, header);
@@ -1432,10 +1432,6 @@ namespace OpenCAD2D
             database.NamedObjectsDictionary.Remove(RefEditKey);
             return header.External ? new List<string>() : null;
         }
-
-        /// <summary>Discards the edit of an external reference: the copies of its objects erased, the layers made for it with them, the XRECORD out. The file is not read.</summary>
-        private List<string> DiscardXref(DxfDatabase database, RefEditHeader header) =>
-            DiscardRefEdit(database, header);
 
         /// <summary>
         /// The layers an edit with unique names made, <c>$0$WALL</c> and the like, that no object stands on once the copies are

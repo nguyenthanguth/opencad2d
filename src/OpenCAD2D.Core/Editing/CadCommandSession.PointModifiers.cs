@@ -150,6 +150,16 @@ namespace OpenCAD2D
                 return RefuseAs(asked, echo);
             }
 
+            // Inside Window/Crossing/BOX, Enter at FROM's Base point writes "Invalid window specification." and stays at Base point (AutoCAD 2021).
+            if (
+                modifier.Kind == ModifierKind.From
+                && typed == null
+                && (_option == "Window" || _option == "Crossing" || _option == "BOX")
+            )
+            {
+                return Invalid("Invalid window specification.", echo);
+            }
+
             // Text at " and" is refused as the prompt INT was typed at refuses it, and that prompt is asked again; Enter is its answer.
             if (modifier.Kind == ModifierKind.Intersect && typed != null)
             {

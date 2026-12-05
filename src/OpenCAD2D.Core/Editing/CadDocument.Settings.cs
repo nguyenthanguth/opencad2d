@@ -216,6 +216,7 @@ namespace OpenCAD2D
         private void ReplaySettings()
         {
             RestoreRolledBackLayerUsed();
+            SyncLayerFilter();
             int start = SettingsRunStart();
 
             for (int i = start; i < _position; i++)

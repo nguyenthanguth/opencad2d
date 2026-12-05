@@ -87,7 +87,10 @@ namespace OpenCAD2D.UnitTest
             Run(session, "LINE", "0,0", "10,0", Enter);
             Run(session, "ERASE", "W", "FROM", Enter);
             Assert.Contains("Invalid window specification.", session.History);
-            Assert.Equal("Specify first corner:", session.PromptText);
+            Assert.Equal("Base point:", session.PromptText);
+            Run(session, Enter);
+            Assert.Equal("Invalid window specification.", session.History.Last());
+            Assert.Equal("Base point:", session.PromptText);
             Run(session, Esc);
         }
 
@@ -385,6 +388,47 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(7, document.Database.LayerTable["0"].Color.ColorIndex);
         }
 
+        // Row 65 (round 2): LAYERP inside a group whose subsequent edit fails restores the set and does not leak _layerUsed to the next step.
+        [Fact]
+        public void LayerPrevious_InsideFailingGroup_RestoresChangeAndDoesNotLeakToNextStep()
+        {
+            CadDocument document = Blank();
+            Assert.True(
+                CadLayerEditor.SetColor(document, "0", DxfColor.FromColorIndex(DxfColorMethod.ByAci, 1)).Succeeded
+            );
+
+            document.BeginGroup("FAILING");
+            var notes = new List<string>();
+            Assert.True(document.RestorePreviousLayers(notes).Succeeded);
+            Assert.Equal(7, document.Database.LayerTable["0"].Color.ColorIndex);
+
+            CadEditResult failed = document.ApplyEdit(
+                "BOOM",
+                new[] { new CadEditRecord(CadEditRecordKind.Added, null, "Test", null, null) },
+                _ => throw new InvalidOperationException("boom")
+            );
+            Assert.False(failed.Succeeded);
+            document.EndGroup();
+            Assert.Equal(1, document.Database.LayerTable["0"].Color.ColorIndex);
+
+            // An unrelated edit committed next must not steal the rolled-back LayerUsed.
+            CadCommandSession session = Start(document, "LINE", "0,0", "10,0", Enter);
+            Assert.Single(All<DxfLine>(document.ModelSpace));
+
+            // The layer-previous entry from before the failed group must still be available immediately (without undoing LINE).
+            Assert.True(document.RestorePreviousLayers(notes).Succeeded);
+            Assert.Equal(7, document.Database.LayerTable["0"].Color.ColorIndex);
+            Assert.True(document.RestorePreviousLayers(notes).Refused);
+
+            // Undoing LAYERP and the unrelated LINE must leave exactly one layer-previous entry, not a leaked second one.
+            Assert.True(document.Undo());
+            Assert.True(document.Undo());
+            Assert.Equal(1, document.Database.LayerTable["0"].Color.ColorIndex);
+            Assert.True(document.RestorePreviousLayers(notes).Succeeded);
+            Assert.Equal(7, document.Database.LayerTable["0"].Color.ColorIndex);
+            Assert.True(document.RestorePreviousLayers(notes).Refused);
+        }
+
         // Row 66: LayerFilterPath re-reads from Database after Undo replaces the Database via Rebind.
         [Fact]
         public void LayerFilterPath_RefreshesFromDatabase_AfterUndo()
@@ -392,12 +436,48 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = Blank();
             Assert.True(CadLayerFilters.AddProperty(document, null, "Steel", "NAME==\"S*\"").Succeeded);
 
+            int raised = 0;
+            document.LayerFilterChanged += (s, e) => raised++;
+
             document.LayerFilterPath = new[] { "Steel" };
+            Assert.Equal(1, raised);
             Assert.True(document.KeepLayerFilter().Succeeded);
             Assert.Equal(new[] { "Steel" }, document.LayerFilterPath);
 
             Assert.True(document.Undo());
             Assert.Empty(document.LayerFilterPath);
+            Assert.Equal(2, raised);
+
+            Assert.True(document.Redo());
+            Assert.Equal(new[] { "Steel" }, document.LayerFilterPath);
+            Assert.Equal(3, raised);
+        }
+
+        // Row 66 (round 2): Unrelated Undo keeps the user's chosen LayerFilterPath when the drawing's marked filter did not change.
+        [Fact]
+        public void LayerFilterPath_UnrelatedUndo_KeepsChosenFilter_AndClosingWritesIt()
+        {
+            CadDocument document = Blank();
+            Assert.True(CadLayerFilters.AddProperty(document, null, "Steel", "NAME==\"S*\"").Succeeded);
+
+            document.LayerFilterPath = new[] { "Steel" };
+            int raised = 0;
+            document.LayerFilterChanged += (s, e) => raised++;
+
+            CadCommandSession session = Start(document, "LINE", "0,0", "10,0", Enter);
+            Assert.Single(All<DxfLine>(document.ModelSpace));
+
+            Assert.True(document.Undo());
+            Assert.Empty(All<DxfLine>(document.ModelSpace));
+            Assert.Equal(new[] { "Steel" }, document.LayerFilterPath);
+            Assert.Equal(0, raised);
+
+            // Closing the Layer manager writes the kept choice ("Steel") into the drawing.
+            Assert.True(document.KeepLayerFilter().Succeeded);
+            Assert.Equal(
+                new[] { "Steel" },
+                CadLayerFilters.All(CadLayerFilters.Read(document.Database)).Single(f => f.IsCurrent).Path
+            );
         }
 
         // Row 122: Queued GrMove events are skipped when the next grread prompt has ReadsMoves == false.

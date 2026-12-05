@@ -199,7 +199,7 @@ namespace OpenCAD2D
         /// <summary>Returns a layer-previous set taken inside a group that was rolled back by <see cref="CancelGroup"/> or a failure.</summary>
         private void RestoreRolledBackLayerUsed()
         {
-            if (_layerUsed != null && (_groupDepth == 0 || _groupFailed))
+            if (_layerUsed != null)
             {
                 SetKept(_layerUsed, true);
                 _layerUsed = null;

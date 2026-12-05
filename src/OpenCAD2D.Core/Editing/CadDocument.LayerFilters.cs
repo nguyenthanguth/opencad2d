@@ -12,6 +12,7 @@ namespace OpenCAD2D
     public sealed partial class CadDocument
     {
         private IReadOnlyList<string> _layerFilterPath;
+        private IReadOnlyList<string> _layerFilterMarked = Array.Empty<string>();
         private DxfDatabase _layerFilterDatabase;
         private bool _invertLayerFilter;
         private bool _layerFilterOnToolbar;
@@ -28,28 +29,72 @@ namespace OpenCAD2D
         {
             get
             {
-                if (!ReferenceEquals(_layerFilterDatabase, Database))
-                {
-                    _layerFilterDatabase = Database;
-                    CadLayerFilter marked = CadLayerFilters
-                        .All(CadLayerFilters.Read(Database))
-                        .FirstOrDefault(f => f.IsCurrent);
-                    _layerFilterPath = marked?.Path;
-                }
-
+                EnsureLayerFilterInitialized();
                 return _layerFilterPath ?? Array.Empty<string>();
             }
             set
             {
+                EnsureLayerFilterInitialized();
                 IReadOnlyList<string> wanted = value ?? Array.Empty<string>();
 
-                if (ReferenceEquals(_layerFilterDatabase, Database) && SamePath(LayerFilterPath, wanted))
+                if (SamePath(_layerFilterPath ?? Array.Empty<string>(), wanted))
                 {
                     return;
                 }
 
-                _layerFilterDatabase = Database;
                 _layerFilterPath = wanted.Count == 0 ? null : wanted;
+                LayerFilterChanged?.Invoke(this, EventArgs.Empty);
+            }
+        }
+
+        private IReadOnlyList<string> ReadMarkedLayerFilter()
+        {
+            CadLayerFilter marked = CadLayerFilters
+                .All(CadLayerFilters.Read(Database))
+                .FirstOrDefault(f => f.IsCurrent);
+            return marked?.Path ?? Array.Empty<string>();
+        }
+
+        private void EnsureLayerFilterInitialized()
+        {
+            if (_layerFilterDatabase == null)
+            {
+                _layerFilterDatabase = Database;
+                _layerFilterMarked = ReadMarkedLayerFilter();
+                _layerFilterPath = _layerFilterMarked.Count == 0 ? null : _layerFilterMarked;
+            }
+            else if (!ReferenceEquals(_layerFilterDatabase, Database))
+            {
+                SyncLayerFilter();
+            }
+        }
+
+        /// <summary>
+        /// Re-reads the drawing's marked current layer filter when the drawing has been rebound (Undo, Redo, rollback),
+        /// updating <see cref="LayerFilterPath"/> and raising <see cref="LayerFilterChanged"/> only when the drawing's marked
+        /// filter actually changed so an unpersisted user choice survives unrelated undo steps.
+        /// </summary>
+        private void SyncLayerFilter()
+        {
+            if (_layerFilterDatabase == null || ReferenceEquals(_layerFilterDatabase, Database))
+            {
+                return;
+            }
+
+            _layerFilterDatabase = Database;
+            IReadOnlyList<string> marked = ReadMarkedLayerFilter();
+
+            if (SamePath(marked, _layerFilterMarked))
+            {
+                return;
+            }
+
+            _layerFilterMarked = marked;
+            IReadOnlyList<string> previous = _layerFilterPath ?? Array.Empty<string>();
+            _layerFilterPath = marked.Count == 0 ? null : marked;
+
+            if (!SamePath(previous, _layerFilterPath ?? Array.Empty<string>()))
+            {
                 LayerFilterChanged?.Invoke(this, EventArgs.Empty);
             }
         }
@@ -93,7 +138,15 @@ namespace OpenCAD2D
             bool made =
                 path.Count == 1
                 && CadLayerFilters.Dynamic.Any(d => string.Equals(d.Key, path[0], StringComparison.OrdinalIgnoreCase));
-            return CadLayerFilters.SetCurrent(this, made ? Array.Empty<string>() : path);
+            CadEditResult result = CadLayerFilters.SetCurrent(this, made ? Array.Empty<string>() : path);
+
+            if (result.Succeeded)
+            {
+                _layerFilterDatabase = Database;
+                _layerFilterMarked = ReadMarkedLayerFilter();
+            }
+
+            return result;
         }
 
         /// <summary>
