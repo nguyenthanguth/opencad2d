@@ -72,7 +72,12 @@ namespace OpenCAD2D
 
             foreach (DxfViewport viewport in document.EnterableViewports)
             {
-                if (!viewport.On || !Reaches(viewport, cursor, aperture))
+                if (
+                    !viewport.On
+                    || !(viewport.Height > 0.0)
+                    || !(viewport.ViewHeight > 0.0)
+                    || !Reaches(viewport, cursor, aperture)
+                )
                 {
                     continue;
                 }
@@ -151,7 +156,12 @@ namespace OpenCAD2D
 
             foreach (DxfViewport viewport in document.EnterableViewports)
             {
-                if (!viewport.On || !Reaches(viewport, cursor, aperture))
+                if (
+                    !viewport.On
+                    || !(viewport.Height > 0.0)
+                    || !(viewport.ViewHeight > 0.0)
+                    || !Reaches(viewport, cursor, aperture)
+                )
                 {
                     continue;
                 }
@@ -228,7 +238,12 @@ namespace OpenCAD2D
 
             foreach (DxfViewport viewport in document.EnterableViewports)
             {
-                if (!viewport.On || !Reaches(viewport, point, aperture))
+                if (
+                    !viewport.On
+                    || !(viewport.Height > 0.0)
+                    || !(viewport.ViewHeight > 0.0)
+                    || !Reaches(viewport, point, aperture)
+                )
                 {
                     continue;
                 }

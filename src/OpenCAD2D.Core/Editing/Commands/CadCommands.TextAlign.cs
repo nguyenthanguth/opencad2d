@@ -662,7 +662,7 @@ namespace OpenCAD2D
                     Values(moves[h].X, moves[h].Y)
                 ))
                 .ToList();
-            CadEditResult result = c.Apply(planned, s =>
+            c.Apply(planned, s =>
             {
                 foreach (string handle in handles)
                 {
@@ -675,11 +675,6 @@ namespace OpenCAD2D
                     }
                 }
             });
-
-            if (!result.Succeeded)
-            {
-                c.Write(result.Message);
-            }
         }
     }
 }

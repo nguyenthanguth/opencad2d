@@ -105,23 +105,26 @@ namespace OpenCAD2D.SheetSets
                     return null;
                 }
 
+                byte[] bytes;
+
+                using (
+                    var stream = new FileStream(
+                        file,
+                        FileMode.Open,
+                        FileAccess.Read,
+                        FileShare.ReadWrite | FileShare.Delete
+                    )
+                )
+                using (var buffer = new MemoryStream())
+                {
+                    stream.CopyTo(buffer);
+                    bytes = buffer.ToArray();
+                }
+
                 string user = string.Empty;
                 string machine = string.Empty;
-
-                byte[] bytes = File.ReadAllBytes(file);
                 Encoding encoding = LispTextEncoding.Detect(bytes, out int skip);
-
-                string text;
-
-                try
-                {
-                    text = encoding.GetString(bytes, skip, bytes.Length - skip);
-                }
-                catch (DecoderFallbackException)
-                {
-                    // A byte mark with a bad byte after it: the bad byte is replaced, as for a file with no mark.
-                    text = Encoding.UTF8.GetString(bytes, skip, bytes.Length - skip);
-                }
+                string text = encoding.GetString(bytes, skip, bytes.Length - skip);
 
                 foreach (string line in text.Split('\r', '\n'))
                 {
@@ -141,9 +144,14 @@ namespace OpenCAD2D.SheetSets
                     Array.TrueForAll(bytes, x => x < 0x80)
                 );
             }
-            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            catch (Exception e) when (e is FileNotFoundException || e is DirectoryNotFoundException)
             {
                 return null;
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                // A .DBL that exists but is held exclusively (e.g. by AutoCAD) is a lock held by another process, never unlocked.
+                return File.Exists(file) ? new CadSheetSetLock("an unknown user", "an unknown machine", true) : null;
             }
         }
 
@@ -157,6 +165,27 @@ namespace OpenCAD2D.SheetSets
         /// <exception cref="UnauthorizedAccessException">Thrown when the folder may not be written to.</exception>
         public static void Take(string dst) =>
             File.WriteAllBytes(PathOf(dst), Bytes(Environment.UserName, Environment.MachineName));
+
+        /// <summary>Atomically creates the lock file when absent (FileMode.CreateNew); returns false when another process created it first.</summary>
+        internal static bool TryCreate(string dst)
+        {
+            byte[] content = Bytes(Environment.UserName, Environment.MachineName);
+            string file = PathOf(dst);
+
+            try
+            {
+                using (var stream = new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.Read))
+                {
+                    stream.Write(content, 0, content.Length);
+                }
+
+                return true;
+            }
+            catch (IOException) when (File.Exists(file))
+            {
+                return false;
+            }
+        }
 
         /// <summary>Lets go of the lock of a sheet set data file: deletes the lock file where it is this user's on this machine.</summary>
         /// <param name="dst">The path of the .dst.</param>

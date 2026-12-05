@@ -503,6 +503,7 @@ namespace OpenCAD2D.UnitTest
                     "USERR5",
                     "USRTIMER",
                     "VIEWCTR",
+                    "VIEWSIZE",
                     "WIPEOUTFRAME",
                     "WMFBKGND",
                     "WMFFOREGND",
@@ -521,6 +522,10 @@ namespace OpenCAD2D.UnitTest
             Assert.NotNull(registry.Find("SETVAR"));
             Assert.Null(registry.Find("PDMODE"));
             Assert.True(registry.FindVariable("PDMODE").IsInDrawing);
+            Assert.True(registry.FindVariable("UCSVP").IsInDrawing);
+            Assert.True(registry.FindVariable("UCSFOLLOW").IsInDrawing);
+            Assert.Equal(CadVariableStorage.Drawing, registry.FindVariable("UCSVP").Storage);
+            Assert.Equal(CadVariableStorage.Drawing, registry.FindVariable("UCSFOLLOW").Storage);
             Assert.False(registry.FindVariable("PICKSTYLE").IsInDrawing);
             Assert.True(registry.FindVariable("EXTMIN").IsReadOnly);
         }

@@ -159,7 +159,7 @@ namespace OpenCAD2D
         /// </summary>
         internal static string MatchScaleName(DxfDatabase database, double customScale)
         {
-            if (database == null || !(customScale > 0.0))
+            if (database == null || !(customScale > 0.0) || double.IsInfinity(customScale))
             {
                 return null;
             }

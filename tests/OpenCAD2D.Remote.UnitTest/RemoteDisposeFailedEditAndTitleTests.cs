@@ -14,6 +14,18 @@ namespace OpenCAD2D.Remote.UnitTest
         private static DxfLine Line(double x1, double y1, double x2, double y2) =>
             new DxfLine(new GeoPoint3(x1, y1, 0), new GeoPoint3(x2, y2, 0));
 
+        private sealed class FailingOwner : ICadEntityOwner
+        {
+            public string Name => "Test.FailingOwner";
+
+            public CadEditRule GetEditRule(DxfEntity entity) => CadEditRule.Edit;
+
+            public bool TryApply(CadDocument document, CadEdit edit) =>
+                document
+                    .ApplyEdit("OWNER", null, _ => throw new InvalidOperationException("The owner edit failed."))
+                    .Succeeded;
+        }
+
         [Fact]
         public void AFailedCommitInARun_SaysSoOnTheCommandLine_WhenTheToolCatchesTheError()
         {
@@ -21,8 +33,11 @@ namespace OpenCAD2D.Remote.UnitTest
             {
                 var host = new TestHost();
                 var db = new DxfDatabase("AC1027");
-                db.ModelSpace.AppendEntity(Line(0, 0, 100, 0));
+                DxfLine owned = Line(0, 0, 100, 0);
+                db.ModelSpace.AppendEntity(owned);
+                new CadOwnerTag("Test.FailingOwner", "ITEM-1").WriteTo(owned);
                 CadDocument document = host.Add(CadDocument.From(db, "A-101.dxf"));
+                document.Owners.Register(new FailingOwner());
                 CadCommandSession session = host.SessionOf(document);
                 CadRemoteServer tools = harness.ServeTools(host);
                 string token = tools.IssueToken();
@@ -37,8 +52,7 @@ namespace OpenCAD2D.Remote.UnitTest
                 drawing.CommitChanges();
                 Assert.Equal(2, host.OnAppThread(() => document.Database.ModelSpace.Count(e => !e.IsErased)));
 
-                string handle = db.ModelSpace.First().Handle;
-                drawing.Delete(handle);
+                string handle = owned.Handle;
                 drawing.Delete(handle);
                 CadRemoteException failed = Assert.Throws<CadRemoteException>(() => drawing.CommitChanges());
 

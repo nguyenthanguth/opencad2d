@@ -16,15 +16,20 @@ namespace OpenCAD2D
     /// </summary>
     internal sealed class CadTableFormula
     {
-        private static readonly Regex Reference = new Regex(@"^(\$?)([A-Za-z]{1,3})(\$?)(\d{1,6})$");
+        private static readonly Regex Reference = new Regex(
+            @"^(\$?)([A-Za-z]{1,3})(\$?)(\d{1,6})$",
+            RegexOptions.ECMAScript
+        );
 
         private static readonly Regex Anywhere = new Regex(
-            @"(?<![A-Za-z0-9_$])(\$?)([A-Za-z]{1,3})(\$?)(\d{1,6})(?![A-Za-z0-9_(])"
+            @"(?<![A-Za-z0-9_$])(\$?)([A-Za-z]{1,3})(\$?)(\d{1,6})(?![A-Za-z0-9_(])",
+            RegexOptions.ECMAScript
         );
 
         // A reference, or a range of two, as Anywhere finds one: groups 1 to 4 are the first cell's $, letters, $ and number, 5 to 8 the second's.
         private static readonly Regex Span = new Regex(
-            @"(?<![A-Za-z0-9_$])(\$?)([A-Za-z]{1,3})(\$?)(\d{1,6})(?![A-Za-z0-9_(])(?:\s*:\s*(\$?)([A-Za-z]{1,3})(\$?)(\d{1,6})(?![A-Za-z0-9_(]))?"
+            @"(?<![A-Za-z0-9_$])(\$?)([A-Za-z]{1,3})(\$?)(\d{1,6})(?![A-Za-z0-9_(])(?:\s*:\s*(\$?)([A-Za-z]{1,3})(\$?)(\d{1,6})(?![A-Za-z0-9_(]))?",
+            RegexOptions.ECMAScript
         );
 
         private readonly string _text;
@@ -121,6 +126,12 @@ namespace OpenCAD2D
             {
                 int column = ColumnOf(m.Groups[2].Value);
                 int row = int.Parse(m.Groups[4].Value, CultureInfo.InvariantCulture) - 1;
+
+                if (row < 0)
+                {
+                    return m.Value;
+                }
+
                 int newColumn = m.Groups[1].Length > 0 ? column : column + columns;
                 int newRow = m.Groups[3].Length > 0 ? row : row + rows;
 
@@ -145,6 +156,12 @@ namespace OpenCAD2D
             foreach (Match m in Span.Matches(formula ?? string.Empty))
             {
                 int row = int.Parse(m.Groups[4].Value, CultureInfo.InvariantCulture) - 1;
+
+                if (row < 0)
+                {
+                    continue;
+                }
+
                 int column = ColumnOf(m.Groups[2].Value);
                 int lastRow = row;
                 int lastColumn = column;
@@ -152,6 +169,12 @@ namespace OpenCAD2D
                 if (m.Groups[8].Success)
                 {
                     lastRow = int.Parse(m.Groups[8].Value, CultureInfo.InvariantCulture) - 1;
+
+                    if (lastRow < 0)
+                    {
+                        continue;
+                    }
+
                     lastColumn = ColumnOf(m.Groups[6].Value);
                 }
 
@@ -183,6 +206,12 @@ namespace OpenCAD2D
         internal static string Move(string formula, bool rows, int at, int count) => Span.Replace(formula, m =>
             {
                 int row = int.Parse(m.Groups[4].Value, CultureInfo.InvariantCulture) - 1;
+
+                if (row < 0)
+                {
+                    return m.Value;
+                }
+
                 int column = ColumnOf(m.Groups[2].Value);
                 int first = rows ? row : column;
                 int second = first;
@@ -192,6 +221,12 @@ namespace OpenCAD2D
                 if (m.Groups[8].Success)
                 {
                     secondRow = int.Parse(m.Groups[8].Value, CultureInfo.InvariantCulture) - 1;
+
+                    if (secondRow < 0)
+                    {
+                        return m.Value;
+                    }
+
                     secondColumn = ColumnOf(m.Groups[6].Value);
                     second = rows ? secondRow : secondColumn;
                 }
@@ -558,6 +593,11 @@ namespace OpenCAD2D
 
                         if (number.HasValue)
                         {
+                            if (Math.Abs(number.Value - Math.Round(number.Value)) >= 1E-9)
+                            {
+                                _real = true;
+                            }
+
                             sum += number.Value;
                             count++;
                             any = true;

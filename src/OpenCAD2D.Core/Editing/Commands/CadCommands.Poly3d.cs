@@ -22,15 +22,15 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            var points = new List<GeoPoint2> { c.Input.Point };
+            var points = new List<GeoPoint3> { InputPoint3(c) };
             string handle = null;
 
             while (true)
             {
-                GeoPoint2 last = points[points.Count - 1];
+                GeoPoint3 last = points[points.Count - 1];
                 yield return CadPrompt.ForPoint(
                     "Specify endpoint of line",
-                    last,
+                    P2(last),
                     points.Count >= 3 ? new[] { "Close", "Undo" } : new[] { "Undo" }
                 );
 
@@ -56,7 +56,7 @@ namespace OpenCAD2D
                     }
 
                     points.RemoveAt(points.Count - 1);
-                    c.Session.LastPoint = points[points.Count - 1];
+                    c.Session.LastPoint = P2(points[points.Count - 1]);
                 }
                 else if (c.Input.Is("Close"))
                 {
@@ -68,22 +68,18 @@ namespace OpenCAD2D
                 }
                 else if (c.Input.IsPoint)
                 {
-                    GeoPoint2 next = c.Input.Point;
+                    GeoPoint3 next = InputPoint3(c);
 
                     if (handle == null)
                     {
-                        GeoPoint2 first = last;
+                        GeoPoint3 first = last;
                         handle = AddedHandle(
                             c.Apply(null, s =>
                                 s.Append(
                                     c.Space,
                                     Current(
                                         c,
-                                        new DxfPolyline3d(
-                                            DxfPoly3dType.SimplePoly,
-                                            new[] { P3(first), P3(next) },
-                                            false
-                                        )
+                                        new DxfPolyline3d(DxfPoly3dType.SimplePoly, new[] { first, next }, false)
                                     )
                                 )
                             )
@@ -98,9 +94,7 @@ namespace OpenCAD2D
                     {
                         string growing = handle;
                         c.Apply(new[] { new CadEditRecord(CadEditRecordKind.Reshaped, growing) }, s =>
-                            ((DxfPolyline3d)s.Document.FindEntity(growing)).AppendVertex(
-                                new DxfPolylineVertex3d(P3(next))
-                            )
+                            ((DxfPolyline3d)s.Document.FindEntity(growing)).AppendVertex(new DxfPolylineVertex3d(next))
                         );
                     }
 

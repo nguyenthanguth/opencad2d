@@ -13,6 +13,7 @@ namespace OpenCAD2D.UnitTest
     /// Suite, then S::STARTUP; and the Startup Suite in the settings file. The files write a mark each, so that the order
     /// shows in the history.
     /// </summary>
+    [Collection("LispSerial")]
     public sealed class LispStartupTests : IDisposable
     {
         private readonly string _folder = Path.Combine(

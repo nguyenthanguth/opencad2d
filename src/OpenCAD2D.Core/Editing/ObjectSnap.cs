@@ -563,19 +563,21 @@ namespace OpenCAD2D
                 {
                     double length = Math.Sqrt(dx * dx + dy * dy);
                     double angle = Math.Atan2(dy, dx);
-                    double held = Math.Round(angle / PolarAngle, MidpointRounding.AwayFromZero) * PolarAngle;
-                    double along = length * Math.Cos(angle - held);
-                    double off = Math.Abs(length * Math.Sin(angle - held));
+                    double turn = RelativeTurn() ?? (turned ? SnapAngle : 0.0);
 
-                    // POLARMODE 1 and 4: the angles counted from the last segment, and the additional angles, the nearest
-                    // kept; SNAPANG: the angles counted from the snap's.
-                    if (turned || RelativeTurn().HasValue || AdditionalPolarAngles.Count > 0)
-                    {
-                        NearestPolar(angle, length, ref held, ref along, ref off);
-                    }
-
-                    // The cursor is held on the polar ray only when it comes within the aperture of it, as AutoCAD tracks it.
-                    if (length > 0.0 && off <= aperture)
+                    if (
+                        length > 0.0
+                        && BestPolarRay(
+                            angle,
+                            length,
+                            turn,
+                            turned || RelativeTurn().HasValue || AdditionalPolarAngles.Count > 0,
+                            out double held,
+                            out double along,
+                            out double off
+                        )
+                        && off <= aperture
+                    )
                     {
                         // PolarSnap: the distance along the ray taken to a whole number of steps, as AutoCAD's SNAPTYPE 1.
                         double step = PolarDistance > 0.0 ? PolarDistance : GridX;
@@ -719,31 +721,79 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// The polar ray nearest the cursor's angle from the base point, among the multiples of the increment counted from the
-        /// last segment (<see cref="RelativeTurn"/>) and the additional angles (<see cref="AdditionalPolarAngles"/>): the angle
-        /// held, how far along it the cursor lies and how far off it. An additional angle is taken only where the cursor lies
-        /// ahead along it and nearer it than to any multiple; the first in the list where two lie as near.
+        /// The polar ray nearest the cursor's angle from the base point, among the multiples of the increment in [0, 2*pi)
+        /// counted from <paramref name="turn"/> and the additional angles (<see cref="AdditionalPolarAngles"/>): only rays
+        /// ahead of the base point are considered, so non-divisors of 360 degrees never lock to negative multiples.
         /// </summary>
-        private void NearestPolar(double angle, double length, ref double held, ref double along, ref double off)
+        private bool BestPolarRay(
+            double angle,
+            double length,
+            double turn,
+            bool includeAdded,
+            out double held,
+            out double along,
+            out double off
+        )
         {
-            double turn = RelativeTurn() ?? (IsTurned() ? SnapAngle : 0.0);
-            held = turn + Math.Round((angle - turn) / PolarAngle, MidpointRounding.AwayFromZero) * PolarAngle;
-            along = length * Math.Cos(angle - held);
-            off = Math.Abs(length * Math.Sin(angle - held));
+            const double Whole = 2.0 * Math.PI;
+            double bestHeld = 0.0;
+            double bestAlong = 0.0;
+            double bestOff = double.PositiveInfinity;
+            bool found = false;
 
-            foreach (double added in _additionalPolarAngles)
+            void Consider(double ray)
             {
-                double ray = turn + added;
                 double ahead = length * Math.Cos(angle - ray);
                 double aside = Math.Abs(length * Math.Sin(angle - ray));
 
-                if (ahead > 0.0 && aside < off)
+                if (ahead > 0.0 && aside < bestOff)
                 {
-                    held = ray;
-                    along = ahead;
-                    off = aside;
+                    bestHeld = ray;
+                    bestAlong = ahead;
+                    bestOff = aside;
+                    found = true;
                 }
             }
+
+            double offset = (angle - turn) % Whole;
+
+            if (offset < 0.0)
+            {
+                offset += Whole;
+            }
+
+            int count = Math.Max(1, (int)Math.Ceiling((Whole - 1E-12) / PolarAngle));
+            int k0 = (int)Math.Floor(offset / PolarAngle);
+
+            if (k0 >= 0 && k0 < count)
+            {
+                Consider(turn + k0 * PolarAngle);
+            }
+
+            if (k0 + 1 < count)
+            {
+                Consider(turn + (k0 + 1) * PolarAngle);
+            }
+
+            Consider(turn);
+
+            if (count > 1)
+            {
+                Consider(turn + (count - 1) * PolarAngle);
+            }
+
+            if (includeAdded)
+            {
+                foreach (double added in _additionalPolarAngles)
+                {
+                    Consider(turn + added);
+                }
+            }
+
+            held = bestHeld;
+            along = bestAlong;
+            off = bestOff;
+            return found;
         }
 
         /// <summary>
@@ -981,7 +1031,7 @@ namespace OpenCAD2D
             }
 
             handles.Sort(StringComparer.Ordinal);
-            List<SnapOffer> offers = OffersFor(Document.Database, EntityOf, handles, cursor, aperture, snaps);
+            List<SnapOffer> offers = OffersFor(Document?.Database, EntityOf, handles, cursor, aperture, snaps);
             int rank = 0;
 
             foreach (CadCustomSnap snap in snaps)
@@ -1137,7 +1187,7 @@ namespace OpenCAD2D
                     inside.IsErased
                     || inside.Handle == null
                     || inside is DxfAttributeDefinition
-                    || !CadDocument.IsDrawn(database, inside, carrier)
+                    || (database != null ? !CadDocument.IsDrawn(database, inside, carrier) : !inside.Visible)
                 )
                 {
                     continue;
@@ -1832,9 +1882,11 @@ namespace OpenCAD2D
 
             if (Has(CadSnapModes.Quadrant))
             {
+                double ucsTurn = _ucs != null ? _ucs.Angle : 0.0;
+
                 for (int q = 0; q < 4; q++)
                 {
-                    double angle = q * Math.PI / 2.0;
+                    double angle = ucsTurn + q * Math.PI / 2.0;
                     arc.PointAt(angle, out double qx, out double qy);
 
                     if (Covers(arc, angle))
@@ -3317,11 +3369,33 @@ namespace OpenCAD2D
         /// </summary>
         private Candidate Best(List<Candidate> list)
         {
+            if (list.Count == 0)
+            {
+                return null;
+            }
+
+            bool anyCustom = false;
+            double minReach = double.PositiveInfinity;
+
+            foreach (Candidate candidate in list)
+            {
+                if (candidate.Kind == CadSnapKind.Custom)
+                {
+                    anyCustom = true;
+                }
+
+                if (candidate.Reach < minReach)
+                {
+                    minReach = candidate.Reach;
+                }
+            }
+
+            double band = anyCustom ? minReach + Tolerance.EqualPoint : minReach;
             Candidate best = null;
 
             foreach (Candidate candidate in list)
             {
-                if (best == null || Compare(candidate, best) < 0)
+                if (best == null || Compare(candidate, best, anyCustom, band) < 0)
                 {
                     best = candidate;
                 }
@@ -3330,12 +3404,27 @@ namespace OpenCAD2D
             return best;
         }
 
-        private int Compare(Candidate a, Candidate b)
+        private int Compare(Candidate a, Candidate b) => Compare(a, b, false, 0.0);
+
+        private int Compare(Candidate a, Candidate b, bool anyCustom, double band)
         {
-            // Where a plugin's point meets another, the distances are compared within the point tolerance, so that a built-in point
-            // (the quadrant, from cos(pi/2)) a rounding error off the custom one wins on both sides of it; built-in ones as ever.
-            bool custom = a.Kind == CadSnapKind.Custom || b.Kind == CadSnapKind.Custom;
-            int c = custom && Math.Abs(a.Reach - b.Reach) <= Tolerance.EqualPoint ? 0 : a.Reach.CompareTo(b.Reach);
+            // Where a plugin's point participates, every candidate within EqualPoint of the nearest reach ties on distance
+            // (so a built-in point a rounding error off a custom one wins) while preserving a strict total order.
+            int c;
+
+            if (anyCustom)
+            {
+                bool aIn = a.Reach <= band;
+                bool bIn = b.Reach <= band;
+                c =
+                    aIn != bIn ? (aIn ? -1 : 1)
+                    : aIn ? 0
+                    : a.Reach.CompareTo(b.Reach);
+            }
+            else
+            {
+                c = a.Reach.CompareTo(b.Reach);
+            }
 
             if (c == 0)
             {

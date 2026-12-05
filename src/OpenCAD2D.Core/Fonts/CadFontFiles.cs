@@ -79,11 +79,7 @@ namespace OpenCAD2D
             {
                 return new DirectoryInfo(folder)
                     .GetFiles()
-                    .Where(f =>
-                    {
-                        string extension = f.Extension.ToLowerInvariant();
-                        return extension == ".ttf" || extension == ".ttc" || extension == ".otf";
-                    })
+                    .Where(f => CadFonts.IsTrueTypeFile(f.Extension.ToLowerInvariant()))
                     .OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase)
                     .ThenBy(f => f.Name, StringComparer.Ordinal)
                     .ToList();
@@ -108,8 +104,17 @@ namespace OpenCAD2D
             {
                 if (!Read.TryGetValue(key, out FaceNames[] faces))
                 {
-                    faces = ReadNames(file);
-                    Read[key] = faces;
+                    faces = ReadNames(file, out bool readFailed);
+
+                    if (!readFailed)
+                    {
+                        if (Read.Count >= 4096)
+                        {
+                            Read.Clear();
+                        }
+
+                        Read[key] = faces;
+                    }
                 }
 
                 return faces;
@@ -117,8 +122,10 @@ namespace OpenCAD2D
         }
 
         /// <summary>The names of each face of a file; none where it is no font or cannot be read.</summary>
-        private static FaceNames[] ReadNames(FileInfo file)
+        private static FaceNames[] ReadNames(FileInfo file, out bool readFailed)
         {
+            readFailed = false;
+
             try
             {
                 using (FileStream stream = file.OpenRead())
@@ -160,6 +167,7 @@ namespace OpenCAD2D
                 when (e is IOException || e is UnauthorizedAccessException || e is System.Security.SecurityException)
             {
                 GeometryHelperLog.Debug("CadFontFiles: " + file.FullName + " was not read (" + e.Message + ").");
+                readFailed = true;
                 return new FaceNames[0];
             }
         }
@@ -231,13 +239,16 @@ namespace OpenCAD2D
             int count = U16(table, 2);
             int strings = U16(table, 4);
             var families = new List<string>();
-            bool regular = true;
+            bool anyEnglishStyle = false;
+            bool englishRegular = true;
+            bool fallbackRegular = true;
             bool bold = false;
             bool italic = false;
 
             for (int i = 0; i < count && 6 + 12 * (i + 1) <= table.Length; i++)
             {
                 int record = 6 + 12 * i;
+                int language = U16(table, record + 4);
                 int id = U16(table, record + 6);
                 int size = U16(table, record + 8);
                 int at = strings + U16(table, record + 10);
@@ -271,9 +282,18 @@ namespace OpenCAD2D
                         || string.Equals(text, "Bold Italic", StringComparison.OrdinalIgnoreCase)
                         || string.Equals(text, "Bold Oblique", StringComparison.OrdinalIgnoreCase);
 
-                    if (!isRegular)
+                    if (language == 0x0409)
                     {
-                        regular = false;
+                        anyEnglishStyle = true;
+
+                        if (!isRegular)
+                        {
+                            englishRegular = false;
+                        }
+                    }
+                    else if (!isRegular)
+                    {
+                        fallbackRegular = false;
                     }
 
                     if (isBold)
@@ -288,6 +308,7 @@ namespace OpenCAD2D
                 }
             }
 
+            bool regular = anyEnglishStyle ? englishRegular : fallbackRegular;
             return families.Count == 0 ? null : new FaceNames(families.ToArray(), regular, bold, italic);
         }
 

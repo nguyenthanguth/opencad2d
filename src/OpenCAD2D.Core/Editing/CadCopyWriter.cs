@@ -19,7 +19,7 @@ namespace OpenCAD2D
         /// <returns>What the file could not hold, a sentence each.</returns>
         public static IReadOnlyList<string> Write(CadDocument document, string full, string kind, string code)
         {
-            if (kind == "dxf")
+            if (string.Equals(kind, "dxf", StringComparison.OrdinalIgnoreCase))
             {
                 return document.SaveCopy(full, code);
             }
@@ -42,10 +42,15 @@ namespace OpenCAD2D
             }
             finally
             {
-                if (File.Exists(temporary))
+                try
                 {
-                    File.Delete(temporary);
+                    if (File.Exists(temporary))
+                    {
+                        File.Delete(temporary);
+                    }
                 }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
             }
         }
     }

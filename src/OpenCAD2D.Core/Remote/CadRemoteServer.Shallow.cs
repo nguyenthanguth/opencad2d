@@ -250,10 +250,12 @@ namespace OpenCAD2D
             return names;
         }
 
-        /// <summary>Refuses an answer whose fragment is past 64 MiB of text, before the message is built and the pipe turns it away.</summary>
+        /// <summary>Refuses an answer whose fragment is past 64 MiB of UTF-8 text, before the message is built and the pipe turns it away.</summary>
         private static JsonObject Bounded(JsonObject answer)
         {
-            if (answer.GetString("fragment")?.Length > MostFragment)
+            string fragment = answer.GetString("fragment");
+
+            if (fragment != null && Utf8Length(fragment, MostFragment) > MostFragment)
             {
                 throw new Refusal(
                     "The answer is too large to send in one message: ask for fewer objects, or a smaller page."

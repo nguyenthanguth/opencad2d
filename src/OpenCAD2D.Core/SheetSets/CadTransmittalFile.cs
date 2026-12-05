@@ -72,7 +72,27 @@ namespace OpenCAD2D.SheetSets
         public bool IsFound => Source != null;
 
         /// <summary>Gets the name of the file, with its extension.</summary>
-        public string Name => IoPath.GetFileName(Source ?? Reference);
+        public string Name
+        {
+            get
+            {
+                string raw = Source ?? Reference;
+                if (string.IsNullOrEmpty(raw))
+                {
+                    return string.Empty;
+                }
+
+                try
+                {
+                    return IoPath.GetFileName(raw);
+                }
+                catch (ArgumentException)
+                {
+                    int slash = raw.LastIndexOfAny(new[] { '\\', '/' });
+                    return slash >= 0 ? raw.Substring(slash + 1) : raw;
+                }
+            }
+        }
 
         /// <summary>Gets the size of the file in bytes; 0 where it was not found.</summary>
         public long Size { get; }

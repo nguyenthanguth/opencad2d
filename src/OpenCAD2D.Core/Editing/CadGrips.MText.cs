@@ -347,7 +347,7 @@ namespace OpenCAD2D
 
             double width = right - left;
 
-            if (width <= Tolerance.Default.EqualPoint)
+            if (!(width > Tolerance.Default.EqualPoint))
             {
                 return CadEditResult.Refuse("An MTEXT needs a box of some width.");
             }

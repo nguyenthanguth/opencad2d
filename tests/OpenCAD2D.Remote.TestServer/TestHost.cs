@@ -125,21 +125,7 @@ namespace OpenCAD2D.Remote.TestServer
             }
         }
 
-        public void Type(CadDocument document, string line)
-        {
-            CadCommandSession session = _sessions[document];
-
-            if (line.Trim().Length == 0)
-            {
-                session.Enter();
-                return;
-            }
-
-            foreach (string word in line.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries))
-            {
-                session.Feed(word);
-            }
-        }
+        public void Type(CadDocument document, string line) => _sessions[document].FeedLine(line);
 
         public void Save(CadDocument document) => document.Save();
 

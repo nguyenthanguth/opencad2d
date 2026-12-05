@@ -134,8 +134,8 @@ namespace OpenCAD2D
                     {
                         double from = lefts[k] - markShift;
                         double to = lefts[k] + (placed[k].Key.Advance * placed[k].Value * widthFactor) - markShift;
-                        boxLeft = inked || anyLined ? Math.Min(boxLeft, from) : from;
-                        boxRight = inked || anyLined ? Math.Max(boxRight, to) : to;
+                        boxLeft = inked || spaced || anyLined ? Math.Min(boxLeft, from) : from;
+                        boxRight = inked || spaced || anyLined ? Math.Max(boxRight, to) : to;
                         anyLined = true;
                     }
                 }

@@ -752,5 +752,397 @@ namespace OpenCAD2D.UnitTest
             CadDocument fromDwg = CadDocument.Open(savedDwg);
             Assert.Equal(2, fromDwg.Xrefs.GetReferences().Count(r => r.IsPdf));
         }
+
+        [Fact]
+        public void PdfUnderlayClippedByPdfClipOrPageClip_InsideAnXClippedBlock_KeepsTheOuterBlockClip()
+        {
+            // MediaBox [0 0 288 288] at scale 72 => 1 PDF pt = 1 drawing unit.
+            // Red stroke: unclipped in PDF, x = 10..250 at y = 50.
+            // Blue stroke: clipped by an internal PDF W clip [0..220], x = 10..250 at y = 120.
+            string content = string.Join(
+                "\n",
+                "1 0 0 RG 1 w 10 50 m 250 50 l S",
+                "q 0 0 220 288 re W n 0 0 1 RG 1 w 10 120 m 250 120 l S Q"
+            );
+            string pdf = Path.Combine(_folder, "xclip_pdf.pdf");
+            File.WriteAllBytes(pdf, PdfTestFile.OnePage(content, box: "[0 0 288 288]"));
+
+            // Case A: PDFCLIP [0..200] inside a block whose INSERT has a tighter XCLIP [0..100].
+            {
+                DxfDatabase db = CadTemplate.CreateMetric();
+                DxfDBDictionary dict = DxfPdfDefinition.CreatePdfDictionary(db);
+                var def = new DxfPdfDefinition(pdf, "1");
+                dict.SetAt("xclip_pdf - Page_1", def);
+
+                var block = new DxfBlockTableRecord { Name = "B_PDFCLIP" };
+                db.BlockTable.Add(block);
+                var underlay = new DxfPdfUnderlay(def)
+                {
+                    Position = new GeoPoint3(0, 0, 0),
+                    ScaleFactors = new GeoVector3(72, 72, 72),
+                    IsOn = true,
+                    IsClipped = true,
+                };
+                underlay.SetClipBoundary(new[] { new GeoPoint2(0, 0), new GeoPoint2(200.0 / 72.0, 288.0 / 72.0) });
+                block.AppendEntity(underlay);
+
+                var insert = new DxfBlockReference(new GeoPoint3(0, 0, 0), block);
+                db.ModelSpace.AppendEntity(insert);
+                insert.ClipTo(new[] { new GeoPoint2(0, 0), new GeoPoint2(100, 288) }, GeoTransform3.Identity);
+
+                string path = Path.Combine(_folder, "xclip_case_a.dxf");
+                db.Save(path);
+                CadDocument doc = CadDocument.Open(path);
+
+                DisplayPolyline2 red = Items<DisplayPolyline2>(doc).Single(p => p.Style.Rgb == 0xFF0000);
+                Assert.NotNull(red.BlockClip);
+                Assert.True(red.BlockClip.Contains(50, 50));
+                Assert.False(red.BlockClip.Contains(150, 50));
+                Near(100, red.BlockClip.Bounds.MaxX);
+
+                DisplayPolyline2 blue = Items<DisplayPolyline2>(doc).Single(p => p.Style.Rgb == 0x0000FF);
+                Assert.NotNull(blue.BlockClip);
+                Assert.True(blue.BlockClip.Contains(50, 120));
+                Assert.False(blue.BlockClip.Contains(150, 120));
+                Near(100, blue.BlockClip.Bounds.MaxX);
+
+                // Object snap matches AutoCAD 2021: inside both clips snaps, outside XCLIP does not.
+                CadCommandSession session = Session(doc);
+                Run(session, "PDFFRAME", "0");
+                Run(session, "PDFOSNAP", "1");
+                PickIndex index = doc.GetPickIndex(doc.ModelSpace);
+                var snap = new ObjectSnap(Tight) { Modes = CadSnapModes.Nearest };
+                Assert.Equal(CadSnapKind.Nearest, snap.Snap(index, P(50, 50), 10.0).Kind);
+                Assert.Equal(CadSnapKind.None, snap.Snap(index, P(150, 50), 10.0).Kind);
+            }
+
+            // Case B: No PDFCLIP (only internal PDF W clip [0..220]) inside an XCLIP [0..100] block.
+            {
+                DxfDatabase db = CadTemplate.CreateMetric();
+                DxfDBDictionary dict = DxfPdfDefinition.CreatePdfDictionary(db);
+                var def = new DxfPdfDefinition(pdf, "1");
+                dict.SetAt("xclip_pdf - Page_1", def);
+
+                var block = new DxfBlockTableRecord { Name = "B_INTCLIP" };
+                db.BlockTable.Add(block);
+                var underlay = new DxfPdfUnderlay(def)
+                {
+                    Position = new GeoPoint3(0, 0, 0),
+                    ScaleFactors = new GeoVector3(72, 72, 72),
+                    IsOn = true,
+                };
+                block.AppendEntity(underlay);
+
+                var insert = new DxfBlockReference(new GeoPoint3(0, 0, 0), block);
+                db.ModelSpace.AppendEntity(insert);
+                insert.ClipTo(new[] { new GeoPoint2(0, 0), new GeoPoint2(100, 288) }, GeoTransform3.Identity);
+
+                string path = Path.Combine(_folder, "xclip_case_b.dxf");
+                db.Save(path);
+                CadDocument doc = CadDocument.Open(path);
+
+                DisplayPolyline2 blue = Items<DisplayPolyline2>(doc).Single(p => p.Style.Rgb == 0x0000FF);
+                Assert.NotNull(blue.BlockClip);
+                Assert.True(blue.BlockClip.Contains(50, 120));
+                Assert.False(blue.BlockClip.Contains(150, 120));
+                Near(100, blue.BlockClip.Bounds.MaxX);
+            }
+        }
+
+        [Fact]
+        public void PdfWords_InAMirroredUnderlayOrMirroredBlock_AreDrawnBackwardsInsteadOfUpsideDown()
+        {
+            string content = string.Join(
+                "\n",
+                "BT /F1 10 Tf 10 5 Td (HELLO) Tj ET",
+                "BT /F1 10 Tf 0 1 -1 0 50 20 Tm (VERT) Tj ET"
+            );
+            string resources = "/Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >>";
+            string pdf = Path.Combine(_folder, "words_mirror.pdf");
+            File.WriteAllBytes(pdf, PdfTestFile.OnePage(content, resources, box: "[0 0 288 288]"));
+
+            // Subcase 1: Direct underlay flipped onto the -Z plane (Normal = (0, 0, -1), OCS X axis is (-1, 0, 0)).
+            {
+                DxfDatabase db = CadTemplate.CreateMetric();
+                DxfDBDictionary dict = DxfPdfDefinition.CreatePdfDictionary(db);
+                var def = new DxfPdfDefinition(pdf, "1");
+                dict.SetAt("words_mirror - Page_1", def);
+                var underlay = new DxfPdfUnderlay(def)
+                {
+                    Position = new GeoPoint3(0, 0, 0),
+                    ScaleFactors = new GeoVector3(72, 72, 72),
+                    Normal = new GeoVector3(0, 0, -1),
+                    IsOn = true,
+                };
+                db.ModelSpace.AppendEntity(underlay);
+
+                string path = Path.Combine(_folder, "words_mir_direct.dxf");
+                db.Save(path);
+                CadDocument doc = CadDocument.Open(path);
+
+                DisplayText2 word = Items<DisplayText2>(doc).Single(w => w.Text == "HELLO");
+                Assert.True(word.IsBackward);
+                Near(0.0, word.Rotation);
+                Near(-10.0, word.X);
+                Near(5.0, word.Y);
+                Assert.True(word.Bounds.MinY >= 4.9, "MinY was " + word.Bounds.MinY);
+                Assert.True(word.Bounds.MaxY > 10.0, "MaxY was " + word.Bounds.MaxY);
+                Assert.True(word.Bounds.MaxX <= -9.9, "MaxX was " + word.Bounds.MaxX);
+                Assert.True(word.Bounds.MinX < -10.0, "MinX was " + word.Bounds.MinX);
+
+                // Vertical 90 deg text mirrored across Y: baseline stays +Y, up flips to +X -> Rotation = -pi/2, IsBackward = true.
+                DisplayText2 vert = Items<DisplayText2>(doc).Single(w => w.Text == "VERT");
+                Assert.True(vert.IsBackward);
+                Near(-Math.PI / 2.0, vert.Rotation);
+                Near(-50.0, vert.X);
+                Near(20.0, vert.Y);
+                Assert.True(vert.Bounds.MinX >= -50.1 && vert.Bounds.MaxX > -45.0);
+                Assert.True(vert.Bounds.MinY >= 19.9 && vert.Bounds.MaxY > 25.0);
+            }
+
+            // Subcase 2: Unmirrored underlay inside a block inserted with X-mirror (-1, 1), Y-mirror (1, -1), and normal (1, 1).
+            {
+                DxfDatabase db = CadTemplate.CreateMetric();
+                DxfDBDictionary dict = DxfPdfDefinition.CreatePdfDictionary(db);
+                var def = new DxfPdfDefinition(pdf, "1");
+                dict.SetAt("words_mirror - Page_1", def);
+                var block = new DxfBlockTableRecord { Name = "B_WORDS" };
+                db.BlockTable.Add(block);
+                block.AppendEntity(
+                    new DxfPdfUnderlay(def)
+                    {
+                        Position = new GeoPoint3(0, 0, 0),
+                        ScaleFactors = new GeoVector3(72, 72, 72),
+                        IsOn = true,
+                    }
+                );
+
+                var mirX = new DxfBlockReference(new GeoPoint3(300, 0, 0), block)
+                {
+                    ScaleFactors = new GeoVector3(-1, 1, 1),
+                };
+                var mirY = new DxfBlockReference(new GeoPoint3(0, 0, 0), block)
+                {
+                    ScaleFactors = new GeoVector3(1, -1, 1),
+                };
+                var normal = new DxfBlockReference(new GeoPoint3(350, 0, 0), block)
+                {
+                    ScaleFactors = new GeoVector3(1, 1, 1),
+                };
+                db.ModelSpace.AppendEntity(mirX);
+                db.ModelSpace.AppendEntity(mirY);
+                db.ModelSpace.AppendEntity(normal);
+
+                string path = Path.Combine(_folder, "words_mir_block.dxf");
+                db.Save(path);
+                CadDocument doc = CadDocument.Open(path);
+
+                List<DisplayText2> words = Items<DisplayText2>(doc).Where(w => w.Text == "HELLO").ToList();
+                Assert.Equal(3, words.Count);
+
+                DisplayText2 wx = words.Single(w => w.Handle == mirX.Handle);
+                Assert.True(wx.IsBackward);
+                Near(0.0, wx.Rotation);
+                Near(290.0, wx.X);
+                Near(5.0, wx.Y);
+                Assert.True(wx.Bounds.MinY >= 4.9 && wx.Bounds.MaxY > 10.0);
+
+                DisplayText2 wy = words.Single(w => w.Handle == mirY.Handle);
+                Assert.True(wy.IsBackward);
+                Near(Math.PI, Math.Abs(wy.Rotation));
+                Near(10.0, wy.X);
+                Near(-5.0, wy.Y);
+                Assert.True(wy.Bounds.MaxY <= -4.9 && wy.Bounds.MinY < -10.0);
+                Assert.True(wy.Bounds.MinX >= 9.9 && wy.Bounds.MaxX > 10.0);
+
+                DisplayText2 wn = words.Single(w => w.Handle == normal.Handle);
+                Assert.False(wn.IsBackward);
+                Near(0.0, wn.Rotation);
+                Near(360.0, wn.X);
+                Near(5.0, wn.Y);
+            }
+        }
+
+        [Fact]
+        public void PdfDashedStroke_InsideAScaledBlock_ScalesDashesAndPhaseWithTheBlock()
+        {
+            string content = "0 0 1 RG 1 w [10 5] 3 d 10 50 m 190 50 l S";
+            string pdf = Path.Combine(_folder, "dashed_block.pdf");
+            File.WriteAllBytes(pdf, PdfTestFile.OnePage(content, box: "[0 0 200 100]"));
+
+            DxfDatabase db = CadTemplate.CreateMetric();
+            DxfDBDictionary dict = DxfPdfDefinition.CreatePdfDictionary(db);
+            var def = new DxfPdfDefinition(pdf, "1");
+            dict.SetAt("dashed_block - Page_1", def);
+
+            var block = new DxfBlockTableRecord { Name = "B_DASH" };
+            db.BlockTable.Add(block);
+            block.AppendEntity(
+                new DxfPdfUnderlay(def)
+                {
+                    Position = new GeoPoint3(0, 0, 0),
+                    ScaleFactors = new GeoVector3(72, 72, 72),
+                    IsOn = true,
+                }
+            );
+
+            var one = new DxfBlockReference(new GeoPoint3(0, 0, 0), block);
+            var ten = new DxfBlockReference(new GeoPoint3(0, 200, 0), block)
+            {
+                ScaleFactors = new GeoVector3(10, 10, 1),
+                Rotation = Math.PI / 2.0,
+            };
+            var small = new DxfBlockReference(new GeoPoint3(0, -50, 0), block)
+            {
+                ScaleFactors = new GeoVector3(0.01, 0.01, 1),
+            };
+            db.ModelSpace.AppendEntity(one);
+            db.ModelSpace.AppendEntity(ten);
+            db.ModelSpace.AppendEntity(small);
+
+            string path = Path.Combine(_folder, "dashed_block.dxf");
+            db.Save(path);
+            CadDocument doc = CadDocument.Open(path);
+
+            List<DisplayPolyline2> blue = Items<DisplayPolyline2>(doc).Where(p => p.Style.Rgb == 0x0000FF).ToList();
+            Assert.Equal(3, blue.Count);
+
+            DisplayPolyline2 pOne = blue.Single(p => p.Handle == one.Handle);
+            Assert.Equal(2, pOne.Style.Dashes.Length);
+            Near(10.0, pOne.Style.Dashes[0]);
+            Near(5.0, pOne.Style.Dashes[1]);
+            Near(3.0, pOne.Style.DashPhase);
+
+            DisplayPolyline2 pTen = blue.Single(p => p.Handle == ten.Handle);
+            Assert.Equal(2, pTen.Style.Dashes.Length);
+            Near(100.0, pTen.Style.Dashes[0]);
+            Near(50.0, pTen.Style.Dashes[1]);
+            Near(30.0, pTen.Style.DashPhase);
+
+            DisplayPolyline2 pSmall = blue.Single(p => p.Handle == small.Handle);
+            Assert.Equal(2, pSmall.Style.Dashes.Length);
+            Near(0.1, pSmall.Style.Dashes[0]);
+            Near(0.05, pSmall.Style.Dashes[1]);
+            Near(0.03, pSmall.Style.DashPhase);
+        }
+
+        [Fact]
+        public void PdfDashedStroke_InsideANonUniformlyScaledBlock_ScalesDashesBySqrtAbsDeterminant()
+        {
+            string content = "0 0 1 RG 1 w [10 5] 3 d 10 50 m 190 50 l S";
+            string pdf = Path.Combine(_folder, "dashed_uneven_block.pdf");
+            File.WriteAllBytes(pdf, PdfTestFile.OnePage(content, box: "[0 0 200 100]"));
+
+            DxfDatabase db = CadTemplate.CreateMetric();
+            DxfDBDictionary dict = DxfPdfDefinition.CreatePdfDictionary(db);
+            var def = new DxfPdfDefinition(pdf, "1");
+            dict.SetAt("dashed_uneven_block - Page_1", def);
+
+            var block = new DxfBlockTableRecord { Name = "B_DASH_UNEVEN" };
+            db.BlockTable.Add(block);
+            block.AppendEntity(
+                new DxfPdfUnderlay(def)
+                {
+                    Position = new GeoPoint3(0, 0, 0),
+                    ScaleFactors = new GeoVector3(72, 72, 72),
+                    IsOn = true,
+                }
+            );
+
+            var fourNine = new DxfBlockReference(new GeoPoint3(0, 0, 0), block)
+            {
+                ScaleFactors = new GeoVector3(4, 9, 1),
+            };
+            var tenOne = new DxfBlockReference(new GeoPoint3(0, 1000, 0), block)
+            {
+                ScaleFactors = new GeoVector3(10, 1, 1),
+            };
+            var mirroredFourNine = new DxfBlockReference(new GeoPoint3(0, -1000, 0), block)
+            {
+                ScaleFactors = new GeoVector3(-4, 9, 1),
+            };
+            db.ModelSpace.AppendEntity(fourNine);
+            db.ModelSpace.AppendEntity(tenOne);
+            db.ModelSpace.AppendEntity(mirroredFourNine);
+
+            string path = Path.Combine(_folder, "dashed_uneven_block.dxf");
+            db.Save(path);
+            CadDocument doc = CadDocument.Open(path);
+
+            List<DisplayPolyline2> blue = Items<DisplayPolyline2>(doc).Where(p => p.Style.Rgb == 0x0000FF).ToList();
+            Assert.Equal(3, blue.Count);
+
+            DisplayPolyline2 pFourNine = blue.Single(p => p.Handle == fourNine.Handle);
+            Assert.Equal(2, pFourNine.Style.Dashes.Length);
+            Near(60.0, pFourNine.Style.Dashes[0]);
+            Near(30.0, pFourNine.Style.Dashes[1]);
+            Near(18.0, pFourNine.Style.DashPhase);
+
+            double s10 = Math.Sqrt(10.0);
+            DisplayPolyline2 pTenOne = blue.Single(p => p.Handle == tenOne.Handle);
+            Assert.Equal(2, pTenOne.Style.Dashes.Length);
+            Near(10.0 * s10, pTenOne.Style.Dashes[0]);
+            Near(5.0 * s10, pTenOne.Style.Dashes[1]);
+            Near(3.0 * s10, pTenOne.Style.DashPhase);
+
+            DisplayPolyline2 pMirrored = blue.Single(p => p.Handle == mirroredFourNine.Handle);
+            Assert.Equal(2, pMirrored.Style.Dashes.Length);
+            Near(60.0, pMirrored.Style.Dashes[0]);
+            Near(30.0, pMirrored.Style.Dashes[1]);
+            Near(18.0, pMirrored.Style.DashPhase);
+        }
+
+        [Fact]
+        public void PdfUnderlayAwayFromOrigin_KeepsExactBaseVertexCoordinates()
+        {
+            double[] pts = { 10.1, 20.3, 33.3, 77.7, 81.3, 147.9, 187.1, 91.9 };
+            string content = "0 0 1 RG 1 w 10.1 20.3 m 33.3 77.7 l 81.3 147.9 l 187.1 91.9 l S";
+            string pdf = Path.Combine(_folder, "away_origin.pdf");
+            File.WriteAllBytes(pdf, PdfTestFile.OnePage(content, box: "[0 0 288 288]"));
+
+            DxfDatabase db = CadTemplate.CreateMetric();
+            DxfDBDictionary dict = DxfPdfDefinition.CreatePdfDictionary(db);
+            var def = new DxfPdfDefinition(pdf, "1");
+            dict.SetAt("away_origin - Page_1", def);
+            var underlay = new DxfPdfUnderlay(def)
+            {
+                Position = new GeoPoint3(100000.3, 200000.7, 0),
+                ScaleFactors = new GeoVector3(25.4, 25.4, 25.4),
+                Rotation = 0.37,
+                IsOn = true,
+            };
+            db.ModelSpace.AppendEntity(underlay);
+
+            string path = Path.Combine(_folder, "away_origin.dxf");
+            db.Save(path);
+            CadDocument doc = CadDocument.Open(path);
+
+            DxfPdfUnderlay loaded = Underlay(doc);
+            GeoTransform3 t = loaded.Transform;
+            GeoPoint3 o = t.Transform(new GeoPoint3(0.0, 0.0, 0.0));
+            GeoPoint3 ex = t.Transform(new GeoPoint3(1.0, 0.0, 0.0));
+            GeoPoint3 ey = t.Transform(new GeoPoint3(0.0, 1.0, 0.0));
+            double ox = o.X;
+            double oy = o.Y;
+            double ax = ex.X - o.X;
+            double ay = ex.Y - o.Y;
+            double bx = ey.X - o.X;
+            double by = ey.Y - o.Y;
+            const double inchesPerPoint = 1.0 / 72.0;
+
+            DisplayPolyline2 stroke = Items<DisplayPolyline2>(doc).Single(p => p.Style.Rgb == 0x0000FF);
+            IReadOnlyList<double> xy = stroke.Xy;
+            Assert.Equal(pts.Length, xy.Count);
+
+            for (int i = 0; i < pts.Length; i += 2)
+            {
+                double ix = pts[i] * inchesPerPoint;
+                double iy = pts[i + 1] * inchesPerPoint;
+                double expectedX = ox + ax * ix + bx * iy;
+                double expectedY = oy + ay * ix + by * iy;
+                Assert.Equal(BitConverter.DoubleToInt64Bits(expectedX), BitConverter.DoubleToInt64Bits(xy[i]));
+                Assert.Equal(BitConverter.DoubleToInt64Bits(expectedY), BitConverter.DoubleToInt64Bits(xy[i + 1]));
+            }
+        }
     }
 }

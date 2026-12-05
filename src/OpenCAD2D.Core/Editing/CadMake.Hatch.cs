@@ -55,7 +55,14 @@ namespace OpenCAD2D
 
             if (args.Number("color").HasValue)
             {
-                hatch.ColorIndex = (int)args.Number("color").Value;
+                double color = args.Number("color").Value;
+
+                if (double.IsNaN(color) || double.IsInfinity(color) || color < 0.0 || color > 256.0)
+                {
+                    throw new ArgumentException("The colour index is a number from 0 to 256.");
+                }
+
+                hatch.ColorIndex = (int)color;
             }
 
             if (!string.IsNullOrEmpty(args.Text("linetype")))

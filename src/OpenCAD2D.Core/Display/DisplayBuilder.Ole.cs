@@ -26,7 +26,7 @@ namespace OpenCAD2D
         )
         {
             int hide = _document?.OleHide ?? 0;
-            string block = frame.BlockName ?? string.Empty;
+            string block = SpaceName ?? frame.BlockName ?? string.Empty;
             bool model = string.Equals(block, "*Model_Space", StringComparison.OrdinalIgnoreCase);
             bool paper = block.StartsWith("*Paper_Space", StringComparison.OrdinalIgnoreCase);
 
@@ -165,37 +165,7 @@ namespace OpenCAD2D
                 kind = null;
             }
 
-            double width = Math.Sqrt(ux * ux + uy * uy);
-            double height = Math.Sqrt(vx * vx + vy * vy);
-            double size = Math.Min(width, height) / 10.0;
-
-            if (string.IsNullOrEmpty(kind) || !(size > 0.0))
-            {
-                return;
-            }
-
-            double ax = ux / width;
-            double ay = uy / width;
-            double bx = vx / height;
-            double by = vy / height;
-            list.Add(
-                Text(
-                    FaceOf(null),
-                    kind,
-                    x + (ax + bx) * size / 2.0,
-                    y + (ay + by) * size / 2.0,
-                    size,
-                    Math.Atan2(uy, ux),
-                    1.0,
-                    0,
-                    0,
-                    style,
-                    handle,
-                    layerName,
-                    0.0,
-                    false
-                )
-            );
+            AddCornerLabel(kind, x, y, ux, uy, vx, vy, list, style, handle, layerName);
         }
     }
 }

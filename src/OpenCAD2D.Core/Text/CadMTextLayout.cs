@@ -320,6 +320,10 @@ namespace OpenCAD2D
             internal double ColumnLeft { get; set; }
 
             internal double ColumnRight { get; set; }
+
+            internal int FirstPlace { get; set; } = -1;
+
+            internal int LastPlace { get; set; } = -1;
         }
 
         /// <summary>A run of letters of one look on a line: where its pen starts on its baseline, and how it is drawn.</summary>
@@ -609,6 +613,7 @@ namespace OpenCAD2D
                             // A decimal stop is kept as the separator it is set on: d and D. as a period, D, as a comma.
                             if (CadMTextParagraphFormat.TryStop(item, unit, out CadMTextTabStop stop))
                             {
+                                format.Tabs.RemoveAll(s => CadMTextParagraphFormat.Same(s.Key, stop.Position));
                                 format.Tabs.Add(
                                     new KeyValuePair<double, char>(
                                         stop.Position,
@@ -923,32 +928,12 @@ namespace OpenCAD2D
             /// <summary>A stack measured and set in itself, as the class says.</summary>
             private Atom Stack(CadMTextLook look, string value)
             {
-                var upper = new StringBuilder();
-                var lower = new StringBuilder();
-                char sign = '\0';
-
-                for (int i = 0; i < value.Length; i++)
-                {
-                    char c = value[i];
-
-                    if (c == '\\' && i + 1 < value.Length)
-                    {
-                        (sign == '\0' ? upper : lower).Append(value[++i]);
-                    }
-                    else if (sign == '\0' && (c == '^' || c == '/' || c == '#'))
-                    {
-                        sign = c;
-                    }
-                    else
-                    {
-                        (sign == '\0' ? upper : lower).Append(c);
-                    }
-                }
+                CadMTextContent.SplitStack(value, out string upper, out string lower, out char sign);
 
                 Atom atom = New(Kind.Stack, value, look);
                 double h = atom.H;
-                atom.Upper = upper.ToString();
-                atom.Lower = lower.ToString();
+                atom.Upper = upper;
+                atom.Lower = lower;
                 atom.Letters = 1;
                 Span(
                     atom.Ink,
@@ -1230,6 +1215,12 @@ namespace OpenCAD2D
                 }
 
                 double step = 4.0 * _h;
+
+                if (!(step > 0.0) || double.IsInfinity(step))
+                {
+                    return new KeyValuePair<double, char>(pen, 'l');
+                }
+
                 return new KeyValuePair<double, char>((Math.Floor((pen + (1E-6 * _h)) / step) + 1.0) * step, 'l');
             }
 
@@ -1664,32 +1655,45 @@ namespace OpenCAD2D
             private void Map(Line line, int number, double x, double y, double columnLeft, double columnRight)
             {
                 PlaceMap map = _layout.Places;
-                map.Lines.Add(
-                    new LineBox
-                    {
-                        Baseline = y,
-                        Top = y + line.Top,
-                        Bottom = y - Math.Max(line.Depth, _h / 3.0),
-                        Left = x + line.Left,
-                        Column = line.Column,
-                        ColumnLeft = columnLeft,
-                        ColumnRight = columnRight,
-                    }
-                );
-
-                foreach (Atom a in line.Atoms)
+                var lineBox = new LineBox
                 {
+                    Baseline = y,
+                    Top = y + line.Top,
+                    Bottom = y - Math.Max(line.Depth, _h / 3.0),
+                    Left = x + line.Left,
+                    Column = line.Column,
+                    ColumnLeft = columnLeft,
+                    ColumnRight = columnRight,
+                };
+                map.Lines.Add(lineBox);
+                int lastDistributed = LastDistributedAtom(line);
+
+                for (int idx = 0; idx < line.Atoms.Count; idx++)
+                {
+                    Atom a = line.Atoms[idx];
+                    bool isLastDistributed = idx == lastDistributed;
                     double ax = x + a.X;
+
+                    if (a.Place >= 0 && a.Place < map.Line.Length)
+                    {
+                        if (lineBox.FirstPlace < 0)
+                        {
+                            lineBox.FirstPlace = a.Place;
+                        }
+
+                        lineBox.LastPlace = Math.Max(lineBox.LastPlace, a.Place);
+                    }
 
                     if (a.Single || a.Kind == Kind.Tab)
                     {
-                        double end = ax + a.Advance + (a.Kind == Kind.Tab ? 0.0 : a.Letters * a.Spread);
+                        int spreadCount = isLastDistributed ? Math.Max(0, a.Letters - 1) : a.Letters;
+                        double end = ax + a.Advance + (a.Kind == Kind.Tab ? 0.0 : spreadCount * a.Spread);
 
                         if (map.Line[a.Place] < 0)
                         {
                             Set(map, a.Place, ax, end, number);
                         }
-                        else
+                        else if (map.Line[a.Place] == number)
                         {
                             map.Right[a.Place] = Math.Max(map.Right[a.Place], end);
                         }
@@ -1705,15 +1709,35 @@ namespace OpenCAD2D
                         int from = i;
                         CadTextInk.Letter letter = a.Ink.Next(a.Text, ref i);
                         double step = letter.Advance * a.H * a.Wf * a.Track;
+                        double trail = isLastDistributed && i >= a.Text.Length ? 0.0 : a.Spread;
 
                         for (int k = from; k < i && a.Place + k < map.Line.Length; k++)
                         {
-                            Set(map, a.Place + k, k == from ? pen : pen + step, pen + step + a.Spread, number);
+                            Set(map, a.Place + k, k == from ? pen : pen + step, pen + step + trail, number);
+                            lineBox.LastPlace = Math.Max(lineBox.LastPlace, a.Place + k);
                         }
 
                         pen += step + a.Spread;
                     }
                 }
+            }
+
+            private static int LastDistributedAtom(Line line)
+            {
+                if (line.Align != 'd')
+                {
+                    return -1;
+                }
+
+                for (int i = line.Atoms.Count - 1; i >= 0; i--)
+                {
+                    if (line.Atoms[i].Kind != Kind.Tab)
+                    {
+                        return i;
+                    }
+                }
+
+                return -1;
             }
 
             private static void Set(PlaceMap map, int place, double x, double right, int line)
@@ -1828,9 +1852,13 @@ namespace OpenCAD2D
             {
                 Piece open = null;
                 Atom openAtom = null;
+                int lastDistributed = LastDistributedAtom(line);
 
-                foreach (Atom a in line.Atoms)
+                for (int idx = 0; idx < line.Atoms.Count; idx++)
                 {
+                    Atom a = line.Atoms[idx];
+                    bool isLastDistributed = idx == lastDistributed;
+
                     if (a.Kind == Kind.Tab)
                     {
                         open = null;
@@ -1873,7 +1901,8 @@ namespace OpenCAD2D
 
                     double ay = y + Rise(a, lineHigh);
                     bool apart = a.Spread != 0.0 || a.Track != 1.0;
-                    double end = ax + a.Advance + (a.Letters * a.Spread);
+                    int spreadCount = isLastDistributed ? Math.Max(0, a.Letters - 1) : a.Letters;
+                    double end = ax + a.Advance + (spreadCount * a.Spread);
 
                     if (apart)
                     {

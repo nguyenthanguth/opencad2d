@@ -62,6 +62,7 @@ namespace OpenCAD2D
         private readonly List<CadUndoStep> _steps = new List<CadUndoStep>();
         private int _position;
         private int _savedPosition;
+        private bool _modifiedSinceSave;
         private bool _hasPath;
         private int? _entityCount;
         private int _ownerDepth;
@@ -135,9 +136,12 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Gets whether the drawing differs from the one opened or last saved, as the title's * shows; a user coordinate system changed counts, as in AutoCAD, while steps made only of in-memory session or app variables do not.</summary>
+        /// <summary>Gets whether the drawing has been modified since it was opened or last saved, as AutoCAD's DBMOD and the title's * show: once a drawing step (entity, table, drawing variable, view or UCS) is made or undone it stays modified even when U steps back to the saved point, until saved again, while steps made only of in-memory session or app variables leave it false.</summary>
         public bool IsModified =>
-            HasModifiedSteps() || HasDrawingRecord(_groupRecords) || (_ucs != null && _ucs.IsModified);
+            _modifiedSinceSave
+            || HasModifiedSteps()
+            || HasDrawingRecord(_groupRecords)
+            || (_ucs != null && _ucs.IsModified);
 
         /// <summary>Whether any step between the saved position and the current position modified the drawing (skipping in-memory-only variable steps).</summary>
         private bool HasModifiedSteps()
@@ -815,8 +819,10 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Closes every open group and takes its edits back, the drawing read back as it stood before the group began, as a
-        /// command that fails part way changes nothing.
+        /// Closes every open group and takes its edits back, putting the drawing, space views, ZOOM Previous lists and
+        /// recorded settings (including session-only variables) back as they stood before the group began, as a command
+        /// that fails part way changes nothing. A group that changed only views and recorded settings skips reloading
+        /// the drawing.
         /// </summary>
         /// <exception cref="InvalidOperationException">Thrown when no group is open.</exception>
         public void CancelGroup()
@@ -839,9 +845,22 @@ namespace OpenCAD2D
 
             if (made)
             {
-                Reload(_states[_position].Bytes, null);
-                MoveUcs(records, true);
-                ReplaySettings();
+                bool shared = SharesState(records);
+
+                if (shared)
+                {
+                    MoveViews(records, true);
+                    MoveSettings(records, true);
+                }
+                else
+                {
+                    Reload(_states[_position].Bytes, null);
+                    ReplaySettings();
+                    MoveViews(records, true);
+                    MoveUcs(records, true);
+                    BackToPaper(records);
+                }
+
                 Changed?.Invoke(
                     this,
                     new CadDocumentChangedEventArgs(
@@ -906,6 +925,12 @@ namespace OpenCAD2D
 
             List<CadUndoStep> undone = StepsToUndo(out int position);
             _position = position;
+
+            if (undone.Any(s => !s.IsInMemoryOnly))
+            {
+                _modifiedSinceSave = true;
+            }
+
             ForgetUndoMarks();
             _realTimeStep = null;
             _realTimeViewStep = null;
@@ -926,6 +951,12 @@ namespace OpenCAD2D
 
             List<CadUndoStep> redone = StepsToRedo(out int position);
             _position = position;
+
+            if (redone.Any(s => !s.IsInMemoryOnly))
+            {
+                _modifiedSinceSave = true;
+            }
+
             UndoListEnded = false;
             LimitUndo();
             _realTimeStep = null;
@@ -1147,14 +1178,12 @@ namespace OpenCAD2D
                 {
                     if (database.GetHeader(stamp.Key) != null)
                     {
-                        // A Julian day and the part of the day gone since midnight; 1 January of the year 1 is the day 1721426.
-                        double julian =
-                            1721426.0
-                            + (stamp.Value.Date - DateTime.MinValue).Days
-                            + stamp.Value.TimeOfDay.Ticks / (double)TimeSpan.TicksPerDay;
                         database.SetHeader(
                             stamp.Key,
-                            new DxfTypedValue(40, julian.ToString("R", CultureInfo.InvariantCulture))
+                            new DxfTypedValue(
+                                40,
+                                CadDocumentTimes.JulianDay(stamp.Value).ToString("R", CultureInfo.InvariantCulture)
+                            )
                         );
                     }
                 }
@@ -1359,6 +1388,7 @@ namespace OpenCAD2D
             Database.Filename = full;
             _hasPath = true;
             _savedPosition = _position;
+            _modifiedSinceSave = false;
             GeometryHelperLog.Info("CadDocument: saved " + full + ".");
             Changed?.Invoke(
                 this,
@@ -1569,6 +1599,12 @@ namespace OpenCAD2D
                     GroupId = before.GroupId,
                     LayoutsDeleted = before.LayoutsDeleted,
                 };
+
+                if (!_realTimeStep.IsInMemoryOnly)
+                {
+                    _modifiedSinceSave = true;
+                }
+
                 _states[_position] = Keep();
                 ReadAround();
                 return;
@@ -1588,6 +1624,12 @@ namespace OpenCAD2D
             _steps.Add(step);
             _states.Add(Keep());
             _position++;
+
+            if (!step.IsInMemoryOnly)
+            {
+                _modifiedSinceSave = true;
+            }
+
             KeepDialogStep(step);
             LimitUndo();
             TrimUndoStates();
@@ -1707,6 +1749,12 @@ namespace OpenCAD2D
                 {
                     GroupId = before.GroupId,
                 };
+
+                if (!_realTimeViewStep.IsInMemoryOnly)
+                {
+                    _modifiedSinceSave = true;
+                }
+
                 return;
             }
 
@@ -1720,6 +1768,12 @@ namespace OpenCAD2D
             _steps.Add(step);
             _states.Add(_states[_position]);
             _position++;
+
+            if (!step.IsInMemoryOnly)
+            {
+                _modifiedSinceSave = true;
+            }
+
             KeepDialogStep(step);
             LimitUndo();
             _realTimeStep = null;

@@ -187,7 +187,7 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Gets the objects that match: those of the type whose property compares with the value as the operator says, or with
-        /// <paramref name="include"/> false those of the type that do not; in ordinal order of their handles.
+        /// <paramref name="include"/> false every object in scope that does not match; in ordinal order of their handles.
         /// </summary>
         /// <param name="objectType">The type, or <see cref="Multiple"/>.</param>
         /// <param name="property">The property; any for <see cref="CadQuickSelectOperator.SelectAll"/>.</param>
@@ -211,11 +211,15 @@ namespace OpenCAD2D
             System.Text.RegularExpressions.Regex pattern =
                 op == CadQuickSelectOperator.Wildcard ? CadWildcard.ToRegex(value ?? string.Empty, true, true) : null;
 
-            foreach (DxfEntity entity in OfType(objectType))
+            foreach (DxfEntity entity in _scope)
             {
                 bool matches;
 
-                if (op == CadQuickSelectOperator.SelectAll)
+                if (objectType != Multiple && CadProperties.KindOf(entity) != objectType)
+                {
+                    matches = false;
+                }
+                else if (op == CadQuickSelectOperator.SelectAll)
                 {
                     matches = true;
                 }

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -204,7 +205,9 @@ namespace OpenCAD2D
 
             while (!pageSetupOnly)
             {
-                yield return CadPrompt.ForKeywordOrText("Enter a layout name or", new[] { "?" }, space.Name);
+                yield return CadPrompt
+                    .ForKeywordOrText("Enter a layout name or", new[] { "?" }, space.Name)
+                    .AllowingSpaces();
 
                 if (c.Input.Is("?"))
                 {
@@ -519,6 +522,46 @@ namespace OpenCAD2D
             DisplayOf(c.Session, c.Document, space);
 
         /// <summary>
+        /// Reads the saved centre and view height of a layout's paper-space viewport 1 (<see cref="DxfViewport.Number"/> == 1).
+        /// Returns false for model space or a layout with no valid, finite viewport 1.
+        /// </summary>
+        internal static bool TrySavedLayoutView(
+            CadSpace space,
+            out GeoPoint2 center,
+            out double height,
+            out DxfViewport sheet
+        )
+        {
+            center = default;
+            height = 0.0;
+            sheet = null;
+
+            if (space == null || space.IsModel || space.Layout == null)
+            {
+                return false;
+            }
+
+            DxfViewport found = space.Layout.GetViewports().FirstOrDefault(v => v.Number == 1 && !v.IsErased);
+
+            if (found == null || !(found.ViewHeight > 0.0) || !Guard.IsFinite(found.ViewHeight))
+            {
+                return false;
+            }
+
+            GeoPoint2 resolved = CadViewports.FromView(found, found.ViewCenter);
+
+            if (!Guard.IsFinite(resolved.X) || !Guard.IsFinite(resolved.Y))
+            {
+                return false;
+            }
+
+            center = resolved;
+            height = found.ViewHeight;
+            sheet = found;
+            return true;
+        }
+
+        /// <summary>
         /// The saved view of a layout's paper-space viewport 1: a box of its view height and aspect (<c>Width / Height</c>,
         /// falling back to <paramref name="referenceView"/>'s aspect or 1:1) centred on
         /// <see cref="CadViewports.FromView"/> of its <c>ViewCenter</c>. Empty for model space or a layout with no valid
@@ -526,14 +569,7 @@ namespace OpenCAD2D
         /// </summary>
         internal static DisplayBox SavedLayoutView(CadSpace space, CadView referenceView = null)
         {
-            if (space == null || space.IsModel || space.Layout == null)
-            {
-                return DisplayBox.Empty;
-            }
-
-            DxfViewport sheet = space.Layout.GetViewports().FirstOrDefault(v => v.Number == 1 && !v.IsErased);
-
-            if (sheet == null || !(sheet.ViewHeight > 0.0) || double.IsInfinity(sheet.ViewHeight))
+            if (!TrySavedLayoutView(space, out GeoPoint2 center, out double height, out DxfViewport sheet))
             {
                 return DisplayBox.Empty;
             }
@@ -547,9 +583,8 @@ namespace OpenCAD2D
                 : referenceView != null && referenceView.Width > 0.0 && referenceView.Height > 0.0
                     ? referenceView.Width / referenceView.Height
                 : 1.0;
-            double halfHeight = sheet.ViewHeight / 2.0;
+            double halfHeight = height / 2.0;
             double halfWidth = halfHeight * aspect;
-            GeoPoint2 center = CadViewports.FromView(sheet, sheet.ViewCenter);
             return new DisplayBox(
                 center.X - halfWidth,
                 center.Y - halfHeight,
@@ -630,7 +665,8 @@ namespace OpenCAD2D
                 {
                     yield return CadPrompt
                         .ForString("Enter view name", settings.ViewName.Length > 0 ? settings.ViewName : null)
-                        .ShowingEmptyDefault();
+                        .ShowingEmptyDefault()
+                        .AllowingSpaces();
                     string typed =
                         c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"') : settings.ViewName;
 
@@ -717,7 +753,11 @@ namespace OpenCAD2D
                 }
                 else if (c.Input.Kind == CadInputKind.Text)
                 {
-                    if (!TryPair(c.Input.Text, out double x, out double y))
+                    if (
+                        !TryPair(c.Input.Text, out double x, out double y)
+                        || !Guard.IsFinite(x * unit)
+                        || !Guard.IsFinite(y * unit)
+                    )
                     {
                         c.Write("<" + c.Input.Text.Trim() + "> not a valid offset.");
                         continue;
@@ -834,7 +874,12 @@ namespace OpenCAD2D
                 }
                 else if (c.Input.Kind == CadInputKind.Text)
                 {
-                    if (!TryRatio(c.Input.Text, out double paper, out double drawing))
+                    if (
+                        !TryRatio(c.Input.Text, out double paper, out double drawing)
+                        || !Guard.IsFinite(paper * unit)
+                        || !(paper * unit / drawing > 0.0)
+                        || !Guard.IsFinite(paper * unit / drawing)
+                    )
                     {
                         c.Write("<" + c.Input.Text.Trim() + "> not a valid scale.");
                         continue;
@@ -873,7 +918,8 @@ namespace OpenCAD2D
                         settings.StyleSheet.Length == 0 ? null : settings.StyleSheet
                     )
                     .WithWordsAfterKeywords(" (enter . for none)")
-                    .ShowingEmptyDefault();
+                    .ShowingEmptyDefault()
+                    .AllowingSpaces();
 
                 if (c.Input.Is("?"))
                 {
@@ -1016,13 +1062,9 @@ namespace OpenCAD2D
             string folder = document.HasFile
                 ? Path.GetDirectoryName(document.FileName)
                 : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-            string name = Path.GetFileNameWithoutExtension(document.Title) + "-" + space.Name;
-
-            foreach (char bad in Path.GetInvalidFileNameChars())
-            {
-                name = name.Replace(bad, '_');
-            }
-
+            string name = CadPublishList.SafeFileName(
+                Path.GetFileNameWithoutExtension(document.Title) + "-" + space.Name
+            );
             return Path.Combine(folder ?? string.Empty, name + ".pdf");
         }
 

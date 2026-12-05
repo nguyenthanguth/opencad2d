@@ -284,11 +284,11 @@ namespace OpenCAD2D.UnitTest
             Assert.True(document.Redo());
             Assert.False(document.IsModified);
 
-            // A drawing-stored header variable (LTSCALE) still marks the drawing modified, as AutoCAD sets DBMOD = 4.
+            // A drawing-stored header variable (LTSCALE) marks the drawing modified and stays modified after U (AutoCAD DBMOD = 4).
             Run(session, "SETVAR", "LTSCALE", "2");
             Assert.True(document.IsModified);
             Run(session, "U");
-            Assert.False(document.IsModified);
+            Assert.True(document.IsModified);
         }
 
         [Fact]
@@ -385,29 +385,44 @@ namespace OpenCAD2D.UnitTest
 
             Assert.False(document.IsModified);
 
-            // StoreMemory path (Switch): marks modified immediately, clears on U back to start, restores on Redo.
+            // StoreMemory path (Switch): marks modified immediately and stays modified after U back to start (AutoCAD DBMOD).
             Run(session, "SETVAR", "TESTDRAWFLAG", "1");
             Assert.True(flag);
             Assert.True(document.IsModified);
             Run(session, "U");
             Assert.False(flag);
-            Assert.False(document.IsModified);
+            Assert.True(document.IsModified);
             Assert.True(document.Redo());
             Assert.True(flag);
             Assert.True(document.IsModified);
             Run(session, "U");
-            Assert.False(document.IsModified);
+            Assert.True(document.IsModified);
 
             // TakeBoolWithUndo path (Text): marks modified while inside an open group (HasDrawingRecord) and after commit.
-            document.BeginGroup("GROUP");
-            Run(session, "SETVAR", "TESTDRAWTEXT", "B");
+            CadDocument textDoc = Blank();
+            CadCommandSession textSession = Session(textDoc);
+            textSession.Registry.AddVariable(
+                CadSystemVariable
+                    .Text(
+                        "TESTDRAWTEXT",
+                        () => text,
+                        v =>
+                        {
+                            text = v;
+                            return true;
+                        }
+                    )
+                    .KeptIn(CadVariableStorage.Drawing)
+            );
+            textDoc.BeginGroup("GROUP");
+            Run(textSession, "SETVAR", "TESTDRAWTEXT", "B");
             Assert.Equal("B", text);
-            Assert.True(document.IsModified);
-            document.EndGroup();
-            Assert.True(document.IsModified);
-            Run(session, "U");
+            Assert.True(textDoc.IsModified);
+            textDoc.EndGroup();
+            Assert.True(textDoc.IsModified);
+            Run(textSession, "U");
             Assert.Equal("A", text);
-            Assert.False(document.IsModified);
+            Assert.True(textDoc.IsModified);
 
             // TakePointWithUndo path (Point): marks modified and replays.
             Run(session, "SETVAR", "TESTDRAWPT", "3,4");
@@ -415,7 +430,7 @@ namespace OpenCAD2D.UnitTest
             Assert.True(document.IsModified);
             Run(session, "U");
             Assert.Equal(new GeoPoint2(1, 2), point);
-            Assert.False(document.IsModified);
+            Assert.True(document.IsModified);
         }
     }
 }

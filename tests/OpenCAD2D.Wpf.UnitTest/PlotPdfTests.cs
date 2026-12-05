@@ -308,53 +308,14 @@ namespace OpenCAD2D.Wpf.UnitTest
     internal static class Pdf
     {
         /// <summary>The streams of the file, those of FlateDecode inflated, as Latin-1 text.</summary>
-        public static List<string> Streams(byte[] pdf)
+        public static List<string> Streams(byte[] pdf) => ReadStreams(pdf, out _).Select(s => s.Item2).ToList();
+
+        /// <summary>Reads and inflates every stream in <paramref name="pdf"/> with its enclosing PDF object number (0 if unnamed).</summary>
+        private static List<Tuple<int, string>> ReadStreams(byte[] pdf, out string raw)
         {
             Encoding latin = Encoding.GetEncoding(28591);
-            string text = latin.GetString(pdf);
-            var streams = new List<string>();
-
-            foreach (
-                Match match in Regex.Matches(
-                    text,
-                    @"/Length (\d+)(?:(?!endobj).)*?>>\s*stream\r?\n",
-                    RegexOptions.Singleline
-                )
-            )
-            {
-                int length = int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture);
-                int start = match.Index + match.Length;
-                byte[] data = pdf.Skip(start).Take(length).ToArray();
-                int head = text.LastIndexOf(" obj", match.Index, StringComparison.Ordinal);
-                bool deflated =
-                    head >= 0
-                    && text.IndexOf("/FlateDecode", head, match.Index + match.Length - head, StringComparison.Ordinal)
-                        >= 0;
-
-                if (deflated && data.Length > 2)
-                {
-                    using (var input = new MemoryStream(data, 2, data.Length - 2))
-                    using (var inflate = new DeflateStream(input, CompressionMode.Decompress))
-                    using (var output = new MemoryStream())
-                    {
-                        inflate.CopyTo(output);
-                        data = output.ToArray();
-                    }
-                }
-
-                streams.Add(latin.GetString(data));
-            }
-
-            return streams;
-        }
-
-        /// <summary>The text the pages show, each string of a Tj or TJ decoded through its font's ToUnicode map (both 1-byte Type 3 and 2-byte CID fonts, bfchar and bfrange), the strings joined.</summary>
-        public static string Text(byte[] pdf)
-        {
-            Encoding latin = Encoding.GetEncoding(28591);
-            string raw = latin.GetString(pdf);
-            var streamsByObj = new Dictionary<int, string>();
-            var streams = new List<string>();
+            raw = latin.GetString(pdf);
+            var streams = new List<Tuple<int, string>>();
 
             foreach (
                 Match match in Regex.Matches(
@@ -384,8 +345,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                     }
                 }
 
-                string decoded = latin.GetString(data);
-                streams.Add(decoded);
+                int objId = 0;
 
                 if (head > 0)
                 {
@@ -393,8 +353,30 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                     if (id.Success)
                     {
-                        streamsByObj[int.Parse(id.Groups[1].Value, CultureInfo.InvariantCulture)] = decoded;
+                        objId = int.Parse(id.Groups[1].Value, CultureInfo.InvariantCulture);
                     }
+                }
+
+                streams.Add(Tuple.Create(objId, latin.GetString(data)));
+            }
+
+            return streams;
+        }
+
+        /// <summary>The text the pages show, each string of a Tj or TJ decoded through its font's ToUnicode map (both 1-byte Type 3 and 2-byte CID fonts, bfchar and bfrange), the strings joined.</summary>
+        public static string Text(byte[] pdf)
+        {
+            List<Tuple<int, string>> read = ReadStreams(pdf, out string raw);
+            var streamsByObj = new Dictionary<int, string>();
+            var streams = new List<string>(read.Count);
+
+            foreach (Tuple<int, string> item in read)
+            {
+                streams.Add(item.Item2);
+
+                if (item.Item1 > 0)
+                {
+                    streamsByObj[item.Item1] = item.Item2;
                 }
             }
 

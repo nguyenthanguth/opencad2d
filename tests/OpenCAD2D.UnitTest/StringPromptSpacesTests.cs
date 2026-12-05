@@ -98,6 +98,8 @@ namespace OpenCAD2D.UnitTest
             new TheoryData<string, object[]>
             {
                 { "Enter text", new object[] { "TEXT", new GeoPoint2(0, 0), "2", "0" } },
+                { "Enter text", new object[] { "-TEXT", new GeoPoint2(0, 0), "2", "0" } },
+                { "MText", new object[] { "-MTEXT", new GeoPoint2(0, 20), new GeoPoint2(50, 10) } },
                 {
                     "Enter dimension text",
                     new object[] { "DIMLINEAR", new GeoPoint2(0, 0), new GeoPoint2(10, 0), "T" }
@@ -180,6 +182,131 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = RunScript("TEXT 0,0 2 0 Hello  World \n\n", out _);
 
             Assert.Equal("Hello  World ", Assert.Single(All<DxfDBText>(document.ModelSpace)).TextString);
+        }
+
+        [Fact]
+        public void FeedLine_EndsAtASpace_AtGetstringWithoutT_AndKeepsTheWholeLineWithT()
+        {
+            CadCommandSession session = Session(Blank());
+            session.Tolerance = Tolerance.Default;
+
+            // AutoCAD 2021 (accoreconsole .scr): (list (getstring "A: ") (getstring "B: ")) with "ab cd" gives ("ab" "cd").
+            session.FeedLine("(setq r1 (list (getstring \"A: \") (getstring \"B: \")))");
+            Assert.False(session.Prompt.TakesSpaces);
+            session.FeedLine("ab cd");
+            Assert.False(session.IsLispWaiting);
+            Assert.Equal("(\"ab\" \"cd\")", session.History.Last());
+
+            // AutoCAD 2021: (getstring "GS0: ") with "ab cd" gives "ab" and runs "cd" as the next command.
+            session.FeedLine("(setq r0 (getstring \"GS0: \"))");
+            session.FeedLine("ab cd");
+            Assert.Contains("Unknown command \"CD\".  Press F1 for help.", session.History);
+            session.FeedLine("!r0");
+            Assert.Equal("\"ab\"", session.History.Last());
+
+            // AutoCAD 2021: (getstring T "T2: ") with "  ab cd  " keeps leading and trailing spaces.
+            session.FeedLine("(setq r2 (getstring T \"T2: \"))");
+            Assert.True(session.Prompt.TakesSpaces);
+            session.FeedLine("  ab cd  ");
+            Assert.False(session.IsLispWaiting);
+            Assert.Equal("\"  ab cd  \"", session.History.Last());
+        }
+
+        [Fact]
+        public void FeedLine_AndScript_KeepAParenthesizedFormAtGetstring_AsAutoCadDoes()
+        {
+            // AutoCAD 2021 (accoreconsole .scr): (setq r1 (getstring "S: ")) then (list 1 2) prints
+            // "Can't reenter LISP." and binds r1 to "(list 1 2)".
+            CadCommandSession typed = Session(Blank());
+            typed.Tolerance = Tolerance.Default;
+            typed.FeedLine("(setq r1 (getstring \"S: \"))");
+            typed.FeedLine("(list 1 2)");
+            Assert.Contains("Can't reenter LISP.", typed.History);
+            Assert.Equal("\"(list 1 2)\"", typed.History.Last());
+
+            RunScript("(setq r1 (getstring \"S: \"))\n(list 1 2)\n!r1\n", out CadCommandSession scripted);
+            Assert.Contains("Can't reenter LISP.", scripted.History);
+            Assert.Equal("\"(list 1 2)\"", scripted.History.Last());
+        }
+
+        [Fact]
+        public void FeedLine_KeepsSpacesAtTypedNamePrompts_WhileScriptSplitsThem()
+        {
+            // AutoCAD 2021 typed (stdin, rev2-misc70 q2/q3/q5): a String prompt for a name takes the whole typed line
+            // ("-LAYER N" then "L1 S L1" makes layer "L1 S L1", CLAYER stays "0"; -RENAME LA "L1 S L1" "New Name"
+            // renames it; SETVAR CLAYER "New Name" sets CLAYER to "New Name"). Only scripts split at spaces there.
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+
+            session.FeedLine("-LAYER");
+            session.FeedLine("N");
+            session.FeedLine("L1 S L1");
+            session.FeedLine(string.Empty);
+            Assert.True(document.Database.LayerTable.Has("L1 S L1"));
+            Assert.False(document.Database.LayerTable.Has("L1"));
+            Assert.Equal("0", document.Database.Clayer);
+
+            session.FeedLine("-RENAME");
+            session.FeedLine("LA");
+            session.FeedLine("L1 S L1");
+            session.FeedLine("New Name");
+            Assert.False(document.Database.LayerTable.Has("L1 S L1"));
+            Assert.True(document.Database.LayerTable.Has("New Name"));
+
+            session.FeedLine("SETVAR");
+            session.FeedLine("CLAYER");
+            session.FeedLine("New Name");
+            Assert.Equal("New Name", document.Database.Clayer);
+        }
+
+        [Fact]
+        public void FeedLine_AndScript_StripSurroundingQuotesFromDoubleQuotedTokens()
+        {
+            // AutoCAD 2021 (accoreconsole .scr outF):
+            // -LAYER N "My Layer" creates layer "My Layer" (not "\"My Layer\""),
+            // and (getstring "Q: ") given "ab cd" returns "ab cd" (with quotes in the echo).
+            CadDocument scripted = RunScript(
+                "-LAYER N \"My Layer\" S \"My Layer\"\n\n(setq q1 (getstring \"Q: \"))\n\"ab cd\"\n!q1\n",
+                out CadCommandSession scriptSession
+            );
+            Assert.True(scripted.Database.LayerTable.Has("My Layer"));
+            Assert.Equal("My Layer", scripted.Database.Clayer);
+            Assert.Equal("\"ab cd\"", scriptSession.History.Last());
+
+            CadDocument typed = Blank();
+            CadCommandSession typedSession = Session(typed);
+            typedSession.Tolerance = Tolerance.Default;
+            typedSession.FeedLine("-LAYER N \"My Layer\"");
+            typedSession.FeedLine(string.Empty);
+            Assert.True(typed.Database.LayerTable.Has("My Layer"));
+
+            typedSession.FeedLine("(setq q1 (getstring \"Q: \"))");
+            typedSession.FeedLine("\"ab cd\"");
+            Assert.False(typedSession.IsLispWaiting);
+            Assert.Equal("\"ab cd\"", typedSession.History.Last());
+            Assert.DoesNotContain(typedSession.History, l => l.Contains("Unknown command"));
+        }
+
+        [Fact]
+        public void FeedLine_TreatsAWhitespaceLineAsEnter_AndHandlesMinusTextAndMinusMTextOnOneLine()
+        {
+            // Guard test (passes on base: -TEXT was registered in fix3/misc9 and -MTEXT in PgpBatch4b).
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+
+            // AutoCAD 2021: -TEXT 0,0 2.5 0 Hello World creates one TEXT "Hello World" and ends immediately.
+            session.FeedLine("-TEXT 0,0 2.5 0 Hello World");
+            Assert.False(session.IsRunning);
+            Assert.Equal("Hello World", Assert.Single(All<DxfDBText>(document.ModelSpace)).TextString);
+
+            // AutoCAD 2021: -MTEXT 0,20 50,10 One line MText keeps the text whole; an empty line ends it.
+            session.FeedLine("-MTEXT 0,20 50,10 One line MText");
+            Assert.True(session.IsRunning);
+            session.FeedLine("   ");
+            Assert.False(session.IsRunning);
+            Assert.Equal("One line MText", Assert.Single(All<DxfMText>(document.ModelSpace)).Text);
         }
     }
 }

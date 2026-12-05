@@ -47,6 +47,11 @@ namespace OpenCAD2D
                 return StartWindowInSelection(corner);
             }
 
+            if (_lispText != null)
+            {
+                return false;
+            }
+
             _windowCommand = new CadCommand("SELECT", c => WindowBody(c, corner));
             Run(_windowCommand, Array.Empty<string>());
             return true;

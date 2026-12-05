@@ -25,7 +25,7 @@ namespace OpenCAD2D
 
             double tolerance = NumberMember(request, "tolerance", 0.001);
             double cap = NumberMember(request, "maxEdges", int.MaxValue);
-            string file = TextMember(request, "path") == null ? null : OutputTarget(document, request, ".json", false);
+            string file = TextMember(request, "path") == null ? null : OutputTarget(document, request, ".json");
 
             try
             {
@@ -55,7 +55,7 @@ namespace OpenCAD2D
 
                 // UTF-8 bytes, which is what crosses the pipe (before the JSON quotes it): a text of 64 MiB or less in characters
                 // may be over it in bytes, so it is the bytes that are counted.
-                long size = text.Length > MostReplyBytes / 3 ? Encoding.UTF8.GetByteCount(text) : text.Length;
+                long size = Utf8Length(text, MostReplyBytes);
 
                 if (size > MostReplyBytes)
                 {
@@ -72,10 +72,19 @@ namespace OpenCAD2D
 
                 return new JsonObject().Set("text", text);
             }
-            catch (ArgumentException exception)
+            catch (Exception exception)
+                when (exception is ArgumentException
+                    || exception is IOException
+                    || exception is UnauthorizedAccessException
+                    || exception is NotSupportedException
+                )
             {
                 throw new Refusal(exception.Message.Split('\n')[0].TrimEnd('\r'));
             }
         }
+
+        /// <summary>The UTF-8 byte count of <paramref name="text"/> when it could exceed <paramref name="limit"/>, or its character length when it cannot.</summary>
+        private static long Utf8Length(string text, int limit) =>
+            text.Length > limit / 3 ? Encoding.UTF8.GetByteCount(text) : text.Length;
     }
 }

@@ -225,8 +225,9 @@ namespace OpenCAD2D.Lisp
                 return store;
             }
 
-            foreach (string line in text.Split('\n'))
+            foreach (string rawLine in text.Split('\n'))
             {
+                string line = rawLine.TrimEnd('\r');
                 string[] fields = line.Split('\t');
 
                 if (fields.Length < 3 || !TryPath(Unescape(fields[0]), out string path))
@@ -320,7 +321,7 @@ namespace OpenCAD2D.Lisp
         }
 
         private static string Escape(string text) =>
-            text.Replace("\\", "\\\\").Replace("\t", "\\t").Replace("\n", "\\n");
+            text.Replace("\\", "\\\\").Replace("\t", "\\t").Replace("\n", "\\n").Replace("\r", "\\r");
 
         private static string Unescape(string text)
         {
@@ -339,11 +340,12 @@ namespace OpenCAD2D.Lisp
                 {
                     char next = text[i + 1];
 
-                    if (next == 't' || next == 'n' || next == '\\')
+                    if (next == 't' || next == 'n' || next == 'r' || next == '\\')
                     {
                         result.Append(
                             next == 't' ? '\t'
                             : next == 'n' ? '\n'
+                            : next == 'r' ? '\r'
                             : '\\'
                         );
                         i++;

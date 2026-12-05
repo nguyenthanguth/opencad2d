@@ -189,6 +189,14 @@ namespace OpenCAD2D
 
                     GeoPoint2 a = Flat(first);
                     GeoPoint2 b = Flat(second);
+                    double length2 = (b - a).Length;
+
+                    if (length2 <= 1E-9)
+                    {
+                        continue;
+                    }
+
+                    double scale3 = length / length2;
                     var gaps = new List<KeyValuePair<double, double>>();
 
                     foreach (KeyValuePair<DxfEntity, DxfEntity> shape in shapes)
@@ -204,7 +212,12 @@ namespace OpenCAD2D
                             if (at.Count > 0)
                             {
                                 Note(crossed, shape.Key);
-                                gaps.Add(new KeyValuePair<double, double>(enter - size / 2.0, leave + size / 2.0));
+                                gaps.Add(
+                                    new KeyValuePair<double, double>(
+                                        enter * scale3 - size / 2.0,
+                                        leave * scale3 + size / 2.0
+                                    )
+                                );
                             }
 
                             continue;
@@ -219,7 +232,8 @@ namespace OpenCAD2D
 
                         foreach (double t in at)
                         {
-                            gaps.Add(new KeyValuePair<double, double>(t - size / 2.0, t + size / 2.0));
+                            double at3 = t * scale3;
+                            gaps.Add(new KeyValuePair<double, double>(at3 - size / 2.0, at3 + size / 2.0));
                         }
                     }
 
@@ -336,7 +350,9 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    GeoPoint2 drawn = a + (b - a) / length * stretch.DrawnFrom(k);
+                    double length3 = stretch.Vertices[k].DistanceTo(stretch.Vertices[k + 1]);
+                    double drawn2 = length3 > 1E-9 ? stretch.DrawnFrom(k) * (length / length3) : 0.0;
+                    GeoPoint2 drawn = a + (b - a) / length * drawn2;
                     double distance = SegmentDistance(drawn, b, first);
 
                     if (distance < best - 1E-9)
@@ -357,9 +373,13 @@ namespace OpenCAD2D
             GeoPoint3 end = chosen.Vertices[segment + 1];
             double run = start.DistanceTo(end);
             GeoVector3 way = start.GetVectorTo(end).Multiply(1.0 / run);
-            var way2 = new GeoVector2(way.X, way.Y);
-            double s1 = Dot(first - Flat(start), way2);
-            double s2 = Dot(second - Flat(start), way2);
+            GeoPoint2 start2 = Flat(start);
+            GeoVector2 span2 = Flat(end) - start2;
+            double run2 = span2.Length;
+            GeoVector2 unit2 = span2 / run2;
+            double scale3 = run / run2;
+            double s1 = Dot(first - start2, unit2) * scale3;
+            double s2 = Dot(second - start2, unit2) * scale3;
             double lo = chosen.DrawnFrom(segment);
             bool on1 = s1 >= lo - 1E-9 && s1 <= run + 1E-9;
             bool on2 = s2 >= lo - 1E-9 && s2 <= run + 1E-9;
@@ -458,6 +478,12 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> DimBreakMLeader(CadCommandContext c, DxfMLeader mleader)
         {
+            if (CadLayerEditor.IsLocked(c.Database, mleader.Layer))
+            {
+                c.Write(CadCommandContext.LockedLine(1));
+                yield break;
+            }
+
             var record = new CadEditRecord(CadEditRecordKind.PropertyChanged, mleader.Handle, "Multileader break");
 
             if (!c.Document.EditGate.Allows(c.Document, mleader, record, out string reason))
@@ -555,14 +581,35 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> DimBreakMany(CadCommandContext c)
         {
-            yield return CadPrompt.ForSelection("Select dimensions");
+            yield return CadPrompt
+                .ForSelection("Select dimensions")
+                .Filtering(e => e is DxfDimension || e is DxfMLeader, gather: true)
+                .WhenFound(c.ReportLocked);
 
             if (c.Input.Kind != CadInputKind.Selection)
             {
                 yield break;
             }
 
-            IReadOnlyList<string> handles = c.Input.Handles;
+            IReadOnlyList<string> handles = c.Unlocked(c.Input.Handles);
+            bool anyTarget = false;
+
+            foreach (string handle in handles)
+            {
+                DxfEntity entity = c.Document.FindEntity(handle);
+
+                if (entity is DxfDimension || entity is DxfMLeader)
+                {
+                    anyTarget = true;
+                    break;
+                }
+            }
+
+            if (!anyTarget)
+            {
+                yield break;
+            }
+
             yield return CadPrompt.ForEntity("Select object to break dimensions", new[] { "Auto", "Remove" }, "Auto");
             bool remove = c.Input.Is("Remove");
             List<string> picked = null;

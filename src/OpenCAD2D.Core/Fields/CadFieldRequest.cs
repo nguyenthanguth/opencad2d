@@ -658,7 +658,7 @@ namespace OpenCAD2D
                 case CadFieldType.Date:
                     return Variable(_name.Name, DateFormat);
                 case CadFieldType.Words:
-                    return Variable(_name.Name, Formats.Count > FormatIndex ? Formats[FormatIndex].Code : string.Empty);
+                    return Variable(_name.Name, CaseFormat());
                 case CadFieldType.FileName:
                     return Variable(
                         "Filename",
@@ -690,19 +690,17 @@ namespace OpenCAD2D
                         return string.Empty;
                     }
 
-                    string format =
-                        _property.Kind == CadFieldKind.Text
-                            ? (Formats.Count > FormatIndex ? Formats[FormatIndex].Code : string.Empty)
-                            : NumberFormat();
+                    string format = _property.Kind == CadFieldKind.Text ? CaseFormat() : NumberFormat();
                     return "\\AcObjProp Object(%<\\_ObjId "
-                        + Decimal(ObjectHandle)
+                        + CadFields.Decimal(ObjectHandle)
                         + ">%)."
                         + _property.Name
                         + Switch(format);
             }
         }
 
-        private string CaseFormat() => Formats.Count > FormatIndex ? Formats[FormatIndex].Code : string.Empty;
+        private string CaseFormat() =>
+            FormatIndex >= 0 && FormatIndex < Formats.Count ? Formats[FormatIndex].Code : string.Empty;
 
         /// <summary>The bound field of the node and property chosen, as AutoCAD writes one; empty where there is no set to read.</summary>
         private string SheetSetBody()
@@ -742,11 +740,6 @@ namespace OpenCAD2D
             return "\\AcSm ?" + type.Substring(0, split) + "." + type.Substring(split) + Switch(CaseFormat());
         }
 
-        private static string Decimal(string handle) =>
-            ulong.TryParse(handle, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out ulong value)
-                ? value.ToString(CultureInfo.InvariantCulture)
-                : handle;
-
         private static string Variable(string name, string format) => "\\AcVar " + name + Switch(format);
 
         private static string Switch(string format) => format.Length == 0 ? string.Empty : " \\f \"" + format + "\"";
@@ -777,7 +770,13 @@ namespace OpenCAD2D
 
             if (Prefix.Length > 0 || Suffix.Length > 0)
             {
-                text.Append("%ps[").Append(Prefix).Append(',').Append(Suffix).Append(']');
+                string safePrefix = Prefix.Replace("\"", string.Empty);
+                string safeSuffix = Suffix.Replace("\"", string.Empty);
+
+                if (safePrefix.Length > 0 || safeSuffix.Length > 0)
+                {
+                    text.Append("%ps[").Append(safePrefix).Append(',').Append(safeSuffix).Append(']');
+                }
             }
 
             if (Thousands != '\0')
@@ -868,6 +867,7 @@ namespace OpenCAD2D
 
                     return true;
                 case "AcObjProp":
+                case "AcObjProp.16.2":
                     Choose(Names.First(n => n.Type == CadFieldType.Object));
 
                     if (field.Objects.Count > 0)
@@ -896,12 +896,12 @@ namespace OpenCAD2D
                     return true;
                 case "AcExpr":
                     Choose(Names.First(n => n.Type == CadFieldType.Formula));
-                    Expression = StripFormat(field.Code, "\\AcExpr ");
+                    Expression = CadFields.StripFormat(field.Code, "\\AcExpr ");
                     TakeNumber(parsed, format);
                     return true;
                 case "AcDiesel":
                     Choose(Names.First(n => n.Type == CadFieldType.Diesel));
-                    Expression = StripFormat(field.Code, "\\AcDiesel ");
+                    Expression = CadFields.StripFormat(field.Code, "\\AcDiesel ");
                     return true;
                 case "AcSm":
                     return LoadSheetSet(field, format);
@@ -946,7 +946,10 @@ namespace OpenCAD2D
                     : kind + target.Property;
                 ChoosePlaceholder(type);
 
-                if (!PlaceholderNames.Contains(_placeholder, StringComparer.OrdinalIgnoreCase) || _placeholder != type)
+                if (
+                    !PlaceholderNames.Contains(_placeholder, StringComparer.OrdinalIgnoreCase)
+                    || !string.Equals(_placeholder, type, StringComparison.OrdinalIgnoreCase)
+                )
                 {
                     ChoosePlaceholder("SheetCustom");
                     ChooseCustomName(target.Property);
@@ -961,10 +964,16 @@ namespace OpenCAD2D
                 n.Type == CadFieldType.CurrentSheet
                 && string.Equals(n.SheetSetCode, code, StringComparison.OrdinalIgnoreCase)
             )
-                ?? Names.First(n =>
+                ?? Names.FirstOrDefault(n =>
                     n.Type == CadFieldType.CurrentSheetCustom
                     && string.Equals(n.SheetSetCode, target.Component + ".", StringComparison.OrdinalIgnoreCase)
                 );
+
+            if (named == null)
+            {
+                return false;
+            }
+
             Choose(named);
 
             if (named.Type == CadFieldType.CurrentSheetCustom)
@@ -976,30 +985,35 @@ namespace OpenCAD2D
             return true;
         }
 
-        private static string StripFormat(string code, string head)
+        private static string CaseCode(string format)
         {
-            string text = code.Length >= head.Length ? code.Substring(head.Length) : string.Empty;
-            int at = text.IndexOf(" \\f \"", StringComparison.Ordinal);
-            return at < 0 ? text : text.Substring(0, at);
+            int c = CadFieldFormat.Parse(format).Case;
+            return c >= 1 && c <= 4 ? "%tc" + c.ToString(CultureInfo.InvariantCulture) : string.Empty;
         }
 
-        private static string CaseCode(string format) =>
-            CaseChoices.Select(c => c.Code).FirstOrDefault(code => code.Length > 0 && format.Contains(code))
-            ?? string.Empty;
+        private static string FileCode(string format)
+        {
+            if (string.IsNullOrEmpty(format) || !format.Contains("%fn"))
+            {
+                return string.Empty;
+            }
 
-        private static string FileCode(string format) =>
-            NameChoices.Select(c => c.Code).FirstOrDefault(code => code.Length > 0 && format.Contains(code))
-            ?? string.Empty;
+            string code = "%fn" + CadFieldFormat.Parse(format).FileParts.ToString(CultureInfo.InvariantCulture);
+            return NameChoices.Any(c => c.Code == code) ? code : string.Empty;
+        }
 
         /// <summary>Sets the units, precision, factor, prefix, suffix and separator to what a format says.</summary>
         private void TakeNumber(CadFieldFormat parsed, string format)
         {
             IReadOnlyList<CadFieldChoice> units = Units;
             UnitsIndex = 0;
+            string expectedUnit = parsed.HasAngleUnits
+                ? "%au" + parsed.AngleUnits.ToString(CultureInfo.InvariantCulture)
+                : (format.Contains("%lu") ? "%lu" + parsed.Units.ToString(CultureInfo.InvariantCulture) : string.Empty);
 
             for (int i = 0; i < units.Count; i++)
             {
-                if (units[i].Code.Length > 0 && format.Contains(units[i].Code))
+                if (units[i].Code.Length > 0 && units[i].Code == expectedUnit)
                 {
                     UnitsIndex = i;
                 }

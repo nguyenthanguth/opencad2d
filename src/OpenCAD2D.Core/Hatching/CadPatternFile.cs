@@ -112,8 +112,23 @@ namespace OpenCAD2D
         /// <param name="originX">The x of the hatch's origin.</param>
         /// <param name="originY">The y of the hatch's origin.</param>
         /// <returns>The lines, for <see cref="DxfHatch.SetPatternDefinitions"/>.</returns>
+        /// <exception cref="ArgumentOutOfRangeException">Thrown when a number is not finite or <paramref name="scale"/> is not above nought.</exception>
         public IReadOnlyList<DxfPatternDefinition> Place(double angle, double scale, double originX, double originY)
         {
+            CadLinetypeFile.Finite(angle, nameof(angle));
+            CadLinetypeFile.Finite(scale, nameof(scale));
+            CadLinetypeFile.Finite(originX, nameof(originX));
+            CadLinetypeFile.Finite(originY, nameof(originY));
+
+            if (scale <= 0.0)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(scale),
+                    scale,
+                    "The scale of a hatch has to be above nought."
+                );
+            }
+
             var placed = new List<DxfPatternDefinition>(Lines.Count);
             double turn = angle * (Math.PI / 180.0);
             double cos = Math.Cos(turn);
@@ -282,6 +297,11 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(text));
             }
 
+            if (text.Length > 0 && text[0] == '\uFEFF')
+            {
+                text = text.Substring(1);
+            }
+
             var patterns = new List<CadHatchPattern>();
             var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             string name = null;
@@ -398,19 +418,29 @@ namespace OpenCAD2D
                 numbers.Add(value);
             }
 
-            if (numbers.Count < 5 || numbers.Count > 11)
+            if (numbers.Count < 5 || numbers.Count > 11 || Math.Abs(numbers[4]) <= 1E-12)
             {
                 return null;
             }
 
-            return new CadHatchPatternLine(
-                numbers[0],
-                numbers[1],
-                numbers[2],
-                numbers[3],
-                numbers[4],
-                numbers.GetRange(5, numbers.Count - 5)
-            );
+            List<double> dashes = numbers.GetRange(5, numbers.Count - 5);
+
+            if (dashes.Count > 0)
+            {
+                double total = 0.0;
+
+                foreach (double dash in dashes)
+                {
+                    total += Math.Abs(dash);
+                }
+
+                if (total <= 1E-12)
+                {
+                    return null;
+                }
+            }
+
+            return new CadHatchPatternLine(numbers[0], numbers[1], numbers[2], numbers[3], numbers[4], dashes);
         }
     }
 }

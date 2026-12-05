@@ -169,7 +169,26 @@ namespace OpenCAD2D.SheetSets
 
             try
             {
-                CadSheetSetLock.Take(file.Path);
+                if (held == null)
+                {
+                    if (!CadSheetSetLock.TryCreate(file.Path))
+                    {
+                        held = CadSheetSetLock.Read(file.Path);
+
+                        if (held != null && !held.IsMine)
+                        {
+                            file.LockedBy = held;
+                            return file;
+                        }
+
+                        CadSheetSetLock.Take(file.Path);
+                    }
+                }
+                else
+                {
+                    CadSheetSetLock.Take(file.Path);
+                }
+
                 file.HoldsLock = true;
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
@@ -359,6 +378,8 @@ namespace OpenCAD2D.SheetSets
         private void Load()
         {
             var info = new FileInfo(Path);
+            DateTime stamp = info.LastWriteTimeUtc;
+            long length = info.Length;
             byte[] bytes = File.ReadAllBytes(Path);
             XDocument document = CadDstXml.Parse(CadDstCodec.Decode(bytes));
             if (
@@ -371,41 +392,15 @@ namespace OpenCAD2D.SheetSets
             }
 
             _document = document;
-            _stamp = info.LastWriteTimeUtc;
-            _length = info.Length;
+            _stamp = stamp;
+            _length = length;
         }
 
         private void Save()
         {
             CadDstTree.SetInt(_document.Root, "FileRevision", FileRevision + 1);
             byte[] bytes = CadDstCodec.Encode(CadDstXml.Write(_document));
-            string temp = Path + ".tmp";
-            try
-            {
-                File.WriteAllBytes(temp, bytes);
-                if (File.Exists(Path))
-                {
-                    File.Replace(temp, Path, null);
-                }
-                else
-                {
-                    File.Move(temp, Path);
-                }
-            }
-            catch
-            {
-                try
-                {
-                    File.Delete(temp);
-                }
-                catch (IOException)
-                {
-                    // A temporary file that cannot be deleted is left; the save failed for the reason that goes on.
-                }
-
-                throw;
-            }
-
+            CadSettingsFile.ReplacingBytes(Path, bytes);
             var info = new FileInfo(Path);
             _stamp = info.LastWriteTimeUtc;
             _length = info.Length;

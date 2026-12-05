@@ -154,6 +154,7 @@ namespace OpenCAD2D
             double markHalf = 0.0;
             GeoPoint2 centre = default;
             bool radial = false;
+            double radialRadius = 0.0;
 
             switch (dimension)
             {
@@ -192,6 +193,7 @@ namespace OpenCAD2D
                 case DxfRadialDimension radius:
                     centre = P2(radius.Center);
                     radial = true;
+                    radialRadius = (P2(radius.ChordPoint) - centre).Length;
                     found.Add(StraightLine(3, centre, P2(radius.ChordPoint) - centre, new GeoVector2(1.0, 0.0)));
                     break;
                 case DxfDiametricDimension diameter:
@@ -200,6 +202,7 @@ namespace OpenCAD2D
                     GeoPoint2 near = P2(diameter.ChordPoint);
                     centre = new GeoPoint2((far.X + near.X) / 2.0, (far.Y + near.Y) / 2.0);
                     radial = true;
+                    radialRadius = (near - far).Length / 2.0;
                     found.Add(StraightLine(3, far, near - far, new GeoVector2(1.0, 0.0)));
                     break;
                 }
@@ -228,11 +231,18 @@ namespace OpenCAD2D
                 GeoPoint2 a = P2(placing.Transform(line.StartPoint));
                 GeoPoint2 b = P2(placing.Transform(line.EndPoint));
 
-                // The centre mark of a radius or a diameter is no line of it, though it may lie along it.
+                // The centre mark and centre lines (DIMCEN < 0) of a radius or a diameter are no line of it, though they may lie along it.
                 if (
                     radial
-                    && (a - centre).Length <= markHalf + tolerance
-                    && (b - centre).Length <= markHalf + tolerance
+                    && (
+                        ((a - centre).Length <= markHalf + tolerance && (b - centre).Length <= markHalf + tolerance)
+                        || (
+                            dimension.Dimcen < 0.0
+                            && markHalf > 0.0
+                            && radialRadius > 1E-12
+                            && IsRadialCenterLine(centre, radialRadius, markHalf, a, b, tolerance)
+                        )
+                    )
                 )
                 {
                     continue;
@@ -472,6 +482,12 @@ namespace OpenCAD2D
             for (int i = 0; i < 2; i++)
             {
                 GeoVector2 outward = ends[i] - center;
+
+                if (radial && outward.Length <= 1E-12)
+                {
+                    continue;
+                }
+
                 found.Add(
                     new BreakableLine
                     {
@@ -622,6 +638,48 @@ namespace OpenCAD2D
 
                 part.Erase();
             }
+        }
+
+        private static bool IsRadialCenterLine(
+            GeoPoint2 centre,
+            double radius,
+            double mark,
+            GeoPoint2 a,
+            GeoPoint2 b,
+            double tolerance
+        )
+        {
+            double inner = 2.0 * mark;
+            double outer = radius + mark;
+
+            if (outer <= inner + tolerance)
+            {
+                return false;
+            }
+
+            GeoVector2[] axes =
+            {
+                new GeoVector2(1.0, 0.0),
+                new GeoVector2(-1.0, 0.0),
+                new GeoVector2(0.0, 1.0),
+                new GeoVector2(0.0, -1.0),
+            };
+
+            foreach (GeoVector2 way in axes)
+            {
+                GeoPoint2 start = centre + way * inner;
+                GeoPoint2 end = centre + way * outer;
+
+                if (
+                    ((a - start).Length <= tolerance && (b - end).Length <= tolerance)
+                    || ((a - end).Length <= tolerance && (b - start).Length <= tolerance)
+                )
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
     }
 }

@@ -109,7 +109,7 @@ namespace OpenCAD2D
             lines.Add("Current lineweight:".PadRight(22) + LineweightWords(database.Celweight));
             lines.Add(
                 "Current elevation:".PadRight(22)
-                    + Length(database.Elevation)
+                    + Length(space.IsModel ? database.Elevation : database.Pelevation)
                     + "  thickness:"
                     + StatusFour(database.Thickness)
             );

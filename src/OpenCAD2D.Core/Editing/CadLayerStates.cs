@@ -170,9 +170,8 @@ namespace OpenCAD2D
             return rows;
         }
 
-        /// <summary>Whether a name is one AutoCAD takes for a layer state: not empty, of 255 letters at most, none of &lt;&gt;/\":;?*|,=`.</summary>
-        internal static bool IsName(string name) =>
-            !string.IsNullOrEmpty(name) && name.Length <= 255 && name.IndexOfAny("<>/\\\":;?*|,=`".ToCharArray()) < 0;
+        /// <summary>Whether a name is one AutoCAD takes for a layer state: not empty, of 255 letters at most, none of &lt;&gt;/\":;?*|,=`, nor control characters.</summary>
+        internal static bool IsName(string name) => CadLayerEditor.IsLayerName(name);
 
         /// <summary>The mask of a state's data (91); every property where it has none.</summary>
         internal static int MaskOf(IReadOnlyList<DxfTypedValue> data)
@@ -261,7 +260,11 @@ namespace OpenCAD2D
                 data.Add(new DxfTypedValue(331, linetype));
             }
 
-            data.Add(new DxfTypedValue(1, "Color_" + Int(index)));
+            string plotStyle =
+                !database.PlotStyleMode && !string.IsNullOrEmpty(layer.PlotStyleName)
+                    ? layer.PlotStyleName
+                    : "Color_" + Int(index);
+            data.Add(new DxfTypedValue(1, plotStyle));
             data.Add(new DxfTypedValue(440, Int(TransparencyValue(layer.Transparency))));
 
             if (layer.TrueColor.HasValue)
@@ -335,13 +338,27 @@ namespace OpenCAD2D
         {
             int flags = Whole(groups, 90);
             flags = flags == int.MinValue ? 8 : flags;
+            bool trueColors = string.CompareOrdinal(database.Version, "AC1018") >= 0;
+            DxfColor wantedColor = ColorOf(groups);
+            bool colorDiffers =
+                (mask & Color) != 0 && (trueColors || !wantedColor.IsByColor) && !wantedColor.Equals(layer.Color);
+            int weight = Whole(groups, 370);
+            bool weightDiffers =
+                (mask & LineWeight) != 0
+                && weight != int.MinValue
+                && Enum.IsDefined(typeof(DxfLineWeight), weight)
+                && weight != (int)DxfLineWeight.ByLayer
+                && weight != (int)DxfLineWeight.ByBlock
+                && weight != (int)DxfLineWeight.ByDIPs
+                && weight != (int)layer.LineWeight;
+            string plotStyle = PlotStyleOf(database, groups);
 
             return ((mask & On) != 0 && layer.IsOff != ((flags & 1) != 0))
                 || ((mask & Frozen) != 0 && layer.IsFrozen != ((flags & 2) != 0))
                 || ((mask & Locked) != 0 && layer.IsLocked != ((flags & 4) != 0))
                 || ((mask & Plot) != 0 && layer.IsPlottable != ((flags & 8) != 0))
                 || ((mask & NewViewportFrozen) != 0 && layer.ViewportVisibilityDefault != ((flags & 16) != 0))
-                || ((mask & Color) != 0 && !ColorOf(groups).Equals(layer.Color))
+                || colorDiffers
                 || (
                     (mask & Linetype) != 0
                     && !string.Equals(
@@ -350,15 +367,18 @@ namespace OpenCAD2D
                         StringComparison.OrdinalIgnoreCase
                     )
                 )
-                || (
-                    (mask & LineWeight) != 0
-                    && Whole(groups, 370) != int.MinValue
-                    && Whole(groups, 370) != (int)layer.LineWeight
-                )
+                || weightDiffers
                 || (
                     (mask & Transparency) != 0
+                    && trueColors
                     && Whole(groups, 440) != int.MinValue
                     && Whole(groups, 440) != TransparencyValue(layer.Transparency)
+                )
+                || (
+                    (mask & PlotStyle) != 0
+                    && !database.PlotStyleMode
+                    && plotStyle != null
+                    && !string.Equals(plotStyle, layer.PlotStyleName, StringComparison.OrdinalIgnoreCase)
                 );
         }
 
@@ -436,7 +456,7 @@ namespace OpenCAD2D
                     .FirstOrDefault();
                 int flags = its == null ? 0 : Whole(its, 90);
                 bool frozen =
-                    (mask & Frozen) != 0
+                    its != null && (mask & Frozen) != 0
                         ? flags != int.MinValue && (flags & 2) != 0
                         : database.LayerTable[current].IsFrozen;
 
@@ -661,17 +681,42 @@ namespace OpenCAD2D
             return changed.ToList();
         }
 
+        private static string PlotStyleOf(DxfDatabase database, List<DxfTypedValue> groups)
+        {
+            if (database.PlotStyleMode || database.PlotStyleNameDictionary == null)
+            {
+                return null;
+            }
+
+            string wanted = Text(groups, 1);
+
+            if (string.IsNullOrEmpty(wanted))
+            {
+                wanted = Text(groups, 2);
+            }
+
+            if (string.IsNullOrEmpty(wanted))
+            {
+                return null;
+            }
+
+            return database
+                .PlotStyleNameDictionary.Select(e => e.Key)
+                .FirstOrDefault(k => string.Equals(k, wanted, StringComparison.OrdinalIgnoreCase));
+        }
+
         private static void Apply(DxfDatabase database, DxfLayerTableRecord layer, List<DxfTypedValue> groups, int mask)
         {
             int flags = Whole(groups, 90);
             flags = flags == int.MinValue ? 8 : flags;
             bool current = string.Equals(layer.Name, database.Clayer, StringComparison.OrdinalIgnoreCase);
+            bool trueColors = string.CompareOrdinal(database.Version, "AC1018") >= 0;
 
             if ((mask & Color) != 0)
             {
                 DxfColor color = ColorOf(groups);
 
-                if (!color.Equals(layer.Color))
+                if ((trueColors || !color.IsByColor) && !color.Equals(layer.Color))
                 {
                     layer.Color = color;
                 }
@@ -717,6 +762,7 @@ namespace OpenCAD2D
                 && Enum.IsDefined(typeof(DxfLineWeight), weight)
                 && weight != (int)DxfLineWeight.ByLayer
                 && weight != (int)DxfLineWeight.ByBlock
+                && weight != (int)DxfLineWeight.ByDIPs
             )
             {
                 layer.LineWeight = (DxfLineWeight)weight;
@@ -724,12 +770,19 @@ namespace OpenCAD2D
 
             int transparency = Whole(groups, 440);
 
-            if ((mask & Transparency) != 0 && transparency != int.MinValue)
+            if ((mask & Transparency) != 0 && transparency != int.MinValue && trueColors)
             {
                 layer.Transparency =
                     (transparency & 0x02000000) != 0
                         ? new DxfTransparency((byte)(transparency & 0xFF))
                         : new DxfTransparency(255);
+            }
+
+            string plotStyle = PlotStyleOf(database, groups);
+
+            if ((mask & PlotStyle) != 0 && !database.PlotStyleMode && plotStyle != null)
+            {
+                layer.PlotStyleName = plotStyle;
             }
         }
 
@@ -742,7 +795,7 @@ namespace OpenCAD2D
                 {
                     int mask = MaskOf(record.Data);
                     int wanted =
-                        ReferenceEquals(record, restored) || record.Handle == restored.Handle
+                        ReferenceEquals(record, restored) || (record.Handle != null && record.Handle == restored.Handle)
                             ? mask | LastRestored
                             : mask & ~LastRestored;
 
@@ -865,12 +918,26 @@ namespace OpenCAD2D
         /// <returns>The names of the states read, in the file's order; null where the text is not a .las file.</returns>
         internal static List<string> Import(DxfDatabase database, string text)
         {
-            string[] lines = (text ?? string.Empty).Replace("\r\n", "\n").Split('\n');
+            string clean = text ?? string.Empty;
+
+            if (clean.Length > 0 && clean[0] == '\uFEFF')
+            {
+                clean = clean.Substring(1);
+            }
+
+            string[] lines = clean.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
             var pairs = new List<KeyValuePair<int, string>>();
 
             for (int i = 0; i + 1 < lines.Length; i += 2)
             {
-                if (!int.TryParse(lines[i].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int code))
+                string trimmed = lines[i].Trim();
+
+                if (trimmed.Length == 0 && RestBlank(lines, i))
+                {
+                    break;
+                }
+
+                if (!int.TryParse(trimmed, NumberStyles.Integer, CultureInfo.InvariantCulture, out int code))
                 {
                     return null;
                 }
@@ -898,22 +965,24 @@ namespace OpenCAD2D
                 string name = null;
                 var head = new List<DxfTypedValue>();
                 var body = new List<DxfTypedValue>();
+                bool inLayers = false;
 
                 for (; at < pairs.Count && pairs[at].Key != 0; at++)
                 {
                     int code = pairs[at].Key;
                     string value = pairs[at].Value;
 
-                    if (code == 1 && name == null)
+                    if (code == 1 && name == null && !inLayers)
                     {
                         name = value.Trim();
                     }
-                    else if (code == 91 || code == 301 || code == 290 || code == 302)
+                    else if (!inLayers && (code == 91 || code == 301 || code == 290 || code == 302))
                     {
                         head.Add(new DxfTypedValue(code, value));
                     }
                     else if (code == 8)
                     {
+                        inLayers = true;
                         body.Add(
                             database.LayerTable.Has(value)
                                 ? new DxfTypedValue(330, database.LayerTable[value].Handle)
@@ -944,7 +1013,20 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                head.Sort((a, b) => Order(a.TypeCode).CompareTo(Order(b.TypeCode)));
+                head.Sort(
+                    (a, b) =>
+                    {
+                        int order = Order(a.TypeCode).CompareTo(Order(b.TypeCode));
+
+                        if (order != 0)
+                        {
+                            return order;
+                        }
+
+                        order = a.TypeCode.CompareTo(b.TypeCode);
+                        return order != 0 ? order : string.CompareOrdinal(a.Value, b.Value);
+                    }
+                );
                 var data = new List<DxfTypedValue>(head);
                 data.AddRange(body);
 
@@ -964,6 +1046,19 @@ namespace OpenCAD2D
             return names;
         }
 
+        private static bool RestBlank(string[] lines, int from)
+        {
+            for (int j = from; j < lines.Length; j++)
+            {
+                if (lines[j].Trim().Length != 0)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
         private static int Order(int code) =>
             code == 91 ? 0
             : code == 301 ? 1
@@ -974,11 +1069,22 @@ namespace OpenCAD2D
         internal static string LasPath(CadDocument document, string typed)
         {
             string name = (typed ?? string.Empty).Trim().Trim('"');
+
+            if (name.Length == 0)
+            {
+                return string.Empty;
+            }
+
             name = Path.HasExtension(name) ? name : name + ".las";
 
             if (!Path.IsPathRooted(name) && document.HasFile)
             {
-                name = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(document.FileName)), name);
+                string folder = Path.GetDirectoryName(Path.GetFullPath(document.FileName));
+
+                if (!string.IsNullOrEmpty(folder))
+                {
+                    name = Path.Combine(folder, name);
+                }
             }
 
             return name;

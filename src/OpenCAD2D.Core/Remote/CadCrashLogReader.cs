@@ -72,9 +72,35 @@ namespace OpenCAD2D
             }
 
             var found = new List<CadCrashLogEntry>();
+
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                return found;
+            }
+
+            string full;
+
+            try
+            {
+                full = Path.GetFullPath(path);
+            }
+            catch (Exception ex)
+                when (ex is ArgumentException || ex is NotSupportedException || ex is PathTooLongException)
+            {
+                return found;
+            }
+
+            string folder = Path.GetDirectoryName(full);
+            string fileName = Path.GetFileName(full);
+
+            if (string.IsNullOrEmpty(folder) || string.IsNullOrEmpty(fileName))
+            {
+                return found;
+            }
+
             string old = Path.Combine(
-                Path.GetDirectoryName(Path.GetFullPath(path)),
-                Path.GetFileNameWithoutExtension(path) + ".old" + Path.GetExtension(path)
+                folder,
+                Path.GetFileNameWithoutExtension(fileName) + ".old" + Path.GetExtension(fileName)
             );
 
             foreach (string file in new[] { path, old })

@@ -239,14 +239,11 @@ namespace OpenCAD2D
 
         private static double WeightOf(DisplayStyle style) => style == null ? 0.0 : Math.Max(0.0, style.LineWeight);
 
-        private static double Luminance(int rgb) =>
-            (0.2126 * ((rgb >> 16) & 0xFF) + 0.7152 * ((rgb >> 8) & 0xFF) + 0.0722 * (rgb & 0xFF)) / 255.0;
-
         /// <summary>The colour an item is drawn in on the white sheet: its own, and black for white and what is within 2 per cent of it.</summary>
         private static int Visible(DisplayStyle style)
         {
             int rgb = style == null ? 0 : style.Rgb;
-            return Luminance(rgb) >= 0.98 ? 0x000000 : rgb;
+            return CadPlotStyles.IsNearWhite(rgb) ? 0x000000 : rgb;
         }
 
         private void Add(DisplayItem2 item)
@@ -475,14 +472,23 @@ namespace OpenCAD2D
                 return "Arial";
             }
 
-            string extension = System.IO.Path.GetExtension(fontName).ToLowerInvariant();
+            string extension;
+
+            try
+            {
+                extension = System.IO.Path.GetExtension(fontName).ToLowerInvariant();
+            }
+            catch (ArgumentException)
+            {
+                return fontName;
+            }
 
             if (extension == ".ttf" || extension == ".ttc" || extension == ".otf")
             {
                 return CadTrueTypeFonts.FamilyOf(fontName) ?? System.IO.Path.GetFileNameWithoutExtension(fontName);
             }
 
-            return extension.Length > 0 ? "Arial" : fontName;
+            return extension == ".shx" || extension == ".pfb" || extension == ".pfa" ? "Arial" : fontName;
         }
     }
 }

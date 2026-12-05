@@ -56,7 +56,15 @@ namespace OpenCAD2D
             IsModel = isModel;
             Block = block;
             Layout = layout;
+            HadSavedSheetView = !isModel && CadCommands.TrySavedLayoutView(this, out _, out _, out _);
         }
+
+        /// <summary>
+        /// Gets whether this layout already carried a valid paper-space viewport 1 when the space was opened or created, so
+        /// a viewport 1 synthesized later in the session (for example by MVIEW or UCSICON) does not change the layout's
+        /// first-read headless view.
+        /// </summary>
+        internal bool HadSavedSheetView { get; }
 
         /// <summary>
         /// Gets or sets the part of the space a named view restored in it shows when the space is next shown, as VIEW Restore
@@ -183,6 +191,13 @@ namespace OpenCAD2D
     {
         private readonly Dictionary<CadSpace, DisplayList2> _displays = new Dictionary<CadSpace, DisplayList2>();
         private readonly Dictionary<CadSpace, PickIndex> _indexes = new Dictionary<CadSpace, PickIndex>();
+
+        // Associates each live DisplayList2 with its PickIndex via an ephemeron so GetDisplay can update the index in place
+        // while patching stale.List (immediately releasing stale.List) and any invalidated/unreferenced display list and its
+        // index are collected together without pinning old lists in memory. Between an edit and the next draw of a space,
+        // _stale holds stale.List so the old PickIndex also lives until the next draw or full invalidation (accepted).
+        private readonly System.Runtime.CompilerServices.ConditionalWeakTable<DisplayList2, PickIndex> _indexByList =
+            new System.Runtime.CompilerServices.ConditionalWeakTable<DisplayList2, PickIndex>();
 
         // The display lists edits have changed, kept with what they changed until the space is next drawn; looked up only, never enumerated.
         private readonly Dictionary<CadSpace, StaleDisplay> _stale = new Dictionary<CadSpace, StaleDisplay>();
@@ -621,6 +636,17 @@ namespace OpenCAD2D
                         stale.Handles,
                         stale.List.LayerMask(stale.Layers)
                     );
+
+                    if (_indexByList.TryGetValue(stale.List, out PickIndex kept))
+                    {
+                        _indexByList.Remove(stale.List);
+
+                        if (kept.TryUpdate(list, stale.Handles, stale.Layers.Count > 0, true))
+                        {
+                            _indexByList.Remove(list);
+                            _indexByList.Add(list, kept);
+                        }
+                    }
                 }
                 else
                 {
@@ -635,9 +661,10 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Gets the index that picks in a space, made on the first call and kept. Its picks put the entity drawn on top first
-        /// among those at about the same distance while the drawing's SORTENTS holds its bit 1, read at each call
-        /// (<see cref="PickIndex.Pick"/>).
+        /// Gets the index that picks in a space, made on the first call and kept. After small edits whose display list was
+        /// patched in place, the index updates in place instead of rebuilding the whole grid; larger edits and regenerations
+        /// rebuild it. Its picks put the entity drawn on top first among those at about the same distance while the drawing's
+        /// SORTENTS holds its bit 1, read at each call (<see cref="PickIndex.Pick"/>).
         /// </summary>
         /// <param name="space">The space.</param>
         /// <returns>The index.</returns>
@@ -645,7 +672,14 @@ namespace OpenCAD2D
         {
             if (!_indexes.TryGetValue(space, out PickIndex index))
             {
-                index = new PickIndex(GetDisplay(space));
+                DisplayList2 list = GetDisplay(space);
+
+                if (!_indexByList.TryGetValue(list, out index))
+                {
+                    index = new PickIndex(list);
+                    _indexByList.Add(list, index);
+                }
+
                 _indexes[space] = index;
             }
 

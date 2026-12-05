@@ -243,14 +243,7 @@ namespace OpenCAD2D
                 return Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3);
             }
 
-            try
-            {
-                return new UTF8Encoding(false, true).GetString(bytes);
-            }
-            catch (ArgumentException)
-            {
-                return Encoding.GetEncoding(28591).GetString(bytes);
-            }
+            return CadPlotStyleSheet.Decode(bytes, false);
         }
     }
 }

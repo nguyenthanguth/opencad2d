@@ -172,6 +172,11 @@ namespace OpenCAD2D.Wpf
         private DispatcherTimer _settle;
         private TimeSpan _lastPass;
         private int _gripSize = 5;
+        private int _gripRgb = 0x3D9BFF;
+        private Brush _gripBrush = GripShapes.DefaultBrush;
+        private int _customGripRgb = -1;
+        private Brush _customGripBrush;
+        private Func<IReadOnlyList<KeyValuePair<string, int>>> _hotGrips;
         private int _gripsDrawn;
         private IReadOnlyCollection<string> _cachedSelected;
         private int _cachedSelectedCount = -1;
@@ -228,6 +233,10 @@ namespace OpenCAD2D.Wpf
                 PropertyChangedEventManager.AddHandler(_model, OnModelPropertyChanged, nameof(MainViewModel.Document));
             }
         }
+
+        /// <summary>Follows the hot grips of the active canvas so Shift-clicked hot grips also show hot in the other tiles.</summary>
+        /// <param name="hotGrips">Provides the canvas's hot grips; null for the running GRIP edit's hot grips alone.</param>
+        internal void AttachHotGrips(Func<IReadOnlyList<KeyValuePair<string, int>>> hotGrips) => _hotGrips = hotGrips;
 
         private void OnModelPropertyChanged(object sender, PropertyChangedEventArgs e)
         {
@@ -311,7 +320,20 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>A number that changes whenever what the grips are drawn from does: the selection, whether they are shown, their size and colour, the drawing.</summary>
+        /// <summary>Gets the hot grips currently shown hot across all model tiles: the running GRIP edit's hot grips, or any Shift-clicked hot grips on the canvas.</summary>
+        private IReadOnlyList<KeyValuePair<string, int>> HotGrips()
+        {
+            IReadOnlyList<KeyValuePair<string, int>> sessionHot = _model?.Session?.HotGrips;
+
+            if (sessionHot != null && sessionHot.Count > 0)
+            {
+                return sessionHot;
+            }
+
+            return _hotGrips?.Invoke() ?? Array.Empty<KeyValuePair<string, int>>();
+        }
+
+        /// <summary>A number that changes whenever what the grips are drawn from does: the selection, whether they are shown, their size, colours, hot set and the drawing.</summary>
         private int GripsKey()
         {
             unchecked
@@ -319,7 +341,17 @@ namespace OpenCAD2D.Wpf
                 int hash = Fingerprint(_options);
                 hash = hash * 31 + (GripsShown ? 1 : 0);
                 hash = hash * 31 + _gripSize;
-                return hash * 31 + (_model?.DrawingRevision ?? 0);
+                hash = hash * 31 + (_options?.CustomGripColor ?? 0);
+                hash = hash * 31 + (_model?.DrawingRevision ?? 0);
+                IReadOnlyList<KeyValuePair<string, int>> hot = HotGrips();
+
+                for (int i = 0; i < hot.Count; i++)
+                {
+                    hash = hash * 31 + (hot[i].Key?.GetHashCode() ?? 0);
+                    hash = hash * 31 + hot[i].Value;
+                }
+
+                return hash * 31 + hot.Count;
             }
         }
 
@@ -469,9 +501,9 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// Draws the grips of the selection in a tile, over its picture and within it: each a square of the grip colour edged in
-        /// dark, a polyline segment's middle a bar along the segment, as the canvas draws a plain grip. The special grips of a
-        /// table, an MTEXT or a dynamic block are squares here too.
+        /// Draws the grips of the selection in a tile, over its picture and within it, sharing <see cref="GripShapes.DrawGrip"/>
+        /// with <see cref="CadCanvas"/> so every grip shape (plain square, segment-middle bar, table, MTEXT and dynamic block
+        /// custom grips) and the hot grips of the running GRIP edit match the canvas; hover stays per tile.
         /// </summary>
         private void DrawGrips(
             DrawingContext dc,
@@ -492,41 +524,34 @@ namespace OpenCAD2D.Wpf
                 view.ZoomToHeight(tile.Center.X, tile.Center.Y, tile.Height);
             }
 
-            Brush fill = Frozen(new SolidColorBrush(RgbOf(_options.GripColor)));
+            Brush gripBrush = GripShapes.BrushOf(_options.GripColor, ref _gripRgb, ref _gripBrush);
+            Brush customGripBrush = GripShapes.BrushOf(
+                _options.CustomGripColor,
+                ref _customGripRgb,
+                ref _customGripBrush
+            );
+            IReadOnlyList<KeyValuePair<string, int>> hotGrips = HotGrips();
             dc.PushClip(new RectangleGeometry(rect));
 
             foreach (KeyValuePair<string, CadGrip> pair in grips)
             {
-                CadGrip grip = pair.Value;
-                Point at = ScreenOf(view, rect, grip.Point.X, grip.Point.Y);
-                bool bar = grip.Kind == CadGripKind.SegmentMiddle;
-                Vector axis = new Vector(1.0, 0.0);
-
-                if (bar)
-                {
-                    axis = ScreenOf(view, rect, grip.Point.X + grip.Direction.X, grip.Point.Y + grip.Direction.Y) - at;
-
-                    if (axis.Length < 1E-12)
-                    {
-                        axis = new Vector(1.0, 0.0);
-                    }
-
-                    axis.Normalize();
-                }
-
-                GripShapes.DrawPlain(dc, _gripSize, bar, axis, at, fill, CadCanvas.GripContour);
+                bool hot = GripShapes.Contains(hotGrips, pair.Key, pair.Value.Index);
+                GripShapes.DrawGrip(
+                    dc,
+                    view,
+                    1.0,
+                    rect.TopLeft,
+                    _gripSize,
+                    pair.Value,
+                    gripBrush,
+                    customGripBrush,
+                    hot,
+                    hovered: false
+                );
             }
 
             dc.Pop();
         }
-
-        private static Point ScreenOf(CadView view, Rect rect, double x, double y)
-        {
-            view.DrawingToPixel(x, y, out double px, out double py);
-            return new Point(rect.X + px, rect.Y + py);
-        }
-
-        private static Color RgbOf(int rgb) => Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
 
         /// <inheritdoc/>
         protected override void OnRenderSizeChanged(SizeChangedInfo sizeInfo)

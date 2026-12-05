@@ -1,5 +1,7 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -16,17 +18,39 @@ namespace OpenCAD2D.Lisp
         private void RegisterTextBox() => Lisp.Define("TEXTBOX", 1, 1, a => Lisp.OnOwner(() => TextBox(a[0])));
 
         /// <summary>
-        /// <c>(textbox elist)</c> of a TEXT or MTEXT (ours; the measured row is AutoCAD 2021, GUI g2: <c>abc</c>, 2.5 high, in txt
-        /// gives <c>((0.0 0.0 0.0) (6.66667 2.5 0.0))</c>): the lower left and upper right corners of its words as though it
-        /// stood unturned at its insertion point, relative to that point. Nil for a list that names no text of the drawing (the
-        /// groups of a text that is not drawn are not read yet), and for words whose font is not found, which are not measured
-        /// (the box would be the insertion point alone). A list that is no list is <c>bad argument type: consp</c>.
+        /// <c>(textbox elist)</c> of a TEXT, ATTRIB, ATTDEF or MTEXT (AutoCAD 2021, GUI g2, probe3-details and probe8-r19-r112):
+        /// the lower left and upper right corners of its words (an ATTDEF's tag, group 2) as though it stood unturned at its
+        /// insertion point, relative to that point. Respects group overrides in <paramref name="list"/> and finds entities inside
+        /// block definitions as well as model and paper space. Non-lists throw <c>bad argument type: consp</c>; lists with
+        /// invalid DXF groups throw <c>bad DXF group</c>.
         /// </summary>
         private object TextBox(object list)
         {
-            if (!(list is LispCons) || !LispEntityData.TryRead(list, out List<KeyValuePair<int, object>> groups))
+            if (!(list is LispCons))
             {
                 throw LispInterpreter.TypeError("consp", list);
+            }
+
+            if (!LispEntityData.TryRead(list, out List<KeyValuePair<int, object>> groups))
+            {
+                object cell = list;
+
+                while (cell is LispCons item)
+                {
+                    if (!(item.Car is LispCons pair) || !(pair.Car is int))
+                    {
+                        throw new LispException("bad DXF group: " + LispInterpreter.Print(item.Car, true));
+                    }
+
+                    if (!LispEntityData.TryRead(new LispCons(item.Car, null), out _))
+                    {
+                        throw new LispException("bad DXF group: " + LispInterpreter.Print(item.Car, true));
+                    }
+
+                    cell = item.Cdr;
+                }
+
+                throw new LispException("bad DXF group: " + LispInterpreter.Print(cell, true));
             }
 
             if (!(groups.Where(g => g.Key == -1).Select(g => g.Value).FirstOrDefault() is LispEntityName name))
@@ -34,22 +58,32 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
-            DxfEntity entity = Document.FindEntity(State.Resolve(name.Handle));
+            string handle = State.Resolve(name.Handle);
+            DxfItem found = LispDrawing.FindItem(Document, handle);
+
+            if (found == null || IsNonEntityObject(handle, found))
+            {
+                return null;
+            }
+
+            DxfEntity entity = DxfEntity.Of(found);
             GeoPoint3 at;
             DxfEntity copy;
 
-            // The words are measured on a copy turned back to nought, as the entity is not touched.
+            // The words are measured on a copy turned back to nought with any alist overrides applied, as the entity is not touched.
             try
             {
                 copy = entity?.Clone();
 
                 if (copy is DxfDBText text)
                 {
+                    ApplyTextOverrides(text, groups);
                     text.Rotation = 0.0;
                     at = text.Position;
                 }
                 else if (copy is DxfMText mtext)
                 {
+                    ApplyMTextOverrides(mtext, groups);
                     mtext.Rotation = 0.0;
                     at = mtext.Location;
                 }
@@ -58,7 +92,7 @@ namespace OpenCAD2D.Lisp
                     return null;
                 }
             }
-            catch (System.InvalidOperationException)
+            catch (Exception exception) when (exception is InvalidOperationException || exception is ArgumentException)
             {
                 return null;
             }
@@ -72,7 +106,7 @@ namespace OpenCAD2D.Lisp
                     box = copy.GeometricExtents;
                 }
             }
-            catch (System.InvalidOperationException)
+            catch (InvalidOperationException)
             {
                 return null;
             }
@@ -93,6 +127,85 @@ namespace OpenCAD2D.Lisp
                     ),
                 }
             );
+        }
+
+        private void ApplyTextOverrides(DxfDBText text, List<KeyValuePair<int, object>> groups)
+        {
+            // AutoCAD 2021 (probe8-r19-r112): textbox on an ATTDEF measures its tag (group 2), not its default value (group 1).
+            bool isAttDef = text is DxfAttributeDefinition;
+            string tag = text is DxfAttributeDefinition attdef ? attdef.Tag : null;
+
+            foreach (KeyValuePair<int, object> group in groups)
+            {
+                switch (group.Key)
+                {
+                    case 1 when !isAttDef && group.Value is string words:
+                        text.TextString = words;
+                        break;
+                    case 2 when isAttDef && group.Value is string tagWords:
+                        tag = tagWords;
+                        break;
+                    case 40 when TryFiniteDouble(group.Value, out double height) && height > 0.0:
+                        text.Height = height;
+                        break;
+                    case 41 when TryFiniteDouble(group.Value, out double width) && width > 0.0:
+                        text.WidthFactor = width;
+                        break;
+                    case 51 when TryFiniteDouble(group.Value, out double oblique):
+                        text.Oblique = oblique;
+                        break;
+                    case 7 when group.Value is string style && Document.Database.TextStyleTable.Has(style):
+                        text.TextStyleName = Document.Database.TextStyleTable[style].Name;
+                        break;
+                }
+            }
+
+            if (isAttDef)
+            {
+                text.TextString = tag ?? string.Empty;
+            }
+        }
+
+        private void ApplyMTextOverrides(DxfMText mtext, List<KeyValuePair<int, object>> groups)
+        {
+            StringBuilder chunks = null;
+            string tail = null;
+
+            foreach (KeyValuePair<int, object> group in groups)
+            {
+                switch (group.Key)
+                {
+                    case 3 when group.Value is string chunk:
+                        (chunks ?? (chunks = new StringBuilder())).Append(chunk);
+                        break;
+                    case 1 when group.Value is string words:
+                        tail = words;
+                        break;
+                    case 40 when TryFiniteDouble(group.Value, out double height) && height > 0.0:
+                        mtext.TextHeight = height;
+                        break;
+                    case 41 when TryFiniteDouble(group.Value, out double width) && width >= 0.0:
+                        mtext.Width = width;
+                        break;
+                    case 7 when group.Value is string style && Document.Database.TextStyleTable.Has(style):
+                        mtext.TextStyleName = Document.Database.TextStyleTable[style].Name;
+                        break;
+                }
+            }
+
+            if (chunks != null || tail != null)
+            {
+                mtext.Contents = (chunks != null ? chunks.ToString() : string.Empty) + (tail ?? string.Empty);
+            }
+        }
+
+        private static bool TryFiniteDouble(object value, out double number)
+        {
+            number =
+                value is double real ? real
+                : value is int whole ? whole
+                : double.NaN;
+            return !double.IsNaN(number) && !double.IsInfinity(number);
         }
     }
 }

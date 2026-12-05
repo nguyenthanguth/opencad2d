@@ -63,6 +63,11 @@ namespace OpenCAD2D
                 return CadEditResult.Refuse("There is no parameter " + name + ".");
             }
 
+            if (string.IsNullOrWhiteSpace(expression))
+            {
+                return CadEditResult.Refuse("The expression is empty.");
+            }
+
             string old = parameter.Expression;
             double oldValue = parameter.Value;
             parameter.Expression = expression ?? string.Empty;
@@ -97,6 +102,11 @@ namespace OpenCAD2D
             if (work.Set.Parameter(name) != null)
             {
                 return CadEditResult.Refuse("There is a parameter " + name + " already.");
+            }
+
+            if (string.IsNullOrWhiteSpace(expression))
+            {
+                return CadEditResult.Refuse("The expression is empty.");
             }
 
             var parameter = new CadParameter(name, expression ?? string.Empty, 0.0, true);
@@ -174,6 +184,7 @@ namespace OpenCAD2D
             {
                 new CadEditRecord(CadEditRecordKind.SettingChanged, null, "Parameter " + was, was, newName),
             };
+            planned.AddRange(CadConstraints.DimensionRecords(work));
             return document.ApplyEdit("PARAMETERS", planned, s =>
             {
                 CadConstraints.RefreshDimensions(work);
@@ -323,7 +334,33 @@ namespace OpenCAD2D
 
             while (i < expression.Length)
             {
-                if (char.IsLetter(expression[i]) || expression[i] == '_')
+                if (char.IsDigit(expression[i]) || expression[i] == '.')
+                {
+                    int start = i;
+
+                    while (i < expression.Length && (char.IsDigit(expression[i]) || expression[i] == '.'))
+                    {
+                        i++;
+                    }
+
+                    if (
+                        i < expression.Length
+                        && (expression[i] == 'e' || expression[i] == 'E')
+                        && i + 1 < expression.Length
+                        && (char.IsDigit(expression[i + 1]) || expression[i + 1] == '-' || expression[i + 1] == '+')
+                    )
+                    {
+                        i += 2;
+
+                        while (i < expression.Length && char.IsDigit(expression[i]))
+                        {
+                            i++;
+                        }
+                    }
+
+                    text.Append(expression, start, i - start);
+                }
+                else if (char.IsLetter(expression[i]) || expression[i] == '_')
                 {
                     int start = i;
 

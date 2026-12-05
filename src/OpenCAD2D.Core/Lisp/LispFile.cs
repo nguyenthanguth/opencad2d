@@ -69,7 +69,15 @@ namespace OpenCAD2D.Lisp
                     if (encoding == null)
                     {
                         Encoding detected = LispTextEncoding.Detect(bytes, out int bom);
-                        text = detected.GetString(bytes, bom, bytes.Length - bom);
+
+                        try
+                        {
+                            text = detected.GetString(bytes, bom, bytes.Length - bom);
+                        }
+                        catch (DecoderFallbackException)
+                        {
+                            text = new UTF8Encoding(false, false).GetString(bytes, bom, bytes.Length - bom);
+                        }
                     }
                     else
                     {
@@ -93,13 +101,21 @@ namespace OpenCAD2D.Lisp
                     FileShare.Read
                 );
 
-                if (fresh && encoding == "utf8-bom")
+                try
                 {
-                    stream.Write(new byte[] { 0xEF, 0xBB, 0xBF }, 0, 3);
-                    stream.Flush();
-                }
+                    if (fresh && encoding == "utf8-bom")
+                    {
+                        stream.Write(new byte[] { 0xEF, 0xBB, 0xBF }, 0, 3);
+                        stream.Flush();
+                    }
 
-                return new LispFile(name, mode, null, stream, writing);
+                    return new LispFile(name, mode, null, stream, writing);
+                }
+                catch
+                {
+                    stream.Dispose();
+                    throw;
+                }
             }
             catch (IOException)
             {
@@ -127,6 +143,11 @@ namespace OpenCAD2D.Lisp
         {
             using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
             {
+                if (stream.Length > int.MaxValue)
+                {
+                    throw new IOException("File is too large.");
+                }
+
                 var bytes = new byte[stream.Length];
                 int read = 0;
 

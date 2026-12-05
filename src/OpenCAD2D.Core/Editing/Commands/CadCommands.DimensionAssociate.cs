@@ -76,6 +76,7 @@ namespace OpenCAD2D
                 }
 
                 var references = new Dictionary<int, DxfOsnapPointRef>();
+                bool changed = false;
 
                 foreach (DxfOsnapPointRef reference in dimension.DimAssoc?.PointReferences ?? new DxfOsnapPointRef[0])
                 {
@@ -159,6 +160,7 @@ namespace OpenCAD2D
 
                                 references[0] = tied[0];
                                 references[1] = tied[1];
+                                changed = true;
                                 break;
                             }
 
@@ -167,9 +169,9 @@ namespace OpenCAD2D
                     }
                     else
                     {
-                        Take(c, references, 0);
+                        changed |= Take(c, references, 0);
                         yield return CadPrompt.ForPoint("Specify second extension line origin", null, null, "next");
-                        Take(c, references, 1);
+                        changed |= Take(c, references, 1);
                     }
                 }
                 else if (dimension is DxfPoint3AngularDimension)
@@ -185,6 +187,8 @@ namespace OpenCAD2D
                         {
                             references[reference.PointIndex] = reference;
                         }
+
+                        changed = true;
                     }
                 }
                 else
@@ -198,6 +202,7 @@ namespace OpenCAD2D
                         if (picked is DxfCircle || picked is DxfArc)
                         {
                             references[1] = CadDimAssociation.CenterOf(picked)[0];
+                            changed = true;
                         }
                         else
                         {
@@ -206,28 +211,36 @@ namespace OpenCAD2D
                     }
                 }
 
-                if (references.Count == 0)
+                if (!changed || references.Count == 0)
                 {
                     continue;
                 }
 
                 var list = new List<DxfOsnapPointRef>(references.Values);
+                list.Sort((a, b) => a.PointIndex.CompareTo(b.PointIndex));
                 c.Apply(
                     new[] { new CadEditRecord(CadEditRecordKind.Reshaped, handle, "Associative", null, "Yes") },
                     s =>
                     {
-                        CadDimAssociation.Reassociate(s.Document, (DxfDimension)s.Document.FindEntity(handle), list);
+                        if (!s.IsHandled(handle))
+                        {
+                            CadDimAssociation.Reassociate(
+                                s.Document,
+                                (DxfDimension)s.Document.FindEntity(handle),
+                                list
+                            );
+                        }
                     }
                 );
             }
         }
 
         /// <summary>Takes the point just given for a point of the dimension: tied where it was snapped to an object followed.</summary>
-        private static void Take(CadCommandContext c, Dictionary<int, DxfOsnapPointRef> references, int index)
+        private static bool Take(CadCommandContext c, Dictionary<int, DxfOsnapPointRef> references, int index)
         {
             if (!c.Input.IsPoint)
             {
-                return;
+                return false;
             }
 
             DxfOsnapPointRef reference = CadDimAssociation.FromSnap(c.Document, index, c.Input.Snap);
@@ -235,10 +248,11 @@ namespace OpenCAD2D
             if (reference == null)
             {
                 c.Write("The point is on no object to tie it to.");
-                return;
+                return false;
             }
 
             references[index] = reference;
+            return true;
         }
 
         /// <summary>
@@ -257,20 +271,40 @@ namespace OpenCAD2D
                 yield break;
             }
 
+            var allowed = new List<string>();
             var planned = new List<CadEditRecord>();
 
             foreach (string handle in tied)
             {
-                planned.Add(
-                    new CadEditRecord(CadEditRecordKind.Reshaped, handle, CadDimAssociation.RegenerateProperty)
+                var record = new CadEditRecord(
+                    CadEditRecordKind.Reshaped,
+                    handle,
+                    CadDimAssociation.RegenerateProperty
                 );
+
+                if (
+                    c.Document.FindEntity(handle) is DxfDimension entity
+                    && c.Document.EditGate.Allows(c.Document, entity, record, out _)
+                )
+                {
+                    allowed.Add(handle);
+                    planned.Add(record);
+                }
+            }
+
+            if (allowed.Count == 0)
+            {
+                yield break;
             }
 
             c.Apply(planned, s =>
             {
-                foreach (string handle in tied)
+                foreach (string handle in allowed)
                 {
-                    CadDimAssociation.Regenerate(s.Document, handle);
+                    if (!s.IsHandled(handle))
+                    {
+                        CadDimAssociation.Regenerate(s.Document, handle);
+                    }
                 }
             });
         }
@@ -296,6 +330,8 @@ namespace OpenCAD2D
                 }
             }
 
+            int disassociated = 0;
+
             if (tied.Count > 0)
             {
                 var planned = new List<CadEditRecord>();
@@ -307,16 +343,24 @@ namespace OpenCAD2D
                     );
                 }
 
-                c.Apply(planned, s =>
+                CadEditResult applied = c.Apply(planned, s =>
                 {
                     foreach (string handle in tied)
                     {
-                        ((DxfDimension)s.Document.FindEntity(handle)).ReleaseDimAssoc();
+                        if (!s.IsHandled(handle))
+                        {
+                            ((DxfDimension)s.Document.FindEntity(handle)).ReleaseDimAssoc();
+                        }
                     }
                 });
+
+                if (applied.Succeeded)
+                {
+                    disassociated = tied.Count;
+                }
             }
 
-            c.Write(tied.Count.ToString(CultureInfo.InvariantCulture) + " disassociated.");
+            c.Write(disassociated.ToString(CultureInfo.InvariantCulture) + " disassociated.");
         }
     }
 }

@@ -170,7 +170,13 @@ namespace OpenCAD2D
         private static double LineAngle(DxfLine line)
         {
             double angle = Math.Atan2(line.EndPoint.Y - line.StartPoint.Y, line.EndPoint.X - line.StartPoint.X);
-            return angle < 0.0 ? angle + 2.0 * Math.PI : angle;
+
+            if (angle < 0.0)
+            {
+                angle += 2.0 * Math.PI;
+            }
+
+            return angle >= 2.0 * Math.PI ? 0.0 : angle;
         }
 
         private static CadFieldProperty P(string name, CadFieldKind kind, Func<DxfEntity, object> read) =>

@@ -69,6 +69,7 @@ namespace OpenCAD2D
             }
 
             var points = new List<GeoPoint2> { c.Input.Point };
+            double elevation = PointElevation(c);
             bool spline = false;
             bool arrow = true;
 
@@ -141,7 +142,8 @@ namespace OpenCAD2D
                     arrow,
                     new LeaderWords { Text = LeaderText(c, lines), Typed = true },
                     false,
-                    0.0
+                    0.0,
+                    elevation
                 );
                 yield break;
             }
@@ -157,7 +159,7 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("None"))
                 {
-                    MakeLeader(c, points, spline, arrow, null, false, 0.0);
+                    MakeLeader(c, points, spline, arrow, null, false, 0.0, elevation);
                     yield break;
                 }
 
@@ -177,7 +179,8 @@ namespace OpenCAD2D
                         arrow,
                         framed == null ? null : new LeaderWords { Frame = framed },
                         false,
-                        0.0
+                        0.0,
+                        elevation
                     );
                     yield break;
                 }
@@ -193,7 +196,7 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    MakeLeader(c, points, spline, arrow, copied, false, 0.0);
+                    MakeLeader(c, points, spline, arrow, copied, false, 0.0, elevation);
                     yield break;
                 }
 
@@ -208,7 +211,7 @@ namespace OpenCAD2D
 
                     if (made.Block != null)
                     {
-                        MakeLeader(c, points, spline, arrow, made, false, 0.0);
+                        MakeLeader(c, points, spline, arrow, made, false, 0.0, elevation);
                     }
 
                     yield break;
@@ -232,7 +235,8 @@ namespace OpenCAD2D
                             arrow,
                             new LeaderWords { Text = LeaderText(c, text), Typed = true },
                             false,
-                            0.0
+                            0.0,
+                            elevation
                         );
                     }
                 }
@@ -275,6 +279,7 @@ namespace OpenCAD2D
 
             CadQLeaderSettings settings = CadQLeaderSettings.Read(c.Database);
             var points = new List<GeoPoint2> { c.Input.Point };
+            double elevation = PointElevation(c);
 
             // The Maximum number of points, the arrow's counted, or with No Limit until Enter; Enter ends them sooner.
             while (settings.NoLimit || points.Count < settings.MaxPoints)
@@ -328,6 +333,7 @@ namespace OpenCAD2D
                 words.Text == null && words.Block == null && words.Copy == null && words.Frame == null ? null : words,
                 true,
                 words.Width,
+                elevation,
                 settings
             );
         }
@@ -577,7 +583,7 @@ namespace OpenCAD2D
                 return;
             }
 
-            CadEditResult result = c.Apply(
+            c.Apply(
                 new[] { new CadEditRecord(CadEditRecordKind.SettingChanged, null, "Leader settings", null, "QLEADER") },
                 s =>
                 {
@@ -590,11 +596,6 @@ namespace OpenCAD2D
                     }
                 }
             );
-
-            if (!result.Succeeded)
-            {
-                c.Write(result.Message);
-            }
         }
 
         /// <summary>"Enter next line of annotation text:" until Enter, each line added.</summary>
@@ -810,13 +811,14 @@ namespace OpenCAD2D
             LeaderWords words,
             bool quick,
             double width,
+            double elevation,
             CadQLeaderSettings settings = null
         )
         {
             DxfDatabase db = c.Database;
             DxfDimStyleTableRecord style = NamedDimStyle(c);
             double scale = LeaderScale(c);
-            double gap = db.Dimgap * scale;
+            double gap = Math.Abs(db.Dimgap) * scale;
             int tad = quick ? 0 : db.Dimtad;
             DxfMText text = words?.Text;
             settings = settings ?? new CadQLeaderSettings();
@@ -862,11 +864,11 @@ namespace OpenCAD2D
             {
                 if (world)
                 {
-                    return new GeoPoint3(end.X + alongX, end.Y + up, 0.0);
+                    return new GeoPoint3(end.X + alongX, end.Y + up, elevation);
                 }
 
                 GeoVector2 rise = upWorld ? new GeoVector2(0.0, up) : yAxis * up;
-                return new GeoPoint3(end.X + xAxis.X * alongX + rise.X, end.Y + xAxis.Y * alongX + rise.Y, 0.0);
+                return new GeoPoint3(end.X + xAxis.X * alongX + rise.X, end.Y + xAxis.Y * alongX + rise.Y, elevation);
             }
 
             if (text != null && !world)
@@ -921,7 +923,7 @@ namespace OpenCAD2D
 
                 foreach (GeoPoint2 vertex in vertices)
                 {
-                    leader.AppendVertex(P3(vertex));
+                    leader.AppendVertex(P3(vertex, elevation));
                 }
 
                 leader.HasArrowHead = arrow;
@@ -972,15 +974,6 @@ namespace OpenCAD2D
                             ? new GeoVector3(x, -raised, 0.0)
                             : new GeoVector3(xAxis.X * x, xAxis.Y * x - raised, 0.0);
                     }
-
-                    // Reuse Next: these words are the ones reused from now on, the settings turned to Reuse Current.
-                    if (quick && settings.Reuse == CadQLeaderReuse.ReuseNext)
-                    {
-                        CadQLeaderSettings kept = settings.Clone();
-                        kept.Reuse = CadQLeaderReuse.ReuseCurrent;
-                        kept.ReusedHandle = text.Handle;
-                        kept.Write(s.Database);
-                    }
                 }
                 else if (block != null)
                 {
@@ -988,14 +981,27 @@ namespace OpenCAD2D
                 }
                 else if (copied != null && s.Document.FindEntity(copied) is DxfBlockReference source)
                 {
-                    leader.Annotation = CopyAtEnd(s, space, source, P3(end), ucs.Angle);
+                    leader.Annotation = CopyAtEnd(s, space, source, P3(end, elevation), ucs.Angle);
                 }
                 else if (framed)
                 {
                     DxfTolerance frame =
                         frameText != null
-                            ? AddFeatureFrame(c, s, space, frameText, P3(end), new GeoVector3(xAxis.X, xAxis.Y, 0.0))
-                            : FrameCopyAtEnd(s, space, (DxfTolerance)s.Document.FindEntity(copied), P3(end), xAxis);
+                            ? AddFeatureFrame(
+                                c,
+                                s,
+                                space,
+                                frameText,
+                                P3(end, elevation),
+                                new GeoVector3(xAxis.X, xAxis.Y, 0.0)
+                            )
+                            : FrameCopyAtEnd(
+                                s,
+                                space,
+                                (DxfTolerance)s.Document.FindEntity(copied),
+                                P3(end, elevation),
+                                xAxis
+                            );
                     CadToleranceFrame laid = FrameLaidOut(s.Document, frame);
                     double width = laid.Width;
 
@@ -1005,21 +1011,21 @@ namespace OpenCAD2D
                     // picked at (-163.66025, 263.46788) moved to (-163.78391, 263.92936), the frame at (-164.58321, 263.46788)).
                     if (left && world)
                     {
-                        frame.Location = P3(end).Add(new GeoVector3(xAxis.X, xAxis.Y, 0.0).Multiply(-width));
+                        frame.Location = P3(end, elevation).Add(new GeoVector3(xAxis.X, xAxis.Y, 0.0).Multiply(-width));
                     }
                     else if (left)
                     {
-                        frame.Location = new GeoPoint3(end.X - width, end.Y, 0.0);
+                        frame.Location = new GeoPoint3(end.X - width, end.Y, elevation);
                         var moved = new GeoPoint2(end.X - width + xAxis.X * width, end.Y + xAxis.Y * width);
                         int last = leader.NumVertices - 1;
-                        leader.SetVertexAt(last, P3(moved));
+                        leader.SetVertexAt(last, P3(moved, elevation));
 
                         if (hook)
                         {
                             double back = side * db.Dimasz * scale;
                             leader.SetVertexAt(
                                 last - 1,
-                                P3(new GeoPoint2(moved.X - back * xAxis.X, moved.Y - back * xAxis.Y))
+                                P3(new GeoPoint2(moved.X - back * xAxis.X, moved.Y - back * xAxis.Y), elevation)
                             );
                         }
                     }
@@ -1029,15 +1035,15 @@ namespace OpenCAD2D
                     // Groups 40 and 41: the frame's width and the height of its rows, 0.72 for two rows 0.18 high (GHTQ1).
                     height = width;
                     across = laid.Height;
+                }
 
-                    // Reuse Next: this frame is the one reused from now on, the settings turned to Reuse Current.
-                    if (quick && settings.Reuse == CadQLeaderReuse.ReuseNext)
-                    {
-                        CadQLeaderSettings kept = settings.Clone();
-                        kept.Reuse = CadQLeaderReuse.ReuseCurrent;
-                        kept.ReusedHandle = frame.Handle;
-                        kept.Write(s.Database);
-                    }
+                // Reuse Next: this annotation (text, frame, block or copied insert) is reused from now on, switching to Reuse Current.
+                if (quick && settings.Reuse == CadQLeaderReuse.ReuseNext && leader.Annotation != null)
+                {
+                    CadQLeaderSettings kept = settings.Clone();
+                    kept.Reuse = CadQLeaderReuse.ReuseCurrent;
+                    kept.ReusedHandle = leader.Annotation.Handle;
+                    kept.Write(s.Database);
                 }
 
                 // AutoCAD 2021 writes 74 of 1 on a leader of no annotation too; to a frame, its width as group 40 and the
@@ -1127,7 +1133,8 @@ namespace OpenCAD2D
             CadQLeaderSettings settings
         )
         {
-            double gap = settings.FrameText ? -db.Dimgap : db.Dimgap;
+            double magnitude = Math.Abs(db.Dimgap);
+            double gap = settings.FrameText ? -magnitude : magnitude;
             double tad = settings.Underline ? 1.0 : 0.0;
 
             if (quick)

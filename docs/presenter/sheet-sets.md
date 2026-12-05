@@ -96,7 +96,7 @@ the dialogs are shown by the window, and with none (a program driving the palett
 
 ### A set that is read-only
 
-A `.dst` whose file is read-only, or whose `.DBL` lock file (`Example Tower.DBL`) another program holds, opens read-only: a
+A `.dst` whose file is read-only, or whose `.DBL` lock file (`Example Tower.DBL`) another program holds (including an exclusively opened lock file), opens read-only: a
 lock shows before the name in the control, its tooltip says why, and the Status of the set says "Read-only: …". Every item that
 changes the set is grey (New Sheet, New Subset, Import Layout as Sheet, Resave All Sheets, Insert Sheet List Table, and on a
 sheet New Sheet, Rename & Renumber, Remove Sheet and Include for Publish), the rows cannot be dragged, and a change asked of
@@ -145,7 +145,7 @@ Details pane gives a view's drawing, folder, size in the drawing's unit ("32 000
 **Add New Location…** asks for a folder and adds it with its relative path, so a set folder that moves keeps its locations;
 a folder that is not there or is listed already is refused. **Remove Location** takes the folder out of the set and touches no
 file. **Open** opens the drawing in the app; the presenter has no read-only drawings, so Open Read-Only opens it for editing and
-says so. **See Model Space Views** of a drawing opens it in the tree, **eTransmit…** on a drawing or a view is grey (eTransmit packages sheets from the Sheet List tab, not a single model drawing), and **Expand**, **Collapse** and **Preview/Details Pane**
+says so. **See Model Space Views** of a drawing opens it in the tree, **eTransmit…** on a drawing or a view packages that single drawing with what it references (external references, images, PDF underlays, data links, fonts and layout plot style tables) into a zip — enabled even with no drawing open or in a read-only set — and **Expand**, **Collapse** and **Preview/Details Pane**
 (the tick shows or hides the pane under the tree) are on every menu.
 
 ### Place on Sheet
@@ -197,7 +197,7 @@ OpenCAD2D asks whether to wait for the publish to finish, cancel it, or keep ope
 
 ## eTransmit
 
-eTransmit… on the set, a subset or a sheet in the Sheet List sends the sheets under it as one zip. It opens Create
+eTransmit… on the set, a subset or a sheet in the Sheet List sends the sheets under it as one zip. On a drawing or named view in the Model Views tab, eTransmit… packages that single drawing file with its references (external references recursively, images, PDF underlays, data links, fonts and layout plot style tables) into a standalone zip rooted at the drawing's folder (no `.dst`), offering `Transmittals\<drawing name>.zip` beside the drawing and writing the same relative paths and `transmittal.txt` report. AutoCAD's Create Transmittal dialog (Files Tree/Table, notes and setups) is not reproduced for a Model Views drawing: eTransmit… asks directly for the destination zip file; with no window host it writes directly to the default zip path, unless the drawing is open with unsaved changes (then nothing is written, as CLOSE). If the drawing is open in the app with unsaved changes, eTransmit… asks whether to save it first: Save saves the drawing and then packages it, Don't save packages the file on disk as it is, and Cancel stops. On the Sheet List it opens Create
 Transmittal. The Sheets tab shows the set, its subsets and its sheets with a box each; the ones you right-clicked are
 ticked, and a sheet whose drawing is not found is red and cannot be ticked. The Files Table lists everything the ticked
 sheets need, with where each file goes in the zip and its size; untick a file to leave it out. A file that was not found
@@ -214,7 +214,7 @@ drive for example, goes in `Files`, and a path to it that would no longer be rig
 copy of the drawing (an external reference, an image, a PDF underlay) or of the .dst (the drawing of each sheet, the
 templates, the overrides file). Your own files are never changed.
 
-With Update fields in the copies first on, a drawing that holds fields is opened and saved again, and its fields are
+With Update fields in the copies first on, a drawing that holds fields (in text, attributes or tables, including Sheet List Tables) is opened and saved again, and its fields are
 evaluated as its FIELDEVAL says; a drawing the DWG writer would have to leave something out of is copied as it is, and
 the report says so. The fonts Windows has and the ones OpenCAD2D carries are not sent, nor is a plot style table that is
 one of OpenCAD2D's own (`acad.ctb`, `monochrome.ctb` and so on). Two runs over the same files give the same zip, byte

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using GeometryHelper.Dxf;
 using Xunit;
 
 namespace OpenCAD2D.Wpf.UnitTest
@@ -110,7 +111,21 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                 model.Execute("U");
                 Assert.False(model.Document.CanUndo, name + " should record exactly one undo step.");
-                Assert.False(model.Document.IsModified, name + " undo back to saved state should clear IsModified.");
+
+                if (marksModified)
+                {
+                    Assert.True(
+                        model.Document.IsModified,
+                        name + " undo back to saved state should keep IsModified true (AutoCAD DBMOD)."
+                    );
+                }
+                else
+                {
+                    Assert.False(
+                        model.Document.IsModified,
+                        name + " undo back to saved state should keep IsModified false."
+                    );
+                }
                 Assert.Equal(before, variable.GetValue(session));
                 Assert.True(model.Document.Redo());
 
@@ -159,10 +174,10 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.Equal("1", model.Document.Database.GetHeader("$LWDISPLAY").Single().Value.Trim());
                 Assert.True(model.Document.IsModified);
 
-                // Redo returns to the saved state.
+                // Redo returns to the saved value while IsModified stays true (matching AutoCAD DBMOD).
                 Assert.True(model.Document.Redo());
                 Assert.False(model.ShowLineWeights);
-                Assert.False(model.Document.IsModified);
+                Assert.True(model.Document.IsModified);
 
                 // Changing LWDISPLAY then drawing a line and undoing the line replays LWDISPLAY and keeps IsModified true.
                 model.Execute("SETVAR");
@@ -185,8 +200,94 @@ namespace OpenCAD2D.Wpf.UnitTest
                 model.Execute("U");
                 Assert.False(model.ShowLineWeights);
                 Assert.Equal("0", model.Document.Database.GetHeader("$LWDISPLAY").Single().Value.Trim());
-                Assert.False(model.Document.IsModified);
+                Assert.True(model.Document.IsModified);
             }
+        }
+
+        [Theory]
+        [InlineData("OSMODE", "0")]
+        [InlineData("PICKBOX", "12")]
+        [InlineData("GRIPSIZE", "9")]
+        [InlineData("ORTHOMODE", "1")]
+        [InlineData("LWDISPLAY", "0")]
+        public void TransparentWindowVariableBeforeLinesFirstSegment_MergesIntoLinesSingleUndoStep(
+            string name,
+            string newValue
+        )
+        {
+            MainViewModel model = OpenedModel();
+            CadCommandSession session = model.Session;
+            CadSystemVariable variable = session.Registry.FindVariable(name);
+            Assert.NotNull(variable);
+            string before = variable.GetValue(session);
+            int linesBefore = model.Document.ModelSpace.Block.OfType<DxfLine>().Count();
+
+            model.Execute("LINE");
+            model.Execute("'" + name);
+            model.Execute(newValue);
+            Assert.NotEqual(before, variable.GetValue(session));
+            model.Execute("0,0");
+            model.Execute("10,0");
+            model.Execute("");
+
+            Assert.Equal(linesBefore + 1, model.Document.ModelSpace.Block.OfType<DxfLine>().Count());
+            Assert.Equal("LINE", model.Document.NextUndo.Name);
+
+            model.Execute("U");
+
+            Assert.Equal(linesBefore, model.Document.ModelSpace.Block.OfType<DxfLine>().Count());
+            Assert.Equal(before, variable.GetValue(session));
+            Assert.False(model.Document.CanUndo);
+        }
+
+        [Fact]
+        public void UndoingVariableOrEntityBackToSavedPoint_KeepsTitleStarAndAsksToSaveOnClose()
+        {
+            // 1. Drawing variable step (LTSCALE 2 -> U): title star and ask-to-save stay active, matching AutoCAD DBMOD.
+            MainViewModel varModel = OpenedModel();
+            Assert.False(varModel.HasUnsavedChanges);
+            Assert.DoesNotContain("*", varModel.Title);
+
+            varModel.Execute("LTSCALE");
+            varModel.Execute("2");
+            Assert.True(varModel.HasUnsavedChanges);
+            Assert.Contains("*", varModel.Title);
+
+            varModel.Execute("U");
+            Assert.Equal(1.0, varModel.Document.Database.Ltscale, 9);
+            Assert.True(varModel.Document.IsModified);
+            Assert.True(varModel.HasUnsavedChanges);
+            Assert.Contains("*", varModel.Title);
+
+            int varAsked = 0;
+            varModel.AskSaveChanges = _ =>
+            {
+                varAsked++;
+                return CadSaveChoice.Cancel;
+            };
+            Assert.False(varModel.CloseDocument());
+            Assert.Equal(1, varAsked);
+
+            // 2. Entity step (LINE -> U): title star and ask-to-save stay active, matching AutoCAD DBMOD.
+            MainViewModel entModel = OpenedModel();
+            entModel.Execute("LINE");
+            entModel.Execute("0,0");
+            entModel.Execute("10,0");
+            entModel.Execute("");
+            entModel.Execute("U");
+
+            Assert.True(entModel.Document.IsModified);
+            Assert.True(entModel.HasUnsavedChanges);
+            Assert.Contains("*", entModel.Title);
+
+            int entAsked = 0;
+            entModel.AskSaveChanges = _ =>
+            {
+                entAsked++;
+                return CadSaveChoice.Cancel;
+            };
+            Assert.False(entModel.CloseDocument());
+            Assert.Equal(1, entAsked);
         }
     }
 }

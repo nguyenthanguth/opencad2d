@@ -13,10 +13,12 @@ namespace OpenCAD2D
     /// </summary>
     internal static class CadImageFile
     {
-        // The pictures already measured, by file and the time it was written, so that a scan of 30 MB is read once.
+        // The pictures already measured, by file and the time it was written, bounded so long sessions do not leak memory.
+        private const int MaxBitonals = 1024;
         private static readonly Dictionary<string, bool> Bitonals = new Dictionary<string, bool>(
             StringComparer.OrdinalIgnoreCase
         );
+        private static readonly Queue<string> BitonalOrder = new Queue<string>();
 
         /// <summary>
         /// The filter of the dialogs that choose an image file, as AutoCAD's Select Image File dialog groups the types: all of
@@ -92,6 +94,16 @@ namespace OpenCAD2D
 
             lock (Bitonals)
             {
+                if (!Bitonals.ContainsKey(key))
+                {
+                    while (Bitonals.Count >= MaxBitonals && BitonalOrder.Count > 0)
+                    {
+                        Bitonals.Remove(BitonalOrder.Dequeue());
+                    }
+
+                    BitonalOrder.Enqueue(key);
+                }
+
                 Bitonals[key] = bitonal;
             }
 
@@ -252,7 +264,7 @@ namespace OpenCAD2D
 
             int at = 2;
 
-            while (at + 4 <= b.Length)
+            while (at + 2 <= b.Length)
             {
                 if (b[at] != 0xFF)
                 {
@@ -267,7 +279,25 @@ namespace OpenCAD2D
                     continue;
                 }
 
+                // Standalone 2-byte markers (ITU-T T.81): TEM (0x01), RST0..RST7 (0xD0..0xD7), SOI (0xD8).
+                if (marker == 0x01 || marker == 0xD8 || (marker >= 0xD0 && marker <= 0xD7))
+                {
+                    at += 2;
+                    continue;
+                }
+
+                // EOI (0xD9) or SOS (0xDA) ends the frame header search.
+                if (marker == 0xD9 || marker == 0xDA || at + 4 > b.Length)
+                {
+                    return false;
+                }
+
                 int length = (b[at + 2] << 8) | b[at + 3];
+
+                if (length < 2)
+                {
+                    return false;
+                }
 
                 // JFIF: its density, in dots an inch (1) or a centimetre (2); 0 gives the aspect alone.
                 if (

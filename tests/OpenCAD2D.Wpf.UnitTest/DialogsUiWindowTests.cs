@@ -650,33 +650,46 @@ namespace OpenCAD2D.Wpf.UnitTest
                         return true;
                     };
                     model.Execute("SCALELISTEDIT");
-                    var windows = new List<Window> { new ScaleListEditWindow((ScaleListEditViewModel)shown) };
-                    windows.Add(new ScaleEditWindow(new ScaleEditViewModel(new[] { "1:1" })));
-                    windows.Add(new InputSearchOptionsWindow(new InputSearchOptionsViewModel(model.Settings)));
-                    windows.Add(new NewLayerStateWindow(new NewLayerStateViewModel(new[] { "Plan" }, "Layer state 2")));
-                    model.ShowLayerStates = d =>
-                    {
-                        Assert.True(d.Request.New("Plan", string.Empty));
-                        d.Request.Selected = "Plan";
-                        shown = new EditLayerStateViewModel(d.Request.BeginEdit(), model.Document);
-                        return true;
-                    };
-                    model.Execute("LAYERSTATE");
-                    windows.Add(new EditLayerStateWindow((EditLayerStateViewModel)shown));
-                    windows.Add(new LayerManagerWindow(new LayerManagerViewModel(model.Document)));
+                    var windows = new List<Window>();
 
-                    foreach (Window window in windows)
+                    try
                     {
-                        var body = (FrameworkElement)window.Content;
-                        window.Content = null;
-                        body.DataContext = window.DataContext;
-                        double width = double.IsNaN(window.Width) ? 400 : window.Width;
-                        double height = double.IsNaN(window.Height) ? 400 : window.Height;
-                        body.Measure(new Size(width, height));
-                        body.Arrange(new Rect(0, 0, width, height));
-                        body.UpdateLayout();
-                        Assert.True(body.ActualWidth > 0, window.Title);
-                        window.Close();
+                        windows.Add(new ScaleListEditWindow((ScaleListEditViewModel)shown));
+                        windows.Add(new ScaleEditWindow(new ScaleEditViewModel(new[] { "1:1" })));
+                        windows.Add(new InputSearchOptionsWindow(new InputSearchOptionsViewModel(model.Settings)));
+                        windows.Add(
+                            new NewLayerStateWindow(new NewLayerStateViewModel(new[] { "Plan" }, "Layer state 2"))
+                        );
+                        model.ShowLayerStates = d =>
+                        {
+                            Assert.True(d.Request.New("Plan", string.Empty));
+                            d.Request.Selected = "Plan";
+                            shown = new EditLayerStateViewModel(d.Request.BeginEdit(), model.Document);
+                            return true;
+                        };
+                        model.Execute("LAYERSTATE");
+                        windows.Add(new EditLayerStateWindow((EditLayerStateViewModel)shown));
+                        windows.Add(new LayerManagerWindow(new LayerManagerViewModel(model.Document)));
+
+                        foreach (Window window in windows)
+                        {
+                            var body = (FrameworkElement)window.Content;
+                            window.Content = null;
+                            body.DataContext = window.DataContext;
+                            double width = double.IsNaN(window.Width) ? 400 : window.Width;
+                            double height = double.IsNaN(window.Height) ? 400 : window.Height;
+                            body.Measure(new Size(width, height));
+                            body.Arrange(new Rect(0, 0, width, height));
+                            body.UpdateLayout();
+                            Assert.True(body.ActualWidth > 0, window.Title);
+                        }
+                    }
+                    finally
+                    {
+                        foreach (Window window in windows)
+                        {
+                            window.Close();
+                        }
                     }
                 }
                 catch (Exception ex)

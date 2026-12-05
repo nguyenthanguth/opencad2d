@@ -195,13 +195,19 @@ namespace OpenCAD2D
                 Polyline(polyline, line);
             }
 
-            if ((which & CadMatchProperties.Viewport) != 0 && from is DxfViewport viewport && to is DxfViewport view)
+            if (
+                (which & CadMatchProperties.Viewport) != 0
+                && from is DxfViewport viewport
+                && to is DxfViewport view
+                && view.Number != 1
+            )
             {
                 view.Locked = viewport.Locked;
+                double scale = viewport.CustomScale;
 
-                if (viewport.Height > 0.0 && view.Height > 0.0)
+                if (viewport.Height > 0.0 && view.Height > 0.0 && scale > 0.0 && !double.IsInfinity(scale))
                 {
-                    view.CustomScale = viewport.CustomScale;
+                    view.CustomScale = scale;
                 }
 
                 view.ThawAllLayersInViewport();

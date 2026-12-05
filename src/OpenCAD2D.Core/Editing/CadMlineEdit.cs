@@ -104,6 +104,13 @@ namespace OpenCAD2D
         /// <summary>The elements whose offset is the least or the greatest: the outer lines of the multiline.</summary>
         private static List<int> Outer(DxfMlineBuilder mline, out int least, out int most)
         {
+            if (mline.ElementCount == 0)
+            {
+                least = -1;
+                most = -1;
+                return new List<int>();
+            }
+
             least = 0;
             most = 0;
 
@@ -960,6 +967,12 @@ namespace OpenCAD2D
 
             // The second's elements from the side the first comes from, nearest first.
             List<int> near = Ranked(second, secondsLeft ? -1.0 : 1.0);
+
+            if (near.Count == 0 || first.ElementCount == 0)
+            {
+                return false;
+            }
+
             var stops = new GeoPoint3[first.ElementCount];
             var passes = new bool[first.ElementCount];
 
@@ -1410,6 +1423,12 @@ namespace OpenCAD2D
         private static bool GoesTheLongWay(DxfMlineBuilder mline, GeoPoint3 firstPick, GeoPoint3 secondPick)
         {
             double total = ArcStart(mline, mline.SegmentCount);
+
+            if (!(total > Tiny))
+            {
+                return false;
+            }
+
             double first = ArcAt(mline, firstPick);
             double second = ArcAt(mline, secondPick);
             double round = second - first;

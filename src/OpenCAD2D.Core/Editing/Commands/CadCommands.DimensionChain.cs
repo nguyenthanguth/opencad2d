@@ -154,7 +154,7 @@ namespace OpenCAD2D
                     chain =
                         picked == null || !(IsChained(picked) || picked is DxfOrdinateDimension)
                             ? null
-                            : ChainOf(picked, c.Input.Point, baseline);
+                            : ChainOf(picked, c.Input.IsPickedAt ? c.Input.Point : (GeoPoint2?)null, baseline);
 
                     if (chain == null)
                     {
@@ -732,6 +732,8 @@ namespace OpenCAD2D
                 yield break;
             }
 
+            string priority = c.Remembered("qdim.priority", 0.0) >= 0.5 ? "Intersection" : "Endpoint";
+            c.Write("Associative dimension priority = " + priority);
             yield return CadPrompt.ForSelection("Select geometry to dimension");
 
             if (c.Input.Kind != CadInputKind.Selection)
@@ -916,8 +918,14 @@ namespace OpenCAD2D
                     yield return CadPrompt.ForKeyword(
                         "Associative dimension priority",
                         new[] { "Endpoint", "Intersection" },
-                        "Endpoint"
+                        priority
                     );
+
+                    if (c.Input.Is("Endpoint") || c.Input.Is("Intersection"))
+                    {
+                        priority = c.Input.Is("Intersection") ? "Intersection" : "Endpoint";
+                        c.Remember("qdim.priority", priority == "Intersection" ? 1.0 : 0.0);
+                    }
                 }
                 else
                 {
@@ -963,6 +971,11 @@ namespace OpenCAD2D
             List<DxfEntity> preview = null
         )
         {
+            if (points.Count == 0)
+            {
+                return 0;
+            }
+
             CadUcs ucs = c.Session.Ucs;
             var local = new List<GeoPoint2>();
             double minX = double.MaxValue;
@@ -1021,6 +1034,11 @@ namespace OpenCAD2D
                     row.Add(points[i]);
                     lastAlong = along;
                 }
+            }
+
+            if (row.Count == 0)
+            {
+                return 0;
             }
 
             // Lines further out are put away from the points: up or right where the line is put above or to the right of their middle.
@@ -1197,7 +1215,15 @@ namespace OpenCAD2D
                 return true;
             }
 
-            return AddedHandle(Place(c, style, textHeight, made, picture)) != null;
+            string handle = AddedHandle(Place(c, style, textHeight, made, picture));
+
+            if (handle == null)
+            {
+                return false;
+            }
+
+            CadDimAssociation.Tie(c, handle, CadDimAssociation.CenterOf(curve));
+            return true;
         }
     }
 }

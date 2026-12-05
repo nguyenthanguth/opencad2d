@@ -32,7 +32,19 @@ namespace OpenCAD2D
     public sealed class CadSheetCell
     {
         /// <summary>A cell with nothing in it.</summary>
-        public static CadSheetCell Empty { get; } = new CadSheetCell(CadSheetCellKind.Empty, string.Empty, 0.0);
+        public static CadSheetCell Empty { get; } = new CadSheetCell(true);
+
+        private readonly bool _readOnly;
+        private int _alignment;
+        private int? _fill;
+        private int? _fontColor;
+
+        private CadSheetCell(bool readOnly)
+        {
+            _readOnly = readOnly;
+            Kind = CadSheetCellKind.Empty;
+            Text = string.Empty;
+        }
 
         /// <summary>Makes a cell.</summary>
         /// <param name="kind">What it holds.</param>
@@ -55,13 +67,45 @@ namespace OpenCAD2D
         public double Number { get; }
 
         /// <summary>Gets or sets the horizontal alignment the workbook gives the cell: 0 general, 1 left, 2 centre, 3 right.</summary>
-        public int Alignment { get; set; }
+        public int Alignment
+        {
+            get => _alignment;
+            set
+            {
+                GuardWritable();
+                _alignment = value;
+            }
+        }
 
         /// <summary>Gets or sets the fill the workbook gives the cell as 0xRRGGBB; null for none.</summary>
-        public int? Fill { get; set; }
+        public int? Fill
+        {
+            get => _fill;
+            set
+            {
+                GuardWritable();
+                _fill = value;
+            }
+        }
 
         /// <summary>Gets or sets the colour of the cell's words as 0xRRGGBB; null where the workbook gives none.</summary>
-        public int? FontColor { get; set; }
+        public int? FontColor
+        {
+            get => _fontColor;
+            set
+            {
+                GuardWritable();
+                _fontColor = value;
+            }
+        }
+
+        private void GuardWritable()
+        {
+            if (_readOnly)
+            {
+                throw new InvalidOperationException("CadSheetCell.Empty cannot be modified.");
+            }
+        }
 
         /// <summary>Gives a cell of words.</summary>
         /// <param name="text">The words; null or empty gives an empty cell.</param>
@@ -87,6 +131,7 @@ namespace OpenCAD2D
     public sealed class CadSheet
     {
         private readonly List<CadSheetCell[]> _rows = new List<CadSheetCell[]>();
+        private int _rowCount;
 
         /// <summary>Makes a sheet.</summary>
         /// <param name="name">The sheet's name; the file's name for a CSV file.</param>
@@ -99,7 +144,7 @@ namespace OpenCAD2D
         public string Name { get; }
 
         /// <summary>Gets the number of rows.</summary>
-        public int RowCount => _rows.Count;
+        public int RowCount => _rowCount;
 
         /// <summary>Gets the number of columns: those of the widest row.</summary>
         public int ColumnCount { get; private set; }
@@ -160,11 +205,19 @@ namespace OpenCAD2D
 
             if (column >= cells.Length)
             {
-                Array.Resize(ref cells, column + 1);
+                int grow = cells.Length == 0 ? 4 : cells.Length;
+
+                while (grow <= column)
+                {
+                    grow = grow > int.MaxValue / 2 ? column + 1 : grow * 2;
+                }
+
+                Array.Resize(ref cells, grow);
                 _rows[row] = cells;
             }
 
             cells[column] = cell;
+            _rowCount = Math.Max(_rowCount, row + 1);
             ColumnCount = Math.Max(ColumnCount, column + 1);
         }
 
@@ -182,31 +235,45 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(range));
             }
 
+            int top = Math.Max(0, range.TopRow);
+            int left = Math.Max(0, range.LeftColumn);
             int bottom = range.BottomRow >= 0 ? range.BottomRow : RowCount - 1;
             int right = range.RightColumn >= 0 ? range.RightColumn : ColumnCount - 1;
             var cut = new CadSheet(Name);
 
-            for (int r = range.TopRow; r <= bottom; r++)
+            if (bottom >= top && right >= left)
             {
-                for (int c = range.LeftColumn; c <= right; c++)
+                int copyRows = (int)Math.Min((long)bottom - top + 1L, Math.Max(0, _rows.Count - top));
+
+                for (int dr = 0; dr < copyRows; dr++)
                 {
-                    cut.Set(r - range.TopRow, c - range.LeftColumn, this[r, c]);
+                    CadSheetCell[] sourceRow = _rows[top + dr];
+                    int copyCols = (int)Math.Min((long)right - left + 1L, Math.Max(0, sourceRow.Length - left));
+
+                    for (int dc = 0; dc < copyCols; dc++)
+                    {
+                        CadSheetCell cell = sourceRow[left + dc];
+
+                        if (cell != null && !ReferenceEquals(cell, CadSheetCell.Empty))
+                        {
+                            cut.Set(dr, dc, cell);
+                        }
+                    }
                 }
+
+                // A block cut to a range of its own size keeps that size even where its last cells are empty.
+                int rows = (int)Math.Min((long)bottom - top + 1L, int.MaxValue);
+                int cols = (int)Math.Min((long)right - left + 1L, int.MaxValue);
+                cut.Size(rows, cols);
             }
 
-            // A block cut to a range of its own size keeps that size even where its last cells are empty.
-            cut.Size(Math.Max(0, bottom - range.TopRow + 1), Math.Max(0, right - range.LeftColumn + 1));
             return cut;
         }
 
         /// <summary>Makes the sheet at least a number of rows and columns, as a range of empty cells at its end is still part of it.</summary>
         internal void Size(int rows, int columns)
         {
-            while (_rows.Count < rows)
-            {
-                _rows.Add(Array.Empty<CadSheetCell>());
-            }
-
+            _rowCount = Math.Max(_rowCount, rows);
             ColumnCount = Math.Max(ColumnCount, columns);
         }
     }
@@ -217,6 +284,12 @@ namespace OpenCAD2D
     /// </summary>
     public sealed class CadSheetRange
     {
+        /// <summary>The rows of an Excel sheet, 1 048 576.</summary>
+        internal const int MostRows = 1048576;
+
+        /// <summary>The columns of an Excel sheet, 16 384 (XFD).</summary>
+        internal const int MostColumns = 16384;
+
         /// <summary>Makes a range.</summary>
         /// <param name="topRow">The first row, from nought.</param>
         /// <param name="leftColumn">The first column, from nought.</param>
@@ -275,8 +348,8 @@ namespace OpenCAD2D
                 return false;
             }
 
-            // A whole column has no row on either end.
-            bool wholeColumns = row1 < 0 && row2 < 0;
+            // A whole column has no row on either end and requires a colon (A:A, not A).
+            bool wholeColumns = ends.Length == 2 && row1 < 0 && row2 < 0;
 
             if (!wholeColumns && (row1 < 0 || row2 < 0))
             {
@@ -312,7 +385,7 @@ namespace OpenCAD2D
         public override string ToString()
         {
             string left = ColumnName(LeftColumn);
-            string right = ColumnName(RightColumn < 0 ? LeftColumn : RightColumn);
+            string right = ColumnName(RightColumn < 0 ? MostColumns - 1 : RightColumn);
 
             if (BottomRow < 0)
             {
@@ -325,19 +398,25 @@ namespace OpenCAD2D
         }
 
         /// <summary>One end of a range: letters, then digits or none; the row is below nought where there are no digits.</summary>
-        private static bool TryEnd(string end, out int row, out int column)
+        internal static bool TryEnd(string end, out int row, out int column)
         {
             row = -1;
             column = 0;
+
+            if (string.IsNullOrEmpty(end))
+            {
+                return false;
+            }
+
             int i = 0;
 
-            while (i < end.Length && char.IsLetter(end[i]) && end[i] < 128)
+            while (i < end.Length && i < 3 && ((end[i] >= 'A' && end[i] <= 'Z') || (end[i] >= 'a' && end[i] <= 'z')))
             {
                 column = column * 26 + (char.ToUpperInvariant(end[i]) - 'A' + 1);
                 i++;
             }
 
-            if (i == 0 || i > 3)
+            if (i == 0 || column > MostColumns)
             {
                 return false;
             }
@@ -352,6 +431,7 @@ namespace OpenCAD2D
             if (
                 !int.TryParse(end.Substring(i), NumberStyles.None, CultureInfo.InvariantCulture, out int number)
                 || number < 1
+                || number > MostRows
             )
             {
                 return false;

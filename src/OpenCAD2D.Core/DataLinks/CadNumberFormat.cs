@@ -73,12 +73,15 @@ namespace OpenCAD2D
                 }
                 else if (ch == '[')
                 {
-                    bracket = true;
+                    int close = first.IndexOf(']', i + 1);
+                    string inside = close < 0 ? string.Empty : first.Substring(i + 1, close - i - 1);
 
-                    if (i + 1 < first.Length && "hHmMsS".IndexOf(first[i + 1]) >= 0)
+                    if (IsElapsed(inside, out _))
                     {
                         return true;
                     }
+
+                    i = close < 0 ? first.Length - 1 : close;
                 }
                 else if (ch == ']')
                 {
@@ -127,9 +130,43 @@ namespace OpenCAD2D
             return IsDate(section) ? DateText(value, section, date1904) : Number(Math.Abs(value), section, minus);
         }
 
+        /// <summary>Whether a bracketed token is an elapsed-time code: repeated h, m or s alone ([h], [mm], [s]).</summary>
+        private static bool IsElapsed(string inside, out char kind)
+        {
+            kind = '\0';
+
+            if (string.IsNullOrEmpty(inside))
+            {
+                return false;
+            }
+
+            char low = char.ToLowerInvariant(inside[0]);
+
+            if (low != 'h' && low != 'm' && low != 's')
+            {
+                return false;
+            }
+
+            for (int i = 1; i < inside.Length; i++)
+            {
+                if (char.ToLowerInvariant(inside[i]) != low)
+                {
+                    return false;
+                }
+            }
+
+            kind = low;
+            return true;
+        }
+
         /// <summary>A number as General shows it: the figures it needs up to 11, scientific past 1E+11 and below 1E-9.</summary>
         internal static string General(double value)
         {
+            if (double.IsNaN(value) || double.IsInfinity(value))
+            {
+                return value.ToString(CultureInfo.InvariantCulture);
+            }
+
             if (value == 0.0)
             {
                 return "0";
@@ -215,7 +252,22 @@ namespace OpenCAD2D
                     result.Append(' ');
                     i++;
                 }
-                else if (ch != '*' && ch != '[' && ch != ']')
+                else if (ch == '[')
+                {
+                    int close = section.IndexOf(']', i + 1);
+                    string inside = close < 0 ? string.Empty : section.Substring(i + 1, close - i - 1);
+
+                    // Currency/locale token [$symbol-locale]: keep the symbol before '-' if any; drop color/condition/locale tags.
+                    if (inside.Length > 1 && inside[0] == '$')
+                    {
+                        int dash = inside.IndexOf('-', 1);
+                        string symbol = dash < 0 ? inside.Substring(1) : inside.Substring(1, dash - 1);
+                        result.Append(symbol);
+                    }
+
+                    i = close < 0 ? section.Length - 1 : close;
+                }
+                else if (ch != '*' && ch != ']')
                 {
                     result.Append(ch);
                 }
@@ -226,6 +278,12 @@ namespace OpenCAD2D
 
         private static string Number(double value, string section, bool negative)
         {
+            if (double.IsNaN(value) || double.IsInfinity(value))
+            {
+                return (negative && !double.IsNaN(value) ? "-" : string.Empty)
+                    + value.ToString(CultureInfo.InvariantCulture);
+            }
+
             // The first and last place of a digit; what is before and after them is literal.
             int first = -1;
             int last = -1;
@@ -326,6 +384,11 @@ namespace OpenCAD2D
                 }
             }
 
+            if (scale > 0)
+            {
+                tail = tail.Substring(scale);
+            }
+
             string pattern = places.ToString();
             int point = pattern.IndexOf('.');
             string integerPart = point < 0 ? pattern : pattern.Substring(0, point);
@@ -422,15 +485,34 @@ namespace OpenCAD2D
         /// <summary>The days since 30 December 1899 (or 1 January 1904) as a date and time in a date format code.</summary>
         private static string DateText(double serial, string section, bool date1904)
         {
-            DateTime origin = date1904 ? new DateTime(1904, 1, 1) : new DateTime(1899, 12, 30);
+            if (double.IsNaN(serial) || double.IsInfinity(serial) || serial < 0.0)
+            {
+                return "#####";
+            }
 
-            if (serial < 0.0 || serial > 2958465.0)
+            // Excel's 1900 system includes a nonexistent 29 Feb 1900 (serial 60), so serials 1..59 run from 31 Dec 1899.
+            DateTime origin =
+                date1904 ? new DateTime(1904, 1, 1)
+                : serial >= 1.0 && serial < 60.0 ? new DateTime(1899, 12, 31)
+                : new DateTime(1899, 12, 30);
+
+            double maxDays = (DateTime.MaxValue - origin).TotalDays;
+
+            if (serial > maxDays)
             {
                 return "#####";
             }
 
             // The whole milliseconds of the day, rounded: .9999999 of a day is the next midnight and not 23:59:60.
-            DateTime moment = origin.AddMilliseconds(Math.Round(serial * 86400000.0));
+            double roundedMs = Math.Round(serial * 86400000.0);
+
+            if (roundedMs < 0.0 || roundedMs > (DateTime.MaxValue - origin).TotalMilliseconds)
+            {
+                return "#####";
+            }
+
+            long totalMs = (long)roundedMs;
+            DateTime moment = origin.AddMilliseconds(totalMs);
             var result = new StringBuilder();
             bool pm =
                 section.IndexOf("AM/PM", StringComparison.OrdinalIgnoreCase) >= 0
@@ -468,20 +550,23 @@ namespace OpenCAD2D
 
                 if (ch == '[')
                 {
-                    int close = section.IndexOf(']', i);
+                    int close = section.IndexOf(']', i + 1);
                     string inside = close < 0 ? string.Empty : section.Substring(i + 1, close - i - 1);
 
-                    if (inside.Length > 0 && "hH".IndexOf(inside[0]) >= 0)
+                    if (IsElapsed(inside, out char kind))
                     {
-                        result.Append(((long)Math.Floor(serial * 24.0)).ToString(CultureInfo.InvariantCulture));
+                        long elapsed =
+                            kind == 'h' ? totalMs / 3600000L
+                            : kind == 'm' ? totalMs / 60000L
+                            : totalMs / 1000L;
+                        result.Append(
+                            elapsed.ToString(new string('0', Math.Max(1, inside.Length)), CultureInfo.InvariantCulture)
+                        );
                     }
-                    else if (inside.Length > 0 && "mM".IndexOf(inside[0]) >= 0)
+                    else if (inside.Length > 1 && inside[0] == '$')
                     {
-                        result.Append(((long)Math.Floor(serial * 1440.0)).ToString(CultureInfo.InvariantCulture));
-                    }
-                    else if (inside.Length > 0 && "sS".IndexOf(inside[0]) >= 0)
-                    {
-                        result.Append(((long)Math.Floor(serial * 86400.0)).ToString(CultureInfo.InvariantCulture));
+                        int dash = inside.IndexOf('-', 1);
+                        result.Append(dash < 0 ? inside.Substring(1) : inside.Substring(1, dash - 1));
                     }
 
                     i = close < 0 ? section.Length : close;

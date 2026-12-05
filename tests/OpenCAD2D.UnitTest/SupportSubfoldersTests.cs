@@ -17,6 +17,7 @@ namespace OpenCAD2D.UnitTest
     /// a subfolder, and of two files of one name the first wins. A junction (so that a loop cannot happen) and a hidden folder
     /// are not entered. The program folder is made under the temporary folder and removed after.
     /// </summary>
+    [Collection("LispSerial")]
     public sealed class SupportSubfoldersTests : IDisposable
     {
         private readonly string _root = Path.Combine(

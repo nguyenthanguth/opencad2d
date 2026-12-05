@@ -269,7 +269,7 @@ namespace OpenCAD2D.UnitTest
             Assert.True(document.Ucs.Current.IsWorld);
             Assert.True(session.Ucs.IsWorld);
             Assert.False(document.CanUndo);
-            Assert.False(document.IsModified);
+            Assert.True(document.IsModified);
             Run(session, "UCS", "P");
             Assert.Equal("No previous coordinate system saved.", session.History.Last());
         }
@@ -1436,10 +1436,10 @@ namespace OpenCAD2D.UnitTest
                 Assert.True(document.Ucs.IsModified);
                 Assert.True(document.IsModified);
 
-                // Redo back to saved state clears IsModified again.
+                // Redo back to saved state clears Ucs.IsModified while document.IsModified stays true (AutoCAD DBMOD).
                 Run(session, "REDO");
                 Assert.False(document.Ucs.IsModified);
-                Assert.False(document.IsModified);
+                Assert.True(document.IsModified);
             }
             finally
             {
@@ -1926,6 +1926,110 @@ namespace OpenCAD2D.UnitTest
             Assert.False(document.TryPeekKept(floating.Handle, out _));
 
             Assert.NotNull(document.FindEntity(floating.Handle));
+            Assert.False(document.Ucs.IsModified);
+        }
+
+        [Fact]
+        public void UcsIcon_IsModified_AgreesAcrossSeveralLayoutsIncludingRenamedAndCopied_WithAndWithoutHandleIndex()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+
+            // Build several layouts with sheet and floating viewports, then rename one and copy two.
+            Run(session, "LAYOUT", "New", "Layout2");
+            Run(session, "LAYOUT", "New", "Layout3");
+
+            foreach (string tab in new[] { "Layout1", "Layout2", "Layout3" })
+            {
+                Run(session, "(setvar \"CTAB\" \"" + tab + "\")");
+                Run(session, "MVIEW", P(10, 10), P(100, 100));
+            }
+
+            Run(session, "LAYOUT", "Rename", "Layout2", "PlanSheet");
+            Run(session, "LAYOUT", "Copy", "PlanSheet", "PlanCopy");
+            Run(session, "LAYOUT", "Copy", "Layout1", "Layout1Copy");
+
+            string[] layoutNames = { "Layout1", "PlanSheet", "Layout3", "PlanCopy", "Layout1Copy" };
+
+            // FindSpace must resolve every sheet and floating viewport to the exact CadSpace owning its block.
+            foreach (string name in layoutNames)
+            {
+                CadSpace space = document.Spaces.Single(s => s.Name == name);
+                DxfViewport[] viewports = space.Layout.GetViewports().ToArray();
+                Assert.True(viewports.Length >= 2, name + " should have both sheet and floating viewports.");
+
+                foreach (DxfViewport vp in viewports)
+                {
+                    Assert.Same(space, document.FindSpace(vp.Handle));
+                    Assert.Equal(space.Block.Handle, vp.OwnerHandle);
+                }
+            }
+
+            Saved(document);
+            Assert.False(document.Ucs.IsModified);
+
+            // Both index-dropped and index-built paths report unmodified on the saved multi-layout drawing.
+            document.InvalidateHandles();
+            string sampleHandle = document
+                .Spaces.Single(s => s.Name == "PlanCopy")
+                .Layout.GetViewports()
+                .First()
+                .Handle;
+            Assert.False(document.TryPeekKept(sampleHandle, out _));
+            Assert.False(document.Ucs.IsModified);
+            Assert.False(document.TryPeekKept(sampleHandle, out _));
+            Assert.NotNull(document.FindEntity(sampleHandle));
+            Assert.False(document.Ucs.IsModified);
+
+            // Modifying either sheet or floating viewport UCSICON on each layout (original, renamed, copied) marks modified
+            // and undoing restores unmodified on both index-dropped and index-built paths.
+            foreach (string name in layoutNames)
+            {
+                Run(session, "(setvar \"CTAB\" \"" + name + "\")");
+
+                // Sheet viewport.
+                Run(session, "UCSICON", "OFF");
+                document.InvalidateHandles();
+                Assert.True(document.Ucs.IsModified, name + " sheet (index dropped)");
+                Assert.False(document.TryPeekKept(sampleHandle, out _));
+                Assert.NotNull(document.FindEntity(sampleHandle));
+                Assert.True(document.Ucs.IsModified, name + " sheet (index built)");
+
+                Run(session, "U");
+                document.InvalidateHandles();
+                Assert.False(document.Ucs.IsModified, name + " sheet undone (index dropped)");
+                Assert.NotNull(document.FindEntity(sampleHandle));
+                Assert.False(document.Ucs.IsModified, name + " sheet undone (index built)");
+
+                // Floating viewport.
+                Run(session, "MSPACE");
+                Run(session, "UCSICON", "OFF");
+                Run(session, "PSPACE");
+                document.InvalidateHandles();
+                Assert.True(document.Ucs.IsModified, name + " floating (index dropped)");
+                Assert.NotNull(document.FindEntity(sampleHandle));
+                Assert.True(document.Ucs.IsModified, name + " floating (index built)");
+
+                Run(session, "U");
+                Run(session, "U");
+                Run(session, "U");
+                document.InvalidateHandles();
+                Assert.False(document.Ucs.IsModified, name + " floating undone (index dropped)");
+                Assert.NotNull(document.FindEntity(sampleHandle));
+                Assert.False(document.Ucs.IsModified, name + " floating undone (index built)");
+            }
+
+            // Undo/redo of a rename (triggering Rebind) keeps FindSpace and Ucs.IsModified consistent.
+            Run(session, "LAYOUT", "Rename", "PlanSheet", "PlanRenamed");
+            Run(session, "(setvar \"CTAB\" \"PlanRenamed\")");
+            Run(session, "UCSICON", "OFF");
+            Assert.NotNull(document.FindEntity(sampleHandle));
+            Assert.True(document.Ucs.IsModified);
+            Run(session, "U");
+            Run(session, "U");
+            Run(session, "U");
+            Assert.NotNull(document.Spaces.Single(s => s.Name == "PlanSheet"));
+            Assert.NotNull(document.FindEntity(sampleHandle));
             Assert.False(document.Ucs.IsModified);
         }
     }

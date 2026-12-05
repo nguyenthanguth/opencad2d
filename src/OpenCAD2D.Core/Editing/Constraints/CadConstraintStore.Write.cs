@@ -110,20 +110,48 @@ namespace OpenCAD2D
         /// </summary>
         internal static void EnsureVertexIds(DxfFile file, DxfEntity polyline)
         {
-            IReadOnlyList<DxfTypedValue> groups = polyline.Item.Groups;
+            List<KeyValuePair<int, string>> raw = CadCenterMarks.Raw(polyline.Item);
+            int vertices = 0;
+            int idCount = 0;
+            int maxId = 0;
+            bool inside = false;
 
-            foreach (DxfTypedValue group in groups)
+            for (int i = 0; i < raw.Count; i++)
             {
-                if (group.TypeCode == 91)
+                if (raw[i].Key == 100 && raw[i].Value.Trim() == "AcDbPolyline")
                 {
-                    return;
+                    inside = true;
+                }
+                else if (inside && raw[i].Key == 100)
+                {
+                    inside = false;
+                }
+                else if (inside && raw[i].Key == 20 && i > 0 && raw[i - 1].Key == 10)
+                {
+                    vertices++;
+                }
+                else if (inside && raw[i].Key == 91)
+                {
+                    idCount++;
+
+                    if (
+                        int.TryParse(raw[i].Value.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int v)
+                        && v > maxId
+                    )
+                    {
+                        maxId = v;
+                    }
                 }
             }
 
-            List<KeyValuePair<int, string>> raw = CadCenterMarks.Raw(polyline.Item);
-            var written = new List<KeyValuePair<int, string>>(raw.Count + raw.Count / 2);
-            int id = 0;
-            bool inside = false;
+            if (vertices == 0 || idCount >= vertices)
+            {
+                return;
+            }
+
+            var written = new List<KeyValuePair<int, string>>(raw.Count + (vertices - idCount));
+            int nextId = maxId;
+            inside = false;
 
             for (int i = 0; i < raw.Count; i++)
             {
@@ -133,10 +161,28 @@ namespace OpenCAD2D
                 {
                     inside = true;
                 }
+                else if (inside && raw[i].Key == 100)
+                {
+                    inside = false;
+                }
                 else if (inside && raw[i].Key == 20 && i > 0 && raw[i - 1].Key == 10)
                 {
-                    id++;
-                    written.Add(new KeyValuePair<int, string>(91, id.ToString(CultureInfo.InvariantCulture)));
+                    bool hasId = false;
+
+                    for (int j = i + 1; j < raw.Count && raw[j].Key != 10 && raw[j].Key != 100; j++)
+                    {
+                        if (raw[j].Key == 91)
+                        {
+                            hasId = true;
+                            break;
+                        }
+                    }
+
+                    if (!hasId)
+                    {
+                        nextId++;
+                        written.Add(new KeyValuePair<int, string>(91, nextId.ToString(CultureInfo.InvariantCulture)));
+                    }
                 }
             }
 
@@ -469,8 +515,10 @@ namespace OpenCAD2D
                     GeoPoint2 p = CadConstraintShapes.PointOf(shape, r.Of(CadPart.Start)).Value;
                     GeoPoint2 q = CadConstraintShapes.PointOf(shape, r.Of(CadPart.End)).Value;
                     double length = Math.Sqrt((q.X - p.X) * (q.X - p.X) + (q.Y - p.Y) * (q.Y - p.Y));
+                    double dx = length > 1E-12 ? (q.X - p.X) / length : 1.0;
+                    double dy = length > 1E-12 ? (q.Y - p.Y) / length : 0.0;
                     g.P(10, p.X, p.Y, 0.0);
-                    g.P(10, (q.X - p.X) / length, (q.Y - p.Y) / length, 0.0);
+                    g.P(10, dx, dy, 0.0);
                     g.G(290, 0);
                     g.P(10, p.X, p.Y, 0.0);
                     g.P(11, q.X, q.Y, 0.0);
@@ -1013,7 +1061,12 @@ namespace OpenCAD2D
                     0
                 );
                 _file.ReplaceTail(dependency, 0, g);
-                _file.SetReactor(dimension.Item, dependency.Handle, true);
+
+                if (dimension != null)
+                {
+                    _file.SetReactor(dimension.Item, dependency.Handle, true);
+                }
+
                 _dependencies.Add(dependency.Handle);
                 return dependency.Handle;
             }

@@ -88,38 +88,41 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(text));
             }
 
-            double width = Math.Max(0.0, text.Width);
-            double height = Math.Max(0.0, text.Height);
+            double width = FiniteNonNegative(text.Width);
+            double height = FiniteNonNegative(text.Height);
             DxfColumnType type = text.ColumnType;
+            double columnWidth =
+                !double.IsNaN(text.ColumnWidth) && !double.IsInfinity(text.ColumnWidth) ? text.ColumnWidth : 0.0;
 
-            if (type == DxfColumnType.NoColumns || !(text.ColumnWidth > 0.0))
+            if (type == DxfColumnType.NoColumns || !(columnWidth > 0.0))
             {
                 return Of(width, height);
             }
 
-            double gutter = Math.Max(0.0, text.ColumnGutterWidth);
-            int count = CadMTextLayout.ColumnsOf(text.ColumnCount);
+            double gutter = FiniteNonNegative(text.ColumnGutterWidth);
+            int count = Math.Min(100, CadMTextLayout.ColumnsOf(text.ColumnCount));
 
             if (type == DxfColumnType.StaticColumns)
             {
-                return new CadMTextFrame(
-                    (count * text.ColumnWidth) + ((count - 1) * gutter),
-                    height,
-                    type,
-                    text.ColumnWidth,
-                    gutter,
-                    count,
-                    false,
-                    Array.Empty<double>()
-                );
+                double total = (count * columnWidth) + ((count - 1) * gutter);
+
+                if (double.IsInfinity(total))
+                {
+                    return Of(width, height);
+                }
+
+                return new CadMTextFrame(total, height, type, columnWidth, gutter, count, false, Array.Empty<double>());
             }
 
             bool auto = text.ColumnAutoHeight;
             double[] heights = auto
                 ? Array.Empty<double>()
-                : Enumerable.Range(0, count).Select(i => Math.Max(0.0, text.GetColumnHeight(i))).ToArray();
-            return new CadMTextFrame(text.ColumnWidth, height, type, text.ColumnWidth, gutter, count, auto, heights);
+                : Enumerable.Range(0, count).Select(i => FiniteNonNegative(text.GetColumnHeight(i))).ToArray();
+            return new CadMTextFrame(columnWidth, height, type, columnWidth, gutter, count, auto, heights);
         }
+
+        private static double FiniteNonNegative(double value) =>
+            double.IsNaN(value) || double.IsInfinity(value) || value < 0.0 ? 0.0 : value;
 
         /// <summary>Gets the frame with another width: the MTEXT's, the total of static columns (the gutters kept, the columns sharing the rest), or a dynamic column's.</summary>
         /// <param name="width">The width, above nought.</param>

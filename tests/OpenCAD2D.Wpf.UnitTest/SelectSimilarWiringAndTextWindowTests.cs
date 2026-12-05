@@ -280,30 +280,43 @@ namespace OpenCAD2D.Wpf.UnitTest
                 MainViewModel model = Opened(out _);
                 model.ShowTextWindow = _ => { };
                 model.Execute("TEXTSCR");
-                var text = new TextWindow(new TextWindowViewModel(model.History));
-                var settings = new SelectSimilarSettingsWindow(new SelectSimilarSettingsViewModel(130));
+                var opened = new List<Window>();
 
-                Assert.Equal(720, text.Width);
-                Assert.Equal(360, settings.Width);
-
-                foreach (
-                    (Window window, FrameworkElement body) in new (Window, FrameworkElement)[]
-                    {
-                        (text, text.Body),
-                        (settings, settings.Body),
-                    }
-                )
+                try
                 {
-                    object context = window.DataContext;
-                    window.Content = null;
-                    body.DataContext = context;
-                    Layout(body, window.Width, window.Height);
-                    window.Close();
-                }
+                    var text = new TextWindow(new TextWindowViewModel(model.History));
+                    opened.Add(text);
+                    var settings = new SelectSimilarSettingsWindow(new SelectSimilarSettingsViewModel(130));
+                    opened.Add(settings);
 
-                Assert.Equal(model.History.Count, text.Model.Lines.Count);
-                Assert.Equal(8, Descendants(settings.Body).OfType<CheckBox>().Count());
-                Assert.Contains(Descendants(text.Body).OfType<Button>(), b => "Copy".Equals(b.Content));
+                    Assert.Equal(720, text.Width);
+                    Assert.Equal(360, settings.Width);
+
+                    foreach (
+                        (Window window, FrameworkElement body) in new (Window, FrameworkElement)[]
+                        {
+                            (text, text.Body),
+                            (settings, settings.Body),
+                        }
+                    )
+                    {
+                        object context = window.DataContext;
+                        window.Content = null;
+                        body.DataContext = context;
+                        Layout(body, window.Width, window.Height);
+                    }
+
+                    Assert.Equal(model.History.Count, text.Model.Lines.Count);
+                    Assert.Equal(8, Descendants(settings.Body).OfType<CheckBox>().Count());
+                    Assert.Contains(Descendants(text.Body).OfType<Button>(), b => "Copy".Equals(b.Content));
+                }
+                finally
+                {
+                    foreach (Window window in opened)
+                    {
+                        window.Close();
+                    }
+                }
             });
         }
 

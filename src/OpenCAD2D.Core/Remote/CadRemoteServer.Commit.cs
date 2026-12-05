@@ -95,6 +95,7 @@ namespace OpenCAD2D
             var steps = new List<Step>();
             var planned = new List<CadEditRecord>();
             var edits = new List<EditStep>();
+            var deleted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var layersAdded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             HashSet<string> linetypesAdded = LinetypesAdded(request);
 
@@ -143,6 +144,12 @@ namespace OpenCAD2D
                         break;
                     case "delete":
                         Existing(document, handle);
+
+                        if (!deleted.Add(handle))
+                        {
+                            throw new Refusal("The object " + handle + " is erased by the same commit.");
+                        }
+
                         steps.Add(new Step { Kind = StepKind.Delete, Handle = handle });
                         planned.Add(new CadEditRecord(CadEditRecordKind.Erased, handle, "Remote"));
                         break;
@@ -157,17 +164,20 @@ namespace OpenCAD2D
                 }
             }
 
-            // An object an edit works on cannot be one the same commit erases: the edit would find nothing to write to.
+            // An object modified or edited cannot be one the same commit erases: it would find nothing to write to.
+            foreach (Step step in steps)
+            {
+                if (step.Kind == StepKind.Modify && deleted.Contains(step.Handle))
+                {
+                    throw new Refusal("The object " + step.Handle + " is erased by the same commit.");
+                }
+            }
+
             foreach (EditStep edit in edits)
             {
                 foreach (string handle in edit.Handles)
                 {
-                    if (
-                        steps.Exists(s =>
-                            s.Kind == StepKind.Delete
-                            && string.Equals(s.Handle, handle, StringComparison.OrdinalIgnoreCase)
-                        )
-                    )
+                    if (deleted.Contains(handle))
                     {
                         throw new Refusal("The object " + handle + " is erased by the same commit.");
                     }
@@ -347,7 +357,7 @@ namespace OpenCAD2D
             return entity;
         }
 
-        private static CadSpace SpaceNamed(CadDocument document, string layout)
+        private static CadSpace SpaceNamed(CadDocument document, string layout, string place = null)
         {
             if (string.IsNullOrEmpty(layout))
             {
@@ -357,7 +367,10 @@ namespace OpenCAD2D
             CadSpace space = document.Spaces.FirstOrDefault(s =>
                 !s.IsBlockEditor && string.Equals(s.Name, layout, StringComparison.OrdinalIgnoreCase)
             );
-            return space ?? throw new Refusal("The drawing " + document.Title + " has no layout named " + layout + ".");
+            return space
+                ?? throw new Refusal(
+                    (place ?? string.Empty) + "The drawing " + document.Title + " has no layout named " + layout + "."
+                );
         }
 
         /// <summary>

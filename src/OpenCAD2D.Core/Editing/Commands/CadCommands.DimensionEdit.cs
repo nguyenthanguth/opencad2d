@@ -175,7 +175,23 @@ namespace OpenCAD2D
             }
             else if (c.Input.Is("Center") || c.Input.Is("Home"))
             {
-                ChangeDimensions(c, only, "Text position", c.Input.Text, d => d.UsingDefaultTextPosition = true);
+                bool home = c.Input.Is("Home");
+                ChangeDimensions(c, only, "Text position", c.Input.Text, d =>
+                {
+                    d.UsingDefaultTextPosition = true;
+
+                    if (home)
+                    {
+                        if (d is DxfRadialDimension radial)
+                        {
+                            radial.LeaderLength = 0.0;
+                        }
+                        else if (d is DxfDiametricDimension diametric)
+                        {
+                            diametric.LeaderLength = 0.0;
+                        }
+                    }
+                });
             }
             else if (c.Input.Is("Left") || c.Input.Is("Right"))
             {
@@ -234,7 +250,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            IReadOnlyList<string> handles = c.Input.Handles;
+            IReadOnlyList<string> handles = c.Unlocked(c.Input.Handles);
             yield return CadPrompt.ForDistance("Enter value", null, new[] { "Auto" }, "Auto");
             double spacing;
 
@@ -403,7 +419,11 @@ namespace OpenCAD2D
                     only,
                     "Dimension break",
                     string.Join(",", picked),
-                    d => BreakAtWithin(c, d, picked),
+                    d =>
+                    {
+                        BreakAtWithin(c, d, picked);
+                        RedrawAnnotativeBreaks(d);
+                    },
                     false
                 );
             }
@@ -450,11 +470,18 @@ namespace OpenCAD2D
         )
         {
             var dimensions = new List<DxfDimension>();
+            int locked = 0;
 
             foreach (string handle in handles)
             {
                 if (!(c.Document.FindEntity(handle) is DxfDimension dimension) || !takes(dimension))
                 {
+                    continue;
+                }
+
+                if (CadLayerEditor.IsLocked(c.Database, dimension.Layer))
+                {
+                    locked++;
                     continue;
                 }
 
@@ -471,6 +498,11 @@ namespace OpenCAD2D
                 }
 
                 dimensions.Add(dimension);
+            }
+
+            if (locked > 0)
+            {
+                c.Write(CadCommandContext.LockedLine(locked));
             }
 
             return dimensions;
@@ -557,7 +589,7 @@ namespace OpenCAD2D
 
             if (picture != null && picture.IsAnonymous && IsSharedPicture(database, dimension, picture, sharedPictures))
             {
-                GiveNewPicture(database, dimension);
+                CopyPicture(database, dimension, picture);
             }
         }
 
@@ -1009,7 +1041,8 @@ namespace OpenCAD2D
             GeoPoint2 other = left == firstLeft ? q2 : q1;
             GeoVector2 inward = (other - end).Length > 1E-12 ? (other - end) / (other - end).Length : reads;
             List<DxfEntity> picture = dimension.DimBlock?.ToList() ?? new List<DxfEntity>();
-            string words = picture.OfType<DxfMText>().FirstOrDefault()?.Contents ?? dimension.DimensionText;
+            string words = picture.OfType<DxfMText>().FirstOrDefault(m => !m.IsErased)?.Contents
+                ?? dimension.DimensionText;
 
             // An arrowhead and a gap in from the extension line, then the words with a gap about them, measured along the line
             // (level words under DIMTIH across it): "100" of Arial on a line at 30 degrees stands 6.733 in, 6.895 kept level.
@@ -1021,7 +1054,21 @@ namespace OpenCAD2D
 
             // The text's point on the line, about which the picture stands the words as DIMTAD says (above it for 1), but under
             // DIMTMOVE 2, where the point is the words' middle itself.
-            double lift = data.Dimtmove == 2 ? gap + tall / 2.0 : 0.0;
+            double lift = 0.0;
+
+            if (data.Dimtmove == 2)
+            {
+                if (data.Dimtad == 0)
+                {
+                    lift = data.Dimgap < 0.0 || Math.Abs(data.Dimtvp) <= 0.7 ? 0.0 : data.Dimtvp * height;
+                }
+                else
+                {
+                    var middle = new GeoPoint2((q1.X + q2.X) / 2.0, (q1.Y + q2.Y) / 2.0);
+                    lift = Side(data.Dimtad, above, p1, p2, middle) * (gap + tall / 2.0);
+                }
+            }
+
             dimension.TextPosition = P3(end + inward * inset + above * lift);
         }
 
@@ -1067,6 +1114,12 @@ namespace OpenCAD2D
             else
             {
                 Chain chain = ChainOf(baseDimension, null, false);
+
+                if (chain == null)
+                {
+                    return handles.Count;
+                }
+
                 baseAngle = chain.Angle;
                 baseLine = chain.Line;
             }
@@ -1085,36 +1138,22 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                double offset;
-
-                if (angular)
-                {
-                    if (
-                        !AngularRays(other, out GeoPoint2 otherVertex, out _, out _, out double radius)
-                        || (otherVertex - vertex).Length > tolerance.EqualPoint
+                if (
+                    !TryParallelOffset(
+                        other,
+                        angular,
+                        vertex,
+                        baseRadius,
+                        baseAngle,
+                        baseLine,
+                        square,
+                        tolerance,
+                        out double offset
                     )
-                    {
-                        apart++;
-                        continue;
-                    }
-
-                    offset = radius - baseRadius;
-                }
-                else
+                )
                 {
-                    Chain chain =
-                        other is DxfRotatedDimension || other is DxfAlignedDimension
-                            ? ChainOf(other, null, false)
-                            : null;
-                    double turn = chain == null ? double.NaN : Math.Abs(Math.Sin(chain.Angle - baseAngle));
-
-                    if (chain == null || !(turn <= tolerance.EqualVector))
-                    {
-                        apart++;
-                        continue;
-                    }
-
-                    offset = (chain.Line - baseLine).X * square.X + (chain.Line - baseLine).Y * square.Y;
+                    apart++;
+                    continue;
                 }
 
                 sides[offset < 0.0 ? 1 : 0].Add(new KeyValuePair<double, string>(Math.Abs(offset), handle));
@@ -1142,6 +1181,148 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Spaces every parallel picked dimension (including the first) evenly between the two outermost, as AutoCAD 2021's
+        /// DIM Distribute Equal does (probe5.utf8.txt sections 3c &amp; 3d).
+        /// </summary>
+        private static int SpacedEqual(
+            CadCommandContext c,
+            DxfDimension reference,
+            IReadOnlyList<string> handles,
+            SortedDictionary<string, double> moves
+        )
+        {
+            Tolerance tolerance = c.Session.Tolerance;
+            bool angular = !(reference is DxfRotatedDimension || reference is DxfAlignedDimension);
+            GeoPoint2 vertex = default;
+            double baseRadius = 0.0;
+            double baseAngle = 0.0;
+            GeoPoint2 baseLine = default;
+
+            if (angular)
+            {
+                if (!AngularRays(reference, out vertex, out _, out _, out baseRadius))
+                {
+                    return handles.Count;
+                }
+            }
+            else
+            {
+                Chain chain = ChainOf(reference, null, false);
+
+                if (chain == null)
+                {
+                    return handles.Count;
+                }
+
+                baseAngle = chain.Angle;
+                baseLine = chain.Line;
+            }
+
+            var square = new GeoVector2(-Math.Sin(baseAngle), Math.Cos(baseAngle));
+            var items = new List<KeyValuePair<double, string>>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            int apart = 0;
+
+            foreach (string handle in handles)
+            {
+                if (!seen.Add(handle) || !(c.Document.FindEntity(handle) is DxfDimension other))
+                {
+                    continue;
+                }
+
+                if (
+                    !TryParallelOffset(
+                        other,
+                        angular,
+                        vertex,
+                        baseRadius,
+                        baseAngle,
+                        baseLine,
+                        square,
+                        tolerance,
+                        out double offset
+                    )
+                )
+                {
+                    apart++;
+                    continue;
+                }
+
+                items.Add(new KeyValuePair<double, string>(offset, handle));
+            }
+
+            if (items.Count < 2)
+            {
+                return apart;
+            }
+
+            items.Sort(
+                (a, b) =>
+                {
+                    int byOffset = a.Key.CompareTo(b.Key);
+                    return byOffset != 0 ? byOffset : string.CompareOrdinal(a.Value, b.Value);
+                }
+            );
+            double min = items[0].Key;
+            double max = items[items.Count - 1].Key;
+            double step = (max - min) / (items.Count - 1);
+
+            for (int k = 0; k < items.Count; k++)
+            {
+                double wanted = min + step * k;
+                double delta = wanted - items[k].Key;
+
+                if (Math.Abs(delta) > 1E-12)
+                {
+                    moves[items[k].Value] = delta;
+                }
+            }
+
+            return apart;
+        }
+
+        private static bool TryParallelOffset(
+            DxfDimension other,
+            bool angular,
+            GeoPoint2 vertex,
+            double baseRadius,
+            double baseAngle,
+            GeoPoint2 baseLine,
+            GeoVector2 square,
+            Tolerance tolerance,
+            out double offset
+        )
+        {
+            if (angular)
+            {
+                if (
+                    !AngularRays(other, out GeoPoint2 otherVertex, out _, out _, out double radius)
+                    || (otherVertex - vertex).Length > tolerance.EqualPoint
+                )
+                {
+                    offset = 0.0;
+                    return false;
+                }
+
+                offset = radius - baseRadius;
+                return true;
+            }
+
+            Chain chain =
+                other is DxfRotatedDimension || other is DxfAlignedDimension ? ChainOf(other, null, false) : null;
+            double turn = chain == null ? double.NaN : Math.Abs(Math.Sin(chain.Angle - baseAngle));
+
+            if (chain == null || !(turn <= tolerance.EqualVector))
+            {
+                offset = 0.0;
+                return false;
+            }
+
+            offset = (chain.Line - baseLine).X * square.X + (chain.Line - baseLine).Y * square.Y;
+            return true;
+        }
+
+        /// <summary>
         /// Moves a dimension's line by a distance square to the base's (away from it where positive on its first side), or an
         /// angular one's arc out by it; words it was given a place for move with the line.
         /// </summary>
@@ -1152,7 +1333,14 @@ namespace OpenCAD2D
 
             if (dimension is DxfRotatedDimension || dimension is DxfAlignedDimension)
             {
-                double angle = ChainOf(baseDimension, null, false).Angle;
+                Chain baseChain = ChainOf(baseDimension, null, false);
+
+                if (baseChain == null)
+                {
+                    return;
+                }
+
+                double angle = baseChain.Angle;
                 shift = new GeoVector2(-Math.Sin(angle), Math.Cos(angle)) * by;
 
                 if (dimension is DxfRotatedDimension rotated)
@@ -1266,7 +1454,11 @@ namespace OpenCAD2D
             GeoTransform3 placing = dimension.PicturePlacing(picture);
             var lines = picture
                 .OfType<DxfLine>()
-                .Where(l => !l.IsErased && !string.Equals(l.Layer, "Defpoints", StringComparison.OrdinalIgnoreCase))
+                .Where(l =>
+                    !l.IsErased
+                    && !string.Equals(l.Layer, "Defpoints", StringComparison.OrdinalIgnoreCase)
+                    && l.StartPoint.DistanceTo(l.EndPoint) > 1E-12
+                )
                 .ToList();
             double size = BreakSize(dimension, dimscale);
 
@@ -1441,7 +1633,7 @@ namespace OpenCAD2D
                 {
                     if (
                         stored[i].TypeCode == 1070
-                        && stored[i].Value.Trim() == "391"
+                        && string.Equals(stored[i].Value?.Trim(), "391", StringComparison.Ordinal)
                         && stored[i + 1].TypeCode == 1040
                         && double.TryParse(
                             stored[i + 1].Value,
@@ -1449,6 +1641,8 @@ namespace OpenCAD2D
                             CultureInfo.InvariantCulture,
                             out double value
                         )
+                        && !double.IsNaN(value)
+                        && !double.IsInfinity(value)
                         && value >= 0.0
                     )
                     {
@@ -1456,7 +1650,8 @@ namespace OpenCAD2D
                     }
                 }
             }
-            catch (Exception)
+            catch (Exception ex)
+                when (ex is InvalidOperationException || ex is ArgumentException || ex is FormatException)
             {
                 size = DefaultBreakSize(dimension.Item?.File.Database);
             }
@@ -1582,17 +1777,51 @@ namespace OpenCAD2D
                         break;
                     case DxfPolyline polyline:
                         int n = polyline.NumberOfVertices;
+                        int segments = polyline.Closed ? (n >= 2 ? n : 0) : Math.Max(0, n - 1);
 
-                        for (int i = 0; i + 1 < n || (polyline.Closed && i < n && n > 2); i++)
+                        for (int i = 0; i < segments; i++)
                         {
-                            SegmentCrossing(
-                                a,
-                                way,
-                                length,
-                                polyline.GetPoint2dAt(i),
-                                polyline.GetPoint2dAt((i + 1) % n),
-                                found
-                            );
+                            GeoPoint2 p0 = polyline.GetPoint2dAt(i);
+                            GeoPoint2 p1 = polyline.GetPoint2dAt((i + 1) % n);
+                            double bulge = polyline.GetBulgeAt(i);
+
+                            if (
+                                Math.Abs(bulge) > 1E-12
+                                && DisplayItem2.TryBulgeArc(
+                                    p0.X,
+                                    p0.Y,
+                                    p1.X,
+                                    p1.Y,
+                                    bulge,
+                                    out double cx,
+                                    out double cy,
+                                    out double arcRadius,
+                                    out double arcStart,
+                                    out double arcSweep
+                                )
+                            )
+                            {
+                                if (arcSweep < 0.0)
+                                {
+                                    arcStart += arcSweep;
+                                    arcSweep = -arcSweep;
+                                }
+
+                                CircleCrossing(
+                                    a,
+                                    way,
+                                    length,
+                                    new GeoPoint2(cx, cy),
+                                    arcRadius,
+                                    arcStart,
+                                    arcSweep,
+                                    found
+                                );
+                            }
+                            else
+                            {
+                                SegmentCrossing(a, way, length, p0, p1, found);
+                            }
                         }
 
                         break;
@@ -1687,9 +1916,9 @@ namespace OpenCAD2D
             double t = Cross(origin - a, dir) / across;
             double u = Cross(origin - a, way) / across;
 
-            if (t >= 0.0 && t <= length && u >= least)
+            if (t >= -1E-9 && t <= length + 1E-9 && u >= least - 1E-9)
             {
-                found.Add(t);
+                found.Add(Math.Max(0.0, Math.Min(length, t)));
             }
         }
 
@@ -1742,15 +1971,30 @@ namespace OpenCAD2D
             }
 
             GeoVector2 way = (b - a) / length;
-            double low = 0.0;
-            double high = length;
+            return SlabBoxSpan(a, way, box, 0.0, 0.0, length, out enter, out leave);
+        }
+
+        /// <summary>Clips a line (or ray/segment) in the XY plane against an axis-aligned box grown by <paramref name="tolerance"/>.</summary>
+        private static bool SlabBoxSpan(
+            GeoPoint2 origin,
+            GeoVector2 way,
+            GeoAabb3 box,
+            double tolerance,
+            double low,
+            double high,
+            out double enter,
+            out double leave
+        )
+        {
+            enter = 0.0;
+            leave = 0.0;
 
             for (int axis = 0; axis < 2; axis++)
             {
-                double start = axis == 0 ? a.X : a.Y;
+                double start = axis == 0 ? origin.X : origin.Y;
                 double step = axis == 0 ? way.X : way.Y;
-                double min = axis == 0 ? box.Min.X : box.Min.Y;
-                double max = axis == 0 ? box.Max.X : box.Max.Y;
+                double min = (axis == 0 ? box.Min.X : box.Min.Y) - tolerance;
+                double max = (axis == 0 ? box.Max.X : box.Max.Y) + tolerance;
 
                 if (Math.Abs(step) < 1E-12)
                 {
@@ -1821,25 +2065,27 @@ namespace OpenCAD2D
             double c = from.X * from.X + from.Y * from.Y - radius * radius;
             double d = b * b - c;
 
-            if (d < 0.0)
+            if (d < -1E-9 * Math.Max(1.0, radius * radius))
             {
                 return;
             }
 
-            double root = Math.Sqrt(d);
+            double root = d > 0.0 ? Math.Sqrt(d) : 0.0;
 
-            foreach (double t in d == 0.0 ? new[] { -b } : new[] { -b - root, -b + root })
+            foreach (double t in root == 0.0 ? new[] { -b } : new[] { -b - root, -b + root })
             {
-                if (t < 0.0 || t > length)
+                if (t < -1E-9 || t > length + 1E-9)
                 {
                     continue;
                 }
 
-                GeoPoint2 at = a + way * t;
+                double clamped = Math.Max(0.0, Math.Min(length, t));
+                GeoPoint2 at = a + way * clamped;
+                double off = Turned(Math.Atan2(at.Y - center.Y, at.X - center.X) - start);
 
-                if (CadGrips.Sweep(start, Math.Atan2(at.Y - center.Y, at.X - center.X)) <= sweep)
+                if (sweep >= 2.0 * Math.PI - 1E-9 || off <= sweep + 1E-9 || 2.0 * Math.PI - off <= 1E-9)
                 {
-                    found.Add(t);
+                    found.Add(clamped);
                 }
             }
         }
@@ -1853,10 +2099,12 @@ namespace OpenCAD2D
             return (p - (a + way * t)).Length;
         }
 
-        /// <summary>Replaces a line of a picture by the pieces of it the gaps (distances from its start) leave, each with its look.</summary>
-        private static void Cut(DxfBlockTableRecord picture, DxfLine line, List<KeyValuePair<double, double>> gaps)
+        /// <summary>Returns the remaining intervals in [0, <paramref name="span"/>] after subtracting sorted, merged gaps.</summary>
+        private static List<KeyValuePair<double, double>> SubtractGaps(
+            double span,
+            List<KeyValuePair<double, double>> gaps
+        )
         {
-            double length = line.StartPoint.DistanceTo(line.EndPoint);
             gaps.Sort((x, y) => x.Key != y.Key ? x.Key.CompareTo(y.Key) : x.Value.CompareTo(y.Value));
             var pieces = new List<KeyValuePair<double, double>>();
             double from = 0.0;
@@ -1865,16 +2113,31 @@ namespace OpenCAD2D
             {
                 if (gap.Key > from)
                 {
-                    pieces.Add(new KeyValuePair<double, double>(from, Math.Min(gap.Key, length)));
+                    pieces.Add(new KeyValuePair<double, double>(from, Math.Min(gap.Key, span)));
                 }
 
                 from = Math.Max(from, gap.Value);
             }
 
-            if (from < length)
+            if (from < span)
             {
-                pieces.Add(new KeyValuePair<double, double>(from, length));
+                pieces.Add(new KeyValuePair<double, double>(from, span));
             }
+
+            return pieces;
+        }
+
+        /// <summary>Replaces a line of a picture by the pieces of it the gaps (distances from its start) leave, each with its look.</summary>
+        private static void Cut(DxfBlockTableRecord picture, DxfLine line, List<KeyValuePair<double, double>> gaps)
+        {
+            double length = line.StartPoint.DistanceTo(line.EndPoint);
+
+            if (length <= 1E-12)
+            {
+                return;
+            }
+
+            List<KeyValuePair<double, double>> pieces = SubtractGaps(length, gaps);
 
             GeoVector3 way = line.StartPoint.GetVectorTo(line.EndPoint).Multiply(1.0 / length);
 

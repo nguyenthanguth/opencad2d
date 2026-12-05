@@ -64,11 +64,12 @@ namespace OpenCAD2D
             return Invalid(reason, echo);
         }
 
-        private static CadPrompt SecondPointPrompt(CadPrompt outer, GeoPoint2? first)
+        private CadPrompt SecondPointPrompt(CadPrompt outer, GeoPoint2? first)
         {
             string[] hidden = outer.Keywords.ToArray();
             string refusal =
                 outer.Kind == CadPromptKind.Angle ? "Requires valid numeric angle or two points." : Refused(outer);
+            bool hasLispAsk = ReferenceEquals(outer, _lispAskPrompt) && _lispAsk != null;
 
             if (!first.HasValue)
             {
@@ -81,9 +82,19 @@ namespace OpenCAD2D
                     .Refusing(refusal)
                     .RefusingNumbers(outer.NumberFlags);
 
+                if (hasLispAsk)
+                {
+                    restarted = restarted.Abbreviating(_lispAsk.Keywords, _lispAsk.Abbreviations);
+                }
+
                 if (outer.Kind == CadPromptKind.Angle && outer.AsksPlainAngle)
                 {
                     restarted = restarted.Plain();
+                }
+
+                if (outer.Kind == CadPromptKind.Angle && outer.AsksTurn)
+                {
+                    restarted = restarted.Turning();
                 }
 
                 return outer.AcceptsText ? restarted.AcceptingText() : restarted;
@@ -94,6 +105,11 @@ namespace OpenCAD2D
                 .Hiding(hidden)
                 .Refusing(refusal)
                 .RefusingNumbers(outer.NumberFlags);
+
+            if (hasLispAsk)
+            {
+                second = second.Abbreviating(_lispAsk.Keywords, _lispAsk.Abbreviations);
+            }
 
             if (outer.AcceptsText)
             {

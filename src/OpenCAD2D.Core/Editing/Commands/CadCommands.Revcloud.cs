@@ -153,10 +153,11 @@ namespace OpenCAD2D
                 }
 
                 GeoPoint2 first = c.Input.Point;
+                double elevation = PointElevation(c);
                 IEnumerable<CadPrompt> drawing =
-                    type == 1 ? RevCloudRectangle(c, cloud, first)
-                    : type == 2 ? RevCloudPolygon(c, cloud, first)
-                    : RevCloudFreehand(c, cloud, first);
+                    type == 1 ? RevCloudRectangle(c, cloud, first, elevation)
+                    : type == 2 ? RevCloudPolygon(c, cloud, first, elevation)
+                    : RevCloudFreehand(c, cloud, first, elevation);
 
                 foreach (CadPrompt prompt in drawing)
                 {
@@ -389,7 +390,8 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> RevCloudRectangle(
             CadCommandContext c,
             RevCloudLook cloud,
-            GeoPoint2 first
+            GeoPoint2 first,
+            double elevation
         )
         {
             List<GeoPoint2> Corners(GeoPoint2 second) =>
@@ -402,18 +404,25 @@ namespace OpenCAD2D
                 };
             yield return CadPrompt
                 .ForPoint("Specify opposite corner", first)
-                .Previewing(RevCloudPreview(c, input => RevCloudOf(cloud, Corners(input.Point), true, false, false)));
+                .Previewing(
+                    RevCloudPreview(c, input => RevCloudOf(cloud, Corners(input.Point), true, false, false, elevation))
+                );
 
             if (!c.Input.IsPoint)
             {
                 yield break;
             }
 
-            RevCloudPath(c, cloud, Corners(c.Input.Point), true, false, false);
+            RevCloudPath(c, cloud, Corners(c.Input.Point), true, false, false, elevation);
         }
 
         /// <summary>Polygonal: a cloud round the polygon of the points given until Enter; Undo takes the last point back.</summary>
-        private static IEnumerable<CadPrompt> RevCloudPolygon(CadCommandContext c, RevCloudLook cloud, GeoPoint2 first)
+        private static IEnumerable<CadPrompt> RevCloudPolygon(
+            CadCommandContext c,
+            RevCloudLook cloud,
+            GeoPoint2 first,
+            double elevation
+        )
         {
             var corners = new List<GeoPoint2> { first };
 
@@ -421,7 +430,7 @@ namespace OpenCAD2D
             CadPreview shown = RevCloudPreview(c, input =>
                 corners.Count < 2
                     ? null
-                    : RevCloudOf(cloud, new List<GeoPoint2>(corners) { input.Point }, true, false, true)
+                    : RevCloudOf(cloud, new List<GeoPoint2>(corners) { input.Point }, true, false, true, elevation)
             );
 
             while (true)
@@ -457,14 +466,19 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            RevCloudPath(c, cloud, corners, true, false, true);
+            RevCloudPath(c, cloud, corners, true, false, true, elevation);
         }
 
         /// <summary>
         /// Freehand: the cloud follows the cursor, a vertex put down each time it is an arc length from the last; it closes when
         /// the cursor comes back within an arc length of the start, and Enter ends it open, asking which way it bulges.
         /// </summary>
-        private static IEnumerable<CadPrompt> RevCloudFreehand(CadCommandContext c, RevCloudLook cloud, GeoPoint2 first)
+        private static IEnumerable<CadPrompt> RevCloudFreehand(
+            CadCommandContext c,
+            RevCloudLook cloud,
+            GeoPoint2 first,
+            double elevation
+        )
         {
             c.Write("Guide crosshairs along cloud path...");
             var vertices = new List<GeoPoint2> { first };
@@ -480,7 +494,7 @@ namespace OpenCAD2D
                     .Tracking()
                     .Previewing(
                         RevCloudPreview(c, input =>
-                            vertices.Count < 2 ? null : RevCloudPolyline(vertices, false, cloud, false)
+                            vertices.Count < 2 ? null : RevCloudPolyline(vertices, false, cloud, false, elevation)
                         )
                     );
 
@@ -518,7 +532,7 @@ namespace OpenCAD2D
                 reverse = c.Input.Is("Yes");
             }
 
-            RevCloudAdd(c, RevCloudPolyline(vertices, closed, cloud, reverse), true);
+            RevCloudAdd(c, RevCloudPolyline(vertices, closed, cloud, reverse, elevation), true);
         }
 
         /// <summary>
@@ -905,10 +919,11 @@ namespace OpenCAD2D
             List<GeoPoint2> corners,
             bool closed,
             bool reverse,
-            bool polygonal
+            bool polygonal,
+            double elevation
         )
         {
-            DxfPolyline made = RevCloudOf(cloud, corners, closed, reverse, polygonal);
+            DxfPolyline made = RevCloudOf(cloud, corners, closed, reverse, polygonal, elevation);
 
             if (made != null)
             {
@@ -944,7 +959,8 @@ namespace OpenCAD2D
             List<GeoPoint2> corners,
             bool closed,
             bool reverse,
-            bool polygonal
+            bool polygonal,
+            double elevation
         )
         {
             var path = new DxfPolyline();
@@ -958,7 +974,7 @@ namespace OpenCAD2D
             List<GeoPoint2> points = RevCloudAlong(path, closed, cloud);
             return points.Count < (polygonal ? RevCloudFewest : 2)
                 ? null
-                : RevCloudPolyline(points, closed, cloud, reverse);
+                : RevCloudPolyline(points, closed, cloud, reverse, elevation);
         }
 
         /// <summary>Adds a cloud in the current layer; <paramref name="say"/> whether the command says "Revision cloud finished.", as Object and Freehand do.</summary>
@@ -1020,7 +1036,8 @@ namespace OpenCAD2D
             List<GeoPoint2> points,
             bool closed,
             RevCloudLook cloud,
-            bool reverse
+            bool reverse,
+            double elevation = 0.0
         )
         {
             // A cloud of two vertices has the positive bulge, as AutoCAD 2021 draws it, whatever the shape.
@@ -1035,6 +1052,12 @@ namespace OpenCAD2D
             }
 
             made.Closed = closed;
+
+            if (elevation != 0.0)
+            {
+                made.Elevation = elevation;
+            }
+
             RevCloudMark(made, cloud.Approximate);
             return made;
         }

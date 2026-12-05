@@ -72,6 +72,7 @@ namespace OpenCAD2D
     /// </summary>
     public sealed class CadDesignCenterDrawing
     {
+        private readonly object _copyLock = new object();
         private readonly bool _owned;
         private readonly CadDocument _document;
         private readonly DxfDatabase _read;
@@ -231,17 +232,20 @@ namespace OpenCAD2D
                 return Database;
             }
 
-            DxfDatabase live = Database;
-            int edits = live.File.EditCount;
-
-            if (_copy == null || !ReferenceEquals(_copyOf, live) || _copyAt != edits)
+            lock (_copyLock)
             {
-                _copy = DxfDatabase.Parse(live.ToText());
-                _copyOf = live;
-                _copyAt = edits;
-            }
+                DxfDatabase live = Database;
+                int edits = live.File.EditCount;
 
-            return _copy;
+                if (_copy == null || !ReferenceEquals(_copyOf, live) || _copyAt != edits)
+                {
+                    _copy = DxfDatabase.Parse(live.ToText());
+                    _copyOf = live;
+                    _copyAt = live.File.EditCount;
+                }
+
+                return _copy;
+            }
         }
 
         private static KeyValuePair<string, string> Pair(string name, string description) =>

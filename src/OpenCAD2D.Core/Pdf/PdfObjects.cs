@@ -61,6 +61,56 @@ namespace OpenCAD2D
     /// <summary>A string object: its bytes as the file writes them, read as text where it is one.</summary>
     internal sealed class PdfString
     {
+        // PDFDocEncoding (ISO 32000-1 Annex D.2): bytes 0x18..0x1F and 0x80..0xA0 differ from ISO-8859-1.
+        private static readonly char[] DocControl =
+        {
+            '\u02D8',
+            '\u02C7',
+            '\u02C6',
+            '\u02D9',
+            '\u02DD',
+            '\u02DB',
+            '\u02DA',
+            '\u02DC',
+        };
+
+        private static readonly char[] DocHigh =
+        {
+            '\u2022',
+            '\u2020',
+            '\u2021',
+            '\u2026',
+            '\u2014',
+            '\u2013',
+            '\u0192',
+            '\u2044',
+            '\u2039',
+            '\u203A',
+            '\u2212',
+            '\u2030',
+            '\u201E',
+            '\u201C',
+            '\u201D',
+            '\u2018',
+            '\u2019',
+            '\u201A',
+            '\u2122',
+            '\uFB01',
+            '\uFB02',
+            '\u0141',
+            '\u0152',
+            '\u0160',
+            '\u0178',
+            '\u017D',
+            '\u0131',
+            '\u0142',
+            '\u0153',
+            '\u0161',
+            '\u017E',
+            '\uFFFD',
+            '\u20AC',
+        };
+
         public PdfString(byte[] bytes)
         {
             Bytes = bytes;
@@ -68,7 +118,7 @@ namespace OpenCAD2D
 
         public byte[] Bytes { get; }
 
-        /// <summary>The bytes read as text: UTF-16 where they start with a byte order mark, else Latin-1.</summary>
+        /// <summary>The bytes read as text: UTF-16 or UTF-8 where they start with a byte order mark, else PDFDocEncoding.</summary>
         public string Text
         {
             get
@@ -88,7 +138,18 @@ namespace OpenCAD2D
                     return Encoding.UTF8.GetString(Bytes, 3, Bytes.Length - 3);
                 }
 
-                return Encoding.GetEncoding("iso-8859-1").GetString(Bytes);
+                var chars = new char[Bytes.Length];
+
+                for (int i = 0; i < Bytes.Length; i++)
+                {
+                    byte b = Bytes[i];
+                    chars[i] =
+                        b >= 0x18 && b <= 0x1F ? DocControl[b - 0x18]
+                        : b >= 0x80 && b <= 0xA0 ? DocHigh[b - 0x80]
+                        : (char)b;
+                }
+
+                return new string(chars);
             }
         }
     }

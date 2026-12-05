@@ -307,12 +307,12 @@ namespace OpenCAD2D
 
             while (position < _steps.Count)
             {
-                CadUndoStep first = redone[0];
+                CadUndoStep last = redone[redone.Count - 1];
                 CadUndoStep next = _steps[position];
 
                 if (
                     !next.JoinsPrevious
-                    && !(first.GroupId != 0 && first.GroupId != _undoGroup && next.GroupId == first.GroupId)
+                    && !(last.GroupId != 0 && last.GroupId != _undoGroup && next.GroupId == last.GroupId)
                 )
                 {
                     break;

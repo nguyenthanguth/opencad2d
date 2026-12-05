@@ -67,8 +67,14 @@ namespace OpenCAD2D
         /// <summary>Gets the custom dictionary file; null where the words are kept for the session only.</summary>
         public string CustomFile { get; }
 
-        /// <summary>Gets or sets which words are passed over, as Check Spelling Settings gives them; the defaults until set.</summary>
-        public CadSpellSettings Settings { get; set; } = new CadSpellSettings();
+        private CadSpellSettings _settings = new CadSpellSettings();
+
+        /// <summary>Gets or sets which words are passed over, as Check Spelling Settings gives them; the defaults until set (null resets to defaults).</summary>
+        public CadSpellSettings Settings
+        {
+            get => _settings;
+            set => _settings = value ?? new CadSpellSettings();
+        }
 
         /// <summary>Gets how many words the built-in English dictionary holds.</summary>
         public static int BuiltInCount => CadSpelling.MainCount;

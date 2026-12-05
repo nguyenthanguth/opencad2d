@@ -234,7 +234,7 @@ namespace OpenCAD2D
                 case "Remove":
                     _asked = _asked ?? Prompt;
                     _removing = true;
-                    Ask(CadPrompt.ForSelection("Remove objects"));
+                    Ask(RemovePrompt());
                     return true;
                 case "Add":
                     _removing = false;
@@ -294,13 +294,34 @@ namespace OpenCAD2D
             Changed();
         }
 
+        /// <summary>Builds the "Remove objects:" prompt while preserving the outer selection prompt's keywords and entity filter.</summary>
+        private CadPrompt RemovePrompt()
+        {
+            CadPrompt prompt = CadPrompt.ForSelection("Remove objects");
+
+            if (_asked != null)
+            {
+                if (_asked.Keywords.Count > 0)
+                {
+                    prompt = prompt.Hiding(_asked.Keywords.ToArray());
+                }
+
+                if (_asked.EntityFilter != null)
+                {
+                    prompt = prompt.Filtering(_asked.EntityFilter);
+                }
+            }
+
+            return prompt;
+        }
+
         /// <summary>Ends an option: back at the command's "Select objects:", or "Remove objects:" while removing.</summary>
         private void EndOption()
         {
             EndWindowInSelection();
             _option = null;
             _band.Clear();
-            Prompt = _removing ? CadPrompt.ForSelection("Remove objects") : _asked ?? Prompt;
+            Prompt = _removing ? RemovePrompt() : _asked ?? Prompt;
 
             if (!_removing)
             {
@@ -477,14 +498,17 @@ namespace OpenCAD2D
         /// Enter at an option's prompt: a fence of two points or more, or a polygon of three or more, takes what it takes; a
         /// box or a group not finished takes nothing. Back at "Select objects:" either way.
         /// </summary>
-        private void OptionEnter()
+        private void OptionEnter(bool silent = false)
         {
             if (WindowOption(null, null))
             {
                 return;
             }
 
-            Write(Prompt.Text);
+            if (!silent)
+            {
+                Write(Prompt.Text);
+            }
             string option = _option;
 
             if (option == "Window" || option == "Crossing" || option == "BOX")
@@ -523,9 +547,12 @@ namespace OpenCAD2D
         }
 
         /// <summary>Enter at "Select objects:" while Multiple gathers points: the object nearest each, one not taken at that point before, then back at "Select objects:".</summary>
-        private void MultipleEnter()
+        private void MultipleEnter(bool silent = false)
         {
-            Write(Prompt.Text);
+            if (!silent)
+            {
+                Write(Prompt.Text);
+            }
             List<GeoPoint2> points = _multiple;
             _multiple = null;
             PickIndex index = Document.GetPickIndex(Document.WorkingSpace);

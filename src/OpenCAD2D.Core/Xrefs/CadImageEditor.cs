@@ -40,6 +40,12 @@ namespace OpenCAD2D
                     && !CadLayerEditor.IsLocked(document.Database, image.Layer)
                 )
                 .ToList();
+
+            if (open.Count == 0)
+            {
+                return CadEditResult.Refuse("The image is on a locked layer.");
+            }
+
             var planned = open.Select(h => new CadEditRecord(CadEditRecordKind.PropertyChanged, h, what, null, value))
                 .ToList();
             return document.ApplyEdit(step, planned, s =>

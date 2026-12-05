@@ -99,32 +99,16 @@ namespace OpenCAD2D
             GeoPoint3 origin = line is DxfXline xline ? xline.BasePoint : ((DxfRay)line).BasePoint;
             GeoVector3 way = line is DxfXline xdir ? xdir.UnitDir : ((DxfRay)line).UnitDir;
             double low = line is DxfXline ? double.NegativeInfinity : 0.0;
-            double high = double.PositiveInfinity;
-
-            for (int axis = 0; axis < 2; axis++)
-            {
-                double start = axis == 0 ? origin.X : origin.Y;
-                double step = axis == 0 ? way.X : way.Y;
-                double min = (axis == 0 ? box.Min.X : box.Min.Y) - tolerance;
-                double max = (axis == 0 ? box.Max.X : box.Max.Y) + tolerance;
-
-                if (Math.Abs(step) < 1E-12)
-                {
-                    if (start < min || start > max)
-                    {
-                        return false;
-                    }
-
-                    continue;
-                }
-
-                double t1 = (min - start) / step;
-                double t2 = (max - start) / step;
-                low = Math.Max(low, Math.Min(t1, t2));
-                high = Math.Min(high, Math.Max(t1, t2));
-            }
-
-            return low <= high;
+            return SlabBoxSpan(
+                new GeoPoint2(origin.X, origin.Y),
+                new GeoVector2(way.X, way.Y),
+                box,
+                tolerance,
+                low,
+                double.PositiveInfinity,
+                out _,
+                out _
+            );
         }
 
         /// <summary>
@@ -195,12 +179,14 @@ namespace OpenCAD2D
             return named;
         }
 
-        /// <summary>Compares two handles as the numbers they are written in, the greater first where it is the lesser's argument.</summary>
+        /// <summary>Compares two handles as the hexadecimal numbers they represent, ignoring case and leading zeros.</summary>
         private static int NewerHandle(string first, string second)
         {
-            string a = first ?? string.Empty;
-            string b = second ?? string.Empty;
-            return a.Length != b.Length ? a.Length.CompareTo(b.Length) : string.CompareOrdinal(a, b);
+            string a = (first ?? string.Empty).Trim().TrimStart('0');
+            string b = (second ?? string.Empty).Trim().TrimStart('0');
+            return a.Length != b.Length
+                ? a.Length.CompareTo(b.Length)
+                : string.Compare(a, b, StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>The handle of the dimension or multileader a BREAKDATA belongs to (its 330 after the marker AcDbBreakData); null where it names none.</summary>

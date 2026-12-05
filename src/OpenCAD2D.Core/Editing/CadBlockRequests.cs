@@ -94,6 +94,15 @@ namespace OpenCAD2D
             }
 
             string was = block.Name;
+
+            if (
+                document.BlockEditor != null
+                && string.Equals(document.BlockEditor.Name, was, StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                return CadEditResult.Refuse("Block \"" + was + "\" is open in the Block Editor.");
+            }
+
             string wanted = (newName ?? string.Empty).Trim();
 
             if (!IsName(wanted))

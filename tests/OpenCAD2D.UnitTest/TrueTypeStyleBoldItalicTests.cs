@@ -567,6 +567,52 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void Text_WithTrueTypeMarksOnBoldArialStyle_PreservesBoldFlagAndScalesUnderlineToBoldWidth()
+        {
+            DisplayText2 BuildMarked(bool bold)
+            {
+                CadDocument doc = MakeDocument(
+                    "TT_STYLE",
+                    "arial.ttf",
+                    new DxfFontDescriptor("Arial", bold, false, 0, 34),
+                    true,
+                    db =>
+                    {
+                        db.ModelSpace.AppendEntity(
+                            new DxfDBText
+                            {
+                                TextString = "%%u" + Sample + "%%u",
+                                Position = new GeoPoint3(0, 0, 0),
+                                Height = 10.0,
+                                TextStyleName = "TT_STYLE",
+                            }
+                        );
+                    }
+                );
+                return Assert.IsType<DisplayText2>(Assert.Single(doc.GetDisplay(doc.ModelSpace).Items));
+            }
+
+            DisplayText2 reg = BuildMarked(false);
+            DisplayText2 bld = BuildMarked(true);
+
+            Assert.False(reg.IsBold);
+            Assert.True(bld.IsBold);
+            Assert.NotNull(reg.Parts);
+            Assert.NotNull(bld.Parts);
+
+            DisplayText2 regInner = Assert.IsType<DisplayText2>(reg.Parts[0]);
+            DisplayText2 bldInner = Assert.IsType<DisplayText2>(bld.Parts[0]);
+            Assert.False(regInner.IsBold);
+            Assert.True(bldInner.IsBold);
+
+            DisplayPolyline2 regLine = Assert.Single(reg.Parts.OfType<DisplayPolyline2>());
+            DisplayPolyline2 bldLine = Assert.Single(bld.Parts.OfType<DisplayPolyline2>());
+            double regLen = regLine.Bounds.MaxX - regLine.Bounds.MinX;
+            double bldLen = bldLine.Bounds.MaxX - bldLine.Bounds.MinX;
+            Assert.True(bldLen > regLen + 1.0);
+        }
+
+        [Fact]
         public void ShxStyle_DoesNotBecomeBoldOrItalicAndDrawsSameStrokes()
         {
             var database = new DxfDatabase("AC1027");

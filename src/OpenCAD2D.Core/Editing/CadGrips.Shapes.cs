@@ -219,10 +219,10 @@ namespace OpenCAD2D
                 GeoVector3 majorDir = major.Divide(a);
                 GeoVector3 minorDir = normal.CrossProduct(majorDir);
                 double angle = Math.Atan2(d.DotProduct(minorDir), d.DotProduct(majorDir));
-                double start = gripIndex == 5 ? Wrap(angle) : ellipse.StartAngle;
-                double end = gripIndex == 6 ? Wrap(angle) : ellipse.EndAngle;
+                double start = gripIndex == 5 ? Normalize(angle) : ellipse.StartAngle;
+                double end = gripIndex == 6 ? Normalize(angle) : ellipse.EndAngle;
 
-                if (Math.Abs(Wrap(end - start)) <= 1E-9 || Math.Abs(Wrap(end - start) - Turn) <= 1E-9)
+                if (Math.Abs(Normalize(end - start)) <= 1E-9 || Math.Abs(Normalize(end - start) - Turn) <= 1E-9)
                 {
                     return CadEditResult.Refuse("The two ends of an elliptical arc cannot be at one angle.");
                 }
@@ -278,13 +278,7 @@ namespace OpenCAD2D
 
         /// <summary>The angle from the major axis of the point of an ellipse at a parameter, from nought up to 2 pi.</summary>
         private static double AngleOfParameter(double parameter, double ratio) =>
-            Wrap(Math.Atan2(ratio * Math.Sin(parameter), Math.Cos(parameter)));
-
-        private static double Wrap(double angle)
-        {
-            angle -= Math.Floor(angle / Turn) * Turn;
-            return angle >= Turn ? 0.0 : angle;
-        }
+            Normalize(Math.Atan2(ratio * Math.Sin(parameter), Math.Cos(parameter)));
 
         /// <summary>
         /// A grip along an xline or a ray dragged: the line turns about its base point to run through the point; the grip on the

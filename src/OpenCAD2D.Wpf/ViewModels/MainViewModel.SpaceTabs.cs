@@ -387,8 +387,8 @@ namespace OpenCAD2D.Wpf
             var layout = tab.Space.Layout;
             StartCommand("LAYOUT");
             Execute("Rename");
-            Execute(tab.Name);
-            Execute(candidate);
+            FeedPromptAnswer(tab.Name);
+            FeedPromptAnswer(candidate);
 
             bool succeeded = layout != null && string.Equals(layout.LayoutName, candidate, StringComparison.Ordinal);
 

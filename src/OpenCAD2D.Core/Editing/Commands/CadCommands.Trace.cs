@@ -53,6 +53,7 @@ namespace OpenCAD2D
             }
 
             var points = new List<GeoPoint2> { c.Input.Point };
+            double elevation = PointElevation(c);
             double half = width / 2.0;
             int made = 0;
 
@@ -71,7 +72,7 @@ namespace OpenCAD2D
                                 ahead.Add(input.Point);
                             }
 
-                            return TraceSolids(c, ahead, half, already, ahead.Count - 1);
+                            return TraceSolids(c, ahead, half, already, ahead.Count - 1, elevation);
                         }));
 
                 if (!c.Input.IsPoint)
@@ -91,7 +92,7 @@ namespace OpenCAD2D
 
                 if (upTo > made)
                 {
-                    List<DxfSolid> done = TraceSolids(c, points, half, made, upTo);
+                    List<DxfSolid> done = TraceSolids(c, points, half, made, upTo, elevation);
                     made = upTo;
                     c.Apply(null, s =>
                     {
@@ -105,7 +106,7 @@ namespace OpenCAD2D
 
             if (points.Count - 1 > made)
             {
-                List<DxfSolid> rest = TraceSolids(c, points, half, made, points.Count - 1);
+                List<DxfSolid> rest = TraceSolids(c, points, half, made, points.Count - 1, elevation);
                 c.Apply(null, s =>
                 {
                     foreach (DxfSolid solid in rest)
@@ -129,7 +130,8 @@ namespace OpenCAD2D
             IReadOnlyList<GeoPoint2> points,
             double half,
             int from,
-            int to
+            int to,
+            double elevation
         )
         {
             var solids = new List<DxfSolid>();
@@ -138,7 +140,17 @@ namespace OpenCAD2D
             {
                 TraceCorners(points, k, half, out GeoPoint2 startLeft, out GeoPoint2 startRight);
                 TraceCorners(points, k + 1, half, out GeoPoint2 endLeft, out GeoPoint2 endRight);
-                solids.Add(Current(c, new DxfSolid(P3(startLeft), P3(startRight), P3(endLeft), P3(endRight))));
+                solids.Add(
+                    Current(
+                        c,
+                        new DxfSolid(
+                            P3(startLeft, elevation),
+                            P3(startRight, elevation),
+                            P3(endLeft, elevation),
+                            P3(endRight, elevation)
+                        )
+                    )
+                );
             }
 
             return solids;

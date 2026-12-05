@@ -259,11 +259,14 @@ namespace OpenCAD2D
                 break;
             }
 
+            double elevation;
+
             if (goOn)
             {
                 justify = (int)c.Remembered("text.next.justify", 0.0);
                 at = new GeoPoint2(c.Remembered("text.next.x", 0.0), c.Remembered("text.next.y", 0.0));
                 second = new GeoPoint2(c.Remembered("text.next.x2", 0.0), c.Remembered("text.next.y2", 0.0));
+                elevation = c.Remembered("text.next.z", DrawingElevation(c));
                 height = c.Remembered("text.next.height", height);
                 angle = c.Remembered("text.next.angle", 0.0);
             }
@@ -275,6 +278,7 @@ namespace OpenCAD2D
                 }
 
                 at = c.Input.Point;
+                elevation = PointElevation(c);
                 bool twoPoints =
                     TextPoints[justify] == DxfAttachmentPoint.BaseAlign
                     || TextPoints[justify] == DxfAttachmentPoint.BaseFit;
@@ -411,7 +415,7 @@ namespace OpenCAD2D
                 {
                     var text = new DxfDBText
                     {
-                        Position = P3(line),
+                        Position = P3(line, elevation),
                         Height = drawn,
                         Rotation = angle,
                         TextString = words,
@@ -445,7 +449,8 @@ namespace OpenCAD2D
                         text.AlignmentPoint = P3(
                             justification == DxfAttachmentPoint.BaseAlign || justification == DxfAttachmentPoint.BaseFit
                                 ? end
-                                : line
+                                : line,
+                            elevation
                         );
                     }
 
@@ -489,6 +494,7 @@ namespace OpenCAD2D
                 c.Remember("text.next.justify", justify);
                 c.Remember("text.next.x", at.X);
                 c.Remember("text.next.y", at.Y);
+                c.Remember("text.next.z", elevation);
                 c.Remember("text.next.x2", second.X);
                 c.Remember("text.next.y2", second.Y);
                 c.Remember("text.next.height", height);
@@ -587,11 +593,17 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> ListTextStyles(CadCommandContext c, string current)
         {
             yield return CadPrompt.ForString("Enter text style(s) to list", "*");
+            string pattern =
+                c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0 ? c.Input.Text.Trim() : "*";
             var names = new List<string>();
 
             foreach (DxfTextStyleTableRecord style in c.Database.TextStyleTable)
             {
-                if (!style.IsShapeFile && !string.IsNullOrEmpty(style.Name))
+                if (
+                    !style.IsShapeFile
+                    && !string.IsNullOrEmpty(style.Name)
+                    && CadWildcard.IsMatch(style.Name, pattern, true)
+                )
                 {
                     names.Add(style.Name);
                 }
@@ -683,6 +695,7 @@ namespace OpenCAD2D
             }
 
             GeoPoint2 a = c.Input.Point;
+            double elevation = PointElevation(c);
             CadUcs ucs = c.Session.Ucs;
             string attach = "TL";
 
@@ -814,6 +827,12 @@ namespace OpenCAD2D
                     }
 
                     style = TextStyle(c);
+                    record = StyleRecord(c, style);
+
+                    if (record != null && record.TextSize > 0.0)
+                    {
+                        height = record.TextSize;
+                    }
                 }
                 else if (c.Input.Is("Width"))
                 {
@@ -1013,7 +1032,7 @@ namespace OpenCAD2D
             {
                 var text = new DxfMText
                 {
-                    Location = P3(location),
+                    Location = P3(location, elevation),
                     TextHeight = scale == null ? height : height / scale.Scale,
                     Width = boxWidth,
                     Attachment = attachment,
@@ -1054,11 +1073,18 @@ namespace OpenCAD2D
                     MakeAnnotative(s.Database, text);
                 }
 
-                if (edit.Frame == null && columns == DxfColumnType.StaticColumns)
+                if (edit.NewFrame == null && edit.Frame == null && columns == DxfColumnType.StaticColumns)
                 {
                     // More static columns than the editor takes, as the Columns option gave them.
-                    text.SetStaticColumns(columnWidth, gutter, count);
-                    text.Height = columnHeight;
+                    try
+                    {
+                        text.SetStaticColumns(columnWidth, gutter, count);
+                        text.Height = columnHeight;
+                    }
+                    catch (InvalidOperationException exception)
+                    {
+                        refused = exception.Message;
+                    }
                 }
                 else
                 {

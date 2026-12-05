@@ -126,6 +126,9 @@ namespace OpenCAD2D
             return CadEditResult.Done(records);
         }
 
+        /// <summary>Whether two view boxes show the same view, within <see cref="SameBox"/>'s tolerance.</summary>
+        internal static bool IsSameViewBox(DisplayBox before, DisplayBox after) => SameBox(before, after);
+
         /// <summary>Whether a box shows what another shows, within a hundred-thousandth of the larger side: a zoom or a pan under a pixel is none.</summary>
         private static bool SameBox(DisplayBox before, DisplayBox after)
         {

@@ -227,6 +227,12 @@ namespace OpenCAD2D
                         direction,
                         chosen == 2 ? c.Remembered("mleaderalign.spacing", 0.0) : (double?)null
                     );
+
+                if (between && moves.Count == 0)
+                {
+                    yield break;
+                }
+
                 turns = MLeaderTurns(members, c.Database, moves, between ? null : reference);
             }
 
@@ -741,7 +747,7 @@ namespace OpenCAD2D
                     Values(p.Value.X, p.Value.Y)
                 ))
                 .ToList();
-            CadEditResult result = c.Apply(records, s =>
+            c.Apply(records, s =>
             {
                 foreach (KeyValuePair<DxfMLeader, GeoPoint3> p in planned)
                 {
@@ -752,11 +758,6 @@ namespace OpenCAD2D
                     }
                 }
             });
-
-            if (!result.Succeeded)
-            {
-                c.Write(result.Message);
-            }
         }
 
         /// <summary>
@@ -890,7 +891,9 @@ namespace OpenCAD2D
 
                 foreach (int line in lines)
                 {
-                    if ((member.GetFirstVertex(line).X > centre + 1E-9) != onRight)
+                    double arrowX = member.GetFirstVertex(line).X;
+
+                    if (onRight ? arrowX < centre - 1E-9 : arrowX > centre + 1E-9)
                     {
                         across.Add(line);
                     }
@@ -951,7 +954,7 @@ namespace OpenCAD2D
                     moves.TryGetValue(h, out GeoVector2 by) ? Values(by.X, by.Y) : Values(0.0, 0.0)
                 ))
                 .ToList();
-            CadEditResult result = c.Apply(planned, s =>
+            c.Apply(planned, s =>
             {
                 foreach (string handle in handles)
                 {
@@ -973,11 +976,6 @@ namespace OpenCAD2D
                     }
                 }
             });
-
-            if (!result.Succeeded)
-            {
-                c.Write(result.Message);
-            }
         }
 
         /// <summary>

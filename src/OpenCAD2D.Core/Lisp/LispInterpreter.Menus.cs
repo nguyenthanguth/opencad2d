@@ -137,11 +137,19 @@ namespace OpenCAD2D.Lisp
             }
 
             string file = StringsThenFirst(a);
-            string path = Resolve(file);
 
-            if (Array.IndexOf(HelpExtensions, Path.GetExtension(file).ToLowerInvariant()) >= 0 && File.Exists(path))
+            if (
+                Array.IndexOf(HelpExtensions, ExtensionOf(file)) >= 0
+                && FindOnPath(file) is string path
+                && File.Exists(path)
+                && HelpOpener != null
+            )
             {
-                HelpOpener?.Invoke(Path.GetFullPath(path));
+                OnOwner(() =>
+                {
+                    HelpOpener?.Invoke(path);
+                    return null;
+                });
             }
 
             return file;
