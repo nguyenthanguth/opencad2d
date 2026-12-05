@@ -274,11 +274,34 @@ namespace OpenCAD2D
         /// <summary>Gets or sets what part of the space is plotted; what the view shows by default.</summary>
         public CadPlotArea Area { get; set; } = CadPlotArea.Display;
 
+        /// <summary>
+        /// Smallest width and height, in drawing units, that AutoCAD 2021 accepts for a plot window (measured by
+        /// bisecting -PLOT and -EXPORT on Model and Layout1: 0.999999e-6 is refused as Invalid Window / Invalid Window
+        /// Area, while 1e-6 plots).
+        /// </summary>
+        internal const double MinWindowSize = 1e-6;
+
         /// <summary>Gets or sets the window plotted where <see cref="Area"/> is <see cref="CadPlotArea.Window"/>, in drawing units.</summary>
         public DisplayBox Window { get; set; } = DisplayBox.Empty;
 
-        /// <summary>Gets whether <see cref="Window"/> is a non-empty rectangle of positive width and height, as AutoCAD requires to plot a window.</summary>
-        internal bool HasValidWindow => !Window.IsEmpty && Window.Width > 0.0 && Window.Height > 0.0;
+        /// <summary>
+        /// Whether <paramref name="window"/> is a non-empty, finite rectangle whose width and height meet AutoCAD 2021's
+        /// <see cref="MinWindowSize"/> limit (allowing for IEEE-754 subtraction rounding at non-origin coordinates).
+        /// </summary>
+        internal static bool IsValidWindow(DisplayBox window)
+        {
+            if (window.IsEmpty || double.IsInfinity(window.Width) || double.IsInfinity(window.Height))
+            {
+                return false;
+            }
+
+            double xMargin = 1e-15 * Math.Max(Math.Abs(window.MinX), Math.Abs(window.MaxX));
+            double yMargin = 1e-15 * Math.Max(Math.Abs(window.MinY), Math.Abs(window.MaxY));
+            return window.Width >= MinWindowSize - xMargin && window.Height >= MinWindowSize - yMargin;
+        }
+
+        /// <summary>Gets whether <see cref="Window"/> is a valid plot window per <see cref="IsValidWindow"/>.</summary>
+        internal bool HasValidWindow => IsValidWindow(Window);
 
         private string _viewName = string.Empty;
 

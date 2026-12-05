@@ -132,7 +132,7 @@ namespace OpenCAD2D
             // that reads the plot back) finds the words: PDFSHX. The picture is the same.
             settings.PdfShx = true;
             Adjust(document, space, settings, paper, scale, fit, window, plotStyle);
-            return CadPdfWriter.Write(path, document, space, settings, DisplayBox.Empty);
+            return CadPdfWriter.Write(path, document, space, settings, CadCommands.DisplayOf(null, document, space));
         }
 
         /// <summary>
