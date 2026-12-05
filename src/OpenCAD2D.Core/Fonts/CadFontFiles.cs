@@ -220,8 +220,9 @@ namespace OpenCAD2D
                 : new FaceNames(
                     names.Families,
                     names.IsRegular && plain,
-                    names.IsBold || headBold,
-                    names.IsItalic || headItalic
+                    names.IsBold || (headBold && !names.IsOtherStyle),
+                    names.IsItalic || (headItalic && !names.IsOtherStyle),
+                    names.IsOtherStyle
                 );
         }
 
@@ -234,6 +235,7 @@ namespace OpenCAD2D
             bool regular = true;
             bool bold = false;
             bool italic = false;
+            bool otherStyle = false;
 
             for (int i = 0; i < count && 6 + 12 * (i + 1) <= table.Length; i++)
             {
@@ -260,27 +262,40 @@ namespace OpenCAD2D
                 }
                 else
                 {
-                    if (!string.Equals(text, "Regular", StringComparison.OrdinalIgnoreCase))
+                    bool isRegular = string.Equals(text, "Regular", StringComparison.OrdinalIgnoreCase);
+                    bool isBold =
+                        string.Equals(text, "Bold", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(text, "Bold Italic", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(text, "Bold Oblique", StringComparison.OrdinalIgnoreCase);
+                    bool isItalic =
+                        string.Equals(text, "Italic", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(text, "Oblique", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(text, "Bold Italic", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(text, "Bold Oblique", StringComparison.OrdinalIgnoreCase);
+
+                    if (!isRegular)
                     {
                         regular = false;
                     }
 
-                    if (text.IndexOf("Bold", StringComparison.OrdinalIgnoreCase) >= 0)
+                    if (isBold)
                     {
                         bold = true;
                     }
 
-                    if (
-                        text.IndexOf("Italic", StringComparison.OrdinalIgnoreCase) >= 0
-                        || text.IndexOf("Oblique", StringComparison.OrdinalIgnoreCase) >= 0
-                    )
+                    if (isItalic)
                     {
                         italic = true;
+                    }
+
+                    if (!isRegular && !isBold && !isItalic)
+                    {
+                        otherStyle = true;
                     }
                 }
             }
 
-            return families.Count == 0 ? null : new FaceNames(families.ToArray(), regular, bold, italic);
+            return families.Count == 0 ? null : new FaceNames(families.ToArray(), regular, bold, italic, otherStyle);
         }
 
         private static byte[] Bytes(Stream stream, long at, int count)
@@ -316,12 +331,13 @@ namespace OpenCAD2D
 
         private sealed class FaceNames
         {
-            public FaceNames(string[] families, bool isRegular, bool isBold, bool isItalic)
+            public FaceNames(string[] families, bool isRegular, bool isBold, bool isItalic, bool isOtherStyle)
             {
                 Families = families;
                 IsRegular = isRegular;
                 IsBold = isBold;
                 IsItalic = isItalic;
+                IsOtherStyle = isOtherStyle;
             }
 
             public string[] Families { get; }
@@ -331,6 +347,8 @@ namespace OpenCAD2D
             public bool IsBold { get; }
 
             public bool IsItalic { get; }
+
+            public bool IsOtherStyle { get; }
         }
     }
 }

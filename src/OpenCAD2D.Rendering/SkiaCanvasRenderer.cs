@@ -195,6 +195,10 @@ namespace OpenCAD2D.Wpf
         /// Whether the text of an SHX font is written as well as its strokes, in letters of a transparency so near full that no
         /// eye sees them, for a PDF reader's search to find (PDFSHX); false for the page of anything else.
         /// </param>
+        /// <param name="pdf">
+        /// Whether the target canvas is a PDF document: restricts TrueType bold/italic to real installed face files so Skia
+        /// embeds searchable TrueType fonts instead of Type 3 glyph outlines.
+        /// </param>
         internal void RenderPlot(
             SKCanvas canvas,
             CadDocument document,
@@ -203,7 +207,8 @@ namespace OpenCAD2D.Wpf
             CadPlotSettings settings,
             Affine2 sheetToCanvas,
             double lineweightScale = 0.0,
-            bool shxText = false
+            bool shxText = false,
+            bool pdf = false
         )
         {
             if (page.IsEmpty)
@@ -250,7 +255,8 @@ namespace OpenCAD2D.Wpf
                 CadPlotStyleResolver.Create(document, settings),
                 settings.PlotLineweights ? perMillimetre * (settings.ScaleLineweights ? page.Scale : 1.0) : 0.0,
                 perMillimetre,
-                shxText
+                shxText,
+                pdf
             );
             canvas.Save();
 
@@ -2622,9 +2628,14 @@ namespace OpenCAD2D.Wpf
                         string.IsNullOrEmpty(family) ? "Arial"
                         : Path.HasExtension(family) ? Path.GetFileNameWithoutExtension(family)
                         : family;
-                    face = ((bold || italic) ? MatchRealFace(name, bold, italic) : null)
-                        ?? SKFontManager.Default.MatchFamily(name)
-                        ?? SKTypeface.Default;
+                    face = SKFontManager.Default.MatchFamily(
+                        name,
+                        new SKFontStyle(
+                            bold ? SKFontStyleWeight.Bold : SKFontStyleWeight.Normal,
+                            SKFontStyleWidth.Normal,
+                            italic ? SKFontStyleSlant.Italic : SKFontStyleSlant.Upright
+                        )
+                    ) ?? SKTypeface.Default;
                     Measured[key] = face;
                 }
             }
@@ -2645,66 +2656,32 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>The typeface a display text is drawn in (shared by on-screen display, previews, raster and PDF): its font face styled bold or italic where asked.</summary>
-        private SKTypeface TypefaceOf(DisplayText2 text, CanvasOptions options)
+        private SKTypeface TypefaceOf(DisplayText2 text, CanvasOptions options, bool forPdf)
         {
             SKTypeface regular = Face(text.FontName, options.FontName);
-            return text.IsBold || text.IsItalic ? Styled(regular, text.IsBold, text.IsItalic) : regular;
+            return text.IsBold || text.IsItalic ? Styled(regular, text.IsBold, text.IsItalic, forPdf) : regular;
+        }
+
+        /// <summary>Whether <see cref="CadTrueTypeFonts.PathOf"/> maps <paramref name="family"/> with the requested style to a distinct real font file rather than falling back to the regular file.</summary>
+        private static bool HasRealFaceFile(string family, bool bold, bool italic, string regularPath)
+        {
+            if (!bold && !italic)
+            {
+                return true;
+            }
+
+            string path = CadTrueTypeFonts.PathOf(family, bold, italic);
+            return path != null && !string.Equals(path, regularPath, StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>
-        /// The real installed face of <paramref name="family"/> matching <paramref name="bold"/> and
-        /// <paramref name="italic"/>: verified against the font file's own <c>head</c> table (<c>macStyle</c> bits 0 and 1)
-        /// so that a family with no bold or italic file never takes DirectWrite's synthetic bold/italic (which Skia turns
-        /// into Type 3 outlines in PDF) and falls back to its regular face instead. Null where the family has no such face.
+        /// The bold or italic face of a typeface's family, the typeface itself where the family has none. Display, previews
+        /// and raster keep DirectWrite's synthetic bold/italic fallback; PDF restricts bold/italic to real face files found
+        /// by <see cref="CadTrueTypeFonts.PathOf"/> (preserving real Bold when only Italic is missing) so Skia embeds
+        /// searchable TrueType fonts instead of Type 3 glyph outlines. Every lookup (hit or fallback) is cached in
+        /// <see cref="_faces"/>.
         /// </summary>
-        private static SKTypeface MatchRealFace(string family, bool bold, bool italic)
-        {
-            if (string.IsNullOrEmpty(family))
-            {
-                return null;
-            }
-
-            SKTypeface matched = SKFontManager.Default.MatchFamily(
-                family,
-                new SKFontStyle(
-                    bold ? SKFontStyleWeight.Bold : SKFontStyleWeight.Normal,
-                    SKFontStyleWidth.Normal,
-                    italic ? SKFontStyleSlant.Italic : SKFontStyleSlant.Upright
-                )
-            );
-
-            if (
-                matched == null
-                || !string.Equals(matched.FamilyName, family, StringComparison.OrdinalIgnoreCase)
-                || !HasRealStyle(matched, bold, italic)
-            )
-            {
-                matched?.Dispose();
-                return null;
-            }
-
-            return matched;
-        }
-
-        /// <summary>Whether the underlying font file itself carries the requested bold/italic flags in its <c>head.macStyle</c> field (bit 0 bold, bit 1 italic), rather than DirectWrite synthesizing them.</summary>
-        private static bool HasRealStyle(SKTypeface face, bool bold, bool italic)
-        {
-            const uint HeadTag = 0x68656164; // 'head'
-            byte[] head = face.GetTableData(HeadTag);
-
-            if (head == null || head.Length < 46)
-            {
-                return false;
-            }
-
-            int macStyle = (head[44] << 8) | head[45];
-            bool realBold = (macStyle & 1) != 0;
-            bool realItalic = (macStyle & 2) != 0;
-            return realBold == bold && realItalic == italic;
-        }
-
-        /// <summary>The bold or italic face of a typeface's family, the typeface itself where the family has none.</summary>
-        private SKTypeface Styled(SKTypeface regular, bool bold, bool italic)
+        private SKTypeface Styled(SKTypeface regular, bool bold, bool italic, bool forPdf)
         {
             if (regular.IsBold == bold && regular.IsItalic == italic)
             {
@@ -2712,18 +2689,50 @@ namespace OpenCAD2D.Wpf
             }
 
             string key =
-                "\u0001" + regular.FamilyName + "|" + (bold ? "b" : string.Empty) + (italic ? "i" : string.Empty);
+                (forPdf ? "\u0002" : "\u0001")
+                + regular.FamilyName
+                + "|"
+                + (bold ? "b" : string.Empty)
+                + (italic ? "i" : string.Empty);
 
             if (!_faces.TryGetValue(key, out SKTypeface face))
             {
-                SKTypeface matched = MatchRealFace(regular.FamilyName, bold, italic);
+                bool useBold = bold;
+                bool useItalic = italic;
 
-                if (matched == null)
+                if (forPdf)
                 {
-                    return regular;
+                    string regularPath = CadTrueTypeFonts.PathOf(regular.FamilyName, false, false);
+
+                    if (!HasRealFaceFile(regular.FamilyName, bold, italic, regularPath))
+                    {
+                        if (bold && italic && HasRealFaceFile(regular.FamilyName, true, false, regularPath))
+                        {
+                            useItalic = false;
+                        }
+                        else if (bold && italic && HasRealFaceFile(regular.FamilyName, false, true, regularPath))
+                        {
+                            useBold = false;
+                        }
+                        else
+                        {
+                            useBold = false;
+                            useItalic = false;
+                        }
+                    }
                 }
 
-                face = matched;
+                face =
+                    !useBold && !useItalic
+                        ? regular
+                        : SKFontManager.Default.MatchFamily(
+                            regular.FamilyName,
+                            new SKFontStyle(
+                                useBold ? SKFontStyleWeight.Bold : SKFontStyleWeight.Normal,
+                                SKFontStyleWidth.Normal,
+                                useItalic ? SKFontStyleSlant.Italic : SKFontStyleSlant.Upright
+                            )
+                        ) ?? regular;
                 _faces[key] = face;
             }
 
@@ -3141,7 +3150,7 @@ namespace OpenCAD2D.Wpf
             float px = (float)m.X(text.X, text.Y);
             float py = (float)m.Y(text.X, text.Y);
 
-            SKTypeface typeface = TypefaceOf(text, options);
+            SKTypeface typeface = TypefaceOf(text, options, _plot != null && _plot.IsPdf);
 
             using (var font = new SKFont(typeface, (float)(heightPx / 0.72)))
             {
@@ -3245,7 +3254,7 @@ namespace OpenCAD2D.Wpf
             double height = text.Height;
             double cos = Math.Cos(text.Rotation);
             double sin = Math.Sin(text.Rotation);
-            SKTypeface typeface = TypefaceOf(text, options);
+            SKTypeface typeface = TypefaceOf(text, options, false);
             string[] lines = text.Text.Split('\n');
             int n = lines.Length;
             double lineStep = height * 1.25;
@@ -3504,12 +3513,19 @@ namespace OpenCAD2D.Wpf
         /// <summary>The rules a plot is drawn by: the table its colours go through, the units of the canvas a millimetre of lineweight is, nought for the thinnest line, and whether the text of an SHX font is also written for a reader to find.</summary>
         private sealed class PlotRules
         {
-            public PlotRules(CadPlotStyleResolver resolver, double lineweightScale, double perMillimetre, bool shxText)
+            public PlotRules(
+                CadPlotStyleResolver resolver,
+                double lineweightScale,
+                double perMillimetre,
+                bool shxText,
+                bool isPdf
+            )
             {
                 Resolver = resolver;
                 LineweightScale = lineweightScale;
                 PerMillimetre = perMillimetre;
                 ShxText = shxText;
+                IsPdf = isPdf;
             }
 
             public CadPlotStyleResolver Resolver { get; }
@@ -3520,6 +3536,8 @@ namespace OpenCAD2D.Wpf
             public double PerMillimetre { get; }
 
             public bool ShxText { get; }
+
+            public bool IsPdf { get; }
         }
 
         /// <summary>

@@ -277,9 +277,17 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void TrueTypeStyle_WithNoBoldOrItalicFile_FallsBackToRegularFaceWithoutError()
+        public void TrueTypeStyle_WithNoBoldOrItalicFile_CarriesFlagsAndMeasuresWithoutError()
         {
-            // Lucida Console (lucon.ttf) ships on Windows with a regular file only (no bold or italic file).
+            // Lucida Console (lucon.ttf) ships on Windows with a regular file only. AutoCAD 2021 draws Lucida Console
+            // Bold differently from Regular (MTEXT W=102.126348 vs 103.055339), so DisplayText2 preserves IsBold/IsItalic
+            // for the renderer's synthetic bold/italic while file-based core outline measuring falls back to lucon.ttf
+            // without error.
+            string regularPath = CadTrueTypeFonts.PathOf("Lucida Console", false, false);
+            string boldPath = CadTrueTypeFonts.PathOf("Lucida Console", true, false);
+            Assert.NotNull(regularPath);
+            Assert.Equal(regularPath, boldPath, StringComparer.OrdinalIgnoreCase);
+
             double textRegular = MeasureTextInkWidth(
                 "Lucida Console",
                 "lucon.ttf",
@@ -309,26 +317,147 @@ namespace OpenCAD2D.UnitTest
             );
 
             Assert.True(textRegular > 0.0);
-            Assert.Equal(textRegular, textBold, 6);
-            Assert.Equal(textRegular, textBoldItalic, 6);
+            Assert.True(textBold > 0.0);
+            Assert.True(textBoldItalic > 0.0);
             Assert.Equal("Lucida Console", tr.FontName);
+            Assert.False(tr.IsBold);
+            Assert.False(tr.IsItalic);
             Assert.Equal("Lucida Console", tb.FontName);
+            Assert.True(tb.IsBold);
+            Assert.False(tb.IsItalic);
             Assert.Equal("Lucida Console", tbi.FontName);
+            Assert.True(tbi.IsBold);
+            Assert.True(tbi.IsItalic);
 
-            double mtextRegular = MeasureMTextWidth(
+            double mtextBold = MeasureMTextWidth(
                 "Lucida Console",
                 "lucon.ttf",
-                false,
+                true,
                 false,
                 49,
                 Sample,
                 out _,
-                out _
+                out DisplayText2 mbPart
             );
-            double mtextBold = MeasureMTextWidth("Lucida Console", "lucon.ttf", true, false, 49, Sample, out _, out _);
 
-            Assert.True(mtextRegular > 0.0);
-            Assert.Equal(mtextRegular, mtextBold, 6);
+            Assert.True(mtextBold > 0.0);
+            Assert.True(mbPart.IsBold);
+            Assert.False(mbPart.IsItalic);
+        }
+
+        [Fact]
+        public void CadFontFiles_Find_IgnoresSemiBoldAndPicksExactBoldFace()
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "gk", "fontfiles-bold-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+
+            try
+            {
+                string regularFile = Path.Combine(folder, "SampleFam-Regular.ttf");
+                string semiBoldFile = Path.Combine(folder, "SampleFam-SemiBold.ttf");
+                string boldFile = Path.Combine(folder, "SampleFam-Bold.ttf");
+                string boldItalicFile = Path.Combine(folder, "SampleFam-BoldItalic.ttf");
+
+                File.WriteAllBytes(regularFile, MinimalNameHeadTtf("SampleFam", "Regular", 0));
+                File.WriteAllBytes(semiBoldFile, MinimalNameHeadTtf("SampleFam", "SemiBold", 0));
+
+                // Without an exact Bold face, SemiBold is not picked for a bold style: fall back to Regular.
+                Assert.Equal(
+                    Path.GetFullPath(regularFile),
+                    CadFontFiles.Find(new[] { folder }, "SampleFam", bold: true)
+                );
+
+                File.WriteAllBytes(boldFile, MinimalNameHeadTtf("SampleFam", "Bold", 1));
+                File.WriteAllBytes(boldItalicFile, MinimalNameHeadTtf("SampleFam", "Bold Italic", 3));
+
+                Assert.Equal(Path.GetFullPath(boldFile), CadFontFiles.Find(new[] { folder }, "SampleFam", bold: true));
+                Assert.Equal(
+                    Path.GetFullPath(boldItalicFile),
+                    CadFontFiles.Find(new[] { folder }, "SampleFam", bold: true, italic: true)
+                );
+            }
+            finally
+            {
+                try
+                {
+                    Directory.Delete(folder, true);
+                }
+                catch (IOException)
+                {
+                    // Best-effort cleanup of temp folder.
+                }
+            }
+        }
+
+        private static byte[] MinimalNameHeadTtf(string family, string subfamily, int macStyle)
+        {
+            byte[] famBytes = System.Text.Encoding.BigEndianUnicode.GetBytes(family);
+            byte[] subBytes = System.Text.Encoding.BigEndianUnicode.GetBytes(subfamily);
+            int stringOffset = 6 + (2 * 12);
+            var nameTable = new System.Collections.Generic.List<byte>();
+            AddU16(nameTable, 0);
+            AddU16(nameTable, 2);
+            AddU16(nameTable, stringOffset);
+            AddU16(nameTable, 3);
+            AddU16(nameTable, 1);
+            AddU16(nameTable, 0x409);
+            AddU16(nameTable, 1);
+            AddU16(nameTable, famBytes.Length);
+            AddU16(nameTable, 0);
+            AddU16(nameTable, 3);
+            AddU16(nameTable, 1);
+            AddU16(nameTable, 0x409);
+            AddU16(nameTable, 2);
+            AddU16(nameTable, subBytes.Length);
+            AddU16(nameTable, famBytes.Length);
+            nameTable.AddRange(famBytes);
+            nameTable.AddRange(subBytes);
+
+            byte[] headTable = new byte[54];
+            headTable[44] = (byte)(macStyle >> 8);
+            headTable[45] = (byte)macStyle;
+
+            int headOffset = 12 + (2 * 16);
+            int nameOffset = headOffset + ((headTable.Length + 3) & ~3);
+            var file = new System.Collections.Generic.List<byte>();
+            AddU32(file, 0x00010000);
+            AddU16(file, 2);
+            AddU16(file, 0);
+            AddU16(file, 0);
+            AddU16(file, 0);
+
+            file.AddRange(System.Text.Encoding.ASCII.GetBytes("head"));
+            AddU32(file, 0);
+            AddU32(file, (uint)headOffset);
+            AddU32(file, (uint)headTable.Length);
+
+            file.AddRange(System.Text.Encoding.ASCII.GetBytes("name"));
+            AddU32(file, 0);
+            AddU32(file, (uint)nameOffset);
+            AddU32(file, (uint)nameTable.Count);
+
+            file.AddRange(headTable);
+            while (file.Count < nameOffset)
+            {
+                file.Add(0);
+            }
+
+            file.AddRange(nameTable);
+            return file.ToArray();
+        }
+
+        private static void AddU16(System.Collections.Generic.List<byte> list, int value)
+        {
+            list.Add((byte)(value >> 8));
+            list.Add((byte)value);
+        }
+
+        private static void AddU32(System.Collections.Generic.List<byte> list, uint value)
+        {
+            list.Add((byte)(value >> 24));
+            list.Add((byte)(value >> 16));
+            list.Add((byte)(value >> 8));
+            list.Add((byte)value);
         }
 
         [Fact]

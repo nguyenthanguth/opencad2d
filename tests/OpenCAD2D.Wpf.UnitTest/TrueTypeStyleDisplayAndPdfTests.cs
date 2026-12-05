@@ -164,19 +164,88 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void DisplayAndPdf_FamilyWithNoBoldFile_FallsBackToRegularWithoutError()
+        public void DisplayAndPdf_LucidaConsoleBold_DrawsSyntheticBoldOnDisplayAndSearchableRegularInPdf()
         {
+            // Lucida Console has no separate bold file on Windows. AutoCAD 2021 still draws LC_BOLD differently from
+            // LC_REG (MTEXT W=102.126 vs 103.055), and the display renderer preserves synthetic bold (92.4479 vs
+            // 89.6674, as on base), while PDF falls back to the regular face file so text stays embedded and searchable
+            // instead of becoming Type 3 glyph paths.
             CadDocument regular = MakeDocument("Lucida Console", "lucon.ttf", false, false, 49, false);
             CadDocument bold = MakeDocument("Lucida Console", "lucon.ttf", true, false, 49, false);
 
             double regWidth = RenderedOutlineWidth(regular);
             double boldWidth = RenderedOutlineWidth(bold);
 
-            Assert.True(regWidth > 0.0);
-            Assert.Equal(regWidth, boldWidth, 6);
+            Assert.Equal(89.6674, regWidth, 3);
+            Assert.Equal(92.4479, boldWidth, 3);
+            Assert.True(boldWidth > regWidth + 2.0);
 
             byte[] pdf = WritePdf(bold);
             Assert.Contains(Sample, Pdf.Text(pdf).Replace("\n", string.Empty));
+            Pdf.AssertCrossReferencesPointAtTheirObjects(pdf);
+        }
+
+        [Theory]
+        [InlineData("Lucida Console", "lucon.ttf", 49, 89.6674, 92.4479)]
+        [InlineData("Gulim", "gulim.ttc", 49, 86.9548, 89.6810)]
+        [InlineData("MS Gothic", "msgothic.ttc", 49, 74.9240, 77.6910)]
+        [InlineData("Bahnschrift", "bahnschrift.ttf", 34, 78.7082, 78.9795)]
+        [InlineData("Arial", "arial.ttf", 34, 86.3580, 88.1076)]
+        public void Display_LetterRings_PreservesBaseBoldWidthsForSyntheticAndVariableFamilies(
+            string family,
+            string fileName,
+            int pitchAndFamily,
+            double expectedRegular,
+            double expectedBold
+        )
+        {
+            // Both a Bold text style and an inline MTEXT \f...|b1; code must preserve the base renderer's synthetic /
+            // variable bold face on screen (never falling back to regular on display).
+            CadDocument styleReg = MakeDocument(family, fileName, false, false, pitchAndFamily, false);
+            CadDocument styleBold = MakeDocument(family, fileName, true, false, pitchAndFamily, false);
+
+            Assert.Equal(expectedRegular, RenderedOutlineWidth(styleReg), 4);
+            Assert.Equal(expectedBold, RenderedOutlineWidth(styleBold), 4);
+
+            // Inline MTEXT \fFamily|b1|i0; code on a regular style produces the same bold display outlines.
+            Func<string, bool, bool, string, double> savedMeasure = CadTrueTypeFonts.MeasureWidth;
+
+            try
+            {
+                CadTrueTypeFonts.MeasureWidth = null;
+                var database = new DxfDatabase("AC1027");
+                database.ModelSpace.AppendEntity(
+                    new DxfMText
+                    {
+                        Contents = @"{\f" + family + "|b1|i0;" + Sample + "}",
+                        Location = new GeoPoint3(10, 20, 0),
+                        TextHeight = 10.0,
+                        Attachment = DxfAttachmentPoint.TopLeft,
+                    }
+                );
+                CadDocument inlineDoc = CadDocument.From(database);
+                inlineDoc.Fonts = new CadFonts(null, CadFonts.BuiltInName, null, SkiaCanvasRenderer.HasFamily);
+                Assert.Equal(expectedBold, RenderedOutlineWidth(inlineDoc), 4);
+            }
+            finally
+            {
+                CadTrueTypeFonts.MeasureWidth = savedMeasure;
+            }
+        }
+
+        [Fact]
+        public void Pdf_TahomaBoldItalic_KeepsRealBoldFaceWhenItalicFileIsMissing()
+        {
+            // Tahoma ships with tahoma.ttf and tahomabd.ttf (no italic file). In PDF output, bold+italic keeps the real
+            // Tahoma Bold face rather than dropping all the way back to regular.
+            CadDocument regular = MakeDocument("Tahoma", "tahoma.ttf", false, false, 34, false);
+            CadDocument boldItalic = MakeDocument("Tahoma", "tahoma.ttf", true, true, 34, false);
+
+            Assert.True(RenderedOutlineWidth(boldItalic) > RenderedOutlineWidth(regular) + 1.0);
+
+            byte[] pdf = WritePdf(boldItalic);
+            Assert.Contains(Sample, Pdf.Text(pdf).Replace("\n", string.Empty));
+            Assert.Contains(BaseFonts(pdf), f => f.IndexOf("Bold", StringComparison.OrdinalIgnoreCase) >= 0);
             Pdf.AssertCrossReferencesPointAtTheirObjects(pdf);
         }
     }
