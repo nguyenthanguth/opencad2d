@@ -1,4 +1,5 @@
 using System;
+using GeometryHelper;
 
 namespace OpenCAD2D
 {
@@ -37,9 +38,18 @@ namespace OpenCAD2D
 
         /// <summary>Whether the frame has width and height and every number of it is a number.</summary>
         public bool IsUsable =>
-            X1 > X0 && Y1 > Y0 && IsFinite(X) && IsFinite(Y) && IsFinite(Cos) && IsFinite(Sin) && IsFinite(X1 - X0);
-
-        private static bool IsFinite(double value) => !double.IsNaN(value) && !double.IsInfinity(value);
+            X1 > X0
+            && Y1 > Y0
+            && Guard.IsFinite(X)
+            && Guard.IsFinite(Y)
+            && Guard.IsFinite(Cos)
+            && Guard.IsFinite(Sin)
+            && Guard.IsFinite(X0)
+            && Guard.IsFinite(Y0)
+            && Guard.IsFinite(X1)
+            && Guard.IsFinite(Y1)
+            && Guard.IsFinite(X1 - X0)
+            && Guard.IsFinite(Y1 - Y0);
 
         /// <summary>The corner of a number, 0 to 3 counter-clockwise from the foot of the start, of the frame grown by a margin (shrunk where it is below nought).</summary>
         public void Corner(int corner, double margin, out double x, out double y)
@@ -102,8 +112,6 @@ namespace OpenCAD2D
     /// </summary>
     internal static class CadSpatialShapes
     {
-        private static bool IsFinite(double value) => !double.IsNaN(value) && !double.IsInfinity(value);
-
         /// <summary>
         /// Adds to a meeting the part of a segment that lies inside the frame drawn in by a margin (Liang and Barsky: the
         /// segment as a line in the frame's own axes, cut by the four sides).
@@ -118,7 +126,7 @@ namespace OpenCAD2D
             ref CadMeeting meeting
         )
         {
-            if (!IsFinite(ax) || !IsFinite(ay) || !IsFinite(bx) || !IsFinite(by))
+            if (!Guard.IsFinite(ax) || !Guard.IsFinite(ay) || !Guard.IsFinite(bx) || !Guard.IsFinite(by))
             {
                 return;
             }
@@ -141,10 +149,10 @@ namespace OpenCAD2D
             double t1 = 1.0;
 
             if (
-                !Clip(-dx, lax - minX, ref t0, ref t1)
-                || !Clip(dx, maxX - lax, ref t0, ref t1)
-                || !Clip(-dy, lay - minY, ref t0, ref t1)
-                || !Clip(dy, maxY - lay, ref t0, ref t1)
+                !Clip(-dx, lax - minX, false, ref t0, ref t1)
+                || !Clip(dx, maxX - lax, false, ref t0, ref t1)
+                || !Clip(-dy, lay - minY, false, ref t0, ref t1)
+                || !Clip(dy, maxY - lay, false, ref t0, ref t1)
                 || !(t1 > t0)
             )
             {
@@ -155,12 +163,12 @@ namespace OpenCAD2D
             meeting.Add(ax + t1 * (bx - ax), ay + t1 * (by - ay));
         }
 
-        // One side of the frame: false where the segment is wholly outside it. A segment along the side, outside or on it, is outside.
-        private static bool Clip(double p, double q, ref double t0, ref double t1)
+        // One side of a box, as Liang and Barsky clip a line: false where the segment is wholly outside it.
+        internal static bool Clip(double p, double q, bool inclusive, ref double t0, ref double t1)
         {
             if (p == 0.0)
             {
-                return q > 0.0;
+                return inclusive ? q >= 0.0 : q > 0.0;
             }
 
             double r = q / p;
