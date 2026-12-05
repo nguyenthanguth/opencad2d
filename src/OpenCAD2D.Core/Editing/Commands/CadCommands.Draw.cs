@@ -849,7 +849,17 @@ namespace OpenCAD2D
             c.Apply(null, s =>
             {
                 DxfMLeaderStyle found = CadMLeaderStyleEditor.Find(s.Database, name);
-                BuildMLeader(s, c.Space, found, scale, P3(arrow, elevation), P3(landing, elevation), words, values, annotative);
+                BuildMLeader(
+                    s,
+                    c.Space,
+                    found,
+                    scale,
+                    P3(arrow, elevation),
+                    P3(landing, elevation),
+                    words,
+                    values,
+                    annotative
+                );
             });
         }
 
