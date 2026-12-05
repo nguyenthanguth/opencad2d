@@ -1174,6 +1174,8 @@ The named views saved in the layout taken out stay in the drawing in no layout, 
 Model is refused by Copy, Delete and Rename (`May not delete Model tab.`), and a name with one of the characters < > / \ " : ; ? * | , = or a backtick in it, or
 longer than 255 letters, by New, Rename and Copy. Each option is one undo step.
 
+Reordering and copying layouts by tab position also go through `CadLayouts.Move` (one undo step named `TABORDER`, writing consecutive `DxfLayout.TabOrder` values `1..N` in group 71 while keeping Model at `0`, with no undo step when the order is unchanged) and `CadLayouts.Copy` (one undo step named `LAYOUT`, naming copies `Layout1 (2)`, `Layout1 (3)` and placing them before the target layout or at the end). Saved DXF drawings preserve the reordered `TabOrder` on reopen, and `U`/`REDO` restore the prior tab order in one step. `LAYOUTTAB` (`0` or `1`, default `1`, kept in settings under `appearance` › `showLayoutTabs`) hides or shows the Model and layout tabs.
+
 Template asks `Enter file name:` (a name with no extension is looked for as .dwt, in the folder of the drawing where it is not
 found as typed, and `"nofile.dwt": Can't find file.` says it is not there) and `Enter layout name(s) or [?]:`; `?` writes
 `Layout(s) in drawing:` and the sheets of the file, and asks again, names are parted by commas and take wild cards (`Lay*`), a name

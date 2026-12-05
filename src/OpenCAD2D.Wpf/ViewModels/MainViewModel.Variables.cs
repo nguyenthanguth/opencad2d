@@ -303,6 +303,11 @@ namespace OpenCAD2D.Wpf
             );
             registry.AddVariable(
                 CadSystemVariable
+                    .Integer("LAYOUTTAB", 0, 1, () => AreSpaceTabsShown ? 1 : 0, v => SetSpaceTabsShown(v != 0))
+                    .KeptIn(CadVariableStorage.App)
+            );
+            registry.AddVariable(
+                CadSystemVariable
                     .Integer(
                         "SHORTCUTMENU",
                         0,

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Windows.Input;
 
 namespace OpenCAD2D.Wpf
@@ -97,6 +98,9 @@ namespace OpenCAD2D.Wpf
     public sealed class SpaceTabViewModel : ObservableObject
     {
         private bool _isActive;
+        private bool _isChosen;
+        private bool _isRenaming;
+        private string _editName = string.Empty;
 
         /// <summary>Makes a tab.</summary>
         /// <param name="space">The space it shows.</param>
@@ -105,11 +109,22 @@ namespace OpenCAD2D.Wpf
             Space = space ?? throw new ArgumentNullException(nameof(space));
         }
 
+        internal SpaceTabViewModel(CadSpace space, MainViewModel owner)
+            : this(space)
+        {
+            Owner = owner;
+        }
+
+        internal MainViewModel Owner { get; set; }
+
         /// <summary>Gets the space.</summary>
         public CadSpace Space { get; }
 
         /// <summary>Gets the name on the tab: Model for the Block Editor's space, as AutoCAD shows the one tab there.</summary>
         public string Name => Space.IsBlockEditor ? "Model" : Space.Name;
+
+        /// <summary>Gets whether this tab is the Model tab (or Block Editor's single Model tab).</summary>
+        public bool IsModel => Space.IsModel || Space.IsBlockEditor;
 
         /// <summary>Gets whether the canvas shows this space.</summary>
         public bool IsActive
@@ -117,6 +132,32 @@ namespace OpenCAD2D.Wpf
             get => _isActive;
             internal set => Set(ref _isActive, value);
         }
+
+        /// <summary>Gets whether the tab is part of the chosen layout set (Select All Layouts, Ctrl+click, Shift+click).</summary>
+        public bool IsChosen
+        {
+            get => _isChosen;
+            internal set => Set(ref _isChosen, value);
+        }
+
+        /// <summary>Gets whether the tab's name is currently being edited in place.</summary>
+        public bool IsRenaming
+        {
+            get => _isRenaming;
+            internal set => Set(ref _isRenaming, value);
+        }
+
+        /// <summary>Gets or sets the draft name typed while renaming the tab in place.</summary>
+        public string EditName
+        {
+            get => _editName;
+            set => Set(ref _editName, value ?? string.Empty);
+        }
+
+        /// <summary>Builds the right-click menu for this tab (AutoCAD 2021 layout or Model tab menu).</summary>
+        /// <returns>The menu items, or an empty list when the tab has no owning workspace model.</returns>
+        public IReadOnlyList<CadMenuItemViewModel> Menu() =>
+            Owner == null ? Array.Empty<CadMenuItemViewModel>() : Owner.SpaceTabMenu(this);
 
         /// <inheritdoc/>
         public override string ToString() => Name;

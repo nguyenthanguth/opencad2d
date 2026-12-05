@@ -291,6 +291,7 @@ namespace OpenCAD2D.Wpf
             FollowLayerManagerDocument();
             Raise(nameof(IsLayerManagerDocked));
             Raise(nameof(IsLayerManagerFloating));
+            RaiseSpaceTabsLayout();
             SettingsApplied?.Invoke(this, EventArgs.Empty);
 
             if (firstApply)

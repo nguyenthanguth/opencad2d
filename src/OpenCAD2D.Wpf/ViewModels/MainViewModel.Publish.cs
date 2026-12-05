@@ -45,21 +45,33 @@ namespace OpenCAD2D.Wpf
                     list.AddCurrentDrawing();
                 }
 
-                var dialog = new PublishViewModel(list);
-                bool publish = ShowPublish(dialog);
                 e.Handled = true;
-
-                if (!publish)
-                {
-                    session.Write("The publishing operation was canceled.");
-                    return;
-                }
-
-                _publishOptions = list.Options.Clone();
+                RunPublishDialog(session, list);
+                return;
             }
 
             e.Handled = true;
+            PublishList(session, list);
+        }
 
+        /// <summary>Shows the Publish dialog over <paramref name="list"/> and publishes the chosen sheets on Publish.</summary>
+        private void RunPublishDialog(CadCommandSession session, CadPublishList list)
+        {
+            var dialog = new PublishViewModel(list);
+            bool publish = ShowPublish(dialog);
+
+            if (!publish)
+            {
+                session.Write("The publishing operation was canceled.");
+                return;
+            }
+
+            _publishOptions = list.Options.Clone();
+            PublishList(session, list);
+        }
+
+        private void PublishList(CadCommandSession session, CadPublishList list)
+        {
             try
             {
                 CadPublishResult result = CadPublisher.Publish(list, Printers());
