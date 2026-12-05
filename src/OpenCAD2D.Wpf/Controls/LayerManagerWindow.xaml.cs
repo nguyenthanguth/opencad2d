@@ -22,9 +22,8 @@ namespace OpenCAD2D.Wpf
             InitializeComponent();
             DataContext = model;
 
-            // Wider in a layout, for the VP columns.
-            Width = Math.Min(model.WindowWidth, Math.Max(800, SystemParameters.WorkArea.Width - 16));
-            Height = Math.Min(model.WindowHeight, Math.Max(480, SystemParameters.WorkArea.Height - 16));
+            // Wider in a layout, for the VP columns; re-clamped on SourceInitialized once Owner is known.
+            FitToOwnerMonitor();
             model.PickColor = dialog => SelectColorWindow.Pick(this, dialog);
             model.PickLinetype = dialog => SelectLinetypeWindow.Pick(this, dialog);
             model.EditFilter = dialog => LayerFilterPropertiesWindow.Ask(this, dialog);
@@ -45,6 +44,55 @@ namespace OpenCAD2D.Wpf
                 }
             };
             Closed += (s, e) => Model.Dispose();
+        }
+
+        /// <inheritdoc/>
+        protected override void OnSourceInitialized(EventArgs e)
+        {
+            base.OnSourceInitialized(e);
+            FitToOwnerMonitor();
+        }
+
+        /// <summary>
+        /// Clamps the dialog's width and height to the work area of its owner's monitor (or its own / primary monitor when
+        /// it has no owner), keeping its centre inside that work area if the size changes after initial placement.
+        /// </summary>
+        internal void FitToOwnerMonitor(Func<Window, Rect> workAreaOf = null)
+        {
+            Rect workArea = (workAreaOf ?? CadWindowPlacer.MonitorWorkArea)(Owner ?? this);
+            FitToWorkArea(workArea);
+        }
+
+        /// <summary>
+        /// Clamps the dialog's width and height to fit inside <paramref name="workArea"/> (with a 16-DIP margin and floors
+        /// of 800 by 480 DIPs when the model asks for at least that), keeping its centre inside <paramref name="workArea"/>
+        /// if the size changed after initial placement.
+        /// </summary>
+        internal void FitToWorkArea(Rect workArea)
+        {
+            double oldWidth = Width;
+            double oldHeight = Height;
+            double width = Math.Min(Model.WindowWidth, Math.Max(800, workArea.Width - 16));
+            double height = Math.Min(Model.WindowHeight, Math.Max(480, workArea.Height - 16));
+            Width = width;
+            Height = height;
+
+            if (
+                WindowStartupLocation == WindowStartupLocation.CenterOwner
+                && !double.IsNaN(oldWidth)
+                && !double.IsNaN(oldHeight)
+                && !double.IsNaN(Left)
+                && !double.IsNaN(Top)
+                && (width != oldWidth || height != oldHeight)
+            )
+            {
+                double left = Left + (oldWidth - width) / 2.0;
+                double top = Top + (oldHeight - height) / 2.0;
+                double maxLeft = Math.Max(workArea.Left, workArea.Right - width);
+                double maxTop = Math.Max(workArea.Top, workArea.Bottom - height);
+                Left = Math.Max(workArea.Left, Math.Min(left, maxLeft));
+                Top = Math.Max(workArea.Top, Math.Min(top, maxTop));
+            }
         }
 
         // Windows' double-click time by default: a second click on a name later than this opens its cell.

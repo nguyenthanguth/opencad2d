@@ -174,7 +174,7 @@ namespace OpenCAD2D.Wpf
         /// <param name="monitorWorkArea">The work area of the window's monitor, in the same units.</param>
         /// <returns>The rectangle to centre over.</returns>
         internal static Rect Around(Rect restored, WindowState state, Rect monitorWorkArea) =>
-            state == WindowState.Maximized ? monitorWorkArea : restored;
+            CadWindowPlacer.Around(restored, state, monitorWorkArea);
 
         // The windows a dialog over this one switches off: the window below (where it takes input) first, then every other visible
         // window of the app that takes input, in the order the app made them.
@@ -222,50 +222,8 @@ namespace OpenCAD2D.Wpf
         /// <param name="window">The window whose monitor is queried.</param>
         /// <param name="dpi">The DPI scale used to convert physical pixels to device-independent units.</param>
         /// <returns>The monitor work area in device-independent units.</returns>
-        internal static Rect MonitorWorkArea(Window window, DpiScale dpi)
-        {
-            IntPtr handle = new WindowInteropHelper(window).Handle;
-            var info = new MonitorInfo { Size = Marshal.SizeOf(typeof(MonitorInfo)) };
-
-            if (handle == IntPtr.Zero || !GetMonitorInfo(MonitorFromWindow(handle, MonitorDefaultToNearest), ref info))
-            {
-                return SystemParameters.WorkArea;
-            }
-
-            return new Rect(
-                info.Work.Left / dpi.DpiScaleX,
-                info.Work.Top / dpi.DpiScaleY,
-                (info.Work.Right - info.Work.Left) / dpi.DpiScaleX,
-                (info.Work.Bottom - info.Work.Top) / dpi.DpiScaleY
-            );
-        }
-
-        private const int MonitorDefaultToNearest = 2;
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct PixelRect
-        {
-            public int Left;
-            public int Top;
-            public int Right;
-            public int Bottom;
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct MonitorInfo
-        {
-            public int Size;
-            public PixelRect Monitor;
-            public PixelRect Work;
-            public int Flags;
-        }
-
-        [DllImport("user32.dll")]
-        private static extern IntPtr MonitorFromWindow(IntPtr hWnd, int flags);
-
-        [DllImport("user32.dll")]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
+        internal static Rect MonitorWorkArea(Window window, DpiScale dpi) =>
+            CadWindowPlacer.MonitorWorkArea(window, dpi);
 
         [DllImport("user32.dll")]
         [return: MarshalAs(UnmanagedType.Bool)]
