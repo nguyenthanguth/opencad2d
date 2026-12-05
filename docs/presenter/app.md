@@ -610,7 +610,7 @@ ATTDEF, ALIGN, AREA and ARRAY, the others below.
   the lists after while the app runs. The pointer over a hatch pattern shows its thumbnail beside the list, 96 pixels
   square, drawn by the app from its own pattern lines (design CmdContentSection). A kind's keyword
   lists every name of the kind: BLOCK or INSERT, LAYER, HATCH, TEXTSTYLE or STYLE, DIMSTYLE. Choosing a layer makes it
-  current through CLAYER, a block runs -INSERT with its name, which asks the insertion point, a hatch pattern starts
+  current through CLAYER, a block runs -INSERT with its name literally (even when it starts with `(` or `!`), which asks the insertion point, a hatch pattern starts
   HATCH with it, and a text style or a dimension style is made current. The content is searched at the command line
   only: with DYN on, the list at the cursor holds commands and variables alone, as AutoCAD's help says of the Dynamic
   Input tooltip.

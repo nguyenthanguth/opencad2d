@@ -48,8 +48,8 @@ namespace OpenCAD2D
                 name,
                 "CTAB",
                 () => CurrentSpace?.Name,
-                () => SetCurrentSpace(space),
-                (document, forward) => document.SetCurrentSpace(document.SpaceNamed(forward ? toName : fromName)),
+                () => SetCurrentSpace(space, false),
+                (document, forward) => document.SetCurrentSpace(document.SpaceNamed(forward ? toName : fromName), true),
                 false
             );
         }
@@ -89,14 +89,14 @@ namespace OpenCAD2D
         }
 
         /// <summary>Makes a space of the document the one shown, the selection let go where it is another; a space the document no longer has is passed over.</summary>
-        private void SetCurrentSpace(CadSpace space)
+        private void SetCurrentSpace(CadSpace space, bool fromUndoRedo)
         {
             if (space == null || space == CurrentSpace || !_spaces.Contains(space))
             {
                 return;
             }
 
-            CurrentSpace = space;
+            AssignCurrentSpace(space, fromUndoRedo);
             Selection.Clear();
         }
     }

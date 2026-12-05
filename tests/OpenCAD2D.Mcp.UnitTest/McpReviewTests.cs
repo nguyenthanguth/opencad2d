@@ -90,6 +90,33 @@ namespace OpenCAD2D.Mcp.UnitTest
             Assert.Equal(before, Radius(bench), 6);
         }
 
+        [Theory]
+        [InlineData("(A)")]
+        [InlineData("!A")]
+        public void LocalBackend_CommandScriptTextStep_FeedsLispPrefixedBlockNamesLiterally(string name)
+        {
+            using LocalBackend backend = LocalBackend.New();
+            var block = new DxfBlockTableRecord { Name = name };
+            backend.Document.Database.BlockTable.Add(block);
+            block.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0)));
+
+            string insertOut = backend.Run(
+                new CommandScript().Word("-INSERT").Text(name).Point(25, 35).Word("1").Word("1").Word("0")
+            );
+            Assert.DoesNotContain("; error:", insertOut);
+            DxfBlockReference placed = Assert.Single(backend.Document.ModelSpace.Block.OfType<DxfBlockReference>());
+            Assert.Equal(name, placed.Name);
+            Assert.Equal(25.0, placed.Position.X, 6);
+            Assert.Equal(35.0, placed.Position.Y, 6);
+
+            string beditOut = backend.Run(new CommandScript().Word("-BEDIT").Text(name));
+            Assert.DoesNotContain("; error:", beditOut);
+            Assert.NotNull(backend.Document.BlockEditor);
+            Assert.Equal(name, backend.Document.BlockEditor.Name);
+            backend.Run(new CommandScript().Word("BCLOSE"));
+            Assert.Null(backend.Document.BlockEditor);
+        }
+
         [Fact]
         public async Task A_layout_named_like_lisp_and_a_note_of_the_same_words_never_run_lisp()
         {

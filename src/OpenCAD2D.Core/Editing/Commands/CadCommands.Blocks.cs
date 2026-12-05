@@ -1099,44 +1099,40 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Whether input at the block-name prompt of <c>-INSERT</c> or <c>MINSERT</c> asks for the block list:
+        /// either the <c>?</c> keyword or a typed line beginning with <c>?</c> (such as <c>? *</c>), matching AutoCAD 2021.
+        /// </summary>
+        private static bool IsInsertBlockListRequest(CadInput input) =>
+            input.Is("?")
+            || (input.Kind == CadInputKind.Text && input.Text.TrimStart().StartsWith("?", StringComparison.Ordinal));
+
+        /// <summary>
         /// -INSERT (-I): "Enter block name or [?] &lt;last&gt;:", a block of the drawing or a DWG or DXF file (a path, or name=path to
         /// give the block a name of its own), a * before it to explode it; then the insertion point, scale and rotation asked.
         /// </summary>
         private static IEnumerable<CadPrompt> InsertTyped(CadCommandContext c)
         {
             string last = c.Session.LastBlock;
-            string typed;
+            yield return CadPrompt
+                .ForKeywordOrText("Enter block name or", new[] { "?" }, last)
+                .KeepingSpacesWhenTyped();
 
-            while (true)
+            if (IsInsertBlockListRequest(c.Input))
             {
-                yield return CadPrompt
-                    .ForKeywordOrText("Enter block name or", new[] { "?" }, last)
-                    .KeepingSpacesWhenTyped();
-
-                if (
-                    c.Input.Is("?")
-                    || (
-                        c.Input.Kind == CadInputKind.Text
-                        && c.Input.Text.TrimStart().StartsWith("?", StringComparison.Ordinal)
-                    )
-                )
+                // The list ends the command, as AutoCAD 2021's -INSERT ends with it.
+                foreach (CadPrompt prompt in AskBlockList(c, false))
                 {
-                    foreach (CadPrompt prompt in AskBlockList(c, false))
-                    {
-                        yield return prompt;
-                    }
-
-                    continue;
+                    yield return prompt;
                 }
 
-                typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : last;
+                yield break;
+            }
 
-                if (string.IsNullOrEmpty(typed))
-                {
-                    yield break;
-                }
+            string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : last;
 
-                break;
+            if (string.IsNullOrEmpty(typed))
+            {
+                yield break;
             }
 
             bool explode = typed.StartsWith("*", StringComparison.Ordinal);

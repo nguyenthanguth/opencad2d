@@ -1586,6 +1586,11 @@ namespace OpenCAD2D
             {
                 _states.Add(Keep());
                 _savedPosition = 0;
+
+                foreach (CadSpace space in _spaces)
+                {
+                    RememberSheetView(space);
+                }
             }
         }
 
@@ -2510,14 +2515,21 @@ namespace OpenCAD2D
                         false,
                         layout.BlockTableRecord,
                         layout,
-                        sameLayout?.HadSavedSheetView
+                        sameLayout?.HadSavedSheetView ?? RememberedSheetView(layout)
                     );
+
+                    if (sameLayout != null)
+                    {
+                        kept.ShownView = sameLayout.ShownView;
+                        ViewHistory.MoveSpace(sameLayout, kept);
+                    }
                 }
                 else
                 {
                     kept.Rebind(layout.BlockTableRecord, layout);
                 }
 
+                RememberSheetView(kept);
                 spaces.Add(kept);
             }
 
@@ -2535,7 +2547,7 @@ namespace OpenCAD2D
 
             if (!_spaces.Contains(CurrentSpace) && !(CurrentSpace != null && CurrentSpace.IsBlockEditor))
             {
-                CurrentSpace = ModelSpace;
+                AssignCurrentSpace(ModelSpace, true, clearViewHistory: _blockEditor == null);
             }
 
             foreach (CadSpace space in drop)
@@ -2582,6 +2594,7 @@ namespace OpenCAD2D
 
                 if (!gone.IsModel && gone.Layout != null && gone.Layout.IsErased)
                 {
+                    RememberSheetView(gone);
                     _spaces.RemoveAt(i);
                     _displays.Remove(gone);
                     _indexes.Remove(gone);
@@ -2610,14 +2623,20 @@ namespace OpenCAD2D
                 {
                     // A layout that took the block *Paper_Space from the one deleted (-LAYOUT Delete) has its old block gone.
                     DxfBlockTableRecord block = space.Block.IsErased ? space.Layout.BlockTableRecord : space.Block;
-                    _spaces[i] = new CadSpace(
+                    var replaced = new CadSpace(
                         this,
                         space.Layout.LayoutName,
                         false,
                         block,
                         space.Layout,
                         space.HadSavedSheetView
-                    );
+                    )
+                    {
+                        ShownView = space.ShownView,
+                    };
+                    ViewHistory.MoveSpace(space, replaced);
+                    _spaces[i] = replaced;
+                    RememberSheetView(replaced);
                     _displays.Remove(space);
                     _indexes.Remove(space);
                     _stale.Remove(space);
@@ -2637,7 +2656,9 @@ namespace OpenCAD2D
                     )
                 )
                 {
-                    _spaces.Add(new CadSpace(this, layout.LayoutName, false, layout.BlockTableRecord, layout));
+                    var created = new CadSpace(this, layout.LayoutName, false, layout.BlockTableRecord, layout);
+                    _spaces.Add(created);
+                    RememberSheetView(created);
                 }
             }
 
